@@ -11,6 +11,7 @@ use App\Models\PublicationCheckpoint;
 use App\Models\PublicationCheckpointEvent;
 use App\Models\PublicContentSetting;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -189,4 +190,110 @@ it('promotes a complete committed row snapshot including timestamps when a real 
     expect((string) $workingTimestamp)->toBe((string) $committedTimestamp)
         ->and((string) $committedTimestamp)->not->toBe((string) $beforeCommittedTimestamp)
         ->and(app(\App\Domain\Publication\PublicationVersionService::class)->isRestorable($checkpoint))->toBeTrue();
+});
+
+it('persists redirect insert edit and delete as one immutable publication snapshot', function (): void {
+    publicationWorkflowSetGradientBaseline();
+
+    $firstId = (int) DB::table('redirects')->insertGetId([
+        'source_path' => '/publication-change-first',
+        'target_path' => '/publication-original',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $removedId = (int) DB::table('redirects')->insertGetId([
+        'source_path' => '/publication-change-removed',
+        'target_path' => '/publication-removed-target',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $publication = app(PublicationService::class);
+    $baseline = $publication->commit($this->actor, 'Redirect baseline');
+    expect($baseline)->toBeInstanceOf(PublicationCheckpoint::class);
+    $baselineHash = (string) $baseline->snapshot_hash;
+    $originalHistory = DB::table('publication_version_rows')
+        ->where('publication_checkpoint_id', $baseline->getKey())
+        ->where('table_name', 'redirects')
+        ->orderBy('row_key')->pluck('payload', 'row_key')->all();
+
+    DB::table('redirects')->where('id', $firstId)
+        ->update(['target_path' => '/publication-edited']);
+    DB::table('redirects')->where('id', $removedId)->delete();
+    $addedId = (int) DB::table('redirects')->insertGetId([
+        'source_path' => '/publication-change-added',
+        'target_path' => '/publication-added-target',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $details = collect($publication->pendingDetails()['rows'])
+        ->where('table', 'redirects')->pluck('change', 'row_key')->all();
+    expect($details[(string) $firstId] ?? null)->toBe('changed')
+        ->and($details[(string) $removedId] ?? null)->toBe('removed')
+        ->and($details[(string) $addedId] ?? null)->toBe('added');
+
+    $checkpoint = $publication->commit($this->actor, 'Mixed redirect mutation');
+    expect($checkpoint)->toBeInstanceOf(PublicationCheckpoint::class)
+        ->and($publication->hasPendingChanges())->toBeFalse()
+        ->and(DB::table('committed.redirects')->where('id', $firstId)->value('target_path'))->toBe('/publication-edited')
+        ->and(DB::table('committed.redirects')->where('id', $removedId)->exists())->toBeFalse()
+        ->and(DB::table('committed.redirects')->where('id', $addedId)->value('target_path'))->toBe('/publication-added-target')
+        ->and($baseline->fresh()->snapshot_hash)->toBe($baselineHash)
+        ->and(DB::table('publication_version_rows')
+            ->where('publication_checkpoint_id', $baseline->getKey())
+            ->where('table_name', 'redirects')
+            ->orderBy('row_key')->pluck('payload', 'row_key')->all())->toBe($originalHistory);
+
+    // Repeating Commit without a new change cannot append a false checkpoint.
+    $count = PublicationCheckpoint::query()->count();
+    expect($publication->commit($this->actor))->toBeNull()
+        ->and(PublicationCheckpoint::query()->count())->toBe($count);
+});
+
+it('rolls back an interrupted incremental Commit without changing LIVE or the staged edits', function (): void {
+    publicationWorkflowSetGradientBaseline();
+
+    $oldId = (int) DB::table('redirects')->insertGetId([
+        'source_path' => '/publication-rollback-old',
+        'target_path' => '/publication-rollback-before',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $publication = app(PublicationService::class);
+    $live = $publication->commit($this->actor, 'Rollback baseline');
+    expect($live)->toBeInstanceOf(PublicationCheckpoint::class);
+
+    $committedBefore = DB::table('committed.redirects')->orderBy('id')->get()->toArray();
+    $checkpointCount = PublicationCheckpoint::query()->count();
+    $linkCount = PublicationCheckpointEvent::query()->count();
+
+    DB::table('redirects')->where('id', $oldId)
+        ->update(['target_path' => '/publication-rollback-after']);
+    $newId = (int) DB::table('redirects')->insertGetId([
+        'source_path' => '/publication-rollback-blocked',
+        'target_path' => '/publication-rollback-added',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    // Force a failure in Committed only, after the delete phase has run.
+    // Constraint changes belong to this isolated test transaction, not the app.
+    DB::statement("ALTER TABLE committed.redirects ADD CONSTRAINT publication_copy_probe
+        CHECK (source_path <> '/publication-rollback-blocked')");
+    try {
+        expect(fn () => $publication->commit($this->actor, 'Rejected mid-copy'))
+            ->toThrow(QueryException::class);
+    } finally {
+        DB::statement('ALTER TABLE committed.redirects DROP CONSTRAINT publication_copy_probe');
+    }
+
+    expect(DB::table('committed.redirects')->orderBy('id')->get()->toArray())->toBe($committedBefore)
+        ->and(DB::table('redirects')->where('id', $oldId)->value('target_path'))->toBe('/publication-rollback-after')
+        ->and(DB::table('redirects')->where('id', $newId)->exists())->toBeTrue()
+        ->and(PublicationCheckpoint::query()->count())->toBe($checkpointCount)
+        ->and(PublicationCheckpointEvent::query()->count())->toBe($linkCount)
+        ->and((int) app(\App\Domain\Publication\PublicationVersionService::class)
+            ->currentLiveCheckpoint()?->getKey())->toBe((int) $live->getKey())
+        ->and($publication->hasPendingChanges())->toBeTrue();
 });
