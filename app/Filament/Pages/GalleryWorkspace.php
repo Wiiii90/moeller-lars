@@ -137,23 +137,7 @@ final class GalleryWorkspace extends Page
     public function stagedArtworkForm(Schema $schema): Schema
     {
         return $schema
-            ->components(app(\App\Filament\Support\ArtworkEditDialog::class)->schema(
-                creating: true,
-                primaryReadOnly: true,
-                compact: true,
-                positionCount: count($this->artworkDataset) + 1,
-                onPositionChanged: static function (mixed $state, callable $set): void {
-                    $set('position_explicit', filled($state));
-                },
-                positionSuggestion: function (callable $get): int {
-                    $gallery = \App\Models\ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
-
-                    return \App\Domain\Artwork\ArtworkSort::suggestedAdditionPosition(
-                        $gallery, $get('artwork_date'), $this->selectedStagedMediaAssetId,
-                    );
-                },
-                titleSuggestion: fn (): string => $this->stagedArtworkTitleSuggestion(),
-            ))
+            ->components($this->artworkCreateFormSchema(staged: true))
             ->statePath('stagedArtworkData');
     }
 

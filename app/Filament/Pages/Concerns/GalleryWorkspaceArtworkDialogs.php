@@ -235,25 +235,30 @@ trait GalleryWorkspaceArtworkDialogs
     }
 
     /** @return list<mixed> */
-    private function artworkCreateFormSchema(): array
+    private function artworkCreateFormSchema(bool $staged = false): array
     {
         // A creation Position is an override only; the automatic placement
         // remains a suggested placeholder from the Gallery's policy.
         return app(ArtworkEditDialog::class)->schema(
             creating: true,
+            primaryReadOnly: $staged,
+            compact: $staged,
             positionCount: count($this->artworkDataset) + 1,
             onPositionChanged: static function (mixed $state, callable $set): void {
                 $set('position_explicit', filled($state));
             },
-            positionSuggestion: function (callable $get): int {
+            positionSuggestion: function (callable $get) use ($staged): int {
                 /** @var ArtworkCategory $gallery */
                 $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
-                $assetId = (int) ($get('primary_media_asset_id') ?? 0);
+                $assetId = $staged
+                    ? $this->selectedStagedMediaAssetId
+                    : (int) ($get('primary_media_asset_id') ?? 0);
 
                 return ArtworkSort::suggestedAdditionPosition(
                     $gallery, $get('artwork_date'), $assetId > 0 ? $assetId : null,
                 );
             },
+            titleSuggestion: $staged ? fn (): string => $this->stagedArtworkTitleSuggestion() : null,
         );
     }
 

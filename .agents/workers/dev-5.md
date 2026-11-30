@@ -19,6 +19,8 @@
 
 - Removed the mixed-responsibility CustomPageWorkspacePresentationHelpers trait: table summaries, search, pagination, selection and metrics now live in Data Projection; visual layout lookup/projection lives in Forms (shared with its canvas); record lookup lives in CustomPageWorkspace. All methods preserved apart from renaming obsolete ParentSearch terminology. Verified exact method inventory and unique namespace imports before commit.
 
+- Removed duplicated Gallery Stage/Add Artwork creation form setup: both now consume the same creation schema owner, including position override behavior, candidate asset lookup and Stage-only presentation/title hint. Existing state path and callbacks retained. No new public action or persistence path.
+
 ## Next
 
 Continue removal of verified dead production paths, consolidate redundant structures where behavior is preserved, and retire/rewrite dependent tests in the same slice. Full isolated qualification and CI/deployment remain unauthorized.
