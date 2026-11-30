@@ -72,7 +72,7 @@ editable content. See `docs/public/rights-privacy.md`.
 
 ## Regional formatting and editorial language
 
-`RegionalFormats` separates three independent choices: administrator UI language (English or German per authenticated user), administrator date/number region (per user), and public date/number formats (General's separate region settings). Public prose remains artist-authored and the public language remains English; an administrator switching UI language does not translate published content. Exhibition dates and Public numbers use `RegionalFormats`, while legacy authored `date_text` and `opening_text` are preserved verbatim. See [Admin Localization](../admin/ui.md) and [Exhibition Editorial](../content/exhibitions.md).
+`RegionalFormats` separates three independent choices: administrator UI language (English or German per authenticated user), administrator date/number region (per user), and public date/number formats (General's separate region settings). Public prose remains artist-authored and the public language remains English; an administrator switching UI language does not translate published content. Exhibition dates are displayed from canonical `ExhibitionDate` Year/Month/Day precision with Public regional formatting; `date_text` is historical conversion input, not a current public display override. Legacy authored `opening_text` remains the fallback when the structured Vernissage timestamp is absent. Public numbers use `RegionalFormats`. See [Admin Localization](../admin/ui.md) and [Exhibition Editorial](../content/exhibitions.md).
 
 ## Analytics boundary
 
@@ -376,7 +376,7 @@ A Blog Journal lists only public Posts belonging to it and satisfying lifecycle/
 
 An Exhibitions Journal lists public Exhibitions belonging to it.
 
-Exhibitions use one [canonical editorial contract](../content/exhibitions.md): title, independent `organizer` and physical `venue`, address (street/postal code/city/country), structured start/end dates, optional structured or preserved text vernissage, explicit `show_vernissage`, rich description, external URL, Gallery and Map. Structured opening display stops after its timestamp; hiding an opening never deletes its editorial details. The date-only chronology, organizer byline and geocoding responsibilities must not be inferred from one legacy `venue` string.
+Exhibitions use one [canonical editorial contract](../content/exhibitions.md): title, independent `organizer` and physical `venue`, address (street/postal code/city/country), structured **partial-precision** start/end dates, optional structured or preserved-text Vernissage, rich description, external URL, Gallery and Map. The available opening date/text remains part of the public exhibition record even after the opening time passes; the former `show_vernissage`/expiry description does not match the current model. The date-only chronology, organizer byline and geocoding responsibilities must not be inferred from one legacy `venue` string.
 
 Street is stored/displayed separately from city/country; public address composition avoids duplication.
 
@@ -497,7 +497,7 @@ snapshot is forged by this maintenance command.
 
 The public Exhibitions Journal is an exhibition chronology, not an unbounded
 list of expanded media. Its entries preserve the artist's manual
-`position` order, including historical records with a free-form display date;
+`position` order, including historical authored dates strictly converted to structured partial precision;
 temporal state labels (Current / Upcoming) do not reorder that editorial list.
 
 The closed entry presents the authored date, exhibition title and venue/place

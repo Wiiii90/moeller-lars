@@ -17,8 +17,14 @@ Resume Docs work after substantial `dev` changes and reversals. Reconcile *curre
 
 Follow [Docs skill](../skills/docs/SKILL.md), [shared protocol](../README.md), `docs/README.md` and actual current `dev` source. The user has not authorized Docs→Dev promotion, broad native inventories, CI, browser acceptance, deployment or any Production/Validation writes. Do not import active Dev worker records, tests or code by unrestricted merge. Keep remote source inspection separate from native execution claims.
 
+## Current lease: completed bounded source slices
+
+1. `docs@c29cdef25353bc4c276ad786f27b66ec251ed626`: reconciled embedded Custom Page editor hierarchy (including nested owner exception versus ordinary public Pages), drag-only Layout dialog, linked template Content-cell summaries and public menu exclusion. Updated existing Table, Structured Component, Public and Admin UI owners only.
+2. This Docs revision reconciles the shared date calendar lifecycle, Exhibition date precision and live Vernissage/public chronology meaning across existing Controls, Exhibition and Public owners. Reviewed the exact `AdminPartialDateControl`, `admin-partial-date.js`, date Blade, Admin Help, `ExhibitionDate`, Exhibition model and Journal date fields on `dev@c7625993`. All are **source-only**: no browser or native PHP/JS execution.
+3. The 31 October source baseline remains historical evidence for **other untouched documents**, not current whole-project certification. Many Nov Dev changes remain unreconciled; no blanket scan/inventory has been run.
+
 ## Next
 
-1. Read the docs index and choose the first affected canonical owner from a **finite sample of recent Dev changes**; inspect that owner and exact current implementation/adjacent consumers.
-2. Commit focused corrections on `docs` using guarded, non-forced branch updates; check the current lease and source head before each write.
-3. Continue to subsequent bounded owner slices while useful, retaining any not-yet-reconciled source area here; request explicit approval only when a real authorization boundary is reached.
+- Select the next **bounded** changed owner from the 30 November Dev source, e.g. Gallery/Hero media eligibility or shared Stage/tab latency, and inspect its existing canonical contract plus exact implementation/direct consumers. Do not copy stale Dev worker task files as contracts.
+- Continue guarded docs-only corrections with a checked lease and fresh `dev` source. Record precise unresolved topics and do not claim a whole-library sync.
+- A final complete source/links/generator review and any selective Docs→Dev publication require the distinct user-approved freeze and transfer gate. No CI, deployment, browser acceptance or native Docs checker has been executed in this Docs chat.

@@ -39,7 +39,8 @@ These are intentionally specialized and remain canonical:
 - `MediaAssetSelect` for reusable Storage media selection;
 - `ArtworkMaterialSelect` for material presets and creation;
 - `AdminRichText` for rich text plus canonical Storage media insertion;
-- `AdminColorControl` for the General appearance color workflow.
+- `AdminColorControl` for the General appearance color workflow;
+- `AdminPartialDateControl` for the shared Year / Month / Exact Day calendar and the Vernissage date-time variant.
 
 Do not create alternative media pickers, rich-text editors, material selectors or color controls for one page.
 
@@ -62,6 +63,12 @@ The shared `x-admin.stage-switcher` stores only explicitly allowlisted reversibl
 Workspace searches, filters, pager controls and compact inline controls may remain native HTML where Filament state is not useful. They must use the shared admin field classes owned by `resources/css/admin/data-workspace.css`, `resources/css/admin/forms.css` and `resources/css/admin/task-surfaces.css` rather than page-local control styling. Table-level direct editors use the shared `admin-inline-select` / `admin-inline-input` geometry; static values aligned with those controls use `admin-inline-control-value`.
 
 A native control is not a separate design system. It is another renderer of this contract.
+
+### Shared partial-date and time calendar (source `dev@c7625993`)
+
+`App\\Filament\\Support\\AdminPartialDateControl` uses one project-owned Blade field and `resources/js/admin-partial-date.js` for Year (`YYYY`), Month/Year (`YYYY-MM`) and Exact Day (`YYYY-MM-DD`). These are **three precision choices in one canonical stored date string**, not parallel date fields or a separate persisted `precision` property. The same renderer supplies an exact-date-plus-time variant for Vernissage; its time is converted using the configured Admin timezone and time display format, not a guessed browser timezone. Regional formatting changes presentation, not the saved ISO date or timestamp.
+
+The shared calendar is an Alpine-controlled panel **teleported to `body`**, with `x-show`, explicit open state, and measured viewport positioning outside the Stage scrollport and Filament dialog. It is **not** a native HTML `popover="manual"` calendar; the shared Admin Help tooltip retains its *own* native top-layer popover but yields when a date calendar opens. Reuse this one owner for Stage, Selected and mounted Edit dialogs instead of adding local overlays, duplicate date-state models or ad hoc z-index patches. A completed picker choice dispatches the same existing semantic change path to the mounted editor action; no second autosave mechanism is introduced. Popup opening, focus, outside-click/ESC, scroll positioning, time-zone edge cases and dialog interaction still require real browser testing; source inspection and value-only JS tests cannot certify the click-to-open behavior.
 
 **Task-state and inline help (source inspected through `dev@478bccc1`):** The shared `x-admin.clear-filters` follows the actual active Search/Filter fields and is disabled when every corresponding value is already neutral; workspace pages must not create a second, always-clickable Reset implementation. The shared Admin Help control remains an adjacent, properly aligned label affordance with the canonical Filament native popover/tooltip and accessibility behavior; avoid teleported Alpine popover state or a page-specific pointer/focus owner. A form-repeater's action rail, responsive columns and media choice subtitle (ALT text and image dimensions on one useful line) use the existing shared table/control geometry, not separate local spacing fixes. These are scoped source rules, not confirmation that the latest responsive browser presentation has been accepted.
 

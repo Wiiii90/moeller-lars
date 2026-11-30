@@ -1,6 +1,6 @@
 # Exhibition editorial contract
 
-**Source review:** `dev@671d8214e060` (25 October 2026). This is a normative source reconciliation, not a newly executed browser or application test.
+**Source evidence:** Vernissage, date precision and the shared calendar were reconciled through `dev@c7625993401e585e7074844955685bb7573e4187` (30 November 2026); other editorial sections retain their earlier `dev@671d8214e060` source review. Neither review is a newly executed browser or application test.
 
 The Exhibitions Journal uses the canonical `Exhibition` model,
 `ExhibitionEditorialService`, `JournalEntryEditorSchema` and public
@@ -42,21 +42,12 @@ duplicates the structured address; no geographic pin is invented.
 
 ## Vernissage and dates
 
-- `vernissage_at`: optional structured opening time; never default to today.
-- `opening_text`: preserved historical free-text opening description.
-  Structured `vernissage_at` takes precedence when present.
-- `show_vernissage`: explicit user choice. Existing rows with populated
-  vernissage data were initialized to true to preserve intent; new rows
-  default to false.
-- A structured vernissage appears in Public only until its date and time
-  pass. A legacy textual vernissage without a timestamp appears only for
-  `upcoming` exhibitions. Hiding the vernissage never deletes its details.
-- `starts_on` and `ends_on` remain structured dates that control
-  Upcoming/Current/Past; `date_text` remains a presentation override and
-  must not redefine exhibition timing.
-- Admin uses the existing native Filament date picker with ISO persistence
-  and German input language hint. Native typing behavior is browser-dependent
-  and needs browser acceptance, not just source inspection.
+- `vernissage_at`: optional **exact date and time** of the opening event, independent of the exhibition duration; an unset value remains unset and is never persisted as today's date.
+- `opening_text`: preserved historical authored opening description, used for display only when the structured `vernissage_at` is absent.
+- The **current public Vernissage display does not expire** when the date passes: `Exhibition::shouldShowPublicVernissage()` follows whether `vernissageDisplay()` returns structured or legacy opening content. A separate `show_vernissage` editing switch is **not** a current model authority.
+- `starts_on` and `ends_on` are one **canonical partial-date format each**: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `ExhibitionDate` validates calendar dates and the range without adding a separate precision flag. An empty Ends means a single date/period. Public display comes from those structured dates; legacy `date_text` is handled by strict historical conversion, not a current override of displayed or temporal dates.
+- Temporal state is evaluated against each partial date's earliest/latest possible day. A definitely future range is Upcoming, a definitely passed range is Past, and **Current requires exact day precision**; an imprecise range encompassing today is Unknown rather than a fabricated precise current day.
+- Admin uses the shared `AdminPartialDateControl` for Starts/Ends and its date-time variant for Vernissage, not a native Filament DatePicker. The single teleported shared calendar and existing mounted Edit persistence boundary are specified in [Admin Controls](../admin/controls.md#shared-partial-date-and-time-calendar). Region and timezone influence display/time conversion only. Real popup/focus/keyboard/browser acceptance remains outstanding.
 
 Changes use the existing transactional editorial/audit/notification path.
 Public preview may include drafts; normal Public is publication-filtered.
@@ -86,7 +77,7 @@ the map separately if the location itself should be hidden.
 Admin labels are translated at render time through Laravel using the user's
 `admin_language`. The date pickers, admin table and public date strings use
 `RegionalFormats` with the respective independent admin/public region.
-The artist-provided `date_text` and legacy opening text remain unchanged.
+Legacy opening text remains authored content; historical `date_text` can be normalized only at the explicit strict conversion boundary and is not an active free-text date display field.
 
 Visibility icons reconcile the optimistic `JournalWorkspace::entryEditorOriginal`
 snapshot for their own flag and record timestamp, retaining edit-dialog
@@ -100,8 +91,7 @@ Exhibition Create and Edit use the same flat Filament schema with the shared
 admin dialog spacing. There are no Basics, Organizer & location, Text, Dates,
 Gallery or Map section wrappers. Organizer, Venue, Exhibition website and
 Street address each occupy a full row; City and Postal code share a row;
-Country occupies the next full row. Start/End dates, the date override,
-and Vernissage controls follow the cover field. Gallery presentation spans the full form width. Gallery media uses
+Country occupies the next full row. Start/End partial-date and Vernissage date-time controls follow the cover field; no active free-text date override editor is added. Gallery presentation spans the full form width. Gallery media uses
 one shared **ranked** `AdminTableRepeater` with visible one-based Position,
 its own Drag handle and canonical Storage picker/actions. For the Exhibition
 Edit action, the native `wire:sort` calls `JournalWorkspace::sortExhibitionGalleryMedia`
