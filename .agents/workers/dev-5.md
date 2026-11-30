@@ -5,11 +5,13 @@
 - Assignment: repository-wide dead code elimination and bounded behavior-preserving structural refactoring, including directly affected tests (explicit user exception to usual Dev/Testing separation). Remove superseded code, not just hide or rename it.
 - Preserve real persisted schema, snapshots, historical publication and media compatibility; coordinate overlapping active feature ownership.
 - Completed initial cleanup: 382 production lines removed across 19 files, including obsolete Pages creation/placement, Custom Page whole-list ordering/aliases, orphaned styles and unused imports.
-- Current test reconciliation: Custom Page native sorting, layout-area placement, filtering/pagination, invalid-target notification and audit contracts now exercised instead of the deleted full-list ordering and image nesting endpoints. Shared component fixture uses supported Rich Text instead of retired List; listing and dependent filtered conversion case updated. No runtime execution; other historical Custom Page editing/integration cases still need reconciliation.
+- Current test reconciliation: Custom Page native sorting, layout-area placement, filtering/pagination, invalid-target notification and audit contracts now exercised instead of the deleted full-list ordering and image nesting endpoints. Shared component fixture uses supported Rich Text instead of retired List; listing and dependent filtered conversion case updated. No runtime execution.
 
 - Custom Page projection now reuses the already-loaded embedded source records and builds layout options once per projection and once per table render. Removed obsolete CV-refresh parameters and unused divider state. No schema or product change.
 
 - Removed the obsolete generic Edit action factory and action-name threading; the single live Edit action remains the sole owner. Reconciled Custom Page Feature editing cases: retired List/Image-child interfaces removed, replaced with Layout assignment/atomicity/stale edit coverage, current media-specific playback behavior, and updated projection expectations.
+
+- Replaced retired Image-child/List runtime integration cases with canonical Layout area persistence, sorting, membership validation and cycle rejection. Historical canonicalizer coverage retained at its migration boundary; removed its assertion against a deleted runtime List method.
 
 ## Next
 
