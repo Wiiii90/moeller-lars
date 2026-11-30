@@ -71,6 +71,17 @@
                 x-data="{
                     phase: 'idle', progress: 0, processingStep: '', transferDetail: '', fileCount: 0, completed: 0, result: '',
                     pendingUploads: [], uploadRunning: false,
+                    init() {
+                        this.$watch('uploadSelection', (selection) => {
+                            // Returning to 0/n restores the original ready-to-upload
+                            // state. Do not interrupt an active multi-file transfer.
+                            if (selection === null && !this.uploadRunning) {
+                                this.phase = 'idle'
+                                this.progress = 0
+                                this.result = ''
+                            }
+                        })
+                    },
                     async uploadFiles(input) {
                         await window.adminMediaUploader(this, input, $wire, 'gallery')
                     },
