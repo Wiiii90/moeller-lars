@@ -99,12 +99,12 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* Carousel uses one gallery-wide fitted width (not the active slide ratio).
-   Fixed neighbor tracks put arrow rails close to the visible center artwork
-   without shifting the controls when navigating. */
+/* The center stage is symmetric and never follows the active slide's aspect
+   ratio. Scale the neighboring tracks to the ACTUAL reading lane: an Exhibition
+   can have only about 27rem of content beside its cover even on desktop. */
 .journal-entry-gallery--carousel {
-    --journal-carousel-preview-width: 9rem;
-    --journal-carousel-far-preview-width: 5.5rem;
+    --journal-carousel-preview-width: clamp(2.75rem, 10cqw, 9rem);
+    --journal-carousel-far-preview-width: clamp(1.75rem, 6cqw, 5.5rem);
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
     width: min(100%, var(--journal-carousel-fit-width, 100%));
@@ -406,15 +406,13 @@
     outline-offset: 2px;
 }
 
-/* Five-item Carousel: far | near | arrow | center | arrow | near | far.
-   The Exhibition gallery has its own narrower text-lane query container;
-   72rem there was effectively unreachable. Enable five visible items above
-   the existing 48rem single-frame fallback, scaling the outer previews so
-   the center track retains meaningful artwork width. */
-@container (min-width: 48.001rem) {
+/* Far | near | arrow | center | arrow | near | far. On the canonical
+   650px public reading track, horizontal body padding and the cover/text
+   split leave about 406px (25.375rem). Keep five works feasible while reserving
+   a centered, uncropped stage and both 44px arrow rails. */
+@container (min-width: 25rem) {
     .journal-entry-gallery--carousel[data-journal-carousel-five] {
-        --journal-carousel-far-preview-width: clamp(3rem, 6cqw, 5.5rem);
-        --journal-carousel-preview-width: clamp(5.5rem, 10cqw, 9rem);
+        --journal-carousel-preview-width: clamp(3rem, 11cqw, 9rem);
     }
 
     .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
@@ -494,11 +492,10 @@
     }
 }
 
-/* Both Exhibition and Blog provide a content-size container. At narrower
-   widths enlarged previews would squeeze the central artwork, so retain
-   the Carousel setting but show one full-width frame with arrow buttons
-   beside pagination above the artwork. */
-@container (max-width: 48rem) {
+/* Only a genuinely tiny reading lane cannot accommodate three visible works.
+   Between 20 and 25rem a Carousel still shows previous/active/next; above
+   25rem it shows two neighbors on each side when five works are available. */
+@container (max-width: 20rem) {
     .journal-entry-gallery--carousel .journal-entry-gallery__item {
         right: 0;
         left: 0;
