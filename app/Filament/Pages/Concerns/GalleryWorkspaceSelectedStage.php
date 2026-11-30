@@ -143,8 +143,11 @@ trait GalleryWorkspaceSelectedStage
         if ($id === null || ! isset($this->selectedGalleryArtworkEdits[$id])) {
             return;
         }
-        $state = $this->selectedGalleryArtworkForm->getRawState();
-        if (! is_array($state) || $state === $this->selectedGalleryArtworkEdits[$id]['form']) {
+        // This is the canonical Livewire statePath for the Selected form.
+        // Reading its raw state directly mirrors the Upload queue and avoids
+        // rebuilding Filament's schema merely to remember already-bound edits.
+        $state = $this->selectedStageArtworkData;
+        if ($state === $this->selectedGalleryArtworkEdits[$id]['form']) {
             return;
         }
         $this->selectedGalleryArtworkEdits[$id]['form'] = $state;
