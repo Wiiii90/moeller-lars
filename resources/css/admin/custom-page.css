@@ -214,3 +214,25 @@
     margin-top: .3rem;
     border-top: 1px solid var(--admin-line);
 }
+
+
+/* The existing Layout canvas lives inside a canonical large Viewer dialog.
+ * Areas remain independently sortable; its inspector stays in the same modal. */
+.custom-page-layout-dialog {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-height: min(69vh, 42rem);
+    gap: .5rem;
+}
+.custom-page-layout-dialog > .custom-page-layout-stage {
+    flex: 1 1 auto;
+    max-height: min(58vh, 34rem);
+    margin-top: 0;
+    overflow-y: auto;
+}
+.custom-page-layout-dialog > .custom-page-layout-stage__inspector {
+    flex: 0 0 auto;
+    max-height: min(26vh, 12rem);
+    overflow-y: auto;
+}

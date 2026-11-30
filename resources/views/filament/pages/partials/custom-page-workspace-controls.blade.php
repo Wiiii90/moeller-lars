@@ -37,6 +37,11 @@
                             <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
                             <span class="admin-action__label">{{ __('Add component') }}</span>
                         </button>
+                        <button class="admin-action admin-action--with-icon" type="button"
+                            wire:click="mountAction('layoutCanvas')" aria-label="Page layout">
+                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewGrid->mini()" class="admin-action__icon" />
+                            <span class="admin-action__label">{{ __('Layout') }}</span>
+                        </button>
                         @if ($previewUrl)
                             <a class="admin-action admin-action--with-icon" href="{{ $previewUrl }}" target="_blank" rel="noopener" aria-label="Preview Custom Page">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />

@@ -183,6 +183,17 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
+    /** A single canonical Layout canvas, mounted as a Viewer-style dialog. */
+    public function layoutCanvasAction(): Action
+    {
+        $action = Action::make('layoutCanvas')
+            ->label('Layout')
+            ->modalHeading(__('Page layout'))
+            ->modalContent(fn () => view('filament.pages.partials.custom-page-layout-dialog'));
+
+        return AdminDialog::viewer($action, AdminDialogSize::Large);
+    }
+
     public function showCustomStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)

@@ -37,15 +37,41 @@
 
         <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
             aria-label="Custom Page editor and live public preview">
-            <div class="admin-visual-stage__pane admin-visual-stage__editor-pane">
-                <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
-                <div class="admin-stage-tabs admin-stage-tabs--three" role="tablist" aria-label="Custom Page editing mode">
-                    @foreach (['create' => 'New', 'layout' => 'Layout', 'settings' => 'Settings'] as $panel => $label)
-                        <button class="admin-action {{ $customStagePanel === $panel ? 'is-primary' : '' }}"
-                            type="button" role="tab" aria-selected="{{ $customStagePanel === $panel ? 'true' : 'false' }}"
-                            wire:click="showCustomStagePanel('{{ $panel }}')">{{ __($label) }}</button>
-                    @endforeach
-                </div>
+            @php($customSelectedStageTargets = $this->customStageSelectedTargets())
+            @php($customSelectedStageTotal = count($customSelectedStageTargets))
+            @php($customSelectedStagePosition = $this->customStageSelectedPosition())
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
+                        aria-label="Custom Page editor mode and selected component navigation">
+                        <button class="admin-action {{ $customStagePanel === 'create' ? 'is-primary' : '' }}"
+                            type="button" wire:click="showCustomStagePanel('create')"
+                            aria-pressed="{{ $customStagePanel === 'create' ? 'true' : 'false' }}">New</button>
+                        <div class="admin-action gallery-stage__queue-control {{ $customStagePanel === 'selected' ? 'is-primary' : '' }}"
+                            role="group" aria-label="Selected component navigation">
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedCustomComponent(-1)"
+                                @disabled($customSelectedStageTotal <= 1) aria-label="Previous selected component">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button"
+                                wire:click="showCustomStagePanel('selected')"
+                                @disabled($customSelectedStageTotal === 0)
+                                aria-pressed="{{ $customStagePanel === 'selected' ? 'true' : 'false' }}">
+                                Selected ({{ $customSelectedStagePosition }}/{{ $customSelectedStageTotal }})
+                            </button>
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedCustomComponent(1)"
+                                @disabled($customSelectedStageTotal <= 1) aria-label="Next selected component">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action {{ $customStagePanel === 'settings' ? 'is-primary' : '' }}"
+                            type="button" wire:click="showCustomStagePanel('settings')"
+                            aria-pressed="{{ $customStagePanel === 'settings' ? 'true' : 'false' }}">Settings</button>
+                    </div>
+                </header>
                 @if ($customStagePanel === 'create')
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="custom-stage-new-editor">
@@ -65,15 +91,29 @@
                             </button>
                         </div>
                     </div>
-                @elseif ($customStagePanel === 'layout')
-                    @include('filament.pages.partials.custom-page-layout-stage')
-                    @if ($stageSelectedLayoutId !== null)
-                        <div class="custom-page-layout-stage__inspector gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                            wire:key="custom-stage-layout-settings-{{ $stageSelectedLayoutId }}"
-                            aria-label="Selected Layout controls">
-                            {{ $this->customStageLayoutForm }}
+                @elseif ($customStagePanel === 'selected' && $selectedCustomComponentTarget !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        wire:key="custom-selected-editor-{{ $selectedCustomComponentTarget }}"
+                        wire:change="rememberCustomSelectedEdit"
+                        x-on:artist-rich-editor-commit="$wire.rememberCustomSelectedEdit()">
+                        {{ $this->customStageSelectedForm }}
+                    </div>
+                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="Selected component actions">
+                        <div class="gallery-stage__action-group">
+                            <button class="admin-action is-danger" type="button"
+                                wire:click="discardCustomSelectedEdit" wire:loading.attr="disabled"
+                                wire:target="discardCustomSelectedEdit,submitCustomSelectedEdit">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
+                                <span class="gallery-stage__action-label">Discard</span>
+                            </button>
+                            <button class="admin-action is-success" type="button"
+                                wire:click="submitCustomSelectedEdit" wire:loading.attr="disabled"
+                                wire:target="discardCustomSelectedEdit,submitCustomSelectedEdit">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
+                                <span class="gallery-stage__action-label">Submit</span>
+                            </button>
                         </div>
-                    @endif
+                    </div>
                 @else
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll"
                         aria-label="Custom Page settings"></div>
