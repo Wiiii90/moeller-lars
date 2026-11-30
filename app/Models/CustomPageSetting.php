@@ -198,6 +198,20 @@ final class CustomPageSetting extends Model
         return is_array($blocks) && array_is_list($blocks) ? $blocks : [];
     }
 
+    /** @return list<int> The existing component document owns embedded page identities. */
+    public function componentPageIds(): array
+    {
+        $ids = [];
+        foreach ($this->components() as $block) {
+            if (in_array($block['type'] ?? null, self::EMBEDDED_COMPONENT_TYPES, true)
+                && is_numeric($block['page_id'] ?? null)) {
+                $ids[] = (int) $block['page_id'];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
     /** Resolve a persistent component identity in the current ordered document. */
     public function componentIndex(string $id): ?int
     {

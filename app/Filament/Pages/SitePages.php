@@ -616,7 +616,7 @@ final class SitePages extends Page
 
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canDelete()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canDelete()) {
             return;
         }
 
@@ -755,7 +755,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $topLevel */
         $topLevel = SiteSection::query()
             ->whereNull('parent_id')
-            ->with(['children' => static function (Relation $relation): void {
+            ->with(['customPageSetting', 'children' => static function (Relation $relation): void {
                 $query = $relation->getQuery();
                 $query->orderBy('position');
                 $query->orderBy('id');
@@ -769,7 +769,9 @@ final class SitePages extends Page
         $topCount = $topLevel->count();
         foreach ($topLevel->values() as $topIndex => $section) {
             /** @var EloquentCollection<int, SiteSection> $children */
-            $children = $section->getRelation('children');
+            $children = $section->getRelation('children')
+                ->reject(static fn (SiteSection $child): bool => in_array((int) $child->getKey(), $section->componentPageIds(), true))
+                ->values();
             $label = $this->sectionLabel($section);
             $isHome = $section->isHome();
             $previous = $topIndex > 0 ? $topLevel->values()->get($topIndex - 1) : null;

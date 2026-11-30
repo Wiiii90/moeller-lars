@@ -371,7 +371,7 @@ final class SiteSectionEditorialService
             $parentId = $parent?->getKey();
             $parentId = $parentId === null ? null : (int) $parentId;
 
-            if ($parentId !== null && SiteSection::query()->where('parent_id', $fresh->getKey())->exists()) {
+            if ($parentId !== null && $fresh->hasOrdinaryChildPages()) {
                 throw ValidationException::withMessages([
                     'parent_id' => 'A page that already has child pages cannot itself become a child page.',
                 ]);
@@ -472,6 +472,10 @@ final class SiteSectionEditorialService
 
     private function parentSection(SiteSection $section, ?int $parentSectionId): ?SiteSection
     {
+        $componentOwnerId = $section->componentOwnerId();
+        if ($componentOwnerId !== null && $componentOwnerId !== $parentSectionId) {
+            throw ValidationException::withMessages(['parent_id' => 'Move the component through its owning Custom Page.']);
+        }
         if ($parentSectionId === null) {
             return null;
         }
@@ -481,7 +485,7 @@ final class SiteSectionEditorialService
 
         /** @var SiteSection|null $parent */
         $parent = SiteSection::query()->whereKey($parentSectionId)->lockForUpdate()->first();
-        if (! $parent instanceof SiteSection || ! $parent->canContainSitePages()) {
+        if (! $parent instanceof SiteSection || (! $parent->canContainSitePages() && $componentOwnerId !== $parentSectionId)) {
             throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
         }
 
