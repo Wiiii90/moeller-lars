@@ -8,7 +8,6 @@ use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
-use App\Domain\Content\SiteSectionCreationDefaults;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Content\SitePageHeading;
@@ -19,8 +18,6 @@ use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
-use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\SiteNodePresentation;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
@@ -121,18 +118,6 @@ final class SitePages extends Page
     public bool $filtersActive = false;
 
     public bool $reorderEnabled = true;
-
-    public bool $addingPage = false;
-
-    public string $newPageType = 'custom';
-
-    public string $newPageTitle = '';
-
-    public string $newPageSlug = '';
-
-    public string $newJournalTemplate = 'blog';
-
-    public string $newPageParent = '';
 
     #[Session]
     public int $perPage = 25;
@@ -566,60 +551,6 @@ final class SitePages extends Page
         }
     }
 
-    public function editPlacementAction(): Action
-    {
-        return AdminDialog::edit(
-            Action::make('editPlacement')
-                ->label('Edit')
-                ->modalHeading(__('Page placement'))
-                ->fillForm(function (array $arguments): array {
-                    /** @var SiteSection $section */
-                    $section = SiteSection::query()->findOrFail((int) ($arguments['section'] ?? 0));
-
-                    return [
-                        'parent_id' => $section->getAttribute('parent_id'),
-                    ];
-                })
-                ->schema([
-                    HierarchyParentField::make(
-                        'parent_id', fn (): array => $this->parentOptions, 'Parent page',
-                    ),
-                ])
-                ->action(function (array $data, array $arguments): void {
-                    /** @var SiteSection $section */
-                    $section = SiteSection::query()->findOrFail((int) ($arguments['section'] ?? 0));
-                    if ($section->isHome()) {
-                        return;
-                    }
-
-                    $parentId = isset($data['parent_id']) && $data['parent_id'] !== ''
-                        ? (int) $data['parent_id']
-                        : null;
-
-                    $navigationChanged = false;
-                    try {
-                        $updated = app(SiteSectionEditorialService::class)->updatePlacement(
-                            $section,
-                            (string) $section->getAttribute('state'),
-                            $parentId,
-                        );
-                        $navigationChanged = $updated->wasChanged();
-                        if ($navigationChanged) {
-                            app(AdminNotifier::class)->notification(
-                                title: 'Page placement updated',
-                                status: 'success',
-                            );
-                        }
-                    } catch (ValidationException $exception) {
-                        $this->validationNotification('Page placement unchanged', $exception);
-                    }
-
-                    $this->loadSections(navigationChanged: $navigationChanged);
-                }),
-            AdminDialogSize::Small,
-        );
-    }
-
     public function toggleSectionState(int $sectionId): void
     {
         /** @var SiteSection $section */
@@ -804,133 +735,6 @@ final class SitePages extends Page
         $this->loadSections(navigationChanged: $navigationChanged);
 
         return SiteSection::query()->findOrFail($sectionId)->journalTemplate()?->value ?? '';
-    }
-
-    public function startAddingPage(): void
-    {
-        $this->addingPage = true;
-        $this->newPageType = SiteSectionType::CustomPage->value;
-        $this->newJournalTemplate = JournalTemplate::Blog->value;
-        $this->newPageParent = '';
-    }
-
-    public function cancelAddingPage(): void
-    {
-        $this->addingPage = false;
-        $this->newPageTitle = '';
-        $this->newPageSlug = '';
-        $this->newPageParent = '';
-    }
-
-    public function createPage(): void
-    {
-        $type = SiteSectionType::tryFrom($this->newPageType);
-
-        try {
-            $parentId = $this->newParentId();
-            $message = DB::transaction(function () use ($type, $parentId): string {
-                if (! $type instanceof SiteSectionType) {
-                    throw ValidationException::withMessages(['type' => 'Choose Gallery, Journal, Custom Page or Group Node.']);
-                }
-                $identity = app(SiteSectionCreationDefaults::class)->resolve(
-                    $type, $this->newPageTitle, $this->newPageSlug,
-                );
-
-                return match ($type) {
-                    SiteSectionType::NavigationNode => $this->createNavigationGroup($parentId, $identity['name']),
-                    SiteSectionType::CustomPage => $this->createCustomPage($parentId, $identity['name'], $identity['slug']),
-                    SiteSectionType::Journal => $this->createJournal($parentId, $identity['name'], $identity['slug']),
-                    SiteSectionType::Gallery => $this->createGallery($parentId, $identity['name'], $identity['slug']),
-                };
-            });
-
-            $this->addingPage = false;
-            $this->newPageTitle = '';
-            $this->newPageSlug = '';
-            $this->newPageType = SiteSectionType::CustomPage->value;
-            $this->newJournalTemplate = JournalTemplate::Blog->value;
-            $this->newPageParent = '';
-            $this->pageNumber = 1;
-            $this->loadSections(navigationChanged: true);
-            app(AdminNotifier::class)->notification(
-                title: $message,
-                status: 'success',
-            );
-        } catch (ValidationException $exception) {
-            $this->validationNotification('Page was not added', $exception);
-        }
-    }
-
-    private function createNavigationGroup(?int $parentId, string $name): string
-    {
-        $section = app(SiteSectionEditorialService::class)->createNavigationGroup($name);
-        $this->placeCreatedSection($section, $parentId);
-        $section = $this->publishNewPageIfConfigured(SiteSection::query()->findOrFail($section->getKey()));
-
-        return $section->getAttribute('state') === 'published' ? 'Group Node added as published' : 'Group Node added';
-    }
-
-    private function createCustomPage(?int $parentId, string $name, string $slug): string
-    {
-        $section = app(SiteSectionEditorialService::class)->createCustomPage($name, $slug);
-        $this->placeCreatedSection($section, $parentId);
-        $section = $this->publishNewPageIfConfigured(SiteSection::query()->findOrFail($section->getKey()));
-
-        return $section->getAttribute('state') === 'published' ? 'Custom Page added as published' : 'Custom Page added as unpublished';
-    }
-
-    private function createJournal(?int $parentId, string $name, string $slug): string
-    {
-        $section = app(SiteSectionEditorialService::class)->createJournal(
-            $name,
-            $slug,
-            $this->newJournalTemplate,
-        );
-        $this->placeCreatedSection($section, $parentId);
-        $section = $this->publishNewPageIfConfigured(SiteSection::query()->findOrFail($section->getKey()));
-
-        return $section->getAttribute('state') === 'published' ? 'Journal added as published' : 'Journal added as unpublished';
-    }
-
-    private function createGallery(?int $parentId, string $name, string $slug): string
-    {
-        $gallery = app(GalleryEditorialService::class)->create([
-            'name' => $name,
-            'slug' => $slug,
-            'parent_section_id' => $parentId,
-        ]);
-        $section = SiteSection::query()
-            ->where('type', SiteSectionType::Gallery->value)
-            ->where('artwork_category_id', $gallery->getKey())
-            ->firstOrFail();
-        $section = $this->publishNewPageIfConfigured($section);
-
-        return $section->getAttribute('state') === 'published' ? 'Gallery added as published' : 'Gallery added as unpublished';
-    }
-
-    private function placeCreatedSection(SiteSection $section, ?int $parentId): void
-    {
-        if ($parentId !== null) {
-            $this->orderService()->moveTo($section, $parentId, PHP_INT_MAX);
-        }
-    }
-
-    private function newParentId(): ?int
-    {
-        if ($this->newPageParent === '') {
-            return null;
-        }
-        if (! ctype_digit($this->newPageParent)) {
-            throw ValidationException::withMessages(['parent_id' => 'Choose a valid top-level parent page.']);
-        }
-
-        $parentId = (int) $this->newPageParent;
-        $parent = SiteSection::query()->find($parentId);
-        if (! $parent instanceof SiteSection || ! $parent->canContainSitePages()) {
-            throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
-        }
-
-        return $parentId;
     }
 
     private function loadSections(bool $navigationChanged = false): void
