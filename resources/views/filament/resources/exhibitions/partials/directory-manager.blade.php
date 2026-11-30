@@ -52,13 +52,20 @@
                 @foreach ($detailFields as $field => [$label, $inputType, $limit])
                     <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
                         <span>{{ $label }}</span>
-                        <input
-                            type="{{ $inputType }}"
-                            maxlength="{{ $limit }}"
-                            wire:model="{{ $draftPath }}.{{ $field }}"
-                            autocomplete="off"
-                            aria-label="New {{ $type }} {{ strtolower($label) }}"
-                        />
+                        @if ($field === 'website')
+                            <x-admin.web-url-input
+                                wire:model="{{ $draftPath }}.{{ $field }}"
+                                aria-label="New {{ $type }} {{ strtolower($label) }}"
+                            />
+                        @else
+                            <input
+                                type="{{ $inputType }}"
+                                maxlength="{{ $limit }}"
+                                wire:model="{{ $draftPath }}.{{ $field }}"
+                                autocomplete="off"
+                                aria-label="New {{ $type }} {{ strtolower($label) }}"
+                            />
+                        @endif
                     </label>
                 @endforeach
             </div>
@@ -95,13 +102,21 @@
                         @foreach ($detailFields as $field => [$label, $inputType, $limit])
                             <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
                                 <span>{{ $label }}</span>
-                                <input
-                                    type="{{ $inputType }}"
-                                    value="{{ $record->{$field} }}"
-                                    maxlength="{{ $limit }}"
-                                    wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
-                                    aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
-                                />
+                                @if ($field === 'website')
+                                    <x-admin.web-url-input
+                                        :value="$record->{$field}"
+                                        wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
+                                        aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
+                                    />
+                                @else
+                                    <input
+                                        type="{{ $inputType }}"
+                                        value="{{ $record->{$field} }}"
+                                        maxlength="{{ $limit }}"
+                                        wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
+                                        aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
+                                    />
+                                @endif
                             </label>
                         @endforeach
                     </div>

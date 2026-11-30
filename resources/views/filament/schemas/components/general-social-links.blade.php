@@ -74,15 +74,12 @@
                             </select>
                         </td>
                         <td class="general-social-table__url">
-                            <input
-                                class="admin-inline-input"
-                                type="url"
-                                value="{{ $url }}"
-                                placeholder="https://"
+                            <x-admin.web-url-input
+                                :value="$url"
                                 aria-label="Profile URL for {{ $platformLabel }}"
                                 wire:change="updateSocialLink({{ $index }}, 'url', $event.target.value)"
                                 x-on:keydown.enter.prevent="$el.blur()"
-                            >
+                            />
                         </td>
                         <td class="admin-table__actions general-social-table__actions">
                             <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--move-edit-delete">

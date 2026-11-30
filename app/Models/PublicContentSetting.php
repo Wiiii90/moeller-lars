@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Content\PublicAppearance;
+use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\UnsafeRichTextException;
@@ -360,6 +361,7 @@ class PublicContentSetting extends Model
             }
 
             $platforms = [];
+            $linkPolicy = app(SafeLinkPolicy::class);
             foreach ($socialLinks as $index => $link) {
                 if (! is_array($link)) {
                     throw ValidationException::withMessages(["social_links.$index" => 'Each social link must be structured content.']);
@@ -376,14 +378,17 @@ class PublicContentSetting extends Model
                 }
                 $platforms[$platform] = true;
 
-                $scheme = is_string($url) ? strtolower((string) parse_url($url, PHP_URL_SCHEME)) : '';
-                if (! is_string($url) || mb_strlen($url) > 2048 || filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array($scheme, ['http', 'https'], true)) {
-                    throw ValidationException::withMessages(["social_links.$index.url" => 'Social links must use a valid HTTP or HTTPS URL.']);
+                $normalizedUrl = is_string($url) ? $linkPolicy->normalizeHttpUrl($url) : null;
+                if ($normalizedUrl === null) {
+                    throw ValidationException::withMessages(["social_links.$index.url" => 'Enter a website address such as www.example.de.']);
                 }
+                $socialLinks[$index]['url'] = $normalizedUrl;
+
                 if (! is_bool($visible)) {
                     throw ValidationException::withMessages(["social_links.$index.visible" => 'Social link visibility must be true or false.']);
                 }
             }
+            $setting->setAttribute('social_links', $socialLinks);
         }
 
         $faviconId = $setting->getAttribute('favicon_media_asset_id');

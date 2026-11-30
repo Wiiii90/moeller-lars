@@ -7,9 +7,11 @@ use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\SocialLinks;
 use App\Filament\Support\AdminAngleControl;
 use App\Filament\Support\AdminColorControl;
+use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminRowAction;
@@ -1081,9 +1083,7 @@ final class General extends Page
                         ->options(SocialLinks::options())
                         ->native()
                         ->required(),
-                    TextInput::make('url')
-                        ->label('Profile URL')
-                        ->url()
+                    AdminControl::url('url', 'Profile URL')
                         ->maxLength(2048)
                         ->required(),
                     TextInput::make('position')
@@ -1148,9 +1148,7 @@ final class General extends Page
                         ->options(SocialLinks::options())
                         ->native()
                         ->required(),
-                    TextInput::make('url')
-                        ->label('Profile URL')
-                        ->url()
+                    AdminControl::url('url', 'Profile URL')
                         ->maxLength(2048)
                         ->required(),
                     TextInput::make('position')
@@ -1249,6 +1247,13 @@ final class General extends Page
     {
         if (! in_array($field, ['platform', 'url'], true) || ! isset($this->data['social_links'][$index]) || ! is_array($this->data['social_links'][$index])) {
             return;
+        }
+
+        // Inline native inputs must use the same canonical HTTP(S) rule as
+        // Filament's AdminControl::url(). Invalid input remains visible for
+        // the existing centralized validation notification.
+        if ($field === 'url' && is_string($value)) {
+            $value = app(SafeLinkPolicy::class)->normalizeHttpUrl($value) ?? $value;
         }
 
         $this->data['social_links'][$index][$field] = $value;
@@ -1677,7 +1682,7 @@ final class General extends Page
         try {
             $record = PublicContentSetting::general();
             if ($this->normalizeSocialLinks($record->social_links) === $this->normalizeSocialLinks($links)) {
-                $this->data['social_links'] = $links;
+                $this->data['social_links'] = $record->getAttribute('social_links');
 
                 return;
             }
@@ -1716,7 +1721,9 @@ final class General extends Page
             ]);
         }
 
-        $this->data['social_links'] = $links;
+        // The model is the single persistence boundary for URL canonicalization.
+        // Show its saved value rather than retaining a bare-domain editor copy.
+        $this->data['social_links'] = $updated->getAttribute('social_links');
     }
 
     /** @param array<string, string|list<string>> $errors */
