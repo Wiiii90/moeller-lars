@@ -214,3 +214,22 @@
     max-height: min(26vh, 12rem);
     overflow-y: auto;
 }
+
+
+/* Same two-level row geometry as Pages: child rows do not indent Position
+ * or Drag. Only their Component identity is offset, with no arrow glyph. */
+.custom-page-component__children,
+.custom-page-component__children-rows {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+.custom-page-component__children-rows { display: grid; }
+.custom-page-component__header.is-child .custom-page-component__type {
+    padding-left: 1.15rem;
+}
+.custom-page-component__header.is-child .custom-page-component__content {
+    padding-left: .5rem;
+}

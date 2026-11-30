@@ -934,8 +934,8 @@
     --admin-hierarchy-columns:
         var(--admin-hierarchy-position-column)
         var(--admin-hierarchy-drag-column)
-        var(--admin-hierarchy-layout-column)
         var(--admin-hierarchy-component-column)
+        var(--admin-hierarchy-layout-column)
         minmax(0, 1fr)
         var(--admin-hierarchy-actions-column)
         var(--admin-table-selection-width);
@@ -963,20 +963,23 @@
  * row, away from Position/Drag. Its negative margin cancels its own height,
  * so enabling the destination never shifts sibling rows or inserts gaps.
  * The empty-group threshold is disabled in the view; no second drag owner. */
-.admin-hierarchy--pages .admin-pages__empty-child-parent {
+:is(.admin-hierarchy--pages .admin-pages__empty-child-parent,
+    .custom-page-component-sequence .custom-page-component__children-empty) {
     padding-block-end: 0;
 }
-.admin-hierarchy--pages .admin-pages__empty-child-rows {
-    --admin-pages-empty-child-seam: .75rem;
+:is(.admin-hierarchy--pages .admin-pages__empty-child-rows,
+    .custom-page-component-sequence .custom-page-component__empty-child-rows) {
+    --admin-hierarchy-empty-child-seam: 1.25rem;
     position: relative;
     z-index: 1;
     box-sizing: border-box;
-    height: var(--admin-pages-empty-child-seam);
-    margin-block-start: calc(-1 * var(--admin-pages-empty-child-seam));
+    height: var(--admin-hierarchy-empty-child-seam);
+    margin-block-start: calc(-1 * var(--admin-hierarchy-empty-child-seam));
     margin-inline-start: calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column));
     pointer-events: none;
 }
-body.sorting .admin-hierarchy--pages .admin-pages__empty-child-rows {
+body.sorting :is(.admin-hierarchy--pages .admin-pages__empty-child-rows,
+    .custom-page-component-sequence .custom-page-component__empty-child-rows) {
     pointer-events: auto;
 }
 

@@ -4,11 +4,11 @@
     $args = "{ componentIndex: {$index}, componentType: '{$type}' }";
     $label = $row['type_label'];
 @endphp
-<div class="custom-page-component__header admin-hierarchy__row"
+<div class="custom-page-component__header admin-hierarchy__row{{ ($isChild ?? false) ? ' is-child' : '' }}"
     data-component-index="{{ $index }}" data-component-type="{{ $type }}">
     <div class="admin-hierarchy__position-cell">
-        <span class="admin-position" aria-label="Position {{ $row['position'] }}">
-            {{ str_pad((string) $row['position'], 2, '0', STR_PAD_LEFT) }}
+        <span class="admin-position" aria-label="Position {{ $row['position_label'] ?? $row['position'] }}">
+            {{ $row['position_label'] ?? str_pad((string) $row['position'], 2, '0', STR_PAD_LEFT) }}
         </span>
     </div>
     <button class="admin-drag-handle custom-page-component__drag" type="button"
@@ -16,16 +16,6 @@
         @disabled(! $reorderEnabled)
         aria-label="Drag {{ $label }}" title="Drag to reorder"
     >⋮⋮</button>
-    <div class="custom-page-component__layout">
-        <select class="admin-inline-select custom-page-component__layout-select"
-            aria-label="Assign {{ $label }} to layout area"
-            wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
-            <option value="" @selected($row['layout_area_id'] === null)>{{ __('Full width') }}</option>
-            @foreach ($layoutAreaOptions as $areaId => $areaLabel)
-                <option value="{{ $areaId }}" @selected($row['layout_area_id'] === $areaId)>{{ $areaLabel }}</option>
-            @endforeach
-        </select>
-    </div>
     <div class="custom-page-component__type">
         <select class="admin-inline-select custom-page-component__type-select"
             aria-label="Component type"
@@ -34,6 +24,17 @@
                 <option value="{{ $value }}" @selected($value === $type)>{{ $typeLabel }}</option>
             @endforeach
         </select>
+    </div>
+    <div class="custom-page-component__layout">
+        @if (($isChild ?? false) && $type !== 'layout' && ($row['area_options'] ?? []) !== [])
+            <select class="admin-inline-select custom-page-component__layout-select"
+                aria-label="Area for {{ $label }}"
+                wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
+                @foreach ($row['area_options'] as $areaId => $areaLabel)
+                    <option value="{{ $areaId }}" @selected($row['layout_area_id'] === $areaId)>{{ $areaLabel }}</option>
+                @endforeach
+            </select>
+        @endif
     </div>
     <div class="custom-page-component__content admin-hierarchy__content {{ in_array($type, ['contact', 'legal_disclaimer'], true) ? 'custom-page-component__content--two-lines' : '' }}">
         <strong>{{ $row['content']['primary'] }}</strong>
