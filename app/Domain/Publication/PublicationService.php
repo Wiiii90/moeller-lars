@@ -2,12 +2,11 @@
 
 namespace App\Domain\Publication;
 
-use App\Models\AdminActionReceipt;
-use App\Models\AuditEvent;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class PublicationService
 {
@@ -20,21 +19,23 @@ final class PublicationService
 
     public function hasPendingChanges(): bool
     {
-        // Navigation and response headers need a yes/no answer, never the
-        // per-table counts. Stop on the first semantic row difference rather
-        // than materializing the full publication summary on each Admin render.
-        foreach (PublicationSnapshot::TABLES as $table) {
-            $difference = DB::selectOne(sprintf(
-                'SELECT 1 AS pending FROM public.%1$s AS working FULL OUTER JOIN committed.%1$s AS committed USING (id) WHERE '.PublicationSnapshot::ROW_DIFFERENCE_SQL.' LIMIT 1',
+        // A single database round-trip, short-circuiting at the first
+        // semantic difference instead of counting every table for the header.
+        $checks = array_map(
+            static fn (string $table): string => sprintf(
+                '(SELECT 1 AS pending FROM public.%1$s AS working FULL OUTER JOIN committed.%1$s AS committed USING (id) WHERE %2$s LIMIT 1)',
                 $table,
-            ));
+                PublicationSnapshot::ROW_DIFFERENCE_SQL,
+            ),
+            PublicationSnapshot::TABLES,
+        );
 
-            if ($difference !== null) {
-                return true;
-            }
-        }
+        $difference = DB::selectOne(
+            'SELECT pending FROM ('.implode(' UNION ALL ', $checks).') AS publication_changes LIMIT 1',
+        );
 
-        return $this->rightsSelections->pendingCount($this->versions->currentLiveCheckpoint()) > 0;
+        return $difference !== null
+            || $this->rightsSelections->pendingCount($this->versions->currentLiveCheckpoint()) > 0;
     }
 
     /**
@@ -231,12 +232,6 @@ final class PublicationService
             // selected file rights again under the existing commit lock.
             $this->rightsSelections->assertWorkingReady();
 
-            $stagedAuditEventIds = AuditEvent::query()
-                ->whereDoesntHave('publicationCheckpointEvent')
-                ->orderBy('id')
-                ->pluck('id')
-                ->map(static fn (mixed $id): int => (int) $id)
-                ->all();
             /** @var PublicationCheckpoint|null $parent */
             $parent = PublicationCheckpoint::query()
                 ->orderByDesc('published_at')
@@ -250,15 +245,30 @@ final class PublicationService
                 ? PublicationCheckpoint::query()->find($sourceId)
                 : null;
 
-            DB::statement(
-                'TRUNCATE TABLE '.implode(', ', array_map(
-                    static fn (string $table): string => 'committed.'.$table,
-                    PublicationSnapshot::TABLES,
-                )),
-            );
+            // TRUNCATE needs ACCESS EXCLUSIVE locks and is not MVCC-safe for
+            // existing public snapshots. Remove only altered/missing records
+            // first (also covering unique-key swaps), then insert replacements.
+            // Compare complete rows including framework timestamps: semantic
+            // Pending ignores them, but the committed snapshot hash does not.
+            foreach (array_reverse(PublicationSnapshot::RESTORE_TABLES) as $table) {
+                DB::statement(
+                    "DELETE FROM committed.{$table} AS committed WHERE NOT EXISTS (
+                        SELECT 1 FROM public.{$table} AS working
+                        WHERE working.id = committed.id
+                          AND to_jsonb(working) IS NOT DISTINCT FROM to_jsonb(committed)
+                    )",
+                );
+            }
 
-            foreach (PublicationSnapshot::TABLES as $table) {
-                DB::statement("INSERT INTO committed.{$table} SELECT * FROM public.{$table}");
+            foreach (PublicationSnapshot::RESTORE_TABLES as $table) {
+                DB::statement(
+                    "INSERT INTO committed.{$table}
+                     SELECT working.* FROM public.{$table} AS working
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM committed.{$table} AS committed
+                         WHERE committed.id = working.id
+                     )",
+                );
             }
 
             /** @var PublicationCheckpoint $checkpoint */
@@ -278,21 +288,25 @@ final class PublicationService
             // follow exactly the committed snapshot without changing its hash.
             $this->rightsSelections->captureCheckpoint($checkpoint);
 
-            if ($stagedAuditEventIds !== []) {
-                $createdAt = now();
-                DB::table('publication_checkpoint_events')->insert(array_map(
-                    static fn (int $auditEventId): array => [
-                        'publication_checkpoint_id' => $checkpoint->getKey(),
-                        'audit_event_id' => $auditEventId,
-                        'created_at' => $createdAt,
-                    ],
-                    $stagedAuditEventIds,
-                ));
-
-                AdminActionReceipt::query()
-                    ->whereIn('audit_event_id', $stagedAuditEventIds)
-                    ->delete();
-            }
+            // Keep the entire Activity association inside the database:
+            // a large backlog must not exhaust PHP memory/SQL bind limits.
+            DB::statement(
+                'INSERT INTO publication_checkpoint_events
+                    (publication_checkpoint_id, audit_event_id, created_at)
+                 SELECT ?, audit.id, ? FROM audit_events AS audit
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM publication_checkpoint_events AS linked
+                     WHERE linked.audit_event_id = audit.id
+                 )',
+                [(int) $checkpoint->getKey(), now()],
+            );
+            DB::statement(
+                'DELETE FROM admin_action_receipts WHERE audit_event_id IN (
+                    SELECT audit_event_id FROM publication_checkpoint_events
+                    WHERE publication_checkpoint_id = ?
+                )',
+                [(int) $checkpoint->getKey()],
+            );
 
             $this->versions->clearWorkingContext();
 
@@ -300,7 +314,14 @@ final class PublicationService
         }, attempts: 1);
 
         if ($checkpoint instanceof PublicationCheckpoint) {
-            $this->mediaCleanup->drain();
+            // File cleanup is retryable, and its failure after DB commit
+            // cannot turn a successfully published website into a false
+            // "Publication failed" response.
+            try {
+                $this->mediaCleanup->drain();
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return $checkpoint;

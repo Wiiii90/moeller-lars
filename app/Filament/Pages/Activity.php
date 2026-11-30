@@ -372,7 +372,7 @@ final class Activity extends Page
             return;
         }
 
-        $this->performRevertCurrentCommit();
+        $this->performRevertCurrentCommit($checkpointId);
         $this->selectedCommitIds = [];
     }
 
@@ -460,11 +460,12 @@ final class Activity extends Page
         );
     }
 
-    private function performRevertCurrentCommit(): void
+    private function performRevertCurrentCommit(int $confirmedCheckpointId): void
     {
         try {
             $result = app(PublicationVersionService::class)->stageRevertOfCurrent(
                 app(AdminAuditService::class)->requireActor(),
+                $confirmedCheckpointId,
             );
         } catch (ValidationException $exception) {
             $this->publicationWarning($exception, 'The current commit cannot be reverted safely.');
@@ -621,7 +622,7 @@ final class Activity extends Page
                         return;
                     }
 
-                    $this->performRevertCurrentCommit();
+                    $this->performRevertCurrentCommit((int) $commit['id']);
                 }),
             heading: 'Revert commit?',
             description: 'Its parent version will replace all current staged work for review. Nothing is published until you commit.',

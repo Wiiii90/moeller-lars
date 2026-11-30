@@ -154,14 +154,20 @@ SQL;
     }
 
     /** @return array{changed:int, checkpoint:PublicationCheckpoint, reverted:PublicationCheckpoint} */
-    public function stageRevertOfCurrent(User $actor): array
+    public function stageRevertOfCurrent(User $actor, ?int $expectedLiveCheckpointId = null): array
     {
-        $result = DB::transaction(function () use ($actor): array {
+        $result = DB::transaction(function () use ($actor, $expectedLiveCheckpointId): array {
             DB::select('SELECT pg_advisory_xact_lock(?)', [PublicationSnapshot::LOCK_KEY]);
             $this->schemaGuard->assertParity();
             $live = $this->currentLiveCheckpoint();
             if (! $live instanceof PublicationCheckpoint) {
                 throw ValidationException::withMessages(['publication' => 'There is no live commit to revert.']);
+            }
+            if ($expectedLiveCheckpointId !== null
+                && (int) $live->getKey() !== $expectedLiveCheckpointId) {
+                throw ValidationException::withMessages([
+                    'publication' => 'The live version changed since you selected this commit. Refresh Activity and confirm the current version before reverting.',
+                ]);
             }
 
             $parent = $live->parent()->first();
@@ -336,7 +342,9 @@ SQL;
 
         foreach (PublicationSnapshot::TABLES as $table) {
             hash_update($context, "table:{$table}\n");
-            $rows = DB::select("SELECT id::text AS row_key, to_jsonb(source)::text AS payload FROM {$schema}.{$table} AS source ORDER BY id");
+            // Hash row-by-row instead of materializing entire JSON tables
+            // inside PHP. The hash sequence and snapshot identity are unchanged.
+            $rows = DB::cursor("SELECT id::text AS row_key, to_jsonb(source)::text AS payload FROM {$schema}.{$table} AS source ORDER BY id");
 
             foreach ($rows as $row) {
                 hash_update($context, (string) $row->row_key."\n".(string) $row->payload."\n");
