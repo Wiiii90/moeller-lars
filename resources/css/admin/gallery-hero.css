@@ -83,7 +83,6 @@
     overflow: hidden;
     border: 1px solid var(--admin-line);
     border-bottom: 0;
-    background: var(--admin-surface);
 }
 
 .gallery-hero-rail__summary {
