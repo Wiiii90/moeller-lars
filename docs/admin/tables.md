@@ -150,7 +150,9 @@ Concrete consumers: Gallery movement is available only in Manual sort with the r
 
 ## Selection
 
-Selection is a trailing utility, not row identity.
+Selection is a trailing utility, not row identity. **Source review through `dev@0a1c11f3`:** The visual selected frame on shared Admin tables and hierarchies follows the **actually checked native input** (`:has(... input:checked)`) rather than a separately maintained `.is-selected` row marker, which can lag behind Livewire. The accent is inset so selection does not alter row sizing. Gallery cards likewise use their checked checkbox for the selection frame; the reusable table contract in `table-contract.css` owns this paint, not the previously duplicated inactive `task-surfaces.css` rules. Selection appearance is a projection, never a second selection state machine.
+
+For the Custom Page hierarchy, stable `component_id` keys identify the rendered component across reorder, while positional targets remain the existing canonical mutation arguments and must still be validated. The select-all checkbox derives checked/indeterminate/disabled/`aria-checked` from the intersection of **currently displayed** row targets and the selected target set; total selection count alone is insufficient if filtering or pagination hides members. An ordinary filter/page change must not force a new Selected editor or invalidate an unrelated draft merely to correct the header; an explicit selection change can activate Selected through the existing feature owner. [Shared Stage/Preview behavior](responsive.md#editorial-editorpreview-stages-current-source-through-deve1218132) owns the distinct preview-focus and tab lifecycle.
 
 When bulk selection exists:
 
