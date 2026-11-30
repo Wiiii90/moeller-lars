@@ -211,17 +211,17 @@ Ranked task tables expose a readable one-based **Position** when editorial order
 
 ## 9. Drag and ordering
 
-Pages site-tree reordering, Custom Page **Layout-area placement** and Home component ordering are **distinct domain operations** that share the established native Livewire drag primitive and the [Table/Hierarchy contract](tables.md#component-sequences). The Table owner preserves the user-accepted Pages root-before/middle/after and deliberate nesting gestures, empty-child target sizing, root separator and action/selection/keyboard behavior. No second pointer engine, extra drop surface, page-specific state machine or replacement layout is permitted as a shortcut. A backend reorder assertion does not substitute for a real drag/hover/drop review.
+Pages site-tree reordering, Custom Page **Layout-area placement** and Gallery/Journal item ordering are **distinct domain operations** that share the established native Livewire drag primitive and the [Table/Hierarchy contract](tables.md#component-sequences). The Table owner preserves the user-accepted Pages root-before/middle/after and deliberate nesting gestures, empty-child target sizing, root separator and action/selection/keyboard behavior. No second pointer engine, extra drop surface, page-specific state machine or replacement layout is permitted as a shortcut. A backend reorder assertion does not substitute for a real drag/hover/drop review.
 
 ## 10. Custom Page component table and Home child hierarchy
 
-The [Table/Hierarchy contract](tables.md#component-sequences) owns Custom Page's current **Position/Drag, Name, Component, Placement, Content, Actions and Selection** grammar and its genuine **Layout-area** child rows. Gallery, Hero Artworks, Blog and Exhibitions embedded templates are **real child Pages in the sidebar**, with dashed connector strokes and a **Name-cell-only** link to each full editor; they are not nested pseudo-pages, additional settings dialogs or extra rows below the component. Contact/List options are still edited inside their owning parent, while Home retains its separately scoped existing child presentation. Table/Layout hierarchy and Site Section/Page hierarchy are different domain relationships.
+The [Table/Hierarchy contract](tables.md#component-sequences) owns Custom Page's current **Position/Drag, Name, Component, Placement, Content, Actions and Selection** grammar and its genuine **Layout-area** child rows. Gallery, Hero Artworks, Blog and Exhibitions embedded templates are **real child Pages in the sidebar**, with dashed connector strokes and a **Name-cell-only** link to each full editor; they are not nested pseudo-pages, additional settings dialogs or extra rows below the component. Contact options are edited within their owning component, while the other active Gallery, Journal and Pages editors retain their own domain semantics. Table/Layout hierarchy and Site Section/Page hierarchy are different domain relationships.
 
 [Public Custom Page presentation](../public/site.md) owns Layout/embedded-module rendering, Image/media presentation, Contact Form width, headings and spacing; the [central structured-component model](../architecture/structured-components.md) distinguishes the current Layout/`page_id` model from dated historical Image-child evidence. A source-level structure or shared table is not itself user acceptance.
 
-## 11. Home component table
+## 11. Gallery Hero and other editor consumers
 
-Home Custom and Under Construction use the same shared table primitives as Custom Page, **not an identical set of child rows**. [Component sequences](tables.md#component-sequences) defines the current Home child/parent selection, action, ordering, disabled-state and Add Row behavior; [Notifications](notifications.md#admin-mutation-feedback-integration) defines exactly one successful message per real committed mutation and none for no-op/invalid actions. Do not convert Home's existing child workflows merely to make its DOM resemble Custom Page.
+The active Gallery Hero workspace, Journal and Pages editors reuse the established Stage, Table and Control primitives while retaining **their own domain models**. Do not recreate the retired Home component table or make one editor's native drag and bulk-action semantics override another's. [Component sequences](tables.md#component-sequences) owns Custom Page Layout placement and [Notifications](notifications.md#admin-mutation-feedback-integration) requires one meaningful feedback path per persisted mutation, never a false success for no-ops.
 
 ## 12. Journal table references
 
@@ -332,7 +332,7 @@ The UI-level invariant is **one coherent dialog language** across workspaces: sa
 
 ## 17. Rich Text editor UI
 
-The shared `AdminRichText` uses one editor and the existing Edit mutation boundary across Journal, Home and Custom Pages. Image positioning, captions, inline links, color/spacing, safe output and legacy Markdown conversion are specified **once** in [Editorial Rich Text](../content/rich-text.md). Dialog placement belongs to [Dialogs](dialogs.md); canonical media identity and ALT rules belong to [Media](../media.md). No page-specific editor, nested Action popup or second save path.
+The shared `AdminRichText` uses one editor and the existing Edit mutation boundary across Journal and Custom Pages. Image positioning, captions, inline links, color/spacing, safe output and legacy Markdown conversion are specified **once** in [Editorial Rich Text](../content/rich-text.md). Dialog placement belongs to [Dialogs](dialogs.md); canonical media identity and ALT rules belong to [Media](../media.md). No page-specific editor, nested Action popup or second save path.
 
 ## 18. Media picker behavior
 
