@@ -300,10 +300,12 @@ final class SafeRichTextRenderer
         // Every visual-editor image must identify a canonical Storage asset.
         // A bare external <img> would bypass the asset's publication,
         // availability and ALT checks.
+        $visualImageIds = [];
         foreach ($visualImageTags[0] as $imageTag) {
-            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag) !== 1) {
+            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
                 throw UnsafeRichTextException::unsupportedSyntax();
             }
+            $visualImageIds[] = (int) $idMatch[2];
         }
         $resolvedImages = [];
         if ($images !== []) {
@@ -312,11 +314,8 @@ final class SafeRichTextRenderer
             if ($requirePublicMedia) {
                 // Resolve in document order: repeated references to one asset
                 // may have different editorial ALT overrides.
-                foreach ($visualImageTags[0] as $imageTag) {
-                    if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
-                        throw UnsafeRichTextException::unsupportedSyntax();
-                    }
-                    $asset = $assets->get((int) $idMatch[2]);
+                foreach ($visualImageTags[0] as $index => $imageTag) {
+                    $asset = $assets->get($visualImageIds[$index]);
                     if (! $asset instanceof MediaAsset) {
                         throw UnsafeRichTextException::unsupportedSyntax();
                     }
