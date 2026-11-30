@@ -236,10 +236,34 @@ final class JournalEntryEditorSchema
 
     private static function hideDetailFlag(string $name, string $label): \Filament\Forms\Components\Checkbox
     {
-        return AdminControl::checkbox('show_'.$name, $label)
-            ->formatStateUsing(static fn (mixed $state): bool => $state === false)
-            ->dehydrateStateUsing(static fn (mixed $state): bool => ! (bool) $state)
-            ->default(false);
+        // A distinct UI state avoids inverting the same persisted Show value
+        // again when a Stage draft is rehydrated or navigation switches forms.
+        return AdminControl::checkbox('hide_'.$name, $label)->default(false);
+    }
+
+    /** @return array<string,bool> */
+    public static function visibilityFormState(Exhibition $entry): array
+    {
+        $state = [];
+        foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+            $state['hide_'.$field] = ! $entry->publicFieldVisible($field);
+        }
+
+        return $state;
+    }
+
+    /** Convert the UI's Hide values to the canonical persisted Show flags. */
+    public static function visibilityPayload(array $form): array
+    {
+        foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+            $hideKey = 'hide_'.$field;
+            if (array_key_exists($hideKey, $form)) {
+                $form['show_'.$field] = ! (bool) $form[$hideKey];
+                unset($form[$hideKey]);
+            }
+        }
+
+        return $form;
     }
 
     private static function venueDetail(mixed $venueName, string $field): ?string

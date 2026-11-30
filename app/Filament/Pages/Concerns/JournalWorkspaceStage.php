@@ -151,6 +151,10 @@ trait JournalWorkspaceStage
             ...app(JournalEntryEditorState::class)->for($entry),
         ];
 
+        if ($entry instanceof Exhibition) {
+            $form = [...$form, ...JournalEntryEditorSchema::visibilityFormState($entry)];
+        }
+
         if ($entry instanceof BlogPost) {
             $form['stage_excerpt_enabled'] = filled($form['excerpt'] ?? null);
             $form['stage_text_enabled'] = filled($form['body'] ?? null);
@@ -305,19 +309,13 @@ trait JournalWorkspaceStage
     private function journalStagePayload(Schema $schema, bool $validate = false): array
     {
         $form = $schema->getRawState();
-        // Raw Stage checkbox values express Hide, while persisted Exhibition
-        // fields express Show. Project them before the unsaved Public Preview.
-        // On validated Submit, Filament's dehydration yields the same values.
-        if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
-            foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
-                $key = 'show_'.$field;
-                if (array_key_exists($key, $form)) {
-                    $form[$key] = ! (bool) $form[$key];
-                }
-            }
-        }
         if ($validate) {
             $form = [...$form, ...$schema->getState()];
+        }
+        if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
+            // The UI's Hide values have distinct field names, so draft restore
+            // and repeated Stage projection never invert a saved Show twice.
+            $form = JournalEntryEditorSchema::visibilityPayload($form);
         }
         if ($this->journalTemplate() === JournalTemplate::Exhibitions
             && ! (bool) ($form['override_details_enabled'] ?? false)) {

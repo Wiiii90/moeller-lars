@@ -741,7 +741,11 @@ final class JournalWorkspace extends Page
 
                 $this->entryEditorOriginal = JournalEntryEditorState::mutationSnapshot($entry);
 
-                return [...$entry->attributesToArray(), ...app(JournalEntryEditorState::class)->for($entry)];
+                return [
+                    ...$entry->attributesToArray(),
+                    ...app(JournalEntryEditorState::class)->for($entry),
+                    ...JournalEntryEditorSchema::visibilityFormState($entry),
+                ];
             })
             ->schema(fn (Schema $schema, array $arguments): Schema => JournalEntryEditorSchema::exhibition(
                 $schema,
@@ -752,6 +756,7 @@ final class JournalWorkspace extends Page
             ->action(function (Action $action, Schema $schema, array $data, array $arguments): void {
                 $entry = $this->exhibition((int) ($arguments['exhibition'] ?? 0));
                 $before = JournalEntryEditorState::mutationSnapshot($entry);
+                $data = JournalEntryEditorSchema::visibilityPayload($data);
                 $data['site_section_id'] = $this->sectionId;
                 try {
                     $updated = $this->saveEditedEntry($entry, $data);
