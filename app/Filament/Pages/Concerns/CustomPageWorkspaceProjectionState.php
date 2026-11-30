@@ -52,7 +52,7 @@ trait CustomPageWorkspaceProjectionState
         $this->previewUrl = (string) $section->getAttribute('state') === 'published'
             ? app(SitePreviewContext::class)->previewUrlFor($section) : null;
 
-        $this->loadComponentProjection();
+        $this->loadComponentProjection(contentChanged: true);
         if ($navigationChanged) {
             // Filament's native Sidebar component listens to the same event
             // used after Pages mutations, so child editors appear immediately.
@@ -279,7 +279,6 @@ trait CustomPageWorkspaceProjectionState
     private function refreshFromFirstPage(): void
     {
         $this->page = 1;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -359,7 +358,7 @@ trait CustomPageWorkspaceProjectionState
         return $items;
     }
 
-    private function loadComponentProjection(): void
+    private function loadComponentProjection(bool $contentChanged = false): void
     {
         $settings = $this->settings();
         // Table targets encode presentation positions. Carry selection across
@@ -500,11 +499,11 @@ trait CustomPageWorkspaceProjectionState
         $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool =>
             in_array($row['component_id'], $selectedIds, true)), 'target');
         // Search/pagination may have removed the current member of Selected.
-        if ($this->customStagePanel === 'selected'
+        if ($this->selectedCustomComponentId !== null
             && ! in_array($this->selectedCustomComponentId, $this->customStageSelectedIds(), true)) {
-            $this->onCustomStageSelectionChanged();
+            $this->onCustomStageSelectionChanged(activateSelected: false, refreshPreview: false);
         }
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        $this->syncCustomPreviewFocus(forceRefresh: $contentChanged);
 
         $this->metrics = [
             ['label' => 'Components', 'value' => RegionalFormats::adminNumber(count($blocks)), 'description' => 'Page sequence'],

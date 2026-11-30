@@ -111,7 +111,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page--;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -122,7 +121,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page++;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -134,7 +132,7 @@ trait CustomPageWorkspaceLifecycle
     public function selectAllVisible(bool $selected): void
     {
         if (! $selected) {
-            $this->clearSelections();
+            $this->selectedComponentTargets = [];
             $this->onCustomStageSelectionChanged();
 
             return;
