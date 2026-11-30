@@ -253,8 +253,8 @@ trait CustomPageWorkspaceForms
                     $nameField,
                     $typeField,
                     Select::make('layout_area_id')
-                        ->label('Layout Area')
-                        ->placeholder('Full width')
+                        ->label('Placement')
+                        ->placeholder('Full width (keep position)')
                         ->options(fn (): array => $this->layoutAreaOptions())
                         ->visible(fn (Get $get): bool => $get('type') !== 'layout')
                         ->nullable(),
@@ -504,11 +504,13 @@ trait CustomPageWorkspaceForms
                 continue;
             }
             $name = CustomPageSetting::layoutLabel($block, $document);
+            $options['before:'.$block['id']] = 'Before '.$name.' (full width)';
             foreach ($block['areas'] ?? [] as $index => $area) {
                 if (is_array($area) && is_string($area['id'] ?? null)) {
-                    $options[$area['id']] = $name.': Area '.($index + 1);
+                    $options[$area['id']] = 'Inside '.$name.': Area '.($index + 1);
                 }
             }
+            $options['after:'.$block['id']] = 'After '.$name.' (full width)';
         }
 
         return $options;
@@ -643,7 +645,8 @@ trait CustomPageWorkspaceForms
         }
 
         if ($type !== 'layout' && is_string($data['layout_area_id'] ?? null)
-            && $data['layout_area_id'] !== '') {
+            && $data['layout_area_id'] !== ''
+            && ! preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $data['layout_area_id'])) {
             $payload['layout_area_id'] = $data['layout_area_id'];
         }
         if (is_string($data['layout_divider_before'] ?? null)
@@ -652,6 +655,16 @@ trait CustomPageWorkspaceForms
         }
 
         return $payload;
+    }
+
+    /** Relative position is a form instruction, not a persisted Layout Area. */
+    private function componentPlacement(array $data): ?string
+    {
+        $value = $data['layout_area_id'] ?? null;
+
+        return is_string($value)
+            && preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $value)
+            ? $value : null;
     }
 
     /** Left is implicit to preserve the historical image representation. */

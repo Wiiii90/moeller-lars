@@ -317,6 +317,7 @@ trait CustomPageWorkspaceComponentActions
             $changed = app(CustomPageEditorialService::class)->addBlock(
                 $this->settings(),
                 $this->componentPayload($data),
+                $this->componentPlacement($data),
             );
             if (! $changed) {
                 return;
@@ -386,7 +387,9 @@ trait CustomPageWorkspaceComponentActions
             ->schema($this->componentEditorSchema())
             ->modalHeading(__('Add component'))
             ->action(function (array $data): void {
-                app(CustomPageEditorialService::class)->addBlock($this->settings(), $this->componentPayload($data));
+                app(CustomPageEditorialService::class)->addBlock(
+                    $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
+                );
 
                 $this->clearSelections();
                 $this->reloadWorkspace();
@@ -476,6 +479,7 @@ trait CustomPageWorkspaceComponentActions
                     $payload = $this->componentPayload($data, $existing);
                     $changed = app(CustomPageEditorialService::class)->updateBlock(
                         $this->settings(), $index, $type, $payload, $this->editingComponentOriginal,
+                        $this->componentPlacement($data),
                     );
                 } catch (ValidationException $exception) {
                     $this->throwComponentEditValidation($exception);

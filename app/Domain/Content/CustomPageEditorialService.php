@@ -15,9 +15,9 @@ final class CustomPageEditorialService
     public function __construct(private readonly AdminAuditService $audit) {}
 
     /** @param array<string, mixed> $block */
-    public function addBlock(CustomPageSetting $settings, array $block): bool
+    public function addBlock(CustomPageSetting $settings, array $block, ?string $placement = null): bool
     {
-        return DB::transaction(function () use ($settings, $block): bool {
+        return DB::transaction(function () use ($settings, $block, $placement): bool {
             $fresh = $this->locked($settings);
             $blocks = $fresh->components();
             $type = $block['type'] ?? null;
@@ -26,15 +26,18 @@ final class CustomPageEditorialService
                 throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
             }
             $blocks[] = $block;
+            if ($placement !== null) {
+                $blocks = $this->placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
+            }
 
             return $this->persist($fresh, $blocks);
         });
     }
 
     /** @param array<string, mixed> $block */
-    public function updateBlock(CustomPageSetting $settings, int $index, string $expectedType, array $block, ?array $expectedBlock = null): bool
+    public function updateBlock(CustomPageSetting $settings, int $index, string $expectedType, array $block, ?array $expectedBlock = null, ?string $placement = null): bool
     {
-        return DB::transaction(function () use ($settings, $index, $expectedType, $block, $expectedBlock): bool {
+        return DB::transaction(function () use ($settings, $index, $expectedType, $block, $expectedBlock, $placement): bool {
             $fresh = $this->locked($settings);
             $blocks = $fresh->components();
             $this->assertTarget($blocks, $index, $expectedType);
@@ -49,9 +52,64 @@ final class CustomPageEditorialService
             } else {
                 $blocks[$index] = $block;
             }
+            if ($placement !== null) {
+                $blocks = $this->placeRelativeToLayout($blocks, $index, $placement);
+            }
 
             return $this->persist($fresh, $blocks);
         });
+    }
+
+    /**
+     * A full-width component can be anchored immediately before or after a
+     * Layout without creating a fictitious Layout Area or persisting a
+     * second ordering representation. Working and Published keep the same
+     * canonical ordered blocks document.
+     *
+     * @param list<array<string,mixed>> $blocks
+     * @return list<array<string,mixed>>
+     */
+    private function placeRelativeToLayout(array $blocks, int $index, string $placement): array
+    {
+        if (! preg_match('/^(before|after):([a-z0-9-]{8,64})$/i', $placement, $matches)) {
+            throw ValidationException::withMessages([
+                'layout_area_id' => 'Choose a valid position relative to a Layout.',
+            ]);
+        }
+        if (($blocks[$index]['type'] ?? null) === 'layout') {
+            throw ValidationException::withMessages([
+                'layout_area_id' => 'Layouts can only be placed at the top level.',
+            ]);
+        }
+        $layoutId = $matches[2];
+        $found = false;
+        foreach ($blocks as $candidate) {
+            if (($candidate['type'] ?? null) === 'layout'
+                && ($candidate['id'] ?? null) === $layoutId) {
+                $found = true;
+                break;
+            }
+        }
+        if (! $found) {
+            throw ValidationException::withMessages([
+                'layout_area_id' => 'The selected Layout no longer exists.',
+            ]);
+        }
+
+        $component = $blocks[$index];
+        unset($component['layout_area_id']);
+        array_splice($blocks, $index, 1);
+        foreach ($blocks as $targetIndex => $candidate) {
+            if (($candidate['type'] ?? null) === 'layout'
+                && ($candidate['id'] ?? null) === $layoutId) {
+                $insert = $targetIndex + ($matches[1] === 'after' ? 1 : 0);
+                array_splice($blocks, $insert, 0, [$component]);
+
+                return $blocks;
+            }
+        }
+
+        throw new \LogicException('The selected Layout disappeared during a single placement operation.');
     }
 
     /**
@@ -154,7 +212,8 @@ final class CustomPageEditorialService
         if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
             || ($destination !== 'root'
                 && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination)
-                && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination))) {
+                && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination)
+                && ! preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination))) {
             throw ValidationException::withMessages(['component' => 'Choose a valid layout destination.']);
         }
 
@@ -164,6 +223,18 @@ final class CustomPageEditorialService
             $index = (int) $matches[1];
             $this->assertTarget($blocks, $index, $matches[2]);
             $component = $blocks[$index];
+            $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
+            if ($relative) {
+                $before = AdminOrderingState::fingerprints($blocks);
+                $blocks = $this->placeRelativeToLayout($blocks, $index, $destination);
+
+                return $this->persist($fresh, $blocks, [
+                    'action' => 'site_section.page_components_reordered',
+                    'scope' => 'page-components:'.(int) $fresh->getAttribute('site_section_id'),
+                    'before' => $before,
+                    'after' => AdminOrderingState::fingerprints($blocks),
+                ]);
+            }
             $areaId = $destination === 'root' ? null : $destination;
 
             if (str_starts_with($destination, 'layout:')) {

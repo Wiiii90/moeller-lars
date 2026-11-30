@@ -179,16 +179,19 @@ trait CustomPageWorkspaceSelectedStage
                     $this->selectedCustomComponentTarget = $target;
                     $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
                     $state = $this->customStageSelectedForm->getState();
-                    $payloads[$target] = $this->componentPayload([...$state, 'type' => $type], $current);
+                    $payloads[$target] = [
+                        'block' => $this->componentPayload([...$state, 'type' => $type], $current),
+                        'placement' => $this->componentPlacement($state),
+                    ];
                 }
 
                 $changed = 0;
-                foreach ($payloads as $target => $payload) {
+                foreach ($payloads as $target => $entry) {
                     $failedTarget = $target;
                     [$index, $type] = explode(':', $target, 2);
                     $changed += (int) app(CustomPageEditorialService::class)->updateBlock(
-                        $this->settings(), (int) $index, $type, $payload,
-                        $this->customStageSelectedOriginals[$target],
+                        $this->settings(), (int) $index, $type, $entry['block'],
+                        $this->customStageSelectedOriginals[$target], $entry['placement'],
                     );
                 }
 
