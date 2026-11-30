@@ -26,6 +26,7 @@ final class CustomPageSetting extends Model
         'video',
         'text',
         'layout',
+        'empty_space',
         'gallery',
         'hero_artworks',
         'exhibitions',
@@ -38,6 +39,12 @@ final class CustomPageSetting extends Model
     public const MEDIA_COMPONENT_TYPES = ['image', 'video'];
 
     public const EMBEDDED_COMPONENT_TYPES = ['gallery', 'hero_artworks', 'exhibitions', 'blog'];
+
+    public const DEFAULT_SPACE_HEIGHT = 80;
+
+    public const DEFAULT_SPACE_UNIT = 'px';
+
+    public const SPACE_HEIGHT_LIMITS = ['px' => 2000, 'vh' => 100];
 
     public const LAYOUT_GAPS = ['none', 'small', 'medium', 'large'];
 
@@ -167,7 +174,8 @@ final class CustomPageSetting extends Model
 
     public function componentHeadingVisible(array $block): bool
     {
-        return $this->componentHeadingOverride($block) ?? $this->componentHeadingDefault();
+        return ($block['type'] ?? null) !== 'empty_space'
+            && ($this->componentHeadingOverride($block) ?? $this->componentHeadingDefault());
     }
 
     public function componentHeadingText(array $block): string
@@ -374,6 +382,27 @@ final class CustomPageSetting extends Model
         return ($block['video_controls_enabled'] ?? true) !== false;
     }
 
+    /** @return array{height:int,unit:string} */
+    public static function emptySpaceDimensions(array $block): array
+    {
+        $unit = $block['unit'] ?? self::DEFAULT_SPACE_UNIT;
+        if (! is_string($unit) || ! array_key_exists($unit, self::SPACE_HEIGHT_LIMITS)) {
+            throw ValidationException::withMessages(['unit' => 'Choose px or vh.']);
+        }
+
+        $raw = $block['height'] ?? self::DEFAULT_SPACE_HEIGHT;
+        $height = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => [
+                'min_range' => 1,
+                'max_range' => self::SPACE_HEIGHT_LIMITS[$unit],
+            ]]) : false;
+        if ($height === false) {
+            throw ValidationException::withMessages(['height' => 'Enter a whole number between 1 and '.self::SPACE_HEIGHT_LIMITS[$unit].'.']);
+        }
+
+        return ['height' => $height, 'unit' => $unit];
+    }
+
     public static function componentPublished(array $block): bool
     {
         return ($block['published'] ?? true) === true;
@@ -549,9 +578,10 @@ final class CustomPageSetting extends Model
                         ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'children' => $this->normalizeContactChildren($block),
                 ],
+                'empty_space' => ['type' => 'empty_space', 'published' => $published, ...self::emptySpaceDimensions($block)],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
                 if (! in_array($type, ['text', 'contact'], true)
                     && $this->componentHeadingOverride($block) !== null) {
                     $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
@@ -802,7 +832,7 @@ final class CustomPageSetting extends Model
                 throw ValidationException::withMessages(['blocks' => 'Choose a supported layout separator.']);
             }
 
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
                 $alignment = $block['heading_alignment'] ?? null;
                 if ($alignment !== null && (! is_string($alignment)
                     || ! array_key_exists($alignment, SitePageHeading::ALIGNMENTS))) {
@@ -835,10 +865,13 @@ final class CustomPageSetting extends Model
                 }
                 $this->validateMediaComponent($block, $public);
             }
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)
                 && array_key_exists('heading_enabled', $block)
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
+            }
+            if ($type === 'empty_space') {
+                self::emptySpaceDimensions($block);
             }
             if ($type === 'text') {
                 $this->validateRichText($block['body'] ?? null, 'blocks.'.$blockIndex.'.body', $public);

@@ -542,6 +542,11 @@ trait CustomPageWorkspaceProjectionState
 
             return ['primary' => $title !== '' ? $title : $body, 'secondary' => $title !== '' ? $body : '', 'meta' => ''];
         }
+        if ($type === 'empty_space') {
+            $space = CustomPageSetting::emptySpaceDimensions($block);
+
+            return ['primary' => RegionalFormats::adminNumber($space['height']).' '.$space['unit'], 'secondary' => '', 'meta' => ''];
+        }
         if ($type === 'layout') {
             $columns = (int) ($block['columns'] ?? 2);
             $rows = (int) ($block['rows'] ?? 1);
@@ -620,6 +625,8 @@ trait CustomPageWorkspaceProjectionState
             $parts[] = $block['title'] ?? null;
             $parts[] = $block['body'] ?? null;
 
+        } elseif ($type === 'empty_space') {
+            $parts[] = $this->componentContent($settings, $block, null)['primary'];
         } elseif ($type === 'contact') {
             $parts[] = implode(' ', array_map(
                 static fn (array $child): string => self::CONTACT_CHILD_LABELS[(string) ($child['type'] ?? '')] ?? '',

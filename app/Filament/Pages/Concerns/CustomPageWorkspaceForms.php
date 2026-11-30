@@ -8,6 +8,7 @@ use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
+use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminRichText;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
@@ -148,6 +149,7 @@ trait CustomPageWorkspaceForms
             'column_width_3' => 25,
             'column_width_4' => 25,
             'name' => '',
+            ...CustomPageSetting::emptySpaceDimensions([]),
             'media_asset_id' => null,
             'image_scale_percent' => CustomPageSetting::DEFAULT_IMAGE_SCALE_PERCENT,
             'image_alignment' => 'left',
@@ -195,9 +197,10 @@ trait CustomPageWorkspaceForms
         return [
             Grid::make()
                 ->columns(['default' => 1, 'sm' => 2])
-                ->schema([
+                ->schema(fn (Get $get): array => [
                     $nameField,
                     $typeField,
+                    ...($get('type') === 'empty_space' ? [$dynamicFields] : []),
                     Select::make('layout_area_id')
                         ->label('Placement')
                         ->placeholder('Full width (keep position)')
@@ -219,7 +222,7 @@ trait CustomPageWorkspaceForms
                                 $set('rows', 1);
                             }
                         }),
-                    $dynamicFields,
+                    ...($get('type') !== 'empty_space' ? [$dynamicFields] : []),
                 ]),
         ];
     }
@@ -249,6 +252,23 @@ trait CustomPageWorkspaceForms
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
                 ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
+            ],
+            'empty_space' => [
+                AdminControl::number('height', 'Height')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(fn (Get $get): int => CustomPageSetting::SPACE_HEIGHT_LIMITS[(string) $get('unit')]
+                        ?? CustomPageSetting::SPACE_HEIGHT_LIMITS[CustomPageSetting::DEFAULT_SPACE_UNIT])
+                    ->default(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+                    ->required()
+                    ->live(onBlur: true, condition: $stage),
+                AdminControl::select('unit')
+                    ->label(AdminHelp::label('Unit', 'Space unit help',
+                        'px: Fixed height in CSS pixels. vh: Relative to the viewport height; 25 vh is one quarter of the browser viewport height.'))
+                    ->options(['px' => 'px', 'vh' => 'vh'])
+                    ->default(CustomPageSetting::DEFAULT_SPACE_UNIT)
+                    ->required()
+                    ->live(condition: $stage),
             ],
             'layout' => [
                 Select::make('rows')->label('Rows')->options(array_combine(
@@ -570,11 +590,17 @@ trait CustomPageWorkspaceForms
                 'body' => ($data['text_enabled'] ?? true)
                     ? ($data['body'] ?? ($existing['body'] ?? null)) : null,
             ],
+            'empty_space' => ['type' => 'empty_space', 'published' => $published,
+                ...CustomPageSetting::emptySpaceDimensions([
+                    'height' => $data['height'] ?? ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
+                    'unit' => $data['unit'] ?? ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
+                ]),
+            ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+        if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
             $headingOverride = $this->componentHeadingOverride($data, $existing);
             if ($headingOverride !== null) {
                 $payload['heading_enabled'] = $headingOverride;

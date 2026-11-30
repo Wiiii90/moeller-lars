@@ -27,6 +27,7 @@ final class EditorialComponentConversion
             'hero_artworks', 'exhibitions', 'blog' => ['type' => $targetType, 'published' => $published],
             'text' => ['type' => 'text', 'published' => $published, 'body' => null],
             'layout' => CustomPageSetting::layoutBlock($published),
+            'empty_space' => ['type' => 'empty_space', 'published' => $published, ...CustomPageSetting::emptySpaceDimensions([])],
             'contact' => [
                 'type' => 'contact',
                 'published' => $published,
@@ -49,7 +50,7 @@ final class EditorialComponentConversion
             $converted['name'] = $name;
         }
 
-        if (! in_array($targetType, ['layout', 'legal_disclaimer'], true)) {
+        if (! in_array($targetType, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
             $override = (new CustomPageSetting)->componentHeadingOverride($block);
             if ($override !== null) {
                 $converted['heading_enabled'] = $override;

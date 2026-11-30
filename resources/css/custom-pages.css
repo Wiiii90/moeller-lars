@@ -29,6 +29,12 @@
 .custom-page__component {
     min-width: 0;
 }
+/* An Empty Space contributes only vertical room. The selected Stage draft
+   has a non-sizing outline; the normal Preview and public page stay blank. */
+.custom-page__space--editing {
+    outline: 1px dashed currentColor;
+    outline-offset: -1px;
+}
 /* Embedded templates form a local responsive sizing context within a Layout area. */
 .custom-page__embedded {
     min-width: 0;
