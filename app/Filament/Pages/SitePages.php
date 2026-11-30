@@ -319,7 +319,7 @@ final class SitePages extends Page
     /** One heading settings panel for the Pages Stage and Settings dialog. */
     private function pagesHeadingSettingsPanel(): Group
     {
-        return AdminPanelControl::make('Activate Page Heading', 'page_heading_enabled', [
+        return AdminPanelControl::make('Show page headings', 'page_heading_enabled', [
             AdminControl::select('page_heading_alignment', 'Alignment')
                 ->options(SitePageHeading::ALIGNMENTS)
                 ->default('left')

@@ -507,7 +507,7 @@ trait CustomPageWorkspaceComponentActions
             }
             $data['contact_social_selected'][$platform] = (bool) $value;
         } elseif (in_array($key, [
-            'title', 'heading_enabled', 'contact_email_enabled',
+            'heading_enabled', 'contact_email_enabled',
             'contact_social_enabled', 'contact_form_enabled',
         ], true)) {
             $data[$key] = $value;

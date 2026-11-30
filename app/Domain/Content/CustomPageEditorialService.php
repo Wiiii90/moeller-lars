@@ -426,18 +426,39 @@ final class CustomPageEditorialService
         });
     }
 
-    /** Audited per-Custom-Page component heading default, independent of
-     * the site-wide Page Heading managed by Pages/General.
+    /** Every Custom Page heading setting is saved through the existing
+     * audited editorial owner, not a second preferences store.
      */
-    public function updateComponentHeadingDefault(CustomPageSetting $settings, bool $enabled): bool
+    public function updateComponentHeadingSetting(CustomPageSetting $settings, string $field, mixed $value): bool
     {
-        return DB::transaction(function () use ($settings, $enabled): bool {
+        $allowed = [
+            'component_heading_enabled' => [true, false],
+            'component_heading_alignment' => SitePageHeading::ALIGNMENTS,
+            'component_heading_divider' => SitePageHeading::DIVIDERS,
+        ];
+        if (! array_key_exists($field, $allowed)) {
+            throw new \InvalidArgumentException('Unsupported component heading setting.');
+        }
+        if ($field === 'component_heading_enabled') {
+            if (! is_bool($value)) {
+                throw ValidationException::withMessages([$field => 'Choose whether to display component headings.']);
+            }
+        } elseif (! is_string($value) || ! array_key_exists($value, $allowed[$field])) {
+            throw ValidationException::withMessages([$field => 'Choose a supported heading appearance.']);
+        }
+
+        return DB::transaction(function () use ($settings, $field, $value): bool {
             $fresh = $this->locked($settings);
-            if ($fresh->componentHeadingDefault() === $enabled) {
+            $current = match ($field) {
+                'component_heading_enabled' => $fresh->componentHeadingDefault(),
+                'component_heading_alignment' => $fresh->componentHeadingAlignment(),
+                default => $fresh->componentHeadingDivider(),
+            };
+            if ($current === $value) {
                 return false;
             }
             $actor = $this->audit->requireActor();
-            $fresh->forceFill(['component_heading_enabled' => $enabled])->save();
+            $fresh->forceFill([$field => $value])->save();
             $this->audit->record(
                 $actor,
                 'site_section.updated',

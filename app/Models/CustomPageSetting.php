@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
-#[Fillable(['blocks', 'component_heading_enabled'])]
+#[Fillable(['blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
 #[Guarded(['id', 'site_section_id'])]
 final class CustomPageSetting extends Model
 {
@@ -89,21 +89,59 @@ final class CustomPageSetting extends Model
         $this->validateBlocks(requirePublicMedia: false);
     }
 
-    /** Custom Page-level default for Text and Contact component headings. */
+    /** Per-Custom-Page defaults, independent from Page Heading in General. */
     public function componentHeadingDefault(): bool
     {
         return (bool) $this->getAttribute('component_heading_enabled');
     }
 
-    /** Existing blocks without a heading mode preserve their legacy behavior. */
-    public function componentHeadingVisible(array $block): bool
+    public function componentHeadingAlignment(): string
+    {
+        $value = $this->getAttribute('component_heading_alignment');
+
+        return is_string($value) && in_array($value, ['left', 'center', 'right'], true)
+            ? $value : 'left';
+    }
+
+    public function componentHeadingDivider(): string
+    {
+        $value = $this->getAttribute('component_heading_divider');
+
+        return is_string($value) && in_array($value, ['none', ...self::DIVIDER_VARIANTS], true)
+            ? $value : 'none';
+    }
+
+    /** Legacy mode values are read once and normalized to the existing
+     * nullable heading_enabled override. No new heading mode is authored.
+     */
+    public function componentHeadingOverride(array $block): ?bool
     {
         return match ($block['heading_mode'] ?? null) {
-            'inherit' => $this->componentHeadingDefault(),
+            'inherit' => null,
             'show' => true,
             'hide' => false,
-            default => (bool) ($block['heading_enabled']
-                ?? (($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null))),
+            default => array_key_exists('heading_enabled', $block)
+                ? (bool) $block['heading_enabled'] : null,
+        };
+    }
+
+    public function componentHeadingVisible(array $block): bool
+    {
+        return $this->componentHeadingOverride($block) ?? $this->componentHeadingDefault();
+    }
+
+    public function componentHeadingText(array $block): string
+    {
+        $name = trim((string) ($block['name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        return match ($block['type'] ?? null) {
+            'text' => 'Rich Text',
+            'hero_artworks' => 'Hero Artworks',
+            'legal_disclaimer' => 'Legal Disclaimer',
+            default => ucwords(str_replace('_', ' ', (string) ($block['type'] ?? 'Component'))),
         };
     }
 
@@ -395,32 +433,30 @@ final class CustomPageSetting extends Model
                 'text' => [
                     'type' => 'text',
                     'published' => $published,
-                    ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
-                    ...(array_key_exists('heading_mode', $block) ? ['heading_mode' => $block['heading_mode']] : []),
-                    'title' => $this->nullableTrimmedString($block['title'] ?? null),
+                    ...($this->componentHeadingOverride($block) !== null
+                        ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'body' => $block['body'] ?? null,
                 ],
                 'contact' => [
                     'type' => 'contact',
                     'published' => $published,
-                    ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
-                    ...(array_key_exists('heading_mode', $block) ? ['heading_mode' => $block['heading_mode']] : []),
-                    'title' => $this->nullableTrimmedString($block['title'] ?? null),
+                    ...($this->componentHeadingOverride($block) !== null
+                        ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'children' => $this->normalizeContactChildren($block),
                 ],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
-                if (array_key_exists('heading_mode', $block)) {
-                    $canonical['heading_mode'] = $block['heading_mode'];
-                }
-                if (! in_array($type, ['text', 'contact'], true)
-                    && array_key_exists('title', $block)) {
-                    $canonical['title'] = $this->nullableTrimmedString($block['title']);
-                }
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'text', 'contact'], true)
+                && $this->componentHeadingOverride($block) !== null) {
+                $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
             }
             if ($type !== 'layout') {
                 $name = $this->nullableTrimmedString($block['name'] ?? null);
+                if ($name === null) {
+                    // Preserve historical titles when retiring the redundant
+                    // Heading text control; future edits use Name exclusively.
+                    $name = $this->nullableTrimmedString($block['title'] ?? null);
+                }
                 if ($name !== null) {
                     $canonical['name'] = $name;
                 }
@@ -664,29 +700,10 @@ final class CustomPageSetting extends Model
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
             }
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)
-                && array_key_exists('heading_mode', $block)
-                && ! in_array($block['heading_mode'], ['inherit', 'show', 'hide'], true)) {
-                throw ValidationException::withMessages(['blocks' => 'Choose a supported component heading mode.']);
-            }
-            if (! in_array($type, ['text', 'contact', 'layout', 'legal_disclaimer'], true)
-                && array_key_exists('title', $block)
-                && $block['title'] !== null
-                && (! is_string($block['title']) || mb_strlen($block['title']) > 160)) {
-                throw ValidationException::withMessages(['blocks' => 'Component headings must be short text.']);
-            }
             if ($type === 'text') {
-                $title = $block['title'] ?? null;
-                if ($title !== null && (! is_string($title) || mb_strlen($title) > 160)) {
-                    throw ValidationException::withMessages(['blocks' => 'Text component headings must be short text.']);
-                }
                 $this->validateRichText($block['body'] ?? null, 'blocks.'.$blockIndex.'.body', $public);
             }
             if ($type === 'contact') {
-                $title = $block['title'] ?? null;
-                if ($title !== null && (! is_string($title) || mb_strlen($title) > 160)) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact headings must be short text.']);
-                }
                 $this->validateContactComponent($block);
             }
             if ($type === 'legal_disclaimer') {

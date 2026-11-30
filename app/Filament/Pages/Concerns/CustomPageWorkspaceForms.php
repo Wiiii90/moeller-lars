@@ -187,9 +187,7 @@ trait CustomPageWorkspaceForms
         return [
             'type' => 'text',
             'publication_state' => 'unpublished',
-            'title' => '',
-            'heading_enabled' => $this->settings()->componentHeadingDefault(),
-            'heading_mode' => 'inherit',
+            'text_enabled' => true,
             'body' => '',
             'layout_area_id' => null,
             'layout_divider_before' => 'none',
@@ -230,7 +228,7 @@ trait CustomPageWorkspaceForms
                     ->fill()
             );
 
-        // Name is the internal editorial identity; public headings are separate.
+        // Name is the single editorial and public heading identity.
         // Publication is controlled by the existing row/modal Action.
         $nameField = AdminControl::text('name', 'Name')
             ->maxLength(160)
@@ -243,7 +241,7 @@ trait CustomPageWorkspaceForms
         $dynamicFields = Grid::make()
             ->columns(['default' => 1, 'sm' => 2])
             ->schema(fn (Get $get): array => [
-                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange, $stage),
+                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange, $stage, $selected || $onTypeChange !== null),
             ])
             ->key('dynamicComponentFields')
             ->columnSpanFull();
@@ -281,7 +279,7 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return list<mixed> */
-    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false): array
+    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false, bool $editHeading = false): array
     {
         return match ($type) {
             'image', 'video' => [
@@ -304,7 +302,7 @@ trait CustomPageWorkspaceForms
                 ...($type === 'video' ? [
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
                 ] : []),
-                $this->componentHeadingPanel(stage: $stage),
+                ...($editHeading ? [$this->componentHeadingToggle()] : []),
             ],
             'layout' => [
                 Select::make('rows')->label('Rows')->options(array_combine(
@@ -328,14 +326,30 @@ trait CustomPageWorkspaceForms
                         ->options(['sequence' => 'Sequence', 'two_columns' => 'Two columns'])
                         ->default('sequence')->required(),
                 ] : []),
-                $this->componentHeadingPanel(stage: $stage),
+                ...($editHeading ? [$this->componentHeadingToggle()] : []),
             ],
             'text' => [
-                $this->componentHeadingPanel(stage: $stage),
-                ...AdminRichText::schema('body', 'Text Editor', stageCompact: $stage, previewLive: $stage),
+                ...($editHeading ? [$this->componentHeadingToggle()] : []),
+                AdminPanelControl::make(
+                    'Text Editor',
+                    'text_enabled',
+                    AdminRichText::schema(
+                        'body', 'Text Editor', null,
+                        allowEmbeddedMedia: true,
+                        hideLabel: true,
+                        stageCompact: $stage,
+                        panelEmbedded: true,
+                        previewLive: $stage,
+                    ),
+                    collapsible: true,
+                    bodyColumns: ['default' => 1],
+                    dense: $stage,
+                    hideWhenDisabled: true,
+                    defaultEnabled: true,
+                ),
             ],
             'contact' => [
-                $this->componentHeadingPanel($onContactChange, $stage),
+                ...($editHeading ? [$this->componentHeadingToggle($onContactChange)] : []),
                 $this->contactEditorField(
                     Toggle::make('contact_email_enabled')->label('Public Email')->default(true)->live(),
                     'contact_email_enabled', $onContactChange,
@@ -374,71 +388,37 @@ trait CustomPageWorkspaceForms
         };
     }
 
-    /** A component inherits this Custom Page's default until explicitly
-     * shown or hidden. The PanelControl retains the existing edit grammar.
+    /** Per-component visibility is available only in Selected/Edit.
+     * New/Add inherits the Custom Page setting without any heading UI.
      */
-    private function componentHeadingPanel(?Closure $onContactChange = null, bool $stage = false): \Filament\Schemas\Components\Group
+    private function componentHeadingToggle(?Closure $onContactChange = null): mixed
     {
-        $heading = TextInput::make('title')->label('Heading')
-            ->placeholder(fn (Get $get): string => trim((string) ($get('name') ?? '')) ?: 'Use component name')
-            ->maxLength(160)->columnSpanFull();
-        if ($stage) {
-            $heading->live(debounce: 300);
-        }
+        $toggle = AdminControl::toggle('heading_enabled', 'Show heading')->live();
         if ($onContactChange !== null) {
-            $heading = $this->contactEditorField($heading, 'title', $onContactChange, blur: true);
+            $toggle->afterStateUpdated(fn (mixed $state) => $onContactChange('heading_enabled', (bool) $state));
         }
 
-        $mode = Select::make('heading_mode')
-            ->label('Heading behavior')
-            ->options([
-                'inherit' => 'Use Custom Page default',
-                'show' => 'Show for this component',
-                'hide' => 'Hide for this component',
-            ])
-            ->default('inherit')
-            ->native()
-            ->live()
-            ->afterStateUpdated(function (mixed $state, Set $set) use ($onContactChange): void {
-                $set('heading_enabled', match ($state) {
-                    'show' => true,
-                    'hide' => false,
-                    default => $this->settings()->componentHeadingDefault(),
-                });
-                if ($onContactChange !== null) {
-                    $onContactChange('heading_mode', $state);
-                }
-            })
-            ->columnSpanFull();
-
-        return \Filament\Schemas\Components\Group::make([
-            $mode,
-            AdminPanelControl::make(
-                'Show heading', 'heading_enabled', [$heading],
-                function (mixed $state, Set $set) use ($onContactChange): void {
-                    $mode = (bool) $state ? 'show' : 'hide';
-                    $set('heading_mode', $mode);
-                    if ($onContactChange !== null) {
-                        $onContactChange('heading_mode', $mode);
-                    }
-                },
-                bodyColumns: ['default' => 1],
-                hideWhenDisabled: true,
-            ),
-        ])->columns(1)->columnSpanFull();
+        return $toggle->columnSpanFull();
     }
 
-    /** @param array<string,mixed> $data
-     * @param array<string,mixed>|null $existing
-     */
-    private function componentHeadingMode(array $data, ?array $existing): string
+    /** @param array<string,mixed>|null $existing */
+    private function componentHeadingOverride(array $data, ?array $existing): ?bool
     {
-        $mode = $data['heading_mode'] ?? ($existing['heading_mode'] ?? 'inherit');
-        if (! is_string($mode) || ! in_array($mode, ['inherit', 'show', 'hide'], true)) {
-            throw ValidationException::withMessages(['heading_mode' => 'Choose a supported heading behavior.']);
+        if ($existing === null) {
+            return null;
+        }
+        $old = $this->settings()->componentHeadingOverride($existing);
+        if (! array_key_exists('heading_enabled', $data)) {
+            return $old;
+        }
+        $requested = (bool) $data['heading_enabled'];
+        // Editing unrelated fields must not turn inherited headings into
+        // fixed individual overrides of today's global value.
+        if ($old === null && $requested === $this->settings()->componentHeadingDefault()) {
+            return null;
         }
 
-        return $mode;
+        return $requested;
     }
 
     /**
@@ -508,9 +488,7 @@ trait CustomPageWorkspaceForms
             ...$block,
             'name' => $block['name'] ?? '',
             'heading_enabled' => $this->settings()->componentHeadingVisible($block),
-            'heading_mode' => $block['heading_mode'] ?? (
-                $this->settings()->componentHeadingVisible($block) ? 'show' : 'hide'
-            ),
+            'text_enabled' => filled($block['body'] ?? null),
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',
         ];
         if (in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
@@ -585,18 +563,17 @@ trait CustomPageWorkspaceForms
             'text' => [
                 'type' => 'text',
                 'published' => $published,
-                'heading_mode' => $this->componentHeadingMode($data, $existing),
-                'title' => $data['title'] ?? ($existing['title'] ?? null),
-                'body' => $data['body'] ?? ($existing['body'] ?? null),
+                'body' => ($data['text_enabled'] ?? true)
+                    ? ($data['body'] ?? ($existing['body'] ?? null)) : null,
             ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
         if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
-            $payload['heading_mode'] = $this->componentHeadingMode($data, $existing);
-            if (! in_array($type, ['text', 'contact'], true)) {
-                $payload['title'] = $data['title'] ?? ($existing['title'] ?? null);
+            $headingOverride = $this->componentHeadingOverride($data, $existing);
+            if ($headingOverride !== null) {
+                $payload['heading_enabled'] = $headingOverride;
             }
         }
 
@@ -692,8 +669,8 @@ trait CustomPageWorkspaceForms
         return [
             'type' => 'contact',
             'published' => $published,
-            'heading_mode' => $this->componentHeadingMode($data, $existing),
-            'title' => $data['title'] ?? ($existing['title'] ?? null),
+            ...(($this->componentHeadingOverride($data, $existing) !== null)
+                ? ['heading_enabled' => $this->componentHeadingOverride($data, $existing)] : []),
             ...((trim((string) ($data['name'] ?? ($existing['name'] ?? ''))) !== '')
                 ? ['name' => trim((string) ($data['name'] ?? ($existing['name'] ?? '')))] : []),
             'children' => [

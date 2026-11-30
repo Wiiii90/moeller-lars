@@ -6,7 +6,8 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Filament\Support\Controls\AdminPanelControl;
-use Filament\Infolists\Components\TextEntry;
+use App\Filament\Support\Controls\AdminControl;
+use App\Domain\Content\SitePageHeading;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Schema;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
@@ -166,15 +167,25 @@ trait CustomPageWorkspaceLifecycle
         return $user instanceof User && (bool) $user->getAttribute('custom_page_delete_without_confirmation');
     }
 
-    /** The Stage and dialog share one component heading default owner. */
+    /** Settings owns component headings; the Pages heading remains separate. */
     private function customHeadingSettingsPanel(): Group
     {
-        return AdminPanelControl::make('Show component headings by default', 'component_heading_enabled', [
-            TextEntry::make('component_heading_scope')
-                ->label('Scope')
-                ->state('Applies to content components that use this Custom Page default.'),
-        ], fn (mixed $state) => $this->updateCustomComponentHeadingDefault((bool) $state),
-            bodyColumns: ['default' => 1], dense: true,
+        return AdminPanelControl::make('Show component headings', 'component_heading_enabled', [
+            AdminControl::select('component_heading_alignment', 'Alignment')
+                ->options(SitePageHeading::ALIGNMENTS)
+                ->default('left')->native()->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updateCustomComponentHeadingSetting('component_heading_alignment', $state)),
+            AdminControl::select('component_heading_divider', 'Divider')
+                ->options(SitePageHeading::DIVIDERS)
+                ->default('none')->native()->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updateCustomComponentHeadingSetting('component_heading_divider', $state)),
+        ], fn (mixed $state) =>
+            $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
+            collapsible: true,
+            bodyColumns: ['default' => 1, 'md' => 2],
+            dense: true,
             defaultEnabled: $this->settings()->componentHeadingDefault(),
         );
     }
@@ -194,44 +205,56 @@ trait CustomPageWorkspaceLifecycle
         ])->statePath('customStageSettingsData');
     }
 
+    private function customHeadingSettingsState(): array
+    {
+        $settings = $this->settings();
+
+        return [
+            'component_heading_enabled' => $settings->componentHeadingDefault(),
+            'component_heading_alignment' => $settings->componentHeadingAlignment(),
+            'component_heading_divider' => $settings->componentHeadingDivider(),
+        ];
+    }
+
     private function refreshCustomStageSettings(): void
     {
         $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
         $this->customStageSettingsForm->fill([
             ...$dialog->fill(),
-            'component_heading_enabled' => $this->settings()->componentHeadingDefault(),
+            ...$this->customHeadingSettingsState(),
         ]);
     }
 
-    public function updateCustomComponentHeadingDefault(bool $enabled): void
+    public function updateCustomComponentHeadingSetting(string $field, mixed $value): void
     {
         try {
             $changed = app(CustomPageEditorialService::class)
-                ->updateComponentHeadingDefault($this->settings(), $enabled);
+                ->updateComponentHeadingSetting($this->settings(), $field, $value);
             $this->refreshCustomStageSettings();
             if ($changed) {
-                // Inherited toggles must reflect a changed default even when
-                // New or a selected draft was mounted before Settings opened.
-                if (($this->customStageNewData['heading_mode'] ?? null) === 'inherit') {
-                    $this->customStageNewData['heading_enabled'] = $enabled;
-                }
-                if (($this->customStageSelectedData['heading_mode'] ?? null) === 'inherit') {
-                    $this->customStageSelectedData['heading_enabled'] = $enabled;
-                }
-                foreach ($this->customStageSelectedDrafts as $target => $draft) {
-                    if (($draft['form']['heading_mode'] ?? null) === 'inherit') {
-                        $this->customStageSelectedDrafts[$target]['form']['heading_enabled'] = $enabled;
+                if ($field === 'component_heading_enabled') {
+                    // A selected draft with no individual override still uses
+                    // the current global value when the setting changes.
+                    $target = $this->selectedCustomComponentTarget;
+                    if ($target !== null && isset($this->customStageSelectedOriginals[$target])
+                        && $this->settings()->componentHeadingOverride($this->customStageSelectedOriginals[$target]) === null) {
+                        $this->customStageSelectedData['heading_enabled'] = (bool) $value;
+                    }
+                    foreach ($this->customStageSelectedDrafts as $key => $draft) {
+                        if (isset($this->customStageSelectedOriginals[$key])
+                            && $this->settings()->componentHeadingOverride($this->customStageSelectedOriginals[$key]) === null) {
+                            $this->customStageSelectedDrafts[$key]['form']['heading_enabled'] = (bool) $value;
+                        }
                     }
                 }
-                // Both Preview and Public must resolve the effective default.
                 $this->syncCustomPreviewFocus(forceRefresh: true);
                 app(AdminNotifier::class)->notification(
-                    title: 'Component heading default updated', status: 'success',
+                    title: 'Component heading settings updated', status: 'success',
                 );
             }
         } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->refreshCustomStageSettings();
-            $this->stageValidationFailure('Component heading default unchanged', $exception);
+            $this->stageValidationFailure('Component heading settings unchanged', $exception);
         }
     }
 
@@ -253,7 +276,7 @@ trait CustomPageWorkspaceLifecycle
                 ->modalHeading(__('Custom Page Settings'))
                 ->fillForm(fn (): array => [
                     ...$dialog->fill(),
-                    'component_heading_enabled' => $this->settings()->componentHeadingDefault(),
+                    ...$this->customHeadingSettingsState(),
                 ])
                 ->schema(fn (): array => [
                     $this->customHeadingSettingsPanel(),

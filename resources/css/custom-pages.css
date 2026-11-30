@@ -81,6 +81,44 @@
     min-width: 0;
 }
 
+/* Custom Page Settings owns content heading alignment and divider. Only
+   component title elements inherit them; embedded article headings do not. */
+.custom-page[data-component-heading-alignment="center"] :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading) { text-align: center; }
+.custom-page[data-component-heading-alignment="right"] :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading) { text-align: right; }
+.custom-page:not([data-component-heading-divider="none"]) :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading)::after {
+    content: "";
+    display: block;
+    margin-top: .55rem;
+    border-top: 1px solid rgba(111, 98, 83, .45);
+}
+.custom-page[data-component-heading-divider="subtle"] :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading)::after { border-top-color: rgba(111, 98, 83, .23); }
+.custom-page[data-component-heading-divider="strong"] :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading)::after { border-top: 2px solid rgba(82, 70, 56, .7); }
+.custom-page[data-component-heading-divider="dotted"] :is(
+    .custom-page__copy > h2, .custom-page__copy > h3,
+    .custom-page__media > h2, .custom-page__media > h3,
+    .custom-page__embedded > h2, .custom-page__embedded > h3,
+    .custom-page__contact .category-heading)::after { border-top: 2px dotted rgba(93, 78, 62, .55); }
+
 /* One editorial heading scale for all content components; the overall
    Page heading remains one larger rank in the same family. */
 .custom-page__copy > h3,

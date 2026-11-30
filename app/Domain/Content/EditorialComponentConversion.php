@@ -27,12 +27,11 @@ final class EditorialComponentConversion
             'video' => ['type' => 'video', 'published' => $published, 'media_asset_id' => null, 'image_decorative' => false],
             'gallery' => ['type' => 'gallery', 'published' => $published, 'source_page_id' => null, 'gallery_presentation' => 'sequence'],
             'hero_artworks', 'exhibitions', 'blog' => ['type' => $targetType, 'published' => $published, 'source_page_id' => null],
-            'text' => ['type' => 'text', 'published' => $published, 'title' => $title, 'body' => null],
+            'text' => ['type' => 'text', 'published' => $published, 'body' => null],
             'layout' => CustomPageSetting::layoutBlock($published),
             'contact' => [
                 'type' => 'contact',
                 'published' => $published,
-                'title' => $title,
                 'children' => [
                     ['type' => 'public_email', 'published' => true],
                     ['type' => 'social_links', 'published' => true, 'social_platforms' => array_keys(SocialLinks::options())],
@@ -42,19 +41,20 @@ final class EditorialComponentConversion
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        // Editorial identity and heading override survive any conversion
-        // between content components; structural Layout and Legal remain exempt.
-        if (is_string($block['name'] ?? null) && trim($block['name']) !== '') {
-            $converted['name'] = $block['name'];
+        // Name is the only public heading. Preserve legacy Heading text as
+        // a Name during conversion when no canonical Name exists yet.
+        $name = trim((string) ($block['name'] ?? ''));
+        if ($name === '') {
+            $name = trim((string) ($block['title'] ?? ''));
         }
+        if ($name !== '' && $targetType !== 'layout') {
+            $converted['name'] = $name;
+        }
+
         if (! in_array($targetType, ['layout', 'legal_disclaimer'], true)) {
-            if (! in_array($targetType, ['text', 'contact'], true) && $title !== null) {
-                $converted['title'] = $title;
-            }
-            if (in_array($block['heading_mode'] ?? null, ['inherit', 'show', 'hide'], true)) {
-                $converted['heading_mode'] = $block['heading_mode'];
-            } elseif (array_key_exists('heading_enabled', $block)) {
-                $converted['heading_mode'] = $block['heading_enabled'] ? 'show' : 'hide';
+            $override = (new CustomPageSetting)->componentHeadingOverride($block);
+            if ($override !== null) {
+                $converted['heading_enabled'] = $override;
             }
         }
 

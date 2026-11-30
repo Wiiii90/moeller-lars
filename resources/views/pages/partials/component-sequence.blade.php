@@ -3,7 +3,10 @@
         $imageBlockPrefix = $imageBlockPrefix ?? 'page';
         $homeImageViewerEnabled = (bool) (($isHome ?? false) && ($enableImageViewer ?? false));
     @endphp
-    <div class="custom-page{{ $isHome ? ' home-components' : '' }}{{ $isEmbedded ? ' custom-page--embedded' : '' }}" @unless($isEmbedded)aria-label="{{ $label }}"@endunless @if ($homeImageViewerEnabled && ! $isEmbedded) data-artwork-viewer-sequence @endif>
+    <div class="custom-page{{ $isHome ? ' home-components' : '' }}{{ $isEmbedded ? ' custom-page--embedded' : '' }}"
+        data-component-heading-alignment="{{ $componentSettings->componentHeadingAlignment() }}"
+        data-component-heading-divider="{{ $componentSettings->componentHeadingDivider() }}"
+        @unless($isEmbedded)aria-label="{{ $label }}"@endunless @if ($homeImageViewerEnabled && ! $isEmbedded) data-artwork-viewer-sequence @endif>
         @foreach (\App\Models\CustomPageSetting::layoutProjection($blocks) as $blockIndex => $block)
             @php
                 $blockIndex = $block['_root_index'] ?? $blockIndex;
@@ -78,7 +81,7 @@
                     @endif
                     <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}">
                         @if ($componentSettings->componentHeadingVisible($block))
-                            @php($mediaHeading = filled($block['title'] ?? null) ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : ($isVideo ? 'Video' : 'Image')))
+                            @php($mediaHeading = $componentSettings->componentHeadingText($block))
                             @if ($isHome)<h2>{{ $mediaHeading }}</h2>@else<h3>{{ $mediaHeading }}</h3>@endif
                         @endif
                         @if ($isVideo)
@@ -100,8 +103,7 @@
             @if ($type === 'text')
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component">
                     <div class="custom-page__copy">
-                        @php($textHeading = filled($block['title'] ?? null)
-                            ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : 'Rich Text'))
+                        @php($textHeading = $componentSettings->componentHeadingText($block))
                         @if ($componentSettings->componentHeadingVisible($block) && filled($textHeading))
                             @if ($isHome)<h2>{{ $textHeading }}</h2>@else<h3>{{ $textHeading }}</h3>@endif
                         @endif
@@ -118,7 +120,7 @@
                     class="custom-page__component custom-page__embedded custom-page__embedded--{{ $type }}"
                     aria-label="{{ ucwords(str_replace('_', ' ', $type)) }}">
                     @if ($componentSettings->componentHeadingVisible($block))
-                        @php($embeddedHeading = filled($block['title'] ?? null) ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : ucwords(str_replace('_', ' ', $type))))
+                        @php($embeddedHeading = $componentSettings->componentHeadingText($block))
                         @if ($isHome)<h2>{{ $embeddedHeading }}</h2>@else<h3>{{ $embeddedHeading }}</h3>@endif
                     @endif
                     @if ($type === 'gallery')
@@ -143,7 +145,7 @@
 
             @if ($type === 'contact')
                 <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact">
-                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? 'Contact')" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
+                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
                 </div>
             @endif
 
