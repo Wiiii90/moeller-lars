@@ -18,22 +18,6 @@ use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
-use App\Domain\Analytics\ArtistReportingService;
-use App\Domain\Artwork\ArtworkDate;
-use App\Domain\Artwork\GalleryPresentation;
-use App\Domain\Artwork\ArtworkPublicationService;
-use App\Domain\Artwork\PublicArtworkQuery;
-use App\Domain\Publication\CommittedRead;
-use App\Domain\Media\MediaPreviewVariant;
-use App\Domain\Media\MediaTypePolicy;
-use App\Models\Artwork;
-use App\Models\ArtworkCategory;
-use App\Models\ArtworkMedia;
-use App\Models\MediaAsset;
-use App\Models\MediaVariant;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-
-
 trait GalleryWorkspaceDataProjection
 {
     public int $unfilteredArtworkCount = 0;

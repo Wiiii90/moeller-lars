@@ -15,7 +15,7 @@
 
 - Consolidated the two Custom Page form traits into the existing form owner; all schema/state/payload/validation methods preserved, retired SecondaryForms file deleted. Generated architecture inventories will need regeneration by Docs against the integrated source.
 
-- Consolidated four mechanically fragmented traits: Gallery creation form helpers into ArtworkDialogs, Gallery readiness checks into DataProjection and shared failure notification into GalleryWorkspace, Custom Page action target validation into ComponentActions, and Pages Settings action into the existing dialog composition. Removed the private one-use firstValidationMessage wrapper; all public actions and existing behavior retained. Removed four source files; runtime tests not executed. Docs generated inventories require regeneration.
+- Consolidated four mechanically fragmented traits: Gallery creation form helpers into ArtworkDialogs, Gallery readiness checks into DataProjection and shared failure notification into GalleryWorkspace, Custom Page action target validation into ComponentActions, and Pages Settings action into the existing dialog composition. Removed the private one-use firstValidationMessage wrapper; all public actions and existing behavior retained. Removed four source files; subsequent import verification caught and removed duplicate namespace declarations introduced by the merge in GalleryWorkspaceDataProjection. Runtime tests not executed. Docs generated inventories require regeneration.
 
 ## Next
 
