@@ -65,7 +65,7 @@ class MediaAssetEditorialService
         if (array_key_exists('credit', $data)) {
             $values['credit'] = $this->plainText($data['credit'], 240, true);
         }
-        foreach (['file_creator' => 240, 'file_rights_holder' => 240, 'rights_usage_terms' => 2000] as $field => $maxLength) {
+        foreach (['file_creator' => 240, 'file_rights_holder' => 240, 'rights_usage_terms' => null] as $field => $maxLength) {
             if (array_key_exists($field, $data)) {
                 $values[$field] = $this->plainText($data[$field], $maxLength, true);
             }
@@ -472,7 +472,7 @@ class MediaAssetEditorialService
         return array_values(array_unique(array_filter($keys, static fn (string $key): bool => $key !== '')));
     }
 
-    private function plainText(mixed $value, int $maxLength, bool $emptyToNull): ?string
+    private function plainText(mixed $value, ?int $maxLength, bool $emptyToNull): ?string
     {
         if ($value !== null && ! is_string($value)) {
             throw ValidationException::withMessages(['media' => 'Media metadata must be plain text.']);
@@ -480,7 +480,7 @@ class MediaAssetEditorialService
         if ($value === null) {
             return null;
         }
-        if (mb_strlen($value) > $maxLength) {
+        if ($maxLength !== null && mb_strlen($value) > $maxLength) {
             throw ValidationException::withMessages(['media' => 'Media metadata exceeds its maximum length.']);
         }
 

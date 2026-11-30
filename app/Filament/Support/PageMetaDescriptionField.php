@@ -21,7 +21,6 @@ final class PageMetaDescriptionField
             ))
             ->rows(2)
             ->nullable()
-            ->maxLength(10000)
             ->columnSpanFull();
     }
 }

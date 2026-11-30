@@ -2,10 +2,10 @@
 
 - **Branch:** `dev`
 - **Lease:** 37
-- **Status:** Active; unsupported Legal text-length gates removed in source; browser/Testing acceptance pending.
-- **Scope:** General Legal, shared Rich Text/tab and persisted media-rights consumers.
-- **Baseline:** `041aeb322dc3818034bf3065246938912093f07d`.
-- **Finding:** The 20,000-character limit was duplicated in the Legal editor metadata and PublicContentSetting model but has no matching text-column constraint. The model measured serialized rich-text HTML length instead of visible copy. The separate default media copyright limit of 500 visible characters belongs to the media metadata policy.
-- **Change:** Remove 20,000-character gates in the four long-form Legal fields and the unrelated raw markup limit on inherited copyright. Preserve legal storage keys, safe markup and type checks, 500-visible-character copyright rule, user-authored data, audit and public rendering.
-- **Verification:** Source trace and checked remote commit only; no runtime, migrations, tests, browser review, CI or deployment.
-- **Testing handoff:** Replace obsolete 20,001-character rejection in GeneralSettingsPersistenceTest with positive long-form persistence and reload, verify formatted markup and clean validation of unsupported syntax, repeat tab switch/blur, confirm no-op versus real audit and inherited 500-visible-character media copyright.
+- **Status:** Active; requested editorial length-limit review implemented; runtime/Testing acceptance outstanding.
+- **Claimed scope:** General Legal editorial text plus explicit cross-workspace audit of limits in Blog/Journal, Custom Page, page metadata and Storage media rights. Shared source changes must be coordinated with their active owners.
+- **Source baseline:** `88c192eff1425be4ff405105949c57d659dd5f68`.
+- **Finding:** Several arbitrary hard caps were present on fields persisted in PostgreSQL `text` or Custom Page JSON: Journal body/Exhibition description 50,000, Custom Page text 20,000, Blog excerpt 1,000, page Meta Description 10,000, Storage rights usage terms 2,000. They could reject user-authored material without a matching domain/storage contract.
+- **Change:** Remove each matching editor/domain gate. No migrations or content changes; preserve strict string/safe Rich Text, publication/audit semantics, server request and file limits. Retain justified `varchar`-backed titles/labels/URLs, slug syntax, short metadata labels and inherited copyright visible-text rule.
+- **Verification:** Source-level full path/pairing inventory and checked remote commit only; PHP runtime, feature/browser acceptance, CI and deploy not executed.
+- **Testing handoff:** Replace any old overlength rejection assertions for Journal description/body, Custom Page Text, Blog excerpt, page Meta Description and Storage usage terms with long-form positive save/reopen cases. Check HTML-heavy Rich Text, unchanged legacy, safe markup rejection, no-op/changed audit, Publication Working/Committed and rights XMP artifact writing (including long terms). The Testing worker owns all test-source updates.

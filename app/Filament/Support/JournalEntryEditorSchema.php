@@ -77,10 +77,10 @@ final class JournalEntryEditorSchema
             $fields[] = self::exhibitionGalleryPanel(stage: true);
         } else {
             $fields[] = AdminForm::section(__('Excerpt'))
-                ->schema(AdminRichText::schema('excerpt', __('Excerpt'), 1000, allowEmbeddedMedia: false, pageAutosave: true, stageCompact: true))
+                ->schema(AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false, pageAutosave: true, stageCompact: true))
                 ->collapsible()->collapsed()->columnSpanFull();
             $fields[] = AdminForm::section(__('Text'))
-                ->schema(AdminRichText::schema('body', __('Text'), 50000, allowEmbeddedMedia: true, pageAutosave: true, stageCompact: true))
+                ->schema(AdminRichText::schema('body', __('Text'), null, allowEmbeddedMedia: true, pageAutosave: true, stageCompact: true))
                 ->collapsible()->collapsed()->columnSpanFull();
             $fields[] = self::gallerySection(stage: true)->collapsible()->collapsed()->columnSpanFull();
             if ($creating) {
@@ -132,7 +132,7 @@ final class JournalEntryEditorSchema
         ];
 
         if ($template === JournalTemplate::Blog) {
-            array_push($schema, ...AdminRichText::schema('excerpt', __('Excerpt'), 1000, allowEmbeddedMedia: false));
+            array_push($schema, ...AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false));
         }
 
         $cover = $template === JournalTemplate::Exhibitions
@@ -260,7 +260,7 @@ final class JournalEntryEditorSchema
             'Description',
             'description_enabled',
             AdminRichText::schema(
-                'description', __('Description'), 50000,
+                'description', __('Description'), null,
                 allowEmbeddedMedia: true,
                 pageAutosave: $stage,
                 hideLabel: true,
@@ -337,7 +337,7 @@ final class JournalEntryEditorSchema
     private static function textSection(string $name): mixed
     {
         return AdminForm::section(__('Text'))->schema([
-            ...AdminRichText::schema($name, __('Text'), 50000, allowEmbeddedMedia: true),
+            ...AdminRichText::schema($name, __('Text'), null, allowEmbeddedMedia: true),
         ]);
     }
 

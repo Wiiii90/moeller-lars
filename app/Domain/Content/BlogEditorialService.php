@@ -290,9 +290,6 @@ final class BlogEditorialService
         }
         if (is_string($excerpt) && trim($excerpt) !== '') {
             $this->richText->assertValid($excerpt, allowEmbeddedMedia: false);
-            if (mb_strlen(RichTextDocument::plainText($excerpt)) > 1000) {
-                throw ValidationException::withMessages(['excerpt' => 'The blog excerpt may contain at most 1000 text characters.']);
-            }
         }
 
         return [

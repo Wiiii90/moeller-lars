@@ -221,7 +221,7 @@ trait CustomPageWorkspaceForms
             ],
             'text' => [
                 TextInput::make('title')->label('Heading')->maxLength(160),
-                ...AdminRichText::schema('body', 'Text Editor', 20000),
+                ...AdminRichText::schema('body', 'Text Editor'),
             ],
             'contact' => [
                 $this->contactEditorField(

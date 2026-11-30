@@ -45,6 +45,8 @@ and must distinguish all-unused cache from unrelated unused images.
 
 ## Consistent implementation and API design
 
+**Mandatory bounded editorial-limit inventory when requested:** Search the active source for `maxLength`, `mb_strlen`, validation `max:` rules and hard-coded Rich Text editor limits. Check the actual Working/Committed column types and adjacent service validation before removing any cap. For free-form `text`, `jsonb` or long Rich Text values, do not impose an arbitrary character ceiling, including on serialized markup. Preserve caps grounded in a concrete `varchar(n)` column, URL/metadata format, identifier grammar, content identity, security/rate limiting or an artist-accepted presentation contract. State clearly which limits remain and why. Fix editor and domain owners together, and hand any newly obsolete test assertions to Testing rather than changing Dev-owned tests.
+
 **Editor length checks require a domain or storage constraint.** PostgreSQL text columns are not inherently limited to 20,000 characters. Do not invent application/editor limits for long-form editorial fields; Rich Text markup bytes are not visible copy length. Remove obsolete limits at both editor and model boundaries; preserve safe-HTML validation and independently justified metadata constraints. Ask Testing to replace obsolete overlength rejection checks with long-form persistence/regression coverage.
 
 

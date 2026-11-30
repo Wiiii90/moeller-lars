@@ -72,10 +72,6 @@ final class SiteSectionEditorialService
         }
 
         $value = is_string($description) ? trim($description) : '';
-        if (mb_strlen($value) > 10000) {
-            throw ValidationException::withMessages(['meta_description' => 'Meta Description must not exceed 10000 characters.']);
-        }
-
         $actor = $this->audit->requireActor();
 
         return DB::transaction(function () use ($section, $value, $actor): SiteSection {

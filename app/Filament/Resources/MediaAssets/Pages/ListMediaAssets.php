@@ -812,7 +812,6 @@ final class ListMediaAssets extends Page
                     Textarea::make('rights_usage_terms')
                         ->label('Specific usage terms')
                         ->hint(AdminHelp::make('Usage terms help', 'Record permission details or restrictions agreed for this media file. Leave empty if none are specified.'))
-                        ->maxLength(2000)
                         ->rows(3)
                         ->nullable(),
                     TextInput::make('license_inquiry_url')
