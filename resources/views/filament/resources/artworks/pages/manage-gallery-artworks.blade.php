@@ -113,7 +113,7 @@
                     </div>
                 </header>
 
-            <div class="gallery-stage__upload" x-show="panel === 'upload'" x-cloak
+            <div class="gallery-stage__upload{{ $pendingBatchArtworkMedia !== [] ? ' gallery-stage__upload--with-editor' : '' }}" x-show="panel === 'upload'" x-cloak
                 x-bind:aria-busy="uploadRunning.toString()">
                 <div class="gallery-stage__upload-status" role="status" aria-live="polite" aria-atomic="true">
                     <span x-text="
@@ -150,10 +150,12 @@
                         <div class="admin-gallery-upload__copy">
                             <x-filament::icon :icon="\App\Filament\Support\AdminIcon::UploadDropzone->value"
                                 class="admin-gallery-upload__icon" aria-hidden="true" />
-                            <strong>Drop images or videos here, or choose files</strong>
+                            <strong>{{ $pendingBatchArtworkMedia === [] ? 'Drop images or videos here, or choose files' : 'Add more images or videos' }}</strong>
+                            @if ($pendingBatchArtworkMedia === [])
                             <span x-show="phase === 'idle'">
                                 JPEG, PNG, WebP (max {{ \App\Domain\Content\RegionalFormats::adminNumber(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} megapixels); MP4 and WebM. Interrupted transfers can be resumed by selecting the same file.
                             </span>
+                            @endif
                             <span x-show="phase === 'result'" x-text="result" x-cloak></span>
                         </div>
                     </div>

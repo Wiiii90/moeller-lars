@@ -1,5 +1,25 @@
 
 /* Gallery owns only its editor/upload internals. The shared Stage owns the split and pane geometry. */
+.gallery-stage__upload--with-editor {
+    flex: 0 0 auto;
+}
+.gallery-stage__upload--with-editor .admin-gallery-upload {
+    flex: 0 0 auto;
+    margin-top: .35rem;
+}
+.gallery-stage__upload--with-editor .admin-gallery-upload__dropzone {
+    min-height: 2.5rem;
+    padding: .35rem .5rem;
+}
+.gallery-stage__upload--with-editor .admin-gallery-upload__copy {
+    flex-direction: row;
+    gap: .45rem;
+}
+.gallery-stage__upload--with-editor .admin-gallery-upload__icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+}
 .gallery-stage__upload {
     display: flex;
     flex: 1 1 auto;
@@ -45,15 +65,15 @@
 .admin-stage-tabs.gallery-stage__workspace-tabs {
     --admin-stage-tabs-columns: 3;
     display: grid;
-    /* The shared Stage owns exactly three non-wrapping outer tab cells.
-     * Staged needs the extra room for two independent navigation targets. */
-    grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr) minmax(0, .85fr);
+    /* Upload and Selected each have equal navigation controls. Settings is
+     * independent and needs no arrows. All tracks shrink inside the Stage. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .65fr);
 }
 
 .admin-stage-tabs.gallery-stage__workspace-tabs > .gallery-stage__queue-control {
     display: grid;
     min-width: 0;
-    grid-template-columns: 1.65rem minmax(0, 1fr) 1.65rem;
+    grid-template-columns: 1.35rem minmax(0, 1fr) 1.35rem;
     gap: 0;
     padding: 0;
 }
@@ -99,6 +119,7 @@
 
 .gallery-stage__queue-tab {
     white-space: nowrap;
+    font-size: .75rem;
     font-variant-numeric: tabular-nums;
 }
 
