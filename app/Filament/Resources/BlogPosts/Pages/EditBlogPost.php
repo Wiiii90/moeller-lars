@@ -37,9 +37,9 @@ final class EditBlogPost extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         /** @var BlogPost $record */
-        $before = $this->mutationState($record);
+        $before = JournalEntryEditorState::mutationSnapshot($record);
         $updated = app(BlogEditorialService::class)->update($record, $data);
-        $this->adminEditorSetMutationChanged($before !== $this->mutationState($updated));
+        $this->adminEditorSetMutationChanged($before !== JournalEntryEditorState::mutationSnapshot($updated));
 
         return $updated;
     }
@@ -47,26 +47,6 @@ final class EditBlogPost extends EditRecord
     protected function adminEditorSavedNotificationTitle(): string
     {
         return 'Post saved';
-    }
-
-    /**
-     * @return array{record:array<string,mixed>,media:list<array<string,mixed>>}
-     */
-    private function mutationState(BlogPost $post): array
-    {
-        /** @var BlogPost $fresh */
-        $fresh = BlogPost::query()->findOrFail($post->getKey());
-        $media = $fresh->mediaUsages()
-            ->orderBy('id')
-            ->get()
-            ->map(static fn ($usage): array => $usage->getAttributes())
-            ->values()
-            ->all();
-
-        return [
-            'record' => $fresh->getAttributes(),
-            'media' => $media,
-        ];
     }
 
     protected function getRedirectUrl(): string

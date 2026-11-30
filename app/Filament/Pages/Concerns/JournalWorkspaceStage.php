@@ -164,7 +164,7 @@ trait JournalWorkspaceStage
         if (! isset($this->selectedJournalEdits[$id]) || ! $this->selectedJournalEdits[$id]['dirty']) {
             $this->selectedJournalEdits[$id] = [
                 'form' => $this->stageEntryForm($entry),
-                'original' => $this->journalEntryMutationState($entry),
+                'original' => JournalEntryEditorState::mutationSnapshot($entry),
                 'dirty' => false,
             ];
         }
@@ -417,7 +417,7 @@ trait JournalWorkspaceStage
                     $entry = $this->stageEntry((int) $id);
                     $entry = $entry->newQuery()->where('site_section_id', $this->sectionId)
                         ->whereKey($id)->lockForUpdate()->firstOrFail();
-                    if ($this->journalEntryMutationState($entry) !== $edit['original']) {
+                    if (JournalEntryEditorState::mutationSnapshot($entry) !== $edit['original']) {
                         throw ValidationException::withMessages([
                             'title' => 'This entry was changed elsewhere. Discard these edits to reload it.',
                         ]);

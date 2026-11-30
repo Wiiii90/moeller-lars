@@ -642,7 +642,7 @@ final class JournalWorkspace extends Page
             ->fillForm(function (array $arguments): array {
                 $post = $this->post((int) ($arguments['post'] ?? 0));
 
-                $this->entryEditorOriginal = $this->journalEntryMutationState($post);
+                $this->entryEditorOriginal = JournalEntryEditorState::mutationSnapshot($post);
 
                 return [...$post->attributesToArray(), ...app(JournalEntryEditorState::class)->for($post)];
             })
@@ -651,7 +651,7 @@ final class JournalWorkspace extends Page
             ->extraModalFooterActions(fn (array $arguments): array => $this->journalEditHeaderActions($arguments, 'post'))
             ->action(function (Action $action, array $data, array $arguments): void {
                 $post = $this->post((int) ($arguments['post'] ?? 0));
-                $before = $this->journalEntryMutationState($post);
+                $before = JournalEntryEditorState::mutationSnapshot($post);
                 $data = [...$data, 'site_section_id' => $this->sectionId, 'state' => $post->getAttribute('state'), 'position' => $post->getAttribute('position'), 'published_at' => $post->getAttribute('published_at'), 'scheduled_at' => $post->getAttribute('scheduled_at')];
                 try {
                     $updated = $this->saveEditedEntry($post, $data);
@@ -659,7 +659,7 @@ final class JournalWorkspace extends Page
                     $this->notifyValidationFailure('Post unchanged', $exception);
                     $this->throwMountedValidation($exception);
                 }
-                $changed = $before !== $this->journalEntryMutationState($updated);
+                $changed = $before !== JournalEntryEditorState::mutationSnapshot($updated);
                 $this->loadPosts(false);
                 if ($changed) {
                     $this->syncJournalPreviewFocus(forceRefresh: true);
@@ -759,7 +759,7 @@ final class JournalWorkspace extends Page
             ->fillForm(function (array $arguments): array {
                 $entry = $this->exhibition((int) ($arguments['exhibition'] ?? 0));
 
-                $this->entryEditorOriginal = $this->journalEntryMutationState($entry);
+                $this->entryEditorOriginal = JournalEntryEditorState::mutationSnapshot($entry);
 
                 return [...$entry->attributesToArray(), ...app(JournalEntryEditorState::class)->for($entry)];
             })
@@ -771,7 +771,7 @@ final class JournalWorkspace extends Page
             ->extraModalFooterActions(fn (array $arguments): array => $this->journalEditHeaderActions($arguments, 'exhibition'))
             ->action(function (Action $action, Schema $schema, array $data, array $arguments): void {
                 $entry = $this->exhibition((int) ($arguments['exhibition'] ?? 0));
-                $before = $this->journalEntryMutationState($entry);
+                $before = JournalEntryEditorState::mutationSnapshot($entry);
                 $data['site_section_id'] = $this->sectionId;
                 try {
                     $updated = $this->saveEditedEntry($entry, $data);
@@ -786,7 +786,7 @@ final class JournalWorkspace extends Page
                     $this->notifyValidationFailure('Exhibition unchanged', $exception);
                     $this->throwMountedValidation($exception);
                 }
-                $changed = $before !== $this->journalEntryMutationState($updated);
+                $changed = $before !== JournalEntryEditorState::mutationSnapshot($updated);
                 $this->loadExhibitions(false);
                 if ($changed) {
                     $this->syncJournalPreviewFocus(forceRefresh: true);
@@ -1267,10 +1267,10 @@ final class JournalWorkspace extends Page
     {
         $changed = false;
         try {
-            $before = $this->journalEntryMutationState($entry);
+            $before = JournalEntryEditorState::mutationSnapshot($entry);
             $updated = $action($entry);
             $changed = ($updated instanceof BlogPost || $updated instanceof Exhibition)
-                && $before !== $this->journalEntryMutationState($updated);
+                && $before !== JournalEntryEditorState::mutationSnapshot($updated);
             if ($changed) {
                 app(AdminNotifier::class)->notification(
                     title: $successTitle,
@@ -1336,7 +1336,7 @@ final class JournalWorkspace extends Page
     {
         $updated = DB::transaction(function () use ($entry, $data): BlogPost|Exhibition {
             $locked = $entry->newQuery()->whereKey($entry->getKey())->lockForUpdate()->firstOrFail();
-            if ($this->journalEntryMutationState($locked) !== $this->entryEditorOriginal) {
+            if (JournalEntryEditorState::mutationSnapshot($locked) !== $this->entryEditorOriginal) {
                 throw ValidationException::withMessages(['title' => 'This entry changed. Reopen the editor.']);
             }
 
@@ -1344,29 +1344,9 @@ final class JournalWorkspace extends Page
                 ? app(BlogEditorialService::class)->update($locked, $data)
                 : app(ExhibitionEditorialService::class)->update($locked, $data);
         });
-        $this->entryEditorOriginal = $this->journalEntryMutationState($updated);
+        $this->entryEditorOriginal = JournalEntryEditorState::mutationSnapshot($updated);
 
         return $updated;
-    }
-
-    /** @return array{record:array<string,mixed>,media:list<array<string,mixed>>} */
-    private function journalEntryMutationState(BlogPost|Exhibition $entry): array
-    {
-        $fresh = $entry instanceof BlogPost
-            ? BlogPost::query()->findOrFail($entry->getKey())
-            : Exhibition::query()->findOrFail($entry->getKey());
-
-        $media = $fresh->mediaUsages()
-            ->orderBy('id')
-            ->get()
-            ->map(static fn ($usage): array => $usage->getAttributes())
-            ->values()
-            ->all();
-
-        return [
-            'record' => $fresh->getAttributes(),
-            'media' => $media,
-        ];
     }
 
     private function throwMountedValidation(ValidationException $exception): never
