@@ -62,8 +62,11 @@
                 selectPanel(next) {
                     if (!['upload', 'selected', 'settings'].includes(next)
                         || (next === 'selected' && this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled)) return
-                    // Livewire owns the mode and preserving pending form edits.
-                    // Do not race a second Alpine -> Livewire state mutation.
+                    if (this.panel === next) return
+                    // Match the existing instant List/Grid/Dense presentation
+                    // switch. Livewire still owns edits and the selected
+                    // Artwork preview snapshot; only pane visibility is local.
+                    this.panel = next
                     $wire.showGalleryStagePanel(next)
                 },
             }">

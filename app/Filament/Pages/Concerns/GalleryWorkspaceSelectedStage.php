@@ -52,7 +52,10 @@ trait GalleryWorkspaceSelectedStage
         $this->selectedStageArtworkId = $id;
         if (! isset($this->selectedGalleryArtworkEdits[$id])
             || ! $this->selectedGalleryArtworkEdits[$id]['dirty']) {
-            $index = array_search($id, $this->orderedArtworkIds(), true);
+            // The canonical unfiltered Gallery order was already projected
+            // when the workspace loaded. Do not query the entire ordered
+            // Artwork list again for each quick-editor navigation.
+            $index = array_search($id, array_column($this->artworkDataset, 'id'), true);
             $this->selectedGalleryArtworkEdits[$id] = [
                 'form' => [
                     ...app(ArtworkEditDialog::class)->fill($artwork),
@@ -102,12 +105,20 @@ trait GalleryWorkspaceSelectedStage
         } elseif ($this->galleryStagePanel === 'selected') {
             $this->rememberSelectedGalleryArtworkChanges(false);
         }
-        if ($panel === 'selected' && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true)) {
+        $requiresEditorMount = $panel === 'selected'
+            && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true);
+        if ($requiresEditorMount) {
             $this->loadSelectedGalleryArtwork($this->selectedGalleryArtworkIds()[0]);
         }
         $this->galleryStagePanel = $panel;
         if ($panel !== 'settings') {
             $this->syncGalleryPreviewFocus();
+        }
+        // Upload, Selected and Settings panes are already present in the
+        // browser. A pure tab change only needs its preview/session effects,
+        // not another full Filament form + Gallery table render.
+        if (! $requiresEditorMount) {
+            $this->skipRender();
         }
     }
 
