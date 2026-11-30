@@ -34,7 +34,9 @@ return new class extends Migration
         }
 
         DB::statement('CREATE UNIQUE INDEX blog_posts_module_position_unique ON public.blog_posts (custom_page_module_id, position) WHERE custom_page_module_id IS NOT NULL');
-        DB::statement('CREATE UNIQUE INDEX exhibitions_module_position_unique ON public.exhibitions (custom_page_module_id, position) WHERE custom_page_module_id IS NOT NULL');
+        // Exhibition positions were permanently removed by the earlier journal migration.
+        // Module-owned Exhibitions use date-based ordering, not manual ranks.
+        DB::statement('CREATE INDEX exhibitions_module_lookup ON public.exhibitions (custom_page_module_id) WHERE custom_page_module_id IS NOT NULL');
 
         if (DB::connection()->getDriverName() === 'pgsql') {
             DB::statement('CREATE TABLE committed.custom_page_modules (LIKE public.custom_page_modules INCLUDING ALL)');
@@ -65,7 +67,7 @@ return new class extends Migration
         }
 
         DB::statement('DROP INDEX IF EXISTS public.blog_posts_module_position_unique');
-        DB::statement('DROP INDEX IF EXISTS public.exhibitions_module_position_unique');
+        DB::statement('DROP INDEX IF EXISTS public.exhibitions_module_lookup');
         foreach (['blog_posts', 'exhibitions', 'gallery_hero_settings', 'journal_settings'] as $name) {
             DB::statement("ALTER TABLE public.{$name} DROP CONSTRAINT {$name}_owner_check");
             Schema::table($name, function (Blueprint $table): void {
