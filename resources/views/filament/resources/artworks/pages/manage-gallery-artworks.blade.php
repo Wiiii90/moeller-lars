@@ -40,60 +40,29 @@
 
         @php
             $stagePublicUrl = $this->galleryStagePreviewUrl();
-            $backgroundPreview = $this->galleryBackgroundPreviewTarget();
-            $stagedPreviewUrl = route('preview.gallery.staged-artwork', [
-                'gallery' => (int) $galleryContext['id'],
-                'token' => $this->getId(),
-            ]);
         @endphp
         <section class="gallery-workspace__stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
             x-ref="galleryStageRoot"
             aria-label="Gallery editor and interactive preview"
-            data-gallery-background-preview-kind="{{ $backgroundPreview['kind'] }}"
-            data-gallery-background-preview-url="{{ $backgroundPreview['url'] }}"
-            data-gallery-background-preview-artwork-id="{{ $backgroundPreview['artwork_id'] }}"
-            data-gallery-staged-preview-url="{{ $stagedPreviewUrl }}"
             x-data="{
                 panel: $wire.entangle('galleryStagePanel'),
                 panelStorageKey: @js('admin-gallery.editor.'.(int) $galleryContext['id']),
                 init() {
-                    // Presentation-only active pane; the Staged queue and its
-                    // form values remain owned by the server-side Gallery.
                     window.adminRememberedTabs.connectAlpine(this, {
                         property: 'panel',
                         key: this.panelStorageKey,
-                        allowed: ['upload', 'queue', 'settings'],
-                        accept: pane => pane !== 'queue'
-                            || !this.$root.querySelector('[data-gallery-stage-queue-tab]')?.disabled,
+                        allowed: ['upload', 'selected', 'settings'],
+                        accept: pane => pane !== 'selected'
+                            || !this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled,
                         apply: pane => this.selectPanel(pane),
                     })
                 },
                 previewKind: $wire.entangle('galleryStagePreview'),
-                previewArtworkId: $wire.entangle('galleryStagePreviewArtworkId'),
-                previewAutoFocus: $wire.entangle('galleryPreviewAutoFocus'),
                 selectPanel(next) {
-                    const queueDisabled = this.$root.querySelector('[data-gallery-stage-queue-tab]')?.disabled
-                    if (!['upload', 'queue', 'settings'].includes(next)
-                        || (next === 'queue' && queueDisabled)) return
+                    if (!['upload', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled)) return
                     this.panel = next
-                    if (!this.previewAutoFocus) return
-
-                    // Only the visible pane is browser-local; the canonical
-                    // preview targets are resolved by the Gallery workspace.
-                    const background = this.$refs.galleryStageRoot.dataset
-                    const kind = next === 'queue' ? 'staged' : background.galleryBackgroundPreviewKind
-                    const artworkId = next === 'queue'
-                        ? null : (Number(background.galleryBackgroundPreviewArtworkId) || null)
-                    if (this.previewKind === kind && this.previewArtworkId === artworkId) return
-
-                    const url = next === 'queue'
-                        ? background.galleryStagedPreviewUrl : background.galleryBackgroundPreviewUrl
-                    this.previewKind = kind
-                    this.previewArtworkId = artworkId
-                    if (url) this.$dispatch('admin-live-preview-updated', {
-                        url, title: kind === 'staged' ? 'Interactive staged Artwork preview'
-                            : (kind === 'artwork' ? 'Interactive Artwork preview' : 'Interactive Gallery preview'),
-                    })
+                    $wire.showGalleryStagePanel(next)
                 },
             }">
             <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane"
@@ -105,36 +74,40 @@
                     },
                 }">
                 <header class="gallery-stage__workspace-header">
-                    <h2 class="admin-section__kicker admin-visual-stage__heading">Gallery editor</h2>
-                    @php($stagedPosition = $this->stagedArtworkPosition())
-                    @php($stagedTotal = count($pendingBatchArtworkMedia))
-                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Gallery editor mode and staged artwork navigation">
-                        <button class="admin-action" type="button"
-                            x-on:click="selectPanel('upload')"
-                            x-bind:class="{ 'is-primary': panel === 'upload' }"
-                            x-bind:aria-pressed="(panel === 'upload').toString()">Upload<span x-show="uploadRunning" x-cloak x-text="'(' + progress.toFixed(1) + '%)'" class="gallery-stage__upload-tab-progress"></span></button>
-                        <div class="admin-action gallery-stage__queue-control"
-                            x-bind:class="{ 'is-primary': panel === 'queue' }"
-                            role="group" aria-label="Staged Artwork navigation">
-                            <button class="gallery-stage__queue-arrow" type="button"
-                                wire:click="navigateStagedArtwork(-1)"
-                                @disabled($stagedTotal <= 1)
-                                aria-label="Previous staged artwork" title="Previous staged artwork">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">Editor</h2>
+                    @php($uploadPosition = $this->stagedArtworkPosition())
+                    @php($uploadTotal = count($pendingBatchArtworkMedia))
+                    @php($selectedStageTotal = count($this->selectedGalleryArtworkIds()))
+                    @php($selectedStagePosition = $this->selectedGalleryArtworkPosition())
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Gallery editor mode and Artwork navigation">
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'upload' }"
+                            role="group" aria-label="Uploaded Artwork navigation">
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(-1)"
+                                @disabled($uploadTotal <= 1) aria-label="Previous uploaded artwork">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
                             </button>
-                            <button class="gallery-stage__queue-tab" type="button" data-gallery-stage-queue-tab
-                                x-on:click="selectPanel('queue')"
-                                x-bind:aria-pressed="(panel === 'queue').toString()"
-                                @disabled($stagedTotal === 0)>Staged (<span aria-live="polite" aria-atomic="true">{{ $stagedPosition }}/{{ $stagedTotal }}</span>)</button>
-                            <button class="gallery-stage__queue-arrow" type="button"
-                                wire:click="navigateStagedArtwork(1)"
-                                @disabled($stagedTotal <= 1)
-                                aria-label="Next staged artwork" title="Next staged artwork">
+                            <button class="gallery-stage__queue-tab" type="button" x-on:click="selectPanel('upload')"
+                                x-bind:aria-pressed="(panel === 'upload').toString()">Upload (<span aria-live="polite">{{ $uploadPosition }}/{{ $uploadTotal }}</span>)</button>
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(1)"
+                                @disabled($uploadTotal <= 1) aria-label="Next uploaded artwork">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
                             </button>
                         </div>
-                        <button class="admin-action" type="button"
-                            x-on:click="selectPanel('settings')"
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
+                            role="group" aria-label="Selected Artwork navigation">
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedGalleryArtwork(-1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Previous selected artwork">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" data-gallery-stage-selected-tab type="button"
+                                x-on:click="selectPanel('selected')" x-bind:aria-pressed="(panel === 'selected').toString()"
+                                @disabled($selectedStageTotal === 0)>Selected (<span aria-live="polite">{{ $selectedStagePosition }}/{{ $selectedStageTotal }}</span>)</button>
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedGalleryArtwork(1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Next selected artwork">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action" type="button" x-on:click="selectPanel('settings')"
                             x-bind:class="{ 'is-primary': panel === 'settings' }"
                             x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
                     </div>
@@ -153,9 +126,9 @@
                         x-text="
                             phase === 'uploading' ? (completed + 1) + ' / ' + fileCount + ' (' + progress.toFixed(1) + '%) ' + transferDetail
                             : phase === 'processing' ? (completed + 1) + ' / ' + fileCount + ' (' + progress.toFixed(1) + '%)'
-                            : phase === 'result' ? 'Review Staged'
-                            : @js(count($pendingBatchArtworkMedia)) + ' staged'
-                        ">{{ count($pendingBatchArtworkMedia) }} staged</span>
+                            : phase === 'result' ? 'Review Upload'
+                            : @js(count($pendingBatchArtworkMedia)) + ' ready'
+                        ">{{ count($pendingBatchArtworkMedia) }} ready</span>
                 </div>
                 <div class="admin-gallery-upload__progress"
                     x-bind:role="uploadRunning ? 'progressbar' : null"
@@ -187,12 +160,12 @@
                 </div>
             </div>
                 @if ($pendingBatchArtworkMedia !== [] && $selectedStagedMediaAssetId !== null)
-                        <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'queue'" x-cloak
+                        <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'upload'" x-cloak
                             wire:change="syncStagedArtworkPreview" wire:key="gallery-staged-editor-{{ $selectedStagedMediaAssetId }}">
                             {{ $this->stagedArtworkForm }}
                         </div>
                         <div class="gallery-stage__editor-actions admin-toolbar"
-                            x-show="panel === 'queue'" x-cloak aria-label="Staged Artwork actions">
+                            x-show="panel === 'upload'" x-cloak aria-label="Staged Artwork actions">
                             <div class="gallery-stage__action-group">
                                 <button class="admin-action is-danger gallery-stage__action-discard" type="button"
                                     title="Remove from Stage; delete a new, unused file from Storage" aria-label="Discard staged Artwork safely"
@@ -226,6 +199,50 @@
                                 </button>
                             </div>
                         </div>
+                @endif
+                @if ($selectedStageArtworkId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'selected'" x-cloak wire:change="rememberSelectedGalleryArtworkChanges"
+                        wire:key="gallery-selected-editor-{{ $selectedStageArtworkId }}">
+                        {{ $this->selectedGalleryArtworkForm }}
+                    </div>
+                    <div class="gallery-stage__editor-actions admin-toolbar"
+                        x-show="panel === 'selected'" x-cloak aria-label="Selected Artwork edit actions">
+                        <div class="gallery-stage__action-group">
+                            <button class="admin-action is-danger" type="button"
+                                title="Revert unsaved changes; keep this Artwork and its media"
+                                wire:click="revertSelectedGalleryArtworkChanges"
+                                wire:loading.attr="disabled"
+                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
+                                <span class="gallery-stage__action-label">Revert edits</span>
+                            </button>
+                            <button class="admin-action is-success" type="button"
+                                wire:click="submitSelectedGalleryArtworkChanges"
+                                wire:loading.attr="disabled"
+                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
+                                <span class="gallery-stage__action-label">Save</span>
+                            </button>
+                        </div>
+                        <div class="gallery-stage__action-group gallery-stage__action-group--batch">
+                            <button class="admin-action is-danger" type="button"
+                                title="Revert all unsaved edits; do not delete any selected Artwork"
+                                wire:click="revertSelectedGalleryArtworkChanges(true)"
+                                wire:loading.attr="disabled"
+                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
+                                <span class="gallery-stage__action-label">Revert All</span>
+                            </button>
+                            <button class="admin-action is-success" type="button"
+                                wire:click="submitSelectedGalleryArtworkChanges(true)"
+                                wire:loading.attr="disabled"
+                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::SubmitAll->value" />
+                                <span class="gallery-stage__action-label">Save All</span>
+                            </button>
+                        </div>
+                    </div>
                 @endif
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'settings'" x-cloak
                         aria-label="Gallery settings">
