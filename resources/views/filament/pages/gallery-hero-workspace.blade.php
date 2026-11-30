@@ -30,7 +30,7 @@
                 ]));
             @endphp
             <div
-                class="gallery-hero-surface admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
+                class="gallery-hero-surface admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview admin-visual-stage--labeled-tools"
                 aria-label="Hero Artwork"
                 wire:key="gallery-hero-stage-{{ $simulationKey }}"
                 x-data="adminGalleryHeroStage({
@@ -46,21 +46,23 @@
             >
                 <div class="gallery-hero-rail admin-visual-stage__pane admin-visual-stage__editor-pane" aria-label="Hero group">
                     <header class="gallery-hero-rail__summary">
-                        <h2 class="admin-section__kicker admin-visual-stage__heading gallery-hero-rail__title">{{ __('Hero Artwork') }}</h2>
-                        <div class="gallery-hero-rail__simulation" aria-live="off">
-                            <span>{{ __('Preview:') }}
-                                <span x-text="simulatedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })">{{ $simulationAt->format('j M Y') }}</span>
-                            </span>
-                            <span class="gallery-hero-rail__simulation-separator" aria-hidden="true">|</span>
-                            <span>{{ __('Next Rotation:') }}
-                                @if ($heroDisplayStrategy === 'sequential')
-                                    <span x-text="nextAt ? nextAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC' : 'Not scheduled'">{{ $nextRotationAt ? \Carbon\CarbonImmutable::parse($nextRotationAt)->setTimezone('UTC')->format('j M Y, H:i').' UTC' : __('Not scheduled') }}</span>
-                                @elseif ($heroDisplayStrategy === 'random')
-                                    {{ $randomAvailable ? __('Every 10 seconds (Stage simulation)') : __('No rotation') }}
-                                @else
-                                    {{ __('No rotation') }}
-                                @endif
-                            </span>
+                        <div class="gallery-hero-rail__heading-row">
+                            <h2 class="admin-section__kicker admin-visual-stage__heading gallery-hero-rail__title">{{ __('Hero Artwork') }}</h2>
+                            <div class="gallery-hero-rail__simulation" aria-live="off">
+                                <span>{{ __('Preview:') }}
+                                    <span x-text="simulatedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })">{{ $simulationAt->format('j M Y') }}</span>
+                                </span>
+                                <span class="gallery-hero-rail__simulation-separator" aria-hidden="true">|</span>
+                                <span>{{ __('Next Rotation:') }}
+                                    @if ($heroDisplayStrategy === 'sequential')
+                                        <span x-text="nextAt ? nextAt.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }) + ' UTC' : 'Not scheduled'">{{ $nextRotationAt ? \Carbon\CarbonImmutable::parse($nextRotationAt)->setTimezone('UTC')->format('j M Y, H:i').' UTC' : __('Not scheduled') }}</span>
+                                    @elseif ($heroDisplayStrategy === 'random')
+                                        {{ $randomAvailable ? __('Every 10 seconds (Stage simulation)') : __('No rotation') }}
+                                    @else
+                                        {{ __('No rotation') }}
+                                    @endif
+                                </span>
+                            </div>
                         </div>
                         <div class="gallery-hero-stage-settings" aria-label="Hero Stage quick settings">
                             <label class="admin-data-field">

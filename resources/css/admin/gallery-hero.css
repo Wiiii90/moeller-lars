@@ -87,9 +87,22 @@
 
 .gallery-hero-rail__summary {
     display: grid;
-    gap: .45rem;
-    padding: 0 .65rem .5rem;
-    border-bottom: 1px solid var(--admin-line);
+    min-width: 0;
+    gap: var(--admin-stage-header-gap);
+    padding-inline: var(--admin-table-edge-inset);
+}
+
+.gallery-hero-rail__heading-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-stage-header-gap);
+}
+
+.gallery-hero-rail__title {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 /* Quick editors are native admin-data-field controls; Home owns only their
@@ -117,9 +130,12 @@
 
 .gallery-hero-rail__simulation {
     display: flex;
+    flex: 1 1 auto;
     gap: .35rem;
     min-width: 0;
     align-items: center;
+    justify-content: flex-end;
+    text-align: right;
     overflow: hidden;
     color: var(--admin-muted);
     font-size: .61rem;
