@@ -10,6 +10,13 @@
 
 - **2026-11-22 implemented New Stage slice:** Pages New uses a Filament schema, the existing shared controls, default template switching, parent selection and real Discard/Submit through `createPageFromDialog()`. Custom Page New reuses the canonical component editor schema (including Rich Text and Storage media), with a one-column Stage variant, and submits via `CustomPageEditorialService`. The old ad hoc native quick-create fields were removed. Commits: `aacf34d931419f93e69e390a40cff41739afb010`, `62b10ea21a3f5334ff704d3acb5e8d339e623633`. Source integration only; no local runtime, database, migration, browser or direct PHP lint verification. Settings, visual Layout/Navigation, whole-page templates and independent local template instances remain outstanding.
 
+## Emergency Pages PHP parse repair — 2026-11-30
+
+- User's local Preview failed `GET /admin/pages` with PHP ParseError at `app/Models/PublicContentSetting.php:308`, unexpected `page_heading_alignment` identifier. This was **introduced by Dev Worker 2** when inserting global Pages heading validation: preceding line omitted the closing quote of `$setting->getAttribute('public_content_padding')`.
+- One-line canonical source fix published on `dev` as `6194293799ecc49212f47af9178786911123cd12`. Inspected the ref after publishing and confirmed exact corrected `getAttribute('public_content_padding')` statement.
+- Verification: locally parsed the corrected statement and adjacent alignment/divider checks using `php -l` on a standalone reproducer; scanned balanced delimiters / quoted strings across ten directly affected PHP source files, no other mismatch reported. This is **not** full file `php -l`, runtime, database migration or browser acceptance. Previously published new heading migration remains to be applied on any real Preview database.
+- Regression lesson: source-only static relationship checks are not a PHP parser. Do not publish backend PHP after textual substitutions without parsing the actual full changed files in a PHP runtime when available, and never describe static checks as syntax/runtime acceptance.
+
 ## Latest explicit correction — 2026-11-30 (authoritative over historical Stage Settings notes)
 
 - User rejected the fake `Navigation appearance` and link to General in Pages -> Settings, and rejected Page Heading and Meta Description in Custom Pages -> Settings. Do not restore these. This assignment explicitly authorizes both Pages and Custom Pages despite earlier work focus being Custom Pages only.
