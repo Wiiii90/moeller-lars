@@ -73,7 +73,7 @@ final class ArtworkPublicationService
      * projection and the actual publication gate. Media eligibility is
      * independent of the Gallery's publication state (Working previews).
      *
-     * @return array{primary:?ArtworkMedia,asset:?MediaAsset,media_problem:?string,publication_problem:?string}
+     * @return array{asset:?MediaAsset,media_problem:?string,publication_problem:?string}
      */
     public function readiness(Artwork $artwork, bool $galleryPublished): array
     {
@@ -98,7 +98,6 @@ final class ArtworkPublicationService
         };
 
         return [
-            'primary' => $primary,
             'asset' => $asset,
             'media_problem' => $mediaProblem,
             'publication_problem' => $publicationProblem,
@@ -122,7 +121,7 @@ final class ArtworkPublicationService
         return $fresh->fresh(['category', 'artworkMedia.mediaAsset.variants']);
     }
 
-    private function mediaReadinessProblem(MediaAsset $asset, ?string $altOverride): ?string
+    public function mediaReadinessProblem(MediaAsset $asset, ?string $altOverride): ?string
     {
         if ($asset->getAttribute('state') !== 'available') {
             return 'Primary media unavailable';

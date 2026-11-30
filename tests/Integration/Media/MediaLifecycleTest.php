@@ -140,7 +140,7 @@ it('ingests an image above the legacy GD cap through bounded libvips and retains
             ->and($variant->variant_kind)->toBe('thumbnail')
             ->and(max((int) $variant->width, (int) $variant->height))->toBeLessThanOrEqual(960)
             ->and(app(PublicMedia::class)->thumbnailVariantForAsset($asset)->getKey())->toBe($variant->getKey())
-            ->and(app(ArtworkPublicationService::class)->mediaReady($asset, 'Large artwork preview'))->toBeTrue();
+            ->and(app(ArtworkPublicationService::class)->mediaReadinessProblem($asset, 'Large artwork preview'))->toBeNull();
 
         expect($disk->exists($variant->storage_key))->toBeTrue()
             ->and(hash('sha256', $disk->get($variant->storage_key)))->toBe($variant->sha256);
