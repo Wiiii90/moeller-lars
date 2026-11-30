@@ -241,9 +241,9 @@
                 <table class="admin-table--six-grid journal-table {{ $isBlog ? 'journal-table--blog admin-table--fold-dense' : 'journal-table--exhibitions admin-table--fold-at-compact' }}">
                     <colgroup>
                         @if ($isBlog)
-                            <col class="admin-table__col-quarter-unit admin-table__col-position">
-                            <col class="admin-table__col-quarter-unit admin-table__col-drag">
-                            <col class="admin-table__col-half-unit journal-col--visual">
+                            <col class="admin-table__col-position admin-table__yield--small">
+                            <col class="admin-table__col-drag admin-table__yield--small">
+                            <col class="admin-table__col-half-unit journal-col--visual admin-table__yield--tiny">
                             <col class="admin-table__col-one-unit journal-col--identity">
                             <col class="journal-col--publication-date admin-table__yield--narrow">
                             <col class="journal-col--status admin-table__split-only">
@@ -260,9 +260,9 @@
                     <thead>
                         <tr>
                             @if ($isBlog)
-                                <th scope="colgroup" colspan="2" class="admin-table__ordering-heading">{{ __('Position') }}</th>
+                                <th scope="colgroup" colspan="2" class="admin-table__ordering-heading admin-table__yield--small">{{ __('Position') }}</th>
                             @endif
-                            <th scope="col" class="journal-visual journal-col--visual">{{ __('Image') }}</th>
+                            <th scope="col" class="journal-visual journal-col--visual {{ $isBlog ? 'admin-table__yield--tiny' : '' }}">{{ __('Image') }}</th>
                             <th scope="col" class="journal-col--identity">{{ $isBlog ? 'Post' : 'Exhibition' }}</th>
                             @if ($isBlog)
                                 <th scope="col" class="journal-col--publication-date admin-table__yield--narrow">{{ __('Date') }}</th>
@@ -299,8 +299,8 @@
                                 @if ($dragEnabled) wire:sort:item="{{ $entry['id'] }}" @endif
                             >
                                 @if ($isBlog)
-                                    <td class="admin-table__position"><span class="admin-position">{{ $entry['rank'] }}</span></td>
-                                    <td class="admin-table__drag">
+                                    <td class="admin-table__position admin-table__yield--small"><span class="admin-position">{{ $entry['rank'] }}</span></td>
+                                    <td class="admin-table__drag admin-table__yield--small">
                                         <button
                                             class="admin-drag-handle"
                                             type="button"
@@ -309,7 +309,7 @@
                                         >⋮⋮</button>
                                     </td>
                                 @endif
-                                <td class="journal-visual journal-col--visual">
+                                <td class="journal-visual journal-col--visual {{ $isBlog ? 'admin-table__yield--tiny' : '' }}">
                                     <div class="journal-visual__thumbnail">
                                         @if ($entry['thumbnail_url'])
                                             <img src="{{ $entry['thumbnail_url'] }}" alt="" loading="lazy" decoding="async">
@@ -390,7 +390,10 @@
                                                     wire:click="restorePostDraft({{ $entry['id'] }})"
                                                 />
                                             @elseif ($entry['state'] === 'archived')
-                                                <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Publish" disabled />
+                                                <x-admin.row-action
+                                                    :action="\App\Filament\Support\AdminRowAction::Restore"
+                                                    wire:click="restorePostDraft({{ $entry['id'] }})"
+                                                />
                                             @else
                                                 <x-admin.row-action
                                                     :action="\App\Filament\Support\AdminRowAction::Publish"
@@ -405,13 +408,6 @@
                                                 />
                                             @else
                                                 <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Schedule" disabled />
-                                            @endif
-
-                                            @if ($entry['state'] === 'archived')
-                                                <x-admin.row-action
-                                                    :action="\App\Filament\Support\AdminRowAction::Restore"
-                                                    wire:click="restorePostDraft({{ $entry['id'] }})"
-                                                />
                                             @endif
 
                                             <x-admin.row-action

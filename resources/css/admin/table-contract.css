@@ -82,10 +82,10 @@
     --admin-row-actions-journal-blog-width: calc(
         var(--admin-row-action-slot-move-up-width) + var(--admin-row-action-slot-move-down-width)
         + var(--admin-row-action-slot-edit-width) + var(--admin-row-action-slot-state-width)
-        + var(--admin-row-action-slot-schedule-width) + var(--admin-row-action-slot-archive-width)
-        + var(--admin-row-action-slot-delete-width) + 1.08rem
+        + var(--admin-row-action-slot-schedule-width) + var(--admin-row-action-slot-delete-width)
+        + .9rem
     );
-    --admin-row-actions-journal-blog-compact-width: 12.15rem;
+    --admin-row-actions-journal-blog-compact-width: calc(6 * 1.35rem + 5 * .45rem);
     /* Hero source actions are context-specific semantic slots. The same
      * tracks size header, column and rows across regular/Dummy sources. */
     --admin-row-action-slot-hero-edit-width: 3.75rem;
@@ -212,6 +212,21 @@
 
 @container admin-table (max-width: 38rem) {
     .admin-table__yield--minimal {
+        display: none !important;
+    }
+}
+
+/* At very narrow table widths, redundant ordering and then supportive
+ * thumbnails yield after the primary metadata columns have folded. Ordering
+ * remains available through the existing Move Up/Down row actions. */
+@container admin-table (max-width: 30rem) {
+    .admin-table__yield--small {
+        display: none !important;
+    }
+}
+
+@container admin-table (max-width: 24rem) {
+    .admin-table__yield--tiny {
         display: none !important;
     }
 }
@@ -367,9 +382,9 @@
     --admin-row-actions-columns: minmax(7rem, max-content) minmax(7.25rem, max-content);
 }
 
-/* Blog follows Pages/General: stable grid tracks preserve every icon axis
- * across row states. The publication slot reuses the canonical state width:
- * "Cancel schedule" keeps its full accessible name but shows "Cancel". */
+/* Blog retains six stable slots across states (Move Up/Down, Edit,
+ * Publish/Unpublish/Cancel/Restore, Schedule, Delete). The retired Archive
+ * action does not reserve a phantom seventh slot. */
 .journal-table--blog {
     --admin-row-actions-width: var(--admin-row-actions-journal-blog-width);
 }
@@ -382,7 +397,6 @@
         minmax(var(--admin-row-action-slot-edit-width), max-content)
         minmax(var(--admin-row-action-slot-state-width), max-content)
         minmax(var(--admin-row-action-slot-schedule-width), max-content)
-        minmax(var(--admin-row-action-slot-archive-width), max-content)
         minmax(var(--admin-row-action-slot-delete-width), max-content);
     --admin-row-actions-gap: .18rem;
 }
@@ -523,7 +537,7 @@
 
 /* Stable action buttons share the base style; semantic slots set axes. */
 
-/* Dense Blog tables fold Status and their labeled action rail together.
+/* Blog tables fold Status and their labeled action rail together.
  * Full width retains Date, Status and all action labels; compact removes the
  * secondary data and label costs in a single container-driven transition. */
 @container admin-table (max-width: 72rem) {
@@ -542,7 +556,7 @@
 
     .admin-row-actions--journal-blog {
         --admin-row-actions-width: var(--admin-row-actions-journal-blog-compact-width);
-        --admin-row-actions-columns: repeat(7, 1.35rem);
+        --admin-row-actions-columns: repeat(6, 1.35rem);
         --admin-row-actions-gap: .45rem;
     }
 
