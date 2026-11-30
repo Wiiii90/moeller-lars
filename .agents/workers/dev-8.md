@@ -1,8 +1,8 @@
 # Dev Worker 8 — Shared Admin dialog header actions
 
 **Branch:** `dev`
-**Lease:** 40
-**State:** Active, source-integrated; actual browser acceptance still pending.
+**Lease:** 49
+**State:** Active — replacement chat explicitly requested continuation; Gallery Submit preference source-integrated, shared dialog follow-up pending actual browser acceptance.
 
 ## Assigned scope and accepted semantics
 - Filament native X remains at far right. For submitted Create/Command/Confirm, Submit sits immediately left; optional Create Clear stays farther left. Edit/Viewer action rails unchanged.
