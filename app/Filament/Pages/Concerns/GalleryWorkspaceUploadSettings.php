@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\GalleryEditorialService;
@@ -28,10 +29,29 @@ trait GalleryWorkspaceUploadSettings
     {
         $action = Action::make('gallerySettings')
             ->label('Settings')
-            ->fillForm(fn (): array => $this->gallerySettingsValues(
-                ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']),
-            ))
-            ->schema([$this->gallerySettingsFields(false)])
+            ->fillForm(fn (): array => [
+                ...$this->gallerySettingsValues(
+                    ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']),
+                ),
+                'gallery_delete_without_confirmation' => app(GalleryDeletionPreferences::class)->enabled(),
+            ])
+            ->schema([
+                $this->gallerySettingsFields(false),
+                // Personal workflow preferences are dialog-only. The Stage
+                // schema stays limited to Gallery presentation controls.
+                AdminPanelControl::settings('Convenience Settings', [
+                    AdminControl::checkbox('gallery_delete_without_confirmation')
+                        ->label(AdminHelp::label(
+                            'Delete individual Artworks without confirmation',
+                            'Gallery deletion convenience',
+                            'Skips the dialog when deleting one Artwork. The original Storage file is kept. Bulk deletion and file removal still require review.',
+                        ))
+                        ->live()
+                        ->afterStateUpdated(static function (mixed $state): void {
+                            app(GalleryDeletionPreferences::class)->update((bool) $state);
+                        }),
+                ], columns: 1),
+            ])
             ->modalHeading('Gallery settings')
             ->action(function (array $data): void {
                 /** @var ArtworkCategory $gallery */
@@ -66,11 +86,16 @@ trait GalleryWorkspaceUploadSettings
                     throw ValidationException::withMessages($errors);
                 }
 
+                $preferences = app(GalleryDeletionPreferences::class);
+                $preferenceChanged = $preferences->update((bool) (
+                    $data['gallery_delete_without_confirmation'] ?? $preferences->enabled()
+                ));
+
                 $this->loadGallery((int) $gallery->getKey());
                 $this->loadMoveTargets();
                 $this->refreshWorkspaceAfterMutation();
                 $this->refreshGalleryStageSettings();
-                if ($changed) {
+                if ($changed || $preferenceChanged) {
                     app(AdminNotifier::class)->notification(
                         title: 'Gallery settings saved',
                         status: 'success',

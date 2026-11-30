@@ -39,6 +39,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'dashboard_delete_without_confirmation' => 'boolean',
             'pages_delete_without_confirmation' => 'boolean',
             'custom_page_delete_without_confirmation' => 'boolean',
+            'gallery_delete_without_confirmation' => 'boolean',
             'storage_delete_related_artworks' => 'boolean',
             'admin_auto_publish_preferences' => 'array',
         ];

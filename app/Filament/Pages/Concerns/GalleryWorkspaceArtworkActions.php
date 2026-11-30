@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
@@ -51,7 +52,11 @@ trait GalleryWorkspaceArtworkActions
             })
             ->action(function (array $data, array $arguments): void {
                 $artwork = $this->actionArtwork($arguments)->fresh();
-                $deleteFile = ($data['delete_media_file'] ?? false) === true;
+                // Skipping the Artwork confirmation never opts in to
+                // deleting the original Storage file or other references.
+                // Those destructive effects still require the review dialog.
+                $deleteFile = ! app(GalleryDeletionPreferences::class)->enabled()
+                    && ($data['delete_media_file'] ?? false) === true;
                 $asset = $this->availablePrimaryMediaAsset($arguments);
 
                 if ($deleteFile && (! $asset instanceof MediaAsset
@@ -108,6 +113,7 @@ trait GalleryWorkspaceArtworkActions
             'Delete the Artwork slot. Optionally delete its independent Storage file and every remaining reference.',
             'Delete artwork',
             danger: true,
+            condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
         );
     }
 
