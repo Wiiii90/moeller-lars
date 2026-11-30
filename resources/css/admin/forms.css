@@ -336,17 +336,30 @@
     gap: .2rem;
     align-items: center;
     line-height: inherit;
-    vertical-align: middle;
+    vertical-align: baseline;
+    max-width: 100%;
 }
 
-.admin-form-label-with-help .admin-help {
-    height: 1lh;
-    flex: none;
-    align-self: center;
+.admin-form-label-with-help__text {
+    min-width: 0;
     line-height: inherit;
 }
 
+/* The label's own font size owns the icon rail, not a toolbar's rem-sized
+ * button or a taller field wrapper. Both items share the same centerline. */
+.admin-form-label-with-help .admin-help {
+    width: 1em;
+    height: 1em;
+    flex: 0 0 1em;
+    align-self: center;
+    line-height: 1;
+}
+
 .admin-form-label-with-help .admin-help__trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
     height: 100%;
     min-height: 0;
     line-height: 1;
@@ -355,7 +368,9 @@
 
 .admin-form-label-with-help .admin-help__trigger svg {
     display: block;
-    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    flex: none;
 }
 
 .admin-form-controls .fi-input,
@@ -450,10 +465,13 @@
     inset: auto;
     margin: 0;
     z-index: 100000;
+    box-sizing: border-box;
     width: min(18rem, calc(100dvw - 24px));
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
+    white-space: normal;
     overflow-wrap: anywhere;
+    text-align: start;
     padding: .55rem .65rem;
     border: 1px solid var(--admin-line-strong, #999);
     border-radius: var(--admin-overlay-corner-radius);

@@ -5,7 +5,6 @@ namespace App\Filament\Support;
 use App\Domain\Content\RegionalFormats;
 use App\Filament\Support\Controls\AdminControl;
 use Filament\Forms\Components\ViewField;
-use Illuminate\Support\HtmlString;
 
 /** One reusable Year / Month / Exact Day control; no second date editor. */
 final class AdminPartialDateControl
@@ -19,9 +18,8 @@ final class AdminPartialDateControl
         bool $withTime = false,
     ): ViewField {
         $accessibleLabel = $label ?? 'Artwork date';
-        $shownLabel = $help === null ? $accessibleLabel : new HtmlString(
-            '<span class="admin-form-label-with-help">'.e($accessibleLabel)
-            .AdminHelp::make($accessibleLabel.' help', $help)->toHtml().'</span>',
+        $shownLabel = $help === null ? $accessibleLabel : AdminHelp::label(
+            $accessibleLabel, $accessibleLabel.' help', $help,
         );
 
         // ViewField does not participate in the global Form Field registrations.

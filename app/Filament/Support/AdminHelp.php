@@ -17,7 +17,7 @@ final class AdminHelp
     public static function label(string $text, string $helpLabel, string $description): HtmlString
     {
         return new HtmlString(
-            '<span class="admin-form-label-with-help">'.e($text)
+            '<span class="admin-form-label-with-help"><span class="admin-form-label-with-help__text">'.e($text).'</span>'
             .self::make($helpLabel, $description)->toHtml()
             .'</span>',
         );
