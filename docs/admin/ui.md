@@ -229,6 +229,40 @@ The **[Journal split/fold table contract](tables.md#journals-splitfold-compositi
 
 The **[Admin Dialog contract](dialogs.md#journal-blogexhibitions-edit-aktionen)** owns Journal Create/Edit modal lifecycle and header actions. Blog uses Basics/Text/Gallery sections; the Exhibition editor uses the flat shared responsive schema and the [Exhibition editorial contract](../content/exhibitions.md) governs its specific fields and Gallery media table. Neither a tabular Journal row nor this UI overview defines a separate persistence owner.
 
+**Admin copy rule:** Never use middots/interpuncts (`·`) as separators
+in Admin labels, captions, dates, metadata, metrics, status summaries, tooltips,
+option names or source examples intended as product copy. When two facts
+appear to need a decorative separator, **first redesign the presentation**:
+separate fields, proper labels, spacing, line breaks, table columns or the
+existing visual divider. Only use a comma or colon when ordinary language
+calls for it. Do not mechanically swap one decorative separator for another.
+Preserve artist-authored content, proper names and external literal data.
+Inspect any changed UI strings for this regression. The table-specific
+detail belongs to [Table contract](tables.md).
+
+## Multi-view data surfaces — List, Grid and Dense
+
+Where an Admin collection offers multiple representations, the canonical
+view-selector order is **List**, **Grid**, **Dense**. The shared View toolbar
+shows both icon and name when Wide space permits, and compacts all view
+options to icons together at the established responsive state. The selected
+view persists as normal browser-session presentation state, not a second
+copy of collection data.
+
+**List and Dense are genuine ordinary Admin tables**, sharing the same table
+shell, header, content, semantic columns, actions, terminal selection and
+responsive fold grammar across domains. Dense removes the thumbnail and
+compresses secondary metadata and row height rather than rebuilding the
+collection into faux cards. Grid may be a *domain-specific visual surface*:
+Storage's reusable Media grid and Gallery's larger Artwork contact sheet
+deliberately differ; their shared name does not require matching card shape.
+Neither List nor Dense may be simulated by applying CSS rows to Grid cards.
+
+Filter controls in a dense toolbar continue to use the one canonical
+`x-admin.controls` overflow popover, including its shared Clear action.
+Task-heavy collections may opt into the earlier shared filter-collapse
+threshold; they must not invent a page-specific popup or second filter state.
+
 ## 13. Gallery and Storage are accepted style references
 
 Gallery and Storage are currently browser/product accepted and are the primary style references for the admin where their geometry applies.
@@ -324,6 +358,8 @@ when `Current Home artwork` already communicates the section.
 
 Likewise avoid eyebrow/kicker labels on every row/card. Information hierarchy should come from page heading, metric strip, control labels, table headers and section titles.
 
+**Metadata presentation:** Never insert a decorative interpunct between ordinary interface values or dates. Prefer separately labelled facts, typographic grouping or distinct fields. If the values genuinely form one grammatical phrase, use normal punctuation (`Gallery, 16 Nov 2026`). Do not default to another symbol such as a vertical bar in place of the middle dot. Date details use the existing canonical regional Artwork-date formatter, not a guessed year or a new formatting helper. Preserve punctuation that belongs to artist-authored content and historical titles.
+
 ## 16. Dialogs and overlays
 
 **[Admin Dialogs](dialogs.md)** owns the shared Filament Action modal lifecycle: native backdrop, focus/Escape/X, confirmation semantics, header-action rail, Edit change/save path, widths and responsive content frame. The **framework alone** owns the document scroll lock; the accepted long-/short-page behavior is preserved through the existing version-guarded build patch, never a page-local JavaScript lock. Do not create second dialogs, page-specific transforms, native `wire:confirm` prompts or fixed-width compensations.
@@ -354,18 +390,7 @@ Avoid adding caches blindly before identifying what is repeated or unnecessarily
 
 ## 20. Empty states
 
-Empty states should be concise and task-oriented.
-
-Good:
-
-```text
-No matching exhibitions
-Clear filters
-```
-
-Avoid paragraphs explaining obvious states.
-
-If the empty state is caused by active filters, distinguish it from a genuinely empty dataset.
+Empty states should be concise and task-oriented. Ordinary table/list empties use the shared compact, muted `x-admin.empty-state minimal` rather than a large heading or blank panel. Use `Empty` with no records and `No matches` when a filter/search removes the visible results; add the centrally rendered `x-admin.clear-filters` eraser only when there is an actionable filter to reset. Keep contextual Add actions where relevant and avoid duplicate explanatory paragraphs. The [Admin table contract](tables.md#control-to-table-boundary) owns borders, spacing and zero-count pagination.
 
 ## 21. Responsive behavior
 
@@ -452,47 +477,107 @@ If a browser pass shows one stage or separator at a different vertical position,
 
 Shared admin navigation/action semantics use `App\Filament\Support\AdminIcon`. Prefer semantic catalog entries over scattered Heroicon literals for meanings already represented by the catalog, and keep distinct meanings visually distinguishable rather than reusing one glyph for unrelated concepts.
 
+### Stage is supplementary; toolbar access is complete
+
+The Visual Stage is an optional shortcut and presentation surface, **not the
+exclusive owner of a feature**. Its primary purpose is to surface the most
+important basic operations, a preview or data visualization, and convenient
+quick-add or direct-edit interactions. Artists must be able to complete the
+same editorial workflow without opening or using the Stage.
+
+Every setting, filter, selection and state-changing operation exposed through a
+Stage must also be reachable from the workspace's Search/Toolbar controls or
+from the Settings, Add, Manage or other clearly named actions opened there.
+These paths must use the same existing domain owner, permission checks,
+validation, persistence and change feedback; a second feature implementation
+for the dialog path is prohibited. Stage-only *passive visualization* may be
+supplementary, but it must not be required to discover or perform an action.
+When a Stage is hidden, reduced for Narrow/Minimal layouts or not yet built,
+no editorial capability may disappear.
+
+For each new or revised Stage, review a concrete parity inventory: list every
+Stage control, its equivalent toolbar/dialog entry, and its mutation owner;
+verify the path without Stage interaction at Wide and Minimal widths. If a
+Stage-only operation is found, restore access through the existing toolbar and
+dialog actions instead of making the Stage mandatory.
+
 See [Admin browser workflow](browser-review.md) for the direct/worker browser-reconciliation loop around these contracts.
 
-### Gradient tables and dynamic Appearance Stage height
+### Gradient tables and stable Appearance Stage height
 
-The [Admin control contract](controls.md#public-appearance-controls-source-to-dev2ad31502ea4e) owns the shared ColorPicker, gradient-stop validation and table adapter; the [table contract](tables.md#general-appearance-color-stop-table) owns Add/Delete row presentation. [General Appearance Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) owns active-tab-only More Space height and Preview sizing/lifecycle. These rules apply equally to Background, Title, Menu, Page and Divider color; no local alternate table, state or measurement system is introduced.
+The [Admin control contract](controls.md#public-appearance-controls-source-to-dev2ad31502ea4e) owns the shared ColorPicker, gradient-stop validation and table adapter; the [table contract](tables.md#general-appearance-color-stop-table) owns Add/Delete row presentation. [General Appearance Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) owns stable, capped More Space geometry and the single iframe's same-viewport rendering/lifecycle. These rules apply equally to Background, Title, Menu, Page and Divider color; no local alternate table, state or measurement system is introduced.
 
 ## 27. Administration language and regional display
 
-**Source basis:** selected implementation paths on `dev@74e629274ac28828d9ce9e9c881ab87e7490f2d3`; source/contract review, not newly executed tests or browser acceptance.
+**Source basis:** the currently published `dev` implementation of `AccountMenuAction`,
+`RegionalFormats`, `General`, the user and public setting models, and the
+regional-preferences migration. This is source review, not executed migration or
+browser acceptance.
 
-The authenticated Filament SPA supports per-user `admin_language` values:
-`en` (English) and `de` (Deutsch). This is independent of the same user's
-`admin_region` preference (de-DE/en-GB/en-US) for dates and numbers.
-Both are managed in Account. The top-right user-badge dropdown retains
-its existing Theme → Account → Logout order, with the new Language action
-inserted directly after Account. Its label is simply "Language" (or "Sprache"
-in German), without displaying the current value. Both entry points update
-the same users.admin_language preference.
-Changing Language requires a full SPA page reload, because a pre-existing
-Livewire/Alpine tree contains already rendered server-side labels.
+The authenticated administration supports a per-user UI language
+(`users.admin_language`: `en` or `de`). In the top-right user badge,
+**Account** opens the security-sensitive committed form for name, email,
+password and multi-factor authentication. The separate **Settings** action
+replaces the former Language menu item and contains Language and four
+personal regional preferences:
 
-`SetAdminLocale` is a persistent authenticated admin middleware, including
-Livewire updates. Public routes MUST NOT inherit a signed-in editor's language
-or region. Public date and numeric formats are controlled in General via
-`regional_format`; the public language is unchanged (English).
+- Dates: `users.admin_region` (`de-DE`, `en-GB`, `en-US`);
+- Numbers: `users.admin_number_format` (`de-DE`, `en-US`);
+- Time: `users.admin_time_format` (12-hour or 24-hour clock);
+- Time zone: `users.admin_time_zone` (named time-zone identifier).
 
-The default source language for artist-admin UI is English.
-Laravel translations live in `lang/de.json` and German validation/auth
-messages in `lang/de`. All own visible labels, headings, option labels,
-errors, tooltips, navigation, dialogs, and Blade text should use Laravel
-translation at **render time**, not be stored translated in canonical
-publication/audit data. Where information originates from artist content,
-never translate or mutate it.
+The Settings modal reuses `AdminDialog::edit()` and its existing discrete
+change-event autosave. It has no Save footer or red required stars; its
+native X only closes the dialog. Allowlisted values remain validated.
+Unchanged values do not write or notify. A language change reloads the
+administration because existing Livewire/Alpine labels were rendered under
+the previous locale. Ordinary regional changes keep the modal open.
+The Account/password form does **not** autosave credentials.
 
-Filament package translations are used for framework-owned controls.
-New artist-facing strings need an English source and German translation
-in the same change; do not add a fake placeholder language switch.
-Do not rely on APP_LOCALE=de as a substitute for personal preferences,
-and do not change public language when an admin changes theirs.
+**General → Regional Formats** owns a separate set of **Public** options:
+`regional_format`, `number_format`, `time_format`, and `time_zone` on
+the public content settings, using the existing editorial/committed
+publication model. These four fields autosave using General's existing
+field mutation owner. They share the Contact/Legal two-column alignment,
+with regular row spacing and a single-column narrow layout. Editing an
+admin's personal preferences cannot mutate the Public preferences or
+change the language of published prose.
 
-End-to-end review must include new sessions, navigation, action modals,
-date/number controls, validation, storage, journal, gallery, custom pages,
-general, dashboard and Livewire navigations. The code has not been
-browser-accepted simply because translations and middleware exist.
+`RegionalFormats` is the single date, number and time-presentation owner.
+The user-specific numeric display preference is migrated from the former
+admin date-region choice; the new time format defaults to 24 hours and
+the time zone defaults to `UTC`. Actual timestamps are converted to
+the selected named time zone for date-time presentation, including
+daylight-saving transitions, while date-only values are not shifted.
+Stored canonical timestamps and publication data are never reformatted.
+Some native browser date/time **inputs** still use browser/operating-system
+presentation independently of the PHP formatter; forcing every picker to
+a non-native mode is not an accepted general change.
+
+Time-zone choices are generated from PHP's
+`DateTimeZone::listIdentifiers(DateTimeZone::ALL)`, not an individually
+hardcoded list. Labels include the locality and seasonal time-zone
+abbreviations, but abbreviations and current offsets are **not** unique
+identifiers: distinct localities must not be merged merely because their
+current clock times match. Both searchable Filament selectors explicitly
+raise their option limit to the complete generated catalog rather than
+showing only the framework's first 50 alphabetic results. The selected
+named identifier is persisted; actual time-zone rules come from the
+runtime's time-zone database.
+
+`SetAdminLocale` is the authenticated administration locale middleware,
+including Livewire updates. Public routes must not inherit a signed-in
+editor's language or personal region; the public language remains English.
+The admin source language is English, `lang/de.json` owns translated
+application labels, and the framework owns its package translations.
+Translate UI strings at render time; do not rewrite artist-authored content,
+historical data, or canonical audit/publication values.
+
+**Outstanding verification owners:** the Testing workstream must validate
+the isolated forward migration, independent User/Public persistence,
+discrete autosave and no-op notification behavior, locale reload, date/number
+and 12/24-hour output, and daylight-saving transitions. Browser acceptance
+must establish actual selector coverage beyond Africa, keyboard/search
+selection, close/reopen state, native-input behavior, and regional form
+alignment at wide and narrow widths. Source review alone does not certify
+those behaviors; user visual approval remains separate.

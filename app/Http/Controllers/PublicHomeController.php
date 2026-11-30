@@ -2,23 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Content\HomePresentationResolver;
+use App\Domain\Content\SitePreviewContext;
+use App\Models\SiteSection;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
 final class PublicHomeController extends Controller
 {
-    public function __construct(private readonly HomePresentationResolver $home) {}
+    public function __construct(
+        private readonly PublicSiteSectionController $sections,
+        private readonly SitePreviewContext $preview,
+    ) {}
 
-    public function show(): View|RedirectResponse
+    public function show(): View|RedirectResponse|JsonResponse
     {
-        $presentation = $this->home->presentation();
-        if (($presentation['skipHome'] ?? false) === true
-            && is_string($presentation['targetUrl'] ?? null)
-            && $presentation['targetUrl'] !== '') {
-            return redirect()->to($presentation['targetUrl']);
-        }
+        $query = SiteSection::query()->where('is_home', true);
+        $this->preview->constrainSectionQuery($query);
+        /** @var SiteSection|null $home */
+        $home = $query->first();
+        abort_unless($home instanceof SiteSection, 404);
 
-        return view('pages.home', $presentation);
+        return $this->sections->renderSection($home);
     }
 }

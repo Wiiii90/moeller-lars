@@ -2,15 +2,15 @@
 
 namespace App\Filament\Support;
 
-use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Support\HtmlString;
 
 /** One shared page-level metadata field for Home, Gallery, Journal and Custom. */
 final class PageMetaDescriptionField
 {
-    public static function make(): Textarea
+    public static function make(): TextInput
     {
-        return Textarea::make('meta_description')
+        return TextInput::make('meta_description')
             ->label(new HtmlString(
                 '<span class="admin-form-label-with-help">Meta Description'
                 .AdminHelp::make(
@@ -19,9 +19,7 @@ final class PageMetaDescriptionField
                 )
                 .'</span>',
             ))
-            ->rows(2)
             ->nullable()
-            ->maxLength(10000)
             ->columnSpanFull();
     }
 }

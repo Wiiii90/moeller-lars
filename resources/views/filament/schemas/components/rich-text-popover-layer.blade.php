@@ -10,9 +10,7 @@
             x-ref="richImagePicker"
             data-rich-text-popover-key="{{ $getKey() }}"
             class="admin-rich-text-popover admin-rich-text-popover--storage"
-            hidden
-            x-bind:hidden="activeRichPanel !== 'image'"
-            x-bind:style="{ top: richPanelTop + 'px', left: richPanelLeft + 'px' }"
+            popover="manual"
             x-on:change.stop
             x-on:click.outside="closeRichPanel('image')"
             x-on:keydown.escape.capture.stop.prevent="closeRichPanel('image')"

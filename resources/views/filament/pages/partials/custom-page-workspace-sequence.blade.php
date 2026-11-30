@@ -2,10 +2,12 @@
             <section class="custom-page-component-sequence admin-hierarchy" aria-label="Page component sequence">
             <div class="custom-page-component-sequence__header admin-hierarchy__header">
                 <span class="admin-hierarchy__ordering-heading">Position</span>
+                <span>Name</span>
                 <span>Component</span>
+                <span class="custom-page-component-sequence__layout-heading">Placement</span>
                 <span>Content</span>
                 <span class="custom-page-component-sequence__actions-heading admin-row-actions-heading">Actions</span>
-                <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" aria-label="Select all visible components and entries">
+                <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" aria-label="Select all visible components">
                     <input
                         type="checkbox"
                         wire:change="selectAllVisible($event.target.checked)"
@@ -17,59 +19,63 @@
             </div>
 
             @if ($components === [] && $unfilteredComponentCount === 0)
-                <x-admin.empty-state title="No components" :minimal="true" />
+                <x-admin.empty-state title="Empty" :minimal="true" />
             @elseif ($components === [])
-                <x-admin.empty-state title="No matching components" :minimal="true">
+                <x-admin.empty-state title="No matches" :minimal="true">
                     <x-slot:actions>
-                        <button class="admin-action" type="button" wire:click="resetComponentFilters">Clear filters</button>
+                        <x-admin.clear-filters label="Clear filters" wire:click="resetComponentFilters" />
                     </x-slot:actions>
                 </x-admin.empty-state>
             @else
-                <div class="custom-page-component-sequence__rows"
+                @php($layoutAreaOptions = $this->layoutAreaOptions())
+                <div class="custom-page-component-sequence__rows admin-pages__root-rows"
                     @if ($reorderEnabled)
                         wire:sort="sortComponent"
                         wire:sort:group="custom-components"
                         wire:sort:group-id="root"
                     @endif
                 >
-                    @foreach ($components as $pageComponent)
-                        <article
-                            class="custom-page-component admin-hierarchy__group"
-                            wire:key="custom-component-{{ $pageComponent['target'] }}"
-                            @if ($reorderEnabled) wire:sort:item="{{ $pageComponent['target'] }}" @endif
-                        >
-                            @include('filament.pages.partials.custom-page-component-row', [
-                                'row' => $pageComponent, 'isChild' => false,
-                                'reorderEnabled' => $reorderEnabled, 'componentTypeOptions' => $componentTypeOptions,
+                    @foreach ($this->componentHierarchyItems() as $item)
+                        @php($root = $item['row'])
+                        <div class="custom-page-component admin-hierarchy__group"
+                            wire:key="custom-component-root-{{ $root['target'] }}"
+                            @if ($reorderEnabled) wire:sort:item="{{ $root['target'] }}" @endif>
+                            @include('filament.pages.partials.custom-page-component-item', [
+                                'row' => $root, 'reorderEnabled' => $reorderEnabled,
+                                'componentTypeOptions' => $componentTypeOptions,
+                                'layoutAreaOptions' => $layoutAreaOptions,
+                                'isChild' => false,
                             ])
 
-                            @if ($pageComponent['accepts_children'] || $pageComponent['children'] !== [])
-                                <div class="custom-page-component__children admin-hierarchy__children"
-                                    role="rowgroup" aria-label="Components inside image"
-                                >
-                                    <div class="admin-hierarchy__children-rows"
-                                        @if ($reorderEnabled && $pageComponent['accepts_children'])
-                                            wire:sort="sortImageChild"
+                            @if ($root['type'] === 'layout'
+                                && ($item['children'] !== [] || $reorderEnabled))
+                                <div class="admin-hierarchy__children custom-page-component__children{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__children-empty' : '' }}">
+                                    <div class="admin-hierarchy__children-rows custom-page-component__children-rows{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__empty-child-rows' : '' }}"
+                                        aria-label="Components inside {{ $root['name'] }}"
+                                        @if ($reorderEnabled)
+                                            data-drop-target="true"
+                                            wire:sort="sortComponent"
+                                            @if ($item['children'] === [])
+                                                wire:sort:config="{ emptyInsertThreshold: 0 }"
+                                            @endif
                                             wire:sort:group="custom-components"
-                                            wire:sort:group-id="{{ $pageComponent['index'] }}"
-                                        @endif
-                                    >
-                                        @foreach ($pageComponent['children'] as $child)
-                                            <div class="custom-page-component__child-group"
-                                                wire:key="image-child-{{ $pageComponent['target'] }}-{{ $child['target'] }}"
-                                                @if ($reorderEnabled) wire:sort:item="{{ $child['target'] }}" @endif
-                                            >
-                                                @include('filament.pages.partials.custom-page-component-row', [
-                                                    'row' => $child, 'isChild' => true,
-                                                    'reorderEnabled' => $reorderEnabled,
+                                            wire:sort:group-id="layout:{{ $root['layout_id'] }}"
+                                        @endif>
+                                        @foreach ($item['children'] as $child)
+                                            <div wire:key="custom-component-child-{{ $child['target'] }}"
+                                                @if ($reorderEnabled) wire:sort:item="{{ $child['target'] }}" @endif>
+                                                @include('filament.pages.partials.custom-page-component-item', [
+                                                    'row' => $child, 'reorderEnabled' => $reorderEnabled,
                                                     'componentTypeOptions' => $componentTypeOptions,
+                                                    'layoutAreaOptions' => $layoutAreaOptions,
+                                                    'isChild' => true,
                                                 ])
                                             </div>
                                         @endforeach
                                     </div>
                                 </div>
                             @endif
-                        </article>
+                        </div>
                     @endforeach
                 </div>
             @endif

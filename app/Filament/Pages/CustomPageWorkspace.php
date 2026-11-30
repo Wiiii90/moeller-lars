@@ -2,14 +2,14 @@
 
 namespace App\Filament\Pages;
 
-use App\Domain\Content\DividerVariant;
+use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceComponentActions;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
-use App\Filament\Pages\Concerns\CustomPageWorkspacePresentationHelpers;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceSecondaryForms;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceTargetHelpers;
+use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
+use App\Models\CustomPageSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -27,24 +27,15 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspaceComponentActions;
     use CustomPageWorkspaceForms;
     use CustomPageWorkspaceLifecycle;
-    use CustomPageWorkspacePresentationHelpers;
     use CustomPageWorkspaceProjectionState;
-    use CustomPageWorkspaceSecondaryForms;
-    use CustomPageWorkspaceTargetHelpers;
+    use CustomPageWorkspaceSelectedStage;
 
     private const PAGE_SIZES = [25, 50, 100];
 
     private const DEFAULT_PAGE_SIZE = 25;
 
     /** @var array<string, string> */
-    private const COMPONENT_LABELS = [
-        'image' => 'Image / Video',
-        'text' => 'Rich Text',
-        'list' => 'List',
-        'divider' => 'Divider',
-        'contact' => 'Contact',
-        'legal_disclaimer' => 'Legal Disclaimer',
-    ];
+    private const COMPONENT_LABELS = \App\Filament\Support\ComponentEditorTypes::LABELS;
 
     /** @var array<string, string> */
     private const CONTACT_CHILD_LABELS = [
@@ -54,7 +45,7 @@ final class CustomPageWorkspace extends Page
     ];
 
     /** @var array<string, string> */
-    private const DIVIDER_LABELS = DividerVariant::LABELS;
+    private const DIVIDER_LABELS = \App\Filament\Support\ComponentEditorTypes::DIVIDER_LABELS;
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -74,14 +65,32 @@ final class CustomPageWorkspace extends Page
 
     public ?string $previewUrl = null;
 
+    public bool $customPreviewAutoFocus = true;
+
+    /** Unsaved New Stage form, built from the canonical component editor schema. */
+    public array $customStageNewData = [];
+
+    /** Immediate Custom Page preferences shared with the Settings dialog. */
+    public array $customStageSettingsData = [];
+
+    /** Keep the three editorial modes visible without duplicating table ordering. */
+    public string $customStagePanel = 'create';
+
+    /** Stage focus stays independent from table bulk selection. */
+    public ?string $stageLayoutFocusedTarget = null;
+
+    public ?string $stageSelectedLayoutId = null;
+
+    /** Compact visual Layout inspector state for the selected canonical Layout. */
+    public array $customStageLayoutData = [];
+
+    public ?string $customPreviewFocusedTarget = null;
+
     /** @var array<string, mixed> */
     public array $analytics = [];
 
     /** @var array<string, string> */
     public array $componentTypeOptions = self::COMPONENT_LABELS;
-
-    /** @var array<string, string> */
-    public array $dividerVariantOptions = self::DIVIDER_LABELS;
 
     /** @var array<string, string> */
     public array $availableSocialPlatforms = [];
@@ -116,5 +125,21 @@ final class CustomPageWorkspace extends Page
         $title = trim($this->pageTitle);
 
         return $title !== '' ? $title : __('Custom Page');
+    }
+
+    private function section(): SiteSection
+    {
+        /** @var SiteSection $section */
+        $section = SiteSection::query()->whereKey($this->sectionId)->where('type', SiteSectionType::CustomPage->value)->firstOrFail();
+
+        return $section;
+    }
+
+    private function settings(): CustomPageSetting
+    {
+        /** @var CustomPageSetting $settings */
+        $settings = CustomPageSetting::query()->findOrFail($this->settingsId);
+
+        return $settings;
     }
 }

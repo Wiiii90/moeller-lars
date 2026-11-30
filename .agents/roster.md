@@ -4,6 +4,6 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Testing Worker 1 | 4 | active | Own curated test suite, review Codex-executed qualification and permitted fixes, resolve isolated picker race, and qualify before proposed integration | [.agents/workers/testing-1.md](workers/testing-1.md) |
+| Testing Worker 1 | 4 | active | Reconcile active Dev snapshots, curate canonical tests for changed functionality and prepare the next isolated qualification after a future freeze | [.agents/workers/testing-1.md](workers/testing-1.md) |
 
 This roster belongs exclusively to `testing`. Follow [the shared worker protocol](README.md); never import active records from another branch.

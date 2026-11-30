@@ -9,7 +9,7 @@
         $visibleIds = collect($entries)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
         $resultStart = $total === 0 ? 0 : (($page - 1) * $pageSize) + 1;
         $resultEnd = $total === 0 ? 0 : min($total, $page * $pageSize);
-        $dragEnabled = $this->canDragSort();
+        $dragEnabled = $isBlog && $this->canDragSort();
         $canMoveSelectedUp = $dragEnabled && collect($entries)->contains(static fn (array $entry): bool =>
             in_array((int) $entry['id'], $selectedIds, true) && $entry['can_move_up']
         );
@@ -32,7 +32,6 @@
                         'Scheduled' => 'scheduled',
                         'Draft' => 'draft',
                         'Unpublished' => 'unpublished',
-                        'Archived' => 'archived',
                         'Current' => 'current',
                         'Upcoming' => 'upcoming',
                         'Interactions · 30d' => 'interactions',
@@ -43,7 +42,109 @@
             @endforeach
         </x-admin.metrics>
 
-        <x-admin.section class="journal-workspace__entries" aria-label="{{ $isBlog ? 'Blog entries' : 'Exhibition entries' }}">
+        <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
+            aria-label="Journal editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('journalStagePanel'),
+                selectPanel(next) {
+                    if (!['new', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    this.panel = next
+                    $wire.showJournalStagePanel(next)
+                },
+            }">
+            @php($selectedStageIds = $this->journalStageSelectedIds())
+            @php($selectedStageTotal = count($selectedStageIds))
+            @php($selectedStagePosition = $this->journalStageSelectedPosition())
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Journal editor mode and selected entry navigation">
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'new' }"
+                            type="button" x-on:click="selectPanel('new')"
+                            x-bind:aria-pressed="(panel === 'new').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
+                            role="group" aria-label="Selected Journal entry navigation">
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedJournalEntry(-1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Previous selected entry">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')"
+                                @disabled($selectedStageTotal === 0) x-bind:aria-pressed="(panel === 'selected').toString()">
+                                Selected ({{ $selectedStagePosition }}/{{ $selectedStageTotal }})
+                            </button>
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedJournalEntry(1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Next selected entry">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
+                    </div>
+                </header>
+
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show.important="panel === 'new'" x-cloak wire:key="journal-new-editor"
+                        wire:change="rememberNewJournalEntry"
+                        x-on:artist-rich-editor-commit="$wire.rememberNewJournalEntry()">
+                        {{ $this->journalNewForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        wire:key="journal-stage-new-actions"
+                        aria-label="New Journal entry actions"
+                        discard="discardNewJournalEntry"
+                        submit="submitNewJournalEntry"
+                        x-show.important="panel === 'new'" x-cloak
+                    />
+                @if ($selectedJournalEntryId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}" x-show.important="panel === 'selected'" x-cloak
+                        wire:change="rememberSelectedJournalEdit"
+                        x-on:artist-rich-editor-commit="$wire.rememberSelectedJournalEdit()">
+                        {{ $this->journalSelectedForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        wire:key="journal-stage-selected-actions"
+                        aria-label="Selected Journal entry actions"
+                        discard="discardSelectedJournalEdit"
+                        submit="submitSelectedJournalEdit"
+                        discard-all="discardAllSelectedJournalEdits"
+                        submit-all="submitAllSelectedJournalEdits"
+                        x-show.important="panel === 'selected'" x-cloak
+                    />
+                @endif
+                    <div class="gallery-stage__settings gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show.important="panel === 'settings'" x-cloak wire:key="journal-settings-editor">
+                        {{ $this->journalStageSettingsForm }}
+                    </div>
+                    <x-admin.stage-editor-actions wire:key="journal-stage-settings-actions" aria-hidden="true" x-show.important="panel === 'settings'" x-cloak />
+            </div>
+            <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
+                <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>
+                <x-admin.live-preview
+                    :heading="false"
+                    :url="$this->journalStagePreviewUrl()"
+                    :frame-title="$this->journalStagePreviewTitle()"
+                    wire:key="journal-live-preview"
+                >
+                    <x-slot:focusAction>
+                        <button class="admin-action admin-stage-tool-icon {{ $journalPreviewAutoFocus ? 'is-primary' : '' }}"
+                            type="button"
+                            wire:click="toggleJournalPreviewAutoFocus"
+                            aria-label="Auto-focus preview to selection"
+                            aria-pressed="{{ $journalPreviewAutoFocus ? 'true' : 'false' }}"
+                            title="{{ $journalPreviewAutoFocus ? 'Auto-focus selection on' : 'Auto-focus selection off' }}">
+                            <x-filament::icon icon="heroicon-m-cursor-arrow-rays" />
+                        </button>
+                    </x-slot:focusAction>
+                </x-admin.live-preview>
+            </div>
+        </section>
+
+        <x-admin.section class="journal-workspace__entries admin-visual-stage-followup" aria-label="{{ $isBlog ? 'Blog entries' : 'Exhibition entries' }}">
             <x-admin.controls class="admin-data-controls--dashboard-responsive" aria-label="{{ $isBlog ? 'Blog controls' : 'Exhibition controls' }}" metric-grid :filter-count="$isBlog ? 1 : 2" :search-span="$isBlog ? 3 : 2">
                 <x-slot:search>
                     <label class="admin-data-field">
@@ -65,7 +166,6 @@
                                 <option value="scheduled">{{ __('Scheduled') }}</option>
                                 <option value="published">{{ __('Published') }}</option>
                                 <option value="unpublished">{{ __('Unpublished') }}</option>
-                                <option value="archived">{{ __('Archived') }}</option>
                             @else
                                 <option value="published">{{ __('Published') }}</option>
                                 <option value="unpublished">{{ __('Unpublished') }}</option>
@@ -103,20 +203,19 @@
                                 <span class="admin-action__label">{{ __('Settings') }}</span>
                             </button>
                             <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('{{ $isBlog ? 'addPost' : 'addExhibition' }}')" aria-label="Add {{ $entryLabelSingular }}">
-                                <x-filament::icon :icon="$isBlog ? \App\Filament\Support\AdminIcon::BlogPost->mini() : \App\Filament\Support\AdminIcon::Exhibition->mini()" class="admin-action__icon" />
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">Add {{ $entryLabelSingular }}</span>
                             </button>
-                            @if ($journalPreviewUrl)
-                                <a class="admin-action admin-action--with-icon" href="{{ $journalPreviewUrl }}" target="_blank" rel="noopener" aria-label="Preview Journal">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </a>
-                            @else
-                                <button class="admin-action admin-action--with-icon" type="button" disabled title="A preview URL is unavailable for this Journal" aria-label="Preview Journal">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
+                            @unless ($isBlog)
+                                <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('exhibitionOrganizers')" aria-label="Exhibition organizers">
+                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Organizers->mini()" class="admin-action__icon" />
+                                    <span class="admin-action__label">Organizers</span>
                                 </button>
-                            @endif
+                                <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('exhibitionVenues')" aria-label="Exhibition venues">
+                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Venues->mini()" class="admin-action__icon" />
+                                    <span class="admin-action__label">Venues</span>
+                                </button>
+                            @endunless
                         </div>
                     </div>
                 </x-slot:actions>
@@ -136,12 +235,11 @@
                                 <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
                             </button>
                             <div class="admin-selection__menu" role="menu" x-show="open" x-cloak x-on:click.outside="open = false">
-                                <button class="admin-action" type="button" role="menuitem" wire:click="moveSelectedEntries('up')" x-on:click="open = false" @disabled(! $canMoveSelectedUp)>{{ __('Move selected up') }}</button>
-                                <button class="admin-action" type="button" role="menuitem" wire:click="moveSelectedEntries('down')" x-on:click="open = false" @disabled(! $canMoveSelectedDown)>{{ __('Move selected down') }}</button>
                                 @if ($isBlog)
+                                    <button class="admin-action" type="button" role="menuitem" wire:click="moveSelectedEntries('up')" x-on:click="open = false" @disabled(! $canMoveSelectedUp)>{{ __('Move selected up') }}</button>
+                                    <button class="admin-action" type="button" role="menuitem" wire:click="moveSelectedEntries('down')" x-on:click="open = false" @disabled(! $canMoveSelectedDown)>{{ __('Move selected down') }}</button>
                                     <button class="admin-action" type="button" role="menuitem" wire:click="publishSelectedPosts" x-on:click="open = false" @disabled(! $selectedCapabilities['publish'])>{{ __('Publish selected') }}</button>
                                     <button class="admin-action" type="button" role="menuitem" wire:click="unpublishSelectedPosts" x-on:click="open = false" @disabled(! $selectedCapabilities['unpublish'])>{{ __('Unpublish selected') }}</button>
-                                    <button class="admin-action" type="button" role="menuitem" wire:click="archiveSelectedPosts" x-on:click="open = false" @disabled(! $selectedCapabilities['archive'])>{{ __('Archive selected') }}</button>
                                     <button class="admin-action" type="button" role="menuitem" wire:click="restoreSelectedPosts" x-on:click="open = false" @disabled(! $selectedCapabilities['restore'])>{{ __('Restore selected to draft') }}</button>
                                 @endif
                                 <button class="admin-action is-danger" type="button" role="menuitem" wire:click="mountAction('{{ $isBlog ? 'deleteSelectedPosts' : 'deleteSelectedExhibitions' }}')" x-on:click="open = false" @disabled(! $selectedCapabilities['delete'])>{{ __('Delete selected') }}</button>
@@ -152,13 +250,13 @@
                 </x-slot:selection>
             </x-admin.controls>
 
-            <x-admin.table class="admin-table--data admin-table--ranked">
+            <x-admin.table class="admin-table--data {{ $isBlog ? 'admin-table--ranked' : '' }}">
                 <table class="admin-table--six-grid journal-table {{ $isBlog ? 'journal-table--blog admin-table--fold-dense' : 'journal-table--exhibitions admin-table--fold-at-compact' }}">
                     <colgroup>
-                        <col class="admin-table__col-quarter-unit admin-table__col-position">
-                        <col class="admin-table__col-quarter-unit admin-table__col-drag">
                         @if ($isBlog)
-                            <col class="admin-table__col-half-unit journal-col--visual">
+                            <col class="admin-table__col-position admin-table__yield--small">
+                            <col class="admin-table__col-drag admin-table__yield--small">
+                            <col class="admin-table__col-half-unit journal-col--visual admin-table__yield--tiny">
                             <col class="admin-table__col-one-unit journal-col--identity">
                             <col class="journal-col--publication-date admin-table__yield--narrow">
                             <col class="journal-col--status admin-table__split-only">
@@ -174,8 +272,10 @@
                     </colgroup>
                     <thead>
                         <tr>
-                            <th scope="colgroup" colspan="2" class="admin-table__ordering-heading">{{ __('Position') }}</th>
-                            <th scope="col" class="journal-visual journal-col--visual">{{ __('Image') }}</th>
+                            @if ($isBlog)
+                                <th scope="colgroup" colspan="2" class="admin-table__ordering-heading admin-table__yield--small">{{ __('Position') }}</th>
+                            @endif
+                            <th scope="col" class="journal-visual journal-col--visual {{ $isBlog ? 'admin-table__yield--tiny' : '' }}">{{ __('Image') }}</th>
                             <th scope="col" class="journal-col--identity">{{ $isBlog ? 'Post' : 'Exhibition' }}</th>
                             @if ($isBlog)
                                 <th scope="col" class="journal-col--publication-date admin-table__yield--narrow">{{ __('Date') }}</th>
@@ -204,23 +304,25 @@
                             </th>
                         </tr>
                     </thead>
-                    <tbody @if ($dragEnabled) wire:sort="{{ $isBlog ? 'sortPost' : 'sortExhibition' }}" @endif>
+                    <tbody @if ($dragEnabled) wire:sort="sortPost" @endif>
                         @forelse ($entries as $entry)
                             <tr
                                 class="{{ in_array($entry['id'], $selectedIds, true) ? 'is-selected' : '' }}"
                                 wire:key="journal-{{ $template }}-{{ $entry['id'] }}"
                                 @if ($dragEnabled) wire:sort:item="{{ $entry['id'] }}" @endif
                             >
-                                <td class="admin-table__position"><span class="admin-position">{{ $entry['rank'] }}</span></td>
-                                <td class="admin-table__drag">
-                                    <button
-                                        class="admin-drag-handle"
-                                        type="button"
-                                        @if ($dragEnabled) wire:sort:handle title="Drag to reorder" @else disabled title="Drag reorder is available only with no search/filter and all entries on one page" @endif
-                                        aria-label="Drag {{ $entry['title'] }} to reorder"
-                                    >⋮⋮</button>
-                                </td>
-                                <td class="journal-visual journal-col--visual">
+                                @if ($isBlog)
+                                    <td class="admin-table__position admin-table__yield--small"><span class="admin-position">{{ $entry['rank'] }}</span></td>
+                                    <td class="admin-table__drag admin-table__yield--small">
+                                        <button
+                                            class="admin-drag-handle"
+                                            type="button"
+                                            @if ($dragEnabled) wire:sort:handle title="Drag to reorder" @else disabled title="Drag reorder is available only with no search/filter and all entries on one page" @endif
+                                            aria-label="Drag {{ $entry['title'] }} to reorder"
+                                        >⋮⋮</button>
+                                    </td>
+                                @endif
+                                <td class="journal-visual journal-col--visual {{ $isBlog ? 'admin-table__yield--tiny' : '' }}">
                                     <div class="journal-visual__thumbnail">
                                         @if ($entry['thumbnail_url'])
                                             <img src="{{ $entry['thumbnail_url'] }}" alt="" loading="lazy" decoding="async">
@@ -268,7 +370,7 @@
                                     </td>
                                 @endif
                                 <td class="admin-table__actions">
-                                    <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable journal-row-actions {{ $isBlog ? 'admin-row-actions--journal-blog journal-row-actions--blog' : 'admin-row-actions--move-state-delete journal-row-actions--exhibitions' }}">
+                                    <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable journal-row-actions {{ $isBlog ? 'admin-row-actions--journal-blog journal-row-actions--blog' : 'admin-row-actions--edit-state-delete journal-row-actions--exhibitions' }}">
                                         @if ($isBlog)
                                             <x-admin.row-action
                                                 :action="\App\Filament\Support\AdminRowAction::MoveUp"
@@ -301,7 +403,10 @@
                                                     wire:click="restorePostDraft({{ $entry['id'] }})"
                                                 />
                                             @elseif ($entry['state'] === 'archived')
-                                                <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Publish" disabled />
+                                                <x-admin.row-action
+                                                    :action="\App\Filament\Support\AdminRowAction::Restore"
+                                                    wire:click="restorePostDraft({{ $entry['id'] }})"
+                                                />
                                             @else
                                                 <x-admin.row-action
                                                     :action="\App\Filament\Support\AdminRowAction::Publish"
@@ -318,20 +423,6 @@
                                                 <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Schedule" disabled />
                                             @endif
 
-                                            @if ($entry['state'] === 'archived')
-                                                <x-admin.row-action
-                                                    :action="\App\Filament\Support\AdminRowAction::Restore"
-                                                    wire:click="restorePostDraft({{ $entry['id'] }})"
-                                                />
-                                            @elseif (in_array($entry['state'], ['draft', 'unpublished', 'published'], true))
-                                                <x-admin.row-action
-                                                    :action="\App\Filament\Support\AdminRowAction::Archive"
-                                                    wire:click="archivePost({{ $entry['id'] }})"
-                                                />
-                                            @else
-                                                <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Archive" disabled />
-                                            @endif
-
                                             <x-admin.row-action
                                                 :action="\App\Filament\Support\AdminRowAction::Delete"
                                                 wire:click="mountAction('deletePost', { post: {{ $entry['id'] }} })"
@@ -339,18 +430,6 @@
                                                 title="{{ $entry['delete_help'] ?? 'Delete post' }}"
                                             />
                                         @else
-                                            <x-admin.row-action
-                                                :action="\App\Filament\Support\AdminRowAction::MoveUp"
-                                                wire:click="moveExhibition({{ $entry['id'] }}, 'up')"
-                                                :disabled="! $entry['can_move_up']"
-                                                aria-label="Move {{ $entry['title'] }} up"
-                                            />
-                                            <x-admin.row-action
-                                                :action="\App\Filament\Support\AdminRowAction::MoveDown"
-                                                wire:click="moveExhibition({{ $entry['id'] }}, 'down')"
-                                                :disabled="! $entry['can_move_down']"
-                                                aria-label="Move {{ $entry['title'] }} down"
-                                            />
                                             <x-admin.row-action
                                                 :action="\App\Filament\Support\AdminRowAction::Edit"
                                                 wire:click="mountAction('editExhibition', { exhibition: {{ $entry['id'] }} })"
@@ -377,9 +456,21 @@
                                 </td>
                                 <td class="admin-table__selection admin-table__selection--trailing">
                                     @if ($isBlog)
-                                        <input type="checkbox" wire:click="togglePostSelection({{ $entry['id'] }})" @checked(in_array($entry['id'], $selectedIds, true)) aria-label="Toggle selection for {{ $entry['title'] }}">
+                                        <input
+                                            type="checkbox"
+                                            x-data="{}"
+                                            wire:click.prevent="togglePostSelection({{ $entry['id'] }})"
+                                            x-effect="$el.checked = $wire.selectedPostIds.map(Number).includes({{ (int) $entry['id'] }})"
+                                            aria-label="Toggle selection for {{ $entry['title'] }}"
+                                        >
                                     @else
-                                        <input type="checkbox" wire:click="toggleExhibitionSelection({{ $entry['id'] }})" @checked(in_array($entry['id'], $selectedIds, true)) aria-label="Toggle selection for {{ $entry['title'] }}">
+                                        <input
+                                            type="checkbox"
+                                            x-data="{}"
+                                            wire:click.prevent="toggleExhibitionSelection({{ $entry['id'] }})"
+                                            x-effect="$el.checked = $wire.selectedExhibitionIds.map(Number).includes({{ (int) $entry['id'] }})"
+                                            aria-label="Toggle selection for {{ $entry['title'] }}"
+                                        >
                                     @endif
                                 </td>
                             </tr>
@@ -387,11 +478,11 @@
                             <tr>
                                 <td class="admin-table__empty-cell" colspan="8">
                                     @if ($unfilteredEntryCount > 0)
-                                        <x-admin.empty-state :title="'No matching '.$entryLabel" minimal>
-                                            <x-slot:actions><button class="admin-action" type="button" wire:click="resetFilters">{{ __('Clear filters') }}</button></x-slot:actions>
+                                        <x-admin.empty-state :title="'No matches'" minimal>
+                                            <x-slot:actions><x-admin.clear-filters label="Clear filters" wire:click="resetFilters" /></x-slot:actions>
                                         </x-admin.empty-state>
                                     @else
-                                        <x-admin.empty-state :title="'No '.$entryLabel.' added to this Journal'" minimal>
+                                        <x-admin.empty-state :title="'Empty'" minimal>
                                             <x-slot:actions><button class="admin-action" type="button" wire:click="mountAction('{{ $isBlog ? 'addPost' : 'addExhibition' }}')">Add {{ $entryLabelSingular }}</button></x-slot:actions>
                                         </x-admin.empty-state>
                                     @endif

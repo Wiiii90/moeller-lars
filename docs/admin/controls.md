@@ -8,6 +8,10 @@ There is one visual control language. A field may be rendered by Filament or by 
 
 Do not create page-local input/select/checkbox/toggle styling when the shared control contract fits.
 
+**Settings-only convenience panel:** Personal workflow preferences are grouped in `AdminPanelControl::settings('Convenience Settings', [...])` as the **last** section of an actual Settings dialog. The component shares the existing square PanelControl frame, native label typography and disclosure; its individual preferences use the same compact **checkboxes** as the Gallery Stage panels, not another toggle style. It lays out two checkboxes side-by-side when the dialog is wide enough. A disclosure is not a master enable switch: the individual already-persisted settings remain independent and functional. The dashboard's notification deletion preference, Pages' delete confirmation/auto-publish preferences and Custom Pages' component delete confirmation/auto-publish preferences are the existing eligible owners. **Do not copy this panel into any Stage.** Do not add a merely decorative or nonfunctional panel to Gallery, Hero, Journal or other Settings dialogs without a real, owner-validated convenience setting. Public visibility, publication readiness and the protection against deletion of published content are domain rules, not presentation switches: changes to those policies require an explicit, end-to-end feature decision rather than adding an inert toggle.
+
+**PanelControl inline contract (mandatory):** In `AdminPanelControl`, ordinary one-line text and native select fields have their semantic label **beside** the editable value, rather than a stacked uppercase label and a second input row. `AdminPanelControl::make()` enables this by default; `AdminControl` marks the eligible one-line controls. Checkbox/dependency rows, Rich Text, textarea, complex compound editors and specialized popovers keep their own suitable geometry, validation and native interaction. Use `AdminPanelControl::inlineFields([$alignment, $divider])` for two equal-width controls, or `inlineFields([$heading, $alignment, $divider], leadingHalf: true)` for the one-half/one-quarter/one-quarter heading configuration. These proportions belong to the shared panel-body container, with responsive 3-to-2-to-1-row changes based on actual **panel width**, not page-local viewport breakpoints. Retain the single panel disclosure/toggle owner; never replicate label/input markup or geometry in a page-specific override. Browser-check the disabled/collapsed state and select keyboard accessibility.
+
 ## Filament adapter
 
 Use `App\Filament\Support\Controls\AdminControl` for ordinary fields in admin schemas:
@@ -32,6 +36,8 @@ New project-owned schema code should prefer the factory helpers when they expres
 
 Boolean fields are part of the same grammar: Checkbox/Toggle and their labels share one vertical field axis; framework default top offsets must not create a second alignment system. Required Select fields keep validation semantics but do not allow their neutral placeholder as a selectable state. In an Edit dialog persisted required state is already populated, so the UI suppresses required-star decoration without weakening validation. Optional semantic null states such as a page parent of `Top level` remain available when the domain explicitly supports them.
 
+The canonical Boolean switch is the compact two-chamber `admin-split-toggle`, attached globally by `AdminControl::decorateToggle()` even to directly constructed Filament Toggle fields. Its single visual owner is `resources/css/admin/controls.css`; the rectangular track retains the shared theme accent, restrained border, hover/press feedback and visibly disabled appearance. `AdminPanelControl` uses that switch as the top-level feature gate while its dependent options remain ordinary checkboxes and fields. Disabled panel options remain inspectable through the independent disclosure but are not editable. Filament's native state, keyboard and accessibility behavior remains the interaction owner; do not introduce a second toggle renderer or page-local switch styles. Browser and keyboard acceptance must be verified against the actual running application.
+
 ## Specialized canonical controls
 
 These are intentionally specialized and remain canonical:
@@ -47,7 +53,7 @@ Do not create alternative media pickers, rich-text editors, material selectors o
 
 The single editable visual surface is `AdminRichText`, using Filament's RichEditor/Tiptap and the shared `RichTextEditorPlugin` for Journal, Home, Custom Pages and nested text. **[Editorial Rich Text](../content/rich-text.md)** owns supported HTML/legacy Markdown, image placement, inline link editing, caption, safe rendering, toolbar behavior, and the existing Edit-dialog blur/save boundary; this control contract owns only shared field/control geometry. Do **not** reintroduce MarkdownEditor-specific insertion panels, a generic Attach Files upload, a nested LinkAction modal, another editor store, a special per-page image picker or a second autosave timer.
 
-`MediaAssetSelect` is the single reusable Storage query/selection owner for Gallery, Journal, Home, Custom Pages, Rich Text and site icon. `makeId()` initially offers up to 24 recent available assets and server-side filename/ALT search returns at most 30; `make()` may use native bounded relationship preload where appropriate. The optional visual option layout uses the accepted Storage contact-sheet grammar but preserves native Filament keyboard/select lifecycle. The Rich Text toolbar panel must close with that same Select on insertion, Cancel/X, Escape or click-away, without closing the owning Edit dialog. A media reference never grants separate filesystem ownership; **[Media](../media.md)** defines ingestion, eligibility and deletion. Real focus/popup/blur/browser acceptance is separate from the reviewed code.
+`MediaAssetSelect` is the single reusable Storage query/selection owner for Gallery, Journal, Home, Custom Pages, Rich Text and site icon. Both identifier-backed and relationship-backed selectors expose **all** eligible available Storage media without a silent first-page or search-result cap. With an empty search, options are ordered by newest upload first (creation date, then identifier); a filename/ALT search uses filename order. Filtering remains server-side, but the native Filament Select receives the complete option set rather than loading paged options as the user scrolls. Its HTML previews use browser-native lazy image loading, **not** server-side option pagination; very large libraries must be performance-reviewed separately before considering a different native-select data transport. The optional visual option layout uses the accepted Storage contact-sheet grammar and native Filament keyboard/select lifecycle. The Rich Text toolbar panel must close with that same Select on insertion, Cancel/X, Escape or click-away, without closing the owning Edit dialog. A media reference never grants separate filesystem ownership; **[Media](../media.md)** defines ingestion, eligibility and deletion. Real focus/popup/blur/browser acceptance is separate from the reviewed code.
 
 ## Session-scoped Admin presentation state (source `dev@671d8214e060`)
 
@@ -88,7 +94,51 @@ change ordinary table row Actions, Selection popup actions or dialog buttons.
 - Storage View-specific hover/active fills are obsolete; its native
   `aria-pressed` state participates in the shared toolbar grammar.
 
-Native single-selects and pager selects stay on one native render path. Shared CSS in `resources/css/admin/layouts.css`, `resources/css/admin/data-workspace.css` and `resources/css/admin/task-surfaces.css` owns their trigger, typography and popup theming; Chromium's customizable-select surface is progressive enhancement only. Do not add a JavaScript-generated replacement select, duplicate popup DOM or a second presentation path. Opening a dropdown must never add document height, change the page scrollbar, call window scrolling APIs or reserve layout space for the popup.
+**One Select design, distinct interaction owners:** Ordinary native single-selects
+use the shared Admin picker rules in `resources/css/admin/layouts.css`.
+They apply under the entire `html.fi` Filament Admin, including
+portal-mounted Create/Edit and Account Settings dialogs outside
+`.admin-workspace`. Chromium's `appearance: base-select` popup is
+progressive enhancement; unsupported browsers keep their operating-system
+picker, not a custom replacement. Searchable Filament Selects retain
+Filament's option/search/focus lifecycle and use the common
+`.fi-select-input-dropdown` appearance in
+`resources/css/admin/controls.css`. The small page-size chooser retains
+its existing listbox behavior in `resources/css/admin/data-workspace.css`.
+`MediaAssetSelect` is intentionally specialized. These are not
+interchangeable DOM renderers, but share one visual language; do not
+introduce another dropdown abstraction or replace a native field with an
+action menu just to match its color.
+
+The existing Admin control token owner defines
+`--admin-select-option-inset`, option row padding/minimum height,
+selected/hover surface, group label background and group padding once.
+Native and searchable options, including the page-size choice, have the
+same `.1875rem` horizontal hover inset at both popup edges and a
+consistent top/bottom breathing gap. A grouped `optgroup` keeps its
+full-width heading and separator flush, while options are symmetrically
+inset and the gaps around each group's first/last item are balanced.
+The device chooser in `x-admin.live-preview` remains a **real** grouped
+native Select with decorative, non-intercepting device icons; its popup
+keeps a stable `18rem` width subject to the viewport limit. Never hide
+the actual option picker behind an invisible interception layer, set its
+intrinsic option font size to zero or produce a second generated popup.
+Opening a dropdown must never add document height, change the page
+scrollbar, call window scrolling APIs or reserve layout space for the
+popup. Source review alone does not verify the open menu in every
+supported browser.
+
+## Select placeholder policy — no implicit "Select an option"
+
+All Admin single-select fields must show an actual value from the supported
+option set when a value is available. **Never add an automatic "Select an
+option" placeholder**, including in create/edit dialogs and Stage settings.
+The canonical `AdminControl` / Filament `Select` default is an empty,
+nonselectable placeholder, not a prompt. A field may explicitly opt into
+visible placeholder copy **only when the artist requests it for that field**.
+Optional empty state and real options retain their domain semantics; do not
+introduce an artificial selectable value or alter validation to display a hint.
+This requirement applies equally to Stage and Settings dialogs.
 
 ## Persistence semantics
 
@@ -161,6 +211,10 @@ Toolbar sizing is always **content minimum + shared ruler**:
 Responsive metric presentation does not replace the underlying ruler. A visible three- or two-metric state still uses a refinable ruler from which six-/three-/two-column alignment can be reconstructed.
 
 Before changing a toolbar, verify the longest content, its intrinsic minimum, the ruler subdivision chosen for it and the remaining Search allocation. Do not choose spans by screenshot appearance. If the shared primitive cannot represent the required composition, extend the shared primitive rather than bypassing it locally.
+
+### Popup contour and scrolling
+
+Searchable Selects, Rich Text tool panels, shared Help, date/color controls and other admin popovers use the same small outer corner radius as the canonical dialog window. Popup scrolling must remain functional through wheel, trackpad, touch and keyboard, while the popup's own scrollbar track/thumb is hidden. This **does not** apply to the scrolling body of a blocking task dialog or the document scrollbar/lock contract; those retain the existing separate dialog lifecycle and visibility rules. Define transient popup frame and scrollbar styling once in the shared Admin controls stylesheet and keep individual widget dimensions and interaction in their established owners.
 
 ## Dialog ownership
 

@@ -2,13 +2,12 @@
 
 namespace App\Domain\Media;
 
-use App\Domain\Content\HomeTemplate;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -67,8 +66,8 @@ final class MediaReferenceQuery
 
     /**
      * One canonical reader for direct media and Rich Text references across
-     * Custom Page and Home components, including decorative Image children.
-     * Public delivery applies publication flags to precisely the same tree.
+     * Custom Page and Home components. Grid areas are layout ownership,
+     * not duplicate source content or separate publication records.
      *
      * @param  list<mixed>  $components
      * @return list<int>
@@ -76,13 +75,44 @@ final class MediaReferenceQuery
     public function componentMediaIds(array $components, bool $publishedOnly = false): array
     {
         $ids = [];
+        $ownerByArea = [];
+        $grids = [];
+        foreach ($components as $component) {
+            if (! is_array($component) || ($component['type'] ?? null) !== 'grid') {
+                continue;
+            }
+            $grids[$component['id']] = $component;
+            foreach ($component['areas'] ?? [] as $area) {
+                if (is_array($area) && is_string($area['id'] ?? null)) {
+                    $ownerByArea[$area['id']] = $component['id'];
+                }
+            }
+        }
+        $visibleArea = static function (string $areaId) use ($ownerByArea, $grids): bool {
+            $seen = [];
+            $ownerId = $ownerByArea[$areaId] ?? null;
+            while (is_string($ownerId) && isset($grids[$ownerId])) {
+                if (isset($seen[$ownerId]) || ! CustomPageSetting::componentPublished($grids[$ownerId])) {
+                    return false;
+                }
+                $seen[$ownerId] = true;
+                $parent = $grids[$ownerId]['layout_area_id'] ?? null;
+                $ownerId = is_string($parent) ? ($ownerByArea[$parent] ?? null) : null;
+            }
+
+            return true;
+        };
         foreach ($components as $component) {
             if (! is_array($component) || ($publishedOnly && ! CustomPageSetting::componentPublished($component))) {
                 continue;
             }
+            $areaId = $component['layout_area_id'] ?? null;
+            if ($publishedOnly && is_string($areaId) && ! $visibleArea($areaId)) {
+                continue;
+            }
 
             $type = $component['type'] ?? null;
-            if (in_array($type, ['image', 'list'], true)) {
+            if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
                 $mediaId = $component['media_asset_id'] ?? null;
                 if (is_numeric($mediaId) && (int) $mediaId > 0) {
                     $ids[] = (int) $mediaId;
@@ -93,20 +123,6 @@ final class MediaReferenceQuery
                 $ids = array_merge($ids, RichTextMediaReference::ids($component['body']));
             }
 
-            if ($type === 'list' && is_array($component['items'] ?? null)) {
-                foreach ($component['items'] as $item) {
-                    if (! is_array($item) || ($publishedOnly && ! CustomPageSetting::listItemPublished($item))) {
-                        continue;
-                    }
-                    if (is_string($item['body'] ?? null)) {
-                        $ids = array_merge($ids, RichTextMediaReference::ids($item['body']));
-                    }
-                }
-            }
-
-            if ($type === 'image' && is_array($component['children'] ?? null)) {
-                $ids = array_merge($ids, $this->componentMediaIds($component['children'], $publishedOnly));
-            }
         }
 
         return array_values(array_unique($ids));
@@ -177,20 +193,44 @@ final class MediaReferenceQuery
         return array_values(array_unique($ids));
     }
 
-    /** @return list<int> */
-    public function mediaIdsForHome(HomePresentationSetting $settings): array
+    /**
+     * Stored source profiles own media retention even while inactive. Public
+     * delivery must instead use only the active profile and enabled Manual
+     * selection, never another Source's private draft candidates.
+     *
+     * @return list<int>
+     */
+    public function galleryHeroMediaIds(GalleryHeroSetting $settings, bool $activeOnly = false): array
     {
+        if ($activeOnly) {
+            // Only the resolver knows the current eligible, size-limited Hero
+            // group. Do not authorize disabled Manual candidates or items
+            // beyond Semi-Automatic's configured source size.
+            $group = app(\App\Domain\Content\GalleryHeroResolver::class)->resolve($settings)['group'];
+
+            return $group
+                ->filter(static fn (\App\Domain\Content\GalleryHeroCandidate $candidate): bool => $candidate->kind === 'media')
+                ->map(static fn (\App\Domain\Content\GalleryHeroCandidate $candidate): int => (int) $candidate->record->getKey())
+                ->unique()->values()->all();
+        }
+
+        $galleries = app(\App\Domain\Content\GalleryHeroConfigurationService::class)
+            ->configuration($settings)['dummy_galleries'];
         $ids = [];
-        foreach ([HomeTemplate::UnderConstruction, HomeTemplate::Custom] as $template) {
-            $ids = array_merge($ids, $this->componentMediaIds($settings->components($template)));
+        foreach ($galleries as $gallery) {
+            foreach ($gallery['members'] as $member) {
+                if (isset($member['media_asset_id'])) {
+                    $ids[] = (int) $member['media_asset_id'];
+                }
+            }
         }
 
         return array_values(array_unique($ids));
     }
 
-    public function homeReferencesAsset(HomePresentationSetting $settings, int $mediaAssetId): bool
+    public function galleryHeroReferencesAsset(GalleryHeroSetting $settings, int $mediaAssetId): bool
     {
-        return in_array($mediaAssetId, $this->mediaIdsForHome($settings), true);
+        return in_array($mediaAssetId, $this->galleryHeroMediaIds($settings), true);
     }
 
     /** @return list<int> */
@@ -208,8 +248,8 @@ final class MediaReferenceQuery
         $ids = array_merge($ids, $this->richTextIds(BlogPost::query()->whereNotNull('body')->pluck('body')));
         $ids = array_merge($ids, $this->richTextIds(Exhibition::query()->whereNotNull('description')->pluck('description')));
 
-        foreach (HomePresentationSetting::query()->get(['id', 'configuration']) as $settings) {
-            $ids = array_merge($ids, $this->mediaIdsForHome($settings));
+        foreach (GalleryHeroSetting::query()->get(['id', 'configuration']) as $settings) {
+            $ids = array_merge($ids, $this->galleryHeroMediaIds($settings));
         }
 
         return $this->directContentMediaIds = array_values(array_unique($ids));

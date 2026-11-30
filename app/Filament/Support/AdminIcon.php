@@ -28,14 +28,17 @@ enum AdminIcon: string
     case PreviewPan = 'heroicon-o-hand-raised';
     case Commit = 'heroicon-o-check-circle';
     case DialogSubmit = 'heroicon-o-check';
+    case SubmitAll = 'admin-submit-all';
     case Artwork = 'heroicon-o-paint-brush';
     case BlogPost = 'heroicon-o-document';
     case Exhibition = 'heroicon-o-calendar';
+    case Organizers = 'heroicon-o-user-group';
+    case Venues = 'heroicon-o-map-pin';
     case Account = 'heroicon-o-user-circle';
     case Language = 'heroicon-o-language';
     case GeneratePassword = 'heroicon-o-sparkles';
     case Copy = 'heroicon-o-clipboard-document';
-    case Clear = 'heroicon-o-backspace';
+    case Clear = 'admin-eraser';
     case Filter = 'heroicon-o-funnel';
     case Add = 'heroicon-o-plus';
     case Selection = 'heroicon-o-queue-list';
@@ -46,8 +49,6 @@ enum AdminIcon: string
     case OpenPublic = 'heroicon-o-arrow-top-right-on-square';
     case OpenEntry = 'heroicon-o-inbox-arrow-down';
     case Redirect = 'heroicon-o-arrow-right';
-    case SkipHome = 'admin-skip-home';
-    case ShowHome = 'heroicon-o-no-symbol';
     case Publish = 'heroicon-o-eye';
     case Unpublish = 'heroicon-o-eye-slash';
     case Edit = 'heroicon-o-pencil-square';
@@ -56,6 +57,7 @@ enum AdminIcon: string
     case Detach = 'heroicon-o-link-slash';
     case Inspect = 'heroicon-o-magnifying-glass-plus';
     case Upload = 'heroicon-o-arrow-up-tray';
+    case UploadDropzone = 'admin-upload-dropzone';
     case Refresh = 'heroicon-o-arrow-path';
     case ReclaimStorage = 'heroicon-o-archive-box-x-mark';
     case Undo = 'heroicon-o-arrow-uturn-left';

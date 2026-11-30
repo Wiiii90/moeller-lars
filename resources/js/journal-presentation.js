@@ -1,31 +1,113 @@
-function initializeSlideshow(root) {
+// The two authored moving-gallery presentations share one page-local
+// navigation owner. The fixed CSS stage never derives height from the active
+// image, so portrait/landscape changes cannot move controls or following text.
+function initializeSteppedGallery(root) {
     const slides = Array.from(root.querySelectorAll('[data-journal-slide]'));
-    if (slides.length <= 1) return;
-
+    const isCarousel = root.hasAttribute('data-journal-carousel');
     const previous = root.querySelector('[data-journal-slide-prev]');
     const next = root.querySelector('[data-journal-slide-next]');
     const status = root.querySelector('[data-journal-slide-status]');
     let index = 0;
+    const fiveEligible = isCarousel && slides.length >= 5;
+    let resizeObserver;
 
-    const render = () => {
-        slides.forEach((slide, position) => {
-            const active = position === index;
-            slide.hidden = !active;
-            slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+    // Width is based on the widest naturally displayed media in the whole
+    // Slideshow, never on the currently selected image. Canonical image and
+    // poster dimensions are already present in HTML (no network measurement).
+    const fitSlideshowWidth = () => {
+        if (isCarousel || slides.length === 0) return;
+        const ratios = slides.map((slide) => {
+            const media = slide.querySelector('.journal-entry-media > img, .journal-entry-media > video');
+            const width = Number(media?.getAttribute('width') || media?.naturalWidth || media?.videoWidth);
+            const height = Number(media?.getAttribute('height') || media?.naturalHeight || media?.videoHeight);
+            return width > 0 && height > 0 ? width / height : null;
         });
-        if (status) status.textContent = `${index + 1} / ${slides.length}`;
+        // For legacy media without usable dimensions, retain the old cap.
+        if (ratios.some((ratio) => ratio === null)) {
+            root.style.removeProperty('--journal-slideshow-fit-width');
+            return;
+        }
+        const stageHeight = slides[0].getBoundingClientRect().height;
+        const rail = parseFloat(getComputedStyle(slides[0]).left) || 0;
+        const style = getComputedStyle(root);
+        const maxWidth = parseFloat(style.maxWidth);
+        const fontSize = parseFloat(style.fontSize);
+        if (!(stageHeight > 0 && maxWidth > 0 && fontSize > 0)) return;
+        const creditSpace = slides.some((slide) => slide.querySelector('figcaption')) ? 2.5 * fontSize : 0;
+        const contentWidth = Math.max(...ratios) * Math.max(1, stageHeight - creditSpace);
+        const width = Math.min(maxWidth, Math.max(20 * fontSize, contentWidth + 2 * rail));
+        root.style.setProperty('--journal-slideshow-fit-width', `${Math.round(width)}px`);
     };
 
-    previous?.addEventListener('click', () => {
+    // Preload only current and nearby images. The outer pair is needed only
+    // when a gallery is eligible for the wide five-item arrangement.
+    const prepareNeighbors = () => {
+        if (slides.length === 0) return;
+        const offsets = fiveEligible ? [-2, -1, 0, 1, 2] : [-1, 0, 1];
+        const nearby = new Set(offsets.map((offset) => (index + offset + slides.length) % slides.length));
+        nearby.forEach((position) => {
+            slides[position].querySelectorAll('img[loading="lazy"]').forEach((image) => {
+                image.loading = 'eager';
+            });
+        });
+    };
+
+    const render = () => {
+        prepareNeighbors();
+        slides.forEach((slide, position) => {
+            const active = position === index;
+            const forward = (position - index + slides.length) % slides.length;
+            const backward = (index - position + slides.length) % slides.length;
+            let slot = active ? 'active' : null;
+            if (isCarousel && !active) {
+                if (forward === 1) slot = 'next';
+                else if (backward === 1) slot = 'previous';
+                else if (fiveEligible && forward === 2) slot = 'next-far';
+                else if (fiveEligible && backward === 2) slot = 'previous-far';
+            }
+
+            slide.hidden = slot === null;
+            slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+            slide.inert = !active;
+            if (slot !== null) slide.dataset.journalSlidePosition = slot;
+            else delete slide.dataset.journalSlidePosition;
+            if (!active) slide.querySelectorAll('video').forEach((video) => video.pause());
+        });
+        if (status) status.textContent = `${index + 1} / ${slides.length}`;
+        // Reconcile the existing Public playback owner immediately when a
+        // previously peeked/hidden video becomes the active frame.
+        root.dispatchEvent(new Event('journal:gallery-change', { bubbles: true }));
+    };
+
+    const goPrevious = () => {
         index = (index - 1 + slides.length) % slides.length;
         render();
-    });
-    next?.addEventListener('click', () => {
+    };
+    const goNext = () => {
         index = (index + 1) % slides.length;
         render();
-    });
+    };
 
+    previous?.addEventListener('click', goPrevious);
+    next?.addEventListener('click', goNext);
+    fitSlideshowWidth();
+    if (!isCarousel) {
+        window.addEventListener('resize', fitSlideshowWidth);
+        if (typeof ResizeObserver === 'function' && root.parentElement) {
+            resizeObserver = new ResizeObserver(fitSlideshowWidth);
+            resizeObserver.observe(root.parentElement);
+        }
+    }
     render();
+
+    return () => {
+        previous?.removeEventListener('click', goPrevious);
+        next?.removeEventListener('click', goNext);
+        window.removeEventListener('resize', fitSlideshowWidth);
+        resizeObserver?.disconnect();
+        root.style.removeProperty('--journal-slideshow-fit-width');
+        slides.forEach((slide) => slide.querySelectorAll('video').forEach((video) => video.pause()));
+    };
 }
 
 // Leaflet is a local, version-pinned asset. Only visitors explicitly opening
@@ -220,9 +302,37 @@ function initializeExhibitionVideoPreview(button) {
     };
 }
 
+// An Exhibition permalink is a stable public anchor. When preview selection
+// changes, open the existing native disclosure before focusing its location.
+function initializeExhibitionAnchorFocus() {
+    const focus = () => {
+        const match = /^#exhibition-(\d+)$/.exec(window.location.hash);
+        if (!match) return;
+        const entry = document.getElementById('exhibition-' + match[1]);
+        if (!entry?.classList.contains('exhibition-entry')) return;
+        const disclosure = entry.querySelector(':scope > details.exhibition-entry__disclosure');
+        if (disclosure) disclosure.open = true;
+        requestAnimationFrame(() => {
+            if (entry.isConnected && window.location.hash === match[0]) {
+                // Scroll only the Public document. scrollIntoView may also
+                // scroll the Admin page when this route is inside its iframe.
+                const header = document.querySelector('.site-header');
+                const top = entry.getBoundingClientRect().top + window.scrollY
+                    - (header?.getBoundingClientRect().height ?? 0);
+                window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+            }
+        });
+    };
+    window.addEventListener('hashchange', focus);
+    focus();
+    return () => window.removeEventListener('hashchange', focus);
+}
+
 export function initializeJournalPresentation() {
-    document.querySelectorAll('[data-journal-slideshow]').forEach(initializeSlideshow);
     const disposers = [
+        initializeExhibitionAnchorFocus(),
+        ...Array.from(document.querySelectorAll('[data-journal-slideshow], [data-journal-carousel]'))
+            .map(initializeSteppedGallery),
         ...Array.from(document.querySelectorAll('[data-exhibition-map-open]'))
             .map(initializeExhibitionMap),
         ...Array.from(document.querySelectorAll('[data-exhibition-video-play]'))

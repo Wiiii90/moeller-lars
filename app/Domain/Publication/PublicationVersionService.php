@@ -5,6 +5,7 @@ namespace App\Domain\Publication;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Content\ExhibitionDate;
 use App\Domain\Content\HistoricalCustomPageBlockCanonicalizer;
+use App\Domain\Media\MediaTypePolicy;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -153,14 +154,20 @@ SQL;
     }
 
     /** @return array{changed:int, checkpoint:PublicationCheckpoint, reverted:PublicationCheckpoint} */
-    public function stageRevertOfCurrent(User $actor): array
+    public function stageRevertOfCurrent(User $actor, ?int $expectedLiveCheckpointId = null): array
     {
-        $result = DB::transaction(function () use ($actor): array {
+        $result = DB::transaction(function () use ($actor, $expectedLiveCheckpointId): array {
             DB::select('SELECT pg_advisory_xact_lock(?)', [PublicationSnapshot::LOCK_KEY]);
             $this->schemaGuard->assertParity();
             $live = $this->currentLiveCheckpoint();
             if (! $live instanceof PublicationCheckpoint) {
                 throw ValidationException::withMessages(['publication' => 'There is no live commit to revert.']);
+            }
+            if ($expectedLiveCheckpointId !== null
+                && (int) $live->getKey() !== $expectedLiveCheckpointId) {
+                throw ValidationException::withMessages([
+                    'publication' => 'The live version changed since you selected this commit. Refresh Activity and confirm the current version before reverting.',
+                ]);
             }
 
             $parent = $live->parent()->first();
@@ -335,7 +342,9 @@ SQL;
 
         foreach (PublicationSnapshot::TABLES as $table) {
             hash_update($context, "table:{$table}\n");
-            $rows = DB::select("SELECT id::text AS row_key, to_jsonb(source)::text AS payload FROM {$schema}.{$table} AS source ORDER BY id");
+            // Hash row-by-row instead of materializing entire JSON tables
+            // inside PHP. The hash sequence and snapshot identity are unchanged.
+            $rows = DB::cursor("SELECT id::text AS row_key, to_jsonb(source)::text AS payload FROM {$schema}.{$table} AS source ORDER BY id");
 
             foreach ($rows as $row) {
                 hash_update($context, (string) $row->row_key."\n".(string) $row->payload."\n");
@@ -383,6 +392,14 @@ SQL;
     private function canonicalizeRestoredCustomPageSettings(): void
     {
         $rows = DB::select('SELECT id, blocks FROM public.custom_page_settings ORDER BY id');
+        $videoIds = array_fill_keys(
+            DB::table('public.media_assets')
+                ->whereIn('mime_type', MediaTypePolicy::VIDEO_MIME_TYPES)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all(),
+            true,
+        );
 
         foreach ($rows as $row) {
             $blocks = $row->blocks ?? null;
@@ -390,7 +407,10 @@ SQL;
                 $blocks = json_decode($blocks, true, 512, JSON_THROW_ON_ERROR);
             }
 
-            $canonical = HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks);
+            $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+                HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id])),
+                (int) $row->id,
+            );
             if ($canonical === $blocks) {
                 continue;
             }
@@ -468,12 +488,28 @@ SQL;
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
         return match ($table) {
-            'artworks' => $this->hasOldArtworkDates($checkpoint)
-                ? self::HISTORICAL_ARTWORK_DATE_PAYLOAD : 'version_row.payload',
-            'artwork_categories' => "(version_row.payload || jsonb_build_object(
-                'artwork_menu_surface_wide',
-                COALESCE((version_row.payload->>'artwork_menu_surface_wide')::boolean, false)
-            ))",
+            // Historical snapshots have no individual Artwork override.
+            // A missing override uses the Gallery's published defaults.
+            'artworks' => '(('.($this->hasOldArtworkDates($checkpoint)
+                ? self::HISTORICAL_ARTWORK_DATE_PAYLOAD : 'version_row.payload')
+                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb)))",
+            'artwork_categories' => <<<'SQL'
+((CASE WHEN jsonb_exists(version_row.payload, 'artwork_page_layout')
+    THEN version_row.payload
+    ELSE (version_row.payload - 'landscape_detail_enabled' - 'landscape_detail_scale'
+        - 'portrait_detail_enabled' - 'artwork_page_surface_mode' - 'artwork_menu_surface_wide'
+        || jsonb_build_object('artwork_page_layout',
+            CASE WHEN COALESCE((version_row.payload->>'landscape_detail_enabled')::boolean, false)
+                   OR COALESCE((version_row.payload->>'portrait_detail_enabled')::boolean, false)
+                THEN 'expanded' ELSE 'standard' END))
+END) || jsonb_build_object(
+    'artwork_information', COALESCE(version_row.payload->'artwork_information', 'null'::jsonb),
+    'media_viewer_enabled', COALESCE(version_row.payload->'media_viewer_enabled', 'true'::jsonb),
+    'artwork_pages_enabled', COALESCE(version_row.payload->'artwork_pages_enabled', 'true'::jsonb),
+    'viewer_zoom_enabled', COALESCE(version_row.payload->'viewer_zoom_enabled', 'true'::jsonb),
+    'viewer_navigation_enabled', COALESCE(version_row.payload->'viewer_navigation_enabled', 'true'::jsonb)
+)) - 'show_on_home'
+SQL,
             'site_sections' => <<<'SQL'
 (version_row.payload || jsonb_build_object(
     'meta_description',
@@ -490,10 +526,51 @@ SQL;
             LIMIT 1
         )
         ELSE NULL
+    END,
+    'template',
+    CASE
+        WHEN version_row.payload->>'type' = 'gallery'
+             AND COALESCE(version_row.payload->>'template', '') IN ('', 'showcase')
+            THEN 'standard'
+        ELSE version_row.payload->>'template'
+    END,
+    'is_home',
+    CASE
+        WHEN jsonb_exists(version_row.payload, 'is_home')
+            THEN COALESCE((version_row.payload->>'is_home')::boolean, false)
+        ELSE version_row.payload->>'type' = 'home'
+    END,
+    'public_site_gate', COALESCE(version_row.payload->'public_site_gate', 'false'::jsonb)
+))
+SQL,
+            // Historical versions keep their original category-level Hero
+            // eligibility in immutable ArtworkCategory snapshots. Project it
+            // into the page-owned Hero configuration only when restored/read.
+            'gallery_hero_settings' => <<<'SQL'
+(version_row.payload || jsonb_build_object(
+    'configuration',
+    CASE
+        WHEN COALESCE(version_row.payload->'configuration', '{}'::jsonb) ? 'enabled_gallery_ids'
+            THEN version_row.payload->'configuration'
+        ELSE jsonb_set(
+            COALESCE(version_row.payload->'configuration', '{}'::jsonb),
+            '{enabled_gallery_ids}',
+            COALESCE((
+                SELECT jsonb_agg(category.row_key::bigint ORDER BY category.row_key::bigint)
+                FROM publication_version_rows AS category
+                WHERE category.publication_checkpoint_id = version_row.publication_checkpoint_id
+                  AND category.table_name = 'artwork_categories'
+                  AND COALESCE((category.payload->>'show_on_home')::boolean, false)
+            ), '[]'::jsonb),
+            true
+        )
     END
 ))
 SQL,
             'media_variants' => "(version_row.payload - 'transform_profile')",
+            // Admin confirmation is now a per-user preference, not published
+            // site content. Preserve old immutable snapshots without the field.
+            'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled')",
             'exhibitions' => $this->hasOldExhibitionDates($checkpoint)
                 ? "(version_row.payload - 'date_text')" : 'version_row.payload',
             default => 'version_row.payload',
@@ -512,6 +589,16 @@ SQL,
             return $this->compatibleHistoricalCheckpoints[$id];
         }
 
+        // The old Home presentation table is intentionally retired. A
+        // historical checkpoint remains readable, but cannot be restored
+        // into the new Page Type and Gallery Hero schema without data loss.
+        if (DB::table('publication_version_rows')
+            ->where('publication_checkpoint_id', $id)
+            ->where('table_name', 'home_presentation_settings')
+            ->exists()) {
+            return $this->compatibleHistoricalCheckpoints[$id] = false;
+        }
+
         try {
             // A different schema hash alone is never sufficient: there
             // must be real evidence of at least one specifically supported
@@ -521,19 +608,23 @@ SQL,
                 ->where(static function ($query): void {
                     $query->where(static function ($rows): void {
                         $rows->where('table_name', 'artworks')
-                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision'])");
+                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'exhibitions')
                             ->whereRaw("jsonb_exists(payload, 'date_text')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'artwork_categories')
-                            ->whereRaw("NOT jsonb_exists(payload, 'artwork_menu_surface_wide')");
+                            ->whereRaw("NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'site_sections')
-                            ->whereRaw("NOT jsonb_exists(payload, 'meta_description')");
+                            ->whereRaw("NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate') OR (payload->>'type' = 'gallery' AND COALESCE(payload->>'template', '') = '')");
+ 
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'media_variants')
                             ->whereRaw("jsonb_exists(payload, 'transform_profile')");
+                    })->orWhere(static function ($rows): void {
+                        $rows->where('table_name', 'public_content_settings')
+                            ->whereRaw("jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled')");
                     });
                 })
                 ->exists();

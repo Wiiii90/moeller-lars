@@ -1,7 +1,39 @@
+@if (isset($groupEntries))
+    <div class="admin-detail-dialog admin-detail-dialog--feed admin-dashboard__group-details">
+        @foreach ($groupEntries as $groupEntry)
+            @php
+                $memberBody = trim((string) ($groupEntry['message'] ?? $groupEntry['body'] ?? ''));
+                $memberTitle = trim((string) ($groupEntry['title'] ?? ''));
+                $memberMessage = $memberBody === $memberTitle ? '' : $memberBody;
+                $memberLink = $groupEntry['link'] ?? null;
+                $memberLinkLabel = $groupEntry['link_label'] ?? null;
+                $memberPath = is_string($memberLink) ? parse_url($memberLink, PHP_URL_PATH) : null;
+                $memberAdminLink = is_string($memberPath)
+                    && ($memberPath === '/admin' || str_starts_with($memberPath, '/admin/'));
+            @endphp
+            <section class="admin-dashboard__group-detail">
+                <div class="admin-dashboard__group-detail-meta">
+                    <time datetime="{{ $groupEntry['date'] }}">{{ $groupEntry['date_display'] }} {{ $groupEntry['time_display'] }}</time>
+                    <span>{{ $groupEntry['status'] }}</span>
+                </div>
+                <strong>{{ $memberTitle }}</strong>
+                @include('filament.pages.partials.dashboard-feed-changes', ['entry' => $groupEntry])
+                @if ($memberMessage !== '')
+                    <p>{{ $memberMessage }}</p>
+                @endif
+                @if (is_string($memberLink) && $memberLink !== '' && is_string($memberLinkLabel) && $memberLinkLabel !== '')
+                    <a class="admin-detail-dialog__link" href="{{ $memberLink }}" @if ($memberAdminLink) wire:navigate @endif>{{ $memberLinkLabel }}</a>
+                @endif
+            </section>
+        @endforeach
+    </div>
+@else
 @php
     $body = trim((string) ($entry['body'] ?? ''));
     $title = trim((string) ($entry['title'] ?? ''));
-    $message = $entry['type'] === 'notification' && $body === $title ? '' : $body;
+    $message = $entry['type'] === 'notification'
+        ? trim((string) ($entry['message'] ?? ($body === $title ? '' : $body)))
+        : $body;
     $linkPath = is_string($entry['link'] ?? null) ? parse_url($entry['link'], PHP_URL_PATH) : null;
     $linkNavigatesInAdmin = is_string($linkPath)
         && ($linkPath === '/admin' || str_starts_with($linkPath, '/admin/'));
@@ -51,6 +83,8 @@
         @endif
     </dl>
 
+    @include('filament.pages.partials.dashboard-feed-changes', ['entry' => $entry])
+
     @if ($message !== '')
         <div class="admin-detail-dialog__field">
             <span>{{ __('Message') }}</span>
@@ -88,3 +122,5 @@
         <a class="admin-detail-dialog__link" href="{{ $entry['link'] }}" @if ($linkNavigatesInAdmin) wire:navigate @endif>{{ $entry['link_label'] }}</a>
     @endif
 </div>
+
+@endif

@@ -8,6 +8,7 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +20,7 @@ final class ArtworkDraftService
     ) {}
 
     /** @param array<string, mixed> $data */
-    public function create(array $data): Artwork
+    public function create(array $data, ?int $primaryMediaAssetId = null): Artwork
     {
         if (! array_key_exists('artwork_category_id', $data)) {
             throw ValidationException::withMessages(['artwork' => 'Required artwork form data is missing.']);
@@ -30,6 +31,31 @@ final class ArtworkDraftService
             throw ValidationException::withMessages(['artwork_category_id' => 'The Gallery is required.']);
         }
 
+        // A submitted Position is an explicit override. The ordinary Create
+        // form drops its live suggestion before calling this service, so
+        // source-driven creation never accidentally switches to Manual.
+        $requestedPosition = array_key_exists('position', $data)
+            ? filter_var($data['position'], FILTER_VALIDATE_INT)
+            : null;
+        if ($requestedPosition === false || ($requestedPosition !== null && $requestedPosition < 1)) {
+            throw ValidationException::withMessages(['position' => 'Choose a positive Artwork position.']);
+        }
+
+        // Drafts may be created without any editorial input. Preserve the
+        // database's stable public identity requirements without imposing
+        // publishing requirements on unfinished Artworks.
+        $data['title'] = trim((string) ($data['title'] ?? '')) ?: 'Untitled';
+        if (blank($data['slug'] ?? null)) {
+            $base = mb_substr(Str::slug($data['title']), 0, 155);
+            $base = $base !== '' ? $base : 'artwork';
+            $slug = $base;
+            $suffix = 2;
+            while (Artwork::query()->where('slug', $slug)->exists()) {
+                $slug = $base.'-'.$suffix++;
+            }
+            $data['slug'] = $slug;
+        }
+
         $data = $this->validatedEditorialData($data);
         unset($data['position']);
         $data['artwork_category_id'] = $galleryId;
@@ -38,7 +64,7 @@ final class ArtworkDraftService
 
         $actor = $this->audit->requireActor();
 
-        return DB::transaction(function () use ($galleryId, $data, $actor): Artwork {
+        return DB::transaction(function () use ($galleryId, $data, $actor, $requestedPosition, $primaryMediaAssetId): Artwork {
             /** @var ArtworkCategory|null $gallery */
             $gallery = ArtworkCategory::query()->whereKey($galleryId)->lockForUpdate()->first();
             if (! $gallery instanceof ArtworkCategory) {
@@ -51,24 +77,63 @@ final class ArtworkDraftService
 
             $artwork = new Artwork;
             $artwork->fill($payload);
+
+            // Compute a non-explicit insertion policy against the pre-create
+            // Gallery, before the new Artwork could enter its own sort query.
+            $placement = GalleryPresentation::addPlacement($gallery);
+            $priorIds = [];
+            $insertionAt = null;
+            if ($requestedPosition === null && $placement !== GalleryPresentation::ADD_FOLLOW) {
+                $query = $gallery->artworks()->getQuery();
+                $query = in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST], true)
+                    ? GalleryPresentation::orderArtworks($query, $gallery)
+                    : ArtworkSort::apply($query, $placement);
+                $priorIds = $query->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+                if (! in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST], true)) {
+                    $insertionAt = ArtworkSort::suggestedPosition(
+                        $gallery, ArtworkDate::fromArtwork($artwork), $primaryMediaAssetId, $placement,
+                    );
+                }
+            }
+
             $artwork->save();
 
             $this->audit->record($actor, 'artwork.created', 'artwork', $artwork->getKey());
 
-            if (GalleryPresentation::sortMode($gallery) === GalleryPresentation::SORT_MANUAL && $maxPosition !== null) {
-                // Use the existing audited Gallery ordering owner; avoid a
-                // competing position-shift algorithm for newly created slots.
+            if ($requestedPosition !== null) {
+                $ids = GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery)
+                    ->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+                if ($requestedPosition > count($ids)) {
+                    throw ValidationException::withMessages(['position' => 'Choose a position within the Gallery.']);
+                }
+                $currentIndex = array_search((int) $artwork->getKey(), $ids, true);
+                array_splice($ids, $currentIndex, 1);
+                array_splice($ids, $requestedPosition - 1, 0, [(int) $artwork->getKey()]);
+                // An intentional Position override is the Manual handoff;
+                // GalleryEditorialService owns both ranking and its audit.
+                app(GalleryEditorialService::class)->reorderArtworks($gallery, $ids);
+            } elseif ($placement !== GalleryPresentation::ADD_FOLLOW) {
+                if ($placement === GalleryPresentation::ADD_FIRST) {
+                    $ids = [(int) $artwork->getKey(), ...$priorIds];
+                } elseif ($placement === GalleryPresentation::ADD_LAST) {
+                    $ids = [...$priorIds, (int) $artwork->getKey()];
+                } else {
+                    $ids = $priorIds;
+                    array_splice($ids, $insertionAt - 1, 0, [(int) $artwork->getKey()]);
+                }
+
+                // A fixed placement is a deliberate Manual handoff. Otherwise
+                // an active automatic sort would immediately undo the choice.
+                app(GalleryEditorialService::class)->reorderArtworks($gallery, $ids);
+            } elseif (GalleryPresentation::sortMode($gallery) === GalleryPresentation::SORT_MANUAL && $maxPosition !== null) {
+                // Automatic follows the current Manual order's original
+                // insertion behavior: new Artwork first, without a mode switch.
                 $ids = $gallery->artworks()
                     ->whereKeyNot($artwork->getKey())
                     ->orderBy('position')
                     ->orderBy('id')
-                    ->pluck('id')
-                    ->map(static fn (mixed $id): int => (int) $id)
-                    ->all();
-                app(GalleryEditorialService::class)->reorderArtworks(
-                    $gallery,
-                    [(int) $artwork->getKey(), ...$ids],
-                );
+                    ->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+                app(GalleryEditorialService::class)->reorderArtworks($gallery, [(int) $artwork->getKey(), ...$ids]);
             }
 
             return $artwork->fresh();
@@ -113,9 +178,12 @@ final class ArtworkDraftService
         DB::transaction(function () use ($artwork, $actor): void {
             /** @var Artwork $fresh */
             $fresh = Artwork::query()->whereKey($artwork->getKey())->lockForUpdate()->firstOrFail();
-            if ((string) $fresh->getAttribute('state') !== 'draft') {
+            // Working Published rows must be deletable directly after
+            // Submit. Committed visibility is removed by the later Site
+            // Commit; immutable publication snapshots remain separate.
+            if (! in_array((string) $fresh->getAttribute('state'), ['draft', 'published'], true)) {
                 throw ValidationException::withMessages([
-                    'artwork' => 'Only an unpublished Artwork draft can be deleted.',
+                    'artwork' => 'This Artwork is not in a deletable working state.',
                 ]);
             }
 
@@ -145,10 +213,10 @@ final class ArtworkDraftService
             'medium',
             'dimensions',
             'description',
+            'artwork_information_override',
             'year',
             'month',
             'day',
-            'exclude_from_home',
         ];
         $payload = array_intersect_key($data, array_flip($allowed));
 
@@ -165,12 +233,31 @@ final class ArtworkDraftService
             'medium' => ['nullable', 'string', 'max:240'],
             'dimensions' => ['nullable', 'string', 'max:240'],
             'description' => ['nullable', 'string', 'max:10000'],
+            'artwork_information_override' => ['nullable', 'array'],
             'year' => ['nullable', 'integer', 'min:1000', 'max:9999'],
             'month' => ['nullable', 'integer', 'between:1,12'],
             'day' => ['nullable', 'integer', 'between:1,31'],
-            'exclude_from_home' => ['sometimes', 'boolean'],
         ]);
         $validator->validate();
+        if (is_array($payload['artwork_information_override'] ?? null)) {
+            $override = $payload['artwork_information_override'];
+            if (array_key_exists('visible', $override) && ! is_array($override['visible'])) {
+                throw ValidationException::withMessages(['artwork_information_override' => 'Invalid individual Artwork field selection.']);
+            }
+            foreach ($override['visible'] ?? [] as $field => $state) {
+                if (! array_key_exists($field, ArtworkInformation::FIELDS)
+                    || ! in_array($state, [true, false, 0, 1, '0', '1'], true)) {
+                    throw ValidationException::withMessages(['artwork_information_override' => 'Invalid individual Artwork field override.']);
+                }
+            }
+            if (array_key_exists('enabled', $override) && ! is_bool($override['enabled'])) {
+                throw ValidationException::withMessages(['artwork_information_override' => 'Invalid individual Artwork information state.']);
+            }
+            if (array_key_exists('arrangement', $override)) {
+                $override['arrangement'] = ArtworkInformation::arrangement($override['arrangement']);
+            }
+            $payload['artwork_information_override'] = $override;
+        }
         ArtworkDate::validateParts(array_merge([
             'year' => $artwork?->getAttribute('year'),
             'month' => $artwork?->getAttribute('month'),

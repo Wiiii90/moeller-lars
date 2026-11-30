@@ -36,15 +36,32 @@ final class PublicAppearance
 
     public const DEFAULT_GRADIENT_ANGLE = 180;
 
-    public const HEADER_POSITIONS = ['outside' => 'Beside menu', 'inside' => 'Inside menu', 'above' => 'Above menu', 'below' => 'Below menu'];
+    public const HEADER_POSITIONS = ['inside' => 'Inside menu', 'above' => 'Above menu', 'below' => 'Below menu'];
 
     public const HEADER_CAPS = ['small-caps' => 'Small caps', 'normal' => 'Original case'];
 
     public const HEADER_ALIGNMENT = ['left' => 'Left', 'center' => 'Center', 'right' => 'Right'];
 
+    /** Menu placement is independent of title position and alignment. */
+    public const MENU_ALIGNMENTS = [
+        'left' => 'Left',
+        'center' => 'Center',
+        'right' => 'Right',
+    ];
+
+    public static function menuAlignment(mixed $value): string
+    {
+        $value ??= 'right';
+        if (! is_string($value) || ! array_key_exists($value, self::MENU_ALIGNMENTS)) {
+            throw ValidationException::withMessages(['menu_alignment' => 'Choose Left, Center or Right.']);
+        }
+
+        return $value;
+    }
+
     public static function headerAlignmentOptions(string $position): array
     {
-        return in_array($position, ['inside', 'outside'], true)
+        return $position === 'inside'
             ? ['left' => 'Left', 'right' => 'Right']
             : self::HEADER_ALIGNMENT;
     }
@@ -53,7 +70,7 @@ final class PublicAppearance
     {
         $alignment = self::headerAlignment($value);
 
-        return in_array(self::headerPosition($position), ['inside', 'outside'], true) && $alignment === 'center'
+        return self::headerPosition($position) === 'inside' && $alignment === 'center'
             ? 'left'
             : $alignment;
     }
@@ -81,18 +98,26 @@ final class PublicAppearance
     }
 
     public const FRAME_STYLES = [
-        'layered' => 'Layered paper',
-        'continuous' => 'Layered paper · continuous contours',
-        'contours' => 'Contours only',
-        'backing' => 'Backing only',
         'plain' => 'Plain',
+        'backing' => 'Backing',
     ];
 
-    public static function frameStyle(mixed $value): string
+    public static function frameStyle(mixed $value, bool $fromStorage = false): string
     {
-        $value ??= 'layered';
+        $value ??= 'plain';
+
+        // Historical checkpoints remain immutable. Normalize former options
+        // only when reading saved values, never for a new editor selection.
+        if ($fromStorage) {
+            $value = match ($value) {
+                'layered', 'continuous' => 'backing',
+                'contours' => 'plain',
+                default => $value,
+            };
+        }
+
         if (! is_string($value) || ! array_key_exists($value, self::FRAME_STYLES)) {
-            throw ValidationException::withMessages(['frame_style' => 'Choose a supported frame style.']);
+            throw ValidationException::withMessages(['frame_style' => 'Choose Plain or Backing.']);
         }
 
         return $value;
@@ -134,6 +159,13 @@ final class PublicAppearance
     public static function headerPosition(mixed $value): string
     {
         $value ??= 'inside';
+
+        // Immutable publication checkpoints may still contain the retired
+        // persisted value. Render it using the remaining Inside position.
+        if ($value === 'outside') {
+            return 'inside';
+        }
+
         if (! is_string($value) || ! array_key_exists($value, self::HEADER_POSITIONS)) {
             throw ValidationException::withMessages(['header_name_position' => 'Choose a supported name position.']);
         }
@@ -189,13 +221,13 @@ final class PublicAppearance
 
     public const DEFAULT_CONTENT_PADDING = 75;
 
-    public const MIN_PAGE_WIDTH = 640;
+    public const MIN_PAGE_WIDTH = 560;
 
-    public const MAX_PAGE_WIDTH = 1440;
+    public const MAX_PAGE_WIDTH = 1920;
 
-    public const MIN_CONTENT_PADDING = 24;
+    public const MIN_CONTENT_PADDING = 12;
 
-    public const MAX_CONTENT_PADDING = 180;
+    public const MAX_CONTENT_PADDING = 320;
 
     /** @return array<string, string> */
     public static function modeOptions(): array

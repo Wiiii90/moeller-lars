@@ -5,10 +5,7 @@ namespace App\Domain\Media;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminUndoContext;
 use App\Domain\Artwork\ArtworkDraftService;
-use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Domain\Content\HomePresentationEditorialService;
-use App\Domain\Content\HomeTemplate;
 use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Publication\PublicationMediaCleanupService;
@@ -17,7 +14,7 @@ use App\Jobs\PrepareMediaRightsImage;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\CustomPageSetting;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\User;
@@ -31,13 +28,22 @@ class MediaAssetEditorialService
         private readonly AdminAuditService $adminAuditService,
         private readonly AdminUndoContext $undoContext,
         private readonly MediaReferenceQuery $referenceQuery,
-        private readonly ArtworkGalleryAssignmentService $galleryAssignments,
         private readonly ArtworkDraftService $artworkDrafts,
         private readonly JournalEntryMediaService $journalMedia,
         private readonly CustomPageEditorialService $customPages,
-        private readonly HomePresentationEditorialService $homePresentation,
         private readonly PublicationMediaCleanupService $publicationMediaCleanup,
     ) {}
+
+    /** Initial, editable Storage description derived from the filename.
+     * This is not image recognition or an author-supplied ALT override.
+     */
+    public static function defaultAltTextFromFilename(string $filename): string
+    {
+        $stem = trim((string) pathinfo(basename(str_replace('\\', '/', $filename)), PATHINFO_FILENAME));
+        $label = trim((string) preg_replace('/[_-]+/u', ' ', $stem));
+
+        return mb_substr($label !== '' ? $label : 'Uploaded media', 0, 500);
+    }
 
     public function updateMetadata(MediaAsset $asset, array $data): MediaAsset
     {
@@ -59,7 +65,7 @@ class MediaAssetEditorialService
         if (array_key_exists('credit', $data)) {
             $values['credit'] = $this->plainText($data['credit'], 240, true);
         }
-        foreach (['file_creator' => 240, 'file_rights_holder' => 240, 'rights_usage_terms' => 2000] as $field => $maxLength) {
+        foreach (['file_creator' => 240, 'file_rights_holder' => 240, 'rights_usage_terms' => null] as $field => $maxLength) {
             if (array_key_exists($field, $data)) {
                 $values[$field] = $this->plainText($data[$field], $maxLength, true);
             }
@@ -156,18 +162,19 @@ class MediaAssetEditorialService
     }
 
     /**
-     * Optional draft removal is part of the same reference-deletion database
-     * transaction. This protects the Gallery's "delete file too" action from
-     * deleting its Artwork before Storage-reference cleanup can succeed.
+     * All affected Working references and explicitly confirmed primary Artwork
+     * deletions are reconciled in the canonical media transaction. Incomplete
+     * Artworks stay in their Gallery as drafts unless selected for deletion.
      */
-    public function delete(MediaAsset $asset, ?Artwork $deleteDraftArtwork = null): bool
+    public function delete(MediaAsset $asset, ?MediaDeletionOptions $options = null): bool
     {
+        $options ??= new MediaDeletionOptions;
         $actor = $this->adminAuditService->requireActor();
         $assetId = (int) $asset->getKey();
         $keys = [];
         $deferCleanup = false;
 
-        $changed = DB::transaction(function () use ($assetId, $actor, $deleteDraftArtwork, &$keys, &$deferCleanup): bool {
+        $changed = DB::transaction(function () use ($assetId, $actor, $options, &$keys, &$deferCleanup): bool {
             DB::select('SELECT pg_advisory_xact_lock(?)', [PublicationSnapshot::LOCK_KEY]);
             $deferCleanup = DB::table('committed.media_assets')
                 ->where('id', $assetId)
@@ -185,34 +192,58 @@ class MediaAssetEditorialService
 
             $keys = $this->storageKeys($locked);
             if ($locked->getAttribute('state') === 'deleted') {
-                if ($deleteDraftArtwork instanceof Artwork) {
-                    throw ValidationException::withMessages(['media' => 'The original file has already been deleted. Reopen the Artwork editor.']);
+                if ($options->deleteArtworkIds !== []) {
+                    throw ValidationException::withMessages(['media' => 'The original file has already been deleted. Reopen the deletion dialog.']);
                 }
 
                 return false;
             }
 
-            $draftToDelete = null;
-            if ($deleteDraftArtwork instanceof Artwork) {
-                $draftToDelete = Artwork::query()
-                    ->whereKey($deleteDraftArtwork->getKey())
-                    ->lockForUpdate()
-                    ->firstOrFail();
-                if ((string) $draftToDelete->getAttribute('state') !== 'draft'
-                    || ! ArtworkMedia::query()
-                        ->where('artwork_id', $draftToDelete->getKey())
-                        ->where('role', 'primary')
-                        ->where('media_asset_id', $assetId)
-                        ->exists()) {
+            // Immediate Stage Discard has no review dialog. A duplicate
+            // Storage file may already belong to other content, which must
+            // never be detached silently by a one-click action.
+            if ($options->requireUnreferenced) {
+                $this->referenceQuery->forgetContentReferences();
+                if ($this->referenceQuery->isReferenced($locked)) {
                     throw ValidationException::withMessages([
-                        'artwork' => 'The draft or its primary file changed. Reopen Delete before removing it.',
+                        'media' => 'This file is used elsewhere. It was not discarded. Remove its existing references in Storage before deleting it.',
                     ]);
                 }
             }
 
-            $this->undoContext->withoutReceipts(function () use ($locked, $actor, $draftToDelete): void {
+            $deleteArtworkIds = array_values(array_unique(array_map('intval', $options->deleteArtworkIds)));
+            if ($options->reviewedPrimaryArtworkIds !== null || $deleteArtworkIds !== []) {
+                $currentPrimaryIds = ArtworkMedia::query()
+                    ->where('media_asset_id', $assetId)
+                    ->where('role', 'primary')
+                    ->orderBy('artwork_id')
+                    ->lockForUpdate()
+                    ->pluck('artwork_id')
+                    ->map(static fn (mixed $id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                if ($options->reviewedPrimaryArtworkIds !== null) {
+                    $reviewed = array_values(array_unique(array_map('intval', $options->reviewedPrimaryArtworkIds)));
+                    sort($reviewed);
+                    if ($reviewed !== $currentPrimaryIds) {
+                        throw ValidationException::withMessages([
+                            'media' => 'The primary Artwork references changed. Reopen Delete to review the affected Artworks.',
+                        ]);
+                    }
+                }
+
+                if (array_diff($deleteArtworkIds, $currentPrimaryIds)) {
+                    throw ValidationException::withMessages([
+                        'media' => 'A selected Artwork no longer uses this file as its primary media. Reopen Delete.',
+                    ]);
+                }
+            }
+
+            $this->undoContext->withoutReceipts(function () use ($locked, $actor, $deleteArtworkIds): void {
                 if ($this->referenceQuery->isReferenced($locked)) {
-                    $this->removeCanonicalReferences($locked, $actor);
+                    $this->removeCanonicalReferences($locked, $actor, $deleteArtworkIds);
                     // A missing reference-detach path must never make a still
                     // used original eligible for physical cleanup.
                     $this->referenceQuery->forgetContentReferences();
@@ -221,10 +252,6 @@ class MediaAssetEditorialService
                             'media' => 'This media is still referenced by site content. Its file was not deleted. Remove the remaining content references first.',
                         ]);
                     }
-                }
-
-                if ($draftToDelete instanceof Artwork) {
-                    $this->artworkDrafts->delete($draftToDelete);
                 }
 
                 $locked->variants()->update(['state' => 'deleted']);
@@ -254,7 +281,8 @@ class MediaAssetEditorialService
         return $changed;
     }
 
-    private function removeCanonicalReferences(MediaAsset $asset, User $actor): void
+    /** @param list<int> $deleteArtworkIds */
+    private function removeCanonicalReferences(MediaAsset $asset, User $actor, array $deleteArtworkIds): void
     {
         $assetId = (int) $asset->getKey();
 
@@ -272,6 +300,15 @@ class MediaAssetEditorialService
             $removedPrimary = $usages->contains(
                 static fn (ArtworkMedia $usage): bool => $usage->getAttribute('role') === 'primary',
             );
+
+            if (in_array((int) $artworkId, $deleteArtworkIds, true)) {
+                // The existing Artwork domain owns its deletion, audit and
+                // Gallery position normalization. Other attached media stay
+                // in Storage unless separately deleted.
+                $this->artworkDrafts->delete($artwork);
+
+                continue;
+            }
 
             foreach ($usages as $usage) {
                 $usage->delete();
@@ -292,13 +329,8 @@ class MediaAssetEditorialService
                 ['media_asset_id' => $assetId],
             );
 
-            // The primary media cannot disappear while the artwork stays in
-            // its Gallery. This canonical deletion path is used by Storage
-            // AND by the Gallery action. Keep the artwork as an unassigned
-            // draft for audit/history instead of silently destroying metadata.
-            if ($removedPrimary && $artwork->getAttribute('artwork_category_id') !== null) {
-                $this->galleryAssignments->detach($artwork);
-            }
+            // A draft with no primary image remains in its Gallery and keeps
+            // its position. Public queries already exclude incomplete drafts.
         }
 
         $this->journalMedia->detachAsset($asset);
@@ -321,7 +353,7 @@ class MediaAssetEditorialService
         }
 
         $this->removeCustomPageReferences($assetId);
-        $this->removeHomeReferences($assetId);
+        $this->removeGalleryHeroReferences($assetId);
     }
 
     private function removeCustomPageReferences(int $assetId): void
@@ -350,31 +382,24 @@ class MediaAssetEditorialService
         }
     }
 
-    private function removeHomeReferences(int $assetId): void
+    private function removeGalleryHeroReferences(int $assetId): void
     {
-        /** @var EloquentCollection<int, HomePresentationSetting> $settingsRows */
-        $settingsRows = HomePresentationSetting::query()->orderBy('id')->lockForUpdate()->get();
+        /** @var EloquentCollection<int, GalleryHeroSetting> $settingsRows */
+        $settingsRows = GalleryHeroSetting::query()->orderBy('id')->lockForUpdate()->get();
+        $editor = app(\App\Domain\Content\GalleryHeroConfigurationService::class);
+
         foreach ($settingsRows as $settings) {
-            if (! $this->referenceQuery->homeReferencesAsset($settings, $assetId)) {
+            if (! $this->referenceQuery->galleryHeroReferencesAsset($settings, $assetId)) {
                 continue;
             }
 
-            foreach ([HomeTemplate::UnderConstruction, HomeTemplate::Custom] as $mode) {
-                foreach ($settings->components($mode) as $index => $component) {
-                    if (! is_array($component)) {
+            $configuration = $editor->configuration($settings);
+            foreach ($configuration['dummy_galleries'] as $gallery) {
+                foreach ($gallery['members'] as $member) {
+                    if ((int) ($member['media_asset_id'] ?? 0) !== $assetId) {
                         continue;
                     }
-                    $result = $this->withoutMediaReference($component, $assetId);
-                    if ($result === null) {
-                        // Preserve the Home component identity and all its
-                        // presentation settings while clearing only the asset.
-                        $result = [...$component, 'media_asset_id' => null];
-                    }
-                    if ($result !== $component) {
-                        $this->homePresentation->updateComponent(
-                            $settings, $mode, $index, (string) $component['type'], $result,
-                        );
-                    }
+                    $editor->removeDummyMember($settings, (int) $gallery['id'], $editor::memberKey($member));
                 }
             }
         }
@@ -383,8 +408,8 @@ class MediaAssetEditorialService
     /**
      * Canonical inverse of MediaReferenceQuery::componentMediaIds(). Leave
      * unrelated nested editorial content intact. Only a leaf Custom Page
-     * Image can be removed automatically; Image children require explicit
-     * editorial action rather than silently destroying their text.
+     * Media components can be removed without discarding unrelated Rich Text
+     * or Grid areas; content ownership remains in CustomPageSetting.
      *
      * @param  array<string,mixed>  $component
      * @return array<string,mixed>|null
@@ -393,50 +418,14 @@ class MediaAssetEditorialService
     {
         $type = $component['type'] ?? null;
 
-        if ($type === 'image'
+        if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
             && is_numeric($component['media_asset_id'] ?? null)
             && (int) $component['media_asset_id'] === $assetId) {
-            if (! empty($component['children'])) {
-                throw ValidationException::withMessages([
-                    'media' => 'This image contains other content. Move or remove its child components before deleting the image from Storage.',
-                ]);
-            }
-
             return null;
-        }
-
-        if ($type === 'list' && is_numeric($component['media_asset_id'] ?? null)
-            && (int) $component['media_asset_id'] === $assetId) {
-            $component['media_asset_id'] = null;
         }
 
         if ($type === 'text') {
             $component['body'] = $this->removeRichTextReference($component['body'] ?? null, $assetId);
-        }
-
-        if ($type === 'list' && is_array($component['items'] ?? null)) {
-            foreach ($component['items'] as $index => $item) {
-                if (is_array($item)) {
-                    $component['items'][$index]['body'] = $this->removeRichTextReference($item['body'] ?? null, $assetId);
-                }
-            }
-        }
-
-        if ($type === 'image' && is_array($component['children'] ?? null)) {
-            foreach ($component['children'] as $index => $child) {
-                if (! is_array($child)) {
-                    continue;
-                }
-                $updated = $this->withoutMediaReference($child, $assetId);
-                if ($updated === null) {
-                    // Image children may not be images by schema; fail closed
-                    // if malformed persisted data would require discarding one.
-                    throw ValidationException::withMessages([
-                        'media' => 'The nested image content could not be safely updated. Remove its media reference in the editor first.',
-                    ]);
-                }
-                $component['children'][$index] = $updated;
-            }
         }
 
         return $component;
@@ -483,7 +472,7 @@ class MediaAssetEditorialService
         return array_values(array_unique(array_filter($keys, static fn (string $key): bool => $key !== '')));
     }
 
-    private function plainText(mixed $value, int $maxLength, bool $emptyToNull): ?string
+    private function plainText(mixed $value, ?int $maxLength, bool $emptyToNull): ?string
     {
         if ($value !== null && ! is_string($value)) {
             throw ValidationException::withMessages(['media' => 'Media metadata must be plain text.']);
@@ -491,7 +480,7 @@ class MediaAssetEditorialService
         if ($value === null) {
             return null;
         }
-        if (mb_strlen($value) > $maxLength) {
+        if ($maxLength !== null && mb_strlen($value) > $maxLength) {
             throw ValidationException::withMessages(['media' => 'Media metadata exceeds its maximum length.']);
         }
 

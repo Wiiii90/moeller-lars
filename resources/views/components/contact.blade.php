@@ -3,15 +3,18 @@
     'children' => [],
     'title' => 'Contact',
     'headingId' => 'contact-heading',
+    'showHeading' => true,
+    'editorDraft' => false,
 ])
 
 @php
-    $isPreview = app(\App\Domain\Content\SitePreviewContext::class)->active();
     $children = is_array($children) ? $children : [];
 @endphp
 
-<section class="contact-section" aria-labelledby="{{ $headingId }}">
-    <h2 id="{{ $headingId }}" class="category-heading">{{ filled($title) ? $title : 'Contact' }}</h2>
+<section class="contact-section" @if ($showHeading) aria-labelledby="{{ $headingId }}" @endif>
+    @if ($showHeading)
+        <h2 id="{{ $headingId }}" class="category-heading">{{ filled($title) ? $title : 'Contact' }}</h2>
+    @endif
 
     @foreach ($children as $childIndex => $child)
         @continue(! is_array($child))
@@ -19,7 +22,7 @@
             $childType = $child['type'] ?? null;
             $published = \App\Models\CustomPageSetting::contactChildPublished($child);
         @endphp
-        @continue(! $isPreview && ! $published)
+        @continue(! $published && ! $editorDraft)
 
         @if ($childType === 'public_email')
             @if (filled($generalSettings->public_email))
@@ -60,16 +63,7 @@
                 </div>
             @endif
         @elseif ($childType === 'contact_form')
-            @php
-                $formState = ($child['form_state'] ?? 'enabled') === 'under_construction' ? 'under_construction' : 'enabled';
-                $statusText = is_string($child['status_text'] ?? null) ? $child['status_text'] : null;
-            @endphp
             <div class="custom-page__contact-child">
-                @if ($formState === 'under_construction')
-                    @if (is_string($statusText) && trim($statusText) !== '')
-                        <p class="contact-status contact-status--quiet" role="status">{{ $statusText }}</p>
-                    @endif
-                @else
                     @if (session('contact_success'))
                         <p
                             class="contact-message"
@@ -112,12 +106,8 @@
 
                         <button type="submit">Send message</button>
                     </form>
-                @endif
             </div>
         @endif
 
-        @if ($isPreview && ! $published)
-            <small class="public-preview-state">Unpublished</small>
-        @endif
     @endforeach
 </section>

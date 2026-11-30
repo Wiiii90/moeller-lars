@@ -15,9 +15,10 @@
     $moveUpAction = $canReorder ? $repeater->getAction($repeater->getMoveUpActionName()) : null;
     $moveDownAction = $canReorder ? $repeater->getAction($repeater->getMoveDownActionName()) : null;
     $isMediaTable = $repeater->getName() === 'gallery_images';
+    $isStageGallery = $isMediaTable && ($repeater->getExtraAttributes()['data-admin-stage-gallery'] ?? null) === 'true';
 @endphp
 
-<div class="admin-repeater-table @if ($isMediaTable) admin-repeater-table--media @endif" role="group" aria-label="{{ $repeater->getLabel() }}">
+<div class="admin-repeater-table @if ($isMediaTable) admin-repeater-table--media @endif @if ($isStageGallery) admin-repeater-table--stage-gallery @endif" role="group" aria-label="{{ $repeater->getLabel() }}">
     <x-admin.table :class="$isMediaTable ? 'admin-table--data admin-repeater-table__table admin-table--ranked' : 'admin-table--data admin-repeater-table__table'" aria-label="{{ $repeater->getLabel() }}">
         <table>
             @if ($isMediaTable)
@@ -25,24 +26,27 @@
                     <col class="admin-table__col-position">
                     <col class="admin-table__col-drag">
                     <col class="admin-repeater-table__col-media">
-                    <col class="admin-repeater-table__col-controls">
+                    @unless ($isStageGallery)
+                        <col class="admin-repeater-table__col-controls">
+                    @endunless
                     <col class="admin-repeater-table__col-actions">
                 </colgroup>
             @endif
-            <thead>
-                <tr>
-                    @if ($isMediaTable)
-                        <th scope="colgroup" colspan="2" class="admin-table__ordering-heading">Position</th>
-                    @endif
-                    @foreach ($columns as $column)
-                        <th scope="col">{{ $column->getLabel() }}</th>
-                    @endforeach
-                    @if ($hasActions)
-                        <th scope="col" class="admin-table__actions"><span class="admin-row-actions-heading">Actions</span></th>
-                    @endif
-                </tr>
-            </thead>
-            <tbody @if ($isMediaTable && $canReorder) wire:sort="sortExhibitionGalleryMedia" @endif>
+            @unless ($isMediaTable)
+                <thead>
+                    <tr>
+                        @foreach ($columns as $column)
+                            <th scope="col">{{ $column->getLabel() }}</th>
+                        @endforeach
+                        @if ($hasActions)
+                            <th scope="col" class="admin-table__actions">
+                                <span class="admin-row-actions-heading">Actions</span>
+                            </th>
+                        @endif
+                    </tr>
+                </thead>
+            @endunless
+            <tbody @if ($isMediaTable && $canReorder) wire:sort="sortJournalGalleryMedia" @endif>
                 @foreach ($items as $itemKey => $item)
                     <tr wire:key="{{ $item->getLivewireKey() }}.item" @if ($isMediaTable && $canReorder) wire:sort:item="{{ $itemKey }}" @endif>
                         @if ($isMediaTable)
@@ -75,17 +79,20 @@
                                     <x-admin.row-action
                                         :action="\App\Filament\Support\AdminRowAction::MoveUp"
                                         :disabled="$loop->first"
+                                        :icon-only="$isStageGallery"
                                         wire:click="{{ $moveUpAction(['item' => $itemKey])->getLivewireClickHandler() }}"
                                     />
                                     <x-admin.row-action
                                         :action="\App\Filament\Support\AdminRowAction::MoveDown"
                                         :disabled="$loop->last"
+                                        :icon-only="$isStageGallery"
                                         wire:click="{{ $moveDownAction(['item' => $itemKey])->getLivewireClickHandler() }}"
                                     />
                                 @endif
                                 <x-admin.row-action
                                     :action="\App\Filament\Support\AdminRowAction::Delete"
                                     :disabled="! $canDelete || ! $deleteAction(['item' => $itemKey])->isVisible()"
+                                    :icon-only="$isStageGallery"
                                     wire:click="{{ $deleteAction(['item' => $itemKey])->getLivewireClickHandler() }}"
                                     :aria-label="$isMediaTable ? __('Delete').' '.__('Gallery media').' '.$loop->iteration : 'Delete color '.$loop->iteration"
                                 />
@@ -100,7 +107,7 @@
         </table>
     </x-admin.table>
 
-    @if ($isAddable)
+    @if ($isAddable && ! $isMediaTable)
         <x-admin.add-row wire:click="{{ $addAction->getLivewireClickHandler() }}">{{ $addAction->getLabel() }}</x-admin.add-row>
     @endif
 </div>

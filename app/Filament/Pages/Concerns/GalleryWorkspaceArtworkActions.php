@@ -3,9 +3,11 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Dialogs\AdminDialog;
@@ -50,7 +52,11 @@ trait GalleryWorkspaceArtworkActions
             })
             ->action(function (array $data, array $arguments): void {
                 $artwork = $this->actionArtwork($arguments)->fresh();
-                $deleteFile = ($data['delete_media_file'] ?? false) === true;
+                // Skipping the Artwork confirmation never opts in to
+                // deleting the original Storage file or other references.
+                // Those destructive effects still require the review dialog.
+                $deleteFile = ! app(GalleryDeletionPreferences::class)->enabled()
+                    && ($data['delete_media_file'] ?? false) === true;
                 $asset = $this->availablePrimaryMediaAsset($arguments);
 
                 if ($deleteFile && (! $asset instanceof MediaAsset
@@ -64,7 +70,9 @@ trait GalleryWorkspaceArtworkActions
                     if ($deleteFile) {
                         // One media-domain transaction owns both the optional
                         // original deletion and the Gallery Artwork removal.
-                        app(MediaAssetEditorialService::class)->delete($asset, $artwork);
+                        app(MediaAssetEditorialService::class)->delete($asset, new MediaDeletionOptions(
+                            deleteArtworkIds: [(int) $artwork->getKey()],
+                        ));
                     } else {
                         app(ArtworkDraftService::class)->delete($artwork);
                     }
@@ -105,6 +113,7 @@ trait GalleryWorkspaceArtworkActions
             'Delete the Artwork slot. Optionally delete its independent Storage file and every remaining reference.',
             'Delete artwork',
             danger: true,
+            condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
         );
     }
 
@@ -299,7 +308,6 @@ trait GalleryWorkspaceArtworkActions
             ->icon(AdminIcon::Delete->value)
             ->iconButton()
             ->color('danger')
-            ->disabled($published)
             ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
             ->action(function () use ($artworkId): void {
                 $this->replaceMountedAction('deleteArtwork', ['artwork' => $artworkId]);

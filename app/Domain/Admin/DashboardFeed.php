@@ -200,6 +200,7 @@ final class DashboardFeed
         [$page, $pages, $offset] = $this->pageState($total, $page, $perPage);
 
         $items = $this->orderedNotifications($query)
+            ->with('auditEvent')
             ->offset($offset)
             ->limit($perPage)
             ->get()
@@ -260,6 +261,7 @@ final class DashboardFeed
 
         $contacts = ContactMessage::query()->whereIn('id', $contactIds)->get()->keyBy('id');
         $notifications = AdminNotification::query()
+            ->with('auditEvent')
             ->where('user_id', $this->userId() ?? 0)
             ->whereIn('id', $notificationIds)
             ->get()
@@ -602,16 +604,71 @@ final class DashboardFeed
         ];
     }
 
+    /**
+     * @param  list<array<string,mixed>>  $items
+     * @return list<array{key:string,items:list<array<string,mixed>>}>
+     */
+    public function groupConsecutiveNotifications(array $items): array
+    {
+        return AdminActivityPresentation::adjacentEditGroups($items);
+    }
+
     /** @return array<string, mixed> */
     private function projectNotification(AdminNotification $notification): array
     {
+        // The individual viewer resolves entries without pagination eager loads.
+        // Reuse the same Audit relationship in both paths.
+        $audit = $notification->auditEvent;
+        $action = $audit?->getAttribute('action');
+        $auditMetadata = $audit?->getAttribute('metadata');
+        $auditMetadata = is_array($auditMetadata) ? $auditMetadata : [];
+        $summary = is_array($auditMetadata['change_summary'] ?? null) ? $auditMetadata['change_summary'] : null;
+        $target = is_string($auditMetadata['target_label'] ?? null) ? $auditMetadata['target_label'] : '';
+        $changes = is_array($summary['items'] ?? null)
+            ? array_values(array_filter($summary['items'], static fn (mixed $item): bool =>
+                is_array($item) && is_string($item['label'] ?? null)
+                && is_string($item['before'] ?? null) && is_string($item['after'] ?? null),
+            ))
+            : [];
+        $changeTotal = max(count($changes), (int) ($summary['count'] ?? 0));
         $createdAt = $notification->getAttribute('created_at');
         $receivedAt = $createdAt instanceof CarbonInterface ? $createdAt : now();
         $body = trim((string) ($notification->getAttribute('body') ?? ''));
         $status = (string) $notification->getAttribute('status');
         $readAt = $notification->getAttribute('read_at');
-        $title = __((string) $notification->getAttribute('title'));
+        $storedTitle = (string) $notification->getAttribute('title');
+        // Improve historical generic inbox titles without rewriting stored records.
+        if (is_string($action) && AdminActionCatalog::has($action)) {
+            $generic = app(AdminActivityPresentation::class)->change($action);
+            $catalog = (string) AdminActionCatalog::definition($action)['label'];
+            $headline = app(AdminActivityPresentation::class)
+                ->notificationHeadline($action, $target, $summary);
+            $previousDetailedHeadline = count($changes) === 1 && str_ends_with($headline, ' updated')
+                ? substr($headline, 0, -strlen(' updated')).' → '.trim($changes[0]['after'])
+                : null;
+            if ($storedTitle === $generic || $storedTitle === $catalog
+                || ($previousDetailedHeadline !== null && $storedTitle === $previousDetailedHeadline)) {
+                $storedTitle = $headline;
+            }
+        }
+        $title = __($storedTitle);
+        $activityDetails = $changes !== [] && is_string($action) && AdminActionCatalog::has($action)
+            ? app(AdminActivityPresentation::class)->present($action, $target, $summary)['details']
+            : null;
+        $message = $activityDetails !== null && trim($body) === trim($activityDetails) ? '' : $body;
         $body = $body !== '' ? __($body) : '';
+        $message = $message !== '' ? __($message) : '';
+        $groupKey = $status === 'success' && is_string($action)
+            ? AdminActivityPresentation::editGroupKey(
+                $action,
+                (string) ($audit?->getAttribute('entity_type') ?? ''),
+                (int) ($audit?->getAttribute('entity_id') ?? 0),
+                (int) ($audit?->getAttribute('admin_user_id') ?? 0),
+            )
+            : null;
+        $groupTitle = $groupKey !== null
+            ? app(AdminActivityPresentation::class)->notificationHeadline($action, $target)
+            : null;
         $actionUrl = trim((string) ($notification->getAttribute('action_url') ?? ''));
         $actionLabel = trim((string) ($notification->getAttribute('action_label') ?? ''));
         if ($actionLabel !== '') {
@@ -625,6 +682,12 @@ final class DashboardFeed
             'notification_id' => (int) $notification->getKey(),
             'notification_status' => $status,
             'notification_type' => (string) $notification->getAttribute('type'),
+            'edit_group_key' => $groupKey,
+            'edit_group_title' => $groupTitle,
+            'change_target' => $target,
+            'change_items' => $changes,
+            'change_count' => $changeTotal,
+            'message' => $message,
             'entity_type' => $notification->getAttribute('entity_type'),
             'entity_id' => $notification->getAttribute('entity_id'),
             'audit_event_id' => $notification->getAttribute('audit_event_id'),

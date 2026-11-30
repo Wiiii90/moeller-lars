@@ -1,3 +1,5 @@
+ARG PHP_BASE_IMAGE=php-base-build
+
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json vite.config.js ./
@@ -5,7 +7,7 @@ RUN npm ci --ignore-scripts
 COPY resources ./resources
 RUN npm run build
 
-FROM php:8.3-apache-bookworm AS php-base
+FROM php:8.3-apache-bookworm AS php-base-build
 
 # Shared by application, release and local-preview; CPAN production checksum.
 # Bookworm's 12.57 cannot write IPTC/PLUS DataMining (requires >=12.67).
@@ -54,6 +56,10 @@ RUN set -eu; \
 
 COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/zz-moeller-lars-runtime.ini
 COPY docker/apache-mpm.conf /etc/apache2/mods-available/mpm_prefork.conf
+
+# The default release build consumes the canonical stage above. Local preview
+# may instead use its matching persistent, content-addressed PHP base image.
+FROM ${PHP_BASE_IMAGE} AS php-base
 
 FROM php-base AS dependencies
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

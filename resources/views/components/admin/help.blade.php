@@ -1,20 +1,33 @@
+@props([
+    'label' => 'Help',
+    'text' => '',
+    'toolbar' => false,
+])
+
 @php
     // Repeated help text on the same page must still have unique ARIA targets.
     $tooltipId = 'admin-help-'.\Illuminate\Support\Str::uuid();
 @endphp
 
 <span
-    class="admin-help"
+    @class(['admin-help', 'admin-help--toolbar' => $toolbar])
     x-data="{
         open: false,
-        top: 0,
-        left: 0,
         show() {
+            // A date picker has foreground focus. Never let a lower-row Help
+            // tooltip appear above its top-layer calendar.
+            if (document.querySelector('.admin-partial-date__popover:popover-open')) return;
             const panel = this.$refs.panel;
             if (! panel || panel.matches(':popover-open')) return;
+
+            // Measure the native top-layer popover while invisible. Position
+            // it synchronously before its first visible frame; a nextTick
+            // placement flashes the initially unpositioned panel at 0,0.
+            panel.style.visibility = 'hidden';
             panel.showPopover();
             this.open = true;
-            this.$nextTick(() => this.place());
+            this.place();
+            panel.style.visibility = '';
         },
         hide() {
             this.open = false;
@@ -33,27 +46,28 @@
             const above = trigger.top - margin;
             const upward = below < height + gap && above > below;
             const requestedTop = upward ? trigger.top - height - gap : trigger.bottom + gap;
-            this.top = Math.max(margin, Math.min(requestedTop, window.innerHeight - height - margin));
-            this.left = Math.max(margin, Math.min(trigger.right - width, window.innerWidth - width - margin));
+            panel.style.top = Math.max(margin, Math.min(requestedTop, window.innerHeight - height - margin)) + 'px';
+            panel.style.left = Math.max(margin, Math.min(trigger.right - width, window.innerWidth - width - margin)) + 'px';
         }
     }"
     x-on:mouseenter="show()"
     x-on:mouseleave="hide()"
-    x-on:focusin="show()"
+    x-on:click.outside="hide()"
     x-on:focusout="if (! $el.contains($event.relatedTarget)) hide()"
     x-on:keydown.escape.window="hide()"
+    x-on:admin-date-picker-opened.window="hide()"
     x-on:scroll.window="if (open) place()"
     x-on:resize.window="if (open) place()"
 >
     <button
         x-ref="trigger"
         type="button"
-        class="admin-help__trigger"
+        @class(['admin-help__trigger', 'admin-action admin-stage-tool-icon' => $toolbar])
         aria-label="{{ $label }}"
         aria-describedby="{{ $tooltipId }}"
         aria-controls="{{ $tooltipId }}"
         x-bind:aria-expanded="open.toString()"
-        x-on:click.stop="open ? hide() : show()"
+        x-on:click.stop="show()"
     >
         <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 18h6M10 22h4M8.4 14.4A6 6 0 1 1 15.6 14.4C14.6 15.2 14 16 14 17h-4c0-1-.6-1.8-1.6-2.6Z" />
@@ -65,6 +79,5 @@
         class="admin-help__popover"
         role="tooltip"
         popover="manual"
-        x-bind:style="'top:' + top + 'px;left:' + left + 'px'"
     >{{ $text }}</span>
 </span>

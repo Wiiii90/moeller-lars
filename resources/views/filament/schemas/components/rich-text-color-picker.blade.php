@@ -1,10 +1,8 @@
 <div
     x-ref="richColorPanel"
     class="admin-rich-text-popover"
-    hidden
-    x-bind:hidden="activeRichPanel !== 'color'"
+    popover="manual"
     x-on:change.stop
-    x-bind:style="{ top: richPanelTop + 'px', left: richPanelLeft + 'px' }"
     x-on:click.outside="closeRichPanel('color')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('color')"
     role="group"

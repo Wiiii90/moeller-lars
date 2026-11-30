@@ -154,7 +154,72 @@ async function verifyOrRestart(file, session, key, state) {
     return fresh;
 }
 
+// Progress is based on acknowledged workflow checkpoints, not elapsed-time
+// extrapolation. A thumbnail subprocess has no finer native progress signal.
+const processingMilestones = {
+    verifying: { percent: 82, label: 'Verifying transferred file' },
+    checking: { percent: 87, label: 'Checking existing Storage media' },
+    preparing: { percent: 91, label: 'Generating media preview' },
+    saving: { percent: 96, label: 'Saving original and preview' },
+    finalizing: { percent: 98, label: 'Finalizing Storage entry' },
+    complete: { percent: 99, label: 'Media ready in Storage' },
+};
+
+async function finishWithProgress(session, state) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const progressUrl = endpoint + '/' + encodeURIComponent(session.id) + '/status';
+
+    // The server finalizes under a session lock. Its existing atomic manifest
+    // can be safely observed by a separate authenticated status request.
+    const poll = (async () => {
+        while (!signal.aborted) {
+            try {
+                const response = await fetch(progressUrl, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: requestHeaders(),
+                    cache: 'no-store',
+                    signal,
+                });
+                if (response.ok && !signal.aborted) {
+                    const report = await response.json();
+                    const step = processingMilestones[report.phase];
+                    if (step && !signal.aborted) {
+                        state.progress = Math.max(state.progress, step.percent);
+                        state.processingStep = step.label;
+                    }
+                }
+            } catch {
+                // The finalization request owns success and error handling.
+                // A transient status-read failure does not fail the ingest.
+            }
+            if (!signal.aborted) {
+                await new Promise((resolve) => setTimeout(resolve, 550));
+            }
+        }
+    })();
+
+    try {
+        return await jsonRequest('/' + session.id + '/finish', {});
+    } finally {
+        controller.abort();
+        // Do not await the poll's remaining delay before opening Stage.
+        void poll;
+    }
+}
+
+// Exact transferred bytes remain useful when a small local file races
+// through the transfer phase before the first visible progress event.
+function transferBytesLabel(bytes, total) {
+    const unit = total >= 1048576 ? 1048576 : total >= 1024 ? 1024 : 1;
+    const label = unit === 1048576 ? 'MiB' : unit === 1024 ? 'KiB' : 'bytes';
+    const digits = unit === 1 ? 0 : 1;
+    return (Math.min(bytes, total) / unit).toFixed(digits) + ' / ' + (total / unit).toFixed(digits) + ' ' + label;
+}
+
 async function transfer(file, state, fileIndex, total) {
+    state.transferDetail = transferBytesLabel(0, file.size);
     const key = await fileIdentity(file);
     let resumeId = readResume(key);
     let session;
@@ -170,18 +235,22 @@ async function transfer(file, state, fileIndex, total) {
     }
 
     session = await verifyOrRestart(file, session, key, state);
+    state.transferDetail = transferBytesLabel(Number(session.offset || 0), file.size);
     remember(key, session.id);
     let failures = 0;
     while (!session.complete && session.offset < file.size) {
         const offset = Number(session.offset);
         const next = Math.min(file.size, offset + Number(session.chunk_size));
         state.phase = 'uploading';
-        state.progress = Math.round((fileIndex + offset / file.size) * 100 / total);
+        state.progress = Math.max(state.progress, Math.round((fileIndex + offset / file.size) * 800 / total) / 10);
+        state.transferDetail = transferBytesLabel(offset, file.size);
 
         try {
             session = await sendChunk(session.id, offset, file.slice(offset, next), (sent) => {
-                state.progress = Math.min(100, Math.round((fileIndex + (offset + sent) / file.size) * 100 / total));
+                state.progress = Math.max(state.progress, Math.min(80, Math.round((fileIndex + (offset + sent) / file.size) * 800 / total) / 10));
+                state.transferDetail = transferBytesLabel(offset + sent, file.size);
             });
+            state.transferDetail = transferBytesLabel(Number(session.offset || next), file.size);
             failures = 0;
         } catch (error) {
             if (!error?.retryable || ++failures > 3) throw error;
@@ -194,10 +263,13 @@ async function transfer(file, state, fileIndex, total) {
     }
 
     state.phase = 'processing';
+    state.transferDetail = transferBytesLabel(file.size, file.size);
+    state.progress = Math.max(state.progress, 80);
+    state.processingStep = 'Verifying transferred file';
     state.result = '';
     if (!session.complete) {
         try {
-            session = await jsonRequest('/' + session.id + '/finish', {});
+            session = await finishWithProgress(session, state);
         } catch (error) {
             // If the final acknowledgment was lost after saving, consult the
             // durable session. Never overwrite the actual processing failure
@@ -216,6 +288,8 @@ async function transfer(file, state, fileIndex, total) {
     }
 
     if (!session.complete || !session.asset_id) throw new Error('File was not confirmed in Storage.');
+    state.progress = Math.max(state.progress, 99);
+    state.processingStep = 'Media ready in Storage';
     return { ...session, resumeKey: key };
 }
 
@@ -224,13 +298,22 @@ async function transfer(file, state, fileIndex, total) {
  * are the canonical post-ingest Storage refresh or Gallery Artwork queue.
  */
 export async function adminMediaUploader(state, input, wire, context) {
-    if (state.phase === 'uploading' || state.phase === 'processing') return;
-    const files = Array.from(input.files || []);
-    if (files.length === 0) return;
+    // Copy File references before clearing the input; each new selection joins
+    // this one queue even while a previous file is still transferring.
+    const selected = Array.from(input.files || []);
+    input.value = '';
+    if (!selected.length) return;
 
-    state.fileCount = files.length;
+    state.pendingUploads ??= [];
+    state.pendingUploads.push(...selected);
+    state.fileCount += selected.length;
+    if (state.uploadRunning) return;
+
+    state.uploadRunning = true;
     state.completed = 0;
     state.progress = 0;
+    state.processingStep = '';
+    state.transferDetail = '';
     state.result = '';
     state.phase = 'uploading';
     let added = 0;
@@ -238,20 +321,36 @@ export async function adminMediaUploader(state, input, wire, context) {
     let failed = 0;
     const errors = [];
     let notificationAttempted = false;
+    let batchStarted = context !== 'gallery';
 
     try {
-        if (context === 'gallery') await wire.beginDirectPrimaryMediaBatch();
+        if (context === 'gallery') {
+            await wire.beginDirectPrimaryMediaBatch();
+            batchStarted = true;
+        }
 
-        for (const file of files) {
+        // Serial file ingest owns exactly one active progress indicator. New
+        // selections can extend the queue while the loop is awaiting the server.
+        while (state.pendingUploads.length) {
+            const file = state.pendingUploads.shift();
             let savedToStorage = false;
+            state.progress = 0;
+            state.processingStep = '';
+            state.transferDetail = '';
+            state.phase = 'uploading';
+            state.result = '';
             try {
-                const result = await transfer(file, state, state.completed, files.length);
+                const result = await transfer(file, state, 0, 1);
                 savedToStorage = true;
-                // Acknowledgment in the consumer comes before the local resume
-                // token is cleared; a lost response can be recovered on retry.
+                // Gallery receives the file as soon as Storage acknowledges it,
+                // not after all subsequent files finish uploading.
                 if (context === 'gallery') {
-                    await wire.queueResumablePrimaryMediaAsset(result.asset_id);
+                    state.processingStep = 'Adding media to Gallery Stage';
+                    await wire.queueResumablePrimaryMediaAsset(result.asset_id, Boolean(result.duplicate));
                 }
+                // 100% means that the file is ready to use in its consumer.
+                state.progress = 100;
+                state.processingStep = context === 'gallery' ? 'Ready in Gallery Stage' : 'Ready in Storage';
                 forget(result.resumeKey);
                 if (result.duplicate) duplicates++;
                 else added++;
@@ -263,7 +362,6 @@ export async function adminMediaUploader(state, input, wire, context) {
                 errors.push(file.name + ' — ' + reason);
             }
             state.completed++;
-            state.progress = Math.round(state.completed * 100 / files.length);
         }
 
         state.phase = 'processing';
@@ -278,7 +376,6 @@ export async function adminMediaUploader(state, input, wire, context) {
                     await wire.refreshAfterResumableMediaUpload();
                 } catch {
                     // Upload acceptance precedes the library refresh.
-                    // A stale view is not evidence that the upload failed.
                     refreshWarning = ' The Storage list did not refresh. Reload the page to see the saved files.';
                 }
             }
@@ -288,8 +385,6 @@ export async function adminMediaUploader(state, input, wire, context) {
         }
     } catch (error) {
         if (notificationAttempted) {
-            // A lost response is not evidence that the server did not notify
-            // or save the uploaded originals. Avoid a duplicate failure notice.
             state.result = 'The final upload status could not be confirmed. Check Storage before retrying. '
                 + (error?.message || '');
         } else {
@@ -302,12 +397,28 @@ export async function adminMediaUploader(state, input, wire, context) {
                     state.result = await wire.notifyDirectMediaBatch(added, duplicates, Math.max(1, failed), details);
                 }
             } catch {
-                // When the connection is down, the inline result remains visible.
+                // The inline message remains accessible if the connection is down.
             }
         }
     } finally {
-        input.value = '';
+        state.uploadRunning = false;
         state.phase = 'result';
+        // If the server refused the initial batch, do not recursively retry
+        // the same request. The user can reselect the files after recovery.
+        if (!batchStarted) state.pendingUploads.length = 0;
+        // A user may append files during the final status round-trip. Never
+        // leave those selections stranded: process them in the next batch.
+        if (state.pendingUploads.length) {
+            const pending = state.pendingUploads.splice(0);
+            state.fileCount = 0;
+            state.completed = 0;
+            state.pendingUploads = [];
+            const nextInput = { files: pending, value: '' };
+            await adminMediaUploader(state, nextInput, wire, context);
+        } else {
+            state.fileCount = 0;
+            state.completed = 0;
+        }
     }
 }
 
@@ -318,6 +429,7 @@ export async function adminMediaUploadField(state, input, wire, statePath, image
     if (!file) return;
     state.phase = 'uploading';
     state.progress = 0;
+    state.processingStep = '';
     state.result = '';
     try {
         // The transfer updates this Alpine state through the shared transport.
@@ -326,10 +438,13 @@ export async function adminMediaUploadField(state, input, wire, statePath, image
         }
         const outcome = await transfer(file, state, 0, 1);
         try {
+            state.processingStep = 'Linking media to field';
             await wire.set(statePath, outcome.asset_id);
         } catch {
             throw new Error('File saved to Storage, but could not be linked to this field. Select it from Storage or contact the site administrator.');
         }
+        state.progress = 100;
+        state.processingStep = 'Ready in Artwork field';
         forget(outcome.resumeKey);
         state.result = file.name + ' — uploaded to Storage and ready to save with the Artwork';
     } catch (error) {

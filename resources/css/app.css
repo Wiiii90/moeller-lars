@@ -5,24 +5,31 @@
 }
 
 /*
- * The document owns public scrolling. Do not reserve mirrored scrollbar
- * gutters: normal scrollbars take space only where the browser draws them.
- * Both the header and content are already centered in the same root viewport.
+ * The document is the sole Public scroll container. Classic desktop
+ * scrollbars otherwise change its content width as routes gain/lose vertical
+ * overflow, moving the shared header, content and navigation hit targets.
+ * Hide only the document scrollbar chrome: native wheel, keyboard, touch,
+ * focus and anchor scrolling continue. No gutter, body-width compensation,
+ * layout observer, nested scroller or replacement scrollbar is created.
+ * This deliberately does not apply to the separate Admin document.
  */
 html:has(> body.public-site) {
     width: 100%;
     max-width: 100%;
+    scrollbar-width: none;
 }
 
-/* The document stays the only scroll container. Flex layout lets a short
- * public page fill the available viewport without a height calculation or
- * affecting the sticky header and naturally scrolling long pages. */
-/* The map is modal, not a second page scroll owner. Freeze document
- * scrolling while it is open; reserve only the existing scrollbar geometry
- * for the duration of the modal. The dialog itself is viewport-contained. */
-html:has(> body.public-site .exhibition-map-dialog:modal) {
+html:has(> body.public-site)::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* The document remains scrollable and sticky headers work on short and long
+ * pages. Only an open native fullscreen viewer or exhibition map locks the
+ * same root scrolling; neither reserves a scrollbar gutter when locked. */
+html:has(> body.public-site :is(.exhibition-map-dialog:modal, .artwork-viewer[open])) {
     overflow: hidden;
-    scrollbar-gutter: stable;
 }
 
 body.public-site {
@@ -39,15 +46,16 @@ img {
     max-width: 100%;
 }
 
-/* The Public paper follows the intrinsic height of Header + Content.
- * Only the body fills the viewport with the configured background. Letting
- * this frame grow to 100dvh extended the outer paper contours and backing
- * far below the last artwork on short pages. Sticky remains document-owned. */
+/* The single Public paper frame fills at least one viewport. Header stays
+ * content-sized while the Page paper receives any remaining height. Longer
+ * content grows naturally; the document remains the only scroll owner. */
 body.public-site .public-paper-frame {
     position: relative;
     display: flex;
     flex: 0 0 auto;
     min-width: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
     flex-direction: column;
 }
 
@@ -55,6 +63,7 @@ body.public-site .site-header {
     position: sticky;
     top: 0;
     z-index: 40;
+    flex: 0 0 auto;
 }
 
 .public-preview-badge {
@@ -81,15 +90,15 @@ body.public-site .site-header {
        no forbidden inline style is needed under the public CSP. */
     aspect-ratio: auto;
     object-fit: contain;
-    outline: 1px solid rgba(50, 47, 44, .14);
-    outline-offset: -1px;
+    /* Artwork video edges use the media itself, not a decorative frame. */
     background: #111;
 }
 
-/* Historical videos have no stored poster dimensions. */
+/* Legacy videos without poster dimensions use 16:9 only until the
+   browser knows the actual frame ratio (including portrait videos). */
 .artwork-card__video:not([width]),
 .artwork-detail__video:not([width]) {
-    aspect-ratio: 16 / 9;
+    aspect-ratio: auto 16 / 9;
 }
 
 .artwork-viewer {
@@ -208,9 +217,9 @@ body.public-site .site-header {
 
 .artwork-viewer__video {
     display: block;
-    width: 100%;
+    width: auto;
     max-width: 100%;
-    height: 100%;
+    height: auto;
     max-height: 100%;
     object-fit: contain;
     background: #000;
@@ -233,6 +242,8 @@ body.public-site .site-header {
 [data-viewer-missing][hidden],
 [data-viewer-image][hidden],
 [data-viewer-video][hidden],
+[data-viewer-video-controls][hidden],
+.artwork-viewer__video-controls [hidden],
 .artwork-viewer__controls button[hidden] {
     display: none;
 }
@@ -245,6 +256,7 @@ body.public-site .site-header {
     display: flex;
     align-items: center;
     gap: .38rem;
+    max-width: calc(100dvw - 1rem);
     margin: 0;
     padding: .36rem;
     border: 1px solid rgba(255, 255, 255, .18);
@@ -270,6 +282,56 @@ body.public-site .site-header {
     padding-inline: .55rem;
     font-size: .68rem;
     font-variant-numeric: tabular-nums;
+}
+
+/* One fullscreen Viewer toolbar. The native video timeline/fullscreen remain
+   available inside the media while playback and volume join navigation. */
+.artwork-viewer__video-controls {
+    display: flex;
+    align-items: center;
+    gap: .2rem;
+    min-width: 0;
+}
+.artwork-viewer__video-controls button {
+    flex: 0 0 auto;
+}
+.artwork-viewer__video-controls button span {
+    display: grid;
+    place-items: center;
+}
+.artwork-viewer__volume-field {
+    display: flex;
+    align-items: center;
+    min-height: 2.45rem;
+    padding-inline: .25rem .4rem;
+}
+.artwork-viewer__volume-field input {
+    display: block;
+    width: clamp(3.4rem, 16vw, 6rem);
+    height: 2.45rem;
+    margin: 0;
+    padding: 0;
+    accent-color: #fff;
+    cursor: pointer;
+}
+.artwork-viewer__volume-field input:disabled {
+    opacity: .32;
+    cursor: default;
+}
+.artwork-viewer__volume-field input:focus-visible {
+    outline: 1px solid #fff;
+    outline-offset: 2px;
+}
+.artwork-viewer__sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 .artwork-viewer__title {

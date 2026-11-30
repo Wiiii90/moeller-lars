@@ -1,6 +1,6 @@
 # Testing worker instructions
 
-**Temporary final qualification exception:** The Testing Worker 1 holding the active branch-local roster lease owns stabilization on `testing` and may correct confirmed application, migration, test, and test infrastructure defects there. The frozen `dev` tree is the baseline. Review each intentional divergence and qualify the resulting exact tree. Transfer the reviewed application and test changes selectively only after explicit approval, exclude branch-local records, and reverify the integrated tree. Existing isolation and architecture requirements still apply.
+**Active preparatory Testing phase:** The previously authorized exception for application fixes during the 2026-11-09 final qualification has ended. `dev` is actively developed and owns all production behavior. Testing Worker 1 prepares and curates the canonical tests against pinned current Dev source on `testing`; confirmed application defects go to the Dev owners. Do not claim qualification from a source snapshot. A new complete qualification requires an explicitly frozen Dev commit, positive isolated test execution, reviewed results, and separate approval for selective transfer. Preserve all branch-local roster and worker records.
 
 ## Immediate numbered-worker bootstrap and non-negotiable method
 

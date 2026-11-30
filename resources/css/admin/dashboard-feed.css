@@ -45,6 +45,42 @@
     white-space: nowrap;
 }
 
+/* Expanded notifications use the same table columns and ordinary row actions. */
+.admin-dashboard__group-toggle {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.admin-dashboard__group-toggle:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: .15rem;
+}
+.admin-dashboard__group-toggle .admin-dashboard__feed-title { flex: 1 1 auto; }
+.admin-dashboard__group-chevron {
+    width: .85rem;
+    height: .85rem;
+    flex: 0 0 auto;
+    color: var(--admin-muted);
+    transition: transform 140ms ease;
+}
+.admin-dashboard__group-toggle[aria-expanded="true"] .admin-dashboard__group-chevron { transform: rotate(90deg); }
+.admin-dashboard__group-count {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+}
+.admin-dashboard__feed-row--group-member .admin-dashboard__feed-title { padding-inline-start: 1.25rem; }
+
 .admin-dashboard__feed-table .admin-data-sender strong,
 .admin-dashboard__feed-table .admin-data-sender small { display: block; }
 
@@ -65,11 +101,11 @@
  * gold/gray fragments in pinned separators. There is one neutral divider;
  * selection wins over pin/unread without additional inset stripes. */
 .admin-dashboard__feed-row { background: var(--admin-surface); }
-.admin-dashboard__feed-row.is-unread { background: color-mix(in srgb, var(--admin-accent) 6%, var(--admin-surface)); }
-.admin-dashboard__feed-row.is-pinned { background: color-mix(in srgb, #d6a52f 15%, var(--admin-surface)); }
+.admin-dashboard__feed-row.is-unread { background: var(--admin-row-highlight-unread); }
+.admin-dashboard__feed-row.is-pinned { background: var(--admin-row-highlight-pinned); }
 .admin-dashboard__feed-row:hover { background: var(--admin-subtle); }
-.admin-dashboard__feed-row.is-unread:hover { background: color-mix(in srgb, var(--admin-accent) 9%, var(--admin-surface)); }
-.admin-dashboard__feed-row.is-pinned:hover { background: color-mix(in srgb, #d6a52f 20%, var(--admin-surface)); }
+.admin-dashboard__feed-row.is-unread:hover { background: var(--admin-row-highlight-unread-hover); }
+.admin-dashboard__feed-row.is-pinned:hover { background: var(--admin-row-highlight-pinned-hover); }
 .admin-dashboard__feed-row.is-selected,
 .admin-dashboard__feed-row.is-selected:hover {
     background: color-mix(in srgb, var(--admin-accent) 16%, var(--admin-surface));
@@ -314,3 +350,70 @@
     outline: 2px solid var(--admin-accent);
     outline-offset: .22rem;
 }
+
+/* The combined viewer uses the existing dialog typography and separator,
+ * without creating a second table inside a dialog. */
+.admin-dashboard__group-details { display: grid; }
+.admin-dashboard__group-detail {
+    min-width: 0;
+    padding-block: .8rem;
+    border-block-end: 1px solid var(--admin-line);
+}
+.admin-dashboard__group-detail:first-child { padding-block-start: 0; }
+.admin-dashboard__group-detail:last-child {
+    border-block-end: 0;
+    padding-block-end: 0;
+}
+.admin-dashboard__group-detail-meta {
+    display: flex;
+    gap: .6rem 1.5rem;
+    flex-wrap: wrap;
+    margin-bottom: .3rem;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+}
+.admin-dashboard__group-detail strong {
+    display: block;
+    color: var(--admin-text);
+    font-weight: 600;
+}
+.admin-dashboard__group-detail p {
+    margin: .25rem 0 0;
+    overflow-wrap: anywhere;
+    color: var(--admin-text);
+    white-space: pre-wrap;
+}
+.admin-dashboard__group-detail .admin-detail-dialog__link { display: inline-block; margin-top: .45rem; }
+
+/* Audit-linked notifications expose their field changes once, using the
+ * same detail-dialog surface for a single message and expanded groups. */
+.admin-dashboard__change-context { margin-top: .9rem; }
+.admin-dashboard__change-context > span { font-weight: 650; }
+.admin-dashboard__change-context > p { margin: .3rem 0 0; }
+.admin-dashboard__change-list { display: grid; gap: 0; margin-top: .55rem; }
+.admin-dashboard__change-item {
+    padding-block: .65rem;
+    border-block-start: 1px solid var(--admin-line);
+}
+.admin-dashboard__change-item dt {
+    margin-bottom: .3rem;
+    color: var(--admin-text);
+    font-weight: 650;
+}
+.admin-dashboard__change-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem 1.5rem;
+}
+.admin-dashboard__change-values > div { min-width: 0; }
+.admin-dashboard__change-values dt {
+    margin: 0 0 .1rem;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+    font-weight: 600;
+}
+.admin-dashboard__change-values dd {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.admin-dashboard__change-rest { margin: .4rem 0 0; color: var(--admin-muted); }

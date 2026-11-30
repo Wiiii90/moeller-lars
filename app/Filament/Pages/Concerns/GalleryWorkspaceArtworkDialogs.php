@@ -3,15 +3,20 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Artwork\ArtworkDate;
+use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkDraftService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
-use App\Domain\Artwork\GalleryPresentation;
-use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Artwork\ArtworkSort;
+use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\ArtworkEditDialog;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\Artwork;
+use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +32,9 @@ trait GalleryWorkspaceArtworkDialogs
             ->fillForm(fn (): array => [
                 'primary_media_asset_id' => $this->pendingPrimaryMediaAssetId,
                 'artwork_date' => null,
-                'exclude_from_home' => 0,
+                // The automatic placement appears as a grey field hint.
+                'position' => null,
+                'position_explicit' => false,
             ])
             ->schema($this->artworkCreateFormSchema())
             ->modalHeading('Add artwork')
@@ -37,17 +44,11 @@ trait GalleryWorkspaceArtworkDialogs
                     ? MediaAsset::query()->whereKey($assetId)->where('state', 'available')->first()
                     : null;
                 if ($assetId > 0 && (! $asset instanceof MediaAsset
-                    || ! in_array((string) $asset->getAttribute('mime_type'), $this->primaryMimeTypes(), true))) {
+                    || ! in_array((string) $asset->getAttribute('mime_type'), MediaTypePolicy::VISUAL_MIME_TYPES, true))) {
                     throw ValidationException::withMessages([
                         'primary_media_asset_id' => 'Choose an available image or video from Storage.',
                     ]);
                 }
-                if ($asset === null && filled($data['primary_alt_text'] ?? null)) {
-                    throw ValidationException::withMessages([
-                        'primary_alt_text' => 'Choose a Media file before entering an ALT text override.',
-                    ]);
-                }
-
                 // The optional visual slug suggestion can still be pending if
                 // a title blur and modal submission arrive together. Persist a
                 // deterministic slug from the submitted title in that case.
@@ -55,28 +56,37 @@ trait GalleryWorkspaceArtworkDialogs
                     $data['slug'] = Str::slug((string) ($data['title'] ?? ''));
                 }
                 $payload = $this->normalizeArtworkFormData($data);
-                DB::transaction(function () use ($payload, $asset, $data): void {
-                    $artwork = app(ArtworkDraftService::class)->create($payload);
+                if (! (bool) ($data['position_explicit'] ?? false)) {
+                    unset($payload['position']);
+                }
+                unset($payload['position_explicit']);
+                // Submit creates the Artwork first and then, optionally,
+                // publishes it through the ordinary publication readiness
+                // gate. The media picker/upload step never publishes content.
+                $autoPublish = app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY);
+                $published = DB::transaction(function () use ($payload, $asset, $autoPublish): bool {
+                    $artwork = app(ArtworkDraftService::class)->create($payload, $asset instanceof MediaAsset ? (int) $asset->getKey() : null);
                     if ($asset instanceof MediaAsset) {
-                        app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
-                        if (filled($data['primary_alt_text'] ?? null)) {
-                            app(MediaAssetEditorialService::class)->updatePrimaryAltOverride(
-                                $artwork,
-                                (string) $data['primary_alt_text'],
-                            );
-                        }
+                        $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
                     }
+
+                    return app(ArtworkPublicationService::class)->publishSubmittedIfReady($artwork, $autoPublish);
                 });
 
                 $this->pendingPrimaryMediaAssetId = null;
                 $this->refreshWorkspaceAfterMutation();
                 app(AdminNotifier::class)->notification(
-                    title: 'Artwork draft created',
+                    title: $published ? 'Artwork submitted and published in Working' : 'Artwork submitted as draft',
                     status: 'success',
                 );
             });
 
-        return AdminDialog::create($action, 'Create draft', AdminDialogSize::Large);
+        return AdminDialog::create(
+            $action,
+            'Create artwork',
+            AdminDialogSize::Large,
+            readinessFields: ['title', 'primary_media_asset_id'],
+        );
     }
 
     public function editArtworkAction(): Action
@@ -98,7 +108,7 @@ trait GalleryWorkspaceArtworkDialogs
             ->schema(fn (array $arguments): array => $dialog->schema(
                 autosave: true,
                 positionCount: count($this->artworkDataset),
-                positionEditable: ($this->galleryContext['sort_mode'] ?? GalleryPresentation::SORT_MANUAL) === GalleryPresentation::SORT_MANUAL,
+                positionEditable: true,
                 primaryReadOnly: (string) $this->actionArtwork($arguments)->fresh()->getAttribute('state') === 'published',
                 onPrimaryMediaChanged: function (?int $assetId) use ($dialog, $arguments): void {
                     if (! $dialog->changePrimaryMedia($this->actionArtwork($arguments), $assetId)) {
@@ -111,19 +121,34 @@ trait GalleryWorkspaceArtworkDialogs
                         status: 'success',
                     );
                 },
+                onPositionChanged: function (mixed $state) use ($arguments): void {
+                    try {
+                        if (! $this->moveArtworkToPosition(
+                            (int) $this->actionArtwork($arguments)->getKey(), $state,
+                        )) {
+                            return;
+                        }
+                    } catch (ValidationException $exception) {
+                        $this->notifyValidationFailure('Gallery order was not updated', $exception);
+
+                        return;
+                    }
+
+                    $this->refreshWorkspaceAfterMutation();
+                    $this->forceRender();
+                    app(AdminNotifier::class)->notification(
+                        title: 'Gallery order updated',
+                        status: 'success',
+                    );
+                },
             ))
             ->extraModalFooterActions(fn (array $arguments): array => $this->artworkEditHeaderActions($arguments))
             ->action(function (array $data, array $arguments) use ($dialog): void {
-                // Artwork metadata and the Gallery ranking share one transaction,
-                // while the existing Gallery order service owns the ranking.
-                $changed = DB::transaction(function () use ($dialog, $data, $arguments): bool {
-                    $artwork = $this->actionArtwork($arguments);
-                    $metadataChanged = $dialog->save($artwork, $data, savePrimaryMedia: false);
-                    $orderChanged = array_key_exists('position', $data)
-                        && $this->moveArtworkToPosition((int) $artwork->getKey(), $data['position']);
-
-                    return $metadataChanged || $orderChanged;
-                });
+                // Position is saved only by the explicit field-change owner,
+                // never replayed from a stale Edit form on metadata autosave.
+                $changed = $dialog->save(
+                    $this->actionArtwork($arguments), $data, savePrimaryMedia: false,
+                );
                 $this->refreshWorkspaceAfterMutation();
                 if ($changed) {
                     $this->forceRender();
@@ -200,5 +225,62 @@ trait GalleryWorkspaceArtworkDialogs
         )->disabled($isPublished);
 
         return $actions;
+    }
+
+    /** @return list<mixed> */
+    private function artworkCreateFormSchema(bool $staged = false): array
+    {
+        // A creation Position is an override only; the automatic placement
+        // remains a suggested placeholder from the Gallery's policy.
+        return app(ArtworkEditDialog::class)->schema(
+            creating: true,
+            primaryReadOnly: $staged,
+            compact: $staged,
+            positionCount: count($this->artworkDataset) + 1,
+            onPositionChanged: static function (mixed $state, callable $set): void {
+                $set('position_explicit', filled($state));
+            },
+            positionSuggestion: function (callable $get) use ($staged): int {
+                /** @var ArtworkCategory $gallery */
+                $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
+                $assetId = $staged
+                    ? $this->selectedStagedMediaAssetId
+                    : (int) ($get('primary_media_asset_id') ?? 0);
+
+                return ArtworkSort::suggestedAdditionPosition(
+                    $gallery, $get('artwork_date'), $assetId > 0 ? $assetId : null,
+                );
+            },
+            titleSuggestion: $staged ? fn (): string => $this->stagedArtworkTitleSuggestion() : null,
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function normalizeArtworkFormData(array $data): array
+    {
+        $data['artwork_category_id'] = (int) $this->galleryContext['id'];
+        $data = array_merge($data, ArtworkDate::normalize($data['artwork_date'] ?? null));
+        unset($data['artwork_date']);
+        $data['medium'] = filled($data['medium'] ?? null) ? trim((string) $data['medium']) : null;
+        $data['dimensions'] = ArtworkDimensions::compose(
+            $data['dimension_height'] ?? null,
+            $data['dimension_width'] ?? null,
+            $data['dimension_depth'] ?? null,
+            $data['dimension_unit'] ?? null,
+            null,
+        );
+
+        foreach ([
+            'dimension_height',
+            'dimension_width',
+            'dimension_depth',
+            'dimension_unit',
+            'primary_media_asset_id',
+            'primary_upload',
+        ] as $field) {
+            unset($data[$field]);
+        }
+
+        return $data;
     }
 }

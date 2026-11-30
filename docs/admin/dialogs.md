@@ -20,7 +20,7 @@ References to Filament's own `modal*` methods or native modal behavior are expec
 
 The **blocking backdrop** covers the complete application viewport, including the Topbar and Sidebar. Light and Dark may use different scrim opacity, but **not** different modal/backdrop geometry. The actual dialog window is bounded independently to the current admin content frame **below the topbar**, including the frame's canonical inline padding, and remains horizontally centered in the available measured frame.
 
-The dialog's position must derive from the **actual post-sidebar Main/document scrollport**, including its native scrollbar width. Never translate the `.fi-main` ancestor or use viewport-width (`vw`) compensation to guess the dialog center: transformed ancestors would capture Filament's fixed modal layer and make its positioning depend on document scroll. Adding/removing a classic vertical scrollbar must not shift the modal or create asymmetric side space.
+The dialog's position must derive from the **actual post-sidebar Main/document scrollport**, not an assumed viewport width. The Admin root scrollbar is now visually hidden without reserving a gutter, so changing document length must not shift the content frame or modal. Never translate the `.fi-main` ancestor or use viewport-width (`vw`) compensation to guess the dialog center: transformed ancestors would capture Filament's fixed modal layer and make its positioning depend on document scroll.
 
 Use the existing single `x-modal-opened` measurement owned by `admin-dialog-geometry.js` and persistent CSS variables, not an additional per-page layout process. Conditional form fields may alter height, not the top position. The dialog remains keyboard-reachable: native Escape, focus trap and restoration, nested popovers/select lists above the modal, scrollable lengthy content, and restoration of the original workspace state after close all remain required. These are part of the shared Filament modal lifecycle, not a reason for a second overlay implementation.
 
@@ -108,6 +108,8 @@ Creates collect a complete new object before persistence.
 
 Use `AdminDialog::create()`.
 
+The Create Clear/eraser is a nested Filament Action that resets the parent Create schema. It must complete and unmount **only the child** by retaining `cancelParentActions(false)`; do not halt the Clear action, which would leave an extra mounted Action in the stack. Repeated Clear must not close the parent, block subsequent dialogs or submit a partial record. The correction was source-reviewed against pinned Filament Actions 5.7.6; browser verification of repeated Clear, submit, X/Escape and reopen is still pending.
+
 ### Command
 
 Commands collect parameters for a discrete existing-domain action such as Move, Schedule or Attach.
@@ -128,7 +130,7 @@ Confirmation dialogs guard a concrete action without editable form state.
 - when a confirmation includes a description, the shared dialog header supplies bottom breathing room after the final line, even though Filament renders that description inside the header rather than the modal body; no consumer-specific spacing rules;
 - the optional dialog condition controls whether the modal opens; when false, Filament executes the Action directly instead of opening a modal;
 - the header confirmation icon executes the action;
-- destructive confirmations use the danger treatment and canonical Delete icon;
+- destructive confirmations keep the danger treatment on the shared Check submit icon; the Delete icon remains on the invoking row or launcher action;
 - `X` cancels;
 - no bottom action row.
 
@@ -162,6 +164,16 @@ Width and content composition are separate concerns. A `Large` dialog must use i
 
 Fields in editorial dialogs should follow the **actual editing task and related controls**, not the persistence schema's property order.
 
+For forms with multiple distinct tasks, use the existing `AdminForm::section()`
+to group related controls under a short, factual heading. Keep the group order
+consistent with the task flow, not database column order. A group boundary
+should be visible through shared heading, spacing and restrained dividers,
+not a stack of colored cards, rounded panels or redundant explanatory copy.
+Do not fabricate sections for one or two fields or duplicate labels as section
+headings. Preserve the actual persistence, validation and responsive column
+behavior when regrouping. Dialog-specific section implementations and styling
+must not fork the shared `admin-form-section` owner.
+
 For multi-field `Large` create/edit dialogs:
 
 - compose normal controls as a responsive two-column grid on desktop;
@@ -190,18 +202,19 @@ Compact summary/fact cells are optional inside dialogs. They are a layout device
 
 ## Chrome and actions
 
-The native Filament close control is always the final top-right control. Filament continues to own modal state, focus trapping and Escape behavior.
+The native Filament close control remains the only X/dismiss action. Submitted Create, Command and Confirm dialogs place their Check/Submit immediately **right of X** in the final top-right slot; autosaving Edit and read-only Viewer dialogs keep X as the rightmost control. Filament continues to own modal state, focus trapping and Escape behavior.
 
 Contextual actions are native Filament Actions lifted into the shared header rail. The shared adapter explicitly keeps modal and footer-action alignment at `Start`. Confirmation dialogs deliberately remain normal Filament modals so Filament cannot introduce a second confirmation-specific width, alignment, warning-icon, alert-role or footer-layout branch underneath the shared adapter.
 
 
 - the heading starts at the canonical content inset and occupies the same first-row vertical axis as the header actions;
-- `X` is always at the far right;
-- contextual actions sit immediately to its left in semantic order;
+- in Create, optional Clear (the shared eraser) and other secondary actions sit left of the native X, with Check/Submit at the far right;
+- in Command/Confirm, the native X is immediately left of the far-right Check/Submit; destructive confirmations color that Check with the canonical danger treatment;
+- in Edit/Viewer, X remains rightmost, with contextual actions immediately to its left in semantic order;
 - header reserve is derived from the number of actual header actions. Do not reserve a fixed empty action rail;
 - task headings are concise noun/action phrases, normally one or two words (`Edit file`, `Delete page?`, `Page settings`). Viewer headings may use the record title when identity is the point of the dialog;
 - descriptions are exceptional: keep them only for a material consequence, ambiguity or safety rule that the controls themselves do not communicate. Do not restate the heading or narrate obvious form behavior;
-- ordinary Edit inputs have labels, values and validation feedback, **not explanatory helper text beneath the field**. In particular, never add an instructional sentence under `Position` or another self-explanatory control. A disabled state should be conveyed without adding an extra text row. Only a concrete safety consequence that cannot otherwise be communicated, or an explicitly approved product exception, justifies field-level help copy;
+- **mandatory for Settings, Create and Edit dialogs:** ordinary controls have a concise label, state/value and genuine validation errors, **never persistent explanatory text beneath or between fields**. Do not add Filament `->helperText()`, explanatory paragraphs, hint rows or prose blocks to narrate a setting, even when the behavior needs clarification. Rename an unclear label; only genuinely necessary optional detail belongs in the existing shared `AdminHelp` lightbulb attached to that label, never in a permanently visible row. The bulb must not open merely because the dialog autofocuses it. Put material destructive consequences in the existing confirmation dialog instead of a field helper. Preserve actual error messages, accessibility labels and genuine user-authored content. Review every changed schema against this rule before delivery;
 - use `AdminDialog::headerAction()` with the canonical `AdminRowAction` role for row-mirroring Edit/Viewer icons; domain commands and their confirmation semantics remain with their existing owners;
 - keep available contextual Edit actions in the same semantic order as the table (Move up, Move down, publication/workflow, Delete); do not duplicate the Edit action inside its own dialog or add inapplicable actions as placeholders;
 - changing a row's position while its Edit dialog is open must refresh the mounted target, never keep an outdated array index;
@@ -210,6 +223,10 @@ Contextual actions are native Filament Actions lifted into the shared header rai
 - destructive actions use the danger treatment;
 - never use local SVGs or emoji;
 - never add a redundant bottom action row.
+
+The common native Filament dialog heading uses one subtle tinted header surface and one full-width bottom divider, including confirmation and command dialogs. Dialogs do not have manual resize controls. Fine-pointer deliberate header drag and keyboard Alt+arrow repositioning belong to the existing shared geometry owner, never page-local overrides.
+
+**Browser acceptance still required:** verify Create/Clear twice followed by typing, submit, close and reopening other dialogs; danger Confirm/X/Check placement (including Exhibition Delete), native header tint and hover targets in light/dark and narrow/wide modes; background-scroll restoration, date popover switching and nested media selection. These are source-level changes, not a completed browser qualification. A future user-assigned Dialog Dev worker owns visual feedback, and the Testing workstream owns subsequent automated regression qualification; no inactive worker is treated as currently assigned.
 
 ## Shared mounted-action persistence boundary (current dev)
 
@@ -245,8 +262,8 @@ These examples apply the existing shared Create/Edit Action lifecycle; they do n
 
 - **General · Add profile:** `General::addSocialLinkAction()` uses a `Small` `AdminDialog::create()` with required Platform, Profile URL and Position. It creates only on the default checkmark commit; the Create form retains required markers.
 - **General · Edit profile:** `General::editSocialLinkAction()` uses a `Small` `AdminDialog::edit()` for those fields, without a Save/Commit footer or red required markers. Each valid semantic change follows the shared autosave path; an invalid change must leave the last persisted profile intact. **The mounted editor is identified by the unique persisted platform**, not by its mutable row index. After platform change the owner updates this identity; Move up/down remounts the action against its newly located record. The Social table's `wire:key` also uses the stable platform value. Never substitute a positional row identity or create a second social editor.
-- **Pages · Settings:** `ManagesSitePagesSettings::pagesSettingsAction()` uses the shared `AdminDialog::edit()` and `PagesSettingsDialog` (Default size). Its Toggle/Select fields persist through discrete `afterStateUpdated`/semantic change events using the one canonical `PagesSettingsDialog`, `HomeRoutingSettingsService`, `AdminSettingsService` and `SiteSectionOrderService` transaction path; no independent Save/Commit footer or redundant persistence. Native `X` closes without an extra write. Turning **Allow nested pages** off when children exist requires the accepted warning before the irreversible flatten operation; re-enabling nesting does not reconstruct previous parent relations. The Pages variant omits redundant Home routing helper copy while Home retains its own descriptions. See [Pages settings implementation](../../app/Filament/Support/PagesSettingsDialog.php) and [mounting Action](../../app/Filament/Pages/Concerns/ManagesSitePagesSettings.php); actual browser acceptances were not re-executed in this documentation pass.
-- **Pages · Add page:** `ManagesSitePageCreateDialog::addPageAction()` is a full Create dialog; its submit uses the canonical `AdminIcon::Pages` instead of the generic checkmark. Other Create tasks retain their normal shared confirmation icon.
+- **Pages Settings dialog:** `ManagesSitePagesSettings::pagesSettingsAction()` mounts the existing `PagesSettingsDialog` through `AdminDialog::edit()` (Default size). The two personal workflow toggles, `Delete without confirmation` and `Auto-publish new pages`, persist through their existing action and preference owners without a second Save/Commit footer. Native `X` closes without adding a separate save. Nested Pages are not a configurable preference: ordinary top-level Pages can have one child level, while Home and already nested Pages cannot be selected as parents. The separate Pages Stage Settings form owns global Page Heading defaults, with page-local overrides only in Page Edit. See [Pages settings implementation](../../app/Filament/Support/PagesSettingsDialog.php) and [mounting Action](../../app/Filament/Pages/Concerns/ManagesSitePagesSettings.php); browser acceptance for the revised UI remains pending.
+- **Pages · Add page:** `ManagesSitePageCreateDialog::addPageAction()` uses `AdminDialog::create()` with the shared Plus opener, eraser Clear and Check submit; there is no Pages-specific submit icon.
 - **Pages · Edit page:** `ManagesSitePageEditDialog::editPageAction()` uses `AdminDialog::edit()`. Its save comparison operates on the **latest persisted Site Section**, not the original modal form-fill snapshot. Stable Site Section IDs protect mounted Edit actions when row order changes. **Offene quellbelegte Identity-Abweichung:** Bei getrenntem Seitentitel und individuell gesetztem Navigation Label wird das Präsentationslabel als Edit-`name` verwendet und kann beim Speichern den echten Titel überschreiben; siehe [Pages-Identity-Audit](../architecture/ui-surfaces.md#pages--edit-titel-navigation-label-und-no-op-statischer-negativpfad). Dies ist kein als korrekt abgenommenes Verhalten.
 
 **Source:** [General actions](../../app/Filament/Pages/General.php), [Social Blade stable keys](../../resources/views/filament/schemas/components/general-social-links.blade.php), [Pages Create](../../app/Filament/Pages/Concerns/ManagesSitePageCreateDialog.php) and [Pages Edit](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php). Actual browser interaction was not re-executed for this documentation change.
@@ -292,7 +309,7 @@ Do not add page-specific modal transforms, animation timings or alternate close 
 
 Width modifiers are desktop maxima, not fixed mobile widths. On narrow viewports the shared contract reduces the viewport gutter and lets the dialog fit the available screen. Long content scrolls inside the native modal behavior; page-local horizontal compensation is forbidden.
 
-Dialog-internal scrolling remains visibly discoverable. The shared contract styles the internal scrollbar as a narrow, low-contrast thumb with a transparent track; it must remain wheel, trackpad, touch and keyboard scrollable. Do not hide dialog scrollbars by default.
+The Admin root, Sidebar and native dialog content keep their existing scroll containers and wheel, trackpad, touch and keyboard scrolling while **their scrollbar chrome is hidden**, matching the user's 2026-11-18 no-gutter decision. The dialog's `.fi-modal-content` remains its only internal scrollport, with no added wrapper, permanent scrollbar gutter or compensating padding. The popup, Stage and Storage-reference scroll surfaces follow their existing named owners. This presentation change has not yet passed browser acceptance; test long/short dialog lifecycle, nested popovers and access to offscreen controls before marking it accepted.
 
 **Accepted regression evidence and upgrade gate (2026-10-11):**
 - Preserve the long-page, short-page and nested-dialog cases in
@@ -309,11 +326,11 @@ Dialog-internal scrolling remains visibly discoverable. The shared contract styl
 - Do not replace the accepted long/short behavior with upstream
   `overflow: hidden`, `scrollbar-gutter: stable`, permanent body padding,
   synthetic short-page scrollbars or independent application lock counters.
-  Validate no scrollbar flash through the actual close/leave animation.
+  Validate no transient document-width change, background-scroll jump or dialog-position shift through the actual close/leave animation.
 
-Opening or closing a blocking admin task dialog keeps Filament as the sole lifecycle and document-scroll-lock owner. The pinned `filament/support` v5.7.6 bundle is corrected **at build time** by `scripts/patch-filament-scroll-lock.php` before `filament:upgrade` publishes the asset; the runtime retains one Filament lock counter. The lock preserves a preexisting native vertical scrollbar without reserving space on short pages. Its existing Filament lock counter has two legitimate states based on the document at first acquire: on a scrollable page, the body is frozen while root scrollbar width and scroll position are retained; on a short page, only root overflow is hidden, because there is no background document scroll range to freeze. In particular **never set body position, min-height, or a forced scrollbar on short pages**: detaching and restoring the body produces a brief scrollbar flash during modal close. All touched inline styles and the original scroll position are restored on final unlock. The patch fails loudly for an unreviewed Filament version and never adds a second Alpine modal or application-level global scroll interceptor.
+Opening or closing a blocking admin task dialog keeps Filament as the sole lifecycle and document-scroll-lock owner. The pinned `filament/support` v5.7.6 bundle is corrected **at build time** by `scripts/patch-filament-scroll-lock.php` before `filament:upgrade` publishes the asset; the runtime retains one Filament lock counter. Hiding scrollbar chrome in CSS does **not** remove the need to freeze background scroll and restore the document position. The patch has two legitimate states based on document scroll range at the first acquire: on a long page, it keeps the root's scroll geometry and fixes the body in place while restoring its original position on release; on a short page, it only hides root overflow, because there is no background scroll range to freeze. In particular **never set body position, min-height, or a forced scroll range on short pages**: detaching and restoring the body can change document geometry during modal close. All touched inline styles and the original scroll position are restored on final unlock. The patch fails loudly for an unreviewed Filament version and never adds a second Alpine modal or application-level global scroll interceptor.
 
-Filament owns: modal state, background lock, focus trapping, Escape, native X, animation, destroy and lock cleanup remain framework-owned. The shared dialog-geometry companion may only measure the current Main frame, apply placement variables to the persistent HTML root and reset dialog-internal scroll on the actual `x-modal-opened` transition. The Filament modal's frame CSS is declarative and cannot disappear when Livewire replaces the modal element after a field change. Its native backdrop blocks wheel/touch overscroll chaining into the still-visible document scrollbar. It must not remeasure on Filament's `open-modal` signal, which can be repeated when a mounted Action updates without closing. It must not call `window.scrollTo()`, change document overflow/padding, install global wheel/touch/key scroll interception, preserve a second lock counter or add a modal-lock class. The native window remains in Filament's grid row 2, but the shared admin dialog frame fixes row 1 at zero and lets the final row absorb unused height. Conditional fields therefore change the window height without changing its top position. The outer modal container is positioning geometry only; `.fi-modal-content` is the sole dialog-internal scroller. Page-local scroll-lock workarounds are forbidden.
+Filament owns: modal state, background lock, focus trapping, Escape, native X, animation, destroy and lock cleanup remain framework-owned. The shared dialog-geometry companion may only measure the current Main frame, apply placement variables to the persistent HTML root and reset dialog-internal scroll on the actual `x-modal-opened` transition. The Filament modal's frame CSS is declarative and cannot disappear when Livewire replaces the modal element after a field change. Its native backdrop blocks wheel/touch overscroll chaining into the root document, whose scrollbar chrome is now hidden. It must not remeasure on Filament's `open-modal` signal, which can be repeated when a mounted Action updates without closing. It must not call `window.scrollTo()`, change document overflow/padding, install global wheel/touch/key scroll interception, preserve a second lock counter or add a modal-lock class. The native window remains in Filament's grid row 2, but the shared admin dialog frame fixes row 1 at zero and lets the final row absorb unused height. Conditional fields therefore change the window height without changing its top position. The outer modal container is positioning geometry only; `.fi-modal-content` is the sole dialog-internal scroller. Page-local scroll-lock workarounds are forbidden.
 
 ## Header Action continuity in current editors
 

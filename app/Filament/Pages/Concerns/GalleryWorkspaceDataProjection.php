@@ -3,17 +3,19 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Analytics\ArtistReportingService;
+use App\Domain\Artwork\ArtworkDate;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\GalleryPresentation;
-use App\Domain\Content\SiteSectionType;
+use App\Domain\Artwork\PublicArtworkQuery;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Publication\CommittedRead;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
-use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Support\Facades\DB;
 
 trait GalleryWorkspaceDataProjection
 {
@@ -35,45 +37,54 @@ trait GalleryWorkspaceDataProjection
         $this->unfilteredArtworkCount = $records->count();
         $this->publishedCount = $records->where('state', 'published')->count();
         $galleryPublished = $this->galleryContext['state'] === 'published';
+        $artworkPagesEnabled = GalleryPresentation::artworkPagesEnabled($gallery);
         $count = $records->count();
 
-        // Live links must come from the actual Committed snapshot, never
-        // from Working publication flags. This also preserves the old public
-        // URL while a slug change or unpublication awaits Commit.
-        $committedSlugs = $records->isEmpty() ? [] : DB::table('committed.artworks as artwork')
-            ->join('committed.artwork_categories as gallery', 'gallery.id', '=', 'artwork.artwork_category_id')
-            ->join('committed.site_sections as section', 'section.artwork_category_id', '=', 'gallery.id')
-            ->where('section.type', SiteSectionType::Gallery->value)
-            ->where('section.state', 'published')
-            ->where('artwork.state', 'published')
-            ->whereIn('artwork.id', $records->modelKeys())
-            ->pluck('artwork.slug', 'artwork.id')
-            ->all();
+        // The button opens the last truly public Artwork detail page, not a
+        // Working draft and not merely a row bearing a published state flag.
+        // One canonical public read also preserves the old LIVE slug until Commit.
+        $committedSlugs = $records->isEmpty() ? [] : app(CommittedRead::class)->run(
+            fn (): array => app(PublicArtworkQuery::class)->publicDetailSlugsForIds($records->modelKeys()),
+        );
 
-        $this->artworkDataset = $records->values()->map(function (Artwork $artwork, int $index) use ($galleryPublished, $count, $committedSlugs): array {
-            /** @var EloquentCollection<int, ArtworkMedia> $primaries */
-            $primaries = $artwork->getRelation('artworkMedia')->where('role', 'primary')->values();
-            /** @var ArtworkMedia|null $primary */
-            $primary = $primaries->count() === 1 ? $primaries->first() : null;
-            /** @var MediaAsset|null $primaryAsset */
-            $primaryAsset = $primary?->getRelationValue('mediaAsset');
+        $publication = app(ArtworkPublicationService::class);
+        $this->artworkDataset = $records->values()->map(function (Artwork $artwork, int $index) use ($galleryPublished, $artworkPagesEnabled, $count, $committedSlugs, $publication): array {
+            $readiness = $publication->readiness($artwork, $galleryPublished);
+            $primaryAsset = $readiness['asset'];
             /** @var MediaVariant|null $thumbnail */
             $thumbnail = $primaryAsset instanceof MediaAsset
                 ? MediaPreviewVariant::preview($primaryAsset)
                 : null;
             $mime = $primaryAsset instanceof MediaAsset ? (string) $primaryAsset->getAttribute('mime_type') : '';
             $kind = MediaTypePolicy::isVideo($mime) ? 'video' : (MediaTypePolicy::isImage($mime) ? 'image' : 'none');
+            $mediaReady = $readiness['media_problem'] === null;
 
             return [
                 'id' => (int) $artwork->getKey(),
                 'analytics_key' => (string) ($artwork->getAttribute('analytics_key') ?? ''),
                 'sequence' => $index + 1,
                 'title' => (string) $artwork->getAttribute('title'),
+                'slug' => (string) $artwork->getAttribute('slug'),
                 'state' => (string) $artwork->getAttribute('state'),
-                'state_label' => ucfirst((string) $artwork->getAttribute('state')),
-                'readiness_label' => $this->readinessLabel($artwork, $galleryPublished, $primaries->count(), $primaryAsset, $primary),
-                'is_ready' => $this->isReadyToPublish($artwork, $galleryPublished, $primaries->count(), $primaryAsset, $primary),
+                'state_label' => $artwork->getAttribute('state') === 'draft'
+                    ? 'Unpublished'
+                    : ucfirst((string) $artwork->getAttribute('state')),
+                'readiness_label' => $readiness['publication_problem'] ?? 'Ready',
+                'is_ready' => $readiness['publication_problem'] === null,
+                // Only published Working Artworks on a published Gallery
+                // have a public Preview detail route. The Stage editor
+                // separately previews viable unpublished drafts.
+                'can_preview' => $artworkPagesEnabled
+                    && $galleryPublished
+                    && $artwork->getAttribute('state') === 'published'
+                    && filled($artwork->getAttribute('slug'))
+                    && $mediaReady,
+                // Selected Editor uses its protected Stage preview even when
+                // public Artwork Detail pages are deliberately disabled.
+                'can_editor_preview' => $artwork->getAttribute('state') !== 'archived'
+                    && $mediaReady,
                 'year' => $artwork->getAttribute('year'),
+                'date' => ArtworkDate::display($artwork),
                 'medium' => $artwork->getAttribute('medium'),
                 'dimensions' => $artwork->getAttribute('dimensions'),
                 'primary_kind' => $kind,
@@ -153,6 +164,7 @@ trait GalleryWorkspaceDataProjection
                     $artwork['title'] ?? null,
                     $artwork['medium'] ?? null,
                     $artwork['year'] ?? null,
+                    $artwork['date'] ?? null,
                     $artwork['dimensions'] ?? null,
                 ], static fn (mixed $value): bool => $value !== null && $value !== '')));
 
@@ -189,6 +201,15 @@ trait GalleryWorkspaceDataProjection
         $this->loadGalleryDataset();
         $this->projectArtworks();
         $this->refreshGalleryMetrics();
+        // Selection may have become invalid after a mutation/filter change.
+        // Keep the existing quick editor on a remaining selected identity.
+        if ($this->selectedStageArtworkId !== null
+            && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true)) {
+            $this->onGalleryStageSelectionChanged();
+        } else {
+            // A saved Artwork slug can change its public Preview route.
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
+        }
     }
 
     private function refreshGalleryMetrics(): void
@@ -215,22 +236,13 @@ trait GalleryWorkspaceDataProjection
         $attentionSeconds = $rowsState === 'unavailable' ? null : array_sum(array_map(static fn (array $row): float => (float) ($row['attention_seconds'] ?? 0), $rows));
 
         return [
-            ['label' => 'Artworks', 'value' => number_format($this->unfilteredArtworkCount), 'description' => 'In this Gallery'],
-            ['label' => 'Published', 'value' => number_format($this->publishedCount), 'description' => 'Working state · Commit to go live'],
-            ['label' => 'Visits', 'value' => $this->metricValue($analytics['page']['visits'] ?? null), 'description' => 'Gallery · 30d'],
-            ['label' => 'Views', 'value' => $this->metricValue($analytics['page']['views'] ?? null), 'description' => 'Gallery · 30d'],
-            ['label' => 'Artwork opens', 'value' => $opens === null ? '—' : number_format($opens), 'description' => 'Viewer opens · 30d'],
-            ['label' => 'Attention', 'value' => $attentionSeconds === null ? '—' : $this->formatSeconds($attentionSeconds), 'description' => 'Tracked artwork time · 30d'],
+            ['label' => 'Artworks', 'value' => RegionalFormats::adminNumber($this->unfilteredArtworkCount), 'description' => 'In this Gallery'],
+            ['label' => 'Published', 'value' => RegionalFormats::adminNumber($this->publishedCount), 'description' => 'Working state, commit to go live'],
+            ['label' => 'Visits', 'value' => RegionalFormats::adminMetric(ArtistReportingService::availableMetricValue($analytics['page']['visits'] ?? null)), 'description' => 'Gallery, 30d'],
+            ['label' => 'Views', 'value' => RegionalFormats::adminMetric(ArtistReportingService::availableMetricValue($analytics['page']['views'] ?? null)), 'description' => 'Gallery, 30d'],
+            ['label' => 'Artwork opens', 'value' => $opens === null ? '—' : RegionalFormats::adminNumber($opens), 'description' => 'Viewer opens, 30d'],
+            ['label' => 'Attention', 'value' => $attentionSeconds === null ? '—' : $this->formatSeconds($attentionSeconds), 'description' => 'Tracked artwork time, 30d'],
         ];
-    }
-
-    private function metricValue(mixed $metric): string
-    {
-        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
-            return '—';
-        }
-
-        return number_format((float) $metric['value'], ((float) $metric['value']) === floor((float) $metric['value']) ? 0 : 1);
     }
 
     private function formatSeconds(float $seconds): string

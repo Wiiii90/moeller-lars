@@ -5,7 +5,6 @@ namespace App\Domain\Artwork;
 use App\Domain\Admin\AdminAuditService;
 use App\Models\ArtworkMaterialPreset;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,7 +15,7 @@ final class ArtworkMaterialPresetService
     /** @return EloquentCollection<int, ArtworkMaterialPreset> */
     public function ordered(): EloquentCollection
     {
-        return ArtworkMaterialPreset::query()->orderBy('position')->orderBy('id')->get();
+        return ArtworkMaterialPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->orderBy('id')->get();
     }
 
     public function add(string $name): bool
@@ -28,10 +27,9 @@ final class ArtworkMaterialPresetService
             $presets = $this->lockedPresets();
             $this->assertUniqueName($presets, $value);
 
-            $created = ArtworkMaterialPreset::query()->create([
-                'name' => $value,
-                'position' => $presets->count(),
-            ]);
+            // The former manual Position is historical schema only: Material
+            // presets are a name directory, like Exhibition directories.
+            $created = ArtworkMaterialPreset::query()->create(['name' => $value]);
             $this->audit->record($actor, 'artwork_material_preset.created', 'artwork_material_preset', (int) $created->getKey());
 
             return true;
@@ -75,31 +73,6 @@ final class ArtworkMaterialPresetService
             }
             $preset->delete();
             $this->audit->record($actor, 'artwork_material_preset.deleted', 'artwork_material_preset', $id);
-            $this->persistOrder($presets->reject(static fn (ArtworkMaterialPreset $item): bool => (int) $item->getKey() === $id)->values());
-
-            return true;
-        });
-    }
-
-    /** Positions are zero-based inside the domain; the table shows one-based ranks. */
-    public function move(int $id, int $position): bool
-    {
-        $actor = $this->audit->requireActor();
-
-        return DB::transaction(function () use ($id, $position, $actor): bool {
-            $presets = $this->lockedPresets()->values();
-            $from = $presets->search(static fn (ArtworkMaterialPreset $preset): bool => (int) $preset->getKey() === $id);
-            if ($from === false || $position < 0 || $position >= $presets->count()) {
-                throw ValidationException::withMessages(['position' => 'The material position is no longer available.']);
-            }
-            if ($from === $position) {
-                return false;
-            }
-            $rows = $presets->all();
-            $moved = array_splice($rows, $from, 1);
-            array_splice($rows, $position, 0, $moved);
-            $this->persistOrder(collect($rows));
-            $this->audit->record($actor, 'artwork_material_preset.reordered', 'artwork_material_preset', $id);
 
             return true;
         });
@@ -108,18 +81,7 @@ final class ArtworkMaterialPresetService
     /** @return EloquentCollection<int, ArtworkMaterialPreset> */
     private function lockedPresets(): EloquentCollection
     {
-        return ArtworkMaterialPreset::query()->orderBy('position')->orderBy('id')->lockForUpdate()->get();
-    }
-
-    /** @param Collection<int, ArtworkMaterialPreset> $presets */
-    private function persistOrder(Collection $presets): void
-    {
-        foreach ($presets->values() as $index => $preset) {
-            if ((int) $preset->getAttribute('position') === $index) {
-                continue;
-            }
-            $preset->forceFill(['position' => $index])->save();
-        }
+        return ArtworkMaterialPreset::query()->orderBy('id')->lockForUpdate()->get();
     }
 
     private function validName(string $name): string

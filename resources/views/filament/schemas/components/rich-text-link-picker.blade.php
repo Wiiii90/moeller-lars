@@ -1,9 +1,7 @@
 <div
     x-ref="richLinkPanel"
     class="admin-rich-text-popover"
-    hidden
-    x-bind:hidden="activeRichPanel !== 'link'"
-    x-bind:style="{ top: richPanelTop + 'px', left: richPanelLeft + 'px' }"
+    popover="manual"
     x-on:change.stop
     x-on:click.outside="applyLink(); closeRichPanel('link')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('link')"
@@ -26,7 +24,7 @@
             inputmode="url"
             spellcheck="false"
             autocomplete="url"
-            placeholder="https://example.com"
+            placeholder="www.example.com or http(s)://..."
             class="admin-form-control"
             aria-label="{{ __('Link URL') }}"
             aria-required="true"

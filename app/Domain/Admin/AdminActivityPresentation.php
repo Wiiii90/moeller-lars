@@ -41,6 +41,95 @@ final class AdminActivityPresentation
         ];
     }
 
+    /**
+     * The short Notification headline draws on the same change evidence as
+     * Activity Details; Activity's action-level Change is left untouched.
+     *
+     * @param  array{count:int,truncated:bool,items:list<array{field:string,label:string,before:string,after:string}>}|null  $summary
+     */
+    public function notificationHeadline(string $actionKey, string $target, ?array $summary = null): string
+    {
+        $definition = AdminActionCatalog::definition($actionKey);
+        $kind = explode('.', $actionKey, 2)[0];
+        $subject = match ($kind) {
+            'artwork_category' => 'Gallery',
+            'artwork' => 'Artwork',
+            'site_section' => 'Page',
+            'exhibition' => 'Exhibition',
+            'blog_post' => 'Blog post',
+            'media' => 'Media',
+            'journal_setting' => 'Journal settings',
+            'blog_setting' => 'Blog settings',
+            'public_content_setting' => 'Website settings',
+            default => trim((string) $definition['area']),
+        };
+        $target = trim($target);
+        if ($target !== '') {
+            $subject .= ' “'.Str::limit($target, 48, '…').'”';
+        }
+
+        if (! str_ends_with($actionKey, '.updated')) {
+            return $target === ''
+                ? $this->change($actionKey)
+                : Str::ucfirst(trim((string) $definition['label'])).' — “'.Str::limit($target, 48, '…').'”';
+        }
+
+        $items = is_array($summary['items'] ?? null) ? $summary['items'] : [];
+        $count = is_array($summary) ? max(0, (int) ($summary['count'] ?? 0)) : 0;
+        if ($count === 1 && isset($items[0])) {
+            $field = trim((string) ($items[0]['label'] ?? 'Setting'));
+            return $subject.': '.$field.' updated';
+        }
+
+        if ($count > 1 && isset($items[0])) {
+            return $subject.': '.trim((string) ($items[0]['label'] ?? 'Setting'))
+                .' +'.($count - 1).' more change'.($count === 2 ? '' : 's');
+        }
+
+        return $target === '' ? $this->change($actionKey) : 'Edited '.$subject;
+    }
+
+    /**
+     * Group only editorial edits of the same object and actor. This identity
+     * is shared by Activity and the Notification mailbox projections.
+     */
+    public static function editGroupKey(string $action, string $entityType, int $entityId, int $actorId): ?string
+    {
+        if ($entityId < 1 || $actorId < 1
+            || ! (str_ends_with($action, '.updated') || str_ends_with($action, '.slug_changed'))
+            || ! AdminActionCatalog::has($action)) {
+            return null;
+        }
+
+        return implode(':', [$actorId, $entityType, $entityId]);
+    }
+
+    /**
+     * Adjacent editing operations are one reading group, irrespective of their
+     * fields or duration. A different item always breaks the sequence.
+     *
+     * @param  list<array<string,mixed>>  $items
+     * @return list<array{key:string,items:list<array<string,mixed>>}>
+     */
+    public static function adjacentEditGroups(array $items): array
+    {
+        $groups = [];
+        foreach ($items as $item) {
+            $identity = $item['edit_group_key'] ?? null;
+            $last = count($groups) - 1;
+            if (is_string($identity) && $identity !== '' && $last >= 0
+                && ($groups[$last]['items'][count($groups[$last]['items']) - 1]['edit_group_key'] ?? null) === $identity) {
+                $groups[$last]['items'][] = $item;
+
+                continue;
+            }
+
+            $groups[] = ['key' => (string) ($item['key'] ?? $item['id']), 'items' => [$item]];
+        }
+
+        return $groups;
+    }
+
     public function change(string $actionKey): string
     {
         $definition = AdminActionCatalog::definition($actionKey);

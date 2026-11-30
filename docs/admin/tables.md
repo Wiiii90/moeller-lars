@@ -69,6 +69,32 @@ When content does not fit, solve geometry first: redistribute grid tracks, remov
 
 If a genuinely new semantic text size is needed across the admin, add or change the shared theme/token intentionally and apply it by role. Do not introduce an unexplained literal in one table or toolbar.
 
+## Admin table typography and separators
+
+Admin table and card metadata **must not use middot / interpunct separators**
+(`·`). Use semantic separate columns while width permits, or ordinary commas
+for inline fallback text. Do not build visual columns by concatenating metadata
+with decorative punctuation. The same rule applies to Analytics summaries.
+
+Ordinary List rows display at most two meaningful content lines per cell.
+Status is one short state label (for example Published or Draft); readiness
+explanations belong in accessible help or an editor, not a stacked third line.
+Dense is an actual table with a compact one-line default; supportive metadata
+folds under the primary Artwork name only after the table container loses
+enough width to hide its dedicated columns. A one-line dense row must not
+prioritize optional Analytics over Year, Dimensions or Material.
+
+Ranked Artwork tables use the accepted Exhibitions order: Position and Drag
+share one Position header while remaining separate columns, followed by Media
+thumbnail (List only), Artwork, available supporting columns, Actions and
+terminal Selection. Position and drag handles use `admin-position` and
+`admin-drag-handle` rather than a custom number/handle cell. Selection uses
+the shared `admin-table__selection admin-table__selection--trailing` role in
+header and row, with the standard explicit row toggle and select-all projection.
+Additional public links belong in Actions, never appended arbitrarily to
+identity or Status. Inline rename behavior should be shared with the domain's
+Grid view rather than cloned.
+
 ## Row presentation and status-marker alignment
 
 Ordinary tables use **one canonical header row**, with identical column axes through every body row. Child rows in a single editorial hierarchy share those axes; a nested child table must not introduce a redundant independent header or floating columns. Action cells have one consistent right edge and share their slots with the table heading. If a row has fewer applicable actions, do not remove its leading action slot and shift all following icons.
@@ -83,7 +109,7 @@ When a search/filter/control row directly precedes a table or hierarchy header, 
 
 Do not add a second bottom border to the controls row and do not compensate for duplicate separators with page-local margins, overlays or matching colors. The shared table contract removes that duplicate boundary for canonical task controls.
 
-The shared table empty state is **content**, not another framed surface. Inside `x-admin.table` or its hierarchy, `x-admin.empty-state` adds **no top or bottom borders**: the table header owns the top separator and the next `x-admin.add-row` or pager owns the lower transition. This applies equally to truly empty and filtered-empty tables (Custom Page, Pages, Dashboard, Home, Journal, General, Activity and Analytics). Outside tables, standalone empty states may keep their own borders; when such a state directly precedes `x-admin.add-row` (for example empty Storage), the add row suppresses its duplicate top border. These boundaries are implemented centrally in `resources/css/admin/data-workspace.css`, not with feature-local border or spacing overrides.
+The shared table empty state is **content**, not another framed surface. The artist has **rejected** both the old large/framed placeholder and the later centered italic one-word `Empty` state. The adjacent `No matches` + `Clear filters` inline composition was also explicitly rejected; do **not** present it as an approved default or restore either predecessor by changing only alignment or typography. Current source may still render variants of these retired patterns: that is an **open design defect**, not accepted precedent. The eventual replacement needs a reviewed, coherent state-and-action composition implemented through the existing shared `x-admin.empty-state` owner and its direct consumers; do not invent a substitute design merely to fill the gap. A focused redesign must remove contradictory source and documentation in the same accepted change. Until then, report cosmetic fixes as partial and never as an accepted solution. Retain the surrounding table structure: the header owns the top boundary; `x-admin.add-row` or the pager owns the next transition; `x-admin.pager` omits a pager when total items are zero rather than showing `0 of 0`. Standalone nonminimal states keep their separate purpose; shared `resources/css/admin/data-workspace.css` and `resources/css/admin/primitives.css` own presentation.
 
 ## Position and Add Row
 

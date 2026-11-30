@@ -3,7 +3,6 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -19,7 +18,7 @@ final class SiteSectionOrderService
     {
         $this->validateDirection($direction);
 
-        if ($section->nodeType() === SiteSectionType::Home) {
+        if ($section->isHome()) {
             return false;
         }
 
@@ -78,19 +77,13 @@ final class SiteSectionOrderService
         if ($position < 0) {
             throw new InvalidArgumentException('Site-section position must be zero or greater.');
         }
-        if ($parentSectionId !== null && ! PublicContentSetting::navigationNestingEnabled()) {
-            throw ValidationException::withMessages([
-                'parent_id' => 'Nested pages are disabled in Pages settings.',
-            ]);
-        }
-
         $actor = $this->audit->requireActor();
 
         return DB::transaction(function () use ($section, $parentSectionId, $position, $actor): bool {
             /** @var SiteSection $fresh */
             $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($fresh->nodeType() === SiteSectionType::Home) {
+            if ($fresh->isHome()) {
                 if ($parentSectionId !== null || $position !== 0) {
                     throw ValidationException::withMessages([
                         'position' => 'Home is always the first top-level page.',
@@ -100,6 +93,11 @@ final class SiteSectionOrderService
                 return false;
             }
 
+            if ($parentSectionId !== null && $fresh->nodeType() === SiteSectionType::NavigationNode) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A Group Node must remain a top-level page.',
+                ]);
+            }
             $targetParent = $this->targetParent($fresh, $parentSectionId);
             $targetParentId = $targetParent?->getKey();
             $targetParentId = $targetParentId === null ? null : (int) $targetParentId;
@@ -193,61 +191,6 @@ final class SiteSectionOrderService
         });
     }
 
-    public function flattenHierarchy(): int
-    {
-        $actor = $this->audit->requireActor();
-
-        return DB::transaction(function () use ($actor): int {
-            $beforeOrder = $this->navigationOrderState();
-
-            /** @var Collection<int, SiteSection> $roots */
-            $roots = SiteSection::query()
-                ->whereNull('parent_id')
-                ->orderBy('position')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            $flatIds = [];
-            $movedIds = [];
-
-            foreach ($roots as $root) {
-                $flatIds[] = (int) $root->getKey();
-
-                /** @var Collection<int, SiteSection> $children */
-                $children = SiteSection::query()
-                    ->where('parent_id', $root->getKey())
-                    ->orderBy('position')
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->get();
-
-                foreach ($children as $child) {
-                    $childId = (int) $child->getKey();
-                    $flatIds[] = $childId;
-                    $movedIds[] = $childId;
-                }
-            }
-
-            if ($movedIds === []) {
-                return 0;
-            }
-
-            $this->rewriteGroups([[null, $flatIds]]);
-            $this->audit->recordOrdering(
-                $actor,
-                'site_section.reordered',
-                'site_section',
-                $movedIds[0],
-                'site-navigation',
-                $beforeOrder,
-                $this->navigationOrderState(),
-            );
-
-            return count($movedIds);
-        });
-    }
-
     /** @return list<string> */
     private function navigationOrderState(): array
     {
@@ -300,7 +243,7 @@ final class SiteSectionOrderService
 
         /** @var SiteSection|null $parent */
         $parent = SiteSection::query()->whereKey($parentSectionId)->lockForUpdate()->first();
-        if (! $parent instanceof SiteSection || $parent->getAttribute('parent_id') !== null) {
+        if (! $parent instanceof SiteSection || ! $parent->canContainSitePages()) {
             throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
         }
 
@@ -340,7 +283,7 @@ final class SiteSectionOrderService
     {
         return SiteSection::query()
             ->whereKey($id)
-            ->where('type', SiteSectionType::Home->value)
+            ->where('is_home', true)
             ->exists();
     }
 

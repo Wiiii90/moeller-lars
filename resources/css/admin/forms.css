@@ -329,30 +329,22 @@
     gap: .28rem;
 }
 
-.admin-form-controls .fi-fo-field-label,
-.admin-form-controls .fi-fo-field-label-content {
-    color: var(--admin-muted) !important;
-    font-size: .68rem !important;
-    font-weight: 700 !important;
-    letter-spacing: .09em;
-    line-height: 1.2;
-    text-transform: uppercase;
-}
-
+/* A label with Help occupies exactly the same line box as a plain label.
+ * The icon remains an independently operable control within that line. */
 .admin-form-label-with-help {
     display: inline-flex;
     gap: .2rem;
-    align-items: baseline;
-    line-height: 1.25;
+    align-items: center;
+    line-height: inherit;
 }
 
 .admin-form-label-with-help .admin-help {
-    align-self: baseline;
+    height: 1lh;
+    flex: none;
 }
 
 .admin-form-label-with-help .admin-help__trigger {
-    position: relative;
-    top: .12em;
+    height: 100%;
 }
 
 .admin-form-controls .fi-input,
@@ -397,6 +389,13 @@
     height: 1rem;
     margin-inline-start: 0;
     align-items: center;
+}
+
+/* Reuse the exact Help popover in action toolbars without inheriting
+ * field-label-sized trigger geometry. Toolbar actions own their slot size. */
+.admin-help--toolbar {
+    width: auto;
+    height: auto;
 }
 
 .admin-help__trigger {
@@ -446,6 +445,7 @@
     overflow-wrap: anywhere;
     padding: .55rem .65rem;
     border: 1px solid var(--admin-line-strong, #999);
+    border-radius: var(--admin-overlay-corner-radius);
     background: var(--admin-control-popover-surface, var(--admin-surface, #fff));
     color: var(--admin-text, #222);
     box-shadow: 0 .4rem 1.2rem rgb(0 0 0 / .12);
@@ -462,10 +462,11 @@
     font-size: .7rem;
 }
 
-/* One square, complete frame on the Filament RichEditor root.
-   Other admin input fields keep their intentionally underlined controls.
-   The root class is set by AdminRichText for every shared editor. */
-.fi-fo-rich-editor.admin-rich-text-editor-frame {
+/* Standalone Rich Text has one complete frame. When AdminRichText is explicitly
+   embedded in a framed AdminPanelControl, the editor itself is frameless:
+   one enclosing panel, no competing box or bottom underline.
+   These are factory-selected root variants, not ancestor CSS overrides. */
+.admin-rich-text-editor-frame {
     border: 1px solid var(--admin-line-strong);
     border-radius: 0;
     background: transparent;
@@ -473,8 +474,15 @@
     box-shadow: none;
 }
 
-.fi-fo-rich-editor.admin-rich-text-editor-frame:focus-within {
+.admin-rich-text-editor-frame:focus-within {
     border-color: var(--admin-control-border-focus, var(--admin-accent));
+}
+.admin-rich-text-editor--panel {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--admin-text);
 }
 
 .admin-rich-text--visual .fi-fo-rich-editor-toolbar {
@@ -524,19 +532,10 @@
     position: relative;
 }
 
-/* The popover layer owns positioning without selecting Filament's schema
-   wrappers or relying on field order. Neither the layer nor its panels
-   participates in the editor's or dialog's document height. */
+/* The tool panels use the browser's top layer. The schema wrapper has no
+   layout footprint or clipping/positioning authority of its own. */
 .admin-rich-text-panel-layer {
-    position: absolute;
-    inset: 0 auto auto 0;
-    width: 100%;
-    height: 0;
-    pointer-events: none;
-}
-
-.admin-rich-text-panel-layer > .admin-rich-text-popover {
-    pointer-events: auto;
+    display: contents;
 }
 
 .admin-rich-text--visual .fi-fo-rich-editor-tool:is(:hover, :focus-visible, .fi-active) {
@@ -545,11 +544,13 @@
 }
 
 .admin-rich-text--visual .fi-fo-rich-editor-content {
-    min-height: 11rem;
     line-height: 1.5;
 }
 
+/* The editable TipTap surface, not its noninteractive outer container, must
+   fill the complete visible writing area and accept pointer focus there. */
 .admin-rich-text--visual .tiptap {
+    min-height: var(--admin-rich-text-min-height, 11rem);
     color: var(--admin-text);
     overflow-wrap: anywhere;
     line-height: 1.5;
@@ -608,17 +609,21 @@
 /* All five editor popovers share exactly the accepted Admin dialog's
    circular header controls and native, underlined form fields. */
 .admin-rich-text-popover {
-    position: absolute;
-    z-index: 45;
-    width: min(20rem, 100%);
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    width: min(20rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
     padding: .75rem;
     border: 1px solid var(--admin-line-strong);
-    border-radius: 0;
+    border-radius: var(--admin-overlay-corner-radius);
     background: var(--admin-control-popover-surface, #fff);
     color: var(--admin-text);
     box-shadow: 0 .4rem 1.2rem rgb(0 0 0 / .12);
 }
-.admin-rich-text-popover--storage { width: min(38rem, calc(100% - 1rem)); }
+.admin-rich-text-popover--storage { width: min(38rem, calc(100vw - 1rem)); }
 .admin-rich-text-popover__header {
     display: flex;
     min-height: var(--admin-dialog-header-action-size);
@@ -689,4 +694,40 @@
 }
 .admin-rich-text--visual .tiptap th {
     font-weight: 600;
+}
+
+/* The compact Stage variant belongs to the canonical RichEditor. Tools
+ * wrap within the available width instead of creating a horizontal scrollport. */
+.admin-rich-text--stage.admin-rich-text-editor-frame.fi-fo-rich-editor,
+.admin-rich-text--stage .admin-rich-text-editor-frame.fi-fo-rich-editor {
+    border: 0;
+    border-bottom: 1px solid var(--admin-control-border);
+    box-shadow: none;
+}
+.admin-rich-text--stage .fi-fo-rich-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: .15rem;
+    padding: .15rem 0;
+}
+.admin-rich-text--stage .fi-fo-rich-editor-toolbar-group {
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.admin-rich-text--stage .fi-fo-rich-editor-tool {
+    flex-basis: 1.65rem;
+    min-width: 1.65rem;
+    min-height: 1.65rem;
+    width: 1.65rem;
+    height: 1.65rem;
+}
+.admin-rich-text--stage .fi-fo-rich-editor-content {
+    min-height: 5.25rem;
+}
+.admin-rich-text--stage .tiptap {
+    min-height: 5rem;
+    padding: .55rem .25rem;
 }

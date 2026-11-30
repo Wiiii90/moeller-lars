@@ -28,18 +28,26 @@ final class ArtworkDate
 
     public static function display(Artwork $artwork, ?string $region = null): ?string
     {
-        $year = $artwork->getAttribute('year');
+        return self::displayParts(
+            $artwork->getAttribute('year'),
+            $artwork->getAttribute('month'),
+            $artwork->getAttribute('day'),
+            $region,
+        );
+    }
+
+    /** Preserve partial precision and use the requested regional display. */
+    public static function displayParts(mixed $year, mixed $month, mixed $day, ?string $region = null): ?string
+    {
         if ($year === null) {
             return null;
         }
-        $month = $artwork->getAttribute('month');
         if ($month === null) {
             return (string) $year;
         }
         $region = RegionalFormats::region($region ?? RegionalFormats::publicRegion());
         $y = sprintf('%04d', (int) $year);
         $m = sprintf('%02d', (int) $month);
-        $day = $artwork->getAttribute('day');
         if ($day === null) {
             return $region === 'de-DE' ? $m.'.'.$y : $m.'/'.$y;
         }

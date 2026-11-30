@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\JournalMediaRenderer;
+use App\Domain\Content\ExhibitionChronology;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePreviewContext;
@@ -20,6 +21,7 @@ use App\Models\Redirect;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
@@ -35,7 +37,7 @@ final class PublicSiteSectionController extends Controller
         private readonly SiteNodeRoute $siteNodeRoute,
     ) {}
 
-    public function show(string $section): View|RedirectResponse
+    public function show(string $section): View|RedirectResponse|JsonResponse
     {
         $query = SiteSection::query()->where('slug', $section);
         $this->preview->constrainSectionQuery($query);
@@ -57,25 +59,56 @@ final class PublicSiteSectionController extends Controller
             return $this->artworks->category($section);
         }
 
-        if ($siteSection->nodeType() === SiteSectionType::Gallery) {
-            return $this->artworks->category($section);
-        }
+        return $this->renderSection($siteSection);
+    }
 
-        return match ($siteSection->nodeType()) {
-            SiteSectionType::CustomPage => $this->customPage($siteSection),
-            SiteSectionType::Journal => $this->journal($siteSection),
+    public function renderSection(SiteSection $section): View|RedirectResponse|JsonResponse
+    {
+        return match ($section->nodeType()) {
+            SiteSectionType::Gallery => $section->galleryTemplate() === \App\Domain\Content\GalleryTemplate::HeroArtworks
+                ? view('pages.gallery.hero', app(\App\Domain\Content\GalleryHeroPresentationResolver::class)->presentation($section))
+                : $this->artworks->categoryForSection($section),
+            SiteSectionType::CustomPage => $this->customPage($section),
+            SiteSectionType::Journal => $this->journal($section),
             default => abort(404),
         };
     }
 
-    public function journalEntry(string $section, string $slug): View
+    public function homeJournalEntry(string $slug): View|RedirectResponse
+    {
+        $query = SiteSection::query()
+            ->where('is_home', true)
+            ->where('type', SiteSectionType::Journal->value)
+            ->where('template', JournalTemplate::Blog->value);
+        $this->preview->constrainSectionQuery($query);
+        $journal = $query->first();
+        abort_unless($journal instanceof SiteSection, 404);
+        $post = $this->findJournalPost($journal, $slug);
+        if ($slug !== (string) $post->getKey()) {
+            return redirect()->route($this->preview->active() ? 'preview.home.journal.show' : 'home.journal.show', [
+                'slug' => $post->getKey(),
+            ], 301);
+        }
+
+        return view('pages.blog.show', [
+            'section' => $journal, 'post' => $post,
+            'richText' => $this->richText, 'media' => $this->media,
+            'journalMedia' => $this->journalMedia, 'siteNodeRoute' => $this->siteNodeRoute,
+        ]);
+    }
+
+    public function journalEntry(string $section, string $slug): View|RedirectResponse
     {
         $sectionQuery = SiteSection::query()->where('type', SiteSectionType::Journal->value)->where('template', JournalTemplate::Blog->value)->where('slug', $section);
         $this->preview->constrainSectionQuery($sectionQuery);
         $journal = $sectionQuery->first();
         abort_unless($journal instanceof SiteSection, 404);
-        $post = $this->blogPostsQuery($journal)->where('slug', $slug)->with('mediaUsages.mediaAsset.variants')->first();
-        abort_unless($post instanceof BlogPost, 404);
+        $post = $this->findJournalPost($journal, $slug);
+        if ($slug !== (string) $post->getKey()) {
+            return redirect()->route($this->preview->active() ? 'preview.journal.show' : 'journal.show', [
+                'section' => $section, 'slug' => $post->getKey(),
+            ], 301);
+        }
 
         return view('pages.blog.show', [
             'section' => $journal, 'post' => $post, 'richText' => $this->richText, 'media' => $this->media,
@@ -83,14 +116,68 @@ final class PublicSiteSectionController extends Controller
         ]);
     }
 
+    /** Numeric entry IDs are canonical; retained legacy Blog slugs redirect. */
+    private function findJournalPost(SiteSection $journal, string $identifier): BlogPost
+    {
+        $post = ctype_digit($identifier)
+            ? $this->blogPostsQuery($journal)->whereKey((int) $identifier)
+                ->with('mediaUsages.mediaAsset.variants')->first()
+            : null;
+
+        $post ??= $this->blogPostsQuery($journal)->where('slug', $identifier)
+            ->with('mediaUsages.mediaAsset.variants')->first();
+        abort_unless($post instanceof BlogPost, 404);
+
+        return $post;
+    }
+
+    /** Private Stage render of unsaved component state, using the Public Page
+     * renderer below without any model/database mutation.
+     */
+    public function stagedCustomPage(int $section, string $token): View
+    {
+        $snapshot = session()->get('custom-page.stage.preview.'.$token);
+        abort_unless(is_array($snapshot)
+            && (int) ($snapshot['section_id'] ?? 0) === $section, 404);
+
+        $page = SiteSection::query()->whereKey($section)
+            ->where('type', SiteSectionType::CustomPage->value)->firstOrFail();
+        $settings = CustomPageSetting::query()->where('site_section_id', $section)->firstOrFail();
+        $blocks = $settings->components();
+        $mode = $snapshot['mode'] ?? null;
+        $block = $snapshot['block'] ?? null;
+        $index = filter_var($snapshot['index'] ?? null, FILTER_VALIDATE_INT);
+
+        $editorDraftIndex = null;
+        if ($mode === 'create' && $index === count($blocks) && is_array($block)
+            && in_array($block['type'] ?? null, CustomPageSetting::COMPONENT_TYPES, true)) {
+            $blocks[] = $block;
+            $editorDraftIndex = $index;
+        } elseif ($mode === 'selected' && is_int($index) && $index >= 0
+            && isset($blocks[$index]) && is_array($block)
+            && ($blocks[$index]['type'] ?? null) === ($block['type'] ?? null)
+            && ($snapshot['type'] ?? null) === ($block['type'] ?? null)) {
+            $blocks[$index] = $block;
+            $editorDraftIndex = $index;
+        }
+
+        return $this->renderCustomPage($page, $settings, $blocks, $editorDraftIndex);
+    }
+
     private function customPage(SiteSection $section): View
     {
         $section->load('customPageSetting');
         $settings = $section->getRelation('customPageSetting');
         abort_unless($settings instanceof CustomPageSetting, 404);
-        $blocks = $settings->components();
+
+        return $this->renderCustomPage($section, $settings, $settings->components());
+    }
+
+    /** @param list<array<string,mixed>> $blocks */
+    private function renderCustomPage(SiteSection $section, CustomPageSetting $settings, array $blocks, ?int $editorDraftBlockIndex = null): View
+    {
         $mediaIds = collect($blocks)
-            ->filter(fn (array $block): bool => in_array($block['type'] ?? null, ['image', 'list'], true))
+            ->filter(fn (array $block): bool => in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true))
             ->pluck('media_asset_id')
             ->filter(fn ($id): bool => is_numeric($id))->map(fn ($id): int => (int) $id)->unique()->values();
         /** @var Collection<int, MediaAsset> $assets */
@@ -98,6 +185,8 @@ final class PublicSiteSectionController extends Controller
 
         return view('pages.custom', [
             'section' => $section, 'settings' => $settings, 'blocks' => $blocks, 'assets' => $assets,
+            'embedded' => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex, $settings),
+            'editorDraftBlockIndex' => $editorDraftBlockIndex,
             'generalSettings' => PublicContentSetting::general(), 'richText' => $this->richText, 'media' => $this->media, 'siteNodeRoute' => $this->siteNodeRoute,
         ]);
     }
@@ -123,9 +212,10 @@ final class PublicSiteSectionController extends Controller
 
     private function exhibitionsJournal(SiteSection $section): View
     {
-        $exhibitions = Exhibition::query()->where('site_section_id', $section->getKey())
-            ->when($this->preview->active(), fn (Builder $query) => $query->where('state', '<>', 'archived'), fn (Builder $query) => $query->where('state', 'published'))
-            ->with('mediaUsages.mediaAsset.variants')->orderBy('position')->orderBy('id')->get();
+        $exhibitions = ExhibitionChronology::order(Exhibition::query()
+            ->where('site_section_id', $section->getKey())
+            ->where('state', 'published')
+            ->with(['mediaUsages.mediaAsset.variants', 'siteSection.journalSetting'])->get());
 
         return view('pages.exhibitions', [
             'section' => $section, 'settings' => JournalSetting::forSection($section), 'exhibitions' => $exhibitions,
@@ -136,7 +226,7 @@ final class PublicSiteSectionController extends Controller
     /** @return Builder<BlogPost> */
     private function blogPostsQuery(SiteSection $section): Builder
     {
-        $query = $this->preview->active() ? BlogPost::query()->where('state', '<>', 'archived') : BlogEditorialService::publicQuery();
+        $query = BlogEditorialService::publicQuery();
 
         return $query->where('site_section_id', $section->getKey());
     }

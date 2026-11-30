@@ -7,16 +7,22 @@ use App\Livewire\Admin\RichTextMediaPicker;
 use Filament\Forms\Components\RichEditor;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Livewire as LivewireComponent;
+use Illuminate\Contracts\Support\Htmlable;
 
 final class AdminRichText
 {
     /** One visual editor shared by Journal, Custom Pages, Home and nested text. */
     public static function schema(
         string $name,
-        string $label,
+        string|Htmlable $label,
         ?int $maxLength = null,
         bool $allowEmbeddedMedia = true,
         bool $required = false,
+        bool $pageAutosave = false,
+        bool $hideLabel = false,
+        bool $stageCompact = false,
+        bool $panelEmbedded = false,
+        bool $previewLive = false,
     ): array {
         $toolbar = [
             ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
@@ -57,7 +63,20 @@ final class AdminRichText
             ->columnSpanFull()
             // The frame and visual styles belong to the editor's actual root.
             // Parent field wrappers own form layout, not component appearance.
-            ->extraAttributes(['class' => 'admin-rich-text-editor-frame admin-rich-text--visual']);
+            ->extraAttributes(['class' => ($panelEmbedded ? 'admin-rich-text-editor--panel' : 'admin-rich-text-editor-frame')
+                .' admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : '')]);
+
+        if ($hideLabel) {
+            $editor->hiddenLabel();
+        }
+        if ($previewLive) {
+            // Stage draft preview is never persisted. A debounced Livewire
+            // update projects the editor's cast text into the private Preview.
+            $editor->live(debounce: 400);
+        } elseif ($stageCompact || $pageAutosave) {
+            // Other consumers synchronize on blur before their mutation.
+            $editor->live(onBlur: true);
+        }
 
         if ($allowEmbeddedMedia) {
             $editor->resizableImages();
@@ -98,13 +117,13 @@ final class AdminRichText
                 ->schema([$editor, $popovers])
                 ->key($editorKey.'-shell')
                 ->extraAttributes([
-                    'class' => 'admin-rich-text-editor-shell',
+                    'class' => 'admin-rich-text-editor-shell'.($stageCompact ? ' admin-rich-text-editor-shell--stage' : ''),
+                    'data-admin-rich-text-page-autosave' => $pageAutosave ? 'true' : null,
                     'x-data' => <<<'JS'
                         {
                             activeRichPanel: null,
                             imageOpeningId: null,
-                            richPanelLeft: 0,
-                            richPanelTop: 0,
+                            richPanelAnchor: null,
                             linkSelection: null,
                             linkUrl: '',
                             linkText: '',
@@ -150,7 +169,7 @@ final class AdminRichText
                                 if (!/^[a-z][a-z\d+.-]*:/i.test(url)) {
                                     url = /^[^/@\s]+@[^/@\s]+$/.test(url)
                                         ? 'mailto:' + url
-                                        : 'https://' + url
+                                        : 'http://' + url
                                 }
 
                                 if (/^mailto:/i.test(url)) {
@@ -267,13 +286,22 @@ final class AdminRichText
                                 if (changed) this.commitEditorChange()
                                 return changed
                             },
+                            isAutosavingEditor(shell) {
+                                return shell?.closest('.admin-dialog--edit')
+                                    || shell?.dataset.adminRichTextPageAutosave === 'true'
+                            },
+                            dispatchEditorCommit(shell) {
+                                if (shell.closest('.admin-dialog--edit')) {
+                                    shell.dispatchEvent(new Event('change', { bubbles: true }))
+                                } else {
+                                    shell.dispatchEvent(new CustomEvent('artist-rich-editor-commit', { bubbles: true }))
+                                }
+                            },
                             commitEditorChange() {
                                 const shell = this.richShell()
-                                if (!shell?.closest('.admin-dialog--edit')) return
+                                if (!this.isAutosavingEditor(shell)) return
                                 this.$nextTick(() => {
-                                    if (shell.isConnected) {
-                                        shell.dispatchEvent(new Event('change', { bubbles: true }))
-                                    }
+                                    if (shell.isConnected) this.dispatchEditorCommit(shell)
                                 })
                             },
                             colorSelection: null,
@@ -282,40 +310,69 @@ final class AdminRichText
                             spacingValue: '1.5',
                             spacingNodeType: 'paragraph',
                             spacingSelection: null,
-                            // One positioning owner for links, colors, spacing, captions
-                            // and the Storage selector. The scrollport clips the surface.
+                            // All Rich Text tools share the browser's native
+                            // top layer rather than an editor/Stage-bound popup.
+                            richPanelRefs() {
+                                return {
+                                    link: 'richLinkPanel',
+                                    color: 'richColorPanel',
+                                    spacing: 'richSpacingPanel',
+                                    caption: 'richCaptionPanel',
+                                    image: 'richImagePicker',
+                                }
+                            },
                             positionRichPanel(panel, anchor, kind) {
-                                const shell = this.richShell().getBoundingClientRect()
-                                const bounds = this.richShell().closest('.fi-modal-content')?.getBoundingClientRect() ?? shell
+                                if (!panel?.matches(':popover-open') || !anchor?.isConnected) return
                                 const origin = kind === 'caption'
-                                    ? anchor?.closest('.fi-fo-rich-editor-floating-toolbar') ?? anchor
+                                    ? (anchor.closest('.fi-fo-rich-editor-floating-toolbar') ?? anchor)
                                     : anchor
-                                const box = origin?.getBoundingClientRect() ?? shell
-                                const leftEdge = Math.max(bounds.left, shell.left) + 8
-                                const rightEdge = Math.min(bounds.right, shell.right) - 8
-                                const left = Math.max(leftEdge, Math.min(box.left, rightEdge - panel.offsetWidth))
-                                const below = box.bottom + (kind === 'image' ? 4 : 6)
-                                const top = below + panel.offsetHeight <= bounds.bottom - 8
-                                    ? below
-                                    : Math.max(bounds.top + 8, box.top - panel.offsetHeight - 4)
-                                this.richPanelLeft = left - shell.left
-                                this.richPanelTop = top - shell.top
+                                const bounds = origin.getBoundingClientRect()
+                                const inset = 8
+                                const gap = 6
+                                const width = Math.min(panel.offsetWidth, window.innerWidth - inset * 2)
+                                const height = Math.min(panel.offsetHeight, window.innerHeight - inset * 2)
+                                const left = Math.max(inset, Math.min(bounds.left, window.innerWidth - width - inset))
+                                const below = window.innerHeight - bounds.bottom - inset
+                                const above = bounds.top - inset
+                                const desiredTop = below >= height + gap
+                                    ? bounds.bottom + gap
+                                    : above >= height + gap
+                                        ? bounds.top - height - gap
+                                        : bounds.bottom + gap
+                                const top = Math.max(inset, Math.min(desiredTop, window.innerHeight - height - inset))
+                                panel.style.left = left + 'px'
+                                panel.style.top = top + 'px'
+                            },
+                            repositionRichPanel() {
+                                if (!this.activeRichPanel) return
+                                const anchor = this.richPanelAnchor
+                                if (!anchor?.isConnected) { this.closeRichPanel(); return }
+                                const scrollport = anchor.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                                if (scrollport) {
+                                    const bounds = anchor.getBoundingClientRect()
+                                    const area = scrollport.getBoundingClientRect()
+                                    if (bounds.bottom <= area.top || bounds.top >= area.bottom) {
+                                        this.closeRichPanel()
+                                        return
+                                    }
+                                }
+                                const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
+                                if (panel?.matches(':popover-open')) {
+                                    this.positionRichPanel(panel, anchor, this.activeRichPanel)
+                                }
                             },
                             openRichPanel(kind, anchor) {
                                 this.closeRichPanel()
                                 this.activeRichPanel = kind
+                                this.richPanelAnchor = anchor ?? this.richShell()
                                 this.$nextTick(async () => {
                                     if (this.activeRichPanel !== kind) return
-                                    const refs = {
-                                        link: 'richLinkPanel',
-                                        color: 'richColorPanel',
-                                        spacing: 'richSpacingPanel',
-                                        caption: 'richCaptionPanel',
-                                        image: 'richImagePicker',
-                                    }
-                                    const panel = this.richElement(refs[kind])
+                                    const panel = this.richElement(this.richPanelRefs()[kind])
                                     if (!panel) return
-                                    this.positionRichPanel(panel, anchor, kind)
+                                    panel.style.visibility = 'hidden'
+                                    panel.showPopover()
+                                    this.positionRichPanel(panel, this.richPanelAnchor, kind)
+                                    panel.style.visibility = ''
                                     if (kind === 'link') this.richElement('richLinkUrl')?.focus({ preventScroll: true })
                                     if (kind === 'caption') this.richElement('richCaptionInput')?.focus({ preventScroll: true })
                                     if (kind === 'color' || kind === 'spacing') panel.focus({ preventScroll: true })
@@ -331,16 +388,23 @@ final class AdminRichText
                             },
                             closeRichPanel(kind = null) {
                                 if (kind !== null && kind !== this.activeRichPanel) return
+                                if (this.activeRichPanel === null) return
+                                const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
                                 if (this.activeRichPanel === 'image') {
                                     const opening = this.imageOpeningId
-                                    const key = this.richElement('richImagePicker')?.dataset.richTextPopoverKey
+                                    const key = panel?.dataset.richTextPopoverKey
                                     this.imageOpeningId = null
                                     if (opening && key) this.$wire.callSchemaComponentMethod(key, 'endStorageSelection', { opening })
-                                    const input = this.richElement('richImagePicker')?.querySelector('.fi-select-input')
+                                    const picker = panel?.querySelector('.admin-media-picker')
+                                    const media = picker ? window.Alpine?.$data(picker) : null
+                                    if (media?.isOpen) media.closePicker()
+                                    const input = panel?.querySelector('.fi-select-input')
                                     const select = input ? window.Alpine?.$data(input)?.select : null
                                     if (select?.isOpen) select.closeDropdown()
                                 }
                                 if (this.activeRichPanel === 'caption') this.captionImagePosition = null
+                                if (panel?.matches(':popover-open')) panel.hidePopover()
+                                this.richPanelAnchor = null
                                 this.activeRichPanel = null
                             },
                             openColorEditor(event) {
@@ -403,14 +467,14 @@ final class AdminRichText
                             },
                             onRichEditorFocusOut(event) {
                                 const shell = this.richShell()
-                                if (!shell?.closest('.admin-dialog--edit')) return
+                                if (!this.isAutosavingEditor(shell)) return
                                 if (event.relatedTarget) {
-                                    if (!shell.contains(event.relatedTarget)) shell.dispatchEvent(new Event('change', { bubbles: true }))
+                                    if (!shell.contains(event.relatedTarget)) this.dispatchEditorCommit(shell)
                                     return
                                 }
                                 this.$nextTick(() => {
                                     if (!shell.isConnected || shell.contains(document.activeElement)) return
-                                    shell.dispatchEvent(new Event('change', { bubbles: true }))
+                                    this.dispatchEditorCommit(shell)
                                 })
                             },
                             toggleImagePicker(event) {
@@ -464,6 +528,8 @@ final class AdminRichText
                     'x-on:artist-rich-image-toggle' => 'toggleImagePicker($event)',
                     'x-on:artist-rich-media-selected' => 'insertSelectedImage($event)',
                     'x-on:keydown.escape.capture.window' => 'if (activeRichPanel !== null) { $event.preventDefault(); $event.stopImmediatePropagation(); closeRichPanel() }',
+                    'x-on:scroll.window.capture' => 'if (activeRichPanel !== null) repositionRichPanel()',
+                    'x-on:resize.window' => 'if (activeRichPanel !== null) repositionRichPanel()',
                 ])
                 ->columnSpanFull(),
         ];

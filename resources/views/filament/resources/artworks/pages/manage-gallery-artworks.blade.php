@@ -1,19 +1,14 @@
 <x-filament-panels::page>
     @php
-        $reorderEnabled = ($galleryContext['sort_mode'] ?? 'manual') === 'manual'
-            && trim($search) === ''
+        $reorderEnabled = trim($search) === ''
             && $statusFilter === 'any'
             && $readinessFilter === 'any';
-        $reorderDisabledReason = ($galleryContext['sort_mode'] ?? 'manual') !== 'manual'
-            ? 'Switch to Manual sorting to reorder'
-            : 'Clear filters to reorder';
+        $reorderDisabledReason = 'Clear filters to reorder';
         $selectedIds = array_map('intval', $selectedArtworkIds);
         $selectedArtworks = collect($artworkDataset)->filter(static fn (array $row): bool =>
             in_array((int) $row['id'], $selectedIds, true)
         );
         $selectedHasPublished = $selectedArtworks->contains(static fn (array $row): bool => $row['state'] === 'published');
-        $selectedAllDraft = $selectedArtworks->isNotEmpty()
-            && $selectedArtworks->every(static fn (array $row): bool => $row['state'] === 'draft');
         $selectedCanPublish = $galleryContext['state'] === 'published'
             && $selectedArtworks->contains(static fn (array $row): bool => $row['state'] === 'draft')
             && $selectedArtworks->every(static fn (array $row): bool => $row['is_ready']);
@@ -43,64 +38,220 @@
             @endforeach
         </x-admin.metrics>
 
-        <div class="admin-gallery-upload" aria-label="Add artwork from media">
-            <div
-                class="admin-gallery-upload__dropzone"
+        @php
+            $stagePublicUrl = $this->galleryStagePreviewUrl();
+        @endphp
+        <section class="gallery-workspace__stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
+            x-ref="galleryStageRoot"
+            aria-label="Gallery editor and interactive preview"
+            x-data="{
+                panel: $wire.entangle('galleryStagePanel'),
+                uploadSelection: $wire.entangle('selectedStagedMediaAssetId'),
+                panelStorageKey: @js('admin-gallery.editor.'.(int) $galleryContext['id']),
+                init() {
+                    window.adminRememberedTabs.connectAlpine(this, {
+                        property: 'panel',
+                        key: this.panelStorageKey,
+                        allowed: ['upload', 'selected', 'settings'],
+                        accept: pane => pane !== 'selected'
+                            || !this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled,
+                        apply: pane => this.selectPanel(pane),
+                    })
+                },
+                previewKind: $wire.entangle('galleryStagePreview'),
+                selectPanel(next) {
+                    if (!['upload', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled)) return
+                    if (this.panel === next) return
+                    // Match the existing instant List/Grid/Dense presentation
+                    // switch. Livewire still owns edits and the selected
+                    // Artwork preview snapshot; only pane visibility is local.
+                    this.panel = next
+                    $wire.showGalleryStagePanel(next)
+                },
+            }">
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane"
                 x-data="{
-                    phase: 'idle', progress: 0, fileCount: 0,
-                    completed: 0, result: '',
+                    phase: 'idle', progress: 0, processingStep: '', transferDetail: '', fileCount: 0, completed: 0, result: '',
+                    pendingUploads: [], uploadRunning: false,
+                    init() {
+                        this.$watch('uploadSelection', (selection) => {
+                            // Returning to 0/n restores the original ready-to-upload
+                            // state. Do not interrupt an active multi-file transfer.
+                            if (selection === null && !this.uploadRunning) {
+                                this.phase = 'idle'
+                                this.progress = 0
+                                this.result = ''
+                            }
+                        })
+                    },
                     async uploadFiles(input) {
                         await window.adminMediaUploader(this, input, $wire, 'gallery')
                     },
-                }"
-                x-bind:aria-busy="(phase === 'uploading' || phase === 'processing').toString()"
-            >
-                <input
-                    class="admin-gallery-upload__input"
-                    type="file"
-                    x-on:change="uploadFiles($el)"
-                    x-bind:disabled="phase === 'uploading' || phase === 'processing'"
-                    accept="{{ implode(',', [...\App\Domain\Media\MediaTypePolicy::IMAGE_MIME_TYPES, ...\App\Domain\Media\MediaTypePolicy::VIDEO_MIME_TYPES]) }}"
-                    aria-label="Upload primary images or videos for new artworks"
-                    multiple
-                >
-                <div class="admin-gallery-upload__copy">
-                    <strong
+                }">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">Editor</h2>
+                    @php($uploadPosition = $this->stagedArtworkPosition())
+                    @php($uploadTotal = count($pendingBatchArtworkMedia))
+                    @php($selectedStageTotal = count($this->selectedGalleryArtworkIds()))
+                    @php($selectedStagePosition = $this->selectedGalleryArtworkPosition())
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Gallery editor mode and Artwork navigation">
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'upload' }"
+                            role="group" aria-label="Uploaded Artwork navigation">
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(-1)"
+                                @disabled($uploadTotal === 0) aria-label="Previous upload position">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button" x-on:click="selectPanel('upload')"
+                                x-bind:aria-pressed="(panel === 'upload').toString()">Upload (<span aria-live="polite">{{ $uploadPosition }}/{{ $uploadTotal }}</span>)</button>
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(1)"
+                                @disabled($uploadTotal === 0) aria-label="Next upload position">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
+                            role="group" aria-label="Selected Artwork navigation">
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedGalleryArtwork(-1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Previous selected artwork">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" data-gallery-stage-selected-tab type="button"
+                                x-on:click="selectPanel('selected')" x-bind:aria-pressed="(panel === 'selected').toString()"
+                                @disabled($selectedStageTotal === 0)>Selected (<span aria-live="polite">{{ $selectedStagePosition }}/{{ $selectedStageTotal }}</span>)</button>
+                            <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedGalleryArtwork(1)"
+                                @disabled($selectedStageTotal <= 1) aria-label="Next selected artwork">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action" type="button" x-on:click="selectPanel('settings')"
+                            x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
+                    </div>
+                </header>
+
+            <div class="gallery-stage__upload" x-show="panel === 'upload' && uploadSelection === null" x-cloak
+                x-bind:aria-busy="uploadRunning.toString()">
+                <div class="gallery-stage__upload-status" role="status" aria-live="polite" aria-atomic="true">
+                    <span x-text="
+                        phase === 'uploading' ? 'Uploading to Storage'
+                        : phase === 'processing' ? processingStep
+                        : phase === 'result' ? 'Upload finished'
+                        : 'Ready for new files'
+                    ">Ready for new files</span>
+                    <span class="gallery-stage__upload-status-value"
                         x-text="
-                            phase === 'uploading'
-                                ? `Uploading file ${completed + 1} of ${fileCount} · ${progress}%`
-                                : phase === 'processing'
-                                    ? `Transfer complete · Checking and processing file ${completed + 1} of ${fileCount}…`
-                                    : phase === 'result'
-                                        ? result
-                                        : 'Drop images or videos here or choose from your device'
-                        "
-                    >{{ __('Drop images or videos here or choose from your device') }}</strong>
-                    <span x-show="phase === 'idle'">JPEG, PNG, WebP (max {{ number_format(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} megapixels); MP4, WebM. File size is limited by available site storage. Interrupted uploads can be resumed by selecting the same file.</span>
+                            phase === 'uploading' ? (completed + 1) + ' / ' + fileCount + ' (' + progress.toFixed(1) + '%) ' + transferDetail
+                            : phase === 'processing' ? (completed + 1) + ' / ' + fileCount + ' (' + progress.toFixed(1) + '%)'
+                            : phase === 'result' ? 'Review Upload'
+                            : @js(count($pendingBatchArtworkMedia)) + ' ready'
+                        ">{{ count($pendingBatchArtworkMedia) }} ready</span>
                 </div>
-                <div
-                    class="admin-gallery-upload__progress"
-                    x-show="phase === 'uploading' || phase === 'processing'"
-                    x-bind:class="{ 'is-processing': phase === 'processing' }"
-                    x-cloak
-                    role="progressbar"
+                <div class="admin-gallery-upload__progress"
+                    x-bind:role="uploadRunning ? 'progressbar' : null"
                     aria-label="Media upload status"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    x-bind:aria-valuenow="phase === 'uploading' ? progress : null"
-                    x-bind:aria-valuetext="phase === 'processing' ? 'File transfer finished; server processing in progress' : null"
-                >
+                    aria-valuemin="0" aria-valuemax="100"
+                    x-bind:aria-valuenow="uploadRunning ? progress : null"
+                    x-bind:aria-valuetext="phase === 'processing' ? processingStep + ' (' + progress.toFixed(1) + '%)' : null">
                     <span class="admin-gallery-upload__progress-track" aria-hidden="true">
-                        <span class="admin-gallery-upload__progress-fill" x-bind:style="`width: ${progress}%`"></span>
+                        <span class="admin-gallery-upload__progress-fill" x-bind:style="'width: ' + progress + '%'"></span>
                     </span>
                 </div>
+                <div class="admin-gallery-upload" aria-label="Add artwork from media">
+                    <div class="admin-gallery-upload__dropzone">
+                        <input class="admin-gallery-upload__input" type="file"
+                            x-on:change="uploadFiles($el)"
+                            accept="{{ implode(',', [...\App\Domain\Media\MediaTypePolicy::IMAGE_MIME_TYPES, ...\App\Domain\Media\MediaTypePolicy::VIDEO_MIME_TYPES]) }}"
+                            aria-label="Upload primary images or videos for new artworks"
+                            multiple>
+                        <div class="admin-gallery-upload__copy">
+                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::UploadDropzone->value"
+                                class="admin-gallery-upload__icon" aria-hidden="true" />
+                            <strong>Drop images or videos here, or choose files</strong>
+                            <span x-show="phase === 'idle'">
+                                JPEG, PNG, WebP (max {{ \App\Domain\Content\RegionalFormats::adminNumber(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} megapixels); MP4 and WebM. Interrupted transfers can be resumed by selecting the same file.
+                            </span>
+                            <span x-show="phase === 'result'" x-text="result" x-cloak></span>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
+                @if ($pendingBatchArtworkMedia !== [] && $selectedStagedMediaAssetId !== null)
+                        <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'upload'" x-cloak
+                            wire:change="syncStagedArtworkPreview" wire:key="gallery-staged-editor-{{ $selectedStagedMediaAssetId }}">
+                            {{ $this->stagedArtworkForm }}
+                        </div>
+                        <x-admin.stage-editor-actions
+                            aria-label="Staged Artwork actions"
+                            :discard="'discardStagedMedia('.$selectedStagedMediaAssetId.')'"
+                            submit="createSelectedStagedArtwork"
+                            discard-all="discardAllStagedMedia"
+                            submit-all="createAllStagedArtworks"
+                            x-show="panel === 'upload'" x-cloak
+                            discard-title="Remove from Stage; delete a new, unused file from Storage"
+                            discard-aria-label="Discard staged Artwork safely"
+                            submit-title="Submit and publish Artwork in Working"
+                            submit-aria-label="Submit and publish staged Artwork"
+                            discard-all-title="Remove all staged Artworks; delete new, unused files from Storage"
+                            discard-all-aria-label="Discard all staged Artworks safely"
+                            submit-all-title="Submit and publish all staged Artworks"
+                            submit-all-aria-label="Submit and publish all staged Artworks"
+                        />
+                @endif
+                @if ($selectedStageArtworkId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'selected'" x-cloak wire:change="rememberSelectedGalleryArtworkChanges"
+                        wire:key="gallery-selected-editor-{{ $selectedStageArtworkId }}">
+                        {{ $this->selectedGalleryArtworkForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected Artwork edit actions"
+                        discard="revertSelectedGalleryArtworkChanges"
+                        submit="submitSelectedGalleryArtworkChanges"
+                        discard-all="revertSelectedGalleryArtworkChanges(true)"
+                        submit-all="submitSelectedGalleryArtworkChanges(true)"
+                        x-show="panel === 'selected'" x-cloak
+                        discard-title="Revert unsaved changes; keep this Artwork and its media"
+                        discard-all-title="Revert all unsaved edits; do not delete any selected Artwork"
+                    />
+                @endif
+                    <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'settings'" x-cloak
+                        aria-label="Gallery settings">
+                        {{ $this->galleryStageSettingsForm }}
+                    </div>
+            </div>
 
+            <div class="gallery-stage__preview admin-visual-stage__pane admin-visual-stage__preview-pane">
+                <header class="gallery-stage__preview-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading"
+                        x-text="previewKind === 'staged' ? 'Staged Artwork preview' : 'Live preview'">{{ $galleryStagePreview === 'staged' ? 'Staged Artwork preview' : 'Live preview' }}</h2>
 
+                </header>
 
-        <div class="gallery-workspace__result-surface">
-            <x-admin.controls class="admin-data-controls--dashboard-responsive gallery-workspace__controls" aria-label="Gallery controls" metric-grid :filter-count="2" :search-span="2">
+                <x-admin.live-preview
+                    class="gallery-stage__live-preview"
+                    :heading="false"
+                    :url="$stagePublicUrl"
+                    :frame-title="$this->galleryStagePreviewTitle()"
+                    wire:key="gallery-live-preview"
+                >
+                    <x-slot:focusAction>
+                        <button class="admin-action admin-stage-tool-icon {{ $galleryPreviewAutoFocus ? 'is-primary' : '' }}"
+                            type="button" wire:click="toggleGalleryPreviewAutoFocus"
+                            aria-label="Auto-focus preview to selection"
+                            aria-pressed="{{ $galleryPreviewAutoFocus ? 'true' : 'false' }}"
+                            title="{{ $galleryPreviewAutoFocus ? 'Auto-focus selection on' : 'Auto-focus selection off' }}">
+                            <x-filament::icon icon="heroicon-m-cursor-arrow-rays" />
+                        </button>
+                    </x-slot:focusAction>
+                </x-admin.live-preview>
+            </div>
+        </section>
+
+        <div class="gallery-workspace__result-surface admin-visual-stage-followup admin-view-switcher"
+            data-admin-view-mode="{{ $viewMode }}"
+            x-data="{ viewMode: $wire.entangle('viewMode').live }"
+            x-bind:data-admin-view-mode="viewMode">
+            <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact gallery-workspace__controls" aria-label="Gallery controls" metric-grid :filter-count="2" :search-span="2">
                 <x-slot:search>
                     <label class="admin-data-field">
                         <span>{{ __('Search') }}</span>
@@ -114,15 +265,15 @@
                         <select wire:model.live="statusFilter">
                             <option value="any">{{ __('Any') }}</option>
                             <option value="published">{{ __('Published') }}</option>
-                            <option value="draft">{{ __('Draft') }}</option>
+                            <option value="draft">{{ __('Unpublished') }}</option>
                         </select>
                     </label>
 
                     <label class="admin-data-field">
-                        <span>{{ __('Readiness') }}</span>
-                        <select wire:model.live="readinessFilter">
+                        <span title="Ready to publish requires a published Gallery, a title, a public URL, one available primary image or video, ALT text, and its generated preview. Artwork Date, material, dimensions and description are optional.">{{ __('Publish readiness') }}</span>
+                        <select wire:model.live="readinessFilter" aria-label="Filter by publish readiness">
                             <option value="any">{{ __('Any') }}</option>
-                            <option value="ready">{{ __('Ready') }}</option>
+                            <option value="ready">{{ __('Ready to publish') }}</option>
                             <option value="needs-attention">{{ __('Needs attention') }}</option>
                         </select>
                     </label>
@@ -144,30 +295,24 @@
                                 <span class="admin-action__label">{{ __('Settings') }}</span>
                             </button>
                             <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('addArtwork')" aria-label="Add artwork">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Artwork->mini()" class="admin-action__icon" />
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Add artwork') }}</span>
                             </button>
                             <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('materialPresets')" aria-label="Materials">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Materials->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Materials') }}</span>
                             </button>
-                            @if ($galleryContext['preview_url'])
-                                <a class="admin-action admin-action--with-icon" href="{{ $galleryContext['preview_url'] }}" target="_blank" rel="noopener" aria-label="Preview Gallery">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </a>
-                            @else
-                                <button class="admin-action admin-action--with-icon" type="button" disabled title="A preview URL is unavailable for this Gallery" aria-label="Preview Gallery">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </button>
-                            @endif
                         </div>
+                    </div>
+                    <div class="admin-data-control-group gallery-workspace__view-group">
+                        <span class="admin-data-control-label">{{ __('View') }}</span>
+                        <x-admin.view-options :view-mode="$viewMode" label="Artwork view" />
                     </div>
                 </x-slot:actions>
 
                 <x-slot:selection>
-                    <div class="admin-data-control-group admin-selection admin-selection--free-count" x-data="{ open: false }" x-on:keydown.escape.window="open = false">
+                    <div class="admin-data-control-group admin-selection"
+                        x-data="{ open: false }" x-on:keydown.escape.window="open = false">
                         <span class="admin-data-control-label">{{ __('Selection') }}</span>
                         <div class="admin-selection__anchor">
                             <button
@@ -188,7 +333,7 @@
                                 <button class="admin-action" type="button" role="menuitem" x-on:click="open = false" wire:click="moveSelectedArtworks('down')" @disabled(! $selectedCanMoveDown)>{{ __('Move selected down') }}</button>
                                 <button class="admin-action" type="button" role="menuitem" x-on:click="open = false" wire:click="mountAction('publishSelectedArtworks')" @disabled(! $selectedCanPublish)>{{ __('Publish selected') }}</button>
                                 <button class="admin-action" type="button" role="menuitem" x-on:click="open = false" wire:click="mountAction('unpublishSelectedArtworks')" @disabled(! $selectedHasPublished)>{{ __('Unpublish selected') }}</button>
-                                <button class="admin-action" type="button" role="menuitem" x-on:click="open = false" wire:click="mountAction('deleteSelectedArtworks')" @disabled(! $selectedAllDraft)>{{ __('Delete selected') }}</button>
+                                <button class="admin-action" type="button" role="menuitem" x-on:click="open = false" wire:click="mountAction('deleteSelectedArtworks')">{{ __('Delete selected') }}</button>
                             </div>
                         </div>
                         <span class="admin-selection__count" aria-label="{{ count($selectedArtworkIds) }} selected">{{ count($selectedArtworkIds) }}</span>
@@ -197,8 +342,11 @@
             </x-admin.controls>
 
             @if ($artworks !== [])
+                @include('filament.resources.artworks.partials.gallery-artwork-table')
+                <x-admin.add-row data-admin-view-panel="table" wire:click="mountAction('addArtwork')">Add artwork</x-admin.add-row>
                 <section
                     class="admin-gallery-grid"
+                    data-admin-view-panel="grid"
                     aria-label="Artwork sequence for {{ $galleryContext['name'] }}"
                     @if ($reorderEnabled) wire:sort="sortArtwork" @endif
                 >
@@ -227,19 +375,6 @@
                             </button>
 
                             <div class="gallery-workspace__primary-actions" aria-label="Primary actions for {{ $artwork['title'] }}">
-                                @if ($artwork['public_url'])
-                                    <a
-                                        class="gallery-workspace__icon-action gallery-workspace__primary-action"
-                                        href="{{ $artwork['public_url'] }}"
-                                        target="_blank"
-                                        rel="noopener"
-                                        draggable="false"
-                                        title="View public artwork"
-                                        aria-label="View {{ $artwork['title'] }} on the public site"
-                                    >
-                                        <x-filament::icon :icon="\App\Filament\Support\AdminIcon::OpenPublic->mini()" />
-                                    </a>
-                                @endif
                                 @if ($artwork['state'] === 'published')
                                     <button
                                         class="gallery-workspace__icon-action gallery-workspace__primary-action"
@@ -274,88 +409,22 @@
 
                             <div class="admin-gallery-grid__caption">
                                 <div class="admin-gallery-grid__identity">
-                                    <div
-                                        class="gallery-workspace__title-editor"
-                                        x-data="{
-                                            editing: false,
-                                            saving: false,
-                                            original: '',
-                                            value: '',
-                                            normalize(value) { return value.trim().replace(/\s+/g, ' ') },
-                                            start() {
-                                                this.value = this.original
-                                                this.editing = true
-                                                this.$nextTick(() => this.$refs.input.select())
-                                            },
-                                            cancel() {
-                                                this.value = this.original
-                                                this.editing = false
-                                                this.saving = false
-                                            },
-                                            commit() {
-                                                if (! this.editing || this.saving) return
-                                                const next = this.normalize(this.value)
-                                                if (next === this.normalize(this.original)) {
-                                                    this.value = this.original
-                                                    this.editing = false
-                                                    return
-                                                }
-
-                                                this.saving = true
-                                                $wire.renameArtwork({{ $artwork['id'] }}, next)
-                                                    .then((saved) => {
-                                                        if (saved) {
-                                                            this.original = saved
-                                                            this.value = saved
-                                                        } else {
-                                                            this.value = this.original
-                                                        }
-                                                        this.editing = false
-                                                        this.saving = false
-                                                    })
-                                                    .catch(() => {
-                                                        this.value = this.original
-                                                        this.editing = false
-                                                        this.saving = false
-                                                    })
-                                            },
-                                        }"
-                                        x-init="original = $refs.initialTitle.textContent; value = original"
-                                    >
-                                        <span x-ref="initialTitle" hidden>{{ $artwork['title'] }}</span>
-                                        <button class="gallery-workspace__title-button" type="button" x-show="!editing" x-on:click="start" title="Rename artwork">
-                                            <strong x-text="original">{{ $artwork['title'] }}</strong>
-                                        </button>
-                                        <input
-                                            class="gallery-workspace__title-input"
-                                            x-ref="input"
-                                            x-show="editing"
-                                            x-cloak
-                                            x-model="value"
-                                            x-on:keydown.enter.prevent="commit"
-                                            x-on:keydown.escape.stop.prevent="cancel"
-                                            x-on:blur="commit"
-                                            maxlength="240"
-                                            aria-label="Rename {{ $artwork['title'] }}"
-                                        >
-                                    </div>
-                                    <span>
-                                        @if ($artwork['year']){{ $artwork['year'] }}@endif
-                                        @if ($artwork['dimensions']){{ $artwork['year'] ? ' · ' : '' }}{{ $artwork['dimensions'] }}@endif
-                                        @if ($artwork['medium']){{ ($artwork['year'] || $artwork['dimensions']) ? ' · ' : '' }}{{ $artwork['medium'] }}@endif
-                                    </span>
-                                    <small class="admin-gallery-grid__analytics">
-                                        @if ($artwork['analytics']['available'])
-                                            30d · {{ number_format($artwork['analytics']['views']) }} views · {{ number_format($artwork['analytics']['opens']) }} opens · {{ number_format($artwork['analytics']['zooms']) }} zooms · {{ $artwork['analytics']['attention'] }} attention
-                                        @else
-                                            30d analytics unavailable
-                                        @endif
-                                    </small>
+                                    <x-admin.artwork-title-editor :artwork="$artwork" />
+                                    @php($artworkMeta = implode(', ', array_filter([
+                                        $artwork['year'] ? (string) $artwork['year'] : null,
+                                        $artwork['dimensions'] ?: null,
+                                        $artwork['medium'] ?: null,
+                                    ])))
+                                    <span title="{{ $artworkMeta }}">{{ $artworkMeta }}</span>
+                                    @php($analyticsSummary = $artwork['analytics']['available']
+                                        ? '30d: '.\App\Domain\Content\RegionalFormats::adminNumber($artwork['analytics']['views']).' views, '.\App\Domain\Content\RegionalFormats::adminNumber($artwork['analytics']['opens']).' opens, '.\App\Domain\Content\RegionalFormats::adminNumber($artwork['analytics']['zooms']).' zooms, '.$artwork['analytics']['attention'].' attention'
+                                        : '30d: analytics unavailable')
+                                    <small class="admin-gallery-grid__analytics" title="{{ $analyticsSummary }}">{{ $analyticsSummary }}</small>
                                 </div>
                                 <span class="admin-gallery-grid__state {{ $artwork['state'] === 'published' ? 'is-published' : '' }}">
                                     {{ $artwork['state_label'] }}
                                     @if ($artwork['state'] !== 'published')
-                                        <span>· {{ $artwork['readiness_label'] }}</span>
+                                        <span>, {{ $artwork['readiness_label'] }}</span>
                                     @endif
                                 </span>
                             </div>
@@ -410,8 +479,7 @@
                                         class="gallery-workspace__icon-action"
                                         type="button"
                                         wire:click="mountAction('deleteArtwork', { artwork: {{ $artwork['id'] }} })"
-                                        @disabled($artwork['state'] !== 'draft')
-                                        title="{{ $artwork['state'] === 'draft' ? 'Delete artwork' : 'Unpublish artwork before deleting' }}"
+                                        title="Delete Artwork (optionally with its Storage file)"
                                         aria-label="Delete artwork {{ $artwork['title'] }}"
                                     >
                                         <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Delete->mini()" />
@@ -422,13 +490,13 @@
                     @endforeach
                 </section>
             @elseif ($unfilteredArtworkCount > 0)
-                <x-admin.empty-state title="No matching artworks" minimal>
+                <x-admin.empty-state title="No matches" minimal>
                     <x-slot:actions>
-                        <button class="admin-action" type="button" wire:click="resetFilters">{{ __('Clear filters') }}</button>
+                        <x-admin.clear-filters label="Clear filters" wire:click="resetFilters" />
                     </x-slot:actions>
                 </x-admin.empty-state>
             @else
-                <x-admin.empty-state title="No artworks added to this Gallery" minimal>
+                <x-admin.empty-state title="Empty" minimal>
                     <x-slot:actions>
                         <button class="admin-action" type="button" wire:click="mountAction('addArtwork')">{{ __('Add artwork') }}</button>
                     </x-slot:actions>

@@ -5,6 +5,7 @@ namespace App\Domain\Media;
 use App\Jobs\PrepareMediaRightsImage;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -55,18 +56,26 @@ class MediaIngestService
     }
 
     /** @return array{asset:MediaAsset,duplicate:bool} */
-    public function ingestUnique(UploadedFile $upload, bool $fromPrivateStaging = false): array
+    public function ingestUnique(UploadedFile $upload, bool $fromPrivateStaging = false, ?Closure $onProgress = null): array
     {
         $lock = $this->acquireIngestLock();
 
         try {
+            $onProgress?->__invoke('checking');
             $duplicate = $this->findReusableOriginal($upload);
             if ($duplicate instanceof MediaAsset) {
+                $onProgress?->__invoke('finalizing');
+
                 return ['asset' => $duplicate, 'duplicate' => true];
             }
 
+            // Thumbnail/poster generation is required before a MediaAsset
+            // becomes available to both Storage and the Gallery Stage preview.
+            $onProgress?->__invoke('preparing');
             $prepared = $this->prepareForIngest($upload);
+            $onProgress?->__invoke('saving');
             $asset = $this->storePreparedLocked($upload, $prepared, $fromPrivateStaging);
+            $onProgress?->__invoke('finalizing');
             if (config('media.rights_preparation_enabled', false) === true) {
                 PrepareMediaRightsImage::dispatch((int) $asset->getKey())->afterCommit();
             }
@@ -113,9 +122,10 @@ class MediaIngestService
             ->orderBy('id')
             ->get();
 
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
         foreach ($candidates as $asset) {
             $mime = (string) $asset->getAttribute('mime_type');
-            if ($size > MediaTypePolicy::maxBytesFor($mime)) {
+            if ($quota !== null && $size > $quota) {
                 continue;
             }
 
@@ -276,6 +286,9 @@ class MediaIngestService
                     'storage_key' => $originalKey,
                     'original_filename' => $this->basename($upload->getClientOriginalName()),
                     'mime_type' => $prepared['mime'],
+                    'alt_text' => MediaTypePolicy::isImage($prepared['mime']) || MediaTypePolicy::isVideo($prepared['mime'])
+                        ? MediaAssetEditorialService::defaultAltTextFromFilename($upload->getClientOriginalName())
+                        : null,
                     'byte_size' => $prepared['size'],
                     'sha256' => $prepared['sha256'],
                     'state' => 'available',
@@ -375,8 +388,9 @@ class MediaIngestService
             throw $this->validationFailure('The uploaded media type is not allowed.');
         }
 
-        if ($size > MediaTypePolicy::maxBytesFor($mime)) {
-            throw $this->validationFailure('The uploaded media has an invalid size for this media type.');
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
+        if ($quota !== null && $size > $quota) {
+            throw $this->validationFailure('The uploaded media exceeds the site storage allowance.');
         }
 
         $sha256 = @hash_file('sha256', $path);

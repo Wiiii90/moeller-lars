@@ -157,7 +157,7 @@
         display: none;
     }
 
-    .home-workspace__skip-row{
+    .gallery-hero-workspace__skip-row{
         grid-template-columns: minmax(0, 1fr) auto;
     }
 
@@ -201,11 +201,15 @@
         --admin-hierarchy-position-column: 2.5rem;
         --admin-hierarchy-drag-column: 2rem;
         --admin-hierarchy-actions-column: minmax(9rem, 34%);
-        --admin-hierarchy-component-column: clamp(7.5rem, 18%, 9rem);
+        --admin-hierarchy-name-column: minmax(0, 10%);
+        --admin-hierarchy-component-column: clamp(6.5rem, 15%, 8rem);
+        --admin-hierarchy-layout-column: clamp(6.5rem, 15%, 8.5rem);
         --admin-hierarchy-columns:
             var(--admin-hierarchy-position-column)
             var(--admin-hierarchy-drag-column)
+            var(--admin-hierarchy-name-column)
             var(--admin-hierarchy-component-column)
+            var(--admin-hierarchy-layout-column)
             minmax(0, 1fr)
             var(--admin-hierarchy-actions-column)
             var(--admin-table-selection-width);
@@ -214,15 +218,15 @@
 
 }
 
-@container admin-table (max-width: 54rem){
-    .home-source-table :is(.home-source-table__candidates, .home-source-table__artworks, .home-source-table__year, .home-source-table__col-candidates, .home-source-table__col-artworks, .home-source-table__col-year){
-        display: none !important;
-    }
+/* Home source table keeps Candidates as the sole elastic column.
+ * Gallery identity and candidate counts retain shared responsive metadata;
+ * Actions and the terminal Selection rail keep their canonical alignment. */
+@container admin-table (max-width: 64rem){
+    .gallery-hero-source-table .admin-responsive-meta { display: block; }
+}
 
-    .home-source-table__col-gallery{ width: auto !important; }
-    .home-source-table__col-status{ width: 7rem !important; }
-    .home-source-table__col-actions{ width: 14.75rem !important; }
-    .home-source-table .admin-responsive-meta{ display: block; }
+@container admin-table (max-width: 54rem){
+    .gallery-hero-source-table__col-gallery { width: var(--admin-table-one-half-units) !important; }
 }
 
 /* Table-specific Narrow reduction for the already-reviewed Home table.
@@ -274,9 +278,6 @@
         margin-left: 0 !important;
     }
 
-    .general-appearance-mode-row > .fi-sc,
-    .general-appearance-parameter-row > .fi-sc,
-    .general-appearance-center-row > .fi-sc,
     .general-two-column-settings > .fi-sc{
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
@@ -287,28 +288,14 @@
         padding-left: .35rem;
     }
 
-    .home-workspace__skip-row{
+    .gallery-hero-workspace__skip-row{
         grid-template-columns: minmax(0, 1fr);
     }
 
 }
 
 @container admin-table (max-width: 38rem){
-    .home-source-table :is(.home-source-table__status, .home-source-table__col-status){
-        display: none;
-    }
-
-    .home-source-table__col-gallery{ width: auto !important; }
-    .home-source-table__col-actions{ width: 3.15rem !important; }
-
-    .home-source-table .admin-row-actions-heading{
-        --admin-row-actions-width: 3.15rem;
-    }
-
-    .home-source-table .admin-responsive-meta{
-        display: block;
-    }
-
+    .gallery-hero-source-table__col-gallery { width: var(--admin-table-two-units) !important; }
 }
 
 /* Extreme widths: the task surface wins over summary statistics. */
@@ -417,40 +404,29 @@
         border-right: 0 !important;
     }
 
-    .general-appearance-stage{
-        display: grid !important;
+    /* One editor-only Narrow/Minimal state for direct Gallery and Journal
+     * Stage pairs. The toolbar still owns every editorial action. */
+    .admin-visual-stage--editor-preview{
         grid-template-columns: minmax(0, 1fr) !important;
         grid-template-rows: minmax(0, 1fr) !important;
     }
-
-    .general-appearance-stage::after{
+    .admin-visual-stage--editor-preview::after{
         display: none !important;
+        content: none !important;
     }
-
-    .general-appearance-stage__controls{
-        display: grid !important;
-        grid-column: 1 / -1 !important;
+    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane{
+        grid-column: 1 !important;
         grid-row: 1 !important;
         width: 100% !important;
         height: 100% !important;
-        margin: 0 !important;
-        padding-right: 0 !important;
-        padding-left: 0 !important;
-        overflow: hidden !important;
+        padding-inline: 0 !important;
     }
-
-    .general-appearance-stage__preview{
+    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
         display: none !important;
     }
 
-    /* The active tab remains the sole height owner even without Preview. */
-    .general-appearance-stage.admin-visual-stage--expanded{
-        grid-template-rows: minmax(var(--admin-visual-stage-height), max-content) !important;
-    }
-
-    .general-appearance-stage.admin-visual-stage--expanded .general-appearance-stage__controls{
-        height: auto !important;
-    }
+    /* Expanded General keeps the same stable stage height and one field
+     * scroller when the parallel Live Preview is intentionally hidden. */
 }
 
 @media (max-width: 63.99rem){
@@ -697,11 +673,14 @@
         --admin-hierarchy-position-column: 3rem;
         --admin-hierarchy-drag-column: 2rem;
         --admin-hierarchy-actions-column: var(--admin-row-actions-move-state-delete-compact-width);
+        --admin-hierarchy-name-column: minmax(0, 10%);
         --admin-hierarchy-component-column: clamp(7.5rem, 18%, 9rem);
         --admin-hierarchy-columns:
             var(--admin-hierarchy-position-column)
             var(--admin-hierarchy-drag-column)
+            var(--admin-hierarchy-name-column)
             var(--admin-hierarchy-component-column)
+            var(--admin-hierarchy-layout-column)
             minmax(0, 1fr)
             var(--admin-hierarchy-actions-column)
             var(--admin-table-selection-width);
@@ -713,86 +692,58 @@
     .custom-page-component-sequence{
         --admin-hierarchy-position-column: 3rem;
         --admin-hierarchy-drag-column: 1.75rem;
+        --admin-hierarchy-layout-column: 5.5rem;
+        --admin-hierarchy-name-column: minmax(0, 4.5rem);
+        --admin-hierarchy-component-column: 5.5rem;
     }
 }
 
 /* Home selects semantic members for the shared Dashboard-style 6 / 3 / 2
  * metric geometry. Divider axes and track sizing belong to
  * .admin-metrics--six-state, not to individual metric children. */
-.admin-home-workspace :is(.home-metric--visits, .home-metric--components){
+.admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
     padding-left: 0 !important;
 }
 
 @container admin-workspace (max-width: 64rem){
-    .admin-home-workspace .home-metric{
+    .admin-gallery-hero-workspace .gallery-hero-metric{
         display: none !important;
     }
 
-    .admin-home-workspace :is(
-        .home-metric--visits,
-        .home-metric--eligible,
-        .home-metric--candidates,
-        .home-metric--components,
-        .home-metric--images,
-        .home-metric--media
+    .admin-gallery-hero-workspace :is(
+        .gallery-hero-metric--visits,
+        .gallery-hero-metric--eligible,
+        .gallery-hero-metric--candidates,
+        .gallery-hero-metric--components,
+        .gallery-hero-metric--images,
+        .gallery-hero-metric--media
     ){
         display: block !important;
     }
 
-    .admin-home-workspace :is(.home-metric--visits, .home-metric--components){
+    .admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
         padding-left: 0 !important;
     }
 }
 
 @media (max-width: 63.99rem){
     @container admin-workspace (max-width: 38rem){
-        .admin-home-workspace .home-metric{
+        .admin-gallery-hero-workspace .gallery-hero-metric{
             display: none !important;
         }
 
-        .admin-home-workspace :is(
-            .home-metric--visits,
-            .home-metric--eligible,
-            .home-metric--components,
-            .home-metric--media
+        .admin-gallery-hero-workspace :is(
+            .gallery-hero-metric--visits,
+            .gallery-hero-metric--eligible,
+            .gallery-hero-metric--components,
+            .gallery-hero-metric--media
         ){
             display: block !important;
         }
 
-        .admin-home-workspace :is(.home-metric--visits, .home-metric--components){
+        .admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
             padding-left: 0 !important;
         }
-    }
-}
-
-/* Home Hero stage shell fallback: Burger may force the accepted Narrow stage,
- * but it does not create a separate metric state. */
-@media (min-width: 38.01rem) and (max-width: 63.99rem){
-    .home-hero-surface{
-        display: grid !important;
-        height: var(--admin-visual-stage-height) !important;
-        grid-template-columns: minmax(0, 1fr) !important;
-        overflow: hidden !important;
-    }
-
-    .home-hero-surface::before,
-.home-hero-surface::after{
-        display: none !important;
-        content: none !important;
-    }
-
-    .home-hero-surface > .home-hero-surface__visual{
-        display: grid !important;
-        grid-column: 1 / -1 !important;
-        width: 100% !important;
-        height: 100% !important;
-        min-width: 0 !important;
-        min-height: 0 !important;
-        padding: var(--admin-stage-divider-inset) 0 !important;
-    }
-
-    .home-hero-surface > .home-hero-rail{
-        display: none !important;
     }
 }
 
@@ -1000,7 +951,7 @@
  * not opted into .admin-metrics--six-state. The explicit six-state contract
  * above is authoritative for Dashboard-derived task surfaces. */
 @container admin-workspace (max-width: 54rem){
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
         --admin-metric-columns: 3 !important;
         position: relative;
         display: grid !important;
@@ -1009,7 +960,7 @@
         gap: 0 !important;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
         box-sizing: border-box;
         grid-column: auto !important;
         grid-row: auto !important;
@@ -1023,8 +974,8 @@
         border-right: 0 !important;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before,
-.admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before,
+.admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
         position: absolute;
         z-index: 1;
         top: 0;
@@ -1035,11 +986,11 @@
         pointer-events: none;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
         left: 33.333333%;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
         left: 66.666667%;
     }
 }
@@ -1047,7 +998,7 @@
 /* Minimal is always exact 50/50. The second column can never inherit a
  * two-track span from its original six-cell source position. */
 @container admin-workspace (max-width: 38rem){
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
         --admin-metric-columns: 2 !important;
         position: relative;
         display: grid !important;
@@ -1056,7 +1007,7 @@
         gap: 0 !important;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
         grid-column: auto !important;
         grid-row: auto !important;
         width: 100% !important;
@@ -1069,7 +1020,7 @@
         border-right: 0 !important;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
         position: absolute;
         z-index: 1;
         top: 0;
@@ -1081,7 +1032,7 @@
         pointer-events: none;
     }
 
-    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-home-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
         display: none !important;
         content: none !important;
     }

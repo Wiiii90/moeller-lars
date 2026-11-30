@@ -1,10 +1,11 @@
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
     <div
         class="admin-partial-date"
-        x-data="adminPartialDateControl($wire.entangle('{{ $getStatePath() }}'), @js($region))"
+        x-data="adminPartialDateControl($wire.entangle('{{ $getStatePath() }}'){{ $liveUpdates ? '.live' : '' }}, @js($region), @js($timeOptions))"
         x-on:keydown.escape.window="close()"
         x-on:resize.window="reposition()"
-        x-on:scroll.window="reposition()"
+        x-on:scroll.window.capture="reposition()"
+        x-on:admin-date-picker-opened.window="if ($event.detail.owner !== $el) close()"
     >
         <button type="button"
             class="admin-partial-date__trigger"
@@ -12,19 +13,19 @@
             x-on:click="toggle()"
             x-bind:aria-expanded="open"
             aria-haspopup="dialog"
-            aria-label="{{ $accessibleLabel }}: choose year, month or exact date"
+            aria-label="{{ $accessibleLabel }}: {{ $timeOptions ? 'choose date and time' : 'choose year, month or exact date' }}"
         >
             <span x-text="display"></span>
             <x-filament::icon icon="heroicon-o-calendar-days" class="admin-partial-date__icon" />
         </button>
 
-        <template x-teleport="body">
-            <section class="admin-partial-date__popover"
-                x-cloak x-show="open"
+        <section class="admin-partial-date__popover"
+                x-ref="popover"
+                popover="manual"
                 x-bind:style="position"
                 role="dialog"
-                aria-label="{{ $accessibleLabel }} date picker"
-                x-on:click.outside="if (!$event.target.closest('.admin-partial-date__trigger')) close()"
+                aria-label="{{ $accessibleLabel }} {{ $timeOptions ? 'date and time picker' : 'date picker' }}"
+                x-on:click.outside="if (!$refs.trigger.contains($event.target)) close()"
             >
                 <div class="admin-partial-date__modes" aria-label="Date precision">
                     <button type="button" x-on:click="chooseMode('year')" x-bind:aria-pressed="mode === 'year'">Year</button>
@@ -67,10 +68,31 @@
                     </template>
                 </div>
 
+                <div class="admin-partial-date__time" x-show="withTime" aria-label="Time of day">
+                    <span class="admin-partial-date__time-label">Time</span>
+                    <label class="admin-partial-date__time-input">
+                        <span class="sr-only">Hour</span>
+                        <input type="number" x-show="!is12Hour" min="0" max="23" step="1"
+                            x-model.number="hour" aria-label="Hour (24-hour clock)" />
+                        <input type="number" x-show="is12Hour" min="1" max="12" step="1"
+                            x-model.number="hour12" aria-label="Hour (12-hour clock)" />
+                    </label>
+                    <span aria-hidden="true">:</span>
+                    <label class="admin-partial-date__time-input">
+                        <span class="sr-only">Minute</span>
+                        <input type="number" min="0" max="59" step="1" x-model.number="minute" aria-label="Minute" />
+                    </label>
+                    <select x-show="is12Hour" x-model="period" aria-label="AM or PM">
+                        <option value="AM">AM</option>
+                        <option value="PM">PM</option>
+                    </select>
+                    <button type="button" class="admin-partial-date__apply"
+                        x-bind:disabled="!canApplyDateTime" x-on:click="applyDateTime()">Apply</button>
+                </div>
+
                 <div class="admin-partial-date__footer">
                     <button type="button" x-on:click="clear()" x-bind:disabled="!value">Clear date</button>
                 </div>
-            </section>
-        </template>
+        </section>
     </div>
 </x-dynamic-component>

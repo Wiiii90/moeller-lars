@@ -4,58 +4,71 @@ namespace App\Filament\Support;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\SitePageHeading;
+use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use Closure;
 use Filament\Actions\Contracts\HasActions;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Get;
+use Filament\Forms\Components\Hidden;
+use Filament\Schemas\Components\Group;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
-/** Shared form schema for the Pages Edit dialog and Home settings. */
+/** Shared inherited heading override panel for Pages creation and editing. */
 final class PageHeadingFields
 {
-    /** Persist each heading field through the owner on a Livewire update. */
-    public static function schema(?Closure $persist = null, string $successTitle = 'Page updated'): Grid
+    /**
+     * The shared panel owns page-local overrides only; Pages Settings owns
+     * the global defaults. Editing autosaves; Create persists with the page.
+     */
+    public static function schema(?Closure $persist = null, string $successTitle = 'Page updated'): Group
     {
-        return Grid::make()
-            ->columns(['md' => 2])
-            ->schema([
-                Toggle::make('content_heading_enabled')
-                    ->label('Show page heading')
-                    ->default(false)
-                    ->live()
-                    ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_enabled', (bool) $state, $successTitle))
-                    ->columnSpanFull(),
-                TextInput::make('content_heading_override')
-                    ->label('Heading text')
-                    ->placeholder('Use page name')
-                    ->maxLength(160)
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_override', $state, $successTitle))
-                    ->visible(fn (Get $get): bool => (bool) $get('content_heading_enabled'))
-                    ->columnSpanFull(),
-                Select::make('content_heading_alignment')
-                    ->label('Alignment')
-                    ->options(SitePageHeading::ALIGNMENTS)
-                    ->default('left')
-                    ->native()
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_alignment', $state, $successTitle))
-                    ->visible(fn (Get $get): bool => (bool) $get('content_heading_enabled')),
-                Select::make('content_heading_divider')
-                    ->label('Divider below heading')
-                    ->options(SitePageHeading::DIVIDERS)
-                    ->default('none')
-                    ->native()
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_divider', $state, $successTitle))
-                    ->visible(fn (Get $get): bool => (bool) $get('content_heading_enabled')),
-            ]);
+        [$heading, $alignment, $divider] = self::detailFields($persist, $successTitle);
+        // The switch controls only this page's explicit override. Inherit
+        // preserves all global defaults even when globally visible. Its
+        // form state must never mirror effective heading visibility.
+        return Group::make([
+            Hidden::make('content_heading_mode')->default('inherit'),
+            AdminPanelControl::make('Override heading', 'content_heading_enabled', [
+                AdminPanelControl::inlineFields([$heading, $alignment, $divider], leadingHalf: true),
+            ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
+                $mode = (bool) $state ? 'show' : 'inherit';
+                $set('content_heading_mode', $mode);
+                self::persist($livewire, $persist, 'content_heading_mode', $mode, $successTitle);
+            },
+                collapsible: true,
+                bodyColumns: ['default' => 1],
+                dense: true,
+                defaultEnabled: false,
+            ),
+        ])->columns(1)->columnSpanFull();
+    }
+
+    /** @return list<mixed> */
+    public static function detailFields(?Closure $persist = null, string $successTitle = 'Page updated'): array
+    {
+        return [
+            AdminControl::text('content_heading_override')
+                ->label('Heading text')
+                ->placeholder(fn (\Filament\Schemas\Components\Utilities\Get $get): string =>
+                    trim((string) ($get('name') ?? '')) ?: 'Use page name')
+                ->maxLength(160)
+                ->live(onBlur: true)
+                ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_override', $state, $successTitle)),
+            AdminControl::select('content_heading_alignment')
+                ->label('Alignment')
+                ->options(SitePageHeading::ALIGNMENTS)
+                ->default('left')
+                ->native()
+                ->live()
+                ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_alignment', $state, $successTitle)),
+            AdminControl::select('content_heading_divider')
+                ->label('Divider')
+                ->options(SitePageHeading::DIVIDERS)
+                ->default('none')
+                ->native()
+                ->live()
+                ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_divider', $state, $successTitle)),
+        ];
     }
 
     /**
