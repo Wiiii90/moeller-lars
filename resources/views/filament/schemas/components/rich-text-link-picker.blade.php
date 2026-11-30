@@ -24,7 +24,7 @@
             inputmode="url"
             spellcheck="false"
             autocomplete="url"
-            placeholder="https://example.com"
+            placeholder="www.example.com or http(s)://..."
             class="admin-form-control"
             aria-label="{{ __('Link URL') }}"
             aria-required="true"

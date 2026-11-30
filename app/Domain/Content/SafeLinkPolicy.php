@@ -5,12 +5,14 @@ namespace App\Domain\Content;
 final class SafeLinkPolicy
 {
     /**
-     * Accept ordinary host-first website input but always store a safe,
-     * absolute HTTP(S) URL. Keep the existing isAllowed() strict for rendered
-     * links, rich text and already-persisted content.
+     * Accept host-first website input as an absolute HTTP URL, allowing
+     * HTTP-only destinations without guessing that they support HTTPS.
+     * Explicit HTTP and HTTPS schemes remain authoritative, including when
+     * an HTTP website redirects to HTTPS. isAllowed() stays strict for rendered
+     * links, rich text and persisted content.
      *
-     * Explicit schemes other than HTTP(S), protocol-relative URLs, credentials
-     * and malformed values are rejected, never silently rewritten.
+     * Explicit other schemes, protocol-relative URLs, credentials and malformed
+     * values are rejected, never silently rewritten.
      */
     public function normalizeHttpUrl(string $input): ?string
     {
@@ -33,7 +35,7 @@ final class SafeLinkPolicy
 
             $url = $input;
         } else {
-            $url = 'https://'.$input;
+            $url = 'http://'.$input;
         }
 
         if (mb_strlen($url) > 2048) {

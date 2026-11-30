@@ -100,8 +100,9 @@ final class AdminControl
 
     /**
      * Website entry accepts a bare domain such as www.example.de and stores
-     * an absolute, validated HTTPS URL. Native type=url validation is not used
-     * here because it blocks host-first input before server normalization.
+     * an absolute, validated HTTP URL. Explicit HTTPS input remains HTTPS.
+     * Native type=url validation is not used because it blocks host-first
+     * input before server normalization.
      */
     public static function url(string $name, ?string $label = null): TextInput
     {
@@ -116,7 +117,7 @@ final class AdminControl
                     return;
                 }
                 if (! is_string($value) || app(SafeLinkPolicy::class)->normalizeHttpUrl($value) === null) {
-                    $fail('Enter a website address such as www.example.de or https://example.de.');
+                    $fail('Enter a website address such as www.example.de, http://example.de or https://example.de.');
                 }
             })
             ->dehydrateStateUsing(static fn (mixed $state): mixed =>

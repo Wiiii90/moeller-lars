@@ -169,7 +169,7 @@ final class AdminRichText
                                 if (!/^[a-z][a-z\d+.-]*:/i.test(url)) {
                                     url = /^[^/@\s]+@[^/@\s]+$/.test(url)
                                         ? 'mailto:' + url
-                                        : 'https://' + url
+                                        : 'http://' + url
                                 }
 
                                 if (/^mailto:/i.test(url)) {
