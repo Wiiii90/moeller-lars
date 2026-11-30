@@ -21,7 +21,7 @@ final class AdminPanelControl
      *  presentation variants. The original Filament fields keep their own
      *  state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = false, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null): Group
     {
         $toggle = AdminControl::toggle($enabledField, $title)
             ->inline()
@@ -73,6 +73,28 @@ final class AdminPanelControl
                 : ['class' => $classes])
             ->columnSpanFull();
     }
+    /**
+     * One shared, panel-width responsive row for a two-field pair or
+     * Heading Text (half) + Alignment and Divider (quarters).
+     * State and semantics remain owned by the original Filament fields.
+     *
+     * @param list<mixed> $fields
+     */
+    public static function inlineFields(array $fields, bool $leadingHalf = false): Group
+    {
+        $count = count($fields);
+        if (! in_array($count, [2, 3], true) || ($leadingHalf && $count !== 3)) {
+            throw new \InvalidArgumentException('Panel inline rows require two fields, or three with a leading half-width field.');
+        }
+
+        return Group::make($fields)
+            ->columns(['default' => $count])
+            ->extraAttributes([
+                'class' => 'admin-option-panel__inline-fields'
+                    .($leadingHalf ? ' admin-option-panel__inline-fields--leading-half' : ''),
+            ]);
+    }
+
     /**
      * Keep a prerequisite and optional independent fields in the left column.
      * Dependent checkboxes stay to the right, beginning on the same row.

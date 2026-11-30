@@ -10,7 +10,6 @@ use App\Models\PublicContentSetting;
 use Closure;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Hidden;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -33,8 +32,7 @@ final class PageHeadingFields
         return Group::make([
             Hidden::make('content_heading_mode')->default('inherit'),
             AdminPanelControl::make('Show heading on this page', 'content_heading_enabled', [
-                $heading,
-                Grid::make(['default' => 1, 'md' => 2])->schema([$alignment, $divider]),
+                AdminPanelControl::inlineFields([$heading, $alignment, $divider], leadingHalf: true),
             ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
                 $mode = (bool) $state ? 'show' : 'hide';
                 $set('content_heading_mode', $mode);

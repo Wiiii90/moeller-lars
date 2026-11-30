@@ -8,6 +8,8 @@ There is one visual control language. A field may be rendered by Filament or by 
 
 Do not create page-local input/select/checkbox/toggle styling when the shared control contract fits.
 
+**PanelControl inline contract (mandatory):** In `AdminPanelControl`, ordinary one-line text and native select fields have their semantic label **beside** the editable value, rather than a stacked uppercase label and a second input row. `AdminPanelControl::make()` enables this by default; `AdminControl` marks the eligible one-line controls. Checkbox/dependency rows, Rich Text, textarea, complex compound editors and specialized popovers keep their own suitable geometry, validation and native interaction. Use `AdminPanelControl::inlineFields([$alignment, $divider])` for two equal-width controls, or `inlineFields([$heading, $alignment, $divider], leadingHalf: true)` for the one-half/one-quarter/one-quarter heading configuration. These proportions belong to the shared panel-body container, with responsive 3-to-2-to-1-row changes based on actual **panel width**, not page-local viewport breakpoints. Retain the single panel disclosure/toggle owner; never replicate label/input markup or geometry in a page-specific override. Browser-check the disabled/collapsed state and select keyboard accessibility.
+
 ## Filament adapter
 
 Use `App\Filament\Support\Controls\AdminControl` for ordinary fields in admin schemas:

@@ -205,7 +205,8 @@ final class AdminControl
         }
 
         return $field->extraFieldWrapperAttributes([
-            'class' => self::WRAPPER_CLASS,
+            'class' => self::WRAPPER_CLASS
+                .(($field instanceof TextInput || $field instanceof Select) ? ' admin-panel-inline-field' : ''),
             'data-admin-control' => $field->getName(),
         ], merge: true);
     }

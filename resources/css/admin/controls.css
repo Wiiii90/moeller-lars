@@ -1063,17 +1063,24 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-option-panel__chevron.is-collapsed {
     transform: rotate(-90deg);
 }
-/* Compact panel body: semantic Filament labels and native text/select controls
- * share one flex row. No inlineLabel() or framework three-column grid is used.
- * The panel class is the only opt-in; PageHeadingFields has no private CSS. */
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field {
+/* Every AdminPanelControl uses adjacent semantic labels and values for
+ * single-line native TextInput/Select fields. AdminControl marks eligible
+ * wrappers centrally; rich text, checkboxes and compound editors retain
+ * their own suitable geometry and state/validation owner. */
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) {
     display: flex;
     min-width: 0;
     min-height: var(--admin-control-height);
     gap: .6rem;
     align-items: center;
 }
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field > .fi-fo-field-label-col {
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) > .fi-fo-field-label-col {
     display: flex;
     flex: 0 0 auto;
     min-width: 0;
@@ -1081,7 +1088,10 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     align-items: center;
     align-self: stretch;
 }
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field > .fi-fo-field-content-col {
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) > .fi-fo-field-content-col {
     display: flex;
     flex: 1 1 0;
     min-width: 0;
@@ -1089,24 +1099,22 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     align-items: center;
     align-self: stretch;
 }
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field .fi-fo-field-label-content {
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field .fi-fo-field-label-content {
     font-size: .73rem !important;
     font-weight: 600 !important;
     letter-spacing: 0 !important;
     text-transform: none;
     white-space: nowrap;
 }
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field .fi-input-wrp {
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field .fi-input-wrp {
     display: flex;
     width: 100%;
     min-width: 0;
     min-height: var(--admin-control-height);
     align-items: center;
 }
-/* Compact rows use the same native Admin Select as all other plain
- * single-value pickers. Align the value text within the trigger's content box;
- * the canonical base-select picker/checkmark/caret remain in layouts.css. */
-.admin-option-panel--compact-rows .admin-option-panel__body .fi-fo-field :is(
+/* Reuse the native Admin text/select popup and focus behavior. */
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field :is(
     input.fi-input,
     select.fi-select-input
 ) {
@@ -1117,8 +1125,41 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     padding-inline-start: .65rem !important;
     line-height: normal !important;
 }
-.admin-option-panel--compact-rows .admin-option-panel__body select.fi-select-input {
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field select.fi-select-input {
     align-content: center;
+}
+
+/* The panel body, not the browser viewport, owns the responsive field grid.
+ * Heading Text, Alignment, Divider receive 1/2, 1/4, 1/4 at full width;
+ * the two-field variant divides the width in equal halves. */
+.admin-option-panel__body {
+    container: admin-panel-body / inline-size;
+}
+.admin-option-panel__inline-fields {
+    min-width: 0;
+}
+.admin-option-panel__inline-fields > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    min-width: 0;
+}
+.admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) !important;
+}
+@container admin-panel-body (max-width: 48rem) {
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) > :first-child {
+        grid-column: 1 / -1;
+    }
+}
+@container admin-panel-body (max-width: 34rem) {
+    .admin-option-panel__inline-fields > :is(.fi-sc, .fi-sc-grid) {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) > :first-child {
+        grid-column: auto;
+    }
 }
 
 /* Opt-in style for an already framed panel: the parent contour supplies the

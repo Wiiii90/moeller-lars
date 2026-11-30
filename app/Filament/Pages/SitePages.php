@@ -320,7 +320,8 @@ final class SitePages extends Page
     private function pagesHeadingSettingsPanel(): Group
     {
         return AdminPanelControl::make('Show page headings', 'page_heading_enabled', [
-            AdminControl::select('page_heading_alignment', 'Alignment')
+            AdminPanelControl::inlineFields([
+                AdminControl::select('page_heading_alignment', 'Alignment')
                 ->options(SitePageHeading::ALIGNMENTS)
                 ->default('left')
                 ->live()
@@ -332,10 +333,11 @@ final class SitePages extends Page
                 ->live()
                 ->afterStateUpdated(fn (mixed $state) =>
                     $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
+            ]),
         ], fn (mixed $state) =>
             $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
             collapsible: true,
-            bodyColumns: ['default' => 1, 'md' => 2],
+            bodyColumns: ['default' => 1],
             dense: true,
         );
     }

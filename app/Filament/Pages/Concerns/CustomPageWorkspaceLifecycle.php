@@ -171,7 +171,8 @@ trait CustomPageWorkspaceLifecycle
     private function customHeadingSettingsPanel(): Group
     {
         return AdminPanelControl::make('Show component headings', 'component_heading_enabled', [
-            AdminControl::select('component_heading_alignment', 'Alignment')
+            AdminPanelControl::inlineFields([
+                AdminControl::select('component_heading_alignment', 'Alignment')
                 ->options(SitePageHeading::ALIGNMENTS)
                 ->default('left')->native()->live()
                 ->afterStateUpdated(fn (mixed $state) =>
@@ -181,10 +182,11 @@ trait CustomPageWorkspaceLifecycle
                 ->default('none')->native()->live()
                 ->afterStateUpdated(fn (mixed $state) =>
                     $this->updateCustomComponentHeadingSetting('component_heading_divider', $state)),
+            ]),
         ], fn (mixed $state) =>
             $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
             collapsible: true,
-            bodyColumns: ['default' => 1, 'md' => 2],
+            bodyColumns: ['default' => 1],
             dense: true,
             defaultEnabled: $this->settings()->componentHeadingDefault(),
         );
