@@ -241,3 +241,9 @@
     justify-self: start;
     text-align: left;
 }
+/* Pages' generic child indentation is not applied to Custom Page table
+ * cells: children remain grouped below their Layout, but every field,
+ * including Content, retains the identical root-row horizontal baseline. */
+.custom-page-component__header.is-child .custom-page-component__content {
+    padding-left: .5rem;
+}
