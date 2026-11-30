@@ -335,8 +335,9 @@ final class JournalEntryEditorSchema
                     Placeholder::make('map_preview')
                         ->label('Map preview')->hiddenLabel()
                         ->content(static function () use ($exhibition): HtmlString {
-                            $presentation = $exhibition instanceof Exhibition
-                                ? app(ExhibitionMapPresentation::class)->for($exhibition->fresh())
+                            $saved = $exhibition instanceof Exhibition ? $exhibition->fresh() : null;
+                            $presentation = $saved instanceof Exhibition
+                                ? app(ExhibitionMapPresentation::class)->for($saved)
                                 : null;
                             if ($presentation === null) {
                                 return new HtmlString('');

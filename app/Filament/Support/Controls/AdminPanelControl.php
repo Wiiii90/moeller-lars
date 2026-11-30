@@ -4,10 +4,10 @@ namespace App\Filament\Support\Controls;
 
 use Closure;
 use Filament\Forms\Components\Checkbox;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\View;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Illuminate\Support\Js;
 
 /**
@@ -78,6 +78,7 @@ final class AdminPanelControl
                 : ['class' => $classes])
             ->columnSpanFull();
     }
+
     /** Group independent persisted settings without inventing a master switch. */
     public static function settings(string $title, array $fields, int $columns = 2): Group
     {
