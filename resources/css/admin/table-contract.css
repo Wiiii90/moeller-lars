@@ -927,6 +927,7 @@
 .custom-page-component-sequence {
     --admin-hierarchy-position-column: 3rem;
     --admin-hierarchy-drag-column: 2rem;
+    --admin-hierarchy-name-column: minmax(0, 8rem);
     --admin-hierarchy-component-column: 8rem;
     --admin-hierarchy-layout-column: clamp(8rem, 15%, 10rem);
     --admin-hierarchy-actions-column: var(--admin-row-actions-move-state-delete-width);
@@ -934,6 +935,7 @@
     --admin-hierarchy-columns:
         var(--admin-hierarchy-position-column)
         var(--admin-hierarchy-drag-column)
+        var(--admin-hierarchy-name-column)
         var(--admin-hierarchy-component-column)
         var(--admin-hierarchy-layout-column)
         minmax(0, 1fr)

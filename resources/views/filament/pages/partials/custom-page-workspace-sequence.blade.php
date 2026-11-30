@@ -2,6 +2,7 @@
             <section class="custom-page-component-sequence admin-hierarchy" aria-label="Page component sequence">
             <div class="custom-page-component-sequence__header admin-hierarchy__header">
                 <span class="admin-hierarchy__ordering-heading">Position</span>
+                <span>Name</span>
                 <span>Component</span>
                 <span class="custom-page-component-sequence__layout-heading">Layout Area</span>
                 <span>Content</span>
@@ -50,7 +51,7 @@
                                 && ($item['children'] !== [] || $reorderEnabled))
                                 <div class="admin-hierarchy__children custom-page-component__children{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__children-empty' : '' }}">
                                     <div class="admin-hierarchy__children-rows custom-page-component__children-rows{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__empty-child-rows' : '' }}"
-                                        aria-label="Components inside {{ $root['content']['primary'] }}"
+                                        aria-label="Components inside {{ $root['name'] }}"
                                         @if ($reorderEnabled)
                                             data-drop-target="true"
                                             wire:sort="sortComponent"

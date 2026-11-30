@@ -16,6 +16,7 @@
         @disabled(! $reorderEnabled)
         aria-label="Drag {{ $label }}" title="Drag to reorder"
     >⋮⋮</button>
+    <div class="custom-page-component__name" title="{{ $row['name'] }}">{{ $row['name'] }}</div>
     <div class="custom-page-component__type">
         <select class="admin-inline-select custom-page-component__type-select"
             aria-label="Component type"
@@ -39,11 +40,8 @@
     </div>
     <div class="custom-page-component__content admin-hierarchy__content {{ in_array($type, ['contact', 'legal_disclaimer'], true) ? 'custom-page-component__content--two-lines' : '' }}">
         <strong>{{ $row['content']['primary'] }}</strong>
-        @if ($row['content']['secondary'] !== '')
-            <span>{{ $row['content']['secondary'] }}</span>
-        @endif
-        @if ($row['content']['meta'] !== '')
-            <small>{{ $row['content']['meta'] }}</small>
+        @if ($row['content']['secondary'] !== '' || $row['content']['meta'] !== '')
+            <span>{{ implode(', ', array_filter([$row['content']['secondary'], $row['content']['meta']], static fn (string $value): bool => $value !== '')) }}</span>
         @endif
     </div>
     <div class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--move-state-delete custom-page-row-actions custom-page-component__actions admin-toolbar">

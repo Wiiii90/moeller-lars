@@ -310,11 +310,16 @@ trait CustomPageWorkspaceProjectionState
                 'layout_area_id' => is_string($areaId) ? $areaId : null,
                 'layout_id' => $type === 'layout' ? ($block['id'] ?? null) : null,
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
+                'name' => trim((string) ($block['name'] ?? '')) ?: match ($type) {
+                    'layout' => CustomPageSetting::layoutLabel($block, $blocks),
+                    'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: (self::COMPONENT_LABELS[$type] ?? 'Component'),
+                    default => self::COMPONENT_LABELS[$type] ?? 'Component',
+                },
                 'content' => $content,
                 'status' => $published ? 'Published' : 'Unpublished',
                 'published' => $published,
                 'target' => $index.':'.$type,
-                'editable' => $type !== 'legal_disclaimer',
+                'editable' => true,
                 'can_delete' => CustomPageSetting::canDeleteComponent($block, $blocks),
             ];
         }
@@ -383,15 +388,12 @@ trait CustomPageWorkspaceProjectionState
         if ($type === 'layout') {
             $columns = (int) ($block['columns'] ?? 2);
             $rows = (int) ($block['rows'] ?? 1);
-            $areaIds = array_column($block['areas'] ?? [], 'id');
-            $placed = collect($settings->components())->filter(static fn (array $item): bool =>
-                in_array($item['layout_area_id'] ?? null, $areaIds, true))->count();
 
             return [
-                'primary' => CustomPageSetting::layoutLabel($block, $settings->components()),
-                'secondary' => $columns.' '.($columns === 1 ? 'column' : 'columns')
+                'primary' => $columns.' '.($columns === 1 ? 'column' : 'columns')
                     .' × '.$rows.' '.($rows === 1 ? 'row' : 'rows'),
-                'meta' => $placed.' '.($placed === 1 ? 'component' : 'components').' placed',
+                'secondary' => '',
+                'meta' => '',
             ];
         }
         if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {

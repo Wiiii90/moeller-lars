@@ -22,12 +22,19 @@
 
 .custom-page-component-sequence__header > span:not(:first-child),
 .custom-page-component__layout,
+.custom-page-component__name,
 .custom-page-component__type,
 .custom-page-component__content {
     padding-left: .5rem;
 }
 .custom-page-component__layout,
 .custom-page-component-sequence__layout-heading { min-width: 0; }
+.custom-page-component__name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--admin-font-size-table-support);
+}
 .custom-page-component__layout-select {
     box-sizing: border-box;
     width: 100%;
