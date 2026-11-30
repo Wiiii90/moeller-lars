@@ -862,8 +862,9 @@
 
 
 
-/* The one shared MediaAssetPicker owns its dropdown and incremental option
- * list. Opening an editor never creates or positions a separate Media popup. */
+/* The single MediaAssetPicker uses the native popover top layer. Its list
+ * stays in the same Filament/Alpine component state and escapes every Stage,
+ * table and dialog overflow/mask ancestor without disabling their scrolling. */
 .admin-media-picker {
     position: relative;
     flex: 1 1 auto;
@@ -931,21 +932,21 @@
 }
 
 .admin-media-picker__dropdown {
-    position: absolute;
-    z-index: 10050;
-    top: calc(100% + .2rem);
-    right: 0;
-    left: 0;
-    min-width: min(100%, 17rem);
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: calc(100vw - 1rem);
+    overflow: hidden;
     border: 1px solid var(--admin-line);
     border-radius: var(--admin-overlay-corner-radius);
     background: var(--admin-control-popover-surface);
     box-shadow: 0 .65rem 1.5rem rgb(0 0 0 / 12%);
 }
-
-.admin-media-picker__dropdown--above {
-    top: auto;
-    bottom: calc(100% + .2rem);
+.admin-media-picker__dropdown:popover-open {
+    display: flex;
+    flex-direction: column;
 }
 
 .admin-media-picker__search {
@@ -963,6 +964,7 @@
 }
 
 .admin-media-picker__list {
+    flex: 0 1 auto;
     max-height: min(24rem, 55vh, var(--admin-media-picker-list-max-height, 24rem));
     min-height: 0;
     overflow-y: auto;

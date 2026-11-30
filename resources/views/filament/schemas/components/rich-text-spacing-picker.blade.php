@@ -1,10 +1,8 @@
 <div
     x-ref="richSpacingPanel"
     class="admin-rich-text-popover"
-    hidden
-    x-bind:hidden="activeRichPanel !== 'spacing'"
+    popover="manual"
     x-on:change.stop
-    x-bind:style="{ top: richPanelTop + 'px', left: richPanelLeft + 'px' }"
     x-on:click.outside="closeRichPanel('spacing')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('spacing')"
     role="group"

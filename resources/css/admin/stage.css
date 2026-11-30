@@ -61,19 +61,18 @@
     margin-top: var(--admin-stage-header-gap);
 }
 
-/* Stage form scrollports remain clipped and scrollable even with an open
- * Select. Filament's .fi-fixed-positioning-context opts its own searchable
- * dropdown into Floating UI's viewport-fixed positioning; the native Select
- * picker uses the browser top layer. The open popup alone crosses the Stage,
- * never the rest of the form. A CSS mask establishes a fixed-position
- * containing block, so remove only the optional fade while a Select is open.
- * No Stage z-index escalation, forced overflow or extra portal is required. */
+/* Stage form scrollports stay bounded and independently scrollable.
+ * The native MediaAssetPicker and Help use the browser's top layer; simple
+ * Selects use their native popup, while Filament searchable Selects rely
+ * on viewport-fixed positioning. Never solve a clipped popup by allowing
+ * the Stage scrollport to overflow or escalating its z-index. Disable
+ * the optional fade mask only for Filament's fixed-position Select. */
 .admin-visual-stage__field-scroll {
     -webkit-mask-image: var(--admin-stage-scroll-mask, none);
     mask-image: var(--admin-stage-scroll-mask, none);
 }
 
-.admin-visual-stage__field-scroll:has(.fi-select-input-btn[aria-expanded="true"]),
+.admin-visual-stage__field-scroll:has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger)),
 .admin-visual-stage__field-scroll:has(select:open) {
     -webkit-mask-image: none;
     mask-image: none;

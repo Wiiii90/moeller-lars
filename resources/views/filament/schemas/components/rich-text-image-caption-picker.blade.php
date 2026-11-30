@@ -1,9 +1,7 @@
 <div
     x-ref="richCaptionPanel"
     class="admin-rich-text-popover"
-    hidden
-    x-bind:hidden="activeRichPanel !== 'caption'"
-    x-bind:style="{ top: richPanelTop + 'px', left: richPanelLeft + 'px' }"
+    popover="manual"
     x-on:change.stop
     x-on:click.outside="applyCaption(); closeRichPanel('caption')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('caption')"

@@ -34,35 +34,63 @@
                 search: '',
                 error: false,
                 requestVersion: 0,
-                openUpwards: false,
-                listMaxHeight: 350,
-
+                // The native top layer, not a parent scrollport, owns
+                // the visual overlay. Anchors may live inside any Stage,
+                // table or Filament dialog without clipping the choices.
                 positionDropdown() {
+                    if (! this.isOpen) return
                     const trigger = this.$refs.trigger
-                    if (! trigger) return
+                    const panel = this.$refs.dropdown
+                    if (! trigger || ! panel?.matches(':popover-open')) return
 
                     const bounds = trigger.getBoundingClientRect()
-                    const scrollport = trigger.closest('.fi-modal-content')?.getBoundingClientRect()
-                    const upper = Math.max(8, scrollport?.top ?? 8)
-                    const lower = Math.min(window.innerHeight - 8, scrollport?.bottom ?? window.innerHeight - 8)
-                    const roomAbove = Math.max(0, bounds.top - upper)
-                    const roomBelow = Math.max(0, lower - bounds.bottom)
+                    const scrollport = trigger.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                    if (scrollport) {
+                        const visible = scrollport.getBoundingClientRect()
+                        // Dismiss when the trigger has scrolled out of view.
+                        // Its parent never constrains the overlay itself.
+                        if (bounds.bottom <= visible.top || bounds.top >= visible.bottom) {
+                            this.closePicker()
+                            return
+                        }
+                    }
 
-                    this.openUpwards = roomBelow < 260 && roomAbove > roomBelow
-                    this.listMaxHeight = Math.max(
-                        90,
-                        Math.min(350, (this.openUpwards ? roomAbove : roomBelow) - 55),
+                    const inset = 8
+                    const gap = 4
+                    const width = Math.min(
+                        Math.max(bounds.width, this.$el.classList.contains('admin-media-picker--visual') ? 544 : 336),
+                        Math.max(0, window.innerWidth - inset * 2),
                     )
+                    const above = Math.max(0, bounds.top - inset - gap)
+                    const below = Math.max(0, window.innerHeight - bounds.bottom - inset - gap)
+                    const upwards = below < 260 && above > below
+                    const space = Math.min(window.innerHeight - inset * 2, Math.max(64, upwards ? above : below))
+
+                    panel.style.left = Math.max(inset, Math.min(bounds.left, window.innerWidth - width - inset)) + 'px'
+                    panel.style.width = width + 'px'
+                    panel.style.maxHeight = space + 'px'
+                    panel.style.setProperty('--admin-media-picker-list-max-height', Math.max(0, space - 72) + 'px')
+                    // Fix the edge next to the trigger: options can load
+                    // incrementally without the overlay growing over it.
+                    panel.style.top = upwards ? 'auto' : bounds.bottom + gap + 'px'
+                    panel.style.bottom = upwards ? window.innerHeight - bounds.top + gap + 'px' : 'auto'
                 },
 
                 async openPicker() {
-                    if (@js($disabled)) return
-                    if (this.isOpen) return
+                    if (@js($disabled) || this.isOpen) return
 
+                    const panel = this.$refs.dropdown
+                    if (! panel) return
+                    // The native Popover API escapes every overflow ancestor.
+                    // It uses this same Filament/Alpine state, not a second UI.
+                    panel.style.visibility = 'hidden'
                     this.isOpen = true
+                    panel.showPopover()
+                    this.positionDropdown()
+                    panel.style.visibility = ''
                     this.$nextTick(() => {
-                        this.positionDropdown()
-                        this.$refs.search?.focus()
+                        if (! this.isOpen) return
+                        this.$refs.search?.focus({ preventScroll: true })
                         if (! this.hasLoaded) this.loadMore()
                     })
                 },
@@ -72,7 +100,9 @@
 
                     this.isOpen = false
                     this.requestVersion++
-                    if (restoreFocus) this.$refs.trigger?.focus()
+                    const panel = this.$refs.dropdown
+                    if (panel?.matches(':popover-open')) panel.hidePopover()
+                    if (restoreFocus) this.$refs.trigger?.focus({ preventScroll: true })
                 },
 
                 setSearch(value) {
@@ -124,6 +154,7 @@
                         this.offset = nextOffset + incoming.length
                         this.hasMore = Boolean(page?.hasMore)
                         this.hasLoaded = true
+                        this.$nextTick(() => this.positionDropdown())
                     } catch (error) {
                         if (version === this.requestVersion) {
                             this.error = true
@@ -168,6 +199,8 @@
             x-effect="if (state === null || state === '') selectedLabel = null"
             x-on:keydown.escape="if (isOpen) { $event.stopPropagation(); closePicker(true) }"
             x-on:click.outside="closePicker()"
+            x-on:scroll.window.capture="if (isOpen) positionDropdown()"
+            x-on:resize.window="if (isOpen) positionDropdown()"
             {{
                 $attributes
                     ->merge($getExtraAlpineAttributes(), escape: false)
@@ -221,11 +254,9 @@
             </div>
 
             <div
+                x-ref="dropdown"
                 class="admin-media-picker__dropdown"
-                :class="{ 'admin-media-picker__dropdown--above': openUpwards }"
-                :style="{ '--admin-media-picker-list-max-height': listMaxHeight + 'px' }"
-                x-show="isOpen"
-                x-cloak
+                popover="manual"
                 x-on:click.stop
             >
                 <input
