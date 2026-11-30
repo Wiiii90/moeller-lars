@@ -46,12 +46,9 @@ trait CustomPageWorkspaceLifecycle
     }
 
     /**
-     * Livewire public properties are restored from the browser snapshot on
-     * each update. A tab opened before the independent Image-child row
-     * refactor can therefore still carry the old four-field child summary.
-     * The Blade table now requires full component projections. Rebuild only
-     * when a hydrated snapshot has the obsolete shape, before any Action
-     * or Sortable callback operates on its positional targets.
+     * A hydrated Livewire table snapshot may predate the current component
+     * projection. Check the actual row contract shared by the table and the
+     * Layout hierarchy; rebuild only a genuinely obsolete snapshot.
      */
     public function hydrate(): void
     {
@@ -63,16 +60,24 @@ trait CustomPageWorkspaceLifecycle
     /** @param array<mixed> $components Hydrated browser snapshot. */
     private function hasCurrentComponentProjection(array $components): bool
     {
+        $requiredKeys = [
+            'workspace_url', 'component_id', 'index', 'position', 'type',
+            'layout_area_id', 'layout_id', 'type_label', 'name', 'content',
+            'status', 'published', 'target', 'editable', 'can_delete',
+            'can_move_up', 'can_move_down',
+        ];
+
         foreach ($components as $component) {
-            if (! is_array($component)
-                || ! isset($component['target'], $component['content'], $component['index'], $component['type'], $component['component_id'])
-                || ! array_key_exists('can_move_up', $component)
-                || ! array_key_exists('can_move_down', $component)
-                || ! array_key_exists('can_delete', $component)
-                || ! array_key_exists('layout_area_id', $component)
-                || ! array_key_exists('embedded_children', $component)
-                || ! array_key_exists('name', $component)
-                || ! array_key_exists('module_id', $component)) {
+            if (! is_array($component)) {
+                return false;
+            }
+            foreach ($requiredKeys as $key) {
+                if (! array_key_exists($key, $component)) {
+                    return false;
+                }
+            }
+            if (! is_array($component['content'])
+                || ! isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta'])) {
                 return false;
             }
         }

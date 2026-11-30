@@ -12,6 +12,11 @@
 - Prior source review showed coherent linkage but **no application, PHP/PostgreSQL runtime, browser or migration verification**. The user has not accepted this interface in a running browser; do not claim it as finished.
 - Related Custom Page behavior still needs browser checks: Layout placement (before/inside/after; 1–4 columns and percentages), Stage New/Selected drafts and preview, Page Heading inheritance, hierarchy drag and native populated-child deletion. Cross-area continuation of one logical Gallery is not implemented and is not authorized by this specific request.
 
+## Current review and correction — 2026-11-30
+
+- Verified `SiteNavigation`, `CustomPageComponentPageService`, `SiteNodePresentation`, Custom Page table Blade/projection, sidebar connector CSS and public `CustomPageEmbeddedContent`: the requested real child Pages, full editors, dashed sidebar connectors, Name-only links and absence of fake table child controls are present in current `dev` source. Browser behavior remains unverified.
+- Found a concrete stale hydration invariant in `CustomPageWorkspaceLifecycle::hasCurrentComponentProjection()`: it required obsolete `embedded_children`/`module_id` keys that the canonical row producer no longer emits. Every nonempty hydrated table snapshot was therefore treated as obsolete and fetched/rebuilt again. Replaced that check with the actual producer/table/Hierarchy row keys and nested content keys; old snapshots still get rebuilt once. Source keys were compared against `CustomPageWorkspaceProjectionState`; runtime/browser performance is not yet measured.
+
 ## Current next actions
 
 1. Reopen current `dev` entrypoints and the actual child Page, sidebar, Name-column and Public rendering consumers; compare every visible user requirement against generated markup and code. Correct discrepancies centrally; remove obsolete projected nested controls.
