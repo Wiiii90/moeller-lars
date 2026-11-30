@@ -175,7 +175,7 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 2],
             dense: true,
-            hideWhenDisabled: true,
+            hideWhenDisabled: false,
             defaultEnabled: false,
             toggleControl: AdminControl::toggle('override_defaults_enabled', 'Override Defaults'),
         );
@@ -203,7 +203,7 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 2],
             dense: true,
-            hideWhenDisabled: true,
+            hideWhenDisabled: false,
             defaultEnabled: false,
             toggleControl: AdminControl::toggle('override_details_enabled', 'Override Exhibition Details'),
         );
