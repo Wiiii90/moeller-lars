@@ -13,6 +13,8 @@
 
 - Replaced retired Image-child/List runtime integration cases with canonical Layout area persistence, sorting, membership validation and cycle rejection. Historical canonicalizer coverage retained at its migration boundary; removed its assertion against a deleted runtime List method.
 
+- Consolidated the two Custom Page form traits into the existing form owner; all schema/state/payload/validation methods preserved, retired SecondaryForms file deleted. Generated architecture inventories will need regeneration by Docs against the integrated source.
+
 ## Next
 
 Continue removal of verified dead production paths, consolidate redundant structures where behavior is preserved, and retire/rewrite dependent tests in the same slice. Full isolated qualification and CI/deployment remain unauthorized.

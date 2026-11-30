@@ -7,7 +7,6 @@ use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
 use App\Filament\Pages\Concerns\CustomPageWorkspacePresentationHelpers;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceSecondaryForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceTargetHelpers;
 use App\Models\User;
@@ -29,7 +28,6 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspaceLifecycle;
     use CustomPageWorkspacePresentationHelpers;
     use CustomPageWorkspaceProjectionState;
-    use CustomPageWorkspaceSecondaryForms;
     use CustomPageWorkspaceSelectedStage;
     use CustomPageWorkspaceTargetHelpers;
 
