@@ -77,6 +77,10 @@
                         @endpush
                     @endif
                     <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}">
+                        @if ($componentSettings->componentHeadingVisible($block))
+                            @php($mediaHeading = filled($block['title'] ?? null) ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : ($isVideo ? 'Video' : 'Image')))
+                            @if ($isHome)<h2>{{ $mediaHeading }}</h2>@else<h3>{{ $mediaHeading }}</h3>@endif
+                        @endif
                         @if ($isVideo)
                             <video src="{{ $media->originalUrlForAsset($asset) }}"
                                 @if ($posterUrl) poster="{{ $posterUrl }}" @endif
@@ -112,6 +116,10 @@
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__embedded custom-page__embedded--{{ $type }}"
                     aria-label="{{ ucwords(str_replace('_', ' ', $type)) }}">
+                    @if ($componentSettings->componentHeadingVisible($block))
+                        @php($embeddedHeading = filled($block['title'] ?? null) ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : ucwords(str_replace('_', ' ', $type))))
+                        @if ($isHome)<h2>{{ $embeddedHeading }}</h2>@else<h3>{{ $embeddedHeading }}</h3>@endif
+                    @endif
                     @if ($type === 'gallery')
                         @include('pages.artworks.partials.list', $template)
                     @elseif ($type === 'hero_artworks')

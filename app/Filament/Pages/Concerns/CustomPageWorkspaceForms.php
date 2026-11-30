@@ -301,6 +301,7 @@ trait CustomPageWorkspaceForms
                 ...($type === 'video' ? [
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
                 ] : []),
+                $this->componentHeadingPanel(stage: $stage),
             ],
             'layout' => [
                 Select::make('rows')->label('Rows')->options(array_combine(
@@ -324,6 +325,7 @@ trait CustomPageWorkspaceForms
                         ->options(['sequence' => 'Sequence', 'two_columns' => 'Two columns'])
                         ->default('sequence')->required(),
                 ] : []),
+                $this->componentHeadingPanel(stage: $stage),
             ],
             'text' => [
                 $this->componentHeadingPanel(stage: $stage),
@@ -587,6 +589,13 @@ trait CustomPageWorkspaceForms
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
+
+        if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+            $payload['heading_mode'] = $this->componentHeadingMode($data, $existing);
+            if (! in_array($type, ['text', 'contact'], true)) {
+                $payload['title'] = $data['title'] ?? ($existing['title'] ?? null);
+            }
+        }
 
         if ($type !== 'layout') {
             $name = trim((string) ($data['name'] ?? ($existing['name'] ?? '')));

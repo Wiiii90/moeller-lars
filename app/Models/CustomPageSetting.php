@@ -410,6 +410,15 @@ final class CustomPageSetting extends Model
                 ],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
+            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+                if (array_key_exists('heading_mode', $block)) {
+                    $canonical['heading_mode'] = $block['heading_mode'];
+                }
+                if (! in_array($type, ['text', 'contact'], true)
+                    && array_key_exists('title', $block)) {
+                    $canonical['title'] = $this->nullableTrimmedString($block['title']);
+                }
+            }
             if ($type !== 'layout') {
                 $name = $this->nullableTrimmedString($block['name'] ?? null);
                 if ($name !== null) {
@@ -655,10 +664,16 @@ final class CustomPageSetting extends Model
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
             }
-            if (in_array($type, ['text', 'contact'], true)
+            if (! in_array($type, ['layout', 'legal_disclaimer'], true)
                 && array_key_exists('heading_mode', $block)
                 && ! in_array($block['heading_mode'], ['inherit', 'show', 'hide'], true)) {
                 throw ValidationException::withMessages(['blocks' => 'Choose a supported component heading mode.']);
+            }
+            if (! in_array($type, ['text', 'contact', 'layout', 'legal_disclaimer'], true)
+                && array_key_exists('title', $block)
+                && $block['title'] !== null
+                && (! is_string($block['title']) || mb_strlen($block['title']) > 160)) {
+                throw ValidationException::withMessages(['blocks' => 'Component headings must be short text.']);
             }
             if ($type === 'text') {
                 $title = $block['title'] ?? null;

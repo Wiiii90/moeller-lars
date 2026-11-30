@@ -172,7 +172,7 @@ trait CustomPageWorkspaceLifecycle
         return AdminPanelControl::make('Show component headings by default', 'component_heading_enabled', [
             Placeholder::make('component_heading_scope')
                 ->label('Scope')
-                ->content('Applies to Text and Contact components that use this Custom Page default.'),
+                ->content('Applies to content components that use this Custom Page default.'),
         ], fn (mixed $state) => $this->updateCustomComponentHeadingDefault((bool) $state),
             bodyColumns: ['default' => 1], dense: true,
             defaultEnabled: $this->settings()->componentHeadingDefault(),
