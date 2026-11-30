@@ -1,11 +1,11 @@
 # Dev workstream — branch-local coordination
 
-**Next lease token:** 47
+**Next lease token:** 48
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
 | Dev Worker 1 | 42 | Active — replacement chat continues Journal (Blog and Exhibitions); exhibition settings simplification and current Stage/browser acceptance in progress | Journal Stage, organizer/venue directories, private preview and per-Exhibition presentation; coordinate shared controls and template ownership with Dev Workers 4/2/8 | [dev-1.md](workers/dev-1.md) |
-| Dev Worker 2 | 41 | Active — Custom Page named layouts, Layout Area parent picker, one-to-four percentage widths, aligned table and shared Layout editor; browser acceptance pending | All Pages/Home page identities, hierarchy, type/template configuration, Page Settings and dialogs, Pages Stage, and Custom Page model/editor/Public composition; explicit transfer from retired Dev Worker 5; coordinate shared Journal, Gallery and controls with owners | [dev-2.md](workers/dev-2.md) |
+| Dev Worker 2 | 47 | Active — replacement chat implementing user-requested Layout, Legal Disclaimer and Pages Edit/table corrections; source/browser verification pending | Pages and Custom Pages editor, component layouts, Layout name/heading and table content; coordinate Legal owner Dev Worker 7 and shared Dialog owner Dev Worker 8 | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 4 | 46 | Active — Gallery Editor Upload/Selected/Settings split, compact edit and Show Information cleanup implemented on dev; browser/runtime verification pending | Gallery/Artwork editor and Public Preview; align shared controls with Journal owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
 | Dev Worker 6 | 45 | Active — shared Stage orientation and iterative redesign | Shared Admin Stage components, geometry, controls and interaction contracts across pages; coordinate feature-specific changes with existing feature owners and shared dialog/control owners | [dev-6.md](workers/dev-6.md) |

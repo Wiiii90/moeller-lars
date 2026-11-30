@@ -1,14 +1,19 @@
 # Dev Worker 2 — Custom Pages and user-assigned Pages Stage
 
-## Current identity and handoff status (2026-11-22)
+## Current identity and handoff status (2026-11-30)
 
-- **Branch:** `dev`. **Current lease:** 41, active, explicitly taken over on 2026-11-22 from lease 39. The user assigned this chat Custom Pages and Pages ownership; this identity assignment authorizes read-only source orientation, not automatic implementation of the unfinished backlog.
+- **Branch:** `dev`. **Current lease:** 47, active, explicitly taken over on 2026-11-30 from lease 41. The user assigned this chat Custom Pages and Pages ownership; this identity assignment authorizes read-only source orientation, not automatic implementation of the unfinished backlog.
 - **Previous handoff source snapshot:** `dev@6b41d04c3174783fe6a0d28153f0a3e6bd5972fa`. Re-read the actual fresh `dev` HEAD and reconcile concurrent changes before new implementation. This file is a handoff, **not** an acceptance certificate or permission to skip source orientation.
 - **User-assigned scope:** Custom Page content/layout/editor and the Pages Stage (currently New / Selected). Dev Worker 5 still owns the underlying Pages/Home hierarchy, page types/templates and comprehensive Pages dialogs. Coordinate with Gallery (Dev-4), Hero (Dev-6), Journal (Dev-1), shared dialogs (Dev-8), preview (Dev-9) as needed; do not fork their canonical functionality.
 - **Status: source changes integrated but not browser-accepted.** Duplicate Layout/Navigation Stage panes were deleted. The menu builder, broader Page Appearance and embedded page templates are still unfinished; do not claim product acceptance.
 - **Verification class:** GitHub source and commits inspected. No current application runtime/database, PHP source lint, frontend build, targeted unit/integration test, browser interaction, accepted screenshot, migration rehearsal, CI dispatch or deploy was run in this chat. The last user screenshot showed actual Stage overflow and unwieldy nested Layout boxes **before** the later source changes; it does not establish whether those changes corrected the browser layout.
 
 - **2026-11-22 implemented New Stage slice:** Pages New uses a Filament schema, the existing shared controls, default template switching, parent selection and real Discard/Submit through `createPageFromDialog()`. Custom Page New reuses the canonical component editor schema (including Rich Text and Storage media), with a one-column Stage variant, and submits via `CustomPageEditorialService`. The old ad hoc native quick-create fields were removed. Commits: `aacf34d931419f93e69e390a40cff41739afb010`, `62b10ea21a3f5334ff704d3acb5e8d339e623633`. Source integration only; no local runtime, database, migration, browser or direct PHP lint verification. Settings, visual Layout/Navigation, whole-page templates and independent local template instances remain outstanding.
+
+## Current assignment (2026-11-30, lease 47)
+
+- User requests: remove Layout `component placed` table line (max two text lines), use comma rather than middle-dot separators for Legal Disclaimer and enable its Edit action; Layout table name before component; edit dialog name+component first row, separator above+arrangement second, rows+columns third, width inputs spanning whole row for each of 1/2/3 columns; consistently name first and remove redundant status fields from affected Edit dialogs; Heading as shared PanelControl defaulting to name and allowing override; Pages' `Override page heading` switch corrected to `Show heading on this page`; Page Meta Description uses a one-line text input.
+- Assigned direct source edit on dev. No current code/runtime/browser verification yet; coordinate Legal and shared-form ownership and inspect source before any implementation.
 
 ## Latest Custom Page Layout field and table adjustments (2026-11-30; current priority)
 
