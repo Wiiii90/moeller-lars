@@ -111,19 +111,4 @@ final class MediaTypePolicy
             default => $mimeType,
         };
     }
-
-    /**
-     * The configured site-wide storage quota is the only authored file-byte
-     * ceiling. Container/codec validation and decompression limits remain.
-     * An unconfigured quota is not permission for unrestricted resumable
-     * staging: ResumableMediaUploadService rejects start until it is set.
-     */
-    public static function maxUploadBytes(): int
-    {
-        $configured = config('media.quota_bytes');
-
-        return is_numeric($configured) && (int) $configured > 0
-            ? (int) $configured
-            : PHP_INT_MAX;
-    }
 }

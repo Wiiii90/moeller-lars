@@ -122,9 +122,10 @@ class MediaIngestService
             ->orderBy('id')
             ->get();
 
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
         foreach ($candidates as $asset) {
             $mime = (string) $asset->getAttribute('mime_type');
-            if ($size > MediaTypePolicy::maxUploadBytes()) {
+            if ($quota !== null && $size > $quota) {
                 continue;
             }
 
@@ -387,8 +388,9 @@ class MediaIngestService
             throw $this->validationFailure('The uploaded media type is not allowed.');
         }
 
-        if ($size > MediaTypePolicy::maxUploadBytes()) {
-            throw $this->validationFailure('The uploaded media has an invalid size for this media type.');
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
+        if ($quota !== null && $size > $quota) {
+            throw $this->validationFailure('The uploaded media exceeds the site storage allowance.');
         }
 
         $sha256 = @hash_file('sha256', $path);

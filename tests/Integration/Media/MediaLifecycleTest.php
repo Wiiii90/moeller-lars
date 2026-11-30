@@ -8,7 +8,6 @@ use App\Domain\Media\MediaCapacityService;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Media\MediaPreviewVariant;
-use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
 use App\Domain\Storage\SiteStorageDatabaseUsageService;
 use App\Models\Artwork;
@@ -312,8 +311,10 @@ it('rejects invalid image bytes before database or storage writes', function ():
         ->and(Storage::disk(config('media.disk'))->allFiles())->toBeEmpty();
 });
 
-it('rejects uploads over the byte limit before writes', function (): void {
+it('rejects uploads larger than the site storage allowance before writes', function (): void {
     Storage::fake(config('media.disk'));
+    $quota = 65_536;
+    config(['media.quota_bytes' => $quota]);
     // Laravel's fake file factory interprets create() sizes in kilobytes.
     // Extend a real JPEG by one byte beyond the limit, so MIME validation
     // cannot hide a missing byte-ceiling check.
@@ -322,7 +323,7 @@ it('rejects uploads over the byte limit before writes', function (): void {
     $handle = fopen($path, 'c+b');
     expect($handle)->not->toBeFalse();
     try {
-        expect(ftruncate($handle, MediaTypePolicy::maxUploadBytes() + 1))->toBeTrue();
+        expect(ftruncate($handle, $quota + 1))->toBeTrue();
     } finally {
         fclose($handle);
     }
@@ -330,9 +331,9 @@ it('rejects uploads over the byte limit before writes', function (): void {
 
     // The fake retains sizeToReport from creation; use the actual file size.
     $actualUpload = new UploadedFile($path, 'oversized.jpg', null, null, true);
-    expect($actualUpload->getSize())->toBe(MediaTypePolicy::maxUploadBytes() + 1);
+    expect($actualUpload->getSize())->toBe($quota + 1);
     expect(fn () => app(MediaIngestService::class)->ingest($actualUpload))
-        ->toThrow(ValidationException::class, 'The uploaded media has an invalid size for this media type.');
+        ->toThrow(ValidationException::class, 'The uploaded media exceeds the site storage allowance.');
     expect(MediaAsset::count())->toBe(0)
         ->and(Storage::disk(config('media.disk'))->allFiles())->toBeEmpty();
 });

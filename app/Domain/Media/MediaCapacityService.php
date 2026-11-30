@@ -242,6 +242,15 @@ final class MediaCapacityService
         }
     }
 
+    /**
+     * A cheap upper bound for preflight checks, not admission to Storage.
+     * Actual writes still require measured capacity and valid configuration.
+     */
+    public function configuredQuotaBytes(): ?int
+    {
+        return $this->quotaConfiguration()['bytes'];
+    }
+
     /** @return array{configured:bool,valid:bool,bytes:int|null} */
     private function quotaConfiguration(): array
     {
