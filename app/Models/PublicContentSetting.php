@@ -304,7 +304,7 @@ class PublicContentSetting extends Model
         $setting->setAttribute('header_divider_mode', PublicAppearance::headerDivider($setting->getAttribute('header_divider_mode')));
         $setting->setAttribute('header_name_auto_scale', $setting->getAttribute('header_name_auto_scale') === null ? true : (bool) $setting->getAttribute('header_name_auto_scale'));
         $setting->setAttribute('public_page_width', PublicAppearance::normalizePageWidth($setting->getAttribute('public_page_width')));
-        $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding())));
+        $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding')));
         $alignment = $setting->getAttribute('page_heading_alignment');
         if (! is_string($alignment) || ! array_key_exists($alignment, \App\Domain\Content\SitePageHeading::ALIGNMENTS)) {
             throw ValidationException::withMessages(['page_heading_alignment' => 'Choose a supported default heading alignment.']);
