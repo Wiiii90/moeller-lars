@@ -132,7 +132,11 @@
                             @endif
 
                             @if ($gallery->isNotEmpty())
-                                <x-journal-gallery :gallery="$gallery" :presentation="$galleryPresentation" label="Exhibition media" :journal-media="$journalMedia" :show-captions="true" :enable-viewer="(bool) $viewerEnabled" />
+                                {{-- This inline-size owner is exactly the same track as
+                                     feature text; gallery modes query its actual width. --}}
+                                <div class="exhibition-entry__gallery-lane">
+                                    <x-journal-gallery :gallery="$gallery" :presentation="$galleryPresentation" label="Exhibition media" :journal-media="$journalMedia" :show-captions="true" :enable-viewer="(bool) $viewerEnabled" />
+                                </div>
                             @endif
 
                             @if ($map !== null)

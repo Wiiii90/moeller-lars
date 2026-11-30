@@ -69,7 +69,7 @@
 
 /* Slideshow and Carousel share a fixed, responsive image stage. Its block
    size never depends on the active image's intrinsic portrait/landscape ratio
-   or caption length. The existing gallery modes are intentionally untouched. */
+   or caption length. */
 .journal-entry-gallery--slideshow,
 .journal-entry-gallery--carousel {
     --journal-gallery-stage-height: min(32rem, 67dvh);
@@ -99,14 +99,15 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* Carousel uses the General-owned content width, just like Mosaic. Enlarged
-   equal side previews are capped on very wide sheets so the central artwork
-   remains dominant; the arrow rails stay outside all artwork pixels. */
+/* Carousel uses one gallery-wide fitted width (not the active slide ratio).
+   Fixed neighbor tracks put arrow rails close to the visible center artwork
+   without shifting the controls when navigating. */
 .journal-entry-gallery--carousel {
-    --journal-carousel-preview-width: clamp(9rem, 20%, 18rem);
+    --journal-carousel-preview-width: 9rem;
+    --journal-carousel-far-preview-width: 5.5rem;
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
-    width: 100%;
+    width: min(100%, var(--journal-carousel-fit-width, 100%));
     height: calc(var(--journal-gallery-stage-height) + var(--journal-carousel-header-height));
     overflow: hidden;
 }
@@ -406,14 +407,8 @@
 }
 
 /* Wide five-item Carousel: far | near | arrow | center | arrow | near | far.
-   Keep the original 44px arrow rails exactly beside the central work,
-   with media wholly inside each allocated preview track. */
+   Fixed preview widths permit a fitted center stage without overlap. */
 @container (min-width: 72rem) {
-    .journal-entry-gallery--carousel[data-journal-carousel-five] {
-        --journal-carousel-far-preview-width: clamp(5.5rem, 8%, 9rem);
-        --journal-carousel-preview-width: clamp(8rem, 15%, 14rem);
-    }
-
     .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
         left: calc(var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
         width: calc(100% - 2 * (var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
