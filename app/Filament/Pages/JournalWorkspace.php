@@ -239,14 +239,21 @@ final class JournalWorkspace extends Page
         return (is_int($id) || ctype_digit($id)) && (int) $id > 0;
     }
 
-    public function sortExhibitionGalleryMedia(string $itemKey, int $position): void
+    /** One drag-sort owner for the shared Gallery table in Stage and Dialog. */
+    public function sortJournalGalleryMedia(string $itemKey, int $position): void
     {
-        if ($this->journalTemplate() !== JournalTemplate::Exhibitions
-            || $this->getMountedAction()?->getName() !== 'editExhibition') {
+        $mounted = $this->getMountedAction()?->getName();
+        $editing = in_array($mounted, ['editExhibition', 'editPost'], true);
+        $schema = match (true) {
+            $editing => $this->getMountedActionSchema(),
+            $this->journalStagePanel === 'new' => $this->journalNewForm,
+            $this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null => $this->journalSelectedForm,
+            default => null,
+        };
+        if (! $schema instanceof Schema) {
             return;
         }
 
-        $schema = $this->getMountedActionSchema();
         $state = $schema->getRawState();
         $items = $state['gallery_images'] ?? null;
         if (! is_array($items) || count($items) < 2) {
@@ -268,7 +275,19 @@ final class JournalWorkspace extends Page
         }
 
         $schema->partialRawState(['gallery_images' => $ordered]);
-        $this->callMountedAction();
+        if ($editing) {
+            $this->callMountedAction();
+
+            return;
+        }
+
+        if ($this->journalStagePanel === 'new') {
+            $this->rememberNewJournalEntry();
+
+            return;
+        }
+
+        $this->rememberSelectedJournalEdit();
     }
 
     public function togglePostSelection(int $id): void

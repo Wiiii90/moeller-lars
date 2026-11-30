@@ -32,34 +32,21 @@
                     <col class="admin-repeater-table__col-actions">
                 </colgroup>
             @endif
-            <thead>
-                <tr>
-                    @if ($isMediaTable)
-                        @if ($isStageGallery)
-                            <th scope="colgroup" colspan="2" class="admin-table__ordering-heading" aria-label="Media order"></th>
-                        @else
-                            <th scope="colgroup" colspan="2" class="admin-table__ordering-heading">Position</th>
-                        @endif
-                    @endif
-                    @foreach ($columns as $column)
-                        <th scope="col">{{ $column->getLabel() }}</th>
-                    @endforeach
-                    @if ($hasActions)
-                        <th scope="col" class="admin-table__actions">
-                            @if ($isStageGallery && $isAddable)
-                                <button type="button" class="admin-action admin-repeater-table__add-icon"
-                                    wire:click="{{ $addAction->getLivewireClickHandler() }}"
-                                    aria-label="Add media" title="Add media">
-                                    <x-filament::icon icon="heroicon-m-plus" class="admin-action__icon" />
-                                </button>
-                            @else
+            @unless ($isMediaTable)
+                <thead>
+                    <tr>
+                        @foreach ($columns as $column)
+                            <th scope="col">{{ $column->getLabel() }}</th>
+                        @endforeach
+                        @if ($hasActions)
+                            <th scope="col" class="admin-table__actions">
                                 <span class="admin-row-actions-heading">Actions</span>
-                            @endif
-                        </th>
-                    @endif
-                </tr>
-            </thead>
-            <tbody @if ($isMediaTable && $canReorder) wire:sort="sortExhibitionGalleryMedia" @endif>
+                            </th>
+                        @endif
+                    </tr>
+                </thead>
+            @endunless
+            <tbody @if ($isMediaTable && $canReorder) wire:sort="sortJournalGalleryMedia" @endif>
                 @foreach ($items as $itemKey => $item)
                     <tr wire:key="{{ $item->getLivewireKey() }}.item" @if ($isMediaTable && $canReorder) wire:sort:item="{{ $itemKey }}" @endif>
                         @if ($isMediaTable)
@@ -120,7 +107,7 @@
         </table>
     </x-admin.table>
 
-    @if ($isAddable && ! $isStageGallery)
+    @if ($isAddable && ! $isMediaTable)
         <x-admin.add-row wire:click="{{ $addAction->getLivewireClickHandler() }}">{{ $addAction->getLabel() }}</x-admin.add-row>
     @endif
 </div>

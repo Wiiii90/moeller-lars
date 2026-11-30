@@ -31,6 +31,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 final class JournalEntryEditorSchema
@@ -246,7 +247,7 @@ final class JournalEntryEditorSchema
             $presentation->live();
         }
 
-        $galleryFields = [$presentation, self::galleryImages(table: $stagePanel, stage: $stage)];
+        $galleryFields = [$presentation, self::galleryImages(stage: $stage)];
 
         return $stagePanel
             ? AdminPanelControl::make(
@@ -323,7 +324,7 @@ final class JournalEntryEditorSchema
         return AdminPanelControl::make(
             'Exhibition gallery',
             'gallery_enabled',
-            [$presentation, self::galleryImages(table: true, stage: $stage)],
+            [$presentation, self::galleryImages(stage: $stage)],
             collapsible: true,
             bodyColumns: ['default' => 1],
             compactRows: $stage,
@@ -381,32 +382,57 @@ final class JournalEntryEditorSchema
             ->required();
     }
 
-    private static function galleryImages(bool $table = false, bool $stage = false): Repeater
+    /**
+     * Canonical Journal Gallery editor in Stage and Dialog.
+     * The always-empty picker is a transient Filament field; only real media
+     * choices are appended to the canonical gallery_images Repeater state.
+     * The table itself has no alternate Add action or heading row.
+     */
+    private static function galleryImages(bool $stage = false): Grid
     {
         $onMediaChanged = static function (mixed $state, Get $get, Set $set): void {
             self::reconcileCarouselEditor($state, $get, $set);
         };
 
-        if (! $table) {
-            return Repeater::make('gallery_images')
-                ->label(__('Gallery media'))
-                ->schema([
-                    MediaAssetSelect::makeId(
-                        'media_asset_id',
-                        __('Image or video'),
-                        allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
-                    )->required()->live(),
-                    ...($stage ? [] : [self::videoControlsChoice('video_controls_enabled')]),
-                ])
-                ->addActionLabel(__('Add media'))
-                ->reorderableWithButtons()
-                ->reorderableWithDragAndDrop(false)
-                ->afterStateUpdated($onMediaChanged)
-                ->live()
-                ->columnSpanFull();
-        }
+        $draft = MediaAssetSelect::makeId(
+            'gallery_media_draft',
+            __('Image or video'),
+            allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
+        )
+            ->hiddenLabel()
+            ->placeholder(__('Image or video'))
+            ->nullable()
+            ->dehydrated(false)
+            ->live()
+            ->extraAlpineAttributes(['data-admin-edit-change-owner' => 'livewire'], merge: true)
+            ->afterStateUpdated(static function (mixed $state, Get $get, Set $set, Component $livewire): void {
+                $id = filter_var($state, FILTER_VALIDATE_INT);
+                if ($id === false || $id <= 0) {
+                    return;
+                }
 
-        return AdminTableRepeater::make('gallery_images')
+                $rows = $get('gallery_images');
+                $rows = is_array($rows) ? $rows : [];
+                $rows[(string) Str::uuid()] = [
+                    'media_asset_id' => (int) $id,
+                    'video_controls_enabled' => 'inherit',
+                ];
+
+                $set('gallery_images', $rows);
+                $set('gallery_media_draft', null);
+                self::reconcileCarouselEditor($rows, $get, $set);
+
+                // Edit dialogs autosave this complete selection once, after
+                // the new item is in Repeater state. New/Selected Stage retain
+                // their existing explicit Submit boundary.
+                if ($livewire instanceof JournalWorkspace
+                    && in_array($livewire->getMountedAction()?->getName(), ['editExhibition', 'editPost'], true)) {
+                    $livewire->callMountedAction();
+                }
+            })
+            ->columnSpanFull();
+
+        $repeater = AdminTableRepeater::make('gallery_images')
             ->label(__('Gallery media'))
             ->hiddenLabel()
             ->table($stage
@@ -427,7 +453,7 @@ final class JournalEntryEditorSchema
                     ->afterStateUpdated(static function (mixed $state, Component $livewire): void {
                         if (filled($state)
                             && $livewire instanceof JournalWorkspace
-                            && $livewire->getMountedAction()?->getName() === 'editExhibition') {
+                            && in_array($livewire->getMountedAction()?->getName(), ['editExhibition', 'editPost'], true)) {
                             $livewire->callMountedAction();
                         }
                     }),
@@ -446,7 +472,9 @@ final class JournalEntryEditorSchema
                         }),
                 ]),
             ])
-            ->addActionLabel(__('Add media'))
+            // There is no separate gallery Add action: the draft picker above
+            // creates entries directly. The Repeater still owns delete/reorder.
+            ->addable(false)
             ->extraAttributes($stage ? ['data-admin-stage-gallery' => 'true'] : [])
             ->reorderableWithButtons()
             ->reorderableWithDragAndDrop(false)
@@ -461,6 +489,13 @@ final class JournalEntryEditorSchema
             ))
             ->afterStateUpdated($onMediaChanged)
             ->live()
+            ->columnSpanFull();
+
+        return Grid::make()
+            ->columns(1)
+            ->gap(false)
+            ->schema([$draft, $repeater])
+            ->extraAttributes(['class' => 'admin-gallery-media-editor'])
             ->columnSpanFull();
     }
 
