@@ -69,7 +69,7 @@
 
 /* Slideshow and Carousel share a fixed, responsive image stage. Its block
    size never depends on the active image's intrinsic portrait/landscape ratio
-   or caption length. */
+   or caption length. The existing gallery modes are intentionally untouched. */
 .journal-entry-gallery--slideshow,
 .journal-entry-gallery--carousel {
     --journal-gallery-stage-height: min(32rem, 67dvh);
@@ -99,44 +99,21 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* The Carousel owns one symmetric grid for artwork AND arrow positions.
-   A three-/five-artwork arrangement depends only on the authored number
-   of slides, not on viewport or ancestor container breakpoints. Fractional
-   previews share the actual reading lane without independent width fitting. */
+/* Carousel uses the General-owned content width, just like Mosaic. Enlarged
+   equal side previews are capped on very wide sheets so the central artwork
+   remains dominant; the arrow rails stay outside all artwork pixels. */
 .journal-entry-gallery--carousel {
+    --journal-carousel-preview-width: clamp(9rem, 20%, 18rem);
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
-    --journal-carousel-tracks:
-        minmax(0, 1fr) var(--journal-carousel-arrow-rail)
-        minmax(0, 3fr) var(--journal-carousel-arrow-rail) minmax(0, 1fr);
-    --journal-carousel-active-column: 3;
-    --journal-carousel-previous-column: 1;
-    --journal-carousel-next-column: 5;
-    --journal-carousel-prev-arrow-column: 2;
-    --journal-carousel-next-arrow-column: 4;
-    display: grid;
-    /* The generic Journal Gallery has an item gap. For a tracked Carousel
-       those gaps would shift arrows and overflow its fixed-height stage. */
-    gap: 0;
-    grid-template-columns: var(--journal-carousel-tracks);
-    grid-template-rows: var(--journal-carousel-header-height) var(--journal-gallery-stage-height);
     width: 100%;
     height: calc(var(--journal-gallery-stage-height) + var(--journal-carousel-header-height));
     overflow: hidden;
 }
 
-/* Five entries add two outer previews without a second layout algorithm.
-   Near/far previews remain smaller than the center at every reading width. */
-.journal-entry-gallery--carousel[data-journal-carousel-five] {
-    --journal-carousel-tracks:
-        minmax(0, .4fr) minmax(0, .8fr) var(--journal-carousel-arrow-rail)
-        minmax(0, 3fr) var(--journal-carousel-arrow-rail)
-        minmax(0, .8fr) minmax(0, .4fr);
-    --journal-carousel-active-column: 4;
-    --journal-carousel-previous-column: 2;
-    --journal-carousel-next-column: 6;
-    --journal-carousel-prev-arrow-column: 3;
-    --journal-carousel-next-arrow-column: 5;
+/* A single-image gallery does not reserve an empty pagination header. */
+.journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) {
+    --journal-carousel-header-height: 0rem;
 }
 
 /* Exhibition Journal adds vertical padding generically, which would shift
@@ -145,7 +122,8 @@
     padding-block: 0;
 }
 
-.journal-entry-gallery--slideshow .journal-entry-gallery__item {
+.journal-entry-gallery--slideshow .journal-entry-gallery__item,
+.journal-entry-gallery--carousel .journal-entry-gallery__item {
     position: absolute;
     inset: 0;
     display: grid;
@@ -231,37 +209,40 @@
     margin-top: .45rem;
 }
 
-/* Artwork and navigation share the same columns. No absolute widths,
-   left/right offsets, or page-size breakpoints can disagree about where
-   the active frame and its two neighbor pairs belong. */
+/* All slots have fixed boundaries independent of each artwork's aspect
+   ratio. Center keeps the large complete media; neighbors show smaller
+   complete works, not unpredictable clipped segments. */
 .journal-entry-gallery--carousel .journal-entry-gallery__item {
-    position: relative;
-    grid-row: 2;
-    grid-column: var(--journal-carousel-active-column);
-    display: grid;
-    box-sizing: border-box;
-    min-width: 0;
-    min-height: 0;
-    width: auto;
-    height: 100%;
-    place-items: center;
+    top: var(--journal-carousel-header-height);
+    right: auto;
+    bottom: auto;
+    left: calc(var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
+    width: calc(100% - 2 * (var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
+    height: var(--journal-gallery-stage-height);
+    transform: none;
     opacity: 1;
 }
-.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"] {
-    grid-column: var(--journal-carousel-previous-column);
-    opacity: .72;
-}
+
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"],
 .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
-    grid-column: var(--journal-carousel-next-column);
+    width: var(--journal-carousel-preview-width);
     opacity: .72;
 }
-.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"] {
-    grid-column: 1;
-    opacity: .5;
+
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"] {
+    left: 0;
 }
-.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
-    grid-column: 7;
-    opacity: .5;
+
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
+    right: 0;
+    left: auto;
+}
+
+/* Far neighbors are real slides but do not take width until Content is wide
+   enough for five images. Keep three visible slots at intermediate widths. */
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous-far"],
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
+    display: none;
 }
 
 .journal-entry-gallery--carousel .journal-entry-gallery__item:not([data-journal-slide-position="active"]) .journal-entry-media {
@@ -288,6 +269,12 @@
 .journal-entry-gallery--carousel .journal-entry-media figcaption {
     flex: 0 0 auto;
     margin-top: .45rem;
+}
+
+.journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) .journal-entry-gallery__item {
+    left: 50%;
+    width: min(100%, 34rem);
+    transform: translateX(-50%);
 }
 
 /* Navigation uses a transparent control layer. Slideshow puts arrows in
@@ -333,27 +320,32 @@
     padding: 0;
 }
 
-/* Controls use the same track definition as the Gallery itself: there is
-   one center axis, two stable navigation rails, and no independent sizing. */
+/* Plain, high-contrast arrows live on white rails BETWEEN the previews
+   and the active artwork, never on either artwork. The counter sits above. */
 .journal-entry-gallery--carousel .journal-entry-gallery__controls {
-    grid-template-columns: var(--journal-carousel-tracks);
+    grid-template-columns:
+        var(--journal-carousel-preview-width)
+        var(--journal-carousel-arrow-rail)
+        minmax(0, 1fr)
+        var(--journal-carousel-arrow-rail)
+        var(--journal-carousel-preview-width);
     grid-template-rows: var(--journal-carousel-header-height) var(--journal-gallery-stage-height);
 }
 
 .journal-entry-gallery--carousel .journal-entry-gallery__controls button:first-child {
-    grid-column: var(--journal-carousel-prev-arrow-column);
+    grid-column: 2;
     grid-row: 2;
     justify-self: center;
 }
 
 .journal-entry-gallery--carousel .journal-entry-gallery__controls button:last-child {
-    grid-column: var(--journal-carousel-next-arrow-column);
+    grid-column: 4;
     grid-row: 2;
     justify-self: center;
 }
 
 .journal-entry-gallery--carousel .journal-entry-gallery__controls [data-journal-slide-status] {
-    grid-column: var(--journal-carousel-active-column);
+    grid-column: 3;
     grid-row: 1;
     align-self: center;
     margin: 0;
@@ -413,6 +405,77 @@
     outline-offset: 2px;
 }
 
+/* Wide five-item Carousel: far | near | arrow | center | arrow | near | far.
+   Keep the original 44px arrow rails exactly beside the central work,
+   with media wholly inside each allocated preview track. */
+@container (min-width: 72rem) {
+    .journal-entry-gallery--carousel[data-journal-carousel-five] {
+        --journal-carousel-far-preview-width: clamp(5.5rem, 8%, 9rem);
+        --journal-carousel-preview-width: clamp(8rem, 15%, 14rem);
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
+        left: calc(var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
+        width: calc(100% - 2 * (var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
+    }
+
+    /* The wide center-track selector above has the same specificity as the
+       regular near-neighbor width rule and comes later in the cascade.
+       Restore the near-track width explicitly, or all three images overlap. */
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"],
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
+        width: var(--journal-carousel-preview-width);
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"] {
+        left: var(--journal-carousel-far-preview-width);
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
+        right: var(--journal-carousel-far-preview-width);
+        left: auto;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"],
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
+        display: grid;
+        width: var(--journal-carousel-far-preview-width);
+        opacity: .5;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"] {
+        left: 0;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
+        right: 0;
+        left: auto;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls {
+        grid-template-columns:
+            var(--journal-carousel-far-preview-width)
+            var(--journal-carousel-preview-width)
+            var(--journal-carousel-arrow-rail)
+            minmax(0, 1fr)
+            var(--journal-carousel-arrow-rail)
+            var(--journal-carousel-preview-width)
+            var(--journal-carousel-far-preview-width);
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:first-child {
+        grid-column: 3;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:last-child {
+        grid-column: 5;
+    }
+
+    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls [data-journal-slide-status] {
+        grid-column: 4;
+    }
+}
+
 /* On tight content widths, arrows join the counter above the stage so the
    media keeps its full width and the native video controls remain clear. */
 @container (max-width: 30rem) {
@@ -425,6 +488,46 @@
     .journal-entry-gallery--slideshow .journal-entry-gallery__controls button:first-child,
     .journal-entry-gallery--slideshow .journal-entry-gallery__controls button:last-child {
         grid-row: 1;
+    }
+}
+
+/* Both Exhibition and Blog provide a content-size container. At narrower
+   widths enlarged previews would squeeze the central artwork, so retain
+   the Carousel setting but show one full-width frame with arrow buttons
+   beside pagination above the artwork. */
+@container (max-width: 48rem) {
+    .journal-entry-gallery--carousel .journal-entry-gallery__item {
+        right: 0;
+        left: 0;
+        width: 100%;
+    }
+
+    .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"],
+    .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
+        display: none;
+    }
+
+    .journal-entry-gallery--carousel .journal-entry-gallery__controls {
+        grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    }
+
+    .journal-entry-gallery--carousel .journal-entry-gallery__controls button:first-child {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .journal-entry-gallery--carousel .journal-entry-gallery__controls button:last-child {
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    .journal-entry-gallery--carousel .journal-entry-gallery__controls [data-journal-slide-status] {
+        grid-column: 2;
+    }
+
+    .journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) .journal-entry-gallery__item {
+        left: 50%;
+        width: 100%;
     }
 }
 

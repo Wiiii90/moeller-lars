@@ -90,10 +90,8 @@ function initializeSteppedGallery(root) {
 
     previous?.addEventListener('click', goPrevious);
     next?.addEventListener('click', goNext);
-    // Carousel geometry is entirely owned by its fractional CSS grid.
-    // Only Slideshow needs to measure the gallery-wide natural media ratio.
+    fitSlideshowWidth();
     if (!isCarousel) {
-        fitSlideshowWidth();
         window.addEventListener('resize', fitSlideshowWidth);
         if (typeof ResizeObserver === 'function' && root.parentElement) {
             resizeObserver = new ResizeObserver(fitSlideshowWidth);
