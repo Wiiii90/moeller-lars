@@ -2,8 +2,16 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Gallery Upload/Selected/Settings Stage separation and Artwork information panel correction integrated in source; browser/runtime acceptance pending.
+**State:** Active — Gallery Artwork separators retired from Settings, domain, Public and schema; Artwork slug help added. Browser/runtime and Testing acceptance pending.
 
+
+## Current task (2026-11-30) — retire Gallery Between Artworks and explain slug
+
+- Removed Between Artworks selector, form state, GalleryPresentation domain constants/getter/validation and ArtworkCategory fillable. Genuine Gallery card spacing and unrelated Custom Page divider functionality remain.
+- Removed separator markup from initial and paged Public Gallery batches, divided-list class, orphan CSS and unused X-Gallery-Presentation transport header.
+- Forward-only database migration 2026_11_30_154900_retire_gallery_artwork_dividers.php drops artwork_categories.artwork_divider from Working and Committed under canonical PostgreSQL publication lock; generic database fallback drops default table. Historic migration unchanged.
+- Added shared AdminHelp lightbulb on ArtworkEditDialog Public URL slug: unique final /artworks/{slug} component, default from title, locked after first publication.
+- Source-only check; no local PHP/database/browser runtime, migrations, tests, CI or deployment. Testing must revisit obsolete Gallery divider tests; Public initial/chunk/embedded views and slug help need browser acceptance.
 
 ## Current task (2026-11-30) — Editor Upload / Selected / Settings
 
