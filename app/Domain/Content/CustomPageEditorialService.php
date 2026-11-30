@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminOrderingState;
+use App\Domain\Content\LayoutColumnWidths;
 use App\Models\CustomPageSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -77,6 +78,10 @@ final class CustomPageEditorialService
             null,
             (string) ($requested['column_layout'] ?? $original['column_layout'] ?? 'equal'),
             (string) ($requested['layout_mode'] ?? $original['layout_mode'] ?? 'rows'),
+            LayoutColumnWidths::resize(
+                LayoutColumnWidths::forBlock($requested), $newColumns,
+            ),
+            (string) ($requested['name'] ?? $original['name'] ?? ''),
         );
         $replacement['id'] = $original['id'];
         $updated = array_replace($requested, $replacement);

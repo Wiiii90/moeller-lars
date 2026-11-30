@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Content\DividerVariant;
+use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaPreviewVariant;
@@ -159,7 +160,7 @@ final class CustomPageSetting extends Model
      * @param array<string, mixed>|null $existing
      * @return array<string, mixed>
      */
-    public static function layoutBlock(bool $published, int $columns = 2, int $rows = 1, string $gap = 'medium', ?array $existing = null, string $columnLayout = 'equal', string $layoutMode = 'rows'): array
+    public static function layoutBlock(bool $published, int $columns = 2, int $rows = 1, string $gap = 'medium', ?array $existing = null, string $columnLayout = 'equal', string $layoutMode = 'rows', ?array $columnWidths = null, ?string $name = null): array
     {
         if ($columns < 1 || $columns > 4 || $rows < 1 || $rows > 12
             || ! in_array($gap, self::LAYOUT_GAPS, true)
@@ -167,6 +168,16 @@ final class CustomPageSetting extends Model
             || ! in_array($layoutMode, self::LAYOUT_MODES, true)
             || ($layoutMode === 'columns' && $rows !== 1)) {
             throw ValidationException::withMessages(['columns' => 'Choose one to four columns and one to twelve rows.']);
+        }
+
+        $widths = $columnWidths === null
+            ? ($existing !== null && (int) ($existing['columns'] ?? 0) === $columns
+                ? LayoutColumnWidths::forBlock($existing)
+                : LayoutColumnWidths::forBlock(['columns' => $columns, 'column_layout' => $columnLayout]))
+            : LayoutColumnWidths::validated($columnWidths, $columns);
+        $label = trim($name ?? (string) ($existing['name'] ?? ''));
+        if (mb_strlen($label) > 160) {
+            throw ValidationException::withMessages(['name' => 'Layout name must not exceed 160 characters.']);
         }
 
         $count = $columns * $rows;
@@ -184,8 +195,32 @@ final class CustomPageSetting extends Model
             'rows' => $rows,
             'gap' => $gap,
             'column_layout' => $columns === 2 ? $columnLayout : 'equal',
+            'column_widths' => $widths,
+            ...($label !== '' ? ['name' => $label] : []),
             'areas' => $areas,
         ];
+    }
+
+    /** Names are editor labels. Existing unnamed Layouts keep an unambiguous numbered fallback. */
+    public static function layoutLabel(array $layout, array $blocks): string
+    {
+        $name = trim((string) ($layout['name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        $number = 0;
+        foreach ($blocks as $block) {
+            if (($block['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            $number++;
+            if (($block['id'] ?? null) === ($layout['id'] ?? null)) {
+                return 'Layout '.$number;
+            }
+        }
+
+        return 'Layout';
     }
 
     /** A missing or malformed historical value must never break public layout. */
@@ -322,6 +357,9 @@ final class CustomPageSetting extends Model
                     'rows' => $block['rows'] ?? 1,
                     'gap' => $block['gap'] ?? 'medium',
                     'column_layout' => $block['column_layout'] ?? 'equal',
+                    ...(array_key_exists('column_widths', $block) ? ['column_widths' => $block['column_widths']] : []),
+                    ...($this->nullableTrimmedString($block['name'] ?? null) !== null
+                        ? ['name' => $this->nullableTrimmedString($block['name'] ?? null)] : []),
                     'areas' => $this->normalizedLayoutAreas($block),
                 ],
                 'gallery' => [
@@ -386,6 +424,13 @@ final class CustomPageSetting extends Model
         $gap = $block['gap'] ?? null;
         $columnLayout = $block['column_layout'] ?? 'equal';
         $layoutMode = $block['layout_mode'] ?? 'rows';
+        if (array_key_exists('column_widths', $block)) {
+            LayoutColumnWidths::validated($block['column_widths'], (int) $columns);
+        }
+        if (isset($block['name'])
+            && (! is_string($block['name']) || mb_strlen($block['name']) > 160)) {
+            throw ValidationException::withMessages(['blocks' => 'Layout name is invalid.']);
+        }
         if (! in_array($layoutMode, self::LAYOUT_MODES, true)
             || ($layoutMode === 'columns' && $rows !== 1)
             || ! in_array($columnLayout, self::LAYOUT_COLUMN_LAYOUTS, true)
