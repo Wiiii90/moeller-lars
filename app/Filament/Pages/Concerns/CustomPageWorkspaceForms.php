@@ -159,6 +159,7 @@ trait CustomPageWorkspaceForms
                             ->label('Layout area')
                             ->placeholder('Full width')
                             ->options(fn (): array => $this->layoutAreaOptions())
+                            ->visible(fn (Get $get): bool => $get('type') !== 'layout')
                             ->nullable(),
                         Select::make('layout_divider_before')
                             ->label('Separator above')
@@ -321,6 +322,37 @@ trait CustomPageWorkspaceForms
         return $options;
     }
 
+    /** @param array<string,mixed> $component
+     * @return array<string,string>
+     */
+    private function componentAreaOptionsFor(array $component): array
+    {
+        $areaId = $component['layout_area_id'] ?? null;
+        if (! is_string($areaId)) {
+            return [];
+        }
+
+        foreach ($this->settings()->components() as $block) {
+            if (($block['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            $areas = is_array($block['areas'] ?? null) ? $block['areas'] : [];
+            if (! in_array($areaId, array_column($areas, 'id'), true)) {
+                continue;
+            }
+            $options = [];
+            foreach ($areas as $index => $area) {
+                if (is_string($area['id'] ?? null)) {
+                    $options[$area['id']] = 'Area '.($index + 1);
+                }
+            }
+
+            return $options;
+        }
+
+        return [];
+    }
+
     private function mediaSelectField(?Closure $onImageChange, string $type): Select
     {
         $allowed = $type === 'video' ? MediaTypePolicy::VIDEO_MIME_TYPES : MediaTypePolicy::IMAGE_MIME_TYPES;
@@ -417,7 +449,7 @@ trait CustomPageWorkspaceForms
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        if (is_string($data['layout_area_id'] ?? null)
+        if ($type !== 'layout' && is_string($data['layout_area_id'] ?? null)
             && $data['layout_area_id'] !== '') {
             $payload['layout_area_id'] = $data['layout_area_id'];
         }

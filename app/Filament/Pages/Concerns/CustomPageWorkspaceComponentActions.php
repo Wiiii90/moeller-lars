@@ -45,8 +45,8 @@ trait CustomPageWorkspaceComponentActions
             return;
         }
         try {
-            $changed = app(CustomPageEditorialService::class)->placeComponent(
-                $this->settings(), $target, $position, $groupId,
+            $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
+                $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
             );
             $this->clearSelections();
             $this->reloadWorkspace();
@@ -294,12 +294,19 @@ trait CustomPageWorkspaceComponentActions
     public function setTableComponentLayout(int $index, string $type, string $destination): void
     {
         $original = $this->componentAt($index, $type);
-        $updated = $original;
-        if ($destination === '') {
-            unset($updated['layout_area_id']);
-        } else {
-            $updated['layout_area_id'] = $destination;
+        if ($type === 'layout' || ! is_string($original['layout_area_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'component' => 'Only components inside a Layout can switch Areas here.',
+            ]);
         }
+        // The Area selector is scoped to the current parent Layout, never a
+        // second independent way of choosing arbitrary parent containers.
+        $validAreas = $this->componentAreaOptionsFor($original);
+        if (! array_key_exists($destination, $validAreas)) {
+            throw ValidationException::withMessages(['component' => 'Choose an Area in the current Layout.']);
+        }
+        $updated = $original;
+        $updated['layout_area_id'] = $destination;
 
         try {
             $changed = app(CustomPageEditorialService::class)->updateBlock(

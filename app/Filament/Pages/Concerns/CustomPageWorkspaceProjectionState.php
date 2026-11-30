@@ -163,6 +163,74 @@ trait CustomPageWorkspaceProjectionState
             && $this->total <= $this->pageSize;
     }
 
+    /**
+     * Match the Pages root/children table shape without nesting row columns
+     * or inventing a second component document. Only Layouts own children.
+     *
+     * @return list<array{row:array<string,mixed>,children:list<array<string,mixed>>}>
+     */
+    public function componentHierarchyItems(): array
+    {
+        $owners = [];
+        $layouts = [];
+        foreach ($this->components as $component) {
+            if ($component['type'] !== 'layout' || ! is_string($component['layout_id'] ?? null)) {
+                continue;
+            }
+            $layoutId = $component['layout_id'];
+            $layouts[$layoutId] = $component;
+        }
+
+        foreach ($this->settings()->components() as $block) {
+            if (($block['type'] ?? null) !== 'layout'
+                || ! isset($layouts[$block['id'] ?? ''])) {
+                continue;
+            }
+            foreach ($block['areas'] ?? [] as $area) {
+                if (is_string($area['id'] ?? null)) {
+                    $owners[$area['id']] = $block['id'];
+                }
+            }
+        }
+
+        $children = [];
+        $roots = [];
+        foreach ($this->components as $component) {
+            $ownerId = $owners[$component['layout_area_id'] ?? ''] ?? null;
+            if ($component['type'] !== 'layout' && $ownerId !== null) {
+                $children[$ownerId][] = $component;
+            } else {
+                $roots[] = $component;
+            }
+        }
+
+        $items = [];
+        foreach ($roots as $index => $root) {
+            $root['position_label'] = (string) ($index + 1);
+            $members = $root['type'] === 'layout'
+                ? ($children[$root['layout_id'] ?? ''] ?? [])
+                : [];
+            if ($members !== []) {
+                $areaOrder = array_flip(array_column(
+                    collect($this->settings()->components())
+                        ->first(fn (array $block): bool => ($block['id'] ?? null) === $root['layout_id'])
+                        ['areas'] ?? [], 'id',
+                ));
+                usort($members, static fn (array $a, array $b): int =>
+                    ($areaOrder[$a['layout_area_id']] ?? PHP_INT_MAX)
+                        <=> ($areaOrder[$b['layout_area_id']] ?? PHP_INT_MAX)
+                    ?: $a['index'] <=> $b['index']);
+                foreach ($members as $childIndex => &$member) {
+                    $member['position_label'] = ($index + 1).'.'.($childIndex + 1);
+                }
+                unset($member);
+            }
+            $items[] = ['row' => $root, 'children' => $members];
+        }
+
+        return $items;
+    }
+
     private function loadComponentProjection(): void
     {
         $settings = $this->settings();
@@ -246,6 +314,9 @@ trait CustomPageWorkspaceProjectionState
                 'position' => $index + 1,
                 'type' => $type,
                 'layout_area_id' => is_string($areaId) ? $areaId : null,
+                'layout_id' => $type === 'layout' ? ($block['id'] ?? null) : null,
+                'area_options' => is_string($areaId)
+                    ? $this->componentAreaOptionsFor($block) : [],
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
                 'content' => $content,
                 'status' => $published ? 'Published' : 'Unpublished',
@@ -259,11 +330,27 @@ trait CustomPageWorkspaceProjectionState
         $this->setPagination(count($projected));
         $offset = ($this->page - 1) * $this->pageSize;
         $reorderEnabled = $this->componentReorderEnabled();
+        $siblingsByArea = [];
+        foreach ($blocks as $blockIndex => $block) {
+            // Root Layouts share the same ordering group as full-width content.
+            $area = ($block['type'] ?? null) === 'layout'
+                ? 'root' : ($block['layout_area_id'] ?? 'root');
+            $siblingsByArea[$area][] = $blockIndex;
+        }
+        $moveStates = [];
+        foreach ($siblingsByArea as $indices) {
+            foreach ($indices as $siblingIndex => $blockIndex) {
+                $moveStates[$blockIndex] = [
+                    'up' => $siblingIndex > 0,
+                    'down' => $siblingIndex < count($indices) - 1,
+                ];
+            }
+        }
         $this->components = array_map(
             static fn (array $component): array => [
                 ...$component,
-                'can_move_up' => $reorderEnabled && $component['index'] > 0,
-                'can_move_down' => $reorderEnabled && $component['index'] < count($blocks) - 1,
+                'can_move_up' => $reorderEnabled && ($moveStates[$component['index']]['up'] ?? false),
+                'can_move_down' => $reorderEnabled && ($moveStates[$component['index']]['down'] ?? false),
             ],
             array_slice($projected, $offset, $this->pageSize),
         );
