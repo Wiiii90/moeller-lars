@@ -10,29 +10,45 @@ use Closure;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
-/** Shared heading panel for Pages creation and editing. */
+/** Shared inherited heading override panel for Pages creation and editing. */
 final class PageHeadingFields
 {
     /**
-     * The shared disclosure panel owns Page headings as well as Gallery options.
-     * Editing autosaves each field; Create saves once with the new page.
+     * The shared panel owns page-local overrides only; Pages Settings owns
+     * the global defaults. Editing autosaves; Create persists with the page.
      */
     public static function schema(?Closure $persist = null, string $successTitle = 'Page updated'): Group
     {
         [$heading, $alignment, $divider] = self::detailFields($persist, $successTitle);
+        $localEnabled = AdminControl::toggle('content_heading_enabled', 'Show heading on this page')
+            ->live()
+            ->afterStateUpdated(fn (Component $livewire, mixed $state) =>
+                self::persist(
+                    $livewire, $persist, 'content_heading_mode',
+                    (bool) $state ? 'show' : 'hide', $successTitle,
+                ));
 
-        return AdminPanelControl::make('Show page heading', 'content_heading_enabled', [
+        // The global Pages default is inherited until the editor explicitly
+        // enables a local override. This panel uses Gallery's dense grammar,
+        // not an unrelated inline-row layout or a second form renderer.
+        return AdminPanelControl::make('Override Page Heading', 'heading_override_enabled', [
+            $localEnabled,
             $heading,
             Grid::make(['default' => 1, 'md' => 2])->schema([$alignment, $divider]),
-        ], $persist === null ? null : fn (Component $livewire, mixed $state) =>
-            self::persist($livewire, $persist, 'content_heading_enabled', (bool) $state, $successTitle),
+        ], $persist === null ? null : fn (Component $livewire, mixed $state, Get $get) =>
+            self::persist(
+                $livewire, $persist, 'content_heading_mode',
+                ! (bool) $state ? 'inherit'
+                    : ((bool) $get('content_heading_enabled') ? 'show' : 'hide'),
+                $successTitle,
+            ),
             collapsible: true,
-            bodyColumns: ['default' => 1, 'md' => 2],
-            unlinedFields: true,
-            compactRows: true,
+            bodyColumns: ['default' => 1],
+            dense: true,
         );
     }
 
