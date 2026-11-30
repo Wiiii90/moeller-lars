@@ -1,11 +1,10 @@
 <?php
 
 use App\Filament\Pages\CustomPageWorkspace;
-use App\Models\CustomPageSetting;
-use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -14,11 +13,9 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-/** @return array{0:SiteSection,1:CustomPageSetting} */
-
 require_once __DIR__.'/CustomPageFixtures.php';
 
-it('paginates parent components in 25 50 and 100 unit pages without splitting children or resetting global positions', function (): void {
+it('paginates parent components in 25 50 and 100 unit pages without resetting global positions', function (): void {
     [$section, $settings] = customPageWorkspaceRecord();
     $settings->update(['blocks' => customPageWorkspaceBlocks(30)]);
 
@@ -32,11 +29,10 @@ it('paginates parent components in 25 50 and 100 unit pages without splitting ch
     $pageOne = $component->get('components');
     expect($pageOne)->toHaveCount(25)
         ->and($pageOne[0]['position'])->toBe(1)
-        ->and($pageOne[24]['position'])->toBe(25)
-        ->and($pageOne[24]['children'])->toBe([]);
+        ->and($pageOne[24]['position'])->toBe(25);
 
     $component
-        ->set('selectedComponentTargets', ['0:list'])
+        ->set('selectedComponentTargets', ['0:text'])
         ->call('nextPage')
         ->assertSet('page', 2)
         ->assertSet('selectedComponentTargets', [])
@@ -45,8 +41,7 @@ it('paginates parent components in 25 50 and 100 unit pages without splitting ch
     $pageTwo = $component->get('components');
     expect($pageTwo)->toHaveCount(5)
         ->and($pageTwo[0]['position'])->toBe(26)
-        ->and($pageTwo[4]['position'])->toBe(30)
-        ->and($pageTwo[4]['children'])->toBe([]);
+        ->and($pageTwo[4]['position'])->toBe(30);
 
     $component
         ->set('pageSize', 50)
@@ -76,7 +71,7 @@ it('resets pagination for search type and page size changes and prunes invisible
     $component->set('componentSearch', '')
         ->call('nextPage')
         ->assertSet('page', 2)
-        ->set('componentType', 'list')
+        ->set('componentType', 'text')
         ->assertSet('page', 1)
         ->assertSet('total', 30);
 
@@ -86,7 +81,30 @@ it('resets pagination for search type and page size changes and prunes invisible
         ->assertSet('pageSize', 50);
 
     $component->set('pageSize', 25)
-        ->set('selectedComponentTargets', ['0:list', '29:list'])
-        ->call('setComponentPublished', 0, 'list', false)
-        ->assertSet('selectedComponentTargets', ['0:list']);
+        ->set('selectedComponentTargets', ['0:text', '29:text'])
+        ->call('setComponentPublished', 0, 'text', false)
+        ->assertSet('selectedComponentTargets', ['0:text']);
+});
+
+it('rejects invalid hydrated component rows instead of rebuilding them', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Snapshot validation', 'snapshot-validation');
+    $settings->update(['blocks' => customPageWorkspaceBlocks(1)]);
+
+    $rows = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
+        ->get('components');
+    $workspace = new CustomPageWorkspace;
+    $workspace->components = $rows;
+    $workspace->hydrate();
+
+    unset($rows[0]['component_id']);
+    $workspace->components = $rows;
+
+    try {
+        $workspace->hydrate();
+        $this->fail('Invalid editor state was accepted.');
+    } catch (HttpException $exception) {
+        expect($exception->getStatusCode())->toBe(409)
+            ->and($exception->getMessage())->toBe('Editor state is invalid. Reload the workspace.')
+            ->and($workspace->components)->toBe($rows);
+    }
 });
