@@ -215,8 +215,9 @@ trait CustomPageWorkspaceProjectionState
         $previewChanged = $this->updateCustomStagePreviewSnapshot();
 
         if (($this->customPreviewAutoFocus && $changed) || $forceRefresh || $previewChanged) {
-            if ($this->customPreviewAutoFocus && $this->previewUrl !== null) {
-                $this->dispatch('admin-live-preview-updated', url: $this->customStagePreviewUrl());
+            $url = $this->customStagePreviewUrl();
+            if ($this->customPreviewAutoFocus && $url !== null) {
+                $this->dispatch('admin-live-preview-updated', url: $url);
             } else {
                 $this->dispatch('admin-live-preview-updated');
             }
