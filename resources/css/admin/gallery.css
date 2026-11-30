@@ -62,6 +62,10 @@
     gap: var(--admin-stage-header-gap);
     flex: 0 0 auto;
 }
+.gallery-stage__workspace-header {
+    /* Content-width breakpoint for the two real navigation groups. */
+    container-type: inline-size;
+}
 
 .admin-stage-tabs.gallery-stage__workspace-tabs {
     --admin-stage-tabs-columns: 3;
@@ -118,10 +122,29 @@
     cursor: default;
 }
 
-.gallery-stage__queue-tab {
+.gallery-stage__queue-control > .gallery-stage__queue-tab {
     white-space: nowrap;
     font-size: .75rem;
     font-variant-numeric: tabular-nums;
+}
+
+/* Keep both position counters legible without horizontal overflow when the
+ * editor is narrow. The Settings track remains in the same one-row tabbar. */
+@container (max-width: 22rem) {
+    .admin-stage-tabs.gallery-stage__workspace-tabs > .gallery-stage__queue-control {
+        grid-template-columns: 1rem minmax(0, 1fr) 1rem;
+    }
+    .gallery-stage__queue-control > .gallery-stage__queue-arrow {
+        width: 1rem;
+    }
+    .gallery-stage__queue-control > .gallery-stage__queue-tab {
+        font-size: .6875rem;
+    }
+}
+@container (max-width: 19rem) {
+    .gallery-stage__queue-control > .gallery-stage__queue-tab {
+        font-size: .625rem;
+    }
 }
 
 .gallery-stage__queue-arrow svg {
