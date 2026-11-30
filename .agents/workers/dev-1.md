@@ -38,3 +38,11 @@
 ## Next
 
 Review chronological Public/Admin/Stage order (date boundaries, imprecise/undated/tied dates and new draft focus), stable pagination and Admin action-rail layout; confirm Blog manual ordering unaffected. Check Rich Text and directory Stage behavior. Validate four 2026-11-22 forward migrations on disposable fresh/incremental schemas. No layout preset approved.
+
+## Directory manager update (2026-11-30)
+
+- Large native Viewer dialogs for both Organizer and Venue now render one `directory-manager.blade.php` view with no Admin table headings. Above the list is a full inline creation form using the existing audited directory services; both actions reset unsaved create inputs when reopened, and a successful add clears the form.
+- Existing entries are closed by default as single-line name + Delete rows. Native disclosure expands a compact responsive six-field editor (Name/Website/Street/Postal/City/Country); on-blur edits reuse current directory update actions and do not spawn Edit modals. The independent + quick-create dialogs stay intact.
+- Shared dialog X audit: `AdminDialog::base()` attaches `adminDialogDraft()` only to Create/Command and relies on `mountedActions[...].data` in `admin-dialog-draft.js`; shared CSS colors their native X red only when `data-admin-dialog-dirty=true`. Stage Organizer/Venue quick-add actions are nested `hintAction` component Actions, so their state path may not be the same as a root mounted Action. The artist reports that X remains neutral after entry. **Do not patch this page locally**; Dev Worker 8 owns central dialog dirty detection. Real nested-action browser verification and a central fix remain outstanding.
+- The manager itself uses a native Viewer action, which has no central dirty-X mechanism for its inline creation form. Closing discards the unsaved manager-create input on the next open by action mount reset; no false claim of a red X in this viewer.
+- No migrations, deployment, local build, CI, or browser tests have been run for this change.

@@ -16,10 +16,11 @@ trait JournalWorkspaceDirectories
     public function exhibitionOrganizersAction(): Action
     {
         $action = Action::make('exhibitionOrganizers')
+            ->mountUsing(fn (): void => $this->resetExhibitionDirectoryDraft('organizer'))
             ->label('Organizers')
             ->modalHeading('Exhibition organizers')
             ->modalContent(fn (): View => view(
-                'filament.resources.exhibitions.partials.directory-table',
+                'filament.resources.exhibitions.partials.directory-manager',
                 ['directoryKind' => 'Organizer', 'records' => app(ExhibitionDirectoryService::class)->organizers()],
             ));
 
@@ -29,10 +30,11 @@ trait JournalWorkspaceDirectories
     public function exhibitionVenuesAction(): Action
     {
         $action = Action::make('exhibitionVenues')
+            ->mountUsing(fn (): void => $this->resetExhibitionDirectoryDraft('venue'))
             ->label('Venues')
             ->modalHeading('Exhibition venues')
             ->modalContent(fn (): View => view(
-                'filament.resources.exhibitions.partials.directory-table',
+                'filament.resources.exhibitions.partials.directory-manager',
                 ['directoryKind' => 'Venue', 'records' => app(ExhibitionDirectoryService::class)->venues()],
             ));
 
@@ -95,6 +97,11 @@ trait JournalWorkspaceDirectories
             return;
         }
 
+        $this->resetExhibitionDirectoryDraft($kind);
+    }
+
+    private function resetExhibitionDirectoryDraft(string $kind): void
+    {
         $this->directoryDrafts[$kind] = [
             'name' => '',
             'website' => '',
