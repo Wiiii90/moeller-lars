@@ -1,20 +1,36 @@
 <?php
 
 use App\Models\Exhibition;
-use Carbon\CarbonImmutable;
 
-it('only exposes opted-in vernissages before their actual opening time', function (): void {
+it('keeps a recorded Vernissage visible independently of exhibition dates', function (): void {
     $exhibition = new Exhibition;
     $exhibition->setRawAttributes([
-        'starts_on' => '2027-03-03',
-        'ends_on' => '2027-04-03',
-        'vernissage_at' => '2027-03-03 18:00:00',
-        'show_vernissage' => false,
+        'starts_on' => '2021-03-03',
+        'ends_on' => '2021-04-03',
+        'vernissage_at' => '2021-03-03 18:00:00',
     ]);
 
-    expect($exhibition->shouldShowPublicVernissage(CarbonImmutable::parse('2027-03-02 12:00:00')))->toBeFalse();
-    $exhibition->setAttribute('show_vernissage', true);
-    expect($exhibition->shouldShowPublicVernissage(CarbonImmutable::parse('2027-03-02 12:00:00')))->toBeTrue()
-        ->and($exhibition->shouldShowPublicVernissage(CarbonImmutable::parse('2027-03-03 17:00:00')))->toBeTrue()
-        ->and($exhibition->shouldShowPublicVernissage(CarbonImmutable::parse('2027-03-03 19:00:00')))->toBeFalse();
+    // Past opening dates remain part of the exhibition record.
+    expect($exhibition->shouldShowPublicVernissage())->toBeTrue()
+        ->and($exhibition->vernissageDisplay())->not->toBeNull();
+
+    // Authored legacy opening text remains visible when no structured
+    // Vernissage timestamp exists; blank text does not invent an opening.
+    $exhibition->setRawAttributes([
+        'starts_on' => '2021-03-03',
+        'ends_on' => '2021-04-03',
+        'vernissage_at' => null,
+        'opening_text' => '  Opening with the artist  ',
+    ]);
+    expect($exhibition->shouldShowPublicVernissage())->toBeTrue()
+        ->and($exhibition->vernissageDisplay())->toBe('Opening with the artist');
+
+    $exhibition->setRawAttributes([
+        'starts_on' => '2021-03-03',
+        'ends_on' => '2021-04-03',
+        'vernissage_at' => null,
+        'opening_text' => ' ',
+    ]);
+    expect($exhibition->shouldShowPublicVernissage())->toBeFalse()
+        ->and($exhibition->vernissageDisplay())->toBeNull();
 });

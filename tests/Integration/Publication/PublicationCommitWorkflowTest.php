@@ -2,6 +2,7 @@
 
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Publication\PublicationService;
+use App\Domain\Publication\PublicationSnapshot;
 use App\Filament\Support\AdminActivityFeed;
 use App\Livewire\Admin\PublicationStateControl;
 use App\Models\AdminNotification;
@@ -141,4 +142,51 @@ it('commits current Pending state in one component action and repeated clicks st
     expect(PublicationCheckpoint::query()->count())->toBe($initialCheckpointCount + 1)
         ->and(AdminNotification::query()->where('user_id', $this->actor->getKey())->count())
         ->toBe($notificationCountAfterCommit);
+});
+
+it('promotes a complete committed row snapshot including timestamps when a real edit is published', function (): void {
+    publicationWorkflowSetGradientBaseline();
+
+    $scope = PublicContentSetting::SCOPE_GENERAL;
+    $beforeCommittedTimestamp = DB::table('committed.public_content_settings')
+        ->where('scope', $scope)->value('updated_at');
+
+    // Framework-only timestamps do not create Pending changes. They must
+    // nevertheless be copied with the full row after a real editorial change.
+    $changedTimestamp = '2027-01-03 14:15:16+00';
+    DB::table('public.public_content_settings')->where('scope', $scope)
+        ->update(['updated_at' => $changedTimestamp]);
+
+    expect(app(PublicationService::class)->hasPendingChanges())->toBeFalse();
+
+    DB::table('public.public_content_settings')->where('scope', $scope)
+        ->update(['legal_disclaimer' => 'Exact committed snapshot after a real edit']);
+
+    $service = app(PublicationService::class);
+    expect($service->hasPendingChanges())->toBeTrue();
+
+    $checkpoint = $service->commit($this->actor, 'Exact row copy');
+    expect($checkpoint)->toBeInstanceOf(PublicationCheckpoint::class)
+        ->and($service->hasPendingChanges())->toBeFalse();
+
+    // A semantic diff is not enough: the complete snapshot (including
+    // framework timestamps and newly added publication tables) must match.
+    foreach (PublicationSnapshot::TABLES as $table) {
+        $difference = DB::selectOne(
+            "SELECT COUNT(*) AS mismatches
+             FROM public.{$table} AS working
+             FULL OUTER JOIN committed.{$table} AS committed USING (id)
+             WHERE to_jsonb(working) IS DISTINCT FROM to_jsonb(committed)",
+        );
+
+        expect((int) $difference->mismatches)->toBe(0, "Committed {$table} must match Working row for row.");
+    }
+
+    $workingTimestamp = DB::table('public.public_content_settings')
+        ->where('scope', $scope)->value('updated_at');
+    $committedTimestamp = DB::table('committed.public_content_settings')
+        ->where('scope', $scope)->value('updated_at');
+    expect((string) $workingTimestamp)->toBe((string) $committedTimestamp)
+        ->and((string) $committedTimestamp)->not->toBe((string) $beforeCommittedTimestamp)
+        ->and(app(\App\Domain\Publication\PublicationVersionService::class)->isRestorable($checkpoint))->toBeTrue();
 });
