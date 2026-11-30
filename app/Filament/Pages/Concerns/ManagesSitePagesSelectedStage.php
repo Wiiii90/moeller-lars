@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 /** Draft-based Selected Stage; Pages table remains the authoritative selection. */
 trait ManagesSitePagesSelectedStage
@@ -27,6 +28,10 @@ trait ManagesSitePagesSelectedStage
     public array $pagesStageSelectedDrafts = [];
 
     public array $pagesStageSelectedData = [];
+
+    /** Optimistic Edit baselines are never read from mutable form snapshots. */
+    #[Locked]
+    public array $pagesStageSelectedOriginals = [];
 
     public function pagesStageSelectedForm(Schema $schema): Schema
     {
@@ -131,7 +136,7 @@ trait ManagesSitePagesSelectedStage
         $this->pagesStageSelectedSectionId = $id;
         if (! isset($this->pagesStageSelectedDrafts[$id])) {
             $this->pagesStageSelectedDrafts[$id] = $this->pagesSelectedFormState($section);
-            $this->pageDialogOriginals[$id] = $this->pageDialogPersistedState($section);
+            $this->pagesStageSelectedOriginals[$id] = $this->pageDialogPersistedState($section);
         }
         $this->pagesStageSelectedForm->fill($this->pagesStageSelectedDrafts[$id]);
     }
@@ -195,7 +200,7 @@ trait ManagesSitePagesSelectedStage
         if ($id === null) {
             return;
         }
-        unset($this->pagesStageSelectedDrafts[$id], $this->pageDialogOriginals[$id]);
+        unset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id]);
         $this->loadPagesSelectedEntry($id);
         $this->syncPagesPreviewFocus(forceRefresh: true);
     }
@@ -208,7 +213,7 @@ trait ManagesSitePagesSelectedStage
         }
 
         $draft = $this->pagesStageSelectedDrafts[$id] ?? null;
-        if (! is_array($draft)) {
+        if (! is_array($draft) || ! isset($this->pagesStageSelectedOriginals[$id])) {
             return;
         }
 
@@ -233,6 +238,10 @@ trait ManagesSitePagesSelectedStage
                 : ((bool) ($data['content_heading_enabled'] ?? false) ? 'show' : 'hide');
             $changed = DB::transaction(function () use ($id, $data, $headingMode): bool {
                 $section = SiteSection::query()->findOrFail($id);
+                // Reuse the canonical Pages Edit saving path, but bind it to
+                // this Stage draft's locked baseline, not a possibly newer
+                // baseline from a separately opened Edit dialog.
+                $this->pageDialogOriginals[$id] = $this->pagesStageSelectedOriginals[$id];
                 $changed = $this->savePageFromDialog($section, $data);
                 $updated = SiteSection::query()->findOrFail($id);
                 if ($updated->hasPublicPage()) {
@@ -247,7 +256,11 @@ trait ManagesSitePagesSelectedStage
                 return $changed;
             });
 
-            unset($this->pagesStageSelectedDrafts[$id], $this->pageDialogOriginals[$id]);
+            unset(
+                $this->pagesStageSelectedDrafts[$id],
+                $this->pagesStageSelectedOriginals[$id],
+                $this->pageDialogOriginals[$id],
+            );
             $this->loadSections(navigationChanged: $changed);
             if (in_array($id, $this->pagesStageSelectedIds(), true)) {
                 $this->loadPagesSelectedEntry($id);
