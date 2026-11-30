@@ -44,7 +44,8 @@ trait CustomPageWorkspaceProjectionState
         $this->publicUrl = (string) $section->getAttribute('state') === 'published'
             ? app(SiteNodeRoute::class)->url($section)
             : null;
-        $this->previewUrl = app(SitePreviewContext::class)->previewUrlFor($section);
+        $this->previewUrl = (string) $section->getAttribute('state') === 'published'
+            ? app(SitePreviewContext::class)->previewUrlFor($section) : null;
 
         $this->loadComponentProjection();
     }
@@ -86,7 +87,7 @@ trait CustomPageWorkspaceProjectionState
         }
 
         if ($this->previewUrl === null) {
-            return null;
+            return route('preview.home');
         }
         if (! $this->customPreviewAutoFocus || $this->customPreviewFocusedTarget === null) {
             return $this->previewUrl;

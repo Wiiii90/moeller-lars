@@ -350,7 +350,7 @@ final class JournalWorkspace extends Page
             }
         }
 
-        return $this->journalPreviewUrl;
+        return $this->journalPreviewUrl ?? route('preview.home');
     }
 
     public function journalStagePreviewTitle(): string
@@ -983,7 +983,8 @@ final class JournalWorkspace extends Page
         $this->journalTitle = (string) $section->getAttribute('title');
         $this->journalSlug = (string) $section->getAttribute('slug');
         $this->journalPublicUrl = $section->getAttribute('state') === 'published' ? app(SiteNodeRoute::class)->url($section) : null;
-        $this->journalPreviewUrl = app(SitePreviewContext::class)->previewUrlFor($section);
+        $this->journalPreviewUrl = (string) $section->getAttribute('state') === 'published'
+            ? app(SitePreviewContext::class)->previewUrlFor($section) : null;
     }
 
     private function loadPosts(bool $refreshMetrics = true): void
@@ -1028,9 +1029,10 @@ final class JournalWorkspace extends Page
                 'excerpt' => $this->postTableExcerpt($post),
                 'publication' => $publication, 'state' => $state, 'thumbnail_url' => $this->coverThumbnailUrl($post),
                 'public_url' => $this->journalPublicUrl !== null && $this->postIsPublic($post, $now) ? route('journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()]) : null,
-                'preview_url' => $state === 'archived' ? null : ($isHome
-                    ? route('preview.home.journal.show', ['slug' => $post->getKey()])
-                    : route('preview.journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()])),
+                'preview_url' => $this->journalPreviewUrl === null || ! $this->postIsPublic($post, $now)
+                    ? null : ($isHome
+                        ? route('preview.home.journal.show', ['slug' => $post->getKey()])
+                        : route('preview.journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()])),
                 'can_move_up' => $rank > 1, 'can_move_down' => $rank < $count,
                 'can_delete' => ! in_array($state, ['published', 'scheduled'], true),
                 'delete_help' => in_array($state, ['published', 'scheduled'], true) ? 'Unpublish or cancel schedule before deleting' : null,
@@ -1098,7 +1100,7 @@ final class JournalWorkspace extends Page
                 'date_range' => $dateRange,
                 'thumbnail_url' => $this->coverThumbnailUrl($entry),
                 'public_url' => $this->journalPublicUrl !== null && $internalState === 'published' ? $this->journalPublicUrl : null,
-                'preview_url' => $internalState === 'archived' || $this->journalPreviewUrl === null
+                'preview_url' => $internalState !== 'published' || $this->journalPreviewUrl === null
                     ? null : $this->journalPreviewUrl.'#exhibition-'.$entry->getKey(),
                 'can_delete' => $internalState !== 'published',
                 'delete_help' => $internalState === 'published' ? 'Unpublish this exhibition before deleting' : null,

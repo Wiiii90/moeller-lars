@@ -179,7 +179,7 @@ final class GalleryWorkspace extends Page
         return [
             'kind' => 'gallery',
             'artwork_id' => null,
-            'url' => $this->galleryContext['preview_url'] ?? null,
+            'url' => $this->publishedGalleryPreviewUrl(),
         ];
     }
 
@@ -349,7 +349,7 @@ final class GalleryWorkspace extends Page
             ]);
         }
         if ($this->galleryStagePreview !== 'artwork' || $this->galleryStagePreviewArtworkId === null) {
-            return $this->galleryContext['preview_url'] ?? null;
+            return $this->publishedGalleryPreviewUrl();
         }
         foreach ($this->artworkDataset as $artwork) {
             if ((int) $artwork['id'] === $this->galleryStagePreviewArtworkId
@@ -358,7 +358,15 @@ final class GalleryWorkspace extends Page
             }
         }
 
-        return $this->galleryContext['preview_url'] ?? null;
+        return $this->publishedGalleryPreviewUrl();
+    }
+
+    /** Unpublished Galleries have no public Preview route. */
+    private function publishedGalleryPreviewUrl(): string
+    {
+        return ($this->galleryContext['state'] ?? null) === 'published'
+            ? ($this->galleryContext['preview_url'] ?? route('preview.home'))
+            : route('preview.home');
     }
 
     public function getTitle(): string

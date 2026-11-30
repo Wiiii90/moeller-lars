@@ -71,10 +71,12 @@ trait GalleryWorkspaceDataProjection
                     : ucfirst((string) $artwork->getAttribute('state')),
                 'readiness_label' => $readiness['publication_problem'] ?? 'Ready',
                 'is_ready' => $readiness['publication_problem'] === null,
-                // The public Preview route accepts viable Working drafts too.
-                // Never auto-focus an incomplete page that would return 404.
+                // Only published Working Artworks on a published Gallery
+                // have a public Preview detail route. The Stage editor
+                // separately previews viable unpublished drafts.
                 'can_preview' => $artworkPagesEnabled
-                    && $artwork->getAttribute('state') !== 'archived'
+                    && $galleryPublished
+                    && $artwork->getAttribute('state') === 'published'
                     && filled($artwork->getAttribute('slug'))
                     && $mediaReady,
                 // Selected Editor uses its protected Stage preview even when

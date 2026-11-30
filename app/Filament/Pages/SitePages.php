@@ -965,6 +965,7 @@ final class SitePages extends Page
             'heading' => SitePageHeading::formState($section),
             'workspace_url' => app(SiteNodePresentation::class)->workspaceUrl($section),
             'preview_url' => $section->hasPublicPage()
+                && (string) $section->getAttribute('state') === 'published'
                 ? app(SitePreviewContext::class)->previewUrlFor($section) : null,
         ];
     }
