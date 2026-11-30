@@ -43,7 +43,17 @@
         </x-admin.metrics>
 
         <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
-            aria-label="Journal editor and live public preview">
+            aria-label="Journal editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('journalStagePanel'),
+                selectPanel(next) {
+                    if (!['new', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    this.panel = next
+                    $wire.showJournalStagePanel(next)
+                },
+            }">
             @php($selectedStageIds = $this->journalStageSelectedIds())
             @php($selectedStageTotal = count($selectedStageIds))
             @php($selectedStagePosition = $this->journalStageSelectedPosition())
@@ -51,17 +61,18 @@
                 <header class="gallery-stage__workspace-header">
                     <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
                     <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Journal editor mode and selected entry navigation">
-                        <button class="admin-action {{ $journalStagePanel === 'new' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showJournalStagePanel('new')"
-                            aria-pressed="{{ $journalStagePanel === 'new' ? 'true' : 'false' }}">New</button>
-                        <div class="admin-action gallery-stage__queue-control {{ $journalStagePanel === 'selected' ? 'is-primary' : '' }}"
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'new' }"
+                            type="button" x-on:click="selectPanel('new')"
+                            x-bind:aria-pressed="(panel === 'new').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
                             role="group" aria-label="Selected Journal entry navigation">
                             <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedJournalEntry(-1)"
                                 @disabled($selectedStageTotal <= 1) aria-label="Previous selected entry">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
                             </button>
-                            <button class="gallery-stage__queue-tab" type="button" wire:click="showJournalStagePanel('selected')"
-                                @disabled($selectedStageTotal === 0) aria-pressed="{{ $journalStagePanel === 'selected' ? 'true' : 'false' }}">
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')"
+                                @disabled($selectedStageTotal === 0) x-bind:aria-pressed="(panel === 'selected').toString()">
                                 Selected ({{ $selectedStagePosition }}/{{ $selectedStageTotal }})
                             </button>
                             <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateSelectedJournalEntry(1)"
@@ -69,15 +80,14 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
                             </button>
                         </div>
-                        <button class="admin-action {{ $journalStagePanel === 'settings' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showJournalStagePanel('settings')"
-                            aria-pressed="{{ $journalStagePanel === 'settings' ? 'true' : 'false' }}">Settings</button>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
                     </div>
                 </header>
 
-                @if ($journalStagePanel === 'new')
-                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="journal-new-editor"
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'new'" x-cloak wire:key="journal-new-editor"
                         wire:change="rememberNewJournalEntry"
                         x-on:artist-rich-editor-commit="$wire.rememberNewJournalEntry()">
                         {{ $this->journalNewForm }}
@@ -86,10 +96,11 @@
                         aria-label="New Journal entry actions"
                         discard="discardNewJournalEntry"
                         submit="submitNewJournalEntry"
+                        x-show="panel === 'new'" x-cloak
                     />
-                @elseif ($journalStagePanel === 'selected' && $selectedJournalEntryId !== null)
+                @if ($selectedJournalEntryId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}"
+                        wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}" x-show="panel === 'selected'" x-cloak
                         wire:change="rememberSelectedJournalEdit"
                         x-on:artist-rich-editor-commit="$wire.rememberSelectedJournalEdit()">
                         {{ $this->journalSelectedForm }}
@@ -100,14 +111,14 @@
                         submit="submitSelectedJournalEdit"
                         discard-all="discardAllSelectedJournalEdits"
                         submit-all="submitAllSelectedJournalEdits"
+                        x-show="panel === 'selected'" x-cloak
                     />
-                @elseif ($journalStagePanel === 'settings')
+                @endif
                     <div class="gallery-stage__settings gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="journal-settings-editor">
+                        x-show="panel === 'settings'" x-cloak wire:key="journal-settings-editor">
                         {{ $this->journalStageSettingsForm }}
                     </div>
-                    <x-admin.stage-editor-actions aria-hidden="true" />
-                @endif
+                    <x-admin.stage-editor-actions aria-hidden="true" x-show="panel === 'settings'" x-cloak />
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
                 <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>

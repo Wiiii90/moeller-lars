@@ -209,29 +209,34 @@ trait JournalWorkspaceStage
     public function showJournalStagePanel(string $panel): void
     {
         if (! in_array($panel, ['new', 'selected', 'settings'], true)
-            || $panel === $this->journalStagePanel) {
+            || ($panel === 'selected' && $this->journalStageSelectedIds() === [])) {
             return;
         }
-        if ($panel === 'selected' && $this->journalStageSelectedIds() === []) {
-            return;
-        }
-        if ($this->journalStagePanel === 'new') {
-            $this->rememberNewJournalEntry(false);
-        } elseif ($this->journalStagePanel === 'selected') {
+
+        // Immediate Alpine pane selection uses deferred Livewire state.
+        // Persist both bound forms before the panel action, since the incoming
+        // request can already carry the new panel value.
+        $this->rememberNewJournalEntry(false);
+        if ($this->selectedJournalEntryId !== null) {
             $this->rememberSelectedJournalEdit(false);
         }
         $this->journalStagePanel = $panel;
-        if ($panel === 'selected') {
-            $first = $this->journalStageSelectedIds()[0];
-            if ($this->selectedJournalEntryId !== $first) {
-                $this->loadSelectedJournalEntry($first);
-            }
+        $needsSelectedMount = $panel === 'selected'
+            && ! in_array($this->selectedJournalEntryId, $this->journalStageSelectedIds(), true);
+        if ($needsSelectedMount) {
+            $this->loadSelectedJournalEntry($this->journalStageSelectedIds()[0]);
         }
         $this->persistJournalStage();
         // Settings does not alter the edited entry and therefore must not
         // reload or resize the Public iframe.
         if ($panel !== 'settings') {
             $this->publishJournalEditorPreview();
+        }
+
+        // All Stage panes are retained; only a newly mounted Selected form
+        // needs DOM morphing. Normal tab clicks do not render the Journal.
+        if (! $needsSelectedMount) {
+            $this->skipRender();
         }
     }
 
