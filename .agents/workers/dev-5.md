@@ -5,7 +5,7 @@
 - Assignment: find and remove all demonstrably dead application code, obsolete implementation paths and orphaned production files in bounded slices across the repository. No behavior changes or replacement scaffolding.
 - Initial source baseline: `36ac9a392f2f1e583e35e26ca74fb2bf2f1bb886`.
 - Preserve real persisted schema, snapshots, historical publication and media compatibility; coordinate overlapping active feature ownership. Tests and durable docs remain owned by their respective workers.
-- Verification: registration only; no source cleanup yet.
+- Verification: tracked-tree inventory (1,110 files at registration); initial bounded scan of JavaScript modules, stylesheet entry imports, domain services and selected Admin workspaces/traits. First source slice removes 75 unused namespace imports from 8 files; no runtime behavior or persistent compatibility changed. Source-only lexical verification; runtime not available.
 
 ## Next
 

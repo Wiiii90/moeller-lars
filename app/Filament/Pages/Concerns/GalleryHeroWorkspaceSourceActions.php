@@ -3,20 +3,14 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
-use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Content\GalleryHeroCandidate;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\RegionalFormats;
-use App\Domain\Content\GalleryTemplate;
-use App\Domain\Content\SitePreviewContext;
-use App\Domain\Media\MediaPreviewVariant;
-use App\Filament\Resources\Artworks\ArtworkResource;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\GalleryHeroSettingsDialog;
 use App\Filament\Support\GalleryHeroDummyGalleryDialog;
 use App\Filament\Support\ArtworkEditDialog;
 use App\Filament\Support\GalleryHeroArtworkDialog;
@@ -24,20 +18,13 @@ use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Controls\AdminControl;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
-use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
-use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\View;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Locked;
-use Livewire\Attributes\Session;
 
 trait GalleryHeroWorkspaceSourceActions
 {

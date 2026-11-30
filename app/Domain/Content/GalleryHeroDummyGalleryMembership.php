@@ -2,16 +2,10 @@
 
 namespace App\Domain\Content;
 
-use App\Domain\Admin\AdminAuditService;
-use App\Domain\Artwork\GalleryPresentation;
-use App\Domain\Artwork\ArtworkSort;
-use App\Models\ArtworkCategory;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 trait GalleryHeroDummyGalleryMembership
