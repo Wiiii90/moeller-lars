@@ -876,16 +876,11 @@ html.public-preview--embedded {
     width: 100%;
     margin-bottom: calc(var(--gallery-artwork-gap) + var(--gallery-gap-jitter, 0rem));
 }
-/* Each Artwork gets a stable 0–1rem variation beyond the larger base gap.
-   Dividers use the preceding Artwork's step, preserving the same total gap. */
-.artwork-list > .artwork-card--gallery-gap-1,
-.artwork-list > .artwork-list__divider--gap-1 { --gallery-gap-jitter: .25rem; }
-.artwork-list > .artwork-card--gallery-gap-2,
-.artwork-list > .artwork-list__divider--gap-2 { --gallery-gap-jitter: .5rem; }
-.artwork-list > .artwork-card--gallery-gap-3,
-.artwork-list > .artwork-list__divider--gap-3 { --gallery-gap-jitter: .75rem; }
-.artwork-list > .artwork-card--gallery-gap-4,
-.artwork-list > .artwork-list__divider--gap-4 { --gallery-gap-jitter: 1rem; }
+/* Each Artwork gets a stable 0–1rem variation beyond the larger base gap. */
+.artwork-list > .artwork-card--gallery-gap-1 { --gallery-gap-jitter: .25rem; }
+.artwork-list > .artwork-card--gallery-gap-2 { --gallery-gap-jitter: .5rem; }
+.artwork-list > .artwork-card--gallery-gap-3 { --gallery-gap-jitter: .75rem; }
+.artwork-list > .artwork-card--gallery-gap-4 { --gallery-gap-jitter: 1rem; }
 
 /* Deterministic five-stop drift. Track fractions divide only the space left
    after intrinsic media sizing. Wide works stay nearly centered and no
@@ -936,8 +931,7 @@ html.public-preview--embedded {
         --gallery-artwork-gap: clamp(1rem, 3svh, 2rem);
     }
     /* Keep the accepted compact smartphone rhythm without random jitter. */
-    .artwork-list > .artwork-card,
-    .artwork-list > .artwork-list__divider {
+    .artwork-list > .artwork-card {
         --gallery-gap-jitter: 0rem;
     }
     .artwork-list > .artwork-card--gallery-index {
@@ -948,14 +942,6 @@ html.public-preview--embedded {
 .artwork-list > .artwork-card:last-child {
     margin-bottom: 0;
 }
-/* With dividers, split the same total spacing equally around each line. */
-.artwork-list--divided > .artwork-card {
-    margin-bottom: 0;
-}
-.artwork-list--divided > .artwork-list__divider {
-    margin-block: calc((var(--gallery-artwork-gap) + var(--gallery-gap-jitter, 0rem)) / 2);
-}
-
 /* The existing Gallery list owns its explicit two-column embedded variant.
    The Custom Page provides the available width, not a competing media skin. */
 .artwork-list--embedded-columns {

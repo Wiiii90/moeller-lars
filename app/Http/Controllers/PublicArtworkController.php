@@ -91,9 +91,6 @@ class PublicArtworkController extends Controller
 
         $batch = $this->artworks->categoryBatch($slug, $section, $page);
         $isChunk = request()->header('X-Gallery-Chunk') === '1';
-        $galleryPresentation = $isChunk && request()->header('X-Gallery-Presentation') === 'two_columns'
-            ? 'two_columns' : 'sequence';
-        $divider = GalleryPresentation::divider($categoryRecord, $galleryPresentation);
         $presentation = [
             'category' => $categoryRecord,
             'section' => $section,
@@ -102,7 +99,6 @@ class PublicArtworkController extends Controller
             'hasMore' => $batch['hasMore'],
             'page' => $page,
             'media' => $this->media,
-            'divider' => $divider,
             'galleryOffsets' => GalleryPresentation::indexCardOffsets($batch['outline'], $categoryRecord),
             'galleryGaps' => GalleryPresentation::indexCardGapSteps($batch['outline'], $categoryRecord),
         ];
