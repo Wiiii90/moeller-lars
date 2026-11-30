@@ -305,8 +305,27 @@ trait JournalWorkspaceStage
     private function journalStagePayload(Schema $schema, bool $validate = false): array
     {
         $form = $schema->getRawState();
+        // Raw Stage checkbox values express Hide, while persisted Exhibition
+        // fields express Show. Project them before the unsaved Public Preview.
+        // On validated Submit, Filament's dehydration yields the same values.
+        if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
+            foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+                $key = 'show_'.$field;
+                if (array_key_exists($key, $form)) {
+                    $form[$key] = ! (bool) $form[$key];
+                }
+            }
+        }
         if ($validate) {
             $form = [...$form, ...$schema->getState()];
+        }
+        if ($this->journalTemplate() === JournalTemplate::Exhibitions
+            && ! (bool) ($form['override_details_enabled'] ?? false)) {
+            // Disabling the panel reverts visibility to the Venue defaults.
+            // Match the domain write even before the user submits the Stage.
+            foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+                $form['show_'.$field] = true;
+            }
         }
         foreach (['body', 'excerpt', 'description'] as $field) {
             $editor = $schema->getComponentByStatePath($field);
