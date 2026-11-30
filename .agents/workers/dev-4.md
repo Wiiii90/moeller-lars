@@ -2,8 +2,18 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Gallery Stage tabs switch immediately and skip redundant renders; Selected navigation avoids duplicate ordering query and Filament state read. Arrow latency still requires runtime timings.
+**State:** Active — bounded cross-Stage tab latency audit and fixes source-integrated; global and role skills updated; browser/runtime acceptance pending.
 
+
+## Current task (2026-11-30) — cross-Admin Stage tab responsiveness
+
+- Explicit cross-cutting mandate from artist: inspect all Admin Stage tab menus for the recurring server-round-trip regression and make the instant-switch behavior durable in rules/skills. Dev Worker 4 retains lease 46; feature owners are Dev 1 (Journal), Dev 2 (Pages/Custom Pages), Dev 6 (shared Stage) and General owner; scope limited to the Stage mode behavior and directly associated handlers, not their domain data.
+- Bounded canonical consumer inventory: Gallery (already browser-local), Pages, Custom Pages, Journal (Blog and Exhibitions) had `wire:click="show*StagePanel(...)"` and mutually exclusive Blade `@if` branches that destroyed/recreated forms. Dashboard overview uses native local radios; Activity Stage, General Appearance use shared local stage-switcher; General Legal is a deliberate exception because it must persist its single active Rich Text editor before mounting a different field. Activity table's Activity/Commits view is distinct data navigation, not a Stage appearance pane.
+- Implemented Pages, Custom Pages and Journal tab changes with deferred Alpine/Livewire panel binding and immediate client-side visibility, pressed state and highlighted tab. New/Selected/Settings panes remain in DOM (Selected requires a real selected target), preserving initialized Filament/Rich Text and draft controls. Server methods no longer prematurely return when deferred entanglement has already written the new value; they perform existing preview/draft/session effects and conditionally `skipRender()` when no new editor needs mounting. Pages and Custom Pages retain full render when entering Settings to reconcile newly queried canonical settings state; Journal Settings is prefilled and uses renderless transitions.
+- Custom Pages Stage no longer triggers duplicate private Preview refresh during a pane change: `rememberCustomSelectedEdit(false)` saves the draft without an independent refresh, and `syncCustomPreviewFocus()` dispatches only on changed target/snapshot. No changes to canonical Rich Text, upload queue, real selected-record arrow navigation or persistence services.
+- Durable rule added next to Stage ownership in `AGENTS.md`; role-specific acceptance/anti-regression guidance added to `.agents/skills/dev/SKILL.md`, `.agents/skills/refactor/SKILL.md` and `.agents/skills/testing/SKILL.md`. This was explicitly user-requested targeted rules work, not an unsanctioned docs refactor.
+- Static source checks passed for all four editors: local tab action, deferred binding, all panes retained, nonserver-only tab markup, conditional `skipRender`, live Preview, and explicit General Legal exception; Dashboard/Activity/General Appearance remained client-local. The exact fixes are on `dev` in commits `1ac58b71` Pages, `336c1903` Custom, `f6d8a095` Journal, `8741ae6e` global/skills, `2c361c8a` double Preview refresh and `b8ad02a7` unchanged-preview refresh.
+- No local Laravel runtime, PHP lint, database, browser timing/acceptance, testing suite, CI or deployment was run. Testing must cover rapid tab changes and dirty New/Selected drafts, first Selected mount, rich text edit persistence, preview Auto Focus on/off, Settings refresh and accessibility, Gallery upload in flight, responsive Stage layout, and deliberate Legal exception. Do not equate instant visual response with zero remaining server/iframe costs for record navigation.
 
 ## Current task (2026-11-30) — Gallery Editor responsiveness
 
