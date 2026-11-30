@@ -184,70 +184,52 @@
     font-weight: 600;
 }
 
-/* Directory manager composes the canonical Admin field and disclosure-row
-   controls. No page-owned field or icon visual grammar. */
+/* A catalog's draft and existing rows share the central Admin disclosure
+   and native field controls. This sheet only owns the five-field geometry
+   and the separating rule between the draft row and the catalog. */
 .journal-directory {
     container: journal-directory / inline-size;
     min-width: 0;
 }
 .journal-directory__create {
-    padding: .3rem 0 .75rem;
-    border-bottom: 1px solid var(--admin-line);
+    margin-bottom: .45rem;
 }
-.journal-directory__create-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    margin-top: .5rem;
-}
-.journal-directory__create-actions .admin-action {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-}
-.journal-directory__create-actions .admin-action__icon {
-    width: 1rem;
-    height: 1rem;
+.journal-directory__create > .admin-disclosure-row {
+    border-bottom: 1px solid var(--admin-line-strong);
 }
 .journal-directory__entries { min-width: 0; }
 .journal-directory__fields {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: .7rem;
+    column-gap: .6rem;
     row-gap: .6rem;
     min-width: 0;
-}
-.journal-directory__fields--details {
-    padding: .45rem 0 .75rem;
+    padding: .55rem 0 .8rem;
 }
 .journal-directory__field { min-width: 0; }
-.journal-directory__fields--new .journal-directory__field--name,
-.journal-directory__fields--new .journal-directory__field--website { grid-column: span 6; }
-.journal-directory__fields--new .journal-directory__field--street,
-.journal-directory__fields--details .journal-directory__field--street { grid-column: span 5; }
-.journal-directory__field--postal_code { grid-column: span 2; }
-.journal-directory__field--city { grid-column: span 3; }
+.journal-directory__field--website,
+.journal-directory__field--street { grid-column: span 3; }
+.journal-directory__field--postal_code,
+.journal-directory__field--city,
 .journal-directory__field--country { grid-column: span 2; }
-.journal-directory__fields--details .journal-directory__field--website { grid-column: span 12; }
-@container journal-directory (max-width: 39rem) {
-    .journal-directory__fields--new .journal-directory__field--name,
-    .journal-directory__fields--new .journal-directory__field--website,
-    .journal-directory__fields--new .journal-directory__field--street,
-    .journal-directory__fields--details .journal-directory__field--street,
-    .journal-directory__fields--details .journal-directory__field--website { grid-column: span 6; }
+@container journal-directory (max-width: 44rem) {
+    .journal-directory__field--website,
+    .journal-directory__field--street { grid-column: span 6; }
     .journal-directory__field--postal_code,
-    .journal-directory__field--city { grid-column: span 3; }
-    .journal-directory__field--country { grid-column: span 6; }
+    .journal-directory__field--city,
+    .journal-directory__field--country { grid-column: span 4; }
 }
-@container journal-directory (max-width: 26rem) {
-    .journal-directory__fields--new .journal-directory__field--name,
-    .journal-directory__fields--new .journal-directory__field--website,
-    .journal-directory__fields--new .journal-directory__field--street,
-    .journal-directory__fields--details .journal-directory__field--street,
-    .journal-directory__fields--details .journal-directory__field--website,
-    .journal-directory__field--country { grid-column: span 12; }
+@container journal-directory (max-width: 27rem) {
+    .journal-directory__field--website,
+    .journal-directory__field--street { grid-column: span 12; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city,
+    .journal-directory__field--country { grid-column: span 4; }
+}
+@container journal-directory (max-width: 20rem) {
     .journal-directory__field--postal_code,
     .journal-directory__field--city { grid-column: span 6; }
+    .journal-directory__field--country { grid-column: span 12; }
 }
 
 /* New, Selected and Settings use the same editor viewport and footer rail.

@@ -4,8 +4,8 @@
     $saveMethod = $isOrganizer ? 'saveExhibitionOrganizerField' : 'saveExhibitionVenueField';
     $deleteMethod = $isOrganizer ? 'deleteExhibitionOrganizerPreset' : 'deleteExhibitionVenuePreset';
     $draftPath = 'directoryDrafts.'.$type;
-    $fields = [
-        'name' => ['Name', 'text', 240],
+    // The top draft and saved entries share exactly these five optional fields.
+    $detailFields = [
         'website' => ['Website', 'url', 2048],
         'street' => ['Street address', 'text', 500],
         'postal_code' => ['Postal code', 'text', 16],
@@ -16,30 +16,53 @@
 
 <div class="journal-directory" aria-label="Exhibition {{ $type }} directory">
     <div class="journal-directory__create">
-        <div class="journal-directory__fields journal-directory__fields--new">
-            @foreach ($fields as $field => [$label, $inputType, $limit])
-                <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
-                    <span>{{ $label }}</span>
-                    <input type="{{ $inputType }}"
-                        maxlength="{{ $limit }}"
-                        wire:model="{{ $draftPath }}.{{ $field }}"
-                        @if ($field === 'name') required @endif
-                        autocomplete="off"
-                        aria-label="New {{ $type }} {{ strtolower($label) }}"
+        <x-admin.disclosure-row
+            label="New {{ $type }}"
+            panel-id="exhibition-directory-new-details-{{ $type }}"
+        >
+            <x-slot:title>
+                <input
+                    type="text"
+                    class="admin-inline-input"
+                    placeholder="Name"
+                    maxlength="240"
+                    required
+                    autocomplete="off"
+                    wire:model="{{ $draftPath }}.name"
+                    aria-label="New {{ $type }} name"
+                />
+            </x-slot:title>
+            <x-slot:actions>
+                <button
+                    type="button"
+                    class="admin-icon-action"
+                    wire:click="createExhibitionDirectory('{{ $type }}')"
+                    wire:loading.attr="disabled"
+                    wire:target="createExhibitionDirectory"
+                    title="Add {{ $type }}"
+                    aria-label="Add {{ $type }}"
+                >
+                    <x-filament::icon
+                        :icon="\App\Filament\Support\AdminIcon::Add->mini()"
+                        aria-hidden="true"
                     />
-                </label>
-            @endforeach
-        </div>
-        <div class="journal-directory__create-actions">
-            <button type="button" class="admin-action is-success"
-                wire:click="createExhibitionDirectory('{{ $type }}')"
-                wire:loading.attr="disabled"
-                wire:target="createExhibitionDirectory"
-                aria-label="Submit new {{ $type }}">
-                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" class="admin-action__icon" />
-                <span>Submit</span>
-            </button>
-        </div>
+                </button>
+            </x-slot:actions>
+            <div class="journal-directory__fields">
+                @foreach ($detailFields as $field => [$label, $inputType, $limit])
+                    <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
+                        <span>{{ $label }}</span>
+                        <input
+                            type="{{ $inputType }}"
+                            maxlength="{{ $limit }}"
+                            wire:model="{{ $draftPath }}.{{ $field }}"
+                            autocomplete="off"
+                            aria-label="New {{ $type }} {{ strtolower($label) }}"
+                        />
+                    </label>
+                @endforeach
+            </div>
+        </x-admin.disclosure-row>
     </div>
 
     <div class="journal-directory__entries" role="list">
@@ -68,8 +91,8 @@
                             aria-label="Delete {{ $type }} {{ $record->name }}"
                         />
                     </x-slot:actions>
-                    <div class="journal-directory__fields journal-directory__fields--details">
-                        @foreach (array_diff_key($fields, ['name' => true]) as $field => [$label, $inputType, $limit])
+                    <div class="journal-directory__fields">
+                        @foreach ($detailFields as $field => [$label, $inputType, $limit])
                             <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
                                 <span>{{ $label }}</span>
                                 <input
