@@ -81,3 +81,19 @@ it('rejects executable links in visual tables without replacing valid authored l
     expect(html_entity_decode($html, ENT_QUOTES | ENT_HTML5))
         ->toContain('href="mailto:studio@example.org"');
 });
+
+it('uses the same HTTP-only image URL policy for Markdown validation and rendering', function (): void {
+    $policy = new SafeLinkPolicy;
+    foreach (['https://example.org/image.jpg', 'http://example.org/image.jpg'] as $url) {
+        expect($policy->isAllowedExternalImageUrl($url))->toBeTrue();
+        $source = '![Image]('.$url.')';
+        contentRenderer()->assertValid($source, allowEmbeddedMedia: true);
+        expect(contentRenderer()->render($source)->toHtml())->toContain('src="'.$url.'"');
+    }
+
+    foreach (['mailto:artist@example.org', 'ftp://example.org/image.jpg', '//example.org/image.jpg', 'https://user:pass@example.org/image.jpg'] as $url) {
+        expect($policy->isAllowedExternalImageUrl($url))->toBeFalse();
+        expect(fn () => contentRenderer()->assertValid('![Image]('.$url.')', allowEmbeddedMedia: true))
+            ->toThrow(UnsafeRichTextException::class);
+    }
+});
