@@ -948,14 +948,6 @@
     );
 }
 
-.custom-page-component__children-empty {
-    padding-left: calc(
-        var(--admin-hierarchy-position-column)
-        + var(--admin-hierarchy-drag-column)
-    );
-}
-
-
 
 /* Empty nested Pages lists used to win root reorders through SortableJS's
  * proximity-based emptyInsertThreshold, even when they had no actual box.
