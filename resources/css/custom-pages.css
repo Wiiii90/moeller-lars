@@ -72,6 +72,8 @@
 }
 @container (max-width: 26rem) {
     .custom-page__layout { grid-template-columns: minmax(0, 1fr); }
+    /* A deliberately narrower one-column Layout stays left-aligned even on mobile. */
+    .custom-page__layout--columns-1 { grid-template-columns: var(--custom-page-layout-tracks); }
 }
 
 

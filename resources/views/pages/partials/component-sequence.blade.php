@@ -17,6 +17,15 @@
             @endif
 
             @if ($type === 'layout')
+                @if (is_array($block['column_widths'] ?? null))
+                    @push('public-component-styles')
+                        <style nonce="{{ request()->attributes->get(\App\Http\Middleware\SecurityHeaders::STYLE_NONCE_ATTRIBUTE) }}">
+                            #custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }} {
+                                --custom-page-layout-tracks: {{ \App\Domain\Content\LayoutColumnWidths::cssTracks($block) }};
+                            }
+                        </style>
+                    @endpush
+                @endif
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__layout custom-page__layout--mode-{{ $block['layout_mode'] ?? 'rows' }} custom-page__layout--columns-{{ $block['columns'] }} custom-page__layout--layout-{{ $block['column_layout'] ?? 'equal' }} custom-page__layout--gap-{{ $block['gap'] }}"
                     aria-label="Layout">

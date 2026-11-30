@@ -85,7 +85,7 @@
 
 
 
-/* Visual Layout dialog canvas. Component table remains flat and unchanged. */
+/* Visual Layout dialog uses the same canonical root/child document as the table. */
 .custom-page-layout-stage {
     container-type: inline-size;
     flex: 1 1 auto;
@@ -186,6 +186,7 @@
 }
 @container (max-width: 26rem) {
     .custom-page-layout-stage__cells { grid-template-columns: minmax(0, 1fr); }
+    .custom-page-layout-stage__cells--columns-1 { grid-template-columns: var(--stage-grid-tracks); }
 }
 
 /* Layout dimensions edit directly below the canvas within the same dialog. */

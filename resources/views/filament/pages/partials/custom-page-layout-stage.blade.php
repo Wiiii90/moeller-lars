@@ -19,9 +19,11 @@
             $target = $index.':'.$type;
             $isLayout = $type === 'layout';
             $selected = $this->stageLayoutFocusedTarget === $target;
-            $name = $type === 'text' && filled($component['title'] ?? null)
-                ? (string) $component['title']
-                : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component');
+            $name = $isLayout
+                ? \App\Models\CustomPageSetting::layoutLabel($component, $this->settings()->components())
+                : ($type === 'text' && filled($component['title'] ?? null)
+                    ? (string) $component['title']
+                    : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component'));
             $preview = $type === 'text' ? trim(strip_tags((string) ($component['body'] ?? ''))) : '';
         @endphp
         <div class="custom-page-layout-stage__item{{ $selected ? ' is-selected' : '' }}"
@@ -32,19 +34,21 @@
                     <div class="custom-page-layout-stage__header">
                         <button class="admin-drag-handle" type="button" wire:sort:handle
                             aria-label="Move layout" title="Move layout">
-                            <x-filament::icon icon="heroicon-m-bars-3" />
+                            ⋮⋮
                         </button>
                         <button class="custom-page-layout-stage__identity" type="button"
                             wire:click="focusStageComponent({{ $index }}, 'layout')"
                             aria-pressed="{{ $selected ? 'true' : 'false' }}">
-                            <x-filament::icon icon="heroicon-m-squares-2x2" />
-                            {{ __('Layout') }}
+                            <span>{{ $name }}</span>
                         </button>
                         <span class="custom-page-layout-stage__dimensions">
                             {{ (int) ($component['columns'] ?? 1) }} × {{ (int) ($component['rows'] ?? 1) }}
                         </span>
                     </div>
-                    <div class="custom-page-layout-stage__cells custom-page-layout-stage__cells--columns-{{ $component['columns'] }} custom-page-layout-stage__cells--layout-{{ $component['column_layout'] ?? 'equal' }}">
+                    <div class="custom-page-layout-stage__cells custom-page-layout-stage__cells--columns-{{ $component['columns'] }} custom-page-layout-stage__cells--layout-{{ $component['column_layout'] ?? 'equal' }}"
+                        @if (is_array($component['column_widths'] ?? null))
+                            style="--stage-grid-tracks: {{ \App\Domain\Content\LayoutColumnWidths::cssTracks($component) }}"
+                        @endif>
                         @foreach ($component['areas'] as $areaIndex => $area)
                             <div class="custom-page-layout-stage__cell">
                                 <span class="custom-page-layout-stage__area-label">
@@ -63,7 +67,7 @@
                 <div class="custom-page-layout-stage__component">
                     <button class="admin-drag-handle" type="button" wire:sort:handle
                         aria-label="Move {{ $name }}" title="Move component">
-                        <x-filament::icon icon="heroicon-m-bars-3" />
+                        ⋮⋮
                     </button>
                     <button class="custom-page-layout-stage__identity" type="button"
                         wire:click="focusStageComponent({{ $index }}, '{{ $type }}')"
