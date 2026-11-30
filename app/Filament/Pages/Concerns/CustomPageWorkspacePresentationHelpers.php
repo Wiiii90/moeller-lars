@@ -180,6 +180,11 @@ trait CustomPageWorkspacePresentationHelpers
         // Never keep the canvas focused on a different component by accident.
         $this->stageLayoutFocusedTarget = null;
         $this->stageSelectedLayoutId = null;
+        $this->selectedCustomComponentTarget = null;
+        $this->customStageSelectedDrafts = [];
+        if ($this->customStagePanel === 'selected') {
+            $this->customStagePanel = 'create';
+        }
     }
 
     private function metricValue(mixed $metric): string

@@ -74,6 +74,13 @@ trait CustomPageWorkspaceForms
         ]);
     }
 
+    public function customStageSelectedForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components($this->componentEditorSchema(stage: true, selected: true))
+            ->statePath('customStageSelectedData');
+    }
+
     public function customStageNewForm(Schema $schema): Schema
     {
         return $schema
@@ -106,12 +113,14 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return list<mixed> */
-    private function componentEditorSchema(?Closure $onTypeChange = null, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false): array
+    private function componentEditorSchema(?Closure $onTypeChange = null, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false, bool $selected = false): array
     {
         $typeField = Select::make('type')
             ->label('Component')
             ->options(array_map('__', self::COMPONENT_LABELS))
             ->required()
+            ->disabled($selected)
+            ->dehydrated(! $selected)
             ->live()
             ->afterStateUpdated(
                 $onTypeChange ?? fn (Select $component) => $component

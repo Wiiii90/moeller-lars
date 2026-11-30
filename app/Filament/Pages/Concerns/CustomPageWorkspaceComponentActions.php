@@ -185,14 +185,21 @@ trait CustomPageWorkspaceComponentActions
 
     public function showCustomStagePanel(string $panel): void
     {
-        if (! in_array($panel, ['create', 'layout', 'settings'], true)
-            || $this->customStagePanel === $panel) {
+        if (! in_array($panel, ['create', 'selected', 'settings'], true)
+            || $this->customStagePanel === $panel
+            || ($panel === 'selected' && $this->customStageSelectedTargets() === [])) {
             return;
         }
 
+        if ($this->customStagePanel === 'selected') {
+            $this->rememberCustomSelectedEdit();
+        }
         $this->customStagePanel = $panel;
-        if ($panel === 'layout') {
-            $this->refreshCustomStageLayoutForm();
+        if ($panel === 'selected') {
+            $targets = $this->customStageSelectedTargets();
+            if (! in_array($this->selectedCustomComponentTarget, $targets, true)) {
+                $this->loadCustomSelectedComponent($targets[0]);
+            }
         }
         $this->syncCustomPreviewFocus(forceRefresh: true);
     }

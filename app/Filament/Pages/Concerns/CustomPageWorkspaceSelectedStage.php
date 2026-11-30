@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Filament\Pages\Concerns;
+
+use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\CustomPageEditorialService;
+use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
+
+/** Stage editor for the current member of a table selection. */
+trait CustomPageWorkspaceSelectedStage
+{
+    /** Unsaved form data belongs only to the currently displayed component. */
+    public array $customStageSelectedData = [];
+
+    /** @var array<string,array{form:array<string,mixed>,original:array<string,mixed>}> */
+    public array $customStageSelectedDrafts = [];
+
+    public ?string $selectedCustomComponentTarget = null;
+
+    /** @return list<string> */
+    public function customStageSelectedTargets(): array
+    {
+        $selected = array_values(array_unique($this->selectedComponentTargets));
+        $visible = array_column($this->components, 'target');
+
+        return array_values(array_intersect($visible, $selected));
+    }
+
+    public function customStageSelectedPosition(): int
+    {
+        $index = array_search($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true);
+
+        return $index === false ? 0 : $index + 1;
+    }
+
+    private function loadCustomSelectedComponent(string $target): void
+    {
+        if (! preg_match('/^(\d+):([a-z_]+)$/', $target, $matches)) {
+            throw ValidationException::withMessages(['component' => 'The selected component is invalid.']);
+        }
+
+        $block = $this->componentAt((int) $matches[1], $matches[2]);
+        $this->selectedCustomComponentTarget = $target;
+        if (! isset($this->customStageSelectedDrafts[$target])) {
+            $this->customStageSelectedDrafts[$target] = [
+                'form' => $this->componentEditorData($block),
+                'original' => $block,
+            ];
+        }
+
+        $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
+    }
+
+    public function rememberCustomSelectedEdit(): void
+    {
+        $target = $this->selectedCustomComponentTarget;
+        if ($target === null || ! isset($this->customStageSelectedDrafts[$target])) {
+            return;
+        }
+
+        $state = $this->customStageSelectedForm->getRawState();
+        if (is_array($state)) {
+            $this->customStageSelectedDrafts[$target]['form'] = $state;
+        }
+    }
+
+    private function onCustomStageSelectionChanged(): void
+    {
+        $targets = $this->customStageSelectedTargets();
+        if ($targets === []) {
+            $this->selectedCustomComponentTarget = null;
+            if ($this->customStagePanel === 'selected') {
+                $this->customStagePanel = 'create';
+            }
+            $this->syncCustomPreviewFocus();
+
+            return;
+        }
+
+        if (! in_array($this->selectedCustomComponentTarget, $targets, true)) {
+            if ($this->customStagePanel === 'selected') {
+                $this->rememberCustomSelectedEdit();
+            }
+            $this->loadCustomSelectedComponent($targets[0]);
+        }
+        $this->customStagePanel = 'selected';
+        $this->syncCustomPreviewFocus(forceRefresh: true);
+    }
+
+    public function navigateSelectedCustomComponent(int $direction): void
+    {
+        $targets = $this->customStageSelectedTargets();
+        if ($targets === []) {
+            return;
+        }
+
+        $this->rememberCustomSelectedEdit();
+        $index = array_search($this->selectedCustomComponentTarget, $targets, true);
+        $current = $index === false ? 0 : $index;
+        $next = ($current + ($direction < 0 ? -1 : 1) + count($targets)) % count($targets);
+        $this->loadCustomSelectedComponent($targets[$next]);
+        $this->customStagePanel = 'selected';
+        $this->syncCustomPreviewFocus(forceRefresh: true);
+    }
+
+    public function discardCustomSelectedEdit(): void
+    {
+        $target = $this->selectedCustomComponentTarget;
+        if ($target === null) {
+            return;
+        }
+
+        unset($this->customStageSelectedDrafts[$target]);
+        $this->loadCustomSelectedComponent($target);
+        $this->syncCustomPreviewFocus(forceRefresh: true);
+    }
+
+    public function submitCustomSelectedEdit(): void
+    {
+        $target = $this->selectedCustomComponentTarget;
+        if ($target === null || ! in_array($target, $this->customStageSelectedTargets(), true)) {
+            return;
+        }
+        $draft = $this->customStageSelectedDrafts[$target] ?? null;
+        if ($draft === null) {
+            return;
+        }
+
+        [$index, $type] = explode(':', $target, 2);
+        try {
+            $current = $this->componentAt((int) $index, $type);
+            $state = $this->customStageSelectedForm->getState();
+            $payload = $this->componentPayload([...$state, 'type' => $type], $current);
+            $changed = app(CustomPageEditorialService::class)->updateBlock(
+                $this->settings(), (int) $index, $type, $payload, $draft['original'],
+            );
+            unset($this->customStageSelectedDrafts[$target]);
+            $this->reloadWorkspace();
+            if (in_array($target, $this->customStageSelectedTargets(), true)) {
+                $this->loadCustomSelectedComponent($target);
+            } else {
+                $this->onCustomStageSelectionChanged();
+            }
+            $this->syncCustomPreviewFocus(forceRefresh: true);
+            if ($changed) {
+                app(AdminNotifier::class)->notification(title: 'Component updated', status: 'success');
+            }
+        } catch (ValidationException $exception) {
+            $this->stageValidationFailure('Component unchanged', $exception);
+        }
+    }
+}

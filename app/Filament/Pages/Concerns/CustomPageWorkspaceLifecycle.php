@@ -130,14 +130,14 @@ trait CustomPageWorkspaceLifecycle
 
     public function updatedSelectedComponentTargets(): void
     {
-        $this->syncCustomPreviewFocus();
+        $this->onCustomStageSelectionChanged();
     }
 
     public function selectAllVisible(bool $selected): void
     {
         if (! $selected) {
             $this->clearSelections();
-            $this->syncCustomPreviewFocus();
+            $this->onCustomStageSelectionChanged();
 
             return;
         }
@@ -146,7 +146,7 @@ trait CustomPageWorkspaceLifecycle
             ->filter(static fn (mixed $target): bool => is_string($target))
             ->values()
             ->all();
-        $this->syncCustomPreviewFocus();
+        $this->onCustomStageSelectionChanged();
     }
 
     public function pageSettingsAction(): Action
