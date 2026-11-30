@@ -73,6 +73,7 @@ trait ManagesSitePageCreateDialog
                             ->options(fn (): array => $this->parentOptions)
                             ->placeholder(__('Top level'))
                             ->native()
+                            ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
                             ->nullable(),
                         TextInput::make('position')
                             ->label('Position')

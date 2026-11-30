@@ -77,7 +77,8 @@ trait ManagesSitePagesSelectedStage
                     AdminControl::select('parent_id', 'Parent page')
                         ->options(fn (): array => $this->parentOptions)
                         ->nullable()->native()->placeholder(__('Top level'))
-                        ->visible(fn (): bool => ! $this->pagesSelectedIsHome()),
+                        ->visible(fn (Get $get): bool => ! $this->pagesSelectedIsHome()
+                            && $get('type') !== SiteSectionType::NavigationNode->value),
                     PageMetaDescriptionField::make()
                         ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
                 ]),

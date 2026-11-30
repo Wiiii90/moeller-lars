@@ -410,6 +410,7 @@ final class SitePages extends Page
                         ->options(fn (): array => $this->parentOptions)
                         ->placeholder(__('Top level'))
                         ->native()
+                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
                         ->nullable(),
                 ]),
             ])
