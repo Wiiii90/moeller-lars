@@ -150,25 +150,37 @@ final class ArtworkInformation
         ]);
     }
 
-    /** @param array<string,mixed> $data */
-    public static function individualFromForm(array $data, ArtworkCategory $gallery): ?array
+    /**
+     * Derive only real per-Artwork deviations from the Gallery defaults.
+     * Fields omitted while the information panel is disabled retain their
+     * existing effective values; a form save never resets hidden overrides.
+     *
+     * @param array<string,mixed> $data
+     */
+    public static function individualFromForm(array $data, ArtworkCategory $gallery, ?Artwork $artwork = null): ?array
     {
-        if (! self::boolean($data['info_individual'] ?? false, 'info_individual')) {
-            return null;
-        }
-
         $base = self::gallery($gallery);
-        $individual = self::fromForm($data);
+        $current = self::effective($gallery, $artwork);
+        $enabled = array_key_exists('info_enabled', $data)
+            ? self::boolean($data['info_enabled'], 'info_enabled')
+            : $current['enabled'];
+
         $override = ['visible' => []];
-        if ($individual['enabled'] !== $base['enabled']) {
-            $override['enabled'] = $individual['enabled'];
+        if ($enabled !== $base['enabled']) {
+            $override['enabled'] = $enabled;
         }
         foreach (self::FIELDS as $field => $label) {
-            if ($individual['visible'][$field] !== $base['visible'][$field]) {
-                $override['visible'][$field] = $individual['visible'][$field];
+            $key = 'info_'.$field;
+            $visible = array_key_exists($key, $data)
+                ? self::boolean($data[$key], $key)
+                : $current['visible'][$field];
+            if ($visible !== $base['visible'][$field]) {
+                $override['visible'][$field] = $visible;
             }
         }
-        return $override;
+
+        return $override['visible'] === [] && ! array_key_exists('enabled', $override)
+            ? null : $override;
     }
 
     /** @return array<string,mixed> */

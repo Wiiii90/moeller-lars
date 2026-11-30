@@ -36,11 +36,8 @@ final class ArtworkEditDialog
         $configuration = $gallery instanceof ArtworkCategory
             ? ArtworkInformation::effective($gallery, $artwork)
             : ArtworkInformation::defaults();
-        $overrides = $artwork->getAttribute('artwork_information_override');
-
         return [
             ...ArtworkInformation::formValues($configuration),
-            'info_individual' => is_array($overrides),
             'title' => $artwork->getAttribute('title'),
             'slug' => $artwork->getAttribute('slug'),
             'artwork_category_id' => $artwork->getAttribute('artwork_category_id'),
@@ -123,7 +120,6 @@ final class ArtworkEditDialog
                     if ($onPrimaryMediaChanged instanceof Closure) {
                         $onPrimaryMediaChanged(filled($state) ? (int) $state : null);
                     }
-                    $set('primary_alt_text', null);
                 })
                 ->columnSpanFull();
         }
@@ -188,18 +184,16 @@ final class ArtworkEditDialog
     }
 
     /** One individually enabled override panel on the same Artwork edit path. */
-    private function individualInformationPanel(string $label = 'Show Information'): \Filament\Schemas\Components\Group
+    private function individualInformationPanel(): \Filament\Schemas\Components\Group
     {
-        $fields = [
-            AdminControl::checkbox('info_enabled', 'Enabled')->live(),
-        ];
+        $fields = [];
         foreach (ArtworkInformation::FIELDS as $field => $fieldLabel) {
             $fields[] = AdminControl::checkbox('info_'.$field, $fieldLabel)->live();
         }
 
         return AdminPanelControl::make(
-            $label,
-            'info_individual',
+            'Show Information',
+            'info_enabled',
             $fields,
         );
     }
@@ -322,12 +316,12 @@ final class ArtworkEditDialog
     private function normalizeArtworkFormData(array $data, ?int $galleryId, ?Artwork $original = null): array
     {
         $data['artwork_category_id'] = $galleryId;
-        if ($galleryId !== null && array_key_exists('info_individual', $data)) {
+        if ($galleryId !== null && array_key_exists('info_enabled', $data)) {
             /** @var ArtworkCategory $gallery */
             $gallery = ArtworkCategory::query()->findOrFail($galleryId);
-            $data['artwork_information_override'] = ArtworkInformation::individualFromForm($data, $gallery);
+            $data['artwork_information_override'] = ArtworkInformation::individualFromForm($data, $gallery, $original);
         }
-        foreach (['info_enabled', 'info_individual', ...array_map(
+        foreach (['info_enabled', ...array_map(
             static fn (string $field): string => 'info_'.$field,
             array_keys(ArtworkInformation::FIELDS),
         )] as $field) {

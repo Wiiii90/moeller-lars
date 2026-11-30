@@ -148,11 +148,11 @@ final class StagedArtworkPreviewController extends Controller
                 : $artwork->getAttribute('medium'),
             'dimensions' => $dimensions,
         ]);
-        if (array_key_exists('info_individual', $data)) {
+        if (array_key_exists('info_enabled', $data)) {
             try {
                 $artwork->setAttribute(
                     'artwork_information_override',
-                    ArtworkInformation::individualFromForm($data, $category),
+                    ArtworkInformation::individualFromForm($data, $category, $artwork),
                 );
             } catch (ValidationException) {
                 // Keep the saved effective information while editing an
