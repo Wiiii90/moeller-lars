@@ -1,6 +1,6 @@
 # Publication: Working, LIVE und öffentlicher Lesezugriff
 
-**Quellbelege:** `PublicationSnapshot.php`, `PublicationService.php`, `PublicationVersionService.php`, `PublicationReadContext.php`, `CommittedRead.php`, `PublicationPostgresGrammar.php`, `UseCommittedPublicState.php`, `bootstrap/app.php` (Beleg-HEAD siehe [Inventar](inventory.md)). Vertragsregeln verbleiben vorläufig in [ADMIN-ACTIVITY-PUBLICATION-CONTRACT.md](../admin/activity-publication.md).
+**Quellbelege:** `PublicationSnapshot.php`, `PublicationService.php`, `PublicationVersionService.php`, `PublicationReadContext.php`, `CommittedRead.php`, `PublicationPostgresGrammar.php`, `UseCommittedPublicState.php`, `bootstrap/app.php` (historische Inventarbelege siehe [Inventar](inventory.md)). **Neuabgleich von Commit, Revert und Admin-Status auf `dev@869f5340` (30.11.2026), nur Quellcode, keine Datenbank-/Browserausführung.** Der normative Produktvertrag steht in [Admin Activity und Publication](../admin/activity-publication.md).
 
 ## Physische und logische Zustände
 
@@ -10,7 +10,7 @@
 - **Activity/Audit:** `audit_events` plus Zuordnung `publication_checkpoint_events`; keine zweite Content-Quelle.
 - **Recovery:** Undo-Receipts und restorable Versionen mit eigenen Aufbewahrungsbedingungen.
 
-Die Konstante `PublicationSnapshot::TABLES` enthält genau 15 fachliche Tabellen. Gleiche Tabellennamen in Working und LIVE bedeuten **nicht**, dass ein öffentlicher Request einfach die PostgreSQL-`search_path`-Variable umschaltet.
+Die Konstante `PublicationSnapshot::TABLES` enthält aktuell **16** getrackte fachliche Tabellen. Gleiche Tabellennamen in Working und LIVE bedeuten **nicht**, dass ein öffentlicher Request einfach die PostgreSQL-`search_path`-Variable umschaltet.
 
 ## Öffentlicher GET-/HEAD-Ablauf
 
@@ -66,8 +66,8 @@ sequenceDiagram
         Service-->>Admin: null
     else Fachliche Änderungen vorhanden
         Service->>DB: uncommitted Audit-IDs und Parent bestimmen
-        Service->>DB: TRUNCATE committed.<tracked tables>
-        Service->>DB: INSERT SELECT * FROM public.<tracked tables>
+        Service->>DB: geänderte/nicht identische committed-Zeilen gezielt DELETE (FK-Rückwärtsreihenfolge)
+        Service->>DB: fehlende Working-Zeilen INSERT (FK-Vorwärtsreihenfolge)
         Service->>DB: neuen publication_checkpoint anlegen
         Service->>Versions: capture(checkpoint, parent, operation, source)
         Versions->>DB: Snapshot und History manifestieren
@@ -82,7 +82,7 @@ sequenceDiagram
 
 **Sicherheitsgrenzen und Negativpfade:**
 
-1. Commit/Restore/Reset/Revert besitzen eine **gemeinsame** transaktionale Advisory-Lock-Grenze für ihre **geschützten** Operationsteile; Commit sperrt zusätzlich die Working-Tabellen in `SHARE MODE` und liest den Pending-Diff **unter** Lock erneut. Das beweist keine vollständige Serialisierung von **vorherigen** UI-/Preflight-Reads. **Revert liest insbesondere LIVE/Parent vor seinem Lock** und validiert den LIVE-Head darunter nicht erneut; die belegte hypothetische Interleaving-/Source-Provenienz-Grenze gehört ausschließlich zur [Working-Operations-Analyse](publication-working-operations.md#statische-race-sequenz-revert-ziel-vor-dem-lock). Ein Schema-Paritätsfehler verhindert die jeweilige geschützte Operation.
+1. Commit/Restore/Reset/Revert besitzen eine **gemeinsame** transaktionale Advisory-Lock-Grenze für ihre geschützten Operationsteile; Commit sperrt zusätzlich die Working-Tabellen in `SHARE MODE` und liest den Pending-Diff **unter** Lock erneut. Das beweist keine vollständige Serialisierung vorangegangener UI-/Preflight-Reads. **Revert liest aktuell LIVE und Parent unter diesem Lock und validiert die vom UI bestätigte LIVE-Checkpoint-ID**, bevor es Working ersetzt. Der ältere [Revert-Race-Beleg](publication-working-operations.md#statische-race-sequenz-revert-ziel-vor-dem-lock) beschreibt ausdrücklich den bereits ersetzten Quellstand und ist kein aktueller offener Implementierungsfehler. Schema-Paritätsfehler verhindern weiterhin die jeweilige geschützte Operation.
 2. Kein fachlicher Diff bedeutet **keinen neuen Commit**. Ein bloßer `updated_at`-Unterschied ist nicht publikationsrelevant.
 3. Der Commit schließt noch nicht zugeordnete Audit-Ereignisse zur aktuellen Generation; einzelne Undo-Receipts für diese Events werden entfernt.
 4. **Restore** lädt einen kompatiblen historischen Zustand in **Working**, nicht unmittelbar nach LIVE. **Revert** ist auf den Parent des aktuellen LIVE-Commits beschränkt und wird ebenfalls zunächst nur staged.
@@ -91,56 +91,50 @@ sequenceDiagram
 
 ## Admin-Commit: Navigation, Livewire und Notification
 
-Der App-Commit ist nicht einfach ein Link auf einen Controller. Der tatsächliche Einstieg ergibt sich aus [`AdminPanelProvider`](../../app/Providers/Filament/AdminPanelProvider.php), dem [Panel-Render-Hook](../../resources/views/filament/partials/publication-state-control-hook.blade.php), der [Livewire-View](../../resources/views/livewire/admin/publication-state-control.blade.php), [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php), [`AttachPublicationState`](../../app/Http/Middleware/AttachPublicationState.php) und dem [`AdminNotifier`](../../app/Domain/Admin/AdminNotifier.php).
+Der App-Commit läuft über den bestehenden Filament-Panel-Eintrag, den [Panel-Render-Hook](../../resources/views/filament/partials/publication-state-control-hook.blade.php), [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php), [`PublicationService`](../../app/Domain/Publication/PublicationService.php), [`AttachPublicationState`](../../app/Http/Middleware/AttachPublicationState.php) und den einmalig registrierten [Livewire-Antwortinterceptor](../../resources/views/livewire/admin/publication-state-control.blade.php). Die hier beschriebene Statusführung wurde bei `dev@869f5340` quellengeprüft.
 
 ```mermaid
 sequenceDiagram
-    participant Nav as Commit-Navigation (Alpine)
+    participant Nav as Commit-Navigation
     participant LW as Livewire PublicationStateControl
     participant Pub as PublicationService
+    participant Buffer as AdminMutationSnapshotBuffer
     participant DB as PostgreSQL
-    participant Notify as AdminNotifier
-    participant Response as Livewire-Antwort / JS
+    participant Middleware as AttachPublicationState
+    participant UI as Livewire-Clients (Sidebar, Activity)
 
-    Nav->>Nav: Klick nur wenn publicationPending
-    Nav->>LW: Window-Event publication-commit
-    LW->>Pub: hasPendingChanges()
-    alt Keine Änderungen
-        LW-->>Nav: publication-state-changed(pending=false)
-    else Änderungen vorhanden
-        LW->>Pub: commit(admin)
-        Pub->>DB: advisory lock + schema guard + atomarer LIVE-/Checkpoint-Commit
-        alt Fehler bei Commit
-            Pub--xLW: Exception
-            LW->>Notify: Publication failed (danger)
-            LW--xResponse: Exception weiterwerfen
-        else Commit erfolgreich
-            Pub-->>LW: PublicationCheckpoint oder null
-            LW->>Pub: hasPendingChanges()
-            LW-->>Nav: publication-state-changed(pending)
-            opt Checkpoint vorhanden
-                LW->>Notify: Website committed (success)
-            end
-        end
+    Nav->>LW: publication-commit
+    LW->>Pub: commit(actor)
+    Pub->>Buffer: markPublicationStateMayHaveChanged()
+    Pub->>DB: advisory lock, Schema-Guard, Working-vs-LIVE, Checkpoint
+    alt fachlicher Diff erzeugt Checkpoint
+        Pub-->>LW: Checkpoint
+        LW-->>Nav: AdminNotifier: Website committed
+    else kein fachlicher Diff
+        Pub-->>LW: null (kein Success-Commit)
+    else erwarteter Fehler
+        Pub--xLW: Exception
+        LW-->>Nav: Publication failed (danger), ohne falschen Erfolg
     end
-    opt Livewire-Response und Mutation-Buffer dirty
-        Response->>Response: X-Publication-Pending aus HTTP-Header lesen
-        Response-->>Nav: CustomEvent publication-state-changed(pending)
+    Middleware->>Buffer: publicationStateMayHaveChanged?
+    opt Livewire-Request mit geänderter möglicher Publication State
+        Middleware->>Pub: hasPendingChanges()
+        Middleware-->>UI: Response-Header X-Publication-Pending = 0/1
+        UI->>UI: Livewire.dispatch(publication-state-changed)
     end
 ```
 
-Der Aufbau hat mehrere konkrete Kontrollpunkte:
+Der Ablauf hat folgende verbindliche Grenzen:
 
-1. **Initialzustand:** `AdminPanelProvider::navigation()` fragt `PublicationService::hasPendingChanges()` ab und schreibt den Anfangszustand in das Alpine-Attribut `publicationPending`. Der Commit-Navigationseintrag dispatcht beim Klick nur bei aktivem Pending-Status das Window-Event `publication-commit`.
-2. **Einziger Window-Empfänger im Hook:** `publication-state-control-hook.blade.php` mountet `<livewire:admin.publication-state-control />` im Panel-`BODY_END`. Die View lauscht auf `publication-commit.window` und ruft über `$wire.commitPublication()` die [Livewire-Methode](../../app/Livewire/Admin/PublicationStateControl.php) auf. Das ist kein gewöhnlicher HTML-Submit.
-3. **No-op bei leerem Working-Diff:** Nach `AdminAuditService::requireActor()` wird erneut `hasPendingChanges()` geprüft. Bei Null-Diff dispatcht Livewire `publication-state-changed(false)` und bricht ab, **ohne** erfolgreichen Commit oder Notification zu behaupten.
-4. **Fehlerfall:** `PublicationService::commit()` läuft innerhalb der DB-Transaktion. Falls er wirft, versucht das Control eine **Danger-Notification** mit Activity-Link zu speichern und sichtbar zu machen; schlägt auch diese Benachrichtigung fehl, wird deren Exception separat berichtet. Die ursprüngliche Commit-Exception wird erneut geworfen. Keine Success-Notification für den Fehler.
-5. **Erfolgsfall:** Nach Commit wird der Pending-Status erneut ermittelt und über Livewire `publication-state-changed` gesendet. Nur wenn tatsächlich ein Checkpoint zurückkommt, folgt ein expliziter `AdminNotifier::notification('Website committed', status: 'success')`. Der Notifier kann einen zuvor gespeicherten Activity-Kontext konsumieren; deshalb ist „immer genau eine Notification mit diesem Titel“ **keine** belegte Invariante.
-6. **Zweiter Statuskanal:** Bei Livewire-Antworten hängt `AttachPublicationState` den Header `X-Publication-Pending` **nur** an, wenn der scoped `AdminMutationSnapshotBuffer` Veränderungen signalisiert. Das in der Control-View einmalig registrierte `Livewire.interceptRequest(...onResponse...)` liest nur `0` oder `1` und dispatcht dann ebenfalls `publication-state-changed` als Browser-CustomEvent. Livewire-Event und Header-Event sind also **zwei Statuslieferanten** an dieselbe Alpine-Navigation; der Header ist nicht auf jeder Antwort vorhanden.
+1. **Einstieg und Mutationsquelle:** Die Commit-Navigation löst das bestehende `publication-commit`-Window-Event aus; der einmalig gemountete Hook führt `PublicationStateControl::commitPublication()` aus. **Der Commit-Service** markiert vor dem Datenbankvorgang die requestgebundene Publication-State-Synchronisierung im `AdminMutationSnapshotBuffer`, da die SQL-Kopieroperationen keine normalen Eloquent-Modellevents erzeugen. Das gilt auch für No-op bzw. abgelehnte Commit-Versuche.
+2. **Kein zweiter Statuskanal:** Die Livewire-Komponente dispatcht **kein eigenes** `publication-state-changed` und rechnet den Pending-Status nicht nach erfolgreichem Commit ein zweites Mal aus. Nur `AttachPublicationState` setzt für markierte Livewire-Responses den Header `X-Publication-Pending` auf `1` oder `0` nach einer aktuellen `hasPendingChanges()`-Abfrage. Der gemeinsame Interceptor liest den Header und verwendet `Livewire.dispatch('publication-state-changed', { pending })`, damit Navigation, Activity und andere bestehende Livewire-Empfänger synchron reagieren, **ohne Seitenreload**.
+3. **No-op, Fehler und Notification:** Ein Commit ohne fachlichen Diff erzeugt keinen neuen Checkpoint und keine Erfolgsmeldung. Bei Fehlern gibt das Control eine **Danger-Notification** mit sicherem Beschreibungstext aus und kehrt zurück; die Notification darf keine internen SQL-Details offenlegen. Ein erfolgreich persistierter Checkpoint darf nicht nachträglich als gescheitert gelten, nur weil die Notification oder das Post-Commit-Cleanup versagt. Die Success-Notification wird ausschließlich für einen echten Checkpoint versucht.
+4. **Status-Lesefehler:** Falls die Header-seitige Pending-Abfrage ausfällt, wird das gemeldet, **kein erfundener Pending-Wert gesetzt** und die bereits abgeschlossene Mutation nicht rückwirkend als HTTP-Fehler deklariert. Der Header kann in diesem Fall fehlen; die UI darf fehlende Werte nicht als `0` interpretieren.
+5. **Akzeptanzgrenze:** Für das tatsächliche Verhalten sind getrennte Browser-/Livewire-Requests für Editor-Änderung und Commit zu prüfen, einschließlich synchronem Sidebar- und Activity-Wechsel, deaktiviertem Commit-Button ohne Reload, No-op, anschließendem neuen Edit und Fehlerversuchen. Ein geteilter Mutation-Buffer in einem einzigen Testrequest oder Quellinspektion allein beweist diese UI-Kette nicht.
 
 ### Quelle, Qualität und offene End-to-End-Checks
 
-Die komplette beschriebene Kette wurde **quellseitig** bis zum Aufruf belegt, nicht im Browser interaktiv ausgeführt. Der PHP-Service-Commit selbst ist im obigen [Explicit-Commit](#explicit-commit)-Abschnitt modelliert. Zu testen bleiben unter anderem: Doppel-Klicks während laufender Requests, konkurrierende Änderung des Working-Diffs, UI-Feedback bei Fehler und Verhalten bei späteren SPA-Navigationen. Die Doppelquelle des Status darf nicht durch Timer oder einen neuen globalen Polling-Mechanismus ersetzt werden.
+Die aktuelle Statuskette wurde **quellseitig** bis zum Response-Interceptor geprüft, nicht in dieser Docs-Sitzung im Browser oder mit parallelen PostgreSQL-Transaktionen ausgeführt. Der PHP-Commit ist im [Explicit-Commit](#explicit-commit)-Abschnitt modelliert. Zu testen bleiben unter anderem Doppel-Klicks während laufender Requests, konkurrierende Änderungen des Working-Diffs, korrektes Activity-/Sidebar-Feedback ohne Refresh, fehlende Pending-Header und späteres SPA-Verhalten. Keine neue Polling-, Timer- oder zweite Statusquelle einführen.
 
 
 ### Noch ausdrücklich nicht untersucht
