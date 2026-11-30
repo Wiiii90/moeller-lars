@@ -39,39 +39,6 @@ function initializeSteppedGallery(root) {
         root.style.setProperty('--journal-slideshow-fit-width', `${Math.round(width)}px`);
     };
 
-    // Fit Carousel once to the widest *natural* media in the whole gallery,
-    // leaving stable fixed-width neighbor and arrow tracks on both sides.
-    // The active portrait can be narrower, but navigation never jumps when
-    // a landscape or another frame becomes active.
-    const fitCarouselWidth = () => {
-        if (!isCarousel || slides.length === 0) return;
-        const controls = root.querySelector('.journal-entry-gallery__controls');
-        if (!controls) return;
-        root.style.removeProperty('--journal-carousel-fit-width');
-        const tracks = getComputedStyle(controls).gridTemplateColumns
-            .split(/\s+/).map((value) => parseFloat(value));
-        // At narrow widths the shared Carousel intentionally has a single
-        // full-width frame with the controls in the pagination header.
-        if (![5, 7].includes(tracks.length) || tracks.some((track) => !Number.isFinite(track))) {
-            return;
-        }
-        const center = Math.floor(tracks.length / 2);
-        const fixedRails = tracks.reduce((width, track, slot) => width + (slot === center ? 0 : track), 0);
-        const stageHeight = slides[0].getBoundingClientRect().height;
-        const fontSize = parseFloat(getComputedStyle(root).fontSize);
-        if (!(stageHeight > 0 && fontSize > 0)) return;
-        const ratios = slides.map((slide) => {
-            const media = slide.querySelector('.journal-entry-media > img, .journal-entry-media > video');
-            const width = Number(media?.getAttribute('width') || media?.naturalWidth || media?.videoWidth);
-            const height = Number(media?.getAttribute('height') || media?.naturalHeight || media?.videoHeight);
-            return width > 0 && height > 0 ? width / height : 1;
-        });
-        const creditSpace = slides.some((slide) => slide.querySelector('figcaption')) ? 2.5 * fontSize : 0;
-        const mediaHeight = Math.max(1, Math.min(stageHeight, 29 * fontSize) - creditSpace);
-        const centerWidth = Math.min(32 * fontSize, Math.max(13 * fontSize, Math.max(...ratios) * mediaHeight));
-        root.style.setProperty('--journal-carousel-fit-width', `${Math.ceil(fixedRails + centerWidth)}px`);
-    };
-
     // Preload only current and nearby images. The outer pair is needed only
     // when a gallery is eligible for the wide five-item arrangement.
     const prepareNeighbors = () => {
@@ -123,22 +90,24 @@ function initializeSteppedGallery(root) {
 
     previous?.addEventListener('click', goPrevious);
     next?.addEventListener('click', goNext);
-    const fitWidth = isCarousel ? fitCarouselWidth : fitSlideshowWidth;
-    fitWidth();
-    window.addEventListener('resize', fitWidth);
-    if (typeof ResizeObserver === 'function' && root.parentElement) {
-        resizeObserver = new ResizeObserver(fitWidth);
-        resizeObserver.observe(root.parentElement);
+    // Carousel geometry is entirely owned by its fractional CSS grid.
+    // Only Slideshow needs to measure the gallery-wide natural media ratio.
+    if (!isCarousel) {
+        fitSlideshowWidth();
+        window.addEventListener('resize', fitSlideshowWidth);
+        if (typeof ResizeObserver === 'function' && root.parentElement) {
+            resizeObserver = new ResizeObserver(fitSlideshowWidth);
+            resizeObserver.observe(root.parentElement);
+        }
     }
     render();
 
     return () => {
         previous?.removeEventListener('click', goPrevious);
         next?.removeEventListener('click', goNext);
-        window.removeEventListener('resize', fitWidth);
+        window.removeEventListener('resize', fitSlideshowWidth);
         resizeObserver?.disconnect();
         root.style.removeProperty('--journal-slideshow-fit-width');
-        root.style.removeProperty('--journal-carousel-fit-width');
         slides.forEach((slide) => slide.querySelectorAll('video').forEach((video) => video.pause()));
     };
 }
