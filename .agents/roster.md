@@ -1,6 +1,6 @@
 # Dev workstream — branch-local coordination
 
-**Next lease token:** 45
+**Next lease token:** 46
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
@@ -9,6 +9,7 @@
 | Dev Worker 3 | 36 | Active — separated Hero source Gallery row from all expanded candidate rows; source review complete, runtime/browser acceptance pending | Hero Artworks Stage/Public Preview and explicitly requested Hero source-list row ownership correction; coordinate other Hero source actions with Dev Worker 6 | [dev-3.md](workers/dev-3.md) |
 | Dev Worker 4 | 38 | Active — Gallery Stage Artwork Information now labels Date as Year, using existing public year-only caption semantics; browser verification pending | Gallery/Artwork Public presentation and related editorial paths; coordinate shared owner changes | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, route obsolete tests to Testing | [dev-5.md](workers/dev-5.md) |
+| Dev Worker 6 | 45 | Active — shared Stage orientation and iterative redesign | Shared Admin Stage components, geometry, controls and interaction contracts across pages; coordinate feature-specific changes with existing feature owners and shared dialog/control owners | [dev-6.md](workers/dev-6.md) |
 | Dev Worker 7 | 37 | Active — fixing canonical Rich Text autosave, no inline General errors and detailed failure Notifications; browser/Testing acceptance pending | General Legal editor and persistence, central Notification error presentation, direct media copyright consumer | [dev-7.md](workers/dev-7.md) |
 | Dev Worker 8 | 40 | Active — retired empty-state concept explicitly prohibited in published rules; redesign and dialog X/Submit runtime regression remain open | Restore X at top-right only in affected form dialogs; scope shared dialog action chrome and direct consumers, coordinate overlapping areas with existing owners | [dev-8.md](workers/dev-8.md) |
 | Dev Worker 10 | 26 | Active — rights-processing Validation readiness and completion | Media rights preparation/delivery pipeline, queue-worker integration requirements, current Validation activation evidence and safe rollout handoff; no deployments or artist-data changes without explicit approval | [dev-10.md](workers/dev-10.md) |
