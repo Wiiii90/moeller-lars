@@ -99,19 +99,21 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* The Carousel keeps one compact, centered stage. Its overall width is
-   derived from the existing stage height and the two navigation rails, not
-   the full Exhibition text lane or the active image's changing aspect ratio.
-   Near/far previews and arrow positions share this fixed gallery geometry. */
+/* The Exhibition text lane owns the Carousel's outer bounds, while a
+   gallery-wide center track owns the fixed image and arrow positions.
+   Distribute all remaining side space to the adjacent previews; never
+   expand the active track merely because the page column is wider. */
 .journal-entry-gallery--carousel {
-    --journal-carousel-preview-width: 13%;
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
-    width: min(100%, calc(
-        var(--journal-gallery-stage-height)
-        + var(--journal-carousel-arrow-rail)
-        + var(--journal-carousel-arrow-rail)
-    ));
+    --journal-carousel-center-width: min(
+        18.5rem, 55%, calc(100% - var(--journal-carousel-arrow-rail) - var(--journal-carousel-arrow-rail))
+    );
+    --journal-carousel-side-width: calc(
+        (100% - var(--journal-carousel-center-width) - var(--journal-carousel-arrow-rail) - var(--journal-carousel-arrow-rail)) / 2
+    );
+    --journal-carousel-preview-width: var(--journal-carousel-side-width);
+    width: 100%;
     height: calc(var(--journal-gallery-stage-height) + var(--journal-carousel-header-height));
     overflow: hidden;
 }
@@ -221,8 +223,8 @@
     top: var(--journal-carousel-header-height);
     right: auto;
     bottom: auto;
-    left: calc(var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
-    width: calc(100% - 2 * (var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
+    left: calc((100% - var(--journal-carousel-center-width)) / 2);
+    width: var(--journal-carousel-center-width);
     height: var(--journal-gallery-stage-height);
     transform: none;
     opacity: 1;
@@ -257,6 +259,18 @@
 
 .journal-entry-gallery--carousel .journal-entry-gallery__item:not([data-journal-slide-position="active"]) figcaption {
     display: none;
+}
+
+/* Preview artwork uses its available horizontal track, but retains a
+   smaller vertical scale than the active piece in that same fixed stage. */
+.journal-entry-gallery--carousel .journal-entry-gallery__item:not([data-journal-slide-position="active"]) .journal-entry-media :is(img, video) {
+    max-height: 45%;
+}
+.journal-entry-gallery--carousel .journal-entry-gallery__item:is(
+    [data-journal-slide-position="previous-far"],
+    [data-journal-slide-position="next-far"]
+) .journal-entry-media :is(img, video) {
+    max-height: 30%;
 }
 
 /* Art and credits form one centered, shrinkable vertical group. Unlike the
@@ -411,21 +425,15 @@
     outline-offset: 2px;
 }
 
-/* Five-item Carousel: far | near | arrow | center | arrow | near | far.
-   All five positions stay present even in the narrower Exhibition text lane.
-   Media scale inside their tracks rather than disappearing at breakpoints. */
+/* The existing five-position Carousel allocates each side's free space
+   to one near (2/3) and one far (1/3) preview. Arrow and center tracks do
+   not change between the three- and five-position arrangements. */
 .journal-entry-gallery--carousel[data-journal-carousel-five] {
-    --journal-carousel-far-preview-width: 6%;
-    --journal-carousel-preview-width: 12%;
+    --journal-carousel-far-preview-width: calc(var(--journal-carousel-side-width) / 3);
+    --journal-carousel-preview-width: calc(var(--journal-carousel-side-width) - var(--journal-carousel-far-preview-width));
 }
 
-.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
-    left: calc(var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
-    width: calc(100% - 2 * (var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
-}
-
-/* The five-position center selector follows the three-position layout.
-   Explicitly retain the near-neighbor track width at matching specificity. */
+/* The five-position near neighbors use the same side-track owner. */
 .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"],
 .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
     width: var(--journal-carousel-preview-width);
