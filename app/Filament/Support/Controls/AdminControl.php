@@ -4,8 +4,7 @@ namespace App\Filament\Support\Controls;
 
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SafeLinkPolicy;
-use Illuminate\Support\HtmlString;
-
+use App\Filament\Support\AdminHelp;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
@@ -18,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ViewField;
 
 final class AdminControl
 {
@@ -55,42 +55,24 @@ final class AdminControl
     }
 
     /**
-     * Keep a real text value and its browser-native datalist, while providing
-     * an explicit keyboard-accessible picker button. A native datalist does not
-     * consistently expose its own dropdown affordance on text inputs.
+     * One editable text field, one real listbox and one caret.
+     * Values are chosen without a native datalist or a creation dialog;
+     * the Exhibition domain creates unknown names at the save boundary.
      *
      * @param list<string>|\Closure():list<string> $values
      */
-    public static function browsableDatalist(TextInput $field, array|\Closure $values, string $itemName): TextInput
+    public static function catalogCombo(string $name, string $label, array|\Closure $values, string $help): ViewField
     {
-        $label = e('Show saved '.$itemName);
-        $button = <<<'HTML'
-            <button
-                type="button"
-                class="admin-datalist-picker"
-                aria-label="%LABEL%"
-                title="%LABEL%"
-                x-on:click.stop.prevent="
-                    const input = $el.closest('.fi-input-wrp')?.querySelector('input[list]');
-                    if (! input) return;
-                    input.focus();
-                    if (typeof input.showPicker === 'function') {
-                        try { input.showPicker(); } catch (error) { /* Keep text editing available. */ }
-                    }
-                "
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-                    width="16" height="16" aria-hidden="true" focusable="false">
-                    <path d="m5 9 7 7 7-7" />
-                </svg>
-            </button>
-            HTML;
+        $items = $values instanceof \Closure ? $values() : $values;
 
-        return $field
-            ->datalist($values)
-            ->suffix(new HtmlString(str_replace('%LABEL%', $label, $button)))
-            ->extraFieldWrapperAttributes(['class' => 'admin-browsable-datalist'], merge: true);
+        return self::decorate(ViewField::make($name))
+            ->label(AdminHelp::label($label, $label.' directory help', $help))
+            ->view('filament.forms.components.admin-catalog-combo')
+            ->viewData([
+                'options' => array_values(array_unique(array_filter($items, 'is_string'))),
+                'accessibleLabel' => $label,
+                'placeholder' => 'Enter or choose '.strtolower($label),
+            ]);
     }
 
     public static function email(string $name, ?string $label = null): TextInput

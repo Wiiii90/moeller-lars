@@ -234,20 +234,12 @@
 
 
 
-/* Journal Stage editor uses the same compact row grammar as Pages.
-   Only this explicitly named Stage context changes the embedded media rail. */
-.journal-stage-directory { min-width: 0; }
-.journal-stage-directory .admin-control-field,
-.journal-stage-directory .fi-fo-field,
-.journal-stage-directory .fi-select-input-btn { min-width: 0; }
-.journal-stage-directory .fi-select-input-value-label {
-    display: block;
-    min-width: 0;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
+/* Journal form rows are shared by Stage and Edit. The Dates row is always
+   three equal, shrinkable tracks, even inside a two-column Edit schema. */
+.journal-entry-date-row { min-width: 0; }
+.journal-entry-date-row > .fi-sc-grid,
+.journal-entry-date-row > .fi-sc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.journal-entry-date-row .fi-fo-field { min-width: 0; }
 .admin-repeater-table--stage-gallery .admin-table__ordering-heading {
     font-size: 0;
 }

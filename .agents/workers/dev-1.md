@@ -106,3 +106,8 @@ Review the new manager against the screenshot with a **rebuilt** Admin CSS asset
 
 - **Post-commit source correction:** Keep Blog Edit's existing `image_viewer_enabled` toggle after its Gallery; the first layout pass inadvertently omitted it. A supplied Map Panel toggle must not receive `->live()` from the shared PanelControl, because native Edit autosave already owns its change request; preserve that single-request rule.
 - **Review hardening:** Map preview now guards a concurrently deleted Exhibition before building its iframe. The shared PanelControl supplied-toggle path keeps its original single Edit autosave request. No new runtime tests were run.
+
+## Fix broken Organizer/Venue combobox (2026-11-30; lease 48)
+- The native datalist plus explicit `showPicker()` affix produced two arrows and could fail to open the saved-name list. Retired `AdminControl::browsableDatalist` and native datalist CSS outright. Replaced it with a single shared `ViewField` combobox: one editable input, one caret, a keyboard-operable independent listbox (teleported beyond Stage/Edit clipping), and a field-label Help bubble explaining saved selection, save-time creation and Venue-only address copying. The existing `ExhibitionEditorialService` remains the only create/resolve owner.
+- Date Grid still uses three equal columns in both Stage and Edit; a scoped grid class makes its row contract explicit.
+- No browser acceptance or PHP application test in this GitHub connector. Verify saved-name suggestions, keyboard navigation, Edit autosave, Stage draft state and Venue address snapshot in a running browser.

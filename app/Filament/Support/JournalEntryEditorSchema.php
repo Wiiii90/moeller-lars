@@ -23,6 +23,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ViewField;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -175,6 +176,7 @@ final class JournalEntryEditorSchema
     private static function dateFields(): Grid
     {
         return Grid::make()->columns(['default' => 3])
+            ->extraAttributes(['class' => 'journal-entry-date-row'])
             ->schema([
                 DateTimePicker::make('vernissage_at')
                     ->label(AdminHelp::label(
@@ -513,18 +515,19 @@ final class JournalEntryEditorSchema
     }
 
     /** Save-time domain resolution creates unknown catalog names atomically. */
-    private static function directoryInput(string $kind): TextInput
+    private static function directoryInput(string $kind): ViewField
     {
         $isVenue = $kind === 'venue';
         $label = $isVenue ? 'Venue' : 'Organizer';
-        $field = AdminControl::browsableDatalist(
-            AdminControl::text($kind, $label)
-                ->maxLength(240)->nullable()
-                ->placeholder('Enter or choose '.strtolower($label)),
+        $field = AdminControl::catalogCombo(
+            $kind,
+            $label,
             $isVenue
                 ? fn (): array => ExhibitionVenuePreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all()
                 : fn (): array => ExhibitionOrganizerPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all(),
-            strtolower($label).' entries',
+            $isVenue
+                ? 'Choose a saved venue to copy its stored address into this exhibition, or type a new venue name. New names are added when the exhibition is saved.'
+                : 'Choose a saved organizer or type a new name. New organizers are added when the exhibition is saved. An organizer address does not replace the exhibition venue address.',
         )->live(onBlur: true);
 
         if ($isVenue) {
@@ -554,7 +557,7 @@ final class JournalEntryEditorSchema
         }
     }
 
-    private static function publicLocationField(string $name, string $label, int $max, ?Exhibition $exhibition): TextInput|Select
+    private static function publicLocationField(string $name, string $label, int $max, ?Exhibition $exhibition): TextInput|ViewField
     {
         $field = in_array($name, ['organizer', 'venue'], true)
             ? self::directoryInput($name)

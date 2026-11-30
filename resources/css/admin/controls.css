@@ -1176,39 +1176,79 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     outline-offset: -1px;
 }
 
-/* Canonical text input with an explicitly openable native datalist.
-   Keep it inside the existing input suffix, not a second popover or field. */
-.admin-browsable-datalist .admin-datalist-picker {
-    display: inline-flex;
-    width: 1.75rem;
-    min-width: 1.75rem;
-    min-height: calc(var(--admin-control-height) - 1px);
+/* Central editable catalog combobox: one input, one unpartitioned icon,
+   and an independent teleporting listbox that is never clipped by Stage. */
+.admin-catalog-combo { min-width: 0; width: 100%; }
+.admin-catalog-combo__field {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    height: var(--admin-control-height);
+    border-bottom: 1px solid var(--admin-control-border);
+}
+.admin-catalog-combo__field:focus-within { border-bottom-color: var(--admin-control-border-focus); }
+.admin-catalog-combo__input {
+    box-sizing: border-box;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 100%;
+    padding: .2rem var(--admin-control-text-inset);
+    border: 0;
+    background: transparent;
+    color: var(--admin-text);
+    font-size: var(--admin-control-value-size);
+    outline: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.admin-catalog-combo__input::placeholder { color: var(--admin-muted); opacity: .8; }
+.admin-catalog-combo__trigger {
+    display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
+    width: 2rem;
+    height: 100%;
     border: 0;
-    border-radius: 0;
     background: transparent;
     color: var(--admin-muted);
     cursor: pointer;
 }
-.admin-browsable-datalist .admin-datalist-picker:is(:hover, :focus-visible) {
+.admin-catalog-combo__trigger:hover, .admin-catalog-combo__trigger:focus-visible { color: var(--admin-text); }
+.admin-catalog-combo__trigger .fi-icon { width: 1rem; height: 1rem; }
+.admin-catalog-combo__options {
+    position: fixed;
+    z-index: 10070;
+    box-sizing: border-box;
+    max-height: 15rem;
+    overflow-y: auto;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: var(--admin-overlay-corner-radius);
+    background: var(--admin-control-popover-surface);
+    box-shadow: var(--admin-overlay-shadow, 0 4px 15px rgba(0, 0, 0, .12));
+    padding: .18rem 0;
+}
+.admin-catalog-combo__option {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: .4rem .55rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--admin-text);
+    font-size: var(--admin-control-value-size);
+    text-align: left;
+    cursor: pointer;
 }
-.admin-browsable-datalist .admin-datalist-picker:focus-visible {
-    outline: 1px solid var(--admin-control-border-focus);
-    outline-offset: -2px;
-}
-
-/* Editable datalist controls share the unpartitioned icon affordance of
-   canonical calendar fields; there is no separate Add button. */
-.admin-browsable-datalist .fi-input-wrp-suffix {
-    border-inline-start: 0 !important;
-    padding-inline: var(--admin-control-text-inset);
-}
-.admin-browsable-datalist .admin-datalist-picker {
-    width: 1rem;
-    min-width: 1rem;
-}
+.admin-catalog-combo__option:hover,
+.admin-catalog-combo__option:focus-visible,
+.admin-catalog-combo__option[aria-selected="true"] { background: var(--admin-subtle); }
+.admin-catalog-combo__empty { padding: .45rem .55rem; color: var(--admin-muted); font-size: .73rem; }
 /* Settings-only convenience groups share the normal PanelControl frame
  * and disclosure. They do not invent a separate enabling preference. */
 .admin-option-panel__settings-header {
