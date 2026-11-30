@@ -232,7 +232,10 @@ trait CustomPageWorkspaceForms
 
         // Name is the internal editorial identity; public headings are separate.
         // Publication is controlled by the existing row/modal Action.
-        $nameField = AdminControl::text('name', 'Name')->maxLength(160);
+        $nameField = AdminControl::text('name', 'Name')
+            ->maxLength(160)
+            ->placeholder(fn (Get $get): string =>
+                self::COMPONENT_LABELS[(string) ($get('type') ?? '')] ?? 'Component');
         if ($stage) {
             $nameField->live(debounce: 300);
         }

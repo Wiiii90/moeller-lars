@@ -18,7 +18,7 @@ final class EditorialComponentConversion
     {
         self::assertType($targetType);
 
-        $title = in_array($block['type'] ?? null, ['text', 'contact'], true)
+        $title = ! in_array($block['type'] ?? null, ['layout', 'legal_disclaimer'], true)
             && is_string($block['title'] ?? null) ? $block['title'] : null;
         $published = CustomPageSetting::componentPublished($block);
 
@@ -42,15 +42,20 @@ final class EditorialComponentConversion
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        // Editorial identity survives a type change. Heading visibility is
-        // meaningful only between the two heading-capable component types.
+        // Editorial identity and heading override survive any conversion
+        // between content components; structural Layout and Legal remain exempt.
         if (is_string($block['name'] ?? null) && trim($block['name']) !== '') {
             $converted['name'] = $block['name'];
         }
-        if (in_array($targetType, ['text', 'contact'], true)
-            && in_array($block['type'] ?? null, ['text', 'contact'], true)
-            && array_key_exists('heading_enabled', $block)) {
-            $converted['heading_enabled'] = $block['heading_enabled'];
+        if (! in_array($targetType, ['layout', 'legal_disclaimer'], true)) {
+            if (! in_array($targetType, ['text', 'contact'], true) && $title !== null) {
+                $converted['title'] = $title;
+            }
+            if (in_array($block['heading_mode'] ?? null, ['inherit', 'show', 'hide'], true)) {
+                $converted['heading_mode'] = $block['heading_mode'];
+            } elseif (array_key_exists('heading_enabled', $block)) {
+                $converted['heading_mode'] = $block['heading_enabled'] ? 'show' : 'hide';
+            }
         }
 
         // Layout belongs to the containing Page, not the content type.

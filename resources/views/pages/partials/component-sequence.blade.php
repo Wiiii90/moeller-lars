@@ -100,7 +100,8 @@
             @if ($type === 'text')
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component">
                     <div class="custom-page__copy">
-                        @php($textHeading = filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? null))
+                        @php($textHeading = filled($block['title'] ?? null)
+                            ? $block['title'] : (filled($block['name'] ?? null) ? $block['name'] : 'Rich Text'))
                         @if ($componentSettings->componentHeadingVisible($block) && filled($textHeading))
                             @if ($isHome)<h2>{{ $textHeading }}</h2>@else<h3>{{ $textHeading }}</h3>@endif
                         @endif
