@@ -184,74 +184,96 @@
     font-weight: 600;
 }
 
-/* Compact, responsive directory editor in the canonical large Viewer dialog. */
+/* Directory manager uses the same compact typography and input chrome as
+   other Admin controls. The dialog owns its width; the directory owns only
+   content layout and native disclosure rows. */
 .journal-directory {
     container: journal-directory / inline-size;
     width: 100%;
     min-width: 0;
+    font-size: var(--admin-font-size-table-body);
+    font-weight: 400;
 }
 .journal-directory__create {
     display: grid;
-    gap: .65rem;
-    padding: .3rem 0 1rem;
+    row-gap: .4rem;
+    padding: .15rem 0 .65rem;
     border-bottom: 1px solid var(--admin-line);
+}
+.journal-directory__create-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 1.75rem;
+    gap: .5rem;
 }
 .journal-directory__section-heading {
     color: var(--admin-muted);
     font-size: var(--admin-font-size-control-label);
     font-weight: 700;
-    letter-spacing: .07em;
+    letter-spacing: .09em;
+    line-height: 1.2;
     text-transform: uppercase;
+}
+.journal-directory__create-heading > .admin-action {
+    display: inline-flex;
+    width: 1.75rem;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    min-height: 1.75rem;
+    padding: .25rem;
+    align-items: center;
+    justify-content: center;
+    flex: none;
 }
 .journal-directory__field-grid {
     display: grid;
     min-width: 0;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: .7rem;
-    row-gap: .55rem;
+    column-gap: .6rem;
+    row-gap: .4rem;
 }
 .journal-directory__field {
     grid-column: span 2;
     display: grid;
     min-width: 0;
-    gap: .22rem;
+    gap: .15rem;
+    color: var(--admin-text);
+    font-size: var(--admin-font-size-control-value);
+    font-weight: 400;
 }
-.journal-directory__field--name { grid-column: span 4; }
-.journal-directory__field--website { grid-column: span 8; }
-.journal-directory__field--street { grid-column: span 5; }
+.journal-directory__field--name { grid-column: span 6; }
+.journal-directory__field--website { grid-column: span 6; }
+.journal-directory__field--street { grid-column: span 4; }
 .journal-directory__field--postal_code { grid-column: span 2; }
 .journal-directory__field--city { grid-column: span 3; }
-.journal-directory__field--country { grid-column: span 2; }
+.journal-directory__field--country { grid-column: span 3; }
 .journal-directory__field > span {
+    display: block;
     overflow: hidden;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-control-label);
+    font-weight: 700;
+    letter-spacing: .09em;
+    line-height: 1.2;
     text-overflow: ellipsis;
+    text-transform: uppercase;
     white-space: nowrap;
 }
-.journal-directory__field > input {
-    box-sizing: border-box;
-    display: block;
+.journal-directory__field > .admin-form-control {
     width: 100%;
     min-width: 0;
-    min-height: var(--admin-control-height);
-    padding: .35rem .5rem;
-    border: 0;
-    border-bottom: 1px solid var(--admin-control-border);
-    border-radius: 0;
-    background: transparent;
-    color: var(--admin-text);
-    font: inherit;
+    padding-block: .3rem;
 }
-.journal-directory__field > input:focus-visible {
-    border-bottom-color: var(--admin-control-border-focus);
-    outline: none;
+.journal-directory__list {
+    display: grid;
+    min-width: 0;
 }
-.journal-directory__create-actions { display: flex; justify-content: flex-end; }
-.journal-directory__list { display: grid; min-width: 0; }
 .journal-directory__item {
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
     align-items: start;
-    gap: .5rem;
+    gap: .45rem;
     min-width: 0;
     border-bottom: 1px solid var(--admin-line);
 }
@@ -261,36 +283,45 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .6rem;
+    gap: .55rem;
     min-width: 0;
-    min-height: 2.75rem;
-    padding: .4rem 0;
+    min-height: 2rem;
+    padding: .3rem 0;
     cursor: pointer;
     list-style: none;
+    color: var(--admin-text);
+    font-size: var(--admin-font-size-table-identity);
+    font-weight: 400;
+    line-height: 1.35;
 }
 .journal-directory__summary::-webkit-details-marker { display: none; }
 .journal-directory__summary::marker { content: ''; }
+.journal-directory__summary:focus-visible {
+    outline: 1px solid var(--admin-control-border-focus);
+    outline-offset: -1px;
+}
 .journal-directory__entry-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-size: inherit;
+    font-weight: inherit;
 }
 .journal-directory__chevron {
     flex: none;
-    width: 1rem;
-    height: 1rem;
+    width: .85rem;
+    height: .85rem;
     color: var(--admin-muted);
     transition: transform .16s ease;
 }
 .journal-directory__entry[open] .journal-directory__chevron { transform: rotate(180deg); }
-.journal-directory__field-grid--edit { padding: .15rem 0 .85rem; }
+.journal-directory__field-grid--edit { padding: .2rem 0 .65rem; }
 .journal-directory__item-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    min-height: 2.75rem;
+    min-height: 2rem;
 }
 @container journal-directory (max-width: 46rem) {
     .journal-directory__field--name,

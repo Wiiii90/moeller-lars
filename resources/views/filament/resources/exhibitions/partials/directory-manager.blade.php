@@ -16,23 +16,23 @@
 
 <div class="journal-directory" aria-label="Exhibition {{ $type }} directory">
     <form class="journal-directory__create" wire:submit.prevent="createExhibitionDirectory('{{ $type }}')">
-        <div class="journal-directory__section-heading">Add {{ $type }}</div>
+        <div class="journal-directory__create-heading">
+            <span class="journal-directory__section-heading">New {{ $type }}</span>
+            <button type="submit" class="admin-action admin-action--with-icon admin-action--icon-only"
+                title="Add {{ $type }}" aria-label="Add {{ $type }}">
+                <x-filament::icon icon="heroicon-m-plus" class="admin-action__icon" />
+            </button>
+        </div>
         <div class="journal-directory__field-grid">
             @foreach ($fields as $field => [$label, $inputType, $limit])
                 <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
                     <span>{{ $label }}</span>
-                    <input type="{{ $inputType }}" maxlength="{{ $limit }}"
+                    <input class="admin-form-control" type="{{ $inputType }}" maxlength="{{ $limit }}"
                         wire:model="{{ $draftPath }}.{{ $field }}"
                         @if ($field === 'name') required @endif
                         autocomplete="off" aria-label="New {{ $type }} {{ strtolower($label) }}">
                 </label>
             @endforeach
-        </div>
-        <div class="journal-directory__create-actions">
-            <button type="submit" class="admin-action admin-action--with-icon" aria-label="Add {{ $type }}">
-                <x-filament::icon icon="heroicon-m-plus" class="admin-action__icon" />
-                <span class="admin-action__label">Add {{ $type }}</span>
-            </button>
         </div>
     </form>
 
@@ -49,7 +49,7 @@
                         @foreach ($fields as $field => [$label, $inputType, $limit])
                             <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
                                 <span>{{ $label }}</span>
-                                <input type="{{ $inputType }}" value="{{ $record->{$field} }}"
+                                <input class="admin-form-control" type="{{ $inputType }}" value="{{ $record->{$field} }}"
                                     maxlength="{{ $limit }}" @if ($field === 'name') required @endif
                                     wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
                                     aria-label="{{ $directoryKind }} {{ strtolower($label) }}">
@@ -59,6 +59,7 @@
                 </details>
                 <div class="journal-directory__item-actions">
                     <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Delete"
+                        :icon-only="true"
                         wire:click="{{ $deleteMethod }}({{ $record->getKey() }})"
                         aria-label="Delete {{ $type }} {{ $record->name }}" />
                 </div>
