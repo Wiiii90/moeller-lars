@@ -25,7 +25,7 @@ trait CustomPageWorkspaceProjectionState
     private function loadAvailableSocialPlatforms(): void
     {
         $general = PublicContentSetting::general();
-        $this->availableSocialPlatforms = collect(SocialLinks::visible($general->getAttribute('social_links')))
+        $this->availableSocialPlatforms = collect(SocialLinks::configured($general->getAttribute('social_links')))
             ->mapWithKeys(static fn (array $link): array => [$link['platform'] => SocialLinks::label($link['platform'])])
             ->all();
     }

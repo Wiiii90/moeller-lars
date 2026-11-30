@@ -246,12 +246,19 @@ it('edits the Contact heading and all Contact settings in the owning component w
     expect($preview->get('components'))->toHaveCount(1);
 });
 
-it('retains a selected Contact platform only while its General profile still exists', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Hidden social profile', 'hidden-social-profile');
+it('offers every configured General social profile without a global visibility switch', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Configured social profiles', 'configured-social-profiles');
     PublicContentSetting::general()->update(['social_links' => [
         ['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'],
         ['platform' => 'facebook', 'url' => 'https://example.invalid/facebook', 'visible' => false],
     ]]);
+    $profiles = PublicContentSetting::general()->fresh()->getAttribute('social_links');
+    expect($profiles)->toHaveCount(2)
+        ->and($profiles[0])->toMatchArray(['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'])
+        ->and($profiles[0])->not->toHaveKey('visible')
+        ->and($profiles[1])->toMatchArray(['platform' => 'facebook', 'url' => 'https://example.invalid/facebook'])
+        ->and($profiles[1])->not->toHaveKey('visible');
+
     $settings->update(['blocks' => [[
         'type' => 'contact', 'published' => true, 'title' => 'Original',
         'children' => [
@@ -262,7 +269,7 @@ it('retains a selected Contact platform only while its General profile still exi
     ]]]);
 
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->assertSet('availableSocialPlatforms', ['instagram' => 'Instagram'])
+        ->assertSet('availableSocialPlatforms', ['instagram' => 'Instagram', 'facebook' => 'Facebook'])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact']);
 
     $editor->set('mountedActions.0.data.title', 'Updated contact')

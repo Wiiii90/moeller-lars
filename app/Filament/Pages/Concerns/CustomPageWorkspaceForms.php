@@ -727,14 +727,7 @@ trait CustomPageWorkspaceForms
         $previousPlatforms = is_array($social) ? ($social['social_platforms'] ?? []) : [];
         $selection = $data['contact_social_selected'] ?? null;
         $platforms = is_array($selection)
-            ? [
-                ...array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true)),
-                // General may hide a configured profile without deleting it.
-                // Deletions are cascaded centrally and are never preserved.
-                ...array_values(array_filter($previousPlatforms,
-                    fn (mixed $platform): bool => is_string($platform)
-                        && ! array_key_exists($platform, $this->availableSocialPlatforms))),
-            ]
+            ? array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true))
             : ($data['contact_social_platforms'] ?? ($existing !== null
                 ? $previousPlatforms : array_keys($this->availableSocialPlatforms)));
         return [
@@ -750,7 +743,7 @@ trait CustomPageWorkspaceForms
                 [
                     'type' => 'social_links',
                     'published' => (bool) ($data['contact_social_enabled'] ?? true),
-                    'social_platforms' => $this->validatedSocialPlatforms($platforms, $previousPlatforms),
+                    'social_platforms' => $this->validatedSocialPlatforms($platforms),
                 ],
                 [
                     'type' => 'contact_form',
@@ -760,13 +753,12 @@ trait CustomPageWorkspaceForms
         ];
     }
     /**
-     * New selections must be visible in General. An existing selection may
-     * remain while its General profile is hidden, but never after deletion.
+     * Validate against currently configured General profiles, not the
+     * editor's potentially stale list of available platforms.
      *
-     * @param  list<mixed>  $previousPlatforms
      * @return list<string>
      */
-    private function validatedSocialPlatforms(mixed $platforms, array $previousPlatforms = []): array
+    private function validatedSocialPlatforms(mixed $platforms): array
     {
         if (! is_array($platforms)) {
             return [];
@@ -778,9 +770,7 @@ trait CustomPageWorkspaceForms
         );
         $selected = [];
         foreach ($platforms as $platform) {
-            if (! is_string($platform)
-                || (! array_key_exists($platform, $this->availableSocialPlatforms)
-                    && (! in_array($platform, $previousPlatforms, true) || ! in_array($platform, $configured, true)))) {
+            if (! is_string($platform) || ! in_array($platform, $configured, true)) {
                 throw ValidationException::withMessages(['social_platforms' => 'Choose only social links still configured in General.']);
             }
             $selected[] = $platform;
