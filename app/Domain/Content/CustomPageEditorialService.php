@@ -306,8 +306,19 @@ final class CustomPageEditorialService
             $fresh = $this->locked($settings);
             $blocks = $fresh->components();
             $this->assertTarget($blocks, $index, $expectedType);
-            $target = $direction === 'up' ? $index - 1 : $index + 1;
-            if (! array_key_exists($target, $blocks)) {
+            $area = ($blocks[$index]['type'] ?? null) === 'layout'
+                ? null : ($blocks[$index]['layout_area_id'] ?? null);
+            $siblings = [];
+            foreach ($blocks as $candidateIndex => $candidate) {
+                $candidateArea = ($candidate['type'] ?? null) === 'layout'
+                    ? null : ($candidate['layout_area_id'] ?? null);
+                if ($candidateArea === $area) {
+                    $siblings[] = $candidateIndex;
+                }
+            }
+            $siblingIndex = array_search($index, $siblings, true);
+            $target = $siblings[$siblingIndex + ($direction === 'up' ? -1 : 1)] ?? null;
+            if ($target === null) {
                 return false;
             }
             $beforeOrder = AdminOrderingState::fingerprints($blocks);
@@ -373,16 +384,28 @@ final class CustomPageEditorialService
                 $sequence[] = ['block' => $block, 'selected' => isset($selected[$index])];
             }
 
-            if ($direction === 'up') {
-                for ($index = 1, $count = count($sequence); $index < $count; $index++) {
-                    if ($sequence[$index]['selected'] && ! $sequence[$index - 1]['selected']) {
-                        [$sequence[$index - 1], $sequence[$index]] = [$sequence[$index], $sequence[$index - 1]];
+            $groups = [];
+            foreach ($blocks as $index => $block) {
+                $area = ($block['type'] ?? null) === 'layout'
+                    ? 'root' : ($block['layout_area_id'] ?? 'root');
+                $groups[$area][] = $index;
+            }
+            foreach ($groups as $siblings) {
+                if ($direction === 'up') {
+                    for ($offset = 1; $offset < count($siblings); $offset++) {
+                        $index = $siblings[$offset];
+                        $previous = $siblings[$offset - 1];
+                        if ($sequence[$index]['selected'] && ! $sequence[$previous]['selected']) {
+                            [$sequence[$previous], $sequence[$index]] = [$sequence[$index], $sequence[$previous]];
+                        }
                     }
-                }
-            } else {
-                for ($index = count($sequence) - 2; $index >= 0; $index--) {
-                    if ($sequence[$index]['selected'] && ! $sequence[$index + 1]['selected']) {
-                        [$sequence[$index], $sequence[$index + 1]] = [$sequence[$index + 1], $sequence[$index]];
+                } else {
+                    for ($offset = count($siblings) - 2; $offset >= 0; $offset--) {
+                        $index = $siblings[$offset];
+                        $next = $siblings[$offset + 1];
+                        if ($sequence[$index]['selected'] && ! $sequence[$next]['selected']) {
+                            [$sequence[$index], $sequence[$next]] = [$sequence[$next], $sequence[$index]];
+                        }
                     }
                 }
             }

@@ -173,6 +173,7 @@ trait CustomPageWorkspaceProjectionState
     {
         $owners = [];
         $layouts = [];
+        $layoutAreaOrder = [];
         foreach ($this->components as $component) {
             if ($component['type'] !== 'layout' || ! is_string($component['layout_id'] ?? null)) {
                 continue;
@@ -186,11 +187,14 @@ trait CustomPageWorkspaceProjectionState
                 || ! isset($layouts[$block['id'] ?? ''])) {
                 continue;
             }
+            $areaIds = [];
             foreach ($block['areas'] ?? [] as $area) {
                 if (is_string($area['id'] ?? null)) {
                     $owners[$area['id']] = $block['id'];
+                    $areaIds[] = $area['id'];
                 }
             }
+            $layoutAreaOrder[$block['id']] = array_flip($areaIds);
         }
 
         $children = [];
@@ -211,11 +215,7 @@ trait CustomPageWorkspaceProjectionState
                 ? ($children[$root['layout_id'] ?? ''] ?? [])
                 : [];
             if ($members !== []) {
-                $areaOrder = array_flip(array_column(
-                    collect($this->settings()->components())
-                        ->first(fn (array $block): bool => ($block['id'] ?? null) === $root['layout_id'])
-                        ['areas'] ?? [], 'id',
-                ));
+                $areaOrder = $layoutAreaOrder[$root['layout_id']] ?? [];
                 usort($members, static fn (array $a, array $b): int =>
                     ($areaOrder[$a['layout_area_id']] ?? PHP_INT_MAX)
                         <=> ($areaOrder[$b['layout_area_id']] ?? PHP_INT_MAX)

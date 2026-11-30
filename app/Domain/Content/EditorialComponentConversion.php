@@ -46,6 +46,9 @@ final class EditorialComponentConversion
         // Conversion may discard type-specific fields but never reparent a
         // component or silently remove its separator.
         foreach (['layout_area_id', 'layout_divider_before'] as $key) {
+            if ($targetType === 'layout' && $key === 'layout_area_id') {
+                continue;
+            }
             if (array_key_exists($key, $block)) {
                 $converted[$key] = $block[$key];
             }

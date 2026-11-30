@@ -293,22 +293,21 @@ trait CustomPageWorkspaceComponentActions
 
     public function setTableComponentLayout(int $index, string $type, string $destination): void
     {
-        $original = $this->componentAt($index, $type);
-        if ($type === 'layout' || ! is_string($original['layout_area_id'] ?? null)) {
-            throw ValidationException::withMessages([
-                'component' => 'Only components inside a Layout can switch Areas here.',
-            ]);
-        }
-        // The Area selector is scoped to the current parent Layout, never a
-        // second independent way of choosing arbitrary parent containers.
-        $validAreas = $this->componentAreaOptionsFor($original);
-        if (! array_key_exists($destination, $validAreas)) {
-            throw ValidationException::withMessages(['component' => 'Choose an Area in the current Layout.']);
-        }
-        $updated = $original;
-        $updated['layout_area_id'] = $destination;
-
         try {
+            $original = $this->componentAt($index, $type);
+            if ($type === 'layout' || ! is_string($original['layout_area_id'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'component' => 'Only components inside a Layout can switch Areas here.',
+                ]);
+            }
+            // Only choose a different Area of the same existing parent.
+            $validAreas = $this->componentAreaOptionsFor($original);
+            if (! array_key_exists($destination, $validAreas)) {
+                throw ValidationException::withMessages(['component' => 'Choose an Area in the current Layout.']);
+            }
+            $updated = $original;
+            $updated['layout_area_id'] = $destination;
+
             $changed = app(CustomPageEditorialService::class)->updateBlock(
                 $this->settings(), $index, $type, $updated, $original,
             );
