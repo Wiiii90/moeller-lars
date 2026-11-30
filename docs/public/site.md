@@ -32,6 +32,8 @@ Public routing is driven by persisted typed Site Nodes rather than hard-coded le
 
 Protected preview equivalents live below `/preview` and do not make draft/private content publicly discoverable.
 
+Home is a protected `site_sections.is_home` page at `/`, not an independent editable page type. Its identity, top-level placement and publication are fixed. Home may use the same Gallery, Journal and Custom Page presentation/template system as ordinary Pages, but it may not act as a parent for new Pages. Ordinary top-level Pages may have one nested child level without a separate enable-setting; third-level nesting and self-parenting are rejected by the canonical Site Section model and order service. This is a source contract; the historical migration and browser workflow remain subject to independent acceptance.
+
 Protected media equivalents live below `/preview/media/...`; authenticated preview may render unavailable-to-public assets without changing ordinary public-media eligibility.
 
 ## Publication and discoverability

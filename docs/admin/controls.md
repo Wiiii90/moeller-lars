@@ -32,6 +32,8 @@ New project-owned schema code should prefer the factory helpers when they expres
 
 Boolean fields are part of the same grammar: Checkbox/Toggle and their labels share one vertical field axis; framework default top offsets must not create a second alignment system. Required Select fields keep validation semantics but do not allow their neutral placeholder as a selectable state. In an Edit dialog persisted required state is already populated, so the UI suppresses required-star decoration without weakening validation. Optional semantic null states such as a page parent of `Top level` remain available when the domain explicitly supports them.
 
+The canonical Boolean switch is the compact two-chamber `admin-split-toggle`, attached globally by `AdminControl::decorateToggle()` even to directly constructed Filament Toggle fields. Its single visual owner is `resources/css/admin/controls.css`; the rectangular track retains the shared theme accent, restrained border, hover/press feedback and visibly disabled appearance. `AdminPanelControl` uses that switch as the top-level feature gate while its dependent options remain ordinary checkboxes and fields. Disabled panel options remain inspectable through the independent disclosure but are not editable. Filament's native state, keyboard and accessibility behavior remains the interaction owner; do not introduce a second toggle renderer or page-local switch styles. Browser and keyboard acceptance must be verified against the actual running application.
+
 ## Specialized canonical controls
 
 These are intentionally specialized and remain canonical:
