@@ -7,7 +7,7 @@ description: Bounded source-verified documentation, agent workflow, consolidatio
 
 **Trigger:** Authoring, auditing, restructuring, deleting or generating project documentation, diagrams, agent rules or source-derived references.
 
-**Required entry:** On the active `docs` branch, read its [AGENTS](../../../AGENTS.md), [worker protocol](../../README.md), [active Docs roster](../../roster.md) and, if assigned, the active numbered worker's own record under `../../workers/`. Confirm the slot and lease **before** investigation or other-branch source reads. Registration/replacement must be completed through the shared protocol's guarded roster+worker commit; a failed batched tree helper is retried through the deterministic single-entry-tree fallback and is not reported as a broken GitHub connection. Then open the [reader-oriented docs index](../../../docs/README.md), choose only the relevant **single authoritative contract**, and follow its source owners and cross-feature consumers on the actual current `dev` revision. Do not consume the entire documentation library unconditionally; follow the question. Limit the first read to the owner and immediate consumers and finish an actionable slice before expanding.
+**Required entry:** On the active `docs` branch, read its [AGENTS](../../../AGENTS.md), [worker protocol](../../README.md), [active Docs roster](../../roster.md) and, if assigned, the active numbered worker's own record under `../../workers/`. Confirm the slot and lease **before** investigation or other-branch source reads. Then open the [reader-oriented docs index](../../../docs/README.md), choose only the relevant **single authoritative contract**, and follow its source owners and cross-feature consumers on the actual current `dev` revision. Do not consume the entire documentation library unconditionally; follow the question. Limit the first read to the owner and immediate consumers and finish an actionable slice before expanding.
 
 **Select by topic:** Admin workspace → `docs/admin/ui.md` and the relevant Control/Table/Dialog/Responsive owner; Public routes, Home, Artwork and Journal → `docs/public/site.md`; media and file lifetime → `docs/media.md`; Rich Text → `docs/content/rich-text.md`; Publication and Undo → `docs/admin/activity-publication.md`; migrations → `docs/migration/invariants.md`; release/Validation → `docs/operations/release.md`. Deep source inventories are for investigation only and cannot override implemented code or user acceptance.
 
@@ -38,7 +38,7 @@ The documentation branch is the owner of general contracts, architectural guides
 ## Source and integration cycle
 
 1. Resolve fresh `dev` and `docs` heads. `dev` is the canonical application and currently integrated test source. Source synchronization to `docs` must preserve Docs-owned material and **exclude foreign branches' temporary worker records and ancestry** (see [worker/integration rules](../../README.md)). Record a checked source baseline in the specific evidence owner when it matters, not as repetitive prose throughout every contract.
-2. On meaningful `dev` changes, find the affected persistent behavior, components, domain boundaries and all consumers. Revise the **existing authoritative product/architecture/operations document** and remove outdated or conflicting wording. Source synchronization is not documentation completion.
+2. On meaningful `dev` changes, find the affected persistent behavior, components, domain boundaries and all consumers. Revise the **existing authoritative product/architecture/operations document** and remove outdated or conflicting wording. Source synchronization is not documentation completion. Preserve the [mandatory Admin dialog field-help invariant](../../../docs/admin/dialogs.md#chrome-and-actions): no permanently visible explanatory prose under Settings/Create/Edit controls; use concise labels and, only when necessary, the shared on-demand Help lightbulb.
 3. **Testing and Refactor are independent workstreams.** Normally do not inspect their active branches or treat their provisional state as normative. After the user reports a Testing/Refactor integration into `dev`, or explicitly requests a separate audit, first synchronize the latest `dev` onto `docs`, then review the incorporated source/test changes. Update test strategy, coverage/evidence matrices, architectural composition, and affected contracts when needed. Never infer executed tests from authored tests.
 4. When instructed to review other workers' task files, inspect them **on their own branches**. Transfer verified, generally useful findings into the appropriate durable owner. Leave their private assignments and status in their own files, and do not modify another area's roster.
 5. Docs-to-dev publishing is **separate and authorized**: build a reviewable **new linear commit on current `dev`** that contains only approved permanent documentation and shared workflows valid for `dev`. Do not take `docs` as a merge parent or import its worker history. Keep the target branch's own `AGENTS.md`, worker roster, application and tests.
@@ -49,6 +49,19 @@ The documentation branch is the owner of general contracts, architectural guides
    ```
 
    The checker refuses newly introduced merge/root history, commits that touch branch-local worker/coordination/topics or `AGENTS.md`, and a candidate tree containing another branch's roster/worker files. Use `--target=main` for a separately prepared Main release candidate; `main` must not contain **any** worker/area/topic files. A passing check is **necessary, not sufficient**: a human still reviews documentation ownership and tests, checks that the candidate is based on the latest destination HEAD and authorizes promotion. This tool is presently only on `docs`; it is not an installed enforcement hook on `dev` or `main`.
+
+## English-only publication gate
+
+Repository documentation is authored in English. A German user conversation, German artist content or historical German source text does not permit German explanatory prose in `docs/`, skills, worker methods or generated human-readable reports.
+
+Before a Docs-owned publication or consolidation:
+1. inspect every changed/current owner for mixed-language prose;
+2. translate repository-authored German text into English **in the existing canonical owner**, preserving technical meaning, source evidence and identifiers;
+3. if translated headings change anchors, update all inbound Markdown links in the same correction;
+4. do not fork a second English document or retain a German compatibility copy;
+5. keep literal artist/source content non-English only when the content itself is intentionally being represented, with English explanation around it.
+
+Known mixed-language canonical documentation is an outstanding Docs defect, not acceptable historical style.
 
 ## Agent-readable source of truth
 
