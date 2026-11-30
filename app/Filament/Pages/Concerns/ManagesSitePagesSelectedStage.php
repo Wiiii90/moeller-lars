@@ -213,7 +213,21 @@ trait ManagesSitePagesSelectedStage
         }
 
         try {
-            $data = [...$draft, ...$this->pagesStageSelectedForm->getState()];
+            $form = $this->pagesStageSelectedForm->getState();
+            $section = SiteSection::query()->findOrFail($id);
+            $data = [
+                ...$draft,
+                ...$form,
+                // Hidden conditional fields must not carry a previous type's
+                // template or slug into a different page type.
+                'template' => $form['template'] ?? null,
+                'slug' => $form['slug'] ?? null,
+                'parent_id' => $form['parent_id'] ?? null,
+                // Position is not an editable Selected field. Read its real
+                // current value and let the existing optimistic guard detect
+                // any concurrent movement.
+                'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
+            ];
             $headingMode = ! (bool) ($data['heading_override_enabled'] ?? false)
                 ? 'inherit'
                 : ((bool) ($data['content_heading_enabled'] ?? false) ? 'show' : 'hide');

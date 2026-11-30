@@ -66,7 +66,12 @@ trait CustomPageWorkspaceSelectedStage
 
         $state = $this->customStageSelectedForm->getRawState();
         if (is_array($state)) {
-            $this->customStageSelectedDrafts[$target]['form'] = $state;
+            // A disabled Component type or an invisible conditional field is
+            // not dehydrated; preserve its draft value across navigation.
+            $this->customStageSelectedDrafts[$target]['form'] = [
+                ...$this->customStageSelectedDrafts[$target]['form'],
+                ...$state,
+            ];
         }
     }
 
