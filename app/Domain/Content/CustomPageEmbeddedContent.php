@@ -5,8 +5,10 @@ namespace App\Domain\Content;
 use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Media\PublicMedia;
+use App\Models\Artwork;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
+use App\Models\GalleryHeroSetting;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +26,7 @@ final class CustomPageEmbeddedContent
         private readonly SitePreviewContext $preview,
         private readonly SiteNodeRoute $routes,
         private readonly GalleryHeroPresentationResolver $heroPresentation,
+        private readonly GalleryHeroResolver $heroResolver,
     ) {}
 
     /** @return array<int,string> */
@@ -143,6 +146,72 @@ final class CustomPageEmbeddedContent
         $public ? $query->publiclyVisible() : $query->where('state', '<>', 'archived');
 
         return ['type' => $type, 'section' => $section, 'posts' => $query->get()];
+    }
+
+    /**
+     * Read the actual ordered children of an embedded Gallery or Journal.
+     * This is a read-only projection of the canonical content owner; no
+     * fake SiteSections or duplicated persisted child records are created.
+     *
+     * @return list<array{id:string,kind:string,title:string,state:string}>
+     */
+    public function hierarchyChildren(string $type, SiteSection $source): array
+    {
+        if ($type === 'gallery') {
+            $gallery = $source->artworkCategory()->first();
+            if ($gallery === null) {
+                return [];
+            }
+
+            return GalleryPresentation::orderArtworks(
+                Artwork::query()->where('artwork_category_id', $gallery->getKey()),
+                $gallery,
+            )->get(['id', 'title', 'state'])
+                ->map(static fn (Artwork $artwork): array => [
+                    'id' => 'artwork:'.$artwork->getKey(),
+                    'kind' => 'Artwork',
+                    'title' => (string) ($artwork->getAttribute('title') ?: 'Untitled artwork'),
+                    'state' => ucfirst((string) $artwork->getAttribute('state')),
+                ])->all();
+        }
+
+        if ($type === 'hero_artworks') {
+            $settings = GalleryHeroSetting::forSection($source);
+            $resolved = $this->heroResolver->resolve($settings);
+
+            return $resolved['group']->map(static fn (GalleryHeroCandidate $candidate): array => [
+                'id' => $candidate->key(),
+                'kind' => $candidate->kind === 'artwork' ? 'Artwork' : 'Media',
+                'title' => $candidate->title(),
+                'state' => '',
+            ])->all();
+        }
+
+        if ($type === 'exhibitions') {
+            return Exhibition::query()->where('site_section_id', $source->getKey())
+                ->orderBy('position')->orderBy('id')
+                ->get(['id', 'title', 'state'])
+                ->map(static fn (Exhibition $entry): array => [
+                    'id' => 'exhibition:'.$entry->getKey(),
+                    'kind' => 'Exhibition',
+                    'title' => (string) ($entry->getAttribute('title') ?: 'Untitled exhibition'),
+                    'state' => ucfirst((string) $entry->getAttribute('state')),
+                ])->all();
+        }
+
+        if ($type === 'blog') {
+            return BlogPost::query()->where('site_section_id', $source->getKey())
+                ->orderBy('position')->orderBy('id')
+                ->get(['id', 'title', 'state'])
+                ->map(static fn (BlogPost $entry): array => [
+                    'id' => 'post:'.$entry->getKey(),
+                    'kind' => 'Post',
+                    'title' => (string) ($entry->getAttribute('title') ?: 'Untitled post'),
+                    'state' => ucfirst((string) $entry->getAttribute('state')),
+                ])->all();
+        }
+
+        return [];
     }
 
     /**

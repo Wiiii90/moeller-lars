@@ -68,29 +68,51 @@
 
 /* Shared action, drag and selection primitives style the component table. */
 
-/* The table remains the detailed editor. Embedded Journal records are
-   real children of their template component, not duplicated table rows. */
+/* An embedded module is a genuine descendant group of its component row.
+   Dashed branches distinguish module content from solid Pages navigation.
+   The table retains one canonical root/child ordering surface. */
 .custom-page-component__embedded-children {
-    margin: .1rem 0 .55rem calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column) + .65rem);
-    padding: .15rem 0 .15rem .65rem;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0 0 .45rem calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column));
+    padding: .15rem 0 .15rem .75rem;
     border-inline-start: 1px dashed var(--admin-line);
 }
 .custom-page-component__embedded-child {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: .75rem;
+    min-width: 0;
     min-height: 2rem;
+    gap: .75rem;
+    padding-inline: .25rem .4rem;
+    font-size: var(--admin-font-size-table-support);
+}
+.custom-page-component__embedded-child::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    inset-inline-start: -.75rem;
+    width: .75rem;
+    border-block-start: 1px dashed var(--admin-line);
 }
 .custom-page-component__embedded-child-title {
+    flex: 1 1 auto;
     min-width: 0;
-    font-size: .72rem;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    text-overflow: ellipsis;
 }
-
-
+.custom-page-component__embedded-child-type,
+.custom-page-component__embedded-child-state {
+    flex: 0 0 auto;
+    color: var(--admin-muted);
+    font-size: .68rem;
+}
+.custom-page-component__embedded-child-state {
+    min-width: 4.5rem;
+    text-align: end;
+}
 
 /* Visual Layout dialog uses the same canonical root/child document as the table. */
 .custom-page-layout-stage {

@@ -400,19 +400,8 @@ trait CustomPageWorkspaceProjectionState
             $content = $this->componentContent($settings, $block, $imageName, $sourceTitle);
             $areaId = $block['layout_area_id'] ?? null;
 
+            // Populate actual module children only for paginated visible rows.
             $embeddedChildren = [];
-            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                $sourceId = (int) ($block['source_page_id'] ?? 0);
-                if ($source instanceof SiteSection) {
-                    $embeddedChildren[] = [
-                        'id' => $sourceId,
-                        'kind' => 'page',
-                        'title' => (string) $source->getAttribute('title'),
-                        'workspace_url' => app(\App\Filament\Support\SiteNodePresentation::class)
-                            ->workspaceUrl($source),
-                    ];
-                }
-            }
 
             $projected[] = [
                 'embedded_children' => $embeddedChildren,
@@ -455,13 +444,34 @@ trait CustomPageWorkspaceProjectionState
                 ];
             }
         }
+        $visibleComponents = array_slice($projected, $offset, $this->pageSize);
+        $embeddedResolver = app(\App\Domain\Content\CustomPageEmbeddedContent::class);
+        $childrenBySource = [];
+        foreach ($visibleComponents as &$component) {
+            $type = $component['type'];
+            if (! in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                continue;
+            }
+            $sourceId = (int) ($blocks[$component['index']]['source_page_id'] ?? 0);
+            $source = $embeddedPages->get($sourceId);
+            if (! $source instanceof SiteSection) {
+                continue;
+            }
+            $key = $type.':'.$sourceId;
+            if (! array_key_exists($key, $childrenBySource)) {
+                $childrenBySource[$key] = $embeddedResolver->hierarchyChildren($type, $source);
+            }
+            $component['embedded_children'] = $childrenBySource[$key];
+        }
+        unset($component);
+
         $this->components = array_map(
             static fn (array $component): array => [
                 ...$component,
                 'can_move_up' => $reorderEnabled && ($moveStates[$component['index']]['up'] ?? false),
                 'can_move_down' => $reorderEnabled && ($moveStates[$component['index']]['down'] ?? false),
             ],
-            array_slice($projected, $offset, $this->pageSize),
+            $visibleComponents,
         );
         $this->retainVisibleSelections();
         // Search/pagination may have removed the current member of Selected.
