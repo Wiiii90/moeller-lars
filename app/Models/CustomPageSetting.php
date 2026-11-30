@@ -463,12 +463,28 @@ final class CustomPageSetting extends Model
         $layoutAreas = [];
         $layoutOwners = [];
         $layoutBlocks = [];
+        // Existing published revisions may contain nested Layouts. Honor
+        // their exact original parent until the editor explicitly flattens
+        // them; never invent or change a nested Layout relationship.
+        $legacyNestedParents = [];
+        $original = $this->exists ? $this->getOriginal('blocks') : null;
+        if (is_array($original)) {
+            foreach ($original as $previous) {
+                if (is_array($previous)
+                    && ($previous['type'] ?? null) === 'layout'
+                    && is_string($previous['id'] ?? null)
+                    && is_string($previous['layout_area_id'] ?? null)) {
+                    $legacyNestedParents[$previous['id']] = $previous['layout_area_id'];
+                }
+            }
+        }
         foreach ($blocks as $layoutBlock) {
             if (! is_array($layoutBlock) || ($layoutBlock['type'] ?? null) !== 'layout') {
                 continue;
             }
             $this->validateLayoutComponent($layoutBlock);
-            if (($layoutBlock['layout_area_id'] ?? null) !== null) {
+            if (($layoutBlock['layout_area_id'] ?? null) !== null
+                && ($legacyNestedParents[$layoutBlock['id']] ?? null) !== $layoutBlock['layout_area_id']) {
                 throw ValidationException::withMessages([
                     'blocks' => 'Layouts must be top-level components; only content can belong to a Layout area.',
                 ]);
@@ -487,7 +503,23 @@ final class CustomPageSetting extends Model
             }
         }
 
-        // Layouts are top-level by contract; content therefore has at most one parent.
+        // Legacy parent chains must still be finite for the Public renderer.
+        foreach ($layoutBlocks as $layoutId => $layoutBlock) {
+            $seen = [$layoutId => true];
+            $parent = $layoutBlock['layout_area_id'] ?? null;
+            while (is_string($parent) && isset($layoutOwners[$parent])) {
+                $ownerId = $layoutOwners[$parent];
+                if (isset($seen[$ownerId])) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'A Layout cannot contain itself.',
+                    ]);
+                }
+                $seen[$ownerId] = true;
+                $parent = $layoutBlocks[$ownerId]['layout_area_id'] ?? null;
+            }
+        }
+
+        // All newly authored Layouts remain top-level; content has one parent.
         $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
             $ownerId = $layoutOwners[$areaId] ?? null;
             while (is_string($ownerId) && isset($layoutBlocks[$ownerId])) {
