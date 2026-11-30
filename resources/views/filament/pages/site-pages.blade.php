@@ -74,42 +74,24 @@
                         wire:key="pages-stage-new-editor">
                         {{ $this->pagesStageNewForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="New page actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button" wire:click="discardStagePage"
-                                wire:loading.attr="disabled" wire:target="discardStagePage,createStagePage">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="createStagePage"
-                                wire:loading.attr="disabled" wire:target="discardStagePage,createStagePage">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="New page actions"
+                        discard="discardStagePage"
+                        submit="createStagePage"
+                    />
                 @elseif ($pagesStagePanel === 'selected' && $pagesStageSelectedSectionId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}"
                         wire:change="rememberPagesSelectedEdit">
                         {{ $this->pagesStageSelectedForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="Selected page actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button" wire:click="discardPagesSelectedEdit"
-                                wire:loading.attr="disabled"
-                                wire:target="discardPagesSelectedEdit,submitPagesSelectedEdit">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="submitPagesSelectedEdit"
-                                wire:loading.attr="disabled"
-                                wire:target="discardPagesSelectedEdit,submitPagesSelectedEdit">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected page actions"
+                        discard="discardPagesSelectedEdit"
+                        submit="submitPagesSelectedEdit"
+                        discard-all="discardAllPagesSelectedEdits"
+                        submit-all="submitAllPagesSelectedEdits"
+                    />
                 @else
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         aria-label="Pages settings">

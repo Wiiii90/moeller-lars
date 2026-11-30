@@ -77,20 +77,11 @@
                         wire:key="custom-stage-new-editor">
                         {{ $this->customStageNewForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="New component actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button" wire:click="discardStageComponent"
-                                wire:loading.attr="disabled" wire:target="discardStageComponent,createStageComponent">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="createStageComponent"
-                                wire:loading.attr="disabled" wire:target="discardStageComponent,createStageComponent">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="New component actions"
+                        discard="discardStageComponent"
+                        submit="createStageComponent"
+                    />
                 @elseif ($customStagePanel === 'selected' && $selectedCustomComponentTarget !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="custom-selected-editor-{{ $selectedCustomComponentTarget }}"
@@ -98,22 +89,13 @@
                         x-on:artist-rich-editor-commit="$wire.rememberCustomSelectedEdit()">
                         {{ $this->customStageSelectedForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="Selected component actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button"
-                                wire:click="discardCustomSelectedEdit" wire:loading.attr="disabled"
-                                wire:target="discardCustomSelectedEdit,submitCustomSelectedEdit">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button"
-                                wire:click="submitCustomSelectedEdit" wire:loading.attr="disabled"
-                                wire:target="discardCustomSelectedEdit,submitCustomSelectedEdit">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected component actions"
+                        discard="discardCustomSelectedEdit"
+                        submit="submitCustomSelectedEdit"
+                        discard-all="discardAllCustomSelectedEdits"
+                        submit-all="submitAllCustomSelectedEdits"
+                    />
                 @else
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll"
                         aria-label="Custom Page settings"></div>

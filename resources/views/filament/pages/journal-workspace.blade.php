@@ -82,20 +82,11 @@
                         x-on:artist-rich-editor-commit="$wire.rememberNewJournalEntry()">
                         {{ $this->journalNewForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="New Journal entry actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button" wire:click="discardNewJournalEntry"
-                                wire:loading.attr="disabled" wire:target="discardNewJournalEntry,submitNewJournalEntry">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="submitNewJournalEntry"
-                                wire:loading.attr="disabled" wire:target="discardNewJournalEntry,submitNewJournalEntry">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="New Journal entry actions"
+                        discard="discardNewJournalEntry"
+                        submit="submitNewJournalEntry"
+                    />
                 @elseif ($journalStagePanel === 'selected' && $selectedJournalEntryId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}"
@@ -103,38 +94,19 @@
                         x-on:artist-rich-editor-commit="$wire.rememberSelectedJournalEdit()">
                         {{ $this->journalSelectedForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="Selected Journal entry actions">
-                        <div class="gallery-stage__action-group gallery-stage__action-group--batch">
-                            <button class="admin-action is-danger" type="button" wire:click="discardAllSelectedJournalEdits"
-                                wire:loading.attr="disabled" wire:target="discardSelectedJournalEdit,discardAllSelectedJournalEdits">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard All</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="submitAllSelectedJournalEdits"
-                                wire:loading.attr="disabled" wire:target="submitSelectedJournalEdit,submitAllSelectedJournalEdits">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::SubmitAll->value" />
-                                <span class="gallery-stage__action-label">Submit All</span>
-                            </button>
-                        </div>
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button" wire:click="discardSelectedJournalEdit"
-                                wire:loading.attr="disabled" wire:target="discardSelectedJournalEdit,discardAllSelectedJournalEdits">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Discard</span>
-                            </button>
-                            <button class="admin-action is-success" type="button" wire:click="submitSelectedJournalEdit"
-                                wire:loading.attr="disabled" wire:target="submitSelectedJournalEdit,submitAllSelectedJournalEdits">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Submit</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected Journal entry actions"
+                        discard="discardSelectedJournalEdit"
+                        submit="submitSelectedJournalEdit"
+                        discard-all="discardAllSelectedJournalEdits"
+                        submit-all="submitAllSelectedJournalEdits"
+                    />
                 @elseif ($journalStagePanel === 'settings')
                     <div class="gallery-stage__settings gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="journal-settings-editor">
                         {{ $this->journalStageSettingsForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar" aria-hidden="true"></div>
+                    <x-admin.stage-editor-actions aria-hidden="true" />
                 @endif
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">

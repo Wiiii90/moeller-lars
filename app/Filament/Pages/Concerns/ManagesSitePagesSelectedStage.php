@@ -206,72 +206,128 @@ trait ManagesSitePagesSelectedStage
         $this->syncPagesPreviewFocus(forceRefresh: true);
     }
 
-    public function submitPagesSelectedEdit(): void
+    public function discardAllPagesSelectedEdits(): void
     {
         $id = $this->pagesStageSelectedSectionId;
-        if ($id === null || ! in_array($id, $this->pagesStageSelectedIds(), true)) {
+        $this->pagesStageSelectedDrafts = [];
+        $this->pagesStageSelectedOriginals = [];
+        if ($id !== null) {
+            $this->loadPagesSelectedEntry($id);
+        }
+        $this->syncPagesPreviewFocus(forceRefresh: true);
+    }
+
+    public function submitPagesSelectedEdit(): void
+    {
+        $this->submitPagesSelectedEdits(false);
+    }
+
+    public function submitAllPagesSelectedEdits(): void
+    {
+        $this->submitPagesSelectedEdits(true);
+    }
+
+    private function submitPagesSelectedEdits(bool $all): void
+    {
+        $active = $this->pagesStageSelectedSectionId;
+        $this->rememberPagesSelectedEdit();
+        $selected = $this->pagesStageSelectedIds();
+        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool =>
+            $id !== null && in_array($id, $selected, true)
+            && isset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id])));
+        if ($ids === []) {
             return;
         }
 
-        $draft = $this->pagesStageSelectedDrafts[$id] ?? null;
-        if (! is_array($draft) || ! isset($this->pagesStageSelectedOriginals[$id])) {
-            return;
-        }
+        $dialogOriginals = $this->pageDialogOriginals;
+        $dialogCache = $this->dialogSectionCache;
+        $failedId = $active;
 
         try {
-            $form = $this->pagesStageSelectedForm->getState();
-            $section = SiteSection::query()->findOrFail($id);
-            $data = [
-                ...$draft,
-                ...$form,
-                // Hidden conditional fields must not carry a previous type's
-                // template or slug into a different page type.
-                'template' => $form['template'] ?? null,
-                'slug' => $form['slug'] ?? null,
-                'parent_id' => $form['parent_id'] ?? null,
-                // Position is not an editable Selected field. Read its real
-                // current value and let the existing optimistic guard detect
-                // any concurrent movement.
-                'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
-            ];
-            $headingMode = $data['content_heading_mode'] ?? SitePageHeading::mode($section);
-            $changed = DB::transaction(function () use ($id, $data, $headingMode): bool {
-                $section = SiteSection::query()->findOrFail($id);
-                // Reuse the canonical Pages Edit saving path, but bind it to
-                // this Stage draft's locked baseline, not a possibly newer
-                // baseline from a separately opened Edit dialog.
-                $this->pageDialogOriginals[$id] = $this->pagesStageSelectedOriginals[$id];
-                $changed = $this->savePageFromDialog($section, $data);
-                $updated = SiteSection::query()->findOrFail($id);
-                if ($updated->hasPublicPage()) {
-                    $heading = SitePageHeading::validated([
-                        ...SitePageHeading::formState($updated), ...$data,
-                        'content_heading_mode' => $headingMode,
-                    ]);
-                    $updated = app(SiteSectionEditorialService::class)->updatePageHeading($updated, $heading);
-                    $changed = $updated->wasChanged() || $changed;
+            $changed = DB::transaction(function () use ($ids, &$failedId): int {
+                // Check the locked draft baselines before our own placement
+                // changes can legitimately renumber other selected pages.
+                $sections = SiteSection::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                $forms = [];
+                foreach ($ids as $id) {
+                    $failedId = $id;
+                    $section = $sections->get($id);
+                    if (! $section instanceof SiteSection
+                        || $this->pageDialogPersistedState($section) !== $this->pagesStageSelectedOriginals[$id]) {
+                        throw ValidationException::withMessages(['name' => 'This page changed since the editor was opened. Discard its edits to reload it.']);
+                    }
+                    $draft = $this->pagesStageSelectedDrafts[$id];
+                    $this->pagesStageSelectedSectionId = $id;
+                    $this->pagesStageSelectedForm->fill($draft);
+                    $form = $this->pagesStageSelectedForm->getState();
+                    $forms[$id] = [
+                        ...$draft,
+                        ...$form,
+                        'template' => $form['template'] ?? null,
+                        'slug' => $form['slug'] ?? null,
+                        'parent_id' => $form['parent_id'] ?? null,
+                    ];
+                }
+
+                $changed = 0;
+                foreach ($forms as $id => $data) {
+                    $failedId = $id;
+                    $section = SiteSection::query()->findOrFail($id);
+                    $data['position'] = $section->isHome() ? 1 : $this->dialogDisplayPosition($section);
+                    $headingMode = $data['content_heading_mode'] ?? SitePageHeading::mode($section);
+                    // The initial baselines were checked under lock. Read the
+                    // fresh state after earlier mutations in this same batch.
+                    $this->pageDialogOriginals[$id] = $this->pageDialogPersistedState($section);
+                    $pageChanged = $this->savePageFromDialog($section, $data);
+                    $updated = SiteSection::query()->findOrFail($id);
+                    if ($updated->hasPublicPage()) {
+                        $heading = SitePageHeading::validated([
+                            ...SitePageHeading::formState($updated), ...$data,
+                            'content_heading_mode' => $headingMode,
+                        ]);
+                        $updated = app(SiteSectionEditorialService::class)->updatePageHeading($updated, $heading);
+                        $pageChanged = $updated->wasChanged() || $pageChanged;
+                    }
+                    $changed += (int) $pageChanged;
                 }
 
                 return $changed;
             });
+        } catch (ValidationException $exception) {
+            // No drafts or dialog baselines are consumed by a failed batch.
+            $this->pageDialogOriginals = $dialogOriginals;
+            $this->dialogSectionCache = $dialogCache;
+            $this->pagesStageSelectedSectionId = $failedId;
+            if ($failedId !== null) {
+                $this->pagesStageSelectedForm->fill($this->pagesStageSelectedDrafts[$failedId]);
+            }
+            $this->syncPagesPreviewFocus(forceRefresh: true);
+            $this->validationNotification($all ? 'Selected pages unchanged' : 'Page unchanged', $exception);
 
+            return;
+        }
+
+        foreach ($ids as $id) {
             unset(
                 $this->pagesStageSelectedDrafts[$id],
                 $this->pagesStageSelectedOriginals[$id],
                 $this->pageDialogOriginals[$id],
+                $this->dialogSectionCache[$id],
             );
-            $this->loadSections(navigationChanged: $changed);
-            if (in_array($id, $this->pagesStageSelectedIds(), true)) {
-                $this->loadPagesSelectedEntry($id);
-            } else {
-                $this->onPagesStageSelectionChanged();
-            }
-            $this->syncPagesPreviewFocus(forceRefresh: true);
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
-            }
-        } catch (ValidationException $exception) {
-            $this->validationNotification('Page unchanged', $exception);
+        }
+        $this->pagesStageSelectedSectionId = $active;
+        $this->loadSections(navigationChanged: $changed > 0);
+        if ($active !== null && in_array($active, $this->pagesStageSelectedIds(), true)) {
+            $this->loadPagesSelectedEntry($active);
+        } else {
+            $this->onPagesStageSelectionChanged();
+        }
+        $this->syncPagesPreviewFocus(forceRefresh: true);
+        if ($changed > 0) {
+            app(AdminNotifier::class)->notification(
+                title: $changed === 1 ? 'Page updated' : $changed.' pages updated',
+                status: 'success',
+            );
         }
     }
 }

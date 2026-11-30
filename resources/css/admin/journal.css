@@ -232,11 +232,6 @@
     .journal-directory__field--country { grid-column: span 12; }
 }
 
-/* New, Selected and Settings use the same editor viewport and footer rail.
- * Swapping panels must not move the Stage boundary or scroll owner. */
-.journal-workspace .gallery-stage__editor-actions {
-    min-height: 2.7rem;
-}
 
 
 /* Journal Stage editor uses the same compact row grammar as Pages.

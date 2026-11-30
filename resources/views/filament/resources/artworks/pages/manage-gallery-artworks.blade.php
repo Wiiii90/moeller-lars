@@ -167,41 +167,22 @@
                             wire:change="syncStagedArtworkPreview" wire:key="gallery-staged-editor-{{ $selectedStagedMediaAssetId }}">
                             {{ $this->stagedArtworkForm }}
                         </div>
-                        <div class="gallery-stage__editor-actions admin-toolbar"
-                            x-show="panel === 'upload'" x-cloak aria-label="Staged Artwork actions">
-                            <div class="gallery-stage__action-group">
-                                <button class="admin-action is-danger gallery-stage__action-discard" type="button"
-                                    title="Remove from Stage; delete a new, unused file from Storage" aria-label="Discard staged Artwork safely"
-                                    wire:click="discardStagedMedia({{ $selectedStagedMediaAssetId }})"
-                                    wire:loading.attr="disabled" wire:target="discardStagedMedia,discardAllStagedMedia">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                    <span class="gallery-stage__action-label">Discard</span>
-                                </button>
-                                <button class="admin-action is-success" type="button"
-                                    title="Submit and publish Artwork in Working" aria-label="Submit and publish staged Artwork"
-                                    wire:click="createSelectedStagedArtwork"
-                                    wire:loading.attr="disabled" wire:target="createSelectedStagedArtwork,createAllStagedArtworks">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                    <span class="gallery-stage__action-label">Submit</span>
-                                </button>
-                            </div>
-                            <div class="gallery-stage__action-group gallery-stage__action-group--batch">
-                                <button class="admin-action is-danger" type="button"
-                                    title="Remove all staged Artworks; delete new, unused files from Storage" aria-label="Discard all staged Artworks safely"
-                                    wire:click="discardAllStagedMedia"
-                                    wire:loading.attr="disabled" wire:target="discardStagedMedia,discardAllStagedMedia">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                    <span class="gallery-stage__action-label">Discard All</span>
-                                </button>
-                                <button class="admin-action is-success" type="button"
-                                    title="Submit and publish all staged Artworks" aria-label="Submit and publish all staged Artworks"
-                                    wire:click="createAllStagedArtworks"
-                                    wire:loading.attr="disabled" wire:target="createSelectedStagedArtwork,createAllStagedArtworks">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::SubmitAll->value" />
-                                    <span class="gallery-stage__action-label">Submit All</span>
-                                </button>
-                            </div>
-                        </div>
+                        <x-admin.stage-editor-actions
+                            aria-label="Staged Artwork actions"
+                            :discard="'discardStagedMedia('.$selectedStagedMediaAssetId.')'"
+                            submit="createSelectedStagedArtwork"
+                            discard-all="discardAllStagedMedia"
+                            submit-all="createAllStagedArtworks"
+                            x-show="panel === 'upload'" x-cloak
+                            discard-title="Remove from Stage; delete a new, unused file from Storage"
+                            discard-aria-label="Discard staged Artwork safely"
+                            submit-title="Submit and publish Artwork in Working"
+                            submit-aria-label="Submit and publish staged Artwork"
+                            discard-all-title="Remove all staged Artworks; delete new, unused files from Storage"
+                            discard-all-aria-label="Discard all staged Artworks safely"
+                            submit-all-title="Submit and publish all staged Artworks"
+                            submit-all-aria-label="Submit and publish all staged Artworks"
+                        />
                 @endif
                 @if ($selectedStageArtworkId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
@@ -209,43 +190,16 @@
                         wire:key="gallery-selected-editor-{{ $selectedStageArtworkId }}">
                         {{ $this->selectedGalleryArtworkForm }}
                     </div>
-                    <div class="gallery-stage__editor-actions admin-toolbar"
-                        x-show="panel === 'selected'" x-cloak aria-label="Selected Artwork edit actions">
-                        <div class="gallery-stage__action-group">
-                            <button class="admin-action is-danger" type="button"
-                                title="Revert unsaved changes; keep this Artwork and its media"
-                                wire:click="revertSelectedGalleryArtworkChanges"
-                                wire:loading.attr="disabled"
-                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Revert edits</span>
-                            </button>
-                            <button class="admin-action is-success" type="button"
-                                wire:click="submitSelectedGalleryArtworkChanges"
-                                wire:loading.attr="disabled"
-                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
-                                <span class="gallery-stage__action-label">Save</span>
-                            </button>
-                        </div>
-                        <div class="gallery-stage__action-group gallery-stage__action-group--batch">
-                            <button class="admin-action is-danger" type="button"
-                                title="Revert all unsaved edits; do not delete any selected Artwork"
-                                wire:click="revertSelectedGalleryArtworkChanges(true)"
-                                wire:loading.attr="disabled"
-                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
-                                <span class="gallery-stage__action-label">Revert All</span>
-                            </button>
-                            <button class="admin-action is-success" type="button"
-                                wire:click="submitSelectedGalleryArtworkChanges(true)"
-                                wire:loading.attr="disabled"
-                                wire:target="revertSelectedGalleryArtworkChanges,submitSelectedGalleryArtworkChanges">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::SubmitAll->value" />
-                                <span class="gallery-stage__action-label">Save All</span>
-                            </button>
-                        </div>
-                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected Artwork edit actions"
+                        discard="revertSelectedGalleryArtworkChanges"
+                        submit="submitSelectedGalleryArtworkChanges"
+                        discard-all="revertSelectedGalleryArtworkChanges(true)"
+                        submit-all="submitSelectedGalleryArtworkChanges(true)"
+                        x-show="panel === 'selected'" x-cloak
+                        discard-title="Revert unsaved changes; keep this Artwork and its media"
+                        discard-all-title="Revert all unsaved edits; do not delete any selected Artwork"
+                    />
                 @endif
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context" x-show="panel === 'settings'" x-cloak
                         aria-label="Gallery settings">

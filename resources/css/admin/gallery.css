@@ -161,63 +161,6 @@
     height: .9rem;
 }
 
-.gallery-stage__editor-actions {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    min-width: 0;
-    gap: .4rem;
-    padding-block: .4rem 0;
-    container: gallery-stage-actions / inline-size;
-}
-
-.gallery-stage__action-group {
-    display: flex;
-    flex: 0 1 auto;
-    min-width: 0;
-    align-items: center;
-    gap: .12rem;
-}
-
-/* Keep the right-hand action group aligned regardless of whether it
- * operates on one selected item or the full selected batch. */
-.gallery-stage__editor-actions > .gallery-stage__action-group:last-child {
-    margin-left: auto;
-}
-
-@container gallery-stage-actions (max-width: 30rem) {
-    .gallery-stage__editor-actions .gallery-stage__action-label {
-        display: none;
-    }
-
-    .gallery-stage__editor-actions .admin-action {
-        min-width: 2rem;
-        padding-inline: .4rem;
-    }
-}
-
-.gallery-stage__editor-actions .admin-action {
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    gap: .3rem;
-    border: 1px solid var(--admin-line-strong);
-    border-radius: .2rem;
-    background: transparent;
-    white-space: nowrap;
-}
-
-/* In Stage, action meaning appears on hover/focus, not as persistent text
- * color. The canonical danger/success hover rules still own their effects. */
-.gallery-stage__editor-actions .admin-action:not(:hover):not(:focus-visible) {
-    color: var(--admin-text);
-}
-
-.gallery-stage__editor-actions .admin-action svg {
-    width: .95rem;
-    height: .95rem;
-    flex: 0 0 auto;
-}
-
 /* Gallery workspace-specific contact sheet, interaction and control presentation. */
 
 .admin-gallery-grid {
