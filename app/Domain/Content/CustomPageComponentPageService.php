@@ -58,9 +58,13 @@ final class CustomPageComponentPageService
         if ($type === 'gallery') {
             $gallery = app(GalleryEditorialService::class)->create([
                 'name' => $title, 'slug' => $slug,
-                'parent_section_id' => (int) $parent->getKey(),
+                // The native Gallery factory only accepts Gallery parents.
+                // Create the real Page first, then use the canonical Pages
+                // placement service to parent it under its Custom Page.
+                'parent_section_id' => null,
             ]);
             $page = $gallery->siteSection()->firstOrFail();
+            app(SiteSectionOrderService::class)->moveTo($page, (int) $parent->getKey(), PHP_INT_MAX);
         } else {
             $page = match ($type) {
                 'hero_artworks' => $editorial->createHeroGallery($title, $slug),

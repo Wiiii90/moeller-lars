@@ -231,7 +231,7 @@ trait CustomPageWorkspaceSelectedStage
         if ($active !== null) {
             $this->loadCustomSelectedComponent($active);
         }
-        $this->reloadWorkspace();
+        $this->reloadWorkspace(navigationChanged: $changed > 0);
         $this->syncCustomPreviewFocus(forceRefresh: $changed > 0);
         if ($changed > 0) {
             app(AdminNotifier::class)->notification(

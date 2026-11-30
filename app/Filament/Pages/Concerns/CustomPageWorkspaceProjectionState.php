@@ -38,7 +38,7 @@ trait CustomPageWorkspaceProjectionState
         $this->analytics = app(ArtistReportingService::class)->customPage($path, '30d');
     }
 
-    private function reloadWorkspace(): void
+    private function reloadWorkspace(bool $navigationChanged = false): void
     {
         $section = $this->section();
         $this->pageTitle = (string) ($section->getAttribute('title') ?: $section->getAttribute('navigation_label') ?: 'Custom Page');
@@ -49,6 +49,11 @@ trait CustomPageWorkspaceProjectionState
             ? app(SitePreviewContext::class)->previewUrlFor($section) : null;
 
         $this->loadComponentProjection();
+        if ($navigationChanged) {
+            // Filament's native Sidebar component listens to the same event
+            // used after Pages mutations, so child editors appear immediately.
+            $this->dispatch('refresh-sidebar');
+        }
     }
 
     public function toggleCustomPreviewAutoFocus(): void

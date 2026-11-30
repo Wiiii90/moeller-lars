@@ -99,6 +99,9 @@ trait CustomPageWorkspaceComponentActions
         $changed = app(CustomPageEditorialService::class)->updateBlock($this->settings(), $index, $type, $block);
         $this->loadComponentProjection();
         if ($changed) {
+            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                $this->dispatch('refresh-sidebar');
+            }
             app(AdminNotifier::class)->notification(
                 $published ? 'Component published' : 'Component unpublished',
                 status: 'success',
@@ -137,7 +140,7 @@ trait CustomPageWorkspaceComponentActions
             return $changed;
         });
         $this->clearSelections();
-        $this->reloadWorkspace();
+        $this->reloadWorkspace(navigationChanged: $changed);
         if ($changed) {
             app(AdminNotifier::class)->notification(
                 title: $published ? 'Selection published' : 'Selection unpublished',
@@ -324,7 +327,7 @@ trait CustomPageWorkspaceComponentActions
             }
 
             $this->discardStageComponent();
-            $this->reloadWorkspace();
+            $this->reloadWorkspace(navigationChanged: true);
             app(AdminNotifier::class)->notification(title: 'Component created', status: 'success');
         } catch (ValidationException $exception) {
             $this->stageValidationFailure('Component was not created', $exception);
@@ -392,7 +395,7 @@ trait CustomPageWorkspaceComponentActions
                 );
 
                 $this->clearSelections();
-                $this->reloadWorkspace();
+                $this->reloadWorkspace(navigationChanged: true);
                 app(AdminNotifier::class)->notification(
                     title: 'Component added',
                     status: 'success',
@@ -487,7 +490,7 @@ trait CustomPageWorkspaceComponentActions
                 $this->editingComponentOriginal = $this->settings()->components()[$index];
 
                 $this->clearSelections();
-                $this->reloadWorkspace();
+                $this->reloadWorkspace(navigationChanged: $changed);
                 if ($changed) {
                     $this->forceRender();
                     app(AdminNotifier::class)->notification(
@@ -615,7 +618,7 @@ trait CustomPageWorkspaceComponentActions
                 $targetType = $this->actionTargetComponentType($arguments);
                 $changed = app(CustomPageEditorialService::class)->convertBlock($this->settings(), $index, $oldType, $targetType);
                 $this->clearSelections();
-                $this->reloadWorkspace();
+                $this->reloadWorkspace(navigationChanged: $changed);
 
                 if ($changed) {
                     app(AdminNotifier::class)->notification(
@@ -643,7 +646,7 @@ trait CustomPageWorkspaceComponentActions
                 [$index, $type] = $this->actionComponentTarget($arguments);
                 app(CustomPageEditorialService::class)->deleteBlock($this->settings(), $index, $type);
                 $this->clearSelections();
-                $this->reloadWorkspace();
+                $this->reloadWorkspace(navigationChanged: true);
                 app(AdminNotifier::class)->notification(
                     title: 'Component deleted',
                     status: 'success',
@@ -675,7 +678,7 @@ trait CustomPageWorkspaceComponentActions
                 }
                 $count = count($parents);
                 $this->clearSelections();
-                $this->reloadWorkspace();
+                $this->reloadWorkspace(navigationChanged: true);
                 app(AdminNotifier::class)->notification(
                     title: 'Selection deleted',
                     body: $count.' selected '.($count === 1 ? 'item' : 'items').' processed.',

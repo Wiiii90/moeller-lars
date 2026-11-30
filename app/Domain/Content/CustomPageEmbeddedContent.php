@@ -84,10 +84,10 @@ final class CustomPageEmbeddedContent
         if ($type === 'exhibitions') {
             return [
                 'type' => $type, 'section' => $page,
-                'exhibitions' => Exhibition::query()
+                'exhibitions' => ExhibitionChronology::order(Exhibition::query()
                     ->where('site_section_id', $page->getKey())->where('state', 'published')
-                    ->with('mediaUsages.mediaAsset.variants')
-                    ->orderBy('position')->orderBy('id')->get(),
+                    ->with(['mediaUsages.mediaAsset.variants', 'siteSection.journalSetting'])
+                    ->get()),
             ];
         }
 
