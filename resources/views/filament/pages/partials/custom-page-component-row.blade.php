@@ -26,7 +26,7 @@
         </select>
     </div>
     <div class="custom-page-component__layout">
-        @if (($isChild ?? false) && $type !== 'layout' && ($row['area_options'] ?? []) !== [])
+        @if ($row['layout_area_id'] !== null && $type !== 'layout' && ($row['area_options'] ?? []) !== [])
             <select class="admin-inline-select custom-page-component__layout-select"
                 aria-label="Area for {{ $label }}"
                 wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
