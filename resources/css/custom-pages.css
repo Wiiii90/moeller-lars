@@ -393,12 +393,6 @@
     color: #535b56;
 }
 
-.public-preview-state {
-    display: inline-block;
-    margin-top: .35rem;
-    color: var(--public-muted);
-}
-
 .custom-page__media video {
     max-height: 34rem;
     object-fit: contain;

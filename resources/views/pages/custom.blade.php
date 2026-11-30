@@ -11,15 +11,12 @@
 
 @section('content')
     <x-public.page-heading :section="$section" />
-    @php
-        $isPreview = app(\App\Domain\Content\SitePreviewContext::class)->active();
-    @endphp
-
     @include('pages.partials.component-sequence', [
         'blocks' => $blocks,
         'componentSettings' => $settings,
         'label' => $section->title,
         'isHome' => false,
+        'editorDraftBlockIndex' => $editorDraftBlockIndex ?? null,
     ])
 
 @endsection

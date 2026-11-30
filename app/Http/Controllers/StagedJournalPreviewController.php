@@ -113,16 +113,16 @@ final class StagedJournalPreviewController extends Controller
         ]);
         $exhibition->setRelation('mediaUsages', $usages);
 
-        // Keep real Public neighbors around the draft; never persist preview data.
+        // Published Working neighbors remain visible around the unsaved
+        // editor target. The target itself is private Stage state.
         $exhibitions = Exhibition::query()->where('site_section_id', $section)
-            ->where('state', '<>', 'archived')
+            ->where('state', 'published')
             ->with('mediaUsages.mediaAsset.variants')->get();
         if ($existing instanceof Exhibition) {
-            $exhibitions = $exhibitions->map(static fn (Exhibition $item): Exhibition =>
-                (int) $item->getKey() === (int) $existing->getKey() ? $exhibition : $item);
-        } else {
-            $exhibitions->push($exhibition);
+            $exhibitions = $exhibitions->reject(static fn (Exhibition $item): bool =>
+                (int) $item->getKey() === (int) $existing->getKey());
         }
+        $exhibitions->push($exhibition);
         $exhibitions = ExhibitionChronology::order($exhibitions);
 
         return view('pages.exhibitions', [

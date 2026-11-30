@@ -148,17 +148,20 @@ final class PublicSiteSectionController extends Controller
         $block = $snapshot['block'] ?? null;
         $index = filter_var($snapshot['index'] ?? null, FILTER_VALIDATE_INT);
 
+        $editorDraftIndex = null;
         if ($mode === 'create' && $index === count($blocks) && is_array($block)
             && in_array($block['type'] ?? null, CustomPageSetting::COMPONENT_TYPES, true)) {
             $blocks[] = $block;
+            $editorDraftIndex = $index;
         } elseif ($mode === 'selected' && is_int($index) && $index >= 0
             && isset($blocks[$index]) && is_array($block)
             && ($blocks[$index]['type'] ?? null) === ($block['type'] ?? null)
             && ($snapshot['type'] ?? null) === ($block['type'] ?? null)) {
             $blocks[$index] = $block;
+            $editorDraftIndex = $index;
         }
 
-        return $this->renderCustomPage($page, $settings, $blocks);
+        return $this->renderCustomPage($page, $settings, $blocks, $editorDraftIndex);
     }
 
     private function customPage(SiteSection $section): View
@@ -171,7 +174,7 @@ final class PublicSiteSectionController extends Controller
     }
 
     /** @param list<array<string,mixed>> $blocks */
-    private function renderCustomPage(SiteSection $section, CustomPageSetting $settings, array $blocks): View
+    private function renderCustomPage(SiteSection $section, CustomPageSetting $settings, array $blocks, ?int $editorDraftBlockIndex = null): View
     {
         $mediaIds = collect($blocks)
             ->filter(fn (array $block): bool => in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true))
@@ -182,7 +185,8 @@ final class PublicSiteSectionController extends Controller
 
         return view('pages.custom', [
             'section' => $section, 'settings' => $settings, 'blocks' => $blocks, 'assets' => $assets,
-            'embedded' => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->presentations($blocks),
+            'embedded' => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex),
+            'editorDraftBlockIndex' => $editorDraftBlockIndex,
             'generalSettings' => PublicContentSetting::general(), 'richText' => $this->richText, 'media' => $this->media, 'siteNodeRoute' => $this->siteNodeRoute,
         ]);
     }
@@ -210,7 +214,7 @@ final class PublicSiteSectionController extends Controller
     {
         $exhibitions = ExhibitionChronology::order(Exhibition::query()
             ->where('site_section_id', $section->getKey())
-            ->when($this->preview->active(), fn (Builder $query) => $query->where('state', '<>', 'archived'), fn (Builder $query) => $query->where('state', 'published'))
+            ->where('state', 'published')
             ->with(['mediaUsages.mediaAsset.variants', 'siteSection.journalSetting'])->get());
 
         return view('pages.exhibitions', [
@@ -222,7 +226,7 @@ final class PublicSiteSectionController extends Controller
     /** @return Builder<BlogPost> */
     private function blogPostsQuery(SiteSection $section): Builder
     {
-        $query = $this->preview->active() ? BlogPost::query()->where('state', '<>', 'archived') : BlogEditorialService::publicQuery();
+        $query = BlogEditorialService::publicQuery();
 
         return $query->where('site_section_id', $section->getKey());
     }

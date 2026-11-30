@@ -359,6 +359,48 @@ final class CustomPageSetting extends Model
     }
 
     /**
+     * Published components use the same presentation rule in Preview and LIVE.
+     * Only the protected Stage editor may expose its unsaved target and an
+     * enclosing Layout, without changing stored publication state.
+     *
+     * @param array<string,mixed> $block Projected component
+     */
+    public static function componentVisibleInPresentation(array $block, ?int $editorDraftIndex = null): bool
+    {
+        if (self::componentPublished($block)) {
+            return true;
+        }
+
+        return $editorDraftIndex !== null && self::containsEditorDraft($block, $editorDraftIndex);
+    }
+
+    /** @param array<string,mixed> $block */
+    private static function containsEditorDraft(array $block, int $index): bool
+    {
+        if (($block['_root_index'] ?? null) === $index) {
+            return true;
+        }
+
+        if (($block['type'] ?? null) !== 'layout') {
+            return false;
+        }
+
+        foreach ($block['areas'] ?? [] as $area) {
+            if (! is_array($area)) {
+                continue;
+            }
+
+            foreach ($area['blocks'] ?? [] as $child) {
+                if (is_array($child) && self::containsEditorDraft($child, $index)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * A Layout cannot be removed while it still owns page components.
      * Supply the remaining component sequence for an exact deletion check.
      *

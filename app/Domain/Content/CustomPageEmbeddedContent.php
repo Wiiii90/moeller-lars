@@ -85,15 +85,11 @@ final class CustomPageEmbeddedContent
     public function presentation(array $block): ?array
     {
         $type = (string) ($block['type'] ?? '');
-        $public = ! $this->preview->active();
         try {
-            $this->assertValid($block, $public);
-        } catch (ValidationException $exception) {
-            if (! $public) {
-                throw $exception;
-            }
-
-            // Unpublishing a source must not break unrelated page content.
+            $this->assertValid($block, true);
+        } catch (ValidationException) {
+            // Unpublished or incomplete sources are not in the future public
+            // page. The Stage editor is available independently.
             return null;
         }
         if (! is_int($block['source_page_id'] ?? null)) {
@@ -134,8 +130,7 @@ final class CustomPageEmbeddedContent
             $query = Exhibition::query()->where('site_section_id', $section->getKey())
                 ->with('mediaUsages.mediaAsset.variants')
                 ->orderBy('position')->orderBy('id');
-            $public ? $query->where('state', 'published')
-                : $query->where('state', '<>', 'archived');
+            $query->where('state', 'published');
 
             return ['type' => $type, 'section' => $section, 'exhibitions' => $query->get()];
         }
@@ -143,7 +138,7 @@ final class CustomPageEmbeddedContent
         $query = BlogPost::query()->where('site_section_id', $section->getKey())
             ->with('siteSection', 'mediaUsages.mediaAsset.variants')
             ->orderBy('position')->orderBy('id');
-        $public ? $query->publiclyVisible() : $query->where('state', '<>', 'archived');
+        $query->publiclyVisible();
 
         return ['type' => $type, 'section' => $section, 'posts' => $query->get()];
     }
@@ -218,12 +213,12 @@ final class CustomPageEmbeddedContent
      * @param list<array<string,mixed>> $blocks
      * @return array<int,array<string,mixed>>
      */
-    public function presentations(array $blocks): array
+    public function presentations(array $blocks, ?int $editorDraftIndex = null): array
     {
         $resolved = [];
-        $visit = function (array $nodes) use (&$visit, &$resolved): void {
+        $visit = function (array $nodes) use (&$visit, &$resolved, $editorDraftIndex): void {
             foreach ($nodes as $node) {
-                if (! is_array($node) || (! $this->preview->active() && ($node['published'] ?? true) !== true)) {
+                if (! is_array($node) || ! \App\Models\CustomPageSetting::componentVisibleInPresentation($node, $editorDraftIndex)) {
                     continue;
                 }
                 if (($node['type'] ?? null) === 'layout') {

@@ -4,10 +4,10 @@
     'title' => 'Contact',
     'headingId' => 'contact-heading',
     'showHeading' => true,
+    'editorDraft' => false,
 ])
 
 @php
-    $isPreview = app(\App\Domain\Content\SitePreviewContext::class)->active();
     $children = is_array($children) ? $children : [];
 @endphp
 
@@ -22,7 +22,7 @@
             $childType = $child['type'] ?? null;
             $published = \App\Models\CustomPageSetting::contactChildPublished($child);
         @endphp
-        @continue(! $isPreview && ! $published)
+        @continue(! $published && ! $editorDraft)
 
         @if ($childType === 'public_email')
             @if (filled($generalSettings->public_email))
@@ -109,8 +109,5 @@
             </div>
         @endif
 
-        @if ($isPreview && ! $published)
-            <small class="public-preview-state">Unpublished</small>
-        @endif
     @endforeach
 </section>

@@ -2,7 +2,6 @@
 
 namespace App\Domain\Artwork;
 
-use App\Domain\Content\SitePreviewContext;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Models\Artwork;
@@ -14,8 +13,6 @@ use LogicException;
 
 class PublicArtworkQuery
 {
-    public function __construct(private readonly SitePreviewContext $preview) {}
-
     /** Six complete Artwork cards per request; only those rows load media relationships. */
     public const GALLERY_BATCH_SIZE = 6;
 
@@ -74,9 +71,7 @@ class PublicArtworkQuery
                 } else {
                     $query->where('slug', $slug);
                 }
-                if (! $this->preview->active()) {
-                    $query->where('state', 'published');
-                }
+                $query->where('state', 'published');
             }), $gallery);
     }
 
@@ -383,9 +378,7 @@ class PublicArtworkQuery
     {
         return $this->publicQuery()
             ->whereHas('category.siteSection', function (Builder $query): void {
-                if (! $this->preview->active()) {
-                    $query->where('state', 'published');
-                }
+                $query->where('state', 'published');
             });
     }
 
@@ -411,11 +404,9 @@ class PublicArtworkQuery
     private function publicQuery(): Builder
     {
         $query = $this->availablePresentationQuery();
-        if ($this->preview->active()) {
-            $query->where('state', '<>', 'archived');
-        } else {
-            $query->where('state', 'published');
-        }
+        // Preview reads published Working records; the public site reads
+        // published Committed records through its existing read context.
+        $query->where('state', 'published');
 
         return $query;
     }

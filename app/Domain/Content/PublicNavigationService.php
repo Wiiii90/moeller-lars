@@ -21,9 +21,7 @@ final class PublicNavigationService
         /** @var Builder<SiteSection> $query */
         $query = SiteSection::query();
 
-        if (! $this->preview->active()) {
-            $query->where('state', 'published');
-        }
+        $query->where('state', 'published');
 
         // Only Home has an independent public-menu visibility switch.
         $query->where(static function (Builder $sections): void {

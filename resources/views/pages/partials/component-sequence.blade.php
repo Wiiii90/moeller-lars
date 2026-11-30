@@ -2,6 +2,7 @@
         $isEmbedded = (bool) ($isEmbedded ?? false);
         $imageBlockPrefix = $imageBlockPrefix ?? 'page';
         $homeImageViewerEnabled = (bool) (($isHome ?? false) && ($enableImageViewer ?? false));
+        $editorDraftIndex = is_int($editorDraftBlockIndex ?? null) ? $editorDraftBlockIndex : null;
     @endphp
     <div class="custom-page{{ $isHome ? ' home-components' : '' }}{{ $isEmbedded ? ' custom-page--embedded' : '' }}"
         @unless($isEmbedded)aria-label="{{ $label }}"@endunless @if ($homeImageViewerEnabled && ! $isEmbedded) data-artwork-viewer-sequence @endif>
@@ -9,11 +10,10 @@
             @php
                 $blockIndex = $block['_root_index'] ?? $blockIndex;
                 $type = is_array($block) ? ($block['type'] ?? null) : null;
-                $componentPublished = is_array($block) ? \App\Models\CustomPageSetting::componentPublished($block) : false;
                 $headingAlignment = is_array($block) ? $componentSettings->componentHeadingAlignmentFor($block) : 'left';
                 $headingDivider = is_array($block) ? $componentSettings->componentHeadingDividerFor($block) : 'none';
             @endphp
-            @continue(! $isPreview && ! $componentPublished)
+            @continue(! \App\Models\CustomPageSetting::componentVisibleInPresentation($block, $editorDraftIndex))
 
             @if (($block['layout_divider_before'] ?? 'none') !== 'none')
                 <div class="custom-page__divider custom-page__divider--{{ $block['layout_divider_before'] }}" aria-hidden="true"></div>
@@ -41,6 +41,7 @@
                                     'label' => $label,
                                     'isEmbedded' => true,
                                     'imageBlockPrefix' => $imageBlockPrefix,
+                                    'editorDraftBlockIndex' => $editorDraftIndex,
                                 ])
                             @endif
                         </div>
@@ -148,7 +149,7 @@
             @if ($type === 'contact')
                 <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact"
                     data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
-                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
+                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" :editor-draft="$editorDraftIndex !== null && $blockIndex === $editorDraftIndex" />
                 </div>
             @endif
 
