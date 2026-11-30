@@ -44,6 +44,6 @@ final class PublicLegalContent
 
         return $sections === []
             ? 'No legal content has been configured in General.'
-            : implode(' · ', array_column($sections, 'label')).' from General';
+            : implode(', ', array_column($sections, 'label')).' from General';
     }
 }

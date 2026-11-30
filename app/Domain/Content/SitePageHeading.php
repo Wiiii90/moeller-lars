@@ -62,7 +62,7 @@ final class SitePageHeading
     public static function formState(SiteSection $section): array
     {
         return [
-            'content_heading_enabled' => (bool) $section->getAttribute('content_heading_enabled'),
+            'content_heading_enabled' => self::resolved($section)['enabled'],
             'content_heading_mode' => self::mode($section),
             'heading_override_enabled' => self::mode($section) !== 'inherit',
             'content_heading_override' => $section->getAttribute('content_heading_override'),
