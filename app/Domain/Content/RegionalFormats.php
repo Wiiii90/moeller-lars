@@ -116,11 +116,7 @@ final class RegionalFormats
 
     public static function pickerDateFormat(): string
     {
-        return match (self::adminRegion()) {
-            'de-DE' => 'd.m.Y',
-            'en-GB' => 'd/m/Y',
-            'en-US' => 'm/d/Y',
-        };
+        return self::datePattern(self::adminRegion());
     }
 
     public static function pickerDateTimeFormat(): string
@@ -130,11 +126,7 @@ final class RegionalFormats
 
     public static function date(DateTimeInterface $date, string $region): string
     {
-        return $date->format(match (self::region($region)) {
-            'de-DE' => 'd.m.Y',
-            'en-GB' => 'd/m/Y',
-            'en-US' => 'm/d/Y',
-        });
+        return $date->format(self::datePattern($region));
     }
 
     public static function dateTime(DateTimeInterface $date, string $region, string $timeFormat = self::DEFAULT_TIME_FORMAT, ?string $timeZone = null): string
@@ -213,6 +205,15 @@ final class RegionalFormats
         }
 
         return $options;
+    }
+
+    private static function datePattern(string $region): string
+    {
+        return match (self::region($region)) {
+            'de-DE' => 'd.m.Y',
+            'en-GB' => 'd/m/Y',
+            'en-US' => 'm/d/Y',
+        };
     }
 
     private static function timePattern(string $value): string

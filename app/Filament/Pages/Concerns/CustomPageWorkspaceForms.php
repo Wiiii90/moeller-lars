@@ -14,10 +14,10 @@ use App\Filament\Support\MediaAssetSelect;
 use App\Models\CustomPageSetting;
 use App\Models\PublicContentSetting;
 use Closure;
-use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -365,9 +365,9 @@ trait CustomPageWorkspaceForms
                 ),
             ],
             'legal_disclaimer' => [
-                Placeholder::make('legal_disclaimer_note')
+                TextEntry::make('legal_disclaimer_note')
                     ->label('Legal Disclaimer from General')
-                    ->content(fn (): string => PublicLegalContent::editorSummary(PublicContentSetting::general()))
+                    ->state(fn (): string => PublicLegalContent::editorSummary(PublicContentSetting::general()))
                     ->columnSpanFull(),
             ],
             default => [],

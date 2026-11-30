@@ -284,7 +284,7 @@ final class MediaReferenceCatalog
             $rows[] = $row;
         }
 
-        foreach ($asset->getRelation('siteIdentitySettings') as $setting) {
+        if ($asset->getRelation('siteIdentitySettings')->isNotEmpty()) {
             $rows[] = [
                 'type' => 'Site identity',
                 'label' => 'Favicon',
