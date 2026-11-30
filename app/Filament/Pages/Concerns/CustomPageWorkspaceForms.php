@@ -318,8 +318,9 @@ trait CustomPageWorkspaceForms
                     ->columnSpanFull(),
             ],
             'gallery', 'hero_artworks', 'exhibitions', 'blog' => [
-                // The module is created with the component; member editing
-                // belongs to its own children in the component hierarchy.
+                // The complete template owns a real child Page. Its full
+                // Gallery/Hero/Journal editor is reached through the sidebar
+                // or the Name link, not a table-local module editor.
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'text' => [

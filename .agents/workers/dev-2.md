@@ -15,6 +15,7 @@
 ## Current review and correction — 2026-11-30
 
 - Verified `SiteNavigation`, `CustomPageComponentPageService`, `SiteNodePresentation`, Custom Page table Blade/projection, sidebar connector CSS and public `CustomPageEmbeddedContent`: the requested real child Pages, full editors, dashed sidebar connectors, Name-only links and absence of fake table child controls are present in current `dev` source. Browser behavior remains unverified.
+- Updated the existing Dev rejection gate with the observable Custom Page sidebar/Name-link/full-editor contract, and removed a misleading form comment that still described table-local module children.
 - Found a concrete stale hydration invariant in `CustomPageWorkspaceLifecycle::hasCurrentComponentProjection()`: it required obsolete `embedded_children`/`module_id` keys that the canonical row producer no longer emits. Every nonempty hydrated table snapshot was therefore treated as obsolete and fetched/rebuilt again. Replaced that check with the actual producer/table/Hierarchy row keys and nested content keys; old snapshots still get rebuilt once. Source keys were compared against `CustomPageWorkspaceProjectionState`; runtime/browser performance is not yet measured.
 
 ## Current next actions
