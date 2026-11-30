@@ -28,6 +28,7 @@ use Illuminate\Validation\ValidationException;
     'parent_id',
     'artwork_category_id',
     'content_heading_enabled',
+    'content_heading_mode',
     'content_heading_override',
     'content_heading_alignment',
     'content_heading_divider',
@@ -82,6 +83,7 @@ final class SiteSection extends Model
 
             $heading = SitePageHeading::validated([
                 'content_heading_enabled' => (bool) $section->getAttribute('content_heading_enabled'),
+                'content_heading_mode' => SitePageHeading::mode($section),
                 'content_heading_override' => $section->getAttribute('content_heading_override'),
                 'content_heading_alignment' => $section->getAttribute('content_heading_alignment') ?: 'left',
                 'content_heading_divider' => $section->getAttribute('content_heading_divider') ?: 'none',

@@ -123,6 +123,9 @@ use LogicException;
     'header_name_auto_scale',
     'public_page_width',
     'public_content_padding',
+    'page_heading_enabled',
+    'page_heading_alignment',
+    'page_heading_divider',
 ])]
 #[Guarded(['id', 'scope'])]
 class PublicContentSetting extends Model
@@ -179,6 +182,7 @@ class PublicContentSetting extends Model
             'header_name_auto_scale' => 'boolean',
             'public_page_width' => 'integer',
             'public_content_padding' => 'integer',
+            'page_heading_enabled' => 'boolean',
         ];
     }
 
@@ -300,7 +304,15 @@ class PublicContentSetting extends Model
         $setting->setAttribute('header_divider_mode', PublicAppearance::headerDivider($setting->getAttribute('header_divider_mode')));
         $setting->setAttribute('header_name_auto_scale', $setting->getAttribute('header_name_auto_scale') === null ? true : (bool) $setting->getAttribute('header_name_auto_scale'));
         $setting->setAttribute('public_page_width', PublicAppearance::normalizePageWidth($setting->getAttribute('public_page_width')));
-        $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding')));
+        $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding())));
+        $alignment = $setting->getAttribute('page_heading_alignment');
+        if (! is_string($alignment) || ! array_key_exists($alignment, \App\Domain\Content\SitePageHeading::ALIGNMENTS)) {
+            throw ValidationException::withMessages(['page_heading_alignment' => 'Choose a supported default heading alignment.']);
+        }
+        $divider = $setting->getAttribute('page_heading_divider');
+        if (! is_string($divider) || ! array_key_exists($divider, \App\Domain\Content\SitePageHeading::DIVIDERS)) {
+            throw ValidationException::withMessages(['page_heading_divider' => 'Choose a supported default heading divider.']);
+        }
 
         $publicEmail = $setting->getAttribute('public_email');
         if ($publicEmail !== null && (! is_string($publicEmail) || filter_var($publicEmail, FILTER_VALIDATE_EMAIL) === false)) {
