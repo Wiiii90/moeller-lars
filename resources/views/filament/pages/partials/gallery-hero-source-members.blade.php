@@ -66,7 +66,7 @@
             @empty
                 <tr>
                     <td colspan="3" class="admin-table__empty-cell">
-                        <x-admin.empty-state title="Empty" minimal />
+                        <x-admin.empty-state :title="($regularSource ?? false) ? 'No available artwork' : 'No artwork or media added'" minimal />
                     </td>
                 </tr>
             @endforelse

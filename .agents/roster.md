@@ -11,7 +11,7 @@
 
 
 | Dev Worker 7 | 37 | Active — scoped cross-workspace editorial length-limit review committed; browser/Testing acceptance pending | General Legal and explicit length-cap cleanup in shared Journal, Custom Page, page metadata and Storage rights consumers; coordinate with workers 1, 2 and 10 | [dev-7.md](workers/dev-7.md) |
-| Dev Worker 8 | 40 | Active — corrected mounted Action dirty tracking and opt-in amber Create readiness source-integrated; browser acceptance pending | Restore X at top-right only in affected form dialogs; scope shared dialog action chrome and direct consumers, coordinate overlapping areas with existing owners | [dev-8.md](workers/dev-8.md) |
+| Dev Worker 8 | 40 | Active — shared compact empty-table row styling corrected; dialog X/Submit runtime regression remains open, browser acceptance pending | Restore X at top-right only in affected form dialogs; scope shared dialog action chrome and direct consumers, coordinate overlapping areas with existing owners | [dev-8.md](workers/dev-8.md) |
 | Dev Worker 10 | 26 | Active — rights-processing Validation readiness and completion | Media rights preparation/delivery pipeline, queue-worker integration requirements, current Validation activation evidence and safe rollout handoff; no deployments or artist-data changes without explicit approval | [dev-10.md](workers/dev-10.md) |
 
 Only activated Dev workers receive a row and their own `.agents/workers/dev-N.md` record. This roster belongs exclusively to `dev` and must never receive Docs, Testing or Refactor worker entries. Follow the [shared worker protocol](README.md) for atomic registration, takeover and lease updates.

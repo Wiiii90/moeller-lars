@@ -28,3 +28,10 @@
 ## Next
 1. Browser-qualify the interactive input/close lifecycle and source readiness projections.
 2. Reconcile known source issues if acceptance identifies them, without workarounds; hand stable behavior to Docs.
+
+## Subsequent assignment — compact empty table rows
+- Screenshot of Add Dummy Gallery demonstrated the table's one-line `Empty` state appearing italic, center-aligned and detached from its first data column. User explicitly rejected restoring earlier large framed placeholders.
+- Canonical owner is `resources/css/admin/primitives.css` compact `.admin-empty-state--minimal`, shared across tables and simple lists; switch to a small left-aligned, nonitalic, normal-weight row with the same first-column inset and inline contextual actions. Do not modify the rich nonminimal state.
+- Direct consumer `resources/views/filament/pages/partials/gallery-hero-source-members.blade.php` now distinguishes `No artwork or media added` for the dummy gallery and `No available artwork` for regular Hero source.
+- `docs/admin/tables.md` still describes centered italic compact states; a later Docs worker must reconcile the obsolete rule after visual acceptance. No routine Dev documentation edits.
+- The previous X danger/Submit readiness defect remains reported by the user and is **not** to be declared browser-fixed by this separate empty-state change. Browser acceptance pending for both.

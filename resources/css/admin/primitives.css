@@ -401,32 +401,34 @@
     justify-content: flex-start;
 }
 
-/* Quiet table/list empty states: one compact, centered row with an optional
- * contextual action. Rich standalone empty states retain their normal format. */
+/* Compact empty rows are ordinary table/list content, not a centered
+ * placeholder or a separate framed notice. Align with the first data column;
+ * contextual reset/add actions stay on the same natural reading axis. Rich
+ * standalone empty states retain their independent presentation. */
 .admin-empty-state--minimal {
     display: flex;
-    min-height: 3rem;
-    padding: .4rem .75rem;
+    min-height: 2.5rem;
+    padding: .55rem .6rem;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     flex-wrap: wrap;
     gap: .25rem .75rem;
     border: 0;
-    text-align: center;
+    text-align: left;
 }
 
 .admin-empty-state--minimal .admin-empty-state__title {
     margin: 0;
     color: var(--admin-muted);
-    font-size: var(--admin-font-size-table-empty, .74rem);
+    font-size: var(--admin-font-size-table-body, .76rem);
     font-weight: 400;
-    font-style: italic;
+    font-style: normal;
     line-height: 1.35;
 }
 
 .admin-empty-state--minimal .admin-empty-state__actions {
     margin: 0;
-    justify-content: center;
+    justify-content: flex-start;
 }
 
 .admin-metrics {
