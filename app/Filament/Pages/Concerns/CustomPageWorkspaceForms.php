@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
@@ -17,39 +18,37 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceForms
 {
-    /** Layout controls now belong exclusively to the toolbar's visual dialog. */
+    /** Existing visual Layout dialog owns these immediate-edit controls. */
     public function customStageLayoutForm(Schema $schema): Schema
     {
         return $schema
             ->components([
                 Grid::make(['default' => 1, 'sm' => 2])->schema([
+                    AdminControl::text('name', 'Name')
+                        ->maxLength(160)->columnSpanFull()->live(onBlur: true)
+                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('name', $state)),
                     AdminControl::select('layout_mode', 'Arrangement')
                         ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
-                        ->live()
+                        ->columnSpanFull()->live()
                         ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('layout_mode', $state)),
+                    AdminControl::select('rows', 'Rows')
+                        ->options(array_combine(range(1, 12), array_map('strval', range(1, 12))))
+                        ->disabled(fn (Get $get): bool => $get('layout_mode') === 'columns')
+                        ->live()
+                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('rows', $state)),
                     AdminControl::select('columns', 'Columns')
                         ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4'])
                         ->live()
                         ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('columns', $state)),
-                    AdminControl::select('rows', 'Rows')
-                        ->options(array_combine(range(1, 12), array_map('strval', range(1, 12))))
-                        ->visible(fn (Get $get): bool => $get('layout_mode') !== 'columns')
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('rows', $state)),
-                    AdminControl::select('column_layout', 'Column widths')
-                        ->options(['equal' => 'Equal', 'left-wide' => '65 / 35', 'right-wide' => '35 / 65'])
-                        ->visible(fn (Get $get): bool => (int) $get('columns') === 2)
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('column_layout', $state)),
-                    AdminControl::select('gap', 'Spacing')
-                        ->options(['none' => 'None', 'small' => 'Small', 'medium' => 'Medium', 'large' => 'Large'])
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('gap', $state)),
+                    Grid::make(['default' => 1, 'sm' => 2, 'lg' => 4])
+                        ->schema($this->layoutWidthInputs(immediate: true))
+                        ->columnSpanFull(),
                 ]),
             ])
             ->statePath('customStageLayoutData');
@@ -68,12 +67,102 @@ trait CustomPageWorkspaceForms
 
         $layout = $selected['block'];
         $this->customStageLayoutForm->fill([
+            'name' => $layout['name'] ?? '',
             'layout_mode' => $layout['layout_mode'] ?? 'rows',
             'columns' => $layout['columns'] ?? 2,
             'rows' => $layout['rows'] ?? 1,
-            'column_layout' => $layout['column_layout'] ?? 'equal',
-            'gap' => $layout['gap'] ?? 'medium',
+            ...$this->layoutWidthData($layout),
         ]);
+    }
+
+    /** @param array<string,mixed> $layout
+     * @return array<string,int>
+     */
+    private function layoutWidthData(array $layout): array
+    {
+        $data = [];
+        foreach (LayoutColumnWidths::forBlock($layout) as $index => $width) {
+            $data['column_width_'.($index + 1)] = $width;
+        }
+
+        return $data;
+    }
+
+    /** @return list<mixed> */
+    private function layoutWidthInputs(bool $immediate = false): array
+    {
+        $inputs = [];
+        for ($number = 1; $number <= 4; $number++) {
+            $index = $number - 1;
+            $inputs[] = TextInput::make('column_width_'.$number)
+                ->label('Column '.$number.' width')
+                ->integer()
+                ->minValue(LayoutColumnWidths::MIN_PERCENT)
+                ->maxValue(100)
+                ->suffix('%')
+                ->live(onBlur: true)
+                ->visible(fn (Get $get): bool => $number <= (int) $get('columns'))
+                ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
+                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set, $immediate));
+        }
+
+        return $inputs;
+    }
+
+    private function rebalanceLayoutWidthInput(int $index, mixed $state, Get $get, Set $set, bool $immediate): void
+    {
+        $count = max(1, min(4, (int) $get('columns')));
+        $values = [];
+        for ($number = 1; $number <= $count; $number++) {
+            $values[] = (int) ($get('column_width_'.$number) ?? (int) (100 / $count));
+        }
+        $balanced = LayoutColumnWidths::rebalance(
+            LayoutColumnWidths::resize($values, $count), $index, (int) $state,
+        );
+        foreach ($balanced as $number => $width) {
+            $set('column_width_'.($number + 1), $width);
+        }
+        if ($immediate) {
+            $this->setStageLayoutColumnWidths($balanced);
+        }
+    }
+
+    private function onLayoutColumnsChanged(mixed $value, Get $get, Set $set): void
+    {
+        $previous = [];
+        for ($number = 1; $number <= 4; $number++) {
+            $width = $get('column_width_'.$number);
+            if (is_numeric($width)) {
+                $previous[] = (int) $width;
+            }
+        }
+        foreach (LayoutColumnWidths::resize($previous ?: [100], (int) $value) as $index => $width) {
+            $set('column_width_'.($index + 1), $width);
+        }
+    }
+
+    /** @param array<string,mixed> $data
+     * @param array<string,mixed>|null $existing
+     * @return list<int>
+     */
+    private function editorColumnWidths(array $data, ?array $existing, int $columns): array
+    {
+        $fallback = LayoutColumnWidths::resize(
+            LayoutColumnWidths::forBlock($existing ?? ['columns' => $columns]),
+            $columns,
+        );
+        $widths = [];
+        for ($number = 1; $number <= $columns; $number++) {
+            $value = $data['column_width_'.$number] ?? $fallback[$number - 1];
+            if (filter_var($value, FILTER_VALIDATE_INT) === false) {
+                throw ValidationException::withMessages([
+                    'column_width_'.$number => 'Choose a whole number percentage.',
+                ]);
+            }
+            $widths[] = (int) $value;
+        }
+
+        return LayoutColumnWidths::validated($widths, $columns);
     }
 
     public function customStageSelectedForm(Schema $schema): Schema
@@ -105,6 +194,11 @@ trait CustomPageWorkspaceForms
             'rows' => 1,
             'column_layout' => 'equal',
             'gap' => 'medium',
+            'column_width_1' => 50,
+            'column_width_2' => 50,
+            'column_width_3' => 25,
+            'column_width_4' => 25,
+            'name' => '',
             'media_asset_id' => null,
             'image_scale_percent' => CustomPageSetting::DEFAULT_IMAGE_SCALE_PERCENT,
             'image_alignment' => 'left',
@@ -136,13 +230,14 @@ trait CustomPageWorkspaceForms
             ->label('Status')
             ->options(['published' => __('Published'), 'unpublished' => __('Unpublished')])
             ->default('published')
-            ->required();
+            ->visible(fn (Get $get): bool => $get('type') !== 'layout'
+                || (! $selected && $onTypeChange === null));
 
         // Type and Status share the first row in Create, Selected and Edit.
         // Edit type changes use the canonical conversion Action, never a
         // second implicit mutation in the field state callback.
         $dynamicFields = Grid::make()
-            ->columns($stage ? ['default' => 1] : ['md' => 2])
+            ->columns(['default' => 1, 'sm' => 2])
             ->schema(fn (Get $get): array => [
                 ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange),
             ])
@@ -151,7 +246,7 @@ trait CustomPageWorkspaceForms
 
         return [
             Grid::make()
-                ->columns($stage ? ['default' => 1] : ['md' => 2])
+                ->columns(['default' => 1, 'sm' => 2])
                 ->schema([
                     $typeField,
                     $statusField,
@@ -164,8 +259,7 @@ trait CustomPageWorkspaceForms
                         Select::make('layout_divider_before')
                             ->label('Separator above')
                             ->options(['none' => 'None', ...self::DIVIDER_LABELS])
-                            ->default('none')
-                            ->required(),
+                            ->default('none'),
 
                     $dynamicFields,
                 ]),
@@ -198,28 +292,28 @@ trait CustomPageWorkspaceForms
                 ] : []),
             ],
             'layout' => [
+                TextInput::make('name')->label('Name')->maxLength(160)
+                    ->placeholder('e.g. Contact section')->columnSpanFull(),
                 Select::make('layout_mode')->label('Arrangement')
                     ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
-                    ->default('rows')->live()->required(),
-                Select::make('columns')->label('Columns')->options([
-                    1 => '1', 2 => '2', 3 => '3', 4 => '4',
-                ])->default(2)->required(),
+                    ->default('rows')->live()
+                    ->afterStateUpdated(function (mixed $state, Set $set): void {
+                        if ($state === 'columns') {
+                            $set('rows', 1);
+                        }
+                    })
+                    ->columnSpanFull(),
                 Select::make('rows')->label('Rows')->options(array_combine(
                     range(1, 12), array_map('strval', range(1, 12)),
-                ))->default(1)->required()
-                    ->visible(fn (Get $get): bool => $get('layout_mode') !== 'columns'),
-                Select::make('column_layout')->label('Column widths')
-                    ->options([
-                        'equal' => 'Equal',
-                        'left-wide' => 'Left 65%, right 35%',
-                        'right-wide' => 'Left 35%, right 65%',
-                    ])
-                    ->default('equal')
-                    ->visible(fn (Get $get): bool => (int) $get('columns') === 2)
-                    ->required(),
-                Select::make('gap')->label('Gap')->options([
-                    'none' => 'None', 'small' => 'Small', 'medium' => 'Medium', 'large' => 'Large',
-                ])->default('medium')->required(),
+                ))->default(1)->disabled(fn (Get $get): bool => $get('layout_mode') === 'columns'),
+                Select::make('columns')->label('Columns')->options([
+                    1 => '1', 2 => '2', 3 => '3', 4 => '4',
+                ])->default(2)->live()
+                    ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
+                        $this->onLayoutColumnsChanged($state, $get, $set)),
+                Grid::make(['default' => 1, 'sm' => 2, 'lg' => 4])
+                    ->schema($this->layoutWidthInputs())
+                    ->columnSpanFull(),
             ],
             'gallery', 'hero_artworks', 'exhibitions', 'blog' => [
                 Select::make('source_page_id')->label('Source page')
@@ -383,6 +477,9 @@ trait CustomPageWorkspaceForms
             $data['image_alignment'] = CustomPageSetting::imageAlignment($block);
             $data['video_controls_enabled'] = CustomPageSetting::videoControls($block);
         }
+        if (($block['type'] ?? null) === 'layout') {
+            $data += $this->layoutWidthData($block);
+        }
         if (($block['type'] ?? null) === 'contact') {
             $children = collect((new CustomPageSetting)->contactChildren($block))->keyBy('type');
             $email = $children->get('public_email');
@@ -407,7 +504,8 @@ trait CustomPageWorkspaceForms
         if (! is_string($type) || ! array_key_exists($type, self::COMPONENT_LABELS)) {
             throw ValidationException::withMessages(['type' => 'Choose a supported component type.']);
         }
-        $published = ($data['publication_state'] ?? 'published') === 'published';
+        $published = ($data['publication_state']
+            ?? (CustomPageSetting::componentPublished($existing ?? []) ? 'published' : 'unpublished')) === 'published';
 
         $payload = match ($type) {
             'image', 'video' => [
@@ -427,6 +525,8 @@ trait CustomPageWorkspaceForms
                 $existing,
                 (string) ($data['column_layout'] ?? ($existing['column_layout'] ?? 'equal')),
                 (string) ($data['layout_mode'] ?? ($existing['layout_mode'] ?? 'rows')),
+                $this->editorColumnWidths($data, $existing, (int) ($data['columns'] ?? 2)),
+                (string) ($data['name'] ?? ($existing['name'] ?? '')),
             ),
             'gallery' => [
                 'type' => 'gallery',

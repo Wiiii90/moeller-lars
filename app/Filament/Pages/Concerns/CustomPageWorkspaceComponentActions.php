@@ -150,7 +150,7 @@ trait CustomPageWorkspaceComponentActions
     {
         $action = Action::make('layoutCanvas')
             ->label('Layout')
-            ->modalHeading(__('Page layout'))
+            ->modalHeading(__('Layout'))
             ->modalContent(fn () => view('filament.pages.partials.custom-page-layout-dialog'));
 
         return AdminDialog::viewer($action, AdminDialogSize::Large);

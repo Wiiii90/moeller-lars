@@ -405,9 +405,10 @@ trait CustomPageWorkspaceProjectionState
                 in_array($item['layout_area_id'] ?? null, $areaIds, true))->count();
 
             return [
-                'primary' => $columns.' columns × '.$rows.' rows',
-                'secondary' => $placed.' '.($placed === 1 ? 'component' : 'components').' placed',
-                'meta' => '',
+                'primary' => CustomPageSetting::layoutLabel($block, $settings->components()),
+                'secondary' => $columns.' '.($columns === 1 ? 'column' : 'columns')
+                    .' × '.$rows.' '.($rows === 1 ? 'row' : 'rows'),
+                'meta' => $placed.' '.($placed === 1 ? 'component' : 'components').' placed',
             ];
         }
         if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
