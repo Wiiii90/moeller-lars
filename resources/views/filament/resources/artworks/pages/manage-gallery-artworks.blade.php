@@ -343,6 +343,7 @@
 
             @if ($artworks !== [])
                 @include('filament.resources.artworks.partials.gallery-artwork-table')
+                <x-admin.add-row data-admin-view-panel="table" wire:click="mountAction('addArtwork')">Add artwork</x-admin.add-row>
                 <section
                     class="admin-gallery-grid"
                     data-admin-view-panel="grid"

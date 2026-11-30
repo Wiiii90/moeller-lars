@@ -2,8 +2,15 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — bounded cross-Stage tab latency audit and fixes source-integrated; global and role skills updated; browser/runtime acceptance pending.
+**State:** Active — Gallery List/Dense Add Artwork row restored via the canonical shared component; Grid intentionally excluded. Browser acceptance pending.
 
+
+## Current task (2026-11-30) — Gallery Add Artwork row for List and Dense
+
+- User requested the canonical Add Artwork row immediately after Gallery's List and Dense table, explicitly **not** for Grid.
+- The already shared `gallery-artwork-table` partial renders both List and Dense, and the existing Gallery view-mode owner in `resources/css/admin/data-workspace.css` hides `[data-admin-view-panel="table"]` when `data-admin-view-mode="grid"`. Inserted the already canonical `<x-admin.add-row>` directly after the shared table partial, using this existing mode marker and `wire:click="mountAction('addArtwork')"`; no additional CSS, duplicate action, or JS state.
+- The original empty and no-match states, separate Grid card layout, table markup and other existing Add Artwork actions remain unchanged. The shared table/add-row border contract already covers the resulting sibling elements.
+- Source-only checks; browser acceptance of List/Dense row placement, Grid omission and zero-result behavior remains pending. No tests, CI or deployment run.
 
 ## Current task (2026-11-30) — cross-Admin Stage tab responsiveness
 
