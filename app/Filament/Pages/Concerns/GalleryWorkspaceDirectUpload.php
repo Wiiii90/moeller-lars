@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Admin\AdminMediaUploadFeedback;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkDraftService;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Models\ArtworkCategory;
@@ -362,8 +363,8 @@ trait GalleryWorkspaceDirectUpload
         $this->discardStagedAssets([$assetId]);
     }
 
-    /** The single and batch commands both delegate to the canonical Artwork owners. */
-    private function createStagedArtwork(array $row, array $data): void
+    /** Submit is the sole publication decision; uploading merely queues files. */
+    private function createStagedArtwork(array $row, array $data): bool
     {
         $assetId = (int) $row['media_asset_id'];
         $asset = MediaAsset::query()->whereKey($assetId)->where('state', 'available')->first();
@@ -399,9 +400,10 @@ trait GalleryWorkspaceDirectUpload
 
         $artwork = app(ArtworkDraftService::class)->create($payload, $assetId);
         $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
-        // Publish remains a Working-state mutation. The caller's
-        // transaction rolls back creation if canonical readiness fails.
-        app(ArtworkPublicationService::class)->publish($artwork);
+        return app(ArtworkPublicationService::class)->publishSubmittedIfReady(
+            $artwork,
+            app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
+        );
     }
 
     public function createSelectedStagedArtwork(): void
@@ -419,9 +421,9 @@ trait GalleryWorkspaceDirectUpload
         // The compact Stage form reuses the canonical Artwork field controls and rules.
         try {
             $state = $this->stagedArtworkForm->getState();
-            DB::transaction(function () use ($selected, $state): void {
-                $this->createStagedArtwork($selected, $state);
-            });
+            $published = DB::transaction(
+                fn (): bool => $this->createStagedArtwork($selected, $state),
+            );
         } catch (ValidationException $exception) {
             // Failure rolls back Artwork creation, media links and audit.
             // The queued item and its current editorial form remain intact.
@@ -431,7 +433,7 @@ trait GalleryWorkspaceDirectUpload
         }
         $this->forgetCompletedStagedArtworks([$id]);
         app(AdminNotifier::class)->notification(
-            title: 'Artwork submitted and published in Working',
+            title: $published ? 'Artwork submitted and published in Working' : 'Artwork submitted as draft',
             status: 'success',
         );
     }
@@ -470,7 +472,8 @@ trait GalleryWorkspaceDirectUpload
         }
 
         try {
-            DB::transaction(function () use ($items): void {
+            $publishedCount = DB::transaction(function () use ($items): int {
+                $published = 0;
                 foreach ($items as $row) {
                     $data = is_array($row['form'] ?? null) ? $row['form'] : [];
                     if ($data === []) {
@@ -480,7 +483,7 @@ trait GalleryWorkspaceDirectUpload
                         ];
                     }
                     try {
-                        $this->createStagedArtwork($row, $data);
+                        $published += (int) $this->createStagedArtwork($row, $data);
                     } catch (ValidationException $exception) {
                         $detail = collect($exception->errors())->flatten()->first();
 
@@ -490,6 +493,8 @@ trait GalleryWorkspaceDirectUpload
                         ]);
                     }
                 }
+
+                return $published;
             });
         } catch (ValidationException $exception) {
             // All-or-nothing: no queue item disappears after a failed batch.
@@ -501,7 +506,15 @@ trait GalleryWorkspaceDirectUpload
         $this->forgetCompletedStagedArtworks(array_map(
             static fn (array $row): int => (int) $row['media_asset_id'], $items,
         ));
-        app(AdminNotifier::class)->notification(title: $count.' Artworks submitted and published in Working', status: 'success');
+        $draftCount = $count - $publishedCount;
+        app(AdminNotifier::class)->notification(
+            title: $draftCount === 0
+                ? $count.' Artworks submitted and published in Working'
+                : ($publishedCount === 0
+                    ? $count.' Artworks submitted as drafts'
+                    : $count.' Artworks submitted ('.$publishedCount.' published, '.$draftCount.' drafts)'),
+            status: 'success',
+        );
     }
 
     /** Both Stage buttons use one immediate reference-safe Storage operation. */

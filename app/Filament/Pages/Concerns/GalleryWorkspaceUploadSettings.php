@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
@@ -34,6 +35,7 @@ trait GalleryWorkspaceUploadSettings
                     ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']),
                 ),
                 'gallery_delete_without_confirmation' => app(GalleryDeletionPreferences::class)->enabled(),
+                'gallery_auto_publish' => app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
             ])
             ->schema([
                 $this->gallerySettingsFields(false),
@@ -50,7 +52,17 @@ trait GalleryWorkspaceUploadSettings
                         ->afterStateUpdated(static function (mixed $state): void {
                             app(GalleryDeletionPreferences::class)->update((bool) $state);
                         }),
-                ], columns: 1),
+                    AdminControl::checkbox('gallery_auto_publish')
+                        ->label(AdminHelp::label(
+                            'Auto-publish submitted Artworks',
+                            'Auto-publish on Submit',
+                            'When Submit is clicked, publish each Artwork that meets publication requirements. Unfinished Artworks remain drafts. Uploading files alone never publishes them.',
+                        ))
+                        ->live()
+                        ->afterStateUpdated(static function (mixed $state): void {
+                            app(AdminAutoPublishPreferences::class)->update(AdminAutoPublishPreferences::GALLERY, (bool) $state);
+                        }),
+                ]),
             ])
             ->modalHeading('Gallery settings')
             ->action(function (array $data): void {
@@ -90,12 +102,17 @@ trait GalleryWorkspaceUploadSettings
                 $preferenceChanged = $preferences->update((bool) (
                     $data['gallery_delete_without_confirmation'] ?? $preferences->enabled()
                 ));
+                $autoPublish = app(AdminAutoPublishPreferences::class);
+                $autoPublishChanged = $autoPublish->update(
+                    AdminAutoPublishPreferences::GALLERY,
+                    (bool) ($data['gallery_auto_publish'] ?? $autoPublish->enabled(AdminAutoPublishPreferences::GALLERY)),
+                );
 
                 $this->loadGallery((int) $gallery->getKey());
                 $this->loadMoveTargets();
                 $this->refreshWorkspaceAfterMutation();
                 $this->refreshGalleryStageSettings();
-                if ($changed || $preferenceChanged) {
+                if ($changed || $preferenceChanged || $autoPublishChanged) {
                     app(AdminNotifier::class)->notification(
                         title: 'Gallery settings saved',
                         status: 'success',

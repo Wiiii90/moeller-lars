@@ -45,6 +45,22 @@ final class ArtworkPublicationService
         return $fresh->fresh(['category', 'artworkMedia.mediaAsset.variants']);
     }
 
+    /**
+     * Submit-time auto-publication follows the canonical readiness gate.
+     * Creating or uploading media never publishes an unfinished Artwork;
+     * callers must own their transaction around creation and attachment.
+     */
+    public function publishSubmittedIfReady(Artwork $artwork, bool $autoPublish): bool
+    {
+        if (! $autoPublish || ! $this->canPublish($artwork)) {
+            return false;
+        }
+
+        $this->publish($artwork);
+
+        return true;
+    }
+
     /** Auto-publish is opportunistic. An unfinished Artwork remains a draft. */
     public function canPublish(Artwork $artwork): bool
     {

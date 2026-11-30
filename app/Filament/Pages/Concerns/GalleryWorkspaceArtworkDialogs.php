@@ -3,9 +3,11 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkDraftService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Artwork\ArtworkSort;
 use App\Domain\Media\MediaTypePolicy;
@@ -58,19 +60,23 @@ trait GalleryWorkspaceArtworkDialogs
                     unset($payload['position']);
                 }
                 unset($payload['position_explicit']);
-                // Gallery auto-publication has been retired. New Artwork
-                // always starts as a draft; Publish remains an explicit action.
-                DB::transaction(function () use ($payload, $asset): void {
+                // Submit creates the Artwork first and then, optionally,
+                // publishes it through the ordinary publication readiness
+                // gate. The media picker/upload step never publishes content.
+                $autoPublish = app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY);
+                $published = DB::transaction(function () use ($payload, $asset, $autoPublish): bool {
                     $artwork = app(ArtworkDraftService::class)->create($payload, $asset instanceof MediaAsset ? (int) $asset->getKey() : null);
                     if ($asset instanceof MediaAsset) {
-                        app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
+                        $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
                     }
+
+                    return app(ArtworkPublicationService::class)->publishSubmittedIfReady($artwork, $autoPublish);
                 });
 
                 $this->pendingPrimaryMediaAssetId = null;
                 $this->refreshWorkspaceAfterMutation();
                 app(AdminNotifier::class)->notification(
-                    title: 'Artwork draft created',
+                    title: $published ? 'Artwork submitted and published in Working' : 'Artwork submitted as draft',
                     status: 'success',
                 );
             });

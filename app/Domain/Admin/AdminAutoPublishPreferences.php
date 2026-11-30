@@ -14,6 +14,7 @@ final class AdminAutoPublishPreferences
     public const CUSTOM_PAGE = 'custom_page';
     public const HOME = 'home';
     public const JOURNAL = 'journal';
+    public const GALLERY = 'gallery';
 
     /** Preserve existing new-content defaults for the supported scopes. */
     private const DEFAULTS = [
@@ -21,6 +22,9 @@ final class AdminAutoPublishPreferences
         self::CUSTOM_PAGE => true,
         self::HOME => true,
         self::JOURNAL => false,
+        // Gallery Stage Submit already publishes by default. Preserve that
+        // default while making publication optional at the actual Submit step.
+        self::GALLERY => true,
     ];
 
     public function enabled(string $scope): bool
