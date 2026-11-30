@@ -75,7 +75,8 @@ trait GalleryWorkspaceSelectedStage
     private function onGalleryStageSelectionChanged(): void
     {
         $ids = $this->selectedGalleryArtworkIds();
-        $first = $ids[0] ?? null;
+        $first = in_array($this->selectedStageArtworkId, $ids, true)
+            ? $this->selectedStageArtworkId : ($ids[0] ?? null);
         if ($this->galleryStagePanel === 'selected') {
             $this->rememberSelectedGalleryArtworkChanges(false);
         }
@@ -100,11 +101,8 @@ trait GalleryWorkspaceSelectedStage
             || ($panel === 'selected' && $this->selectedGalleryArtworkIds() === [])) {
             return;
         }
-        if ($this->galleryStagePanel === 'upload') {
-            $this->rememberStagedArtworkChanges();
-        } elseif ($this->galleryStagePanel === 'selected') {
-            $this->rememberSelectedGalleryArtworkChanges(false);
-        }
+        $this->rememberStagedArtworkChanges();
+        $this->rememberSelectedGalleryArtworkChanges(false);
         $requiresEditorMount = $panel === 'selected'
             && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true);
         if ($requiresEditorMount) {
@@ -176,13 +174,8 @@ trait GalleryWorkspaceSelectedStage
         if ($this->selectedStageArtworkId === null) {
             return;
         }
-        $validated = $this->selectedGalleryArtworkForm->getState();
         $this->rememberSelectedGalleryArtworkChanges(false);
         $id = $this->selectedStageArtworkId;
-        $this->selectedGalleryArtworkEdits[$id]['form'] = [
-            ...$this->selectedGalleryArtworkEdits[$id]['form'],
-            ...$validated,
-        ];
         $ids = $all ? $this->selectedGalleryArtworkIds() : [$id];
         $edits = [];
         foreach ($ids as $selectedId) {
@@ -194,10 +187,19 @@ trait GalleryWorkspaceSelectedStage
             return;
         }
 
+        $failedId = $id;
         try {
-            DB::transaction(function () use ($edits): void {
+            foreach ($edits as $selectedId => &$edit) {
+                $failedId = $selectedId;
+                $this->selectedStageArtworkId = $selectedId;
+                $this->selectedGalleryArtworkForm->fill($edit['form']);
+                $edit['form'] = [...$edit['form'], ...$this->selectedGalleryArtworkForm->getState()];
+            }
+            unset($edit);
+            DB::transaction(function () use ($edits, &$failedId): void {
                 $dialog = app(ArtworkEditDialog::class);
                 foreach ($edits as $selectedId => $edit) {
+                    $failedId = $selectedId;
                     $artwork = Artwork::query()
                         ->whereKey($selectedId)
                         ->where('artwork_category_id', (int) $this->galleryContext['id'])
@@ -220,12 +222,16 @@ trait GalleryWorkspaceSelectedStage
                 // otherwise Save All would change another row's original
                 // position before its concurrency check.
                 foreach ($edits as $selectedId => $edit) {
+                    $failedId = $selectedId;
                     if (filled($edit['form']['position'] ?? null)) {
                         $this->moveArtworkToPosition((int) $selectedId, $edit['form']['position']);
                     }
                 }
             });
         } catch (ValidationException $exception) {
+            $this->selectedStageArtworkId = $failedId;
+            $this->selectedGalleryArtworkForm->fill($this->selectedGalleryArtworkEdits[$failedId]['form']);
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
             $this->notifyValidationFailure('Selected Artwork changes were not saved', $exception);
 
             return;
@@ -234,10 +240,11 @@ trait GalleryWorkspaceSelectedStage
         foreach (array_keys($edits) as $savedId) {
             unset($this->selectedGalleryArtworkEdits[$savedId]);
         }
+        $this->selectedStageArtworkId = $id;
         $this->refreshWorkspaceAfterMutation();
-        if ($this->selectedStageArtworkId !== null
-            && in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true)) {
-            $this->loadSelectedGalleryArtwork($this->selectedStageArtworkId);
+        if (in_array($id, $this->selectedGalleryArtworkIds(), true)) {
+            $this->loadSelectedGalleryArtwork($id);
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
         }
         app(AdminNotifier::class)->notification(
             title: count($edits) === 1 ? 'Artwork changes saved' : count($edits).' Artwork edits saved',

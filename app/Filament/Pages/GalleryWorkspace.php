@@ -20,6 +20,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Session;
+use Livewire\Attributes\Locked;
 use Livewire\WithFileUploads;
 
 final class GalleryWorkspace extends Page
@@ -90,6 +91,7 @@ final class GalleryWorkspace extends Page
     public array $selectedStageArtworkData = [];
 
     /** @var array<int, array{form:array<string,mixed>,original:array<string,mixed>,dirty:bool}> */
+    #[Locked]
     public array $selectedGalleryArtworkEdits = [];
 
     public string $galleryStagePanel = 'upload';

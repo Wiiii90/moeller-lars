@@ -195,7 +195,7 @@ trait GalleryWorkspaceDirectUpload
         // Only the original 0/n dropzone may auto-open a newly finished
         // upload. Never pull the artist away from a queued Artwork form,
         // including the first accepted asset of a later upload batch.
-        if ($this->selectedStagedMediaAssetId === null) {
+        if ($this->selectedStagedMediaAssetId === null && $this->galleryStagePanel === 'upload') {
             $this->selectStagedArtwork($assetId);
         }
     }
@@ -417,8 +417,8 @@ trait GalleryWorkspaceDirectUpload
         }
 
         // The compact Stage form reuses the canonical Artwork field controls and rules.
-        $state = $this->stagedArtworkForm->getState();
         try {
+            $state = $this->stagedArtworkForm->getState();
             DB::transaction(function () use ($selected, $state): void {
                 $this->createStagedArtwork($selected, $state);
             });
@@ -443,7 +443,13 @@ trait GalleryWorkspaceDirectUpload
             return;
         }
         $selected = $this->selectedStagedMediaAssetId;
-        $selectedState = $selected !== null ? $this->stagedArtworkForm->getState() : null;
+        try {
+            $selectedState = $selected !== null ? $this->stagedArtworkForm->getState() : null;
+        } catch (ValidationException $exception) {
+            $this->notifyValidationFailure('No staged Artworks were created', $exception);
+
+            return;
+        }
         $this->rememberStagedArtworkChanges();
         $items = $this->pendingBatchArtworkMedia;
         foreach ($items as &$row) {

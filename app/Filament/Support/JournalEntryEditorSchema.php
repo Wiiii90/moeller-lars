@@ -54,16 +54,8 @@ final class JournalEntryEditorSchema
             $fields[] = self::exhibitionDetailsPanel();
             $fields[] = self::exhibitionDescriptionPanel(stage: true);
             $fields[] = self::exhibitionGalleryPanel(stage: true);
-        } elseif ($creating) {
-            // New Blog entries use the same canonical enabled/disclosed panels
-            // as Exhibition content. Panel flags are unsaved Stage draft state:
-            // a BlogPost persists text and media, not redundant enable columns.
-            $fields[] = self::blogStageTextPanel('Excerpt', 'stage_excerpt_enabled', 'excerpt', false);
-            $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
-            $fields[] = self::gallerySection(stage: true, stagePanel: true);
         } else {
-            // New and Selected use exactly the same canonical panel controls.
-            // Existing Blog values determine their initial enabled state.
+            // New and Selected use the same canonical enabled/disclosed panels.
             $fields[] = self::blogStageTextPanel('Excerpt', 'stage_excerpt_enabled', 'excerpt', false);
             $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
             $fields[] = self::gallerySection(stage: true, stagePanel: true);
@@ -310,6 +302,7 @@ final class JournalEntryEditorSchema
                 hideLabel: true,
                 stageCompact: true,
                 panelEmbedded: true,
+                previewLive: true,
             ),
             collapsible: true,
             bodyColumns: ['default' => 1],
@@ -382,6 +375,7 @@ final class JournalEntryEditorSchema
                 hideLabel: true,
                 stageCompact: $stage,
                 panelEmbedded: true,
+                previewLive: $stage,
             ),
             collapsible: true,
             bodyColumns: ['default' => 1],

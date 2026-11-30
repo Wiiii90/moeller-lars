@@ -12,9 +12,11 @@ use App\Filament\Support\JournalEntryEditorState;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\RichEditor;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 trait JournalWorkspaceStage
 {
@@ -22,6 +24,7 @@ trait JournalWorkspaceStage
     public array $newJournalFormData = [];
 
     /** @var array<int,array{form:array<string,mixed>,original:array<string,mixed>,dirty:bool}> */
+    #[Locked]
     public array $selectedJournalEdits = [];
 
     public ?int $selectedJournalEntryId = null;
@@ -180,7 +183,8 @@ trait JournalWorkspaceStage
     private function onJournalStageSelectionChanged(): void
     {
         $ids = $this->journalStageSelectedIds();
-        $first = $ids[0] ?? null;
+        $first = in_array($this->selectedJournalEntryId, $ids, true)
+            ? $this->selectedJournalEntryId : ($ids[0] ?? null);
         if ($first === $this->selectedJournalEntryId
             && ($first === null || $this->journalStagePanel === 'selected')) {
             return;
@@ -243,7 +247,7 @@ trait JournalWorkspaceStage
     public function navigateSelectedJournalEntry(int $direction): void
     {
         $ids = $this->journalStageSelectedIds();
-        if ($ids === []) {
+        if (! in_array($direction, [-1, 1], true) || $ids === []) {
             return;
         }
         $this->rememberSelectedJournalEdit(false);
@@ -297,21 +301,34 @@ trait JournalWorkspaceStage
         return $form;
     }
 
+    /** Project the mounted editor's HTML without replacing its raw draft document. */
+    private function journalStagePayload(Schema $schema, bool $validate = false): array
+    {
+        $form = $schema->getRawState();
+        if ($validate) {
+            $form = [...$form, ...$schema->getState()];
+        }
+        foreach (['body', 'excerpt', 'description'] as $field) {
+            $editor = $schema->getComponentByStatePath($field);
+            if ($editor instanceof RichEditor) {
+                $form[$field] = $editor->getState();
+            }
+        }
+
+        return $this->journalTemplate() === JournalTemplate::Blog
+            ? $this->blogStagePayload($form) : $form;
+    }
+
     /** Reuse the protected Public renderer for both new and selected edits. */
     private function publishJournalEditorPreview(): void
     {
         $form = null;
         $id = null;
         if ($this->journalStagePanel === 'new') {
-            $form = $this->journalTemplate() === JournalTemplate::Blog
-                ? $this->blogStagePayload($this->newJournalFormData)
-                : $this->newJournalFormData;
+            $form = $this->journalStagePayload($this->journalNewForm);
         } elseif ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null) {
             $id = $this->selectedJournalEntryId;
-            $form = $this->selectedJournalEdits[$id]['form'] ?? null;
-            if (is_array($form) && $this->journalTemplate() === JournalTemplate::Blog) {
-                $form = $this->blogStagePayload($form);
-            }
+            $form = $this->journalStagePayload($this->journalSelectedForm);
         }
         $key = 'journal.stage.preview.'.$this->getId();
         $next = is_array($form) ? [
@@ -341,11 +358,8 @@ trait JournalWorkspaceStage
     public function submitNewJournalEntry(): void
     {
         $this->rememberNewJournalEntry(false);
-        $form = $this->journalTemplate() === JournalTemplate::Blog
-            ? $this->blogStagePayload($this->newJournalFormData)
-            : $this->newJournalFormData;
-        $data = [...$form, 'site_section_id' => $this->sectionId];
         try {
+            $data = [...$this->journalStagePayload($this->journalNewForm, validate: true), 'site_section_id' => $this->sectionId];
             DB::transaction(function () use ($data): void {
                 if ($this->journalTemplate() === JournalTemplate::Blog) {
                     $service = app(BlogEditorialService::class);
@@ -385,7 +399,9 @@ trait JournalWorkspaceStage
     public function discardAllSelectedJournalEdits(): void
     {
         $id = $this->selectedJournalEntryId;
-        $this->selectedJournalEdits = [];
+        foreach ($this->journalStageSelectedIds() as $selectedId) {
+            unset($this->selectedJournalEdits[$selectedId]);
+        }
         if ($id !== null) {
             $this->loadSelectedJournalEntry($id);
         }
@@ -416,9 +432,19 @@ trait JournalWorkspaceStage
             return;
         }
 
+        $active = $this->selectedJournalEntryId;
+        $failedId = $active;
         try {
-            DB::transaction(function () use ($edits): void {
+            $payloads = [];
+            foreach ($edits as $id => $edit) {
+                $failedId = $id;
+                $this->selectedJournalEntryId = $id;
+                $this->journalSelectedForm->fill($edit['form']);
+                $payloads[$id] = $this->journalStagePayload($this->journalSelectedForm, validate: true);
+            }
+            DB::transaction(function () use ($edits, $payloads, &$failedId): void {
                 foreach ($edits as $id => $edit) {
+                    $failedId = $id;
                     $entry = $this->stageEntry((int) $id);
                     $entry = $entry->newQuery()->where('site_section_id', $this->sectionId)
                         ->whereKey($id)->lockForUpdate()->firstOrFail();
@@ -427,10 +453,10 @@ trait JournalWorkspaceStage
                             'title' => 'This entry was changed elsewhere. Discard these edits to reload it.',
                         ]);
                     }
-                    $data = [...$edit['form'], 'site_section_id' => $this->sectionId];
+                    $data = [...$payloads[$id], 'site_section_id' => $this->sectionId];
                     if ($entry instanceof BlogPost) {
                         $data = [
-                            ...$this->blogStagePayload($data),
+                            ...$data,
                             'state' => $entry->getAttribute('state'),
                             'position' => $entry->getAttribute('position'),
                             'published_at' => $entry->getAttribute('published_at'),
@@ -443,6 +469,11 @@ trait JournalWorkspaceStage
                 }
             });
         } catch (ValidationException $exception) {
+            if ($failedId !== null) {
+                $this->selectedJournalEntryId = $failedId;
+                $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
+                $this->publishJournalEditorPreview();
+            }
             $this->notifyValidationFailure('Selected Journal changes were not submitted', $exception);
 
             return;
@@ -451,8 +482,8 @@ trait JournalWorkspaceStage
         foreach (array_keys($edits) as $id) {
             unset($this->selectedJournalEdits[$id]);
         }
-        if ($this->selectedJournalEntryId !== null) {
-            $this->loadSelectedJournalEntry($this->selectedJournalEntryId);
+        if ($active !== null) {
+            $this->loadSelectedJournalEntry($active);
         }
         $this->reloadEntries();
         $this->publishJournalEditorPreview();
