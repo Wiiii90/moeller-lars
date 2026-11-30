@@ -20,7 +20,7 @@ use Filament\Schemas\Schema;
 
 trait CustomPageWorkspaceForms
 {
-    /** Layout-specific controls remain in the visual Stage, not Page Settings. */
+    /** Layout controls now belong exclusively to the toolbar's visual dialog. */
     public function customStageLayoutForm(Schema $schema): Schema
     {
         return $schema
@@ -136,7 +136,7 @@ trait CustomPageWorkspaceForms
             ->default('published')
             ->required();
 
-        // Type and Status share the first row in both Create and Edit.
+        // Type and Status share the first row in Create, Selected and Edit.
         // Edit type changes use the canonical conversion Action, never a
         // second implicit mutation in the field state callback.
         $dynamicFields = Grid::make()

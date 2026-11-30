@@ -106,7 +106,7 @@
 
 
 
-/* Custom Page visual Layout canvas. Component table remains flat and unchanged. */
+/* Visual Layout dialog canvas. Component table remains flat and unchanged. */
 .custom-page-layout-stage {
     container-type: inline-size;
     flex: 1 1 auto;
@@ -203,8 +203,7 @@
     .custom-page-layout-stage__cells { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The selected Layout edits in place, while the visual canvas keeps the
- * remaining Stage height. No editor/dialog is launched from the canvas. */
+/* Layout dimensions edit directly below the canvas within the same dialog. */
 .custom-page-layout-stage__inspector {
     box-sizing: border-box;
     flex: 0 1 auto;

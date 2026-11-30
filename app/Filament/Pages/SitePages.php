@@ -296,22 +296,6 @@ final class SitePages extends Page
         return $this->flattenGroups($this->stageNavigationSections);
     }
 
-    public function stageSelectedPage(): ?array
-    {
-        $selected = $this->pagesStageSelectedSectionId === null
-            ? $this->selectedIds() : [$this->pagesStageSelectedSectionId];
-        if (count($selected) !== 1) {
-            return null;
-        }
-        foreach ($this->stageNavigationRows() as $row) {
-            if ((int) $row['id'] === $selected[0]) {
-                return $row;
-            }
-        }
-
-        return null;
-    }
-
     public function showPagesStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)
