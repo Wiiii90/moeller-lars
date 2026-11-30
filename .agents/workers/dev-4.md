@@ -2,8 +2,16 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Gallery Artwork separators retired from Settings, domain, Public and schema; Artwork slug help added. Browser/runtime and Testing acceptance pending.
+**State:** Active — Gallery Upload 0/n restored to the original Dropbox without extra upload rows. Original 1/n..n/n editor preserved; browser/runtime verification pending.
 
+
+## Current task (2026-11-30) — Gallery Upload 0/n behavior restoration
+
+- User explicitly rejected the new thin extra upload row appended above an already finished Artwork editor. Upload (0/n) should be the original full-size Dropbox and upload form only; Upload (1/n..n/n) should contain the existing compact Artwork edit form only. The first successfully ingested asset still selects 1/1 and does not create another upload area.
+- GalleryWorkspaceDirectUpload::navigateStagedArtwork() now includes zero as a real navigable slot using the established circular arrows; 1/1 left -> 0/1 and 0/1 right -> 1/1. Navigating to zero calls the canonical queue memory routine, clears only the active view's selected media ID and form projection, and refocuses Preview. It never removes queued media or saved unsent form state.
+- Queue session snapshots retain the nullable selected ID and restore zero without forcing first queue media selected. The native Dropbox remains mounted during concurrent multi-file uploads, but is shown only when the upload selection is null. The existing original form shows only for the chosen queued asset.
+- Deleted all Gallery --with-editor compact uploader CSS and the altered "Add more images or videos" wording; the original progress line and full dropzone are shown exclusively at 0/n. On returning to the zero slot while not transferring, local progress/result reset to the original ready-to-upload appearance.
+- Bounded source review checked 13 invariants on current dev including first-upload selection, queue state retention, 0/1 vs 1/1 arrow outcomes, unchanged Selected editor/real resumable uploader, absence of duplicate upload-row CSS, and original Dropbox content. No Laravel/browser runtime or tests executed; browser acceptance of multi-file and Preview lifecycle still required.
 
 ## Current task (2026-11-30) — retire Gallery Between Artworks and explain slug
 
