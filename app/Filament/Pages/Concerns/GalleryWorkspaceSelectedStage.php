@@ -121,7 +121,7 @@ trait GalleryWorkspaceSelectedStage
         $this->syncGalleryPreviewFocus(forceRefresh: true);
     }
 
-    public function rememberSelectedGalleryArtworkChanges(bool $refreshPreview = false): void
+    public function rememberSelectedGalleryArtworkChanges(bool $refreshPreview = true): void
     {
         $id = $this->selectedStageArtworkId;
         if ($id === null || ! isset($this->selectedGalleryArtworkEdits[$id])) {
@@ -133,8 +133,9 @@ trait GalleryWorkspaceSelectedStage
         }
         $this->selectedGalleryArtworkEdits[$id]['form'] = $state;
         $this->selectedGalleryArtworkEdits[$id]['dirty'] = true;
-        // The Preview uses the canonical saved Artwork route; changing unsaved
-        // fields must not imply a save or reload the iframe with stale data.
+        if ($refreshPreview && $this->galleryStagePanel === 'selected') {
+            $this->publishSelectedGalleryArtworkPreview();
+        }
     }
 
     public function revertSelectedGalleryArtworkChanges(bool $all = false): void
@@ -147,6 +148,7 @@ trait GalleryWorkspaceSelectedStage
         }
         if ($this->selectedStageArtworkId !== null) {
             $this->loadSelectedGalleryArtwork($this->selectedStageArtworkId);
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
         }
     }
 

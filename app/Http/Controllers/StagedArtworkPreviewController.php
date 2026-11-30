@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
+use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
@@ -33,6 +34,9 @@ final class StagedArtworkPreviewController extends Controller
         abort_unless(is_array($snapshot) && (int) ($snapshot['gallery_id'] ?? 0) === $gallery, 404);
 
         $category = ArtworkCategory::query()->findOrFail($gallery);
+        if (isset($snapshot['artwork_id'])) {
+            return $this->showSelectedArtwork($category, (int) $snapshot['artwork_id'], is_array($snapshot['form'] ?? null) ? $snapshot['form'] : []);
+        }
         $asset = MediaAsset::query()->with('variants')
             ->whereKey((int) ($snapshot['media_asset_id'] ?? 0))
             ->where('state', 'available')->firstOrFail();
@@ -97,4 +101,73 @@ final class StagedArtworkPreviewController extends Controller
             'stagedPreview' => true,
         ]);
     }
+    /**
+     * Preview an existing selected Artwork with its unsubmitted compact edits.
+     * Its model and existing primary-media relation are changed in memory only.
+     */
+    private function showSelectedArtwork(ArtworkCategory $category, int $id, array $data): View
+    {
+        $artwork = Artwork::query()
+            ->whereKey($id)
+            ->where('artwork_category_id', (int) $category->getKey())
+            ->with(['category', 'artworkMedia' => static fn ($query) => $query->where('role', 'primary'), 'artworkMedia.mediaAsset.variants'])
+            ->firstOrFail();
+        $media = $artwork->getRelation('artworkMedia');
+        abort_unless($media->count() === 1 && $media->first()->getRelationValue('mediaAsset') instanceof MediaAsset, 404);
+
+        try {
+            $date = ArtworkDate::normalize($data['artwork_date'] ?? ArtworkDate::fromArtwork($artwork));
+        } catch (ValidationException) {
+            $date = ArtworkDate::normalize(ArtworkDate::fromArtwork($artwork));
+        }
+        $dimensions = $artwork->getAttribute('dimensions');
+        $hasStructuredDimensions = filled($data['dimension_height'] ?? null)
+            || filled($data['dimension_width'] ?? null)
+            || filled($data['dimension_depth'] ?? null);
+        if ($hasStructuredDimensions || blank($dimensions)) {
+            try {
+                $dimensions = ArtworkDimensions::compose(
+                    $data['dimension_height'] ?? null,
+                    $data['dimension_width'] ?? null,
+                    $data['dimension_depth'] ?? null,
+                    $data['dimension_unit'] ?? 'cm',
+                    null,
+                );
+            } catch (ValidationException) {
+                // Incomplete edits are not persisted; the last valid dimensions
+                // remain visible until the artist finishes the input.
+            }
+        }
+
+        $title = trim((string) ($data['title'] ?? $artwork->getAttribute('title')));
+        $artwork->forceFill([
+            ...$date,
+            'title' => $title !== '' ? $title : (string) $artwork->getAttribute('title'),
+            'medium' => array_key_exists('medium', $data)
+                ? (filled($data['medium']) ? trim((string) $data['medium']) : null)
+                : $artwork->getAttribute('medium'),
+            'dimensions' => $dimensions,
+        ]);
+        if (array_key_exists('info_individual', $data)) {
+            try {
+                $artwork->setAttribute(
+                    'artwork_information_override',
+                    ArtworkInformation::individualFromForm($data, $category),
+                );
+            } catch (ValidationException) {
+                // Keep the saved effective information while editing an
+                // incomplete override instead of leaking a validation page.
+            }
+        }
+        $artwork->setRelation('category', $category);
+
+        return view('pages.artworks.show', [
+            'artwork' => $artwork,
+            'media' => $this->media,
+            'richText' => $this->richText,
+            'viewerArtworks' => new Collection([$artwork]),
+            'stagedPreview' => true,
+        ]);
+    }
+
 };

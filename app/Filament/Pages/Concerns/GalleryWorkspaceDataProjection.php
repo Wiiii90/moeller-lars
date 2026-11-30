@@ -61,6 +61,10 @@ trait GalleryWorkspaceDataProjection
                 : null;
             $mime = $primaryAsset instanceof MediaAsset ? (string) $primaryAsset->getAttribute('mime_type') : '';
             $kind = MediaTypePolicy::isVideo($mime) ? 'video' : (MediaTypePolicy::isImage($mime) ? 'image' : 'none');
+            $mediaReady = $primaryAsset instanceof MediaAsset
+                && app(ArtworkPublicationService::class)->mediaReady(
+                    $primaryAsset, $primary?->getAttribute('alt_text_override'),
+                );
 
             return [
                 'id' => (int) $artwork->getKey(),
@@ -79,11 +83,11 @@ trait GalleryWorkspaceDataProjection
                 'can_preview' => $artworkPagesEnabled
                     && $artwork->getAttribute('state') !== 'archived'
                     && filled($artwork->getAttribute('slug'))
-                    && $primaries->count() === 1
-                    && $primaryAsset instanceof MediaAsset
-                    && app(ArtworkPublicationService::class)->mediaReady(
-                        $primaryAsset, $primary?->getAttribute('alt_text_override'),
-                    ),
+                    && $primaries->count() === 1 && $mediaReady,
+                // Selected Editor uses its protected Stage preview even when
+                // public Artwork Detail pages are deliberately disabled.
+                'can_editor_preview' => $artwork->getAttribute('state') !== 'archived'
+                    && $primaries->count() === 1 && $mediaReady,
                 'year' => $artwork->getAttribute('year'),
                 'date' => ArtworkDate::display($artwork),
                 'medium' => $artwork->getAttribute('medium'),

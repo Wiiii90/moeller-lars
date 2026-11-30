@@ -219,6 +219,24 @@ final class GalleryWorkspace extends Page
         session()->forget('gallery.stage.preview.'.$this->getId());
     }
 
+    /** Existing Artwork preview uses the same protected Stage URL and renderer. */
+    private function publishSelectedGalleryArtworkPreview(): void
+    {
+        $id = $this->selectedStageArtworkId;
+        if ($id === null) {
+            return;
+        }
+        session()->put('gallery.stage.preview.'.$this->getId(), [
+            'gallery_id' => (int) $this->galleryContext['id'],
+            'artwork_id' => $id,
+            'form' => $this->selectedGalleryArtworkEdits[$id]['form'] ?? $this->selectedStageArtworkData,
+        ]);
+        if ($this->galleryPreviewAutoFocus && $this->galleryStagePanel === 'selected') {
+            $this->dispatch('admin-live-preview-updated',
+                url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle());
+        }
+    }
+
     public function toggleGalleryPreviewAutoFocus(): void
     {
         $this->galleryPreviewAutoFocus = ! $this->galleryPreviewAutoFocus;
@@ -238,12 +256,15 @@ final class GalleryWorkspace extends Page
             // staged media was removed and its preview route is no longer valid.
             $invalidStaged = $this->galleryStagePreview === 'staged'
                 && $this->selectedStagedMediaAssetId === null;
+            $invalidSelected = $this->galleryStagePreview === 'selected'
+                && ($this->selectedStageArtworkId === null
+                    || ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true));
             $invalidArtwork = $this->galleryStagePreview === 'artwork'
                 && ! collect($this->artworkDataset)->contains(
                     fn (array $artwork): bool => (int) $artwork['id'] === $this->galleryStagePreviewArtworkId
                         && ($artwork['can_preview'] ?? false) === true,
                 );
-            if ($invalidStaged || $invalidArtwork) {
+            if ($invalidStaged || $invalidSelected || $invalidArtwork) {
                 $this->galleryStagePreview = 'gallery';
                 $this->galleryStagePreviewArtworkId = null;
                 $forceRefresh = true;
@@ -270,9 +291,26 @@ final class GalleryWorkspace extends Page
             return;
         }
 
-        $background = $this->galleryBackgroundPreviewTarget(
-            $this->galleryStagePanel === 'selected' ? $this->selectedStageArtworkId : null,
-        );
+        if ($this->galleryStagePanel === 'selected' && $this->selectedStageArtworkId !== null) {
+            $selectedId = $this->selectedStageArtworkId;
+            $canPreview = collect($this->artworkDataset)->contains(
+                fn (array $row): bool => (int) $row['id'] === $selectedId
+                    && ($row['can_editor_preview'] ?? false) === true,
+            );
+            if ($canPreview) {
+                $changed = $this->galleryStagePreview !== 'selected'
+                    || $this->galleryStagePreviewArtworkId !== $selectedId;
+                $this->galleryStagePreview = 'selected';
+                $this->galleryStagePreviewArtworkId = $selectedId;
+                if ($changed || $forceRefresh) {
+                    $this->publishSelectedGalleryArtworkPreview();
+                }
+
+                return;
+            }
+        }
+
+        $background = $this->galleryBackgroundPreviewTarget();
         $changed = $this->galleryStagePreview !== $background['kind']
             || $this->galleryStagePreviewArtworkId !== $background['artwork_id'];
 
@@ -293,7 +331,8 @@ final class GalleryWorkspace extends Page
     public function galleryStagePreviewTitle(): string
     {
         return match ($this->galleryStagePreview) {
-            'staged' => 'Interactive staged Artwork preview',
+            'staged' => 'Interactive uploaded Artwork preview',
+            'selected' => 'Interactive selected Artwork preview',
             'artwork' => 'Interactive Artwork preview',
             default => 'Interactive Gallery preview',
         };
@@ -301,7 +340,8 @@ final class GalleryWorkspace extends Page
 
     public function galleryStagePreviewUrl(): ?string
     {
-        if ($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null) {
+        if (($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null)
+            || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId !== null)) {
             return route('preview.gallery.staged-artwork', [
                 'gallery' => (int) $this->galleryContext['id'],
                 'token' => $this->getId(),
