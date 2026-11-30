@@ -260,6 +260,13 @@ trait CustomPageWorkspaceForms
                     ->maxValue(fn (Get $get): int => CustomPageSetting::SPACE_HEIGHT_LIMITS[(string) $get('unit')]
                         ?? CustomPageSetting::SPACE_HEIGHT_LIMITS[CustomPageSetting::DEFAULT_SPACE_UNIT])
                     ->default(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+                    ->validationMessages([
+                        'required' => 'Enter a height.',
+                        'numeric' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'integer' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'min' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'max' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                    ])
                     ->required()
                     ->live(onBlur: true, condition: $stage),
                 AdminControl::select('unit')
@@ -592,8 +599,8 @@ trait CustomPageWorkspaceForms
             ],
             'empty_space' => ['type' => 'empty_space', 'published' => $published,
                 ...CustomPageSetting::emptySpaceDimensions([
-                    'height' => $data['height'] ?? ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
-                    'unit' => $data['unit'] ?? ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
+                    'height' => array_key_exists('height', $data) ? $data['height'] : ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
+                    'unit' => array_key_exists('unit', $data) ? $data['unit'] : ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
                 ]),
             ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),

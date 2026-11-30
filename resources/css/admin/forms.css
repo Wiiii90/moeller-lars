@@ -336,15 +336,26 @@
     gap: .2rem;
     align-items: center;
     line-height: inherit;
+    vertical-align: middle;
 }
 
 .admin-form-label-with-help .admin-help {
     height: 1lh;
     flex: none;
+    align-self: center;
+    line-height: inherit;
 }
 
 .admin-form-label-with-help .admin-help__trigger {
     height: 100%;
+    min-height: 0;
+    line-height: 1;
+    margin: 0;
+}
+
+.admin-form-label-with-help .admin-help__trigger svg {
+    display: block;
+    max-height: 100%;
 }
 
 .admin-form-controls .fi-input,
