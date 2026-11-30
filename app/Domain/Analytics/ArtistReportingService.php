@@ -13,6 +13,16 @@ final class ArtistReportingService
         private readonly ArtworkAttentionReport $artworkAttention,
     ) {}
 
+    /** Read a numeric metric without conflating unavailable values with zero. */
+    public static function availableMetricValue(mixed $metric): ?float
+    {
+        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
+            return null;
+        }
+
+        return (float) $metric['value'];
+    }
+
     /** @return array<string, mixed> */
     public function dashboard(string $range = '30d'): array
     {

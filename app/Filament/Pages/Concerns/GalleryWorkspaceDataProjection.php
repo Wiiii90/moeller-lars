@@ -236,20 +236,11 @@ trait GalleryWorkspaceDataProjection
         return [
             ['label' => 'Artworks', 'value' => RegionalFormats::adminNumber($this->unfilteredArtworkCount), 'description' => 'In this Gallery'],
             ['label' => 'Published', 'value' => RegionalFormats::adminNumber($this->publishedCount), 'description' => 'Working state, commit to go live'],
-            ['label' => 'Visits', 'value' => $this->metricValue($analytics['page']['visits'] ?? null), 'description' => 'Gallery, 30d'],
-            ['label' => 'Views', 'value' => $this->metricValue($analytics['page']['views'] ?? null), 'description' => 'Gallery, 30d'],
+            ['label' => 'Visits', 'value' => RegionalFormats::adminMetric(ArtistReportingService::availableMetricValue($analytics['page']['visits'] ?? null)), 'description' => 'Gallery, 30d'],
+            ['label' => 'Views', 'value' => RegionalFormats::adminMetric(ArtistReportingService::availableMetricValue($analytics['page']['views'] ?? null)), 'description' => 'Gallery, 30d'],
             ['label' => 'Artwork opens', 'value' => $opens === null ? '—' : RegionalFormats::adminNumber($opens), 'description' => 'Viewer opens, 30d'],
             ['label' => 'Attention', 'value' => $attentionSeconds === null ? '—' : $this->formatSeconds($attentionSeconds), 'description' => 'Tracked artwork time, 30d'],
         ];
-    }
-
-    private function metricValue(mixed $metric): string
-    {
-        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
-            return '—';
-        }
-
-        return RegionalFormats::adminNumber((float) $metric['value'], ((float) $metric['value']) === floor((float) $metric['value']) ? 0 : 1);
     }
 
     private function formatSeconds(float $seconds): string

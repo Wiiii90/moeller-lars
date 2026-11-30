@@ -124,8 +124,8 @@ final class GalleryHeroWorkspace extends Page
         $path = app(\App\Routing\SiteNodeRoute::class)->path($section) ?? '/';
         $report = app(ArtistReportingService::class)->customPage($path, '30d');
         $this->heroAnalyticsStatus = (string) ($report['status'] ?? 'unavailable');
-        $this->homeVisits = $this->analyticsMetricValue($report['page']['visits'] ?? null);
-        $this->homeViews = $this->analyticsMetricValue($report['page']['views'] ?? null);
+        $this->homeVisits = ArtistReportingService::availableMetricValue($report['page']['visits'] ?? null);
+        $this->homeViews = ArtistReportingService::availableMetricValue($report['page']['views'] ?? null);
         $this->refreshMetrics();
     }
 

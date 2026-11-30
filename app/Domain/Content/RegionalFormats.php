@@ -109,6 +109,11 @@ final class RegionalFormats
         return self::number($value, $decimals, self::adminNumberRegion());
     }
 
+    public static function adminMetric(?float $value): string
+    {
+        return $value === null ? '—' : self::adminNumber($value, $value === floor($value) ? 0 : 1);
+    }
+
     public static function pickerDateFormat(): string
     {
         return match (self::adminRegion()) {

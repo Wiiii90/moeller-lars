@@ -172,16 +172,15 @@ trait GalleryHeroWorkspaceProjection
 
     }
 
-
     private function refreshMetrics(): void
     {
         $analyticsDescription = $this->analyticsDescription();
         $this->metrics = [
-            ['role' => 'visits', 'label' => 'Visits | 30d', 'value' => $this->formatMetric($this->homeVisits), 'description' => $analyticsDescription],
-            ['role' => 'views', 'label' => 'Views | 30d', 'value' => $this->formatMetric($this->homeViews), 'description' => $analyticsDescription],
-            ['role' => 'sources', 'label' => 'Source Galleries', 'value' => number_format($this->sourceGalleryCount), 'description' => 'Effective sources'],
-            ['role' => 'eligible', 'label' => 'Eligible Artworks', 'value' => number_format($this->eligibleArtworkCount), 'description' => 'Eligible candidates'],
-            ['role' => 'candidates', 'label' => 'Candidate Group', 'value' => number_format($this->candidatePoolCount), 'description' => 'Effective group'],
+            ['role' => 'visits', 'label' => 'Visits | 30d', 'value' => RegionalFormats::adminMetric($this->homeVisits), 'description' => $analyticsDescription],
+            ['role' => 'views', 'label' => 'Views | 30d', 'value' => RegionalFormats::adminMetric($this->homeViews), 'description' => $analyticsDescription],
+            ['role' => 'sources', 'label' => 'Source Galleries', 'value' => RegionalFormats::adminNumber($this->sourceGalleryCount), 'description' => 'Effective sources'],
+            ['role' => 'eligible', 'label' => 'Eligible Artworks', 'value' => RegionalFormats::adminNumber($this->eligibleArtworkCount), 'description' => 'Eligible candidates'],
+            ['role' => 'candidates', 'label' => 'Candidate Group', 'value' => RegionalFormats::adminNumber($this->candidatePoolCount), 'description' => 'Effective group'],
             ['role' => 'year', 'label' => 'Newest Year', 'value' => $this->newestEligibleYear === null ? '—' : (string) $this->newestEligibleYear, 'description' => 'Eligible newest'],
         ];
     }
@@ -237,23 +236,6 @@ trait GalleryHeroWorkspaceProjection
         $this->selectedSourceIds = [];
     }
 
-    private function analyticsMetricValue(mixed $metric): ?float
-    {
-        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
-            return null;
-        }
-
-        return (float) $metric['value'];
-    }
-
-    private function formatMetric(?float $value): string
-    {
-        if ($value === null) {
-            return '—';
-        }
-
-        return number_format($value, $value === floor($value) ? 0 : 1);
-    }
 
     private function analyticsDescription(): string
     {

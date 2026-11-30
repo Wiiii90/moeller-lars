@@ -1155,21 +1155,20 @@ final class JournalWorkspace extends Page
 
     private function analyticsValue(mixed $metric): int|string
     {
-        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
-            return '—';
-        }
+        $value = ArtistReportingService::availableMetricValue($metric);
 
-        return (int) round((float) $metric['value']);
+        return $value === null ? '—' : (int) round($value);
     }
 
     private function analyticsSum(mixed ...$metrics): int|string
     {
         $sum = 0.0;
         foreach ($metrics as $metric) {
-            if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
+            $value = ArtistReportingService::availableMetricValue($metric);
+            if ($value === null) {
                 return '—';
             }
-            $sum += (float) $metric['value'];
+            $sum += $value;
         }
 
         return (int) round($sum);
