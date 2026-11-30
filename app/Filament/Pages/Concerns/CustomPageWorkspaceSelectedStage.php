@@ -26,7 +26,13 @@ trait CustomPageWorkspaceSelectedStage
     public function customStageSelectedTargets(): array
     {
         $selected = array_values(array_unique($this->selectedComponentTargets));
-        $visible = array_column($this->components, 'target');
+        $visible = [];
+        foreach ($this->componentHierarchyItems() as $item) {
+            $visible[] = $item['row']['target'];
+            foreach ($item['children'] as $child) {
+                $visible[] = $child['target'];
+            }
+        }
 
         return array_values(array_intersect($visible, $selected));
     }
