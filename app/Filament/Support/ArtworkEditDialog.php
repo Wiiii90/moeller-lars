@@ -56,7 +56,11 @@ final class ArtworkEditDialog
     public function schema(bool $includeGalleryAssignment = false, bool $creating = false, bool $autosave = false, bool $primaryReadOnly = false, ?Closure $onPrimaryMediaChanged = null, ?int $positionCount = null, bool $positionEditable = true, ?Closure $onPositionChanged = null, ?Closure $positionSuggestion = null, bool $compact = false, ?Closure $titleSuggestion = null): array
     {
         $slug = TextInput::make('slug')
-            ->label('Public URL slug')
+            ->label(AdminHelp::label(
+                'Public URL slug',
+                'Artwork public page address',
+                'The final part of the Artwork page address, for example /artworks/abseitig. A new Artwork gets a slug from its title automatically if left blank. Each slug must be unique and cannot be changed after the first publication.',
+            ))
             ->required(! $creating)
             ->maxLength(180)
             ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/');

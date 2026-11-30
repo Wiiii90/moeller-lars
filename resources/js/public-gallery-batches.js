@@ -36,8 +36,6 @@ function initializeGalleryBatch(root, list, more) {
                 headers: {
                     'Accept': 'application/json',
                     'X-Gallery-Chunk': '1',
-                    'X-Gallery-Presentation': list.classList.contains('artwork-list--embedded-columns')
-                        ? 'two_columns' : 'sequence',
                 },
                 credentials: 'same-origin',
                 signal: lifetime.signal,
