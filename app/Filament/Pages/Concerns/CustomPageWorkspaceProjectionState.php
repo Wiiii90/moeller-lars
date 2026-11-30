@@ -171,6 +171,8 @@ trait CustomPageWorkspaceProjectionState
                 'index' => $index,
                 'type' => $type,
                 'block' => $block,
+                'placement' => $block !== null ? $this->componentPlacement($raw) : null,
+                'component_id' => $existing['id'] ?? null,
             ];
         }
 
