@@ -160,25 +160,30 @@ trait CustomPageWorkspaceComponentActions
     public function showCustomStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)
-            || $this->customStagePanel === $panel
             || ($panel === 'selected' && $this->customStageSelectedTargets() === [])) {
             return;
         }
 
-        if ($this->customStagePanel === 'selected') {
+        // Tabs are locally visible first. Deferred Livewire synchronization
+        // may already have set this panel before its action is invoked.
+        if ($this->selectedCustomComponentTarget !== null) {
             $this->rememberCustomSelectedEdit();
         }
         $this->customStagePanel = $panel;
+        $needsSelectedMount = $panel === 'selected'
+            && ! in_array($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true);
         if ($panel === 'settings') {
             $this->refreshCustomStageSettings();
-        }
-        if ($panel === 'selected') {
-            $targets = $this->customStageSelectedTargets();
-            if (! in_array($this->selectedCustomComponentTarget, $targets, true)) {
-                $this->loadCustomSelectedComponent($targets[0]);
-            }
+        } elseif ($needsSelectedMount) {
+            $this->loadCustomSelectedComponent($this->customStageSelectedTargets()[0]);
         }
         $this->syncCustomPreviewFocus(forceRefresh: true);
+
+        // Only a missing Selected editor or freshly reloaded Settings data
+        // needs a full Filament/Workspace morph. The pane already switched.
+        if (! $needsSelectedMount && $panel !== 'settings') {
+            $this->skipRender();
+        }
     }
 
     public function focusStageComponent(int $index, string $type): void

@@ -36,7 +36,17 @@
         @endphp
 
         <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
-            aria-label="Custom Page editor and live public preview">
+            aria-label="Custom Page editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('customStagePanel'),
+                selectPanel(next) {
+                    if (!['create', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    this.panel = next
+                    $wire.showCustomStagePanel(next)
+                },
+            }">
             @php($customSelectedStageTargets = $this->customStageSelectedTargets())
             @php($customSelectedStageTotal = count($customSelectedStageTargets))
             @php($customSelectedStagePosition = $this->customStageSelectedPosition())
@@ -45,20 +55,20 @@
                     <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
                     <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
                         aria-label="Custom Page editor mode and selected component navigation">
-                        <button class="admin-action {{ $customStagePanel === 'create' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showCustomStagePanel('create')"
-                            aria-pressed="{{ $customStagePanel === 'create' ? 'true' : 'false' }}">New</button>
-                        <div class="admin-action gallery-stage__queue-control {{ $customStagePanel === 'selected' ? 'is-primary' : '' }}"
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'create' }"
+                            type="button" x-on:click="selectPanel('create')"
+                            x-bind:aria-pressed="(panel === 'create').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
                             role="group" aria-label="Selected component navigation">
                             <button class="gallery-stage__queue-arrow" type="button"
                                 wire:click="navigateSelectedCustomComponent(-1)"
                                 @disabled($customSelectedStageTotal <= 1) aria-label="Previous selected component">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
                             </button>
-                            <button class="gallery-stage__queue-tab" type="button"
-                                wire:click="showCustomStagePanel('selected')"
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')"
                                 @disabled($customSelectedStageTotal === 0)
-                                aria-pressed="{{ $customStagePanel === 'selected' ? 'true' : 'false' }}">
+                                x-bind:aria-pressed="(panel === 'selected').toString()">
                                 Selected ({{ $customSelectedStagePosition }}/{{ $customSelectedStageTotal }})
                             </button>
                             <button class="gallery-stage__queue-arrow" type="button"
@@ -67,14 +77,13 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
                             </button>
                         </div>
-                        <button class="admin-action {{ $customStagePanel === 'settings' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showCustomStagePanel('settings')"
-                            aria-pressed="{{ $customStagePanel === 'settings' ? 'true' : 'false' }}">Settings</button>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
                     </div>
                 </header>
-                @if ($customStagePanel === 'create')
-                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="custom-stage-new-editor"
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'create'" x-cloak wire:key="custom-stage-new-editor"
                         wire:change="rememberStageNewComponent"
                         x-on:artist-rich-editor-commit="$wire.rememberStageNewComponent()">
                         {{ $this->customStageNewForm }}
@@ -83,10 +92,11 @@
                         aria-label="New component actions"
                         discard="discardStageComponent"
                         submit="createStageComponent"
+                        x-show="panel === 'create'" x-cloak
                     />
-                @elseif ($customStagePanel === 'selected' && $selectedCustomComponentTarget !== null)
+                @if ($selectedCustomComponentTarget !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="custom-selected-editor-{{ $selectedCustomComponentTarget }}"
+                        wire:key="custom-selected-editor-{{ $selectedCustomComponentTarget }}" x-show="panel === 'selected'" x-cloak
                         wire:change="rememberCustomSelectedEdit"
                         x-on:artist-rich-editor-commit="$wire.rememberCustomSelectedEdit()">
                         {{ $this->customStageSelectedForm }}
@@ -97,13 +107,13 @@
                         submit="submitCustomSelectedEdit"
                         discard-all="discardAllCustomSelectedEdits"
                         submit-all="submitAllCustomSelectedEdits"
+                        x-show="panel === 'selected'" x-cloak
                     />
-                @else
+                @endif
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        aria-label="Custom Page settings">
+                        x-show="panel === 'settings'" x-cloak aria-label="Custom Page settings">
                         {{ $this->customStageSettingsForm }}
                     </div>
-                @endif
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
                 <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>
