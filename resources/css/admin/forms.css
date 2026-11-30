@@ -563,11 +563,13 @@
 }
 
 .admin-rich-text--visual .fi-fo-rich-editor-content {
-    min-height: var(--admin-rich-text-min-height, 11rem);
     line-height: 1.5;
 }
 
+/* The editable TipTap surface, not its noninteractive outer container, must
+   fill the complete visible writing area and accept pointer focus there. */
 .admin-rich-text--visual .tiptap {
+    min-height: var(--admin-rich-text-min-height, 11rem);
     color: var(--admin-text);
     overflow-wrap: anywhere;
     line-height: 1.5;

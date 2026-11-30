@@ -231,10 +231,15 @@ trait CustomPageWorkspaceForms
 
         // Name is the internal editorial identity; public headings are separate.
         // Publication is controlled by the existing row/modal Action.
+        $nameField = AdminControl::text('name', 'Name')->maxLength(160);
+        if ($stage) {
+            $nameField->live(debounce: 300);
+        }
+
         $dynamicFields = Grid::make()
             ->columns(['default' => 1, 'sm' => 2])
             ->schema(fn (Get $get): array => [
-                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange),
+                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange, $stage),
             ])
             ->key('dynamicComponentFields')
             ->columnSpanFull();
@@ -243,7 +248,7 @@ trait CustomPageWorkspaceForms
             Grid::make()
                 ->columns(['default' => 1, 'sm' => 2])
                 ->schema([
-                    AdminControl::text('name', 'Name')->maxLength(160),
+                    $nameField,
                     $typeField,
                     Select::make('layout_area_id')
                         ->label('Layout Area')
@@ -272,11 +277,11 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return list<mixed> */
-    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null): array
+    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false): array
     {
         return match ($type) {
             'image', 'video' => [
-                $this->mediaSelectField($onImageChange, $type),
+                $this->mediaSelectField($onImageChange, $type, $stage),
                 TextInput::make('image_scale_percent')
                     ->label('Media size')
                     ->numeric()
@@ -312,7 +317,7 @@ trait CustomPageWorkspaceForms
             'gallery', 'hero_artworks', 'exhibitions', 'blog' => [
                 Select::make('source_page_id')->label('Source page')
                     ->options(fn (): array => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->sourceOptions($type))
-                    ->searchable()->nullable(),
+                    ->searchable()->nullable()->live(),
                 ...($type === 'gallery' ? [
                     Select::make('gallery_presentation')->label('Presentation')
                         ->options(['sequence' => 'Sequence', 'two_columns' => 'Two columns'])
@@ -320,11 +325,11 @@ trait CustomPageWorkspaceForms
                 ] : []),
             ],
             'text' => [
-                $this->componentHeadingPanel(),
-                ...AdminRichText::schema('body', 'Text Editor'),
+                $this->componentHeadingPanel(stage: $stage),
+                ...AdminRichText::schema('body', 'Text Editor', stageCompact: $stage, previewLive: $stage),
             ],
             'contact' => [
-                $this->componentHeadingPanel($onContactChange),
+                $this->componentHeadingPanel($onContactChange, $stage),
                 $this->contactEditorField(
                     Toggle::make('contact_email_enabled')->label('Public Email')->default(true)->live(),
                     'contact_email_enabled', $onContactChange,
@@ -364,9 +369,12 @@ trait CustomPageWorkspaceForms
     }
 
     /** Keep the public heading optional while retaining its authored override. */
-    private function componentHeadingPanel(?Closure $onContactChange = null): \Filament\Schemas\Components\Group
+    private function componentHeadingPanel(?Closure $onContactChange = null, bool $stage = false): \Filament\Schemas\Components\Group
     {
         $heading = TextInput::make('title')->label('Heading')->maxLength(160)->columnSpanFull();
+        if ($stage) {
+            $heading->live(debounce: 300);
+        }
         if ($onContactChange !== null) {
             $heading = $this->contactEditorField($heading, 'title', $onContactChange, blur: true);
         }
@@ -426,7 +434,7 @@ trait CustomPageWorkspaceForms
         return $options;
     }
 
-    private function mediaSelectField(?Closure $onImageChange, string $type): Select
+    private function mediaSelectField(?Closure $onImageChange, string $type, bool $stage = false): Select
     {
         $allowed = $type === 'video' ? MediaTypePolicy::VIDEO_MIME_TYPES : MediaTypePolicy::IMAGE_MIME_TYPES;
         $label = $type === 'video' ? 'Video from Storage' : 'Image from Storage';
@@ -439,6 +447,8 @@ trait CustomPageWorkspaceForms
         // the owner of the other component fields.
         if ($onImageChange !== null) {
             $field->live()->afterStateUpdated($onImageChange);
+        } elseif ($stage) {
+            $field->live();
         }
 
         return $field;

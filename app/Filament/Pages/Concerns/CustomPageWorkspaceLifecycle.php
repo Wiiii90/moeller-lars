@@ -35,6 +35,7 @@ trait CustomPageWorkspaceLifecycle
         $this->loadAnalyticsSnapshot($siteSection);
         $this->reloadWorkspace();
         $this->customStageNewForm->fill($this->defaultCustomStageNew());
+        $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
     /**

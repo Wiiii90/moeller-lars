@@ -131,12 +131,48 @@ final class PublicSiteSectionController extends Controller
         return $post;
     }
 
+    /** Private Stage render of unsaved component state, using the Public Page
+     * renderer below without any model/database mutation.
+     */
+    public function stagedCustomPage(int $section, string $token): View
+    {
+        $snapshot = session()->get('custom-page.stage.preview.'.$token);
+        abort_unless(is_array($snapshot)
+            && (int) ($snapshot['section_id'] ?? 0) === $section, 404);
+
+        $page = SiteSection::query()->whereKey($section)
+            ->where('type', SiteSectionType::CustomPage->value)->firstOrFail();
+        $settings = CustomPageSetting::query()->where('site_section_id', $section)->firstOrFail();
+        $blocks = $settings->components();
+        $mode = $snapshot['mode'] ?? null;
+        $block = $snapshot['block'] ?? null;
+        $index = filter_var($snapshot['index'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($mode === 'create' && $index === count($blocks) && is_array($block)
+            && in_array($block['type'] ?? null, CustomPageSetting::COMPONENT_TYPES, true)) {
+            $blocks[] = $block;
+        } elseif ($mode === 'selected' && is_int($index) && $index >= 0
+            && isset($blocks[$index]) && is_array($block)
+            && ($blocks[$index]['type'] ?? null) === ($block['type'] ?? null)
+            && ($snapshot['type'] ?? null) === ($block['type'] ?? null)) {
+            $blocks[$index] = $block;
+        }
+
+        return $this->renderCustomPage($page, $settings, $blocks);
+    }
+
     private function customPage(SiteSection $section): View
     {
         $section->load('customPageSetting');
         $settings = $section->getRelation('customPageSetting');
         abort_unless($settings instanceof CustomPageSetting, 404);
-        $blocks = $settings->components();
+
+        return $this->renderCustomPage($section, $settings, $settings->components());
+    }
+
+    /** @param list<array<string,mixed>> $blocks */
+    private function renderCustomPage(SiteSection $section, CustomPageSetting $settings, array $blocks): View
+    {
         $mediaIds = collect($blocks)
             ->filter(fn (array $block): bool => in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true))
             ->pluck('media_asset_id')

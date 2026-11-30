@@ -78,6 +78,9 @@ trait CustomPageWorkspaceSelectedStage
                 ...$this->customStageSelectedDrafts[$target]['form'],
                 ...$state,
             ];
+            if ($this->customStagePanel === 'selected') {
+                $this->syncCustomPreviewFocus(forceRefresh: true);
+            }
         }
     }
 

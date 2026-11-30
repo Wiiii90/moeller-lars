@@ -22,6 +22,7 @@ final class AdminRichText
         bool $hideLabel = false,
         bool $stageCompact = false,
         bool $panelEmbedded = false,
+        bool $previewLive = false,
     ): array {
         $toolbar = [
             ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
@@ -68,9 +69,12 @@ final class AdminRichText
         if ($hideLabel) {
             $editor->hiddenLabel();
         }
-        if ($stageCompact || $pageAutosave) {
-            // Synchronize this editor on blur before its owning mutation.
-            // Neither typing nor switching tools writes on a timer.
+        if ($previewLive) {
+            // Stage draft preview is never persisted. A debounced Livewire
+            // update projects the editor's cast text into the private Preview.
+            $editor->live(debounce: 400);
+        } elseif ($stageCompact || $pageAutosave) {
+            // Other consumers synchronize on blur before their mutation.
             $editor->live(onBlur: true);
         }
 

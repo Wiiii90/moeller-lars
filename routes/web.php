@@ -52,6 +52,8 @@ Route::middleware(ProtectArtistPreview::class)
             ->whereNumber('gallery')->where('token', '[A-Za-z0-9]+')->name('gallery.staged-artwork');
         Route::get('/journal-stage/{section}/{token}', [StagedJournalPreviewController::class, 'show'])
             ->whereNumber('section')->where('token', '[A-Za-z0-9]+')->name('journal.staged-entry');
+        Route::get('/custom-page-stage/{section}/{token}', [PublicSiteSectionController::class, 'stagedCustomPage'])
+            ->whereNumber('section')->where('token', '[A-Za-z0-9]+')->name('custom-page.staged-component');
         Route::get('/artworks/{slug}', [PublicArtworkController::class, 'show'])->name('artworks.show');
         Route::get('/journal-entries/{slug}', [PublicSiteSectionController::class, 'homeJournalEntry'])
             ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')

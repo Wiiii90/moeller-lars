@@ -292,6 +292,7 @@ trait CustomPageWorkspaceComponentActions
     public function discardStageComponent(): void
     {
         $this->customStageNewForm->fill($this->defaultCustomStageNew());
+        $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
     public function createStageComponent(): void

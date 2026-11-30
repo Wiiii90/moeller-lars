@@ -74,7 +74,9 @@
                 </header>
                 @if ($customStagePanel === 'create')
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="custom-stage-new-editor">
+                        wire:key="custom-stage-new-editor"
+                        wire:change="rememberStageNewComponent"
+                        x-on:artist-rich-editor-commit="$wire.rememberStageNewComponent()">
                         {{ $this->customStageNewForm }}
                     </div>
                     <x-admin.stage-editor-actions

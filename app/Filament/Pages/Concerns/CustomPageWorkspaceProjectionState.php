@@ -11,6 +11,8 @@ use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
+use Filament\Forms\Components\RichEditor;
+use Illuminate\Validation\ValidationException;
 use App\Routing\SiteNodeRoute;
 
 trait CustomPageWorkspaceProjectionState
@@ -55,28 +57,136 @@ trait CustomPageWorkspaceProjectionState
         }
     }
 
+    /** The New and Selected editor preview the unsaved current component. */
     public function customStagePreviewUrl(): ?string
     {
+        if ($this->customStagePanel === 'create'
+            || ($this->customStagePanel === 'selected' && $this->selectedCustomComponentTarget !== null)) {
+            $url = route('preview.custom-page.staged-component', [
+                'section' => $this->sectionId, 'token' => $this->getId(),
+            ]);
+            if (! $this->customPreviewAutoFocus) {
+                return $url;
+            }
+
+            $target = $this->customStagePanel === 'create'
+                ? count($this->settings()->components()).':'.(string) ($this->customStageNewData['type'] ?? 'text')
+                : $this->selectedCustomComponentTarget;
+            if (is_string($target) && preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
+                $anchor = in_array($matches[2], CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
+                    ? 'custom-page-image-'.$matches[1]
+                    : 'custom-page-component-page-'.$matches[1];
+
+                return $url.'#'.$anchor;
+            }
+
+            return $url;
+        }
+
         if ($this->previewUrl === null) {
             return null;
         }
-
         if (! $this->customPreviewAutoFocus || $this->customPreviewFocusedTarget === null) {
             return $this->previewUrl;
         }
-
-        // Targets are checked against the canonical component document
-        // before they become Public document anchors.
-        if (! preg_match('/^(\\d+):[a-z_]+$/', $this->customPreviewFocusedTarget, $matches)) {
+        if (! preg_match('/^(\\d+):([a-z_]+)$/', $this->customPreviewFocusedTarget, $matches)) {
             return $this->previewUrl;
         }
 
-        $type = explode(':', $this->customPreviewFocusedTarget, 2)[1];
-        $anchor = in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
+        $anchor = in_array($matches[2], CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
             ? 'custom-page-image-'.$matches[1]
             : 'custom-page-component-page-'.$matches[1];
 
         return $this->previewUrl.'#'.$anchor;
+    }
+
+    /** Reuse Journal/Gallery's authenticated session-snapshot preview pattern.
+     * Only the existing Custom Page component payload and Public renderer own
+     * interpretation; never persist or publish an unfinished editor draft.
+     */
+    private function updateCustomStagePreviewSnapshot(): bool
+    {
+        $key = 'custom-page.stage.preview.'.$this->getId();
+        $next = null;
+        $mode = $this->customStagePanel;
+        $target = $mode === 'selected' ? $this->selectedCustomComponentTarget : null;
+
+        if ($mode === 'create' || ($mode === 'selected' && $target !== null)) {
+            $schema = $mode === 'create' ? $this->customStageNewForm : $this->customStageSelectedForm;
+            $raw = $schema->getRawState();
+            $existing = null;
+            $index = count($this->settings()->components());
+            $type = is_array($raw) ? ($raw['type'] ?? null) : null;
+
+            if ($mode === 'selected') {
+                if (preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
+                    $index = (int) $matches[1];
+                    $type = $matches[2];
+                    $block = $this->settings()->components()[$index] ?? null;
+                    if (is_array($block) && ($block['type'] ?? null) === $type) {
+                        $existing = $block;
+                    }
+                }
+            }
+
+            $block = null;
+            if (is_array($raw) && is_string($type)
+                && ($mode === 'create' || $existing !== null)
+                && array_key_exists($type, self::COMPONENT_LABELS)) {
+                $raw['type'] = $type;
+                if ($type === 'text') {
+                    // RichEditor holds a TipTap document in Livewire. Its own
+                    // state cast is the only supported source of HTML.
+                    $editor = $schema->getComponentByStatePath('body');
+                    $source = $editor instanceof RichEditor ? $editor->getState() : ($raw['body'] ?? null);
+                    $raw['body'] = is_string($source) ? $source : null;
+                }
+                try {
+                    $block = $this->componentPayload($raw, $existing);
+                } catch (ValidationException) {
+                    // While an optional/required control is incomplete, Public
+                    // preview keeps the saved components without mutating them.
+                }
+            }
+
+            $next = [
+                'section_id' => $this->sectionId,
+                'mode' => $mode,
+                'index' => $index,
+                'type' => $type,
+                'block' => $block,
+            ];
+        }
+
+        if (session()->get($key) === $next) {
+            return false;
+        }
+        if ($next === null) {
+            session()->forget($key);
+        } else {
+            session()->put($key, $next);
+        }
+
+        return true;
+    }
+
+    public function updatedCustomStageNewData(): void
+    {
+        $this->rememberStageNewComponent();
+    }
+
+    public function rememberStageNewComponent(): void
+    {
+        if ($this->customStagePanel === 'create') {
+            $this->syncCustomPreviewFocus(forceRefresh: true);
+        }
+    }
+
+    public function updatedCustomStageSelectedData(): void
+    {
+        if ($this->customStagePanel === 'selected') {
+            $this->rememberCustomSelectedEdit();
+        }
     }
 
     private function syncCustomPreviewFocus(bool $forceRefresh = false): void
@@ -102,8 +212,9 @@ trait CustomPageWorkspaceProjectionState
         ));
         $changed = $next !== $this->customPreviewFocusedTarget;
         $this->customPreviewFocusedTarget = $next;
+        $previewChanged = $this->updateCustomStagePreviewSnapshot();
 
-        if (($this->customPreviewAutoFocus && $changed) || $forceRefresh) {
+        if (($this->customPreviewAutoFocus && $changed) || $forceRefresh || $previewChanged) {
             if ($this->customPreviewAutoFocus && $this->previewUrl !== null) {
                 $this->dispatch('admin-live-preview-updated', url: $this->customStagePreviewUrl());
             } else {
