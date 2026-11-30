@@ -99,11 +99,11 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* Carousel uses the General-owned content width, just like Mosaic. Enlarged
-   equal side previews are capped on very wide sheets so the central artwork
-   remains dominant; the arrow rails stay outside all artwork pixels. */
+/* The Carousel and controls share symmetric, proportional preview tracks.
+   Gallery alignment belongs to the page; media count is independent of its
+   available width. Arrow rails keep their fixed positions during navigation. */
 .journal-entry-gallery--carousel {
-    --journal-carousel-preview-width: clamp(9rem, 20%, 18rem);
+    --journal-carousel-preview-width: 13%;
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
     width: 100%;
@@ -238,8 +238,9 @@
     left: auto;
 }
 
-/* Far neighbors are real slides but do not take width until Content is wide
-   enough for five images. Keep three visible slots at intermediate widths. */
+/* Far neighbors are real slides and occupy their own tracks when the
+   gallery contains at least five media. For a three-position gallery they
+   remain unused. */
 .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous-far"],
 .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
     display: none;
@@ -405,76 +406,74 @@
     outline-offset: 2px;
 }
 
-/* Wide five-item Carousel: far | near | arrow | center | arrow | near | far.
-   Keep the original 44px arrow rails exactly beside the central work,
-   with media wholly inside each allocated preview track. */
-@container (min-width: 72rem) {
-    .journal-entry-gallery--carousel[data-journal-carousel-five] {
-        --journal-carousel-far-preview-width: clamp(5.5rem, 8%, 9rem);
-        --journal-carousel-preview-width: clamp(8rem, 15%, 14rem);
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
-        left: calc(var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
-        width: calc(100% - 2 * (var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
-    }
-
-    /* The wide center-track selector above has the same specificity as the
-       regular near-neighbor width rule and comes later in the cascade.
-       Restore the near-track width explicitly, or all three images overlap. */
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"],
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
-        width: var(--journal-carousel-preview-width);
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"] {
-        left: var(--journal-carousel-far-preview-width);
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
-        right: var(--journal-carousel-far-preview-width);
-        left: auto;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"],
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
-        display: grid;
-        width: var(--journal-carousel-far-preview-width);
-        opacity: .5;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"] {
-        left: 0;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
-        right: 0;
-        left: auto;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls {
-        grid-template-columns:
-            var(--journal-carousel-far-preview-width)
-            var(--journal-carousel-preview-width)
-            var(--journal-carousel-arrow-rail)
-            minmax(0, 1fr)
-            var(--journal-carousel-arrow-rail)
-            var(--journal-carousel-preview-width)
-            var(--journal-carousel-far-preview-width);
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:first-child {
-        grid-column: 3;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:last-child {
-        grid-column: 5;
-    }
-
-    .journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls [data-journal-slide-status] {
-        grid-column: 4;
-    }
+/* Five-item Carousel: far | near | arrow | center | arrow | near | far.
+   All five positions stay present even in the narrower Exhibition text lane.
+   Media scale inside their tracks rather than disappearing at breakpoints. */
+.journal-entry-gallery--carousel[data-journal-carousel-five] {
+    --journal-carousel-far-preview-width: 6%;
+    --journal-carousel-preview-width: 12%;
 }
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item {
+    left: calc(var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail));
+    width: calc(100% - 2 * (var(--journal-carousel-far-preview-width) + var(--journal-carousel-preview-width) + var(--journal-carousel-arrow-rail)));
+}
+
+/* The five-position center selector follows the three-position layout.
+   Explicitly retain the near-neighbor track width at matching specificity. */
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"],
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
+    width: var(--journal-carousel-preview-width);
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous"] {
+    left: var(--journal-carousel-far-preview-width);
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next"] {
+    right: var(--journal-carousel-far-preview-width);
+    left: auto;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"],
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
+    display: grid;
+    width: var(--journal-carousel-far-preview-width);
+    opacity: .5;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="previous-far"] {
+    left: 0;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__item[data-journal-slide-position="next-far"] {
+    right: 0;
+    left: auto;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls {
+    grid-template-columns:
+        var(--journal-carousel-far-preview-width)
+        var(--journal-carousel-preview-width)
+        var(--journal-carousel-arrow-rail)
+        minmax(0, 1fr)
+        var(--journal-carousel-arrow-rail)
+        var(--journal-carousel-preview-width)
+        var(--journal-carousel-far-preview-width);
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:first-child {
+    grid-column: 3;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls button:last-child {
+    grid-column: 5;
+}
+
+.journal-entry-gallery--carousel[data-journal-carousel-five] .journal-entry-gallery__controls [data-journal-slide-status] {
+    grid-column: 4;
+}
+
 
 /* On tight content widths, arrows join the counter above the stage so the
    media keeps its full width and the native video controls remain clear. */
@@ -491,45 +490,40 @@
     }
 }
 
-/* Both Exhibition and Blog provide a content-size container. At narrower
-   widths enlarged previews would squeeze the central artwork, so retain
-   the Carousel setting but show one full-width frame with arrow buttons
-   beside pagination above the artwork. */
-@container (max-width: 48rem) {
-    .journal-entry-gallery--carousel .journal-entry-gallery__item {
-        right: 0;
-        left: 0;
-        width: 100%;
-    }
-
-    .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"],
-    .journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
-        display: none;
-    }
-
-    .journal-entry-gallery--carousel .journal-entry-gallery__controls {
-        grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-    }
-
-    .journal-entry-gallery--carousel .journal-entry-gallery__controls button:first-child {
-        grid-column: 1;
-        grid-row: 1;
-    }
-
-    .journal-entry-gallery--carousel .journal-entry-gallery__controls button:last-child {
-        grid-column: 3;
-        grid-row: 1;
-    }
-
-    .journal-entry-gallery--carousel .journal-entry-gallery__controls [data-journal-slide-status] {
-        grid-column: 2;
-    }
-
-    .journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) .journal-entry-gallery__item {
-        left: 50%;
-        width: 100%;
-    }
+.journal-entry-gallery--carousel .journal-entry-gallery__item {
+    right: 0;
+    left: 0;
+    width: 100%;
 }
+
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"],
+.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
+    display: none;
+}
+
+.journal-entry-gallery--carousel .journal-entry-gallery__controls {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+}
+
+.journal-entry-gallery--carousel .journal-entry-gallery__controls button:first-child {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.journal-entry-gallery--carousel .journal-entry-gallery__controls button:last-child {
+    grid-column: 3;
+    grid-row: 1;
+}
+
+.journal-entry-gallery--carousel .journal-entry-gallery__controls [data-journal-slide-status] {
+    grid-column: 2;
+}
+
+.journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) .journal-entry-gallery__item {
+    left: 50%;
+    width: 100%;
+}
+
 
 /* Exhibition maps are loaded only inside one native dialog. Leaflet's
    required OSM attribution remains visible on the map. */
