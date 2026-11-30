@@ -52,6 +52,7 @@
     }"
     x-on:mouseenter="show()"
     x-on:mouseleave="hide()"
+    x-on:click.outside="hide()"
     x-on:focusout="if (! $el.contains($event.relatedTarget)) hide()"
     x-on:keydown.escape.window="hide()"
     x-on:admin-date-picker-opened.window="hide()"
@@ -66,7 +67,7 @@
         aria-describedby="{{ $tooltipId }}"
         aria-controls="{{ $tooltipId }}"
         x-bind:aria-expanded="open.toString()"
-        x-on:click.stop="open ? hide() : show()"
+        x-on:click.stop="show()"
     >
         <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 18h6M10 22h4M8.4 14.4A6 6 0 1 1 15.6 14.4C14.6 15.2 14 16 14 17h-4c0-1-.6-1.8-1.6-2.6Z" />

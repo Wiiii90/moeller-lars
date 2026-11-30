@@ -283,6 +283,5 @@
 .journal-exhibition-detail--inherited .fi-input {
     color: var(--admin-muted) !important;
 }
-.journal-exhibition-detail-reference .fi-input::placeholder { opacity: 1; }
 .journal-entry-editor__map { display: flex; justify-content: center; }
 .journal-entry-editor__map iframe { flex: 0 1 42rem; max-width: 100%; }

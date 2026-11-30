@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Domain\Content\ExhibitionDirectoryService;
 use App\Domain\Content\ExhibitionMapAddress;
 use App\Domain\Content\ExhibitionMapPresentation;
 use App\Domain\Content\JournalTemplate;
@@ -193,7 +194,7 @@ final class JournalEntryEditorSchema
             [
                 self::referencePair('organizer', 'Organizer'),
                 self::referencePair('venue', 'Venue'),
-                self::detailPair('external_url', 'Exhibition website', 2048),
+                self::detailPair('external_url', 'Website', 2048),
                 self::detailPair('location_text', 'Street address', 500),
                 self::detailPair('postal_code', 'Postal code', 16),
                 self::detailPair('city', 'City', 160),
@@ -214,12 +215,11 @@ final class JournalEntryEditorSchema
         $reference = AdminControl::text('detail_reference_'.$name, $label)
             ->readOnly()
             ->dehydrated(false)
-            // This is the actual input value, not a placeholder or adjacent
-            // label. The catalog field above remains its only editor.
+            // Show precisely the current directory choice in the input,
+            // muted as inherited text. An absent choice is simply empty.
             ->formatStateUsing(static fn (Get $get): ?string => is_string($get($name))
                 ? (trim($get($name)) ?: null)
                 : null)
-            ->placeholder('Not selected')
             ->extraFieldWrapperAttributes(['class' => 'journal-exhibition-detail-reference'], merge: true);
 
         return AdminPanelControl::trailingCheckboxRow(
@@ -235,9 +235,9 @@ final class JournalEntryEditorSchema
             : AdminControl::text($name, $label);
 
         $field->maxLength($maxLength)->nullable()
-            ->placeholder(static fn (Get $get): ?string => self::venueDetail($get('venue'), $name))
+            ->placeholder(static fn (Get $get): ?string => self::inheritedDetail($get, $name))
             ->extraFieldWrapperAttributes(static function (Get $get) use ($name): array {
-                $reference = self::venueDetail($get('venue'), $name);
+                $reference = self::inheritedDetail($get, $name);
                 $current = $get($name);
 
                 return ['class' => $reference !== null
@@ -284,33 +284,17 @@ final class JournalEntryEditorSchema
         return $form;
     }
 
-    private static function venueDetail(mixed $venueName, string $field): ?string
+    /** One directory-derived value source for placeholders and inherited tint. */
+    private static function inheritedDetail(Get $get, string $field): ?string
     {
-        if (! is_string($venueName) || trim($venueName) === '') {
-            return null;
-        }
-        $source = [
-            'external_url' => 'website',
-            'location_text' => 'street',
-            'postal_code' => 'postal_code',
-            'city' => 'city',
-            'country' => 'country',
-        ][$field] ?? null;
-        if ($source === null) {
-            return null;
-        }
+        $venue = $get('venue');
+        $organizer = $get('organizer');
+        $values = app(ExhibitionDirectoryService::class)->inheritedDetails(
+            is_string($venue) ? $venue : null,
+            is_string($organizer) ? $organizer : null,
+        );
 
-        $key = 'journal.venue.'.mb_strtolower(trim($venueName));
-        $request = request();
-        $venue = $request->attributes->get($key);
-        if (! $request->attributes->has($key)) {
-            $venue = ExhibitionVenuePreset::query()
-                ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($venueName))])->first();
-            $request->attributes->set($key, $venue ?? false);
-        }
-        $value = $venue instanceof ExhibitionVenuePreset ? $venue->getAttribute($source) : null;
-
-        return is_string($value) && trim($value) !== '' ? $value : null;
+        return $values[$field] ?? null;
     }
 
     /** Vernissage Help covers the three independent exhibition dates. */
@@ -671,38 +655,35 @@ final class JournalEntryEditorSchema
                 : 'Choose a saved organizer or type a new name. New organizers are added when the exhibition is saved. An organizer address does not replace the exhibition venue address.',
         )->live(onBlur: true);
 
-        $field->afterStateUpdated(static function (mixed $state, Set $set) use ($kind, $isVenue): void {
-            // Keep the read-only reference input synchronized with the
-            // editable catalog selection without persisting a second name.
+        $field->afterStateUpdated(static function (mixed $state, Get $get, Set $set) use ($kind): void {
+            // Keep the nonpersistent reference in sync with the real catalog
+            // name. Both directory selections may change the website source.
             $set('detail_reference_'.$kind, is_string($state) ? trim($state) : null);
-            if ($isVenue) {
-                self::fillVenueSnapshot($state, $set);
-            }
+            self::fillDirectorySnapshot($get, $set);
         });
 
         return $field;
     }
 
-    private static function fillVenueSnapshot(mixed $state, Set $set): void
+    /**
+     * Directory selection refreshes effective inherited values, including
+     * Venue-first/Organizer-second Website. A manually authored override
+     * stays untouched; only empty override fields can acquire a default.
+     */
+    private static function fillDirectorySnapshot(Get $get, Set $set): void
     {
-        if (! is_string($state) || trim($state) === '') {
-            // No linked Venue: leave the Exhibition's independent address intact.
-            return;
-        }
-        $venue = ExhibitionVenuePreset::query()->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($state))])->first();
-        if (! $venue instanceof ExhibitionVenuePreset) {
-            return;
-        }
-        foreach ([
-            'website' => 'external_url',
-            'street' => 'location_text',
-            'postal_code' => 'postal_code',
-            'city' => 'city',
-            'country' => 'country',
-        ] as $source => $target) {
-            $set($target, $venue->getAttribute($source));
+        $venue = $get('venue');
+        $organizer = $get('organizer');
+        $overridden = (bool) $get('override_details_enabled');
+
+        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails(
+            is_string($venue) ? $venue : null,
+            is_string($organizer) ? $organizer : null,
+        ) as $field => $value) {
+            if (! $overridden || blank($get($field))) {
+                $set($field, $value);
+            }
         }
     }
-
 
 }

@@ -410,9 +410,10 @@ final class ExhibitionEditorialService
     }
 
     /**
-     * The venue is a source of initial, independent Exhibition snapshots, not
-     * an ongoing link to mutable directory details. Apply it only on creation,
-     * a deliberate venue change, or when retiring an enabled detail override.
+     * Directory values initialize independent Exhibition snapshots, not
+     * live references to mutable catalog records. The physical location
+     * comes from Venue; Website prefers Venue, then Organizer. Refresh only
+     * when names change or a formerly enabled details override is disabled.
      */
     private function venueDefaultsWhenNotOverridden(array $payload, ?Exhibition $entry): array
     {
@@ -423,28 +424,24 @@ final class ExhibitionEditorialService
         }
 
         $venueName = trim((string) ($payload['venue'] ?? $entry?->getAttribute('venue') ?? ''));
-        $previousName = trim((string) ($entry?->getAttribute('venue') ?? ''));
+        $organizerName = trim((string) ($payload['organizer'] ?? $entry?->getAttribute('organizer') ?? ''));
+        $previousVenue = trim((string) ($entry?->getAttribute('venue') ?? ''));
+        $previousOrganizer = trim((string) ($entry?->getAttribute('organizer') ?? ''));
         $venueChanged = array_key_exists('venue', $payload)
-            && mb_strtolower($venueName) !== mb_strtolower($previousName);
+            && mb_strtolower($venueName) !== mb_strtolower($previousVenue);
+        $organizerChanged = array_key_exists('organizer', $payload)
+            && mb_strtolower($organizerName) !== mb_strtolower($previousOrganizer);
         $overrideDisabled = (bool) ($entry?->getAttribute('override_details_enabled') ?? false)
             && array_key_exists('override_details_enabled', $payload)
             && $payload['override_details_enabled'] === false;
 
-        if ($entry !== null && ! $venueChanged && ! $overrideDisabled) {
+        if ($entry !== null && ! $venueChanged && ! $organizerChanged && ! $overrideDisabled) {
             return $payload;
         }
 
-        $venue = $venueName === '' ? null : \App\Models\ExhibitionVenuePreset::query()
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($venueName)])->first();
-
-        foreach ([
-            'website' => 'external_url',
-            'street' => 'location_text',
-            'postal_code' => 'postal_code',
-            'city' => 'city',
-            'country' => 'country',
-        ] as $source => $target) {
-            $payload[$target] = $venue?->getAttribute($source);
+        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails($venueName, $organizerName)
+            as $target => $inheritedValue) {
+            $payload[$target] = $inheritedValue;
         }
         foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
             $payload['show_'.$field] = true;

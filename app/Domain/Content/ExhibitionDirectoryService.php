@@ -49,6 +49,50 @@ final class ExhibitionDirectoryService
         return $name;
     }
 
+    /**
+     * Resolve the directory-derived detail values used by the Exhibition
+     * editor and by save-time snapshots. A Venue is the physical address;
+     * its website takes priority, followed by the Organizer website.
+     * The selected names themselves are never replaced with other records.
+     *
+     * @return array{external_url:?string,location_text:?string,postal_code:?string,city:?string,country:?string}
+     */
+    public function inheritedDetails(?string $venueName, ?string $organizerName): array
+    {
+        $venueName = trim((string) $venueName);
+        $organizerName = trim((string) $organizerName);
+        $cacheKey = 'exhibition.directory.inherited.'.hash('sha256', mb_strtolower($venueName)."\0".mb_strtolower($organizerName));
+        $request = request();
+
+        if ($request->attributes->has($cacheKey)) {
+            return $request->attributes->get($cacheKey);
+        }
+
+        $venue = $venueName === '' ? null : ExhibitionVenuePreset::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($venueName)])->first();
+        $organizer = $organizerName === '' ? null : ExhibitionOrganizerPreset::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($organizerName)])->first();
+
+        $text = static function (mixed $value): ?string {
+            $value = is_string($value) ? trim($value) : '';
+
+            return $value === '' ? null : $value;
+        };
+
+        $details = [
+            'external_url' => $text($venue?->getAttribute('website'))
+                ?? $text($organizer?->getAttribute('website')),
+            'location_text' => $text($venue?->getAttribute('street')),
+            'postal_code' => $text($venue?->getAttribute('postal_code')),
+            'city' => $text($venue?->getAttribute('city')),
+            'country' => $text($venue?->getAttribute('country')),
+        ];
+
+        $request->attributes->set($cacheKey, $details);
+
+        return $details;
+    }
+
     /** @return EloquentCollection<int, ExhibitionOrganizerPreset> */
     public function organizers(): EloquentCollection
     {
