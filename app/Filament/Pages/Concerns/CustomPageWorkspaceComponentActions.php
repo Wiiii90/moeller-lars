@@ -191,9 +191,7 @@ trait CustomPageWorkspaceComponentActions
         }
 
         $this->customStagePanel = $panel;
-        if ($panel === 'settings') {
-            $this->refreshCustomStageSettings();
-        } elseif ($panel === 'layout') {
+        if ($panel === 'layout') {
             $this->refreshCustomStageLayoutForm();
         }
         $this->syncCustomPreviewFocus(forceRefresh: true);

@@ -82,9 +82,6 @@ final class CustomPageWorkspace extends Page
     /** Compact visual Layout inspector state for the selected canonical Layout. */
     public array $customStageLayoutData = [];
 
-    /** Autosaved Custom Page-wide settings, shared with the canonical editorial owner. */
-    public array $customStageSettingsData = [];
-
     public ?string $customPreviewFocusedTarget = null;
 
     /** @var array<string, mixed> */
