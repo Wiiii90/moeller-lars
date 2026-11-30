@@ -8,7 +8,6 @@ use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
 use App\Filament\Pages\Concerns\CustomPageWorkspacePresentationHelpers;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceTargetHelpers;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -29,7 +28,6 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspacePresentationHelpers;
     use CustomPageWorkspaceProjectionState;
     use CustomPageWorkspaceSelectedStage;
-    use CustomPageWorkspaceTargetHelpers;
 
     private const PAGE_SIZES = [25, 50, 100];
 

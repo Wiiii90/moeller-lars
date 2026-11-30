@@ -9,9 +9,7 @@ use App\Filament\Pages\Concerns\GalleryWorkspaceArtworkDialogs;
 use App\Filament\Pages\Concerns\GalleryWorkspaceBatchActions;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDataProjection;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDirectUpload;
-use App\Filament\Pages\Concerns\GalleryWorkspaceFormSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceMoveActions;
-use App\Filament\Pages\Concerns\GalleryWorkspaceReadinessSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceUploadSettings;
 use App\Models\Artwork;
@@ -37,9 +35,7 @@ final class GalleryWorkspace extends Page
     use GalleryWorkspaceBatchActions;
     use GalleryWorkspaceDataProjection;
     use GalleryWorkspaceDirectUpload;
-    use GalleryWorkspaceFormSupport;
     use GalleryWorkspaceMoveActions;
-    use GalleryWorkspaceReadinessSupport;
     use GalleryWorkspaceSelectionSupport;
     use GalleryWorkspaceUploadSettings;
     use WithFileUploads;
@@ -434,5 +430,16 @@ final class GalleryWorkspace extends Page
         );
 
         return $normalized;
+    }
+
+    private function notifyValidationFailure(string $title, ValidationException $exception): void
+    {
+        $message = collect($exception->errors())->flatten()->first();
+
+        app(AdminNotifier::class)->notification(
+            title: $title,
+            body: is_string($message) ? $message : 'The requested Gallery change is not valid.',
+            status: 'danger',
+        );
     }
 }
