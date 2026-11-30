@@ -167,7 +167,7 @@ trait CustomPageWorkspaceComponentActions
         // Tabs are locally visible first. Deferred Livewire synchronization
         // may already have set this panel before its action is invoked.
         if ($this->selectedCustomComponentTarget !== null) {
-            $this->rememberCustomSelectedEdit();
+            $this->rememberCustomSelectedEdit(false);
         }
         $this->customStagePanel = $panel;
         $needsSelectedMount = $panel === 'selected'

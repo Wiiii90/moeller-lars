@@ -63,7 +63,7 @@ trait CustomPageWorkspaceSelectedStage
         $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
     }
 
-    public function rememberCustomSelectedEdit(): void
+    public function rememberCustomSelectedEdit(bool $refreshPreview = true): void
     {
         $target = $this->selectedCustomComponentTarget;
         if ($target === null || ! isset($this->customStageSelectedDrafts[$target])) {
@@ -78,7 +78,7 @@ trait CustomPageWorkspaceSelectedStage
                 ...$this->customStageSelectedDrafts[$target]['form'],
                 ...$state,
             ];
-            if ($this->customStagePanel === 'selected') {
+            if ($refreshPreview && $this->customStagePanel === 'selected') {
                 $this->syncCustomPreviewFocus(forceRefresh: true);
             }
         }
