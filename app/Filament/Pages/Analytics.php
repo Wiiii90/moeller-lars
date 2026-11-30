@@ -321,12 +321,9 @@ final class Analytics extends Page
             $this->matomo['artwork_event_series'] ?? [],
         );
 
-        $warnings = array_values(array_filter(
-            $this->matomo['warnings'] ?? [],
-            static fn (mixed $warning): bool => is_string($warning),
-        ));
-        $eventsAvailable = ! in_array('Events report is unavailable.', $warnings, true);
-        $artworkEventsAvailable = ! in_array('Per-artwork interaction report is unavailable.', $warnings, true);
+        $availability = AnalyticsReportAvailability::fromReport($this->matomo);
+        $eventsAvailable = $availability->isAvailable('events');
+        $artworkEventsAvailable = $availability->isAvailable('artwork_events');
 
         $this->interactionSignals = $this->buildInteractionSignals(
             $this->matomo['events'] ?? [],
