@@ -2,8 +2,13 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — upload completion auto-select now strictly depends on 0/n. Editor navigation latency traced to Livewire form rendering and full public iframe refresh; runtime timing/browser verification pending.
+**State:** Active — Public Gallery Artwork captions corrected at shared whitespace owner; browser/runtime verification pending. Upload selection and navigation latency findings remain recorded.
 
+
+## Current task (2026-11-30) — Public Artwork punctuation whitespace
+
+- In shared `resources/views/components/artwork-caption.blade.php`, field content previously ended with Blade newline/indentation before its closing span. This rendered one space before the existing CSS `::after` comma. Removed that trailing template whitespace by placing both title-link and plain text output flush with the closing field span.
+- Kept the separator CSS and whitespace **after** the comma unchanged. Gallery cards, Artwork detail and Artwork-backed Hero use this shared caption. Source checked, no runtime/browser/PHP Blade compilation or tests run. Browser check needed for direct Gallery, infinite batches and linked-title detail view.
 
 ## Current task (2026-11-30) — upload completion selection and editor navigation latency
 
