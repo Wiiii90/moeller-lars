@@ -10,7 +10,6 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\PageHeadingFields;
-use App\Filament\Support\PageMetaDescriptionField;
 use App\Models\SiteSection;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
@@ -37,10 +36,15 @@ trait ManagesSitePagesSelectedStage
     {
         return $schema
             ->components([
-                Grid::make(['default' => 1])->schema([
+                Grid::make(['default' => 1, 'md' => 2])->schema([
                     AdminControl::text('name', 'Name')
                         ->maxLength(160)->required(),
-                    AdminControl::select('type', 'Page type')
+                    AdminControl::select('parent_id', 'Parent')
+                        ->options(fn (): array => $this->parentOptions)
+                        ->nullable()->native()->placeholder(__('Top level'))
+                        ->visible(fn (Get $get): bool => ! $this->pagesSelectedIsHome()
+                            && $get('type') !== SiteSectionType::NavigationNode->value),
+                    AdminControl::select('type', 'Type')
                         ->options(fn (): array => array_diff_key(
                             array_map('__', SiteSectionType::compactOptions()),
                             $this->pagesSelectedIsHome() ? [SiteSectionType::NavigationNode->value => true] : [],
@@ -67,20 +71,6 @@ trait ManagesSitePagesSelectedStage
                         ->visible(fn (Get $get): bool => in_array($get('type'), [
                             SiteSectionType::Gallery->value, SiteSectionType::Journal->value,
                         ], true)),
-                    AdminControl::text('slug', 'Public slug')
-                        ->maxLength(80)->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
-                        ->required(fn (Get $get): bool => ! $this->pagesSelectedIsHome()
-                            && (SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false))
-                        ->disabled(fn (): bool => $this->pagesSelectedIsHome())
-                        ->visible(fn (Get $get): bool => $this->pagesSelectedIsHome()
-                            || (SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false)),
-                    AdminControl::select('parent_id', 'Parent page')
-                        ->options(fn (): array => $this->parentOptions)
-                        ->nullable()->native()->placeholder(__('Top level'))
-                        ->visible(fn (Get $get): bool => ! $this->pagesSelectedIsHome()
-                            && $get('type') !== SiteSectionType::NavigationNode->value),
-                    PageMetaDescriptionField::make()
-                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
                 ]),
                 PageHeadingFields::schema()
                     ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),

@@ -383,9 +383,15 @@ final class SitePages extends Page
     {
         return $schema
             ->components([
-                Grid::make(['default' => 1])->schema([
+                Grid::make(['default' => 1, 'md' => 2])->schema([
                     AdminControl::text('name', 'Name')->maxLength(160),
-                    AdminControl::select('type', 'Page type')
+                    AdminControl::select('parent_id', 'Parent')
+                        ->options(fn (): array => $this->parentOptions)
+                        ->placeholder(__('Top level'))
+                        ->native()
+                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
+                        ->nullable(),
+                    AdminControl::select('type', 'Type')
                         ->options(array_map('__', SiteSectionType::compactOptions()))
                         ->native()
                         ->live()
@@ -406,12 +412,6 @@ final class SitePages extends Page
                         ->visible(fn (Get $get): bool => in_array($get('type'), [
                             SiteSectionType::Gallery->value, SiteSectionType::Journal->value,
                         ], true)),
-                    AdminControl::select('parent_id', 'Navigation parent')
-                        ->options(fn (): array => $this->parentOptions)
-                        ->placeholder(__('Top level'))
-                        ->native()
-                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
-                        ->nullable(),
                 ]),
             ])
             ->statePath('pagesStageNewData');
