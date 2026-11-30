@@ -20,12 +20,6 @@ final class PublicationStateControl extends Component
         $publication = app(PublicationService::class);
 
         try {
-            if (! $publication->hasPendingChanges()) {
-                $this->dispatch('publication-state-changed', pending: false);
-
-                return;
-            }
-
             $checkpoint = $publication->commit($actor);
         } catch (Throwable $exception) {
             report($exception);
@@ -59,19 +53,8 @@ final class PublicationStateControl extends Component
                 report($notificationException);
             }
 
-            $this->dispatch('publication-state-changed', pending: true);
-
             return;
         }
-
-        try {
-            $pending = $publication->hasPendingChanges();
-        } catch (Throwable $exception) {
-            // A failed post-Commit status refresh is not a failed Commit.
-            report($exception);
-            $pending = false;
-        }
-        $this->dispatch('publication-state-changed', pending: $pending);
 
         if ($checkpoint === null) {
             return;
