@@ -2,12 +2,8 @@
 
 namespace App\Domain\Analytics;
 
-use InvalidArgumentException;
-
 final class ArtistReportingService
 {
-    private const PRESETS = ['today', '7d', '30d', '12m'];
-
     public function __construct(
         private readonly MatomoReportingClient $matomo,
         private readonly ArtworkAttentionReport $artworkAttention,
@@ -26,7 +22,7 @@ final class ArtistReportingService
     /** @return array<string, mixed> */
     public function dashboard(string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
@@ -56,7 +52,7 @@ final class ArtistReportingService
      */
     public function gallery(string $publicPath, array $artworkAnalyticsKeys, string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
         $keys = array_values(array_unique(array_filter(
             $artworkAnalyticsKeys,
             static fn (string $key): bool => trim($key) !== '',
@@ -79,10 +75,7 @@ final class ArtistReportingService
 
         return [
             ...$this->base($report),
-            'page' => [
-                'visits' => $this->pathMetric($report, $publicPath, 'nb_visits'),
-                'views' => $this->pathMetric($report, $publicPath, 'nb_hits'),
-            ],
+            'page' => $this->pageMetrics($report, $publicPath),
             'artworks' => $attention,
             'artwork_interactions' => $interactions === null
                 ? $this->unavailableMetric()
@@ -100,14 +93,11 @@ final class ArtistReportingService
      */
     public function customPage(string $publicPath, string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
-            'page' => [
-                'visits' => $this->pathMetric($report, $publicPath, 'nb_visits'),
-                'views' => $this->pathMetric($report, $publicPath, 'nb_hits'),
-            ],
+            'page' => $this->pageMetrics($report, $publicPath),
             'contact_messages' => $this->eventMetric($report, 'contact_submit_success'),
             'contact_messages_scope' => 'site-wide',
         ];
@@ -121,14 +111,11 @@ final class ArtistReportingService
      */
     public function blog(?string $publicPostPath = null, string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
-            'post' => $publicPostPath === null ? null : [
-                'visits' => $this->pathMetric($report, $publicPostPath, 'nb_visits'),
-                'views' => $this->pathMetric($report, $publicPostPath, 'nb_hits'),
-            ],
+            'post' => $publicPostPath === null ? null : $this->pageMetrics($report, $publicPostPath),
             'reads' => $this->eventMetric($report, 'blog_view'),
             'top_posts' => $this->contentDataset($report, '/blog/'),
         ];
@@ -137,14 +124,11 @@ final class ArtistReportingService
     /** @return array<string, mixed> */
     public function exhibitions(string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
-            'page' => [
-                'visits' => $this->pathMetric($report, '/exhibitions', 'nb_visits'),
-                'views' => $this->pathMetric($report, '/exhibitions', 'nb_hits'),
-            ],
+            'page' => $this->pageMetrics($report, '/exhibitions'),
             'views' => $this->eventMetric($report, 'exhibition_view'),
             'external_clicks' => $this->eventMetric($report, 'exhibition_external_click'),
             'directions_clicks' => $this->eventMetric($report, 'exhibition_directions_click'),
@@ -154,7 +138,7 @@ final class ArtistReportingService
     /** @return array<string, mixed> */
     public function contact(string $range = '30d'): array
     {
-        $report = $this->report($range);
+        $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
@@ -162,16 +146,6 @@ final class ArtistReportingService
             'email_clicks' => $this->eventMetric($report, 'email_click'),
             'instagram_clicks' => $this->eventMetric($report, 'instagram_click'),
         ];
-    }
-
-    /** @return array<string, mixed> */
-    private function report(string $range): array
-    {
-        if (! in_array($range, self::PRESETS, true)) {
-            throw new InvalidArgumentException('Unsupported analytics range.');
-        }
-
-        return $this->matomo->report($range);
     }
 
     /**
@@ -231,12 +205,7 @@ final class ArtistReportingService
      */
     private function eventMetric(array $report, string $action): array
     {
-        if (! $this->humanReportAvailable($report)) {
-            return $this->unavailableMetric();
-        }
-
-        $availability = AnalyticsReportAvailability::fromReport($report);
-        if (! $availability->isAvailable('events')) {
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable('events')) {
             return $this->unavailableMetric();
         }
 
@@ -255,17 +224,12 @@ final class ArtistReportingService
 
     /**
      * @param  array<string, mixed>  $report
-     * @return array{state:string,value:float|null}
+     * @return array{visits:array{state:string,value:float|null},views:array{state:string,value:float|null}}
      */
-    private function pathMetric(array $report, string $path, string $metric): array
+    private function pageMetrics(array $report, string $path): array
     {
-        if (! $this->humanReportAvailable($report)) {
-            return $this->unavailableMetric();
-        }
-
-        $availability = AnalyticsReportAvailability::fromReport($report);
-        if (! $availability->isAvailable('content')) {
-            return $this->unavailableMetric();
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable('content')) {
+            return ['visits' => $this->unavailableMetric(), 'views' => $this->unavailableMetric()];
         }
 
         $path = $this->normalizePath($path);
@@ -274,12 +238,17 @@ final class ArtistReportingService
                 continue;
             }
 
-            return is_numeric($row[$metric] ?? null)
-                ? $this->availableMetric((float) $row[$metric])
-                : $this->unavailableMetric();
+            return [
+                'visits' => is_numeric($row['nb_visits'] ?? null)
+                    ? $this->availableMetric((float) $row['nb_visits'])
+                    : $this->unavailableMetric(),
+                'views' => is_numeric($row['nb_hits'] ?? null)
+                    ? $this->availableMetric((float) $row['nb_hits'])
+                    : $this->unavailableMetric(),
+            ];
         }
 
-        return $this->availableMetric(0.0);
+        return ['visits' => $this->availableMetric(0.0), 'views' => $this->availableMetric(0.0)];
     }
 
     /**
@@ -288,12 +257,7 @@ final class ArtistReportingService
      */
     private function dataset(array $report, string $name): array
     {
-        if (! $this->humanReportAvailable($report)) {
-            return ['state' => 'unavailable', 'rows' => []];
-        }
-
-        $availability = AnalyticsReportAvailability::fromReport($report);
-        if (! $availability->isAvailable($name)) {
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable($name)) {
             return ['state' => 'unavailable', 'rows' => []];
         }
 
@@ -329,12 +293,7 @@ final class ArtistReportingService
      */
     private function artworkDataset(array $report, array $keys): array
     {
-        if (! $this->humanReportAvailable($report)) {
-            return ['state' => 'unavailable', 'rows' => []];
-        }
-
-        $availability = AnalyticsReportAvailability::fromReport($report);
-        if (! $availability->isAvailable('artwork_events')) {
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable('artwork_events')) {
             return ['state' => 'unavailable', 'rows' => []];
         }
 

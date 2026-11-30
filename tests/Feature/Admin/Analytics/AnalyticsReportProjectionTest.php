@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Analytics\AnalyticsReportAvailability;
+use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Analytics\MatomoReportingClient;
 use App\Filament\Pages\Analytics;
 use App\Models\User;
@@ -177,7 +178,8 @@ it('caches structured availability and preserves it when live reporting fails', 
         'avg_time_on_site' => 0,
         'bounce_rate' => '0%',
     ];
-    // Events and countries fail independently; all other empty row reports succeed.
+    // A real content row has visits but no pageview count; events and countries fail independently.
+    $payload[3] = [['label' => '/gallery', 'nb_visits' => 3]];
     $payload[10] = ['result' => 'error'];
     $payload[20] = ['result' => 'error'];
 
@@ -202,6 +204,12 @@ it('caches structured availability and preserves it when live reporting fails', 
         ->and($availability->isAvailable('countries'))->toBeFalse()
         ->and($availability->isAvailable('series'))->toBeFalse()
         ->and($client->report()['cache'])->toBe('fresh');
+
+    $projection = app(ArtistReportingService::class)->customPage('/gallery/?source=example');
+    expect($projection['page'])->toBe([
+        'visits' => ['state' => 'available', 'value' => 3.0],
+        'views' => ['state' => 'unavailable', 'value' => null],
+    ])->and($projection['contact_messages'])->toBe(['state' => 'unavailable', 'value' => null]);
 
     Cache::forget($freshKey);
     $stale = $client->report();
