@@ -30,11 +30,7 @@ final class CustomPageModuleService
             $category = ArtworkCategory::query()->create([
                 'slug' => 'custom-module-'.Str::uuid(),
                 'name' => trim($name) !== '' ? mb_substr($name, 0, 160) : 'Gallery',
-                'state' => 'published',
-                'show_in_navigation' => false,
-                'show_on_home' => false,
                 'artwork_pages_enabled' => false,
-                'position' => 0,
             ]);
             $module->forceFill(['artwork_category_id' => $category->getKey()])->save();
         } elseif ($type === 'hero_artworks') {

@@ -315,7 +315,8 @@ trait CustomPageWorkspaceModuleActions
                     'hero_artworks' => [
                         Select::make('enabled_gallery_ids')->label('Gallery sources')->multiple()
                             ->options(fn (): array => ArtworkCategory::query()
-                                ->whereHas('siteSection')->where('state', 'published')
+                                ->whereHas('siteSection', static fn ($section) =>
+                                $section->where('state', 'published'))
                                 ->orderBy('name')->pluck('name', 'id')->all())
                             ->searchable(),
                         AdminControl::select('group_source', 'Source mode')->native()
