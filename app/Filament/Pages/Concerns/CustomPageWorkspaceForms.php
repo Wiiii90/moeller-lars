@@ -27,57 +27,6 @@ use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceForms
 {
-    /** Existing visual Layout dialog owns these immediate-edit controls. */
-    public function customStageLayoutForm(Schema $schema): Schema
-    {
-        return $schema
-            ->components([
-                Grid::make(['default' => 1, 'sm' => 2])->schema([
-                    AdminControl::text('name', 'Name')
-                        ->maxLength(160)->columnSpanFull()->live(onBlur: true)
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('name', $state)),
-                    AdminControl::select('layout_mode', 'Arrangement')
-                        ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
-                        ->columnSpanFull()->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('layout_mode', $state)),
-                    AdminControl::select('rows', 'Rows')
-                        ->options(array_combine(range(1, 12), array_map('strval', range(1, 12))))
-                        ->disabled(fn (Get $get): bool => $get('layout_mode') === 'columns')
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('rows', $state)),
-                    AdminControl::select('columns', 'Columns')
-                        ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4'])
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('columns', $state)),
-                    Grid::make()->columns(fn (Get $get): int => max(1, min(4, (int) $get('columns'))))
-                        ->schema($this->layoutWidthInputs(immediate: true))
-                        ->columnSpanFull(),
-                ]),
-            ])
-            ->statePath('customStageLayoutData');
-    }
-
-    private function refreshCustomStageLayoutForm(): void
-    {
-        $selected = $this->stageSelectedLayoutId !== null
-            ? $this->stageLayoutById($this->stageSelectedLayoutId) : null;
-        if ($selected === null) {
-            $this->stageSelectedLayoutId = null;
-            $this->customStageLayoutForm->fill([]);
-
-            return;
-        }
-
-        $layout = $selected['block'];
-        $this->customStageLayoutForm->fill([
-            'name' => $layout['name'] ?? '',
-            'layout_mode' => $layout['layout_mode'] ?? 'rows',
-            'columns' => $layout['columns'] ?? 2,
-            'rows' => $layout['rows'] ?? 1,
-            ...$this->layoutWidthData($layout),
-        ]);
-    }
-
     /** @param array<string,mixed> $layout
      * @return array<string,int>
      */
@@ -92,7 +41,7 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return list<mixed> */
-    private function layoutWidthInputs(bool $immediate = false): array
+    private function layoutWidthInputs(): array
     {
         $inputs = [];
         for ($number = 1; $number <= 4; $number++) {
@@ -106,13 +55,13 @@ trait CustomPageWorkspaceForms
                 ->live(onBlur: true)
                 ->visible(fn (Get $get): bool => $number <= (int) $get('columns'))
                 ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
-                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set, $immediate));
+                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set));
         }
 
         return $inputs;
     }
 
-    private function rebalanceLayoutWidthInput(int $index, mixed $state, Get $get, Set $set, bool $immediate): void
+    private function rebalanceLayoutWidthInput(int $index, mixed $state, Get $get, Set $set): void
     {
         $count = max(1, min(4, (int) $get('columns')));
         $values = [];
@@ -124,9 +73,6 @@ trait CustomPageWorkspaceForms
         );
         foreach ($balanced as $number => $width) {
             $set('column_width_'.($number + 1), $width);
-        }
-        if ($immediate) {
-            $this->setStageLayoutColumnWidths($balanced);
         }
     }
 
@@ -786,18 +732,6 @@ trait CustomPageWorkspaceForms
         }
 
         return array_values(array_unique($selected));
-    }
-
-    /** @return array{index:int,block:array<string,mixed>}|null */
-    private function stageLayoutById(string $id): ?array
-    {
-        foreach ($this->settings()->components() as $index => $block) {
-            if (($block['type'] ?? null) === 'layout' && ($block['id'] ?? null) === $id) {
-                return ['index' => $index, 'block' => $block];
-            }
-        }
-
-        return null;
     }
 
     /** The visual canvas projects the same layout document as the Public renderer. */

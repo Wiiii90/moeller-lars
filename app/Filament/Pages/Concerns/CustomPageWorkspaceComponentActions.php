@@ -5,7 +5,6 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Domain\Content\LayoutColumnWidths;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
@@ -189,26 +188,10 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    public function focusStageComponent(int $index, string $type): void
-    {
-        try {
-            $block = $this->componentAt($index, $type);
-        } catch (ValidationException $exception) {
-            $this->stageValidationFailure('Component selection changed', $exception);
-            return;
-        }
-
-        $this->stageLayoutFocusedTarget = $index.':'.$type;
-        $this->stageSelectedLayoutId = $type === 'layout' ? (string) ($block['id'] ?? '') : null;
-        $this->refreshCustomStageLayoutForm();
-        $this->syncCustomPreviewFocus(forceRefresh: true);
-    }
-
     /** Canvas drag changes the canonical layout-area relationship, not table markup. */
     public function sortStageComponent(string $target, int $position, int|string|null $groupId = null): void
     {
         try {
-            $selectedLayoutId = $this->stageSelectedLayoutId;
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
                 $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
             );
@@ -216,94 +199,12 @@ trait CustomPageWorkspaceComponentActions
                 return;
             }
 
-            // Index-based table targets must be cleared after reordering.
-            // A selected Layout, however, has a persistent ID: restore that
-            // inspector after refreshing rather than collapsing it on drop.
             $this->clearSelections();
             $this->reloadWorkspace();
-            if ($selectedLayoutId !== null && ($selected = $this->stageLayoutById($selectedLayoutId)) !== null) {
-                $this->stageSelectedLayoutId = $selectedLayoutId;
-                $this->stageLayoutFocusedTarget = $selected['index'].':layout';
-                $this->refreshCustomStageLayoutForm();
-            }
-
             app(AdminNotifier::class)->notification(title: 'Layout placement updated', status: 'success');
         } catch (ValidationException $exception) {
             $this->reloadWorkspace();
             $this->stageValidationFailure('Layout placement unchanged', $exception);
-        }
-    }
-
-    /** Immediate Layout edits share the same domain resize/validation owner as Edit. */
-    public function setStageLayoutProperty(string $field, mixed $value): void
-    {
-        if (! in_array($field, ['name', 'layout_mode', 'columns', 'rows'], true)
-            || $this->stageSelectedLayoutId === null) {
-            return;
-        }
-
-        $selected = $this->stageLayoutById($this->stageSelectedLayoutId);
-        if ($selected === null) {
-            $this->stageSelectedLayoutId = null;
-            $this->refreshCustomStageLayoutForm();
-
-            return;
-        }
-
-        $old = $selected['block'];
-        $name = $field === 'name' ? (string) $value : (string) ($old['name'] ?? '');
-        $columns = $field === 'columns' ? (int) $value : (int) $old['columns'];
-        $mode = $field === 'layout_mode' ? (string) $value : (string) ($old['layout_mode'] ?? 'rows');
-        $rows = $mode === 'columns' ? 1 : ($field === 'rows' ? (int) $value : (int) $old['rows']);
-        $widths = LayoutColumnWidths::resize(LayoutColumnWidths::forBlock($old), $columns);
-
-        try {
-            $updated = array_replace($old, CustomPageSetting::layoutBlock(
-                CustomPageSetting::componentPublished($old),
-                $columns, $rows, (string) ($old['gap'] ?? 'medium'),
-                $old, (string) ($old['column_layout'] ?? 'equal'), $mode,
-                $widths, $name,
-            ));
-            $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), $selected['index'], 'layout', $updated, $old,
-            );
-            $this->reloadWorkspace();
-            $this->refreshCustomStageLayoutForm();
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Layout updated', status: 'success');
-            }
-        } catch (ValidationException $exception) {
-            $this->refreshCustomStageLayoutForm();
-            $this->stageValidationFailure('Layout unchanged', $exception);
-        }
-    }
-
-    /** @param list<int> $widths */
-    public function setStageLayoutColumnWidths(array $widths): void
-    {
-        if ($this->stageSelectedLayoutId === null) {
-            return;
-        }
-        $selected = $this->stageLayoutById($this->stageSelectedLayoutId);
-        if ($selected === null) {
-            return;
-        }
-
-        $original = $selected['block'];
-        try {
-            $validated = LayoutColumnWidths::validated($widths, (int) $original['columns']);
-            $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), $selected['index'], 'layout',
-                [...$original, 'column_widths' => $validated], $original,
-            );
-            $this->reloadWorkspace();
-            $this->refreshCustomStageLayoutForm();
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Layout updated', status: 'success');
-            }
-        } catch (ValidationException $exception) {
-            $this->refreshCustomStageLayoutForm();
-            $this->stageValidationFailure('Layout unchanged', $exception);
         }
     }
 
