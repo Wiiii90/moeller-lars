@@ -26,5 +26,6 @@ Follow [Docs skill](../skills/docs/SKILL.md), [shared protocol](../README.md), `
 ## Next
 
 - Select the next **bounded** changed owner from the 30 November Dev source, e.g. Gallery/Hero media eligibility or shared Stage/tab latency, and inspect its existing canonical contract plus exact implementation/direct consumers. Do not copy stale Dev worker task files as contracts.
+- The Dummy Gallery editor/public candidate distinction is now recorded in the existing Public Hero contract after reading `GalleryHeroWorkspaceSourceActions`, `GalleryHeroResolver` and `PublicArtworkQuery`: editor selects eligible Working Artworks; public remains published-only. This source fix has not been browser-accepted. The separate `docs/media.md` warning about `MediaReferenceQuery` matching the retired `grid` type instead of current `layout` was rechecked against current `dev`: **that issue still exists**, so it must not be silently declared solved.
 - Continue guarded docs-only corrections with a checked lease and fresh `dev` source. Record precise unresolved topics and do not claim a whole-library sync.
 - A final complete source/links/generator review and any selective Docs→Dev publication require the distinct user-approved freeze and transfer gate. No CI, deployment, browser acceptance or native Docs checker has been executed in this Docs chat.
