@@ -14,6 +14,7 @@ use App\Domain\Content\SiteSectionType;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SitePreviewContext;
 use App\Filament\Pages\Concerns\ManagesSitePageDialogs;
+use App\Filament\Pages\Concerns\ManagesSitePagesSelectedStage;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
@@ -47,6 +48,7 @@ use UnitEnum;
 final class SitePages extends Page
 {
     use ManagesSitePageDialogs;
+    use ManagesSitePagesSelectedStage;
 
     protected static string|BackedEnum|null $navigationIcon = AdminIcon::Pages;
 
@@ -220,9 +222,7 @@ final class SitePages extends Page
 
     public function updatedSelectedSectionIds(): void
     {
-        $ids = $this->selectedIds();
-        $this->pagesStageSelectedSectionId = count($ids) === 1 ? $ids[0] : null;
-        $this->syncPagesPreviewFocus();
+        $this->onPagesStageSelectionChanged();
     }
 
     public function togglePagesPreviewAutoFocus(): void
@@ -315,13 +315,27 @@ final class SitePages extends Page
     public function showPagesStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)
-            || $this->pagesStagePanel === $panel) {
+            || $this->pagesStagePanel === $panel
+            || ($panel === 'selected' && $this->pagesStageSelectedIds() === [])) {
             return;
         }
 
+        if ($this->pagesStagePanel === 'selected') {
+            $this->rememberPagesSelectedEdit();
+        }
         $this->pagesStagePanel = $panel;
         if ($panel === 'settings') {
             $this->refreshPagesStageSettings();
+        } elseif ($panel === 'selected') {
+            $ids = $this->pagesStageSelectedIds();
+            if ($ids === []) {
+                $this->pagesStagePanel = 'create';
+
+                return;
+            }
+            if (! in_array($this->pagesStageSelectedSectionId, $ids, true)) {
+                $this->loadPagesSelectedEntry($ids[0]);
+            }
         }
 
         // Settings previews site-wide heading defaults on Home; other modes
@@ -462,10 +476,11 @@ final class SitePages extends Page
             $this->pageNumber = 1;
             $this->loadSections(navigationChanged: true);
             $id = (int) $section->getKey();
-            $this->pagesStageSelectedSectionId = $id;
+            // Creating a page does not implicitly check it in the table.
+            $this->pagesStageSelectedSectionId = null;
             $this->selectedSectionIds = [];
             $this->syncPagesPreviewFocus();
-            $this->pagesStagePanel = 'selected';
+            $this->pagesStagePanel = 'create';
             app(AdminNotifier::class)->notification(title: $section->nodeType()->label().' added', status: 'success');
         } catch (ValidationException $exception) {
             $this->validationNotification('Page was not added', $exception);
@@ -485,7 +500,7 @@ final class SitePages extends Page
         }
 
         $this->selectedSectionIds = $selected;
-        $this->syncPagesPreviewFocus();
+        $this->onPagesStageSelectionChanged();
     }
 
     public function sortSection(int $sectionId, int $position, int|string|null $groupId = null): void
