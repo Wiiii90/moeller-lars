@@ -4,14 +4,14 @@
         $homeImageViewerEnabled = (bool) (($isHome ?? false) && ($enableImageViewer ?? false));
     @endphp
     <div class="custom-page{{ $isHome ? ' home-components' : '' }}{{ $isEmbedded ? ' custom-page--embedded' : '' }}"
-        data-component-heading-alignment="{{ $componentSettings->componentHeadingAlignment() }}"
-        data-component-heading-divider="{{ $componentSettings->componentHeadingDivider() }}"
         @unless($isEmbedded)aria-label="{{ $label }}"@endunless @if ($homeImageViewerEnabled && ! $isEmbedded) data-artwork-viewer-sequence @endif>
         @foreach (\App\Models\CustomPageSetting::layoutProjection($blocks) as $blockIndex => $block)
             @php
                 $blockIndex = $block['_root_index'] ?? $blockIndex;
                 $type = is_array($block) ? ($block['type'] ?? null) : null;
                 $componentPublished = is_array($block) ? \App\Models\CustomPageSetting::componentPublished($block) : false;
+                $headingAlignment = is_array($block) ? $componentSettings->componentHeadingAlignmentFor($block) : 'left';
+                $headingDivider = is_array($block) ? $componentSettings->componentHeadingDividerFor($block) : 'none';
             @endphp
             @continue(! $isPreview && ! $componentPublished)
 
@@ -79,7 +79,7 @@
                             </style>
                         @endpush
                     @endif
-                    <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}">
+                    <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}" data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
                         @if ($componentSettings->componentHeadingVisible($block))
                             @php($mediaHeading = $componentSettings->componentHeadingText($block))
                             @if ($isHome)<h2>{{ $mediaHeading }}</h2>@else<h3>{{ $mediaHeading }}</h3>@endif
@@ -101,7 +101,8 @@
             @endif
 
             @if ($type === 'text')
-                <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component">
+                <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component"
+                    data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
                     <div class="custom-page__copy">
                         @php($textHeading = $componentSettings->componentHeadingText($block))
                         @if ($componentSettings->componentHeadingVisible($block) && filled($textHeading))
@@ -118,6 +119,7 @@
                 @php($template = $embedded[$blockIndex])
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__embedded custom-page__embedded--{{ $type }}"
+                    data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}"
                     aria-label="{{ ucwords(str_replace('_', ' ', $type)) }}">
                     @if ($componentSettings->componentHeadingVisible($block))
                         @php($embeddedHeading = $componentSettings->componentHeadingText($block))
@@ -144,7 +146,8 @@
             @endif
 
             @if ($type === 'contact')
-                <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact">
+                <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact"
+                    data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
                     <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
                 </div>
             @endif

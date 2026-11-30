@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\LayoutColumnWidths;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
@@ -302,7 +303,7 @@ trait CustomPageWorkspaceForms
                 ...($type === 'video' ? [
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
                 ] : []),
-                ...($editHeading ? [$this->componentHeadingToggle()] : []),
+                ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'layout' => [
                 Select::make('rows')->label('Rows')->options(array_combine(
@@ -326,10 +327,10 @@ trait CustomPageWorkspaceForms
                         ->options(['sequence' => 'Sequence', 'two_columns' => 'Two columns'])
                         ->default('sequence')->required(),
                 ] : []),
-                ...($editHeading ? [$this->componentHeadingToggle()] : []),
+                ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'text' => [
-                ...($editHeading ? [$this->componentHeadingToggle()] : []),
+                ...($editHeading ? [$this->componentHeadingPanel()] : []),
                 AdminPanelControl::make(
                     'Text Editor',
                     'text_enabled',
@@ -349,7 +350,7 @@ trait CustomPageWorkspaceForms
                 ),
             ],
             'contact' => [
-                ...($editHeading ? [$this->componentHeadingToggle($onContactChange)] : []),
+                ...($editHeading ? [$this->componentHeadingPanel($onContactChange)] : []),
                 $this->contactEditorField(
                     Toggle::make('contact_email_enabled')->label('Public Email')->default(true)->live(),
                     'contact_email_enabled', $onContactChange,
@@ -388,17 +389,39 @@ trait CustomPageWorkspaceForms
         };
     }
 
-    /** Per-component visibility is available only in Selected/Edit.
-     * New/Add inherits the Custom Page setting without any heading UI.
+    /** Edit/Selected override only; New/Add inherit the Custom Page default.
+     * Name supplies the heading text. Alignment and Divider use the same
+     * responsive two-field panel row as the Page heading settings.
      */
-    private function componentHeadingToggle(?Closure $onContactChange = null): mixed
+    private function componentHeadingPanel(?Closure $onContactChange = null): \Filament\Schemas\Components\Group
     {
-        $toggle = AdminControl::toggle('heading_enabled', 'Show heading')->live();
+        $alignment = AdminControl::select('heading_alignment', 'Alignment')
+            ->options(SitePageHeading::ALIGNMENTS)
+            ->default($this->settings()->componentHeadingAlignment())
+            ->native()->live();
+        $divider = AdminControl::select('heading_divider', 'Divider')
+            ->options(SitePageHeading::DIVIDERS)
+            ->default($this->settings()->componentHeadingDivider())
+            ->native()->live();
+
         if ($onContactChange !== null) {
-            $toggle->afterStateUpdated(fn (mixed $state) => $onContactChange('heading_enabled', (bool) $state));
+            $alignment->afterStateUpdated(
+                fn (mixed $state) => $onContactChange('heading_alignment', $state),
+            );
+            $divider->afterStateUpdated(
+                fn (mixed $state) => $onContactChange('heading_divider', $state),
+            );
         }
 
-        return $toggle->columnSpanFull();
+        return AdminPanelControl::make(
+            'Override heading', 'heading_enabled',
+            [AdminPanelControl::inlineFields([$alignment, $divider])],
+            $onContactChange === null ? null : fn (mixed $state) =>
+                $onContactChange('heading_enabled', (bool) $state),
+            collapsible: true,
+            bodyColumns: ['default' => 1],
+            dense: true,
+        );
     }
 
     /** @param array<string,mixed>|null $existing */
@@ -419,6 +442,37 @@ trait CustomPageWorkspaceForms
         }
 
         return $requested;
+    }
+
+    /** @param array<string,mixed> $data
+     * @param array<string,mixed>|null $existing
+     * @return array<string,string>
+     */
+    private function componentHeadingAppearancePayload(array $data, ?array $existing): array
+    {
+        if ($existing === null) {
+            return []; // New/Add always inherit the Custom Page defaults.
+        }
+
+        $settings = $this->settings();
+        $spec = [
+            'heading_alignment' => [SitePageHeading::ALIGNMENTS, $settings->componentHeadingAlignment()],
+            'heading_divider' => [SitePageHeading::DIVIDERS, $settings->componentHeadingDivider()],
+        ];
+        $attributes = [];
+        foreach ($spec as $field => [$options, $default]) {
+            $requested = $data[$field] ?? ($existing[$field] ?? $default);
+            if (! is_string($requested) || ! array_key_exists($requested, $options)) {
+                throw ValidationException::withMessages([
+                    $field => 'Choose a supported heading appearance.',
+                ]);
+            }
+            if ($requested !== $default) {
+                $attributes[$field] = $requested;
+            }
+        }
+
+        return $attributes;
     }
 
     /**
@@ -488,6 +542,8 @@ trait CustomPageWorkspaceForms
             ...$block,
             'name' => $block['name'] ?? ($block['title'] ?? ''),
             'heading_enabled' => $this->settings()->componentHeadingVisible($block),
+            'heading_alignment' => $this->settings()->componentHeadingAlignmentFor($block),
+            'heading_divider' => $this->settings()->componentHeadingDividerFor($block),
             'text_enabled' => filled($block['body'] ?? null),
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',
         ];
@@ -575,6 +631,7 @@ trait CustomPageWorkspaceForms
             if ($headingOverride !== null) {
                 $payload['heading_enabled'] = $headingOverride;
             }
+            $payload = [...$payload, ...$this->componentHeadingAppearancePayload($data, $existing)];
         }
 
         if ($type !== 'layout') {
@@ -671,6 +728,7 @@ trait CustomPageWorkspaceForms
             'published' => $published,
             ...(($this->componentHeadingOverride($data, $existing) !== null)
                 ? ['heading_enabled' => $this->componentHeadingOverride($data, $existing)] : []),
+            ...$this->componentHeadingAppearancePayload($data, $existing),
             ...((trim((string) ($data['name'] ?? ($existing['name'] ?? ''))) !== '')
                 ? ['name' => trim((string) ($data['name'] ?? ($existing['name'] ?? '')))] : []),
             'children' => [

@@ -31,7 +31,7 @@ final class PageHeadingFields
         // Create and Stage Selected, switching off must still submit "hide".
         return Group::make([
             Hidden::make('content_heading_mode')->default('inherit'),
-            AdminPanelControl::make('Show heading on this page', 'content_heading_enabled', [
+            AdminPanelControl::make('Override heading', 'content_heading_enabled', [
                 AdminPanelControl::inlineFields([$heading, $alignment, $divider], leadingHalf: true),
             ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
                 $mode = (bool) $state ? 'show' : 'hide';

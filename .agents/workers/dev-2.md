@@ -1,5 +1,12 @@
 # Dev Worker 2 — Custom Pages and user-assigned Pages Stage
 
+## Component Edit heading panel follow-up (2026-11-30, lease 47)
+
+- User requested the Page Edit label **Override heading** instead of **Show heading on this page**, and the same canonical AdminPanelControl in every eligible Custom Page component Edit dialog. Keep New/Add without heading controls and retain Name as the only heading text.
+- The existing Selected/Edit single **Show heading** toggle is replaced by **Override heading**, with shared inline Alignment/Divider selects. A block can store heading_alignment and heading_divider in its existing JSON; absent values inherit the per-Custom-Page Settings default. Both inherited values and block-level overrides are read by the same CustomPageSetting model and Public/Preview component-sequence renderer; no new DB schema is required.
+- The canonical AdminPanelControl inlineFields pair supplies the same panel-width responsive geometry as Pages. The Contact Edit dialog reuses its audited per-field callback for the three heading controls; other component Edit dialogs still persist with the existing Submit action; Selected remains a previewable Submit/Discard draft.
+- Runtime verification: Source inspection and checked branch commit only. PHP CLI lint, Filament form/browser behavior, actual CSS rendering, migrations and CI were not run in this tool-only environment. Before release, test the Page Edit label, media/text/embed/contact Edit and Selected panel visibility, New/Add exclusion, Contact field change persistence and the direct Public page for differing per-component styles.
+
 ## User correction — Pages and Custom Page heading grammar (2026-11-30, lease 47)
 
 - User rejects the Custom Page `Scope` paragraph, Heading behavior selection, any New/Add component heading controls, separate Heading text/Title entry, and the previous "Activate Page Heading" wording. Settings labels must be "Show page headings" (Pages) and "Show component headings" (Custom Page). Both Settings contexts have Alignment and Divider in the canonical `AdminPanelControl` as applicable.

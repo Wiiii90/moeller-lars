@@ -81,43 +81,45 @@
     min-width: 0;
 }
 
-/* Custom Page Settings owns content heading alignment and divider. Only
-   component title elements inherit them; embedded article headings do not. */
-.custom-page[data-component-heading-alignment="center"] :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading) { text-align: center; }
-.custom-page[data-component-heading-alignment="right"] :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading) { text-align: right; }
-.custom-page:not([data-component-heading-divider="none"]) :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading)::after {
-    content: "";
-    display: block;
-    margin-top: .55rem;
-    border-top: 1px solid rgba(111, 98, 83, .45);
+/* Component-level overrides inherit Custom Page heading defaults through the
+   canonical model. Scope each rule to its own heading, not embedded content. */
+.custom-page__component {
+    --component-heading-align: left;
+    --component-heading-divider-display: none;
+    --component-heading-divider-border: 0;
 }
-.custom-page[data-component-heading-divider="subtle"] :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading)::after { border-top-color: rgba(111, 98, 83, .23); }
-.custom-page[data-component-heading-divider="strong"] :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading)::after { border-top: 2px solid rgba(82, 70, 56, .7); }
-.custom-page[data-component-heading-divider="dotted"] :is(
-    .custom-page__copy > h2, .custom-page__copy > h3,
-    .custom-page__media > h2, .custom-page__media > h3,
-    .custom-page__embedded > h2, .custom-page__embedded > h3,
-    .custom-page__contact .category-heading)::after { border-top: 2px dotted rgba(93, 78, 62, .55); }
+.custom-page__component[data-component-heading-alignment="center"] {
+    --component-heading-align: center;
+}
+.custom-page__component[data-component-heading-alignment="right"] {
+    --component-heading-align: right;
+}
+.custom-page__component:not([data-component-heading-divider="none"]) {
+    --component-heading-divider-display: block;
+    --component-heading-divider-border: 1px solid rgba(111, 98, 83, .45);
+}
+.custom-page__component[data-component-heading-divider="subtle"] {
+    --component-heading-divider-border: 1px solid rgba(111, 98, 83, .23);
+}
+.custom-page__component[data-component-heading-divider="strong"] {
+    --component-heading-divider-border: 2px solid rgba(82, 70, 56, .7);
+}
+.custom-page__component[data-component-heading-divider="dotted"] {
+    --component-heading-divider-border: 2px dotted rgba(93, 78, 62, .55);
+}
+.custom-page__component > :is(h2, h3),
+.custom-page__component > .custom-page__copy > :is(h2, h3),
+.custom-page__component.custom-page__contact > .contact-section > .category-heading {
+    text-align: var(--component-heading-align);
+}
+.custom-page__component > :is(h2, h3)::after,
+.custom-page__component > .custom-page__copy > :is(h2, h3)::after,
+.custom-page__component.custom-page__contact > .contact-section > .category-heading::after {
+    content: "";
+    display: var(--component-heading-divider-display);
+    margin-top: .55rem;
+    border-top: var(--component-heading-divider-border);
+}
 
 /* One editorial heading scale for all content components; the overall
    Page heading remains one larger rank in the same family. */

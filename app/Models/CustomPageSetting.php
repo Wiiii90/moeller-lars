@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Content\DividerVariant;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SocialLinks;
@@ -109,6 +110,28 @@ final class CustomPageSetting extends Model
 
         return is_string($value) && in_array($value, ['none', ...self::DIVIDER_VARIANTS], true)
             ? $value : 'none';
+    }
+
+    /** Per-component heading style inherits its Custom Page defaults until
+     * an explicit block-level override exists.
+     *
+     * @param array<string,mixed> $block
+     */
+    public function componentHeadingAlignmentFor(array $block): string
+    {
+        $value = $block['heading_alignment'] ?? null;
+
+        return is_string($value) && array_key_exists($value, SitePageHeading::ALIGNMENTS)
+            ? $value : $this->componentHeadingAlignment();
+    }
+
+    /** @param array<string,mixed> $block */
+    public function componentHeadingDividerFor(array $block): string
+    {
+        $value = $block['heading_divider'] ?? null;
+
+        return is_string($value) && array_key_exists($value, SitePageHeading::DIVIDERS)
+            ? $value : $this->componentHeadingDivider();
     }
 
     /** Legacy mode values are read once and normalized to the existing
@@ -452,9 +475,16 @@ final class CustomPageSetting extends Model
                 ],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
-            if (! in_array($type, ['layout', 'legal_disclaimer', 'text', 'contact'], true)
-                && $this->componentHeadingOverride($block) !== null) {
-                $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
+            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+                if (! in_array($type, ['text', 'contact'], true)
+                    && $this->componentHeadingOverride($block) !== null) {
+                    $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
+                }
+                foreach (['heading_alignment', 'heading_divider'] as $field) {
+                    if (array_key_exists($field, $block)) {
+                        $canonical[$field] = $block[$field];
+                    }
+                }
             }
             if ($type !== 'layout') {
                 $name = $this->nullableTrimmedString($block['name'] ?? null);
@@ -683,6 +713,23 @@ final class CustomPageSetting extends Model
             $divider = $block['layout_divider_before'] ?? 'none';
             if (! is_string($divider) || ! in_array($divider, ['none', ...self::DIVIDER_VARIANTS], true)) {
                 throw ValidationException::withMessages(['blocks' => 'Choose a supported layout separator.']);
+            }
+
+            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+                $alignment = $block['heading_alignment'] ?? null;
+                if ($alignment !== null && (! is_string($alignment)
+                    || ! array_key_exists($alignment, SitePageHeading::ALIGNMENTS))) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'Choose a supported component heading alignment.',
+                    ]);
+                }
+                $headingDivider = $block['heading_divider'] ?? null;
+                if ($headingDivider !== null && (! is_string($headingDivider)
+                    || ! array_key_exists($headingDivider, SitePageHeading::DIVIDERS))) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'Choose a supported component heading divider.',
+                    ]);
+                }
             }
 
             $public = $requirePublicMedia && self::componentPublished($block)
