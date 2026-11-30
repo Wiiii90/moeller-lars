@@ -214,7 +214,12 @@ final class JournalEntryEditorSchema
         $reference = AdminControl::text('detail_reference_'.$name, $label)
             ->readOnly()
             ->dehydrated(false)
-            ->placeholder(static fn (Get $get): string => trim((string) ($get($name) ?? '')) ?: 'Not selected')
+            // This is the actual input value, not a placeholder or adjacent
+            // label. The catalog field above remains its only editor.
+            ->formatStateUsing(static fn (Get $get): ?string => is_string($get($name))
+                ? (trim($get($name)) ?: null)
+                : null)
+            ->placeholder('Not selected')
             ->extraFieldWrapperAttributes(['class' => 'journal-exhibition-detail-reference'], merge: true);
 
         return AdminPanelControl::trailingCheckboxRow(
@@ -666,9 +671,14 @@ final class JournalEntryEditorSchema
                 : 'Choose a saved organizer or type a new name. New organizers are added when the exhibition is saved. An organizer address does not replace the exhibition venue address.',
         )->live(onBlur: true);
 
-        if ($isVenue) {
-            $field->afterStateUpdated(static fn (mixed $state, Set $set) => self::fillVenueSnapshot($state, $set));
-        }
+        $field->afterStateUpdated(static function (mixed $state, Set $set) use ($kind, $isVenue): void {
+            // Keep the read-only reference input synchronized with the
+            // editable catalog selection without persisting a second name.
+            $set('detail_reference_'.$kind, is_string($state) ? trim($state) : null);
+            if ($isVenue) {
+                self::fillVenueSnapshot($state, $set);
+            }
+        });
 
         return $field;
     }

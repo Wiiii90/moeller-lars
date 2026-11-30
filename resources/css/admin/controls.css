@@ -1328,7 +1328,11 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-option-panel__trailing-checkbox-row :is(.fi-fo-field, .admin-control-field) { min-width: 0; }
 .admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(.fi-checkbox-input) {
     display: flex;
+    /* Filament places the checkbox first in the DOM. In this specific
+       trailing-control variant the requested visual order is Hide [x]. */
+    flex-direction: row-reverse;
     align-items: center;
+    justify-content: flex-start;
     gap: .35rem;
     white-space: nowrap;
 }
