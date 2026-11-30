@@ -475,7 +475,7 @@ final class Dashboard extends Page
                         ->options(DashboardNotificationRetention::options())
                         ->required(),
                     AdminPanelControl::settings('Convenience Settings', [
-                        AdminControl::toggle('delete_without_confirmation', 'Delete messages without confirmation')
+                        AdminControl::checkbox('delete_without_confirmation', 'Delete messages without confirmation')
                             ->live()
                             ->afterStateUpdated(static function (Get $get) use ($persist): void {
                                 $persist([

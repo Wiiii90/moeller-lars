@@ -1258,11 +1258,18 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     column-gap: .35rem;
     min-width: 0;
 }
+/* Match the native Gallery PanelControl switch-title label exactly:
+ * the shared Admin label color, uppercase weight and dense title rhythm.
+ * Settings has a disclosure instead of a master enable switch. */
 .admin-option-panel__heading {
     min-height: 1.55rem;
     display: flex;
     min-width: 0;
     align-items: center;
+    color: var(--admin-control-label-color);
     font-size: .73rem;
+    font-weight: 700;
+    letter-spacing: .012em;
     line-height: 1.2;
+    text-transform: uppercase;
 }

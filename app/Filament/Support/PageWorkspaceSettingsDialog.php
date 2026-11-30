@@ -60,8 +60,8 @@ final class PageWorkspaceSettingsDialog
                 ]);
             };
 
-        $delete = AdminControl::toggle($deleteField, 'Delete without confirmation')->live();
-        $publish = AdminControl::toggle(
+        $delete = AdminControl::checkbox($deleteField, 'Delete without confirmation')->live();
+        $publish = AdminControl::checkbox(
             $publishField,
             $this->scope === AdminAutoPublishPreferences::PAGES
                 ? 'Auto-publish new pages' : 'Auto-publish new components',
