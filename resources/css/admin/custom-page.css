@@ -178,7 +178,13 @@
     background: var(--admin-surface-subtle, transparent);
 }
 .custom-page-layout-stage__unpublished { width: .85rem; height: .85rem; opacity: .6; }
-@container (max-width: 28rem) {
+@container (max-width: 42rem) {
+    .custom-page-layout-stage__cells--columns-3,
+    .custom-page-layout-stage__cells--columns-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (max-width: 26rem) {
     .custom-page-layout-stage__cells { grid-template-columns: minmax(0, 1fr); }
 }
 

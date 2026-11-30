@@ -61,7 +61,16 @@
 .custom-page__layout-area--border-subtle { border-block-start: 1px solid rgba(111, 98, 83, .23); padding-block-start: .6rem; }
 .custom-page__layout-area--border-strong { border-block-start: 2px solid rgba(82, 70, 56, .7); padding-block-start: .6rem; }
 .custom-page__layout-area--border-dotted { border-block-start: 2px dotted rgba(93, 78, 62, .55); padding-block-start: .6rem; }
+/* All 1–4-column layouts are supported. At a compact content width,
+   3/4 columns fold into two; only the narrowest width stacks to one.
+   Area identity and order never depend on viewport width. */
 @container (max-width: 42rem) {
+    .custom-page__layout--columns-3,
+    .custom-page__layout--columns-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (max-width: 26rem) {
     .custom-page__layout { grid-template-columns: minmax(0, 1fr); }
 }
 
