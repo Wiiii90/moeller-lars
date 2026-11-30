@@ -262,7 +262,21 @@ trait CustomPageWorkspaceProjectionState
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);
         $projected = [];
-        $areaOptions = $this->layoutAreaOptions($blocks);
+        $localAreaOptions = [];
+        foreach ($blocks as $candidate) {
+            if (($candidate['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            $choices = [];
+            foreach ($candidate['areas'] ?? [] as $areaIndex => $area) {
+                if (is_string($area['id'] ?? null)) {
+                    $choices[$area['id']] = 'Area '.($areaIndex + 1);
+                }
+            }
+            foreach (array_keys($choices) as $areaId) {
+                $localAreaOptions[$areaId] = $choices;
+            }
+        }
         $needle = mb_strtolower(trim($this->componentSearch));
 
         foreach ($blocks as $index => $block) {
@@ -288,11 +302,6 @@ trait CustomPageWorkspaceProjectionState
 
             $content = $this->componentContent($settings, $block, $imageName, $sourceTitle);
             $areaId = $block['layout_area_id'] ?? null;
-            if (is_string($areaId) && isset($areaOptions[$areaId])) {
-                $content['secondary'] = trim(implode(', ', array_filter([
-                    $content['secondary'], $areaOptions[$areaId],
-                ], static fn (string $value): bool => $value !== '')));
-            }
 
             $embeddedChildren = [];
             if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
@@ -316,7 +325,7 @@ trait CustomPageWorkspaceProjectionState
                 'layout_area_id' => is_string($areaId) ? $areaId : null,
                 'layout_id' => $type === 'layout' ? ($block['id'] ?? null) : null,
                 'area_options' => is_string($areaId)
-                    ? $this->componentAreaOptionsFor($block) : [],
+                    ? ($localAreaOptions[$areaId] ?? []) : [],
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
                 'content' => $content,
                 'status' => $published ? 'Published' : 'Unpublished',
