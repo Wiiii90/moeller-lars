@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 1 | 52 | Active — shared date picker and AdminHelp source rechecked; live browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
+| Dev Worker 1 | 52 | Active — date picker self-closing event source-corrected; Alpine scope reproduction passed; live browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 2 | 50 | Active — Empty Space component source-implemented (shared editor, table, layout and renderer); browser/application acceptance pending | Pages and Custom Pages editor; embedded Gallery/Hero/Journal full child pages, sidebar navigation, Name link and table; coordinate Journal Dev Worker 1, Gallery Dev Worker 4 and Stage Dev Worker 6 | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 4 | 46 | Active — Artwork Edit Description wrapped in shared PanelControl presentation without changing public/data semantics; browser acceptance pending | Gallery/Artwork editor and Public Preview; coordinate with shared dialog owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
