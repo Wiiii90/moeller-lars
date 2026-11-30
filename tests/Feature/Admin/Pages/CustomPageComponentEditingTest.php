@@ -223,16 +223,16 @@ it('keeps Change type reachable when filtering makes drag sorting unavailable', 
         ->set('componentSearch', 'Component 2')
         ->mountAction('changeComponentType', [
             'componentIndex' => 1,
-            'componentType' => 'list',
-            'targetType' => 'divider',
+            'componentType' => 'text',
+            'targetType' => 'layout',
         ])
         ->callMountedAction()
         ->assertHasNoErrors();
 
     $blocks = $settings->fresh()->components();
-    expect($blocks[1]['type'])->toBe('divider')
-        ->and($blocks[0]['type'])->toBe('list')
-        ->and($blocks[2]['type'])->toBe('list');
+    expect($blocks[1]['type'])->toBe('layout')
+        ->and($blocks[0]['type'])->toBe('text')
+        ->and($blocks[2]['type'])->toBe('text');
 });
 
 it('persists consecutive component edits without closing the autosaving dialog', function (): void {
