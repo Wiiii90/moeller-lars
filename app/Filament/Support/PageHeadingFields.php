@@ -6,7 +6,6 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\SitePageHeading;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
-use App\Models\PublicContentSetting;
 use Closure;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Hidden;
@@ -24,26 +23,22 @@ final class PageHeadingFields
     public static function schema(?Closure $persist = null, string $successTitle = 'Page updated'): Group
     {
         [$heading, $alignment, $divider] = self::detailFields($persist, $successTitle);
-        // The single visible switch controls heading visibility. Turning it
-        // on uses the page's name unless Heading text supplies an override.
-        // Untouched inherited pages retain their Pages-level default.
-        // Keep the persisted mode outside the disabled optional body: on
-        // Create and Stage Selected, switching off must still submit "hide".
+        // The switch controls only this page's explicit override. Inherit
+        // preserves all global defaults even when globally visible. Its
+        // form state must never mirror effective heading visibility.
         return Group::make([
             Hidden::make('content_heading_mode')->default('inherit'),
             AdminPanelControl::make('Override heading', 'content_heading_enabled', [
                 AdminPanelControl::inlineFields([$heading, $alignment, $divider], leadingHalf: true),
             ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
-                $mode = (bool) $state ? 'show' : 'hide';
+                $mode = (bool) $state ? 'show' : 'inherit';
                 $set('content_heading_mode', $mode);
                 self::persist($livewire, $persist, 'content_heading_mode', $mode, $successTitle);
             },
                 collapsible: true,
                 bodyColumns: ['default' => 1],
                 dense: true,
-                defaultEnabled: $persist === null
-                    ? (bool) PublicContentSetting::general()->getAttribute('page_heading_enabled')
-                    : null,
+                defaultEnabled: false,
             ),
         ])->columns(1)->columnSpanFull();
     }

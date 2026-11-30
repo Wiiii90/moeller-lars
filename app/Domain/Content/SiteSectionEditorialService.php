@@ -41,17 +41,17 @@ final class SiteSectionEditorialService
             if (! $fresh->nodeType()->hasPublicPage()) {
                 throw ValidationException::withMessages(['content_heading_enabled' => 'This navigation-only node has no public content heading.']);
             }
+            // Callers using the historical boolean alone still express a
+            // local override. An explicit mode remains the canonical owner.
+            $mode = $data['content_heading_mode']
+                ?? (array_key_exists('content_heading_enabled', $data)
+                    ? ((bool) $data['content_heading_enabled'] ? 'show' : 'inherit')
+                    : SitePageHeading::mode($fresh));
             $values = SitePageHeading::validated([
                 ...SitePageHeading::formState($fresh),
                 ...$data,
+                'content_heading_mode' => $mode,
             ]);
-            // The local visibility control writes a three-state override.
-            // Keep the historical boolean in sync for every existing reader
-            // and the Edit form when the user explicitly shows or hides it.
-            if (array_key_exists('content_heading_mode', $data)
-                && $values['content_heading_mode'] !== 'inherit') {
-                $values['content_heading_enabled'] = $values['content_heading_mode'] === 'show';
-            }
             $fresh->fill($values);
             if ($fresh->isDirty()) {
                 $fresh->save();

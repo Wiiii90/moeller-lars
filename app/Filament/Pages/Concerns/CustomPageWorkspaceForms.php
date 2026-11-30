@@ -429,13 +429,14 @@ trait CustomPageWorkspaceForms
             return $old;
         }
         $requested = (bool) $data['heading_enabled'];
-        // Editing unrelated fields must not turn inherited headings into
-        // fixed individual overrides of today's global value.
-        if ($old === null && $requested === $this->settings()->componentHeadingDefault()) {
-            return null;
+        // The UI switch represents an explicit individual override, not the
+        // current global visibility. Keep old explicit hidden values when
+        // editing unrelated fields, but a newly disabled override inherits.
+        if ($requested) {
+            return true;
         }
 
-        return $requested;
+        return $old === false ? false : null;
     }
 
     /** @param array<string,mixed> $data
@@ -446,6 +447,10 @@ trait CustomPageWorkspaceForms
     {
         if ($existing === null) {
             return []; // New/Add always inherit the Custom Page defaults.
+        }
+
+        if ($this->componentHeadingOverride($data, $existing) !== true) {
+            return []; // Inherit both style values when no local heading override.
         }
 
         $settings = $this->settings();
@@ -461,9 +466,9 @@ trait CustomPageWorkspaceForms
                     $field => 'Choose a supported heading appearance.',
                 ]);
             }
-            if ($requested !== $default) {
-                $attributes[$field] = $requested;
-            }
+            // Persist an explicit style even when it equals the global
+            // default today. Future global changes must not override it.
+            $attributes[$field] = $requested;
         }
 
         return $attributes;
@@ -535,7 +540,7 @@ trait CustomPageWorkspaceForms
         $data = [
             ...$block,
             'name' => $block['name'] ?? ($block['title'] ?? ''),
-            'heading_enabled' => $this->settings()->componentHeadingVisible($block),
+            'heading_enabled' => $this->settings()->componentHeadingOverride($block) === true,
             'heading_alignment' => $this->settings()->componentHeadingAlignmentFor($block),
             'heading_divider' => $this->settings()->componentHeadingDividerFor($block),
             'text_enabled' => filled($block['body'] ?? null),

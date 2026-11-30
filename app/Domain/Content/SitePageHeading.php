@@ -62,7 +62,8 @@ final class SitePageHeading
     public static function formState(SiteSection $section): array
     {
         return [
-            'content_heading_enabled' => self::resolved($section)['enabled'],
+            // The editor toggle is a local override, not effective visibility.
+            'content_heading_enabled' => self::mode($section) === 'show',
             'content_heading_mode' => self::mode($section),
             'content_heading_override' => $section->getAttribute('content_heading_override'),
             'content_heading_alignment' => $section->getAttribute('content_heading_alignment') ?: 'left',
@@ -104,7 +105,9 @@ final class SitePageHeading
 
         return [
             'content_heading_mode' => $mode,
-            'content_heading_enabled' => ($data['content_heading_enabled'] ?? false) === true,
+            // The persisted compatibility flag always matches the local mode,
+            // never the globally resolved enabled state.
+            'content_heading_enabled' => $mode === 'show',
             'content_heading_override' => $override,
             'content_heading_alignment' => $alignment,
             'content_heading_divider' => $divider,

@@ -225,21 +225,6 @@ trait CustomPageWorkspaceLifecycle
                 ->updateComponentHeadingSetting($this->settings(), $field, $value);
             $this->refreshCustomStageSettings();
             if ($changed) {
-                if ($field === 'component_heading_enabled') {
-                    // A selected draft with no individual override still uses
-                    // the current global value when the setting changes.
-                    $target = $this->selectedCustomComponentTarget;
-                    if ($target !== null && isset($this->customStageSelectedOriginals[$target])
-                        && $this->settings()->componentHeadingOverride($this->customStageSelectedOriginals[$target]) === null) {
-                        $this->customStageSelectedData['heading_enabled'] = (bool) $value;
-                    }
-                    foreach ($this->customStageSelectedDrafts as $key => $draft) {
-                        if (isset($this->customStageSelectedOriginals[$key])
-                            && $this->settings()->componentHeadingOverride($this->customStageSelectedOriginals[$key]) === null) {
-                            $this->customStageSelectedDrafts[$key]['form']['heading_enabled'] = (bool) $value;
-                        }
-                    }
-                }
                 $this->syncCustomPreviewFocus(forceRefresh: true);
                 app(AdminNotifier::class)->notification(
                     title: 'Component heading settings updated', status: 'success',

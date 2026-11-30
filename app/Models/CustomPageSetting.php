@@ -119,6 +119,11 @@ final class CustomPageSetting extends Model
      */
     public function componentHeadingAlignmentFor(array $block): string
     {
+        // Inherited components must not retain an old partial style override.
+        if ($this->componentHeadingOverride($block) !== true) {
+            return $this->componentHeadingAlignment();
+        }
+
         $value = $block['heading_alignment'] ?? null;
 
         return is_string($value) && array_key_exists($value, SitePageHeading::ALIGNMENTS)
@@ -128,6 +133,10 @@ final class CustomPageSetting extends Model
     /** @param array<string,mixed> $block */
     public function componentHeadingDividerFor(array $block): string
     {
+        if ($this->componentHeadingOverride($block) !== true) {
+            return $this->componentHeadingDivider();
+        }
+
         $value = $block['heading_divider'] ?? null;
 
         return is_string($value) && array_key_exists($value, SitePageHeading::DIVIDERS)
