@@ -1044,6 +1044,12 @@ final class SitePages extends Page
 
         $visibleIds = array_map(static fn (array $row): int => (int) $row['id'], $this->filteredRows);
         $this->selectedSectionIds = array_values(array_intersect($this->selectedIds(), $visibleIds));
+        // Current selection is always a checked, still-visible table row.
+        // Page creation must not implicitly tick a row just to populate Stage.
+        if ($this->pagesStagePanel === 'selected'
+            && ! in_array($this->pagesStageSelectedSectionId, $this->pagesStageSelectedIds(), true)) {
+            $this->onPagesStageSelectionChanged();
+        }
         $this->syncPagesPreviewFocus(forceRefresh: $navigationChanged);
         $this->reorderEnabled = ! $this->filtersActive && $this->totalGroups <= $this->perPage;
 

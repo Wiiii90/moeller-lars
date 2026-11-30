@@ -268,6 +268,11 @@ trait CustomPageWorkspaceProjectionState
             array_slice($projected, $offset, $this->pageSize),
         );
         $this->retainVisibleSelections();
+        // Search/pagination may have removed the current member of Selected.
+        if ($this->customStagePanel === 'selected'
+            && ! in_array($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true)) {
+            $this->onCustomStageSelectionChanged();
+        }
         $this->syncCustomPreviewFocus(forceRefresh: true);
 
         $this->metrics = [
