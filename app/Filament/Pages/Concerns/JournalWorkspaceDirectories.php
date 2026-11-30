@@ -18,7 +18,7 @@ trait JournalWorkspaceDirectories
         $action = Action::make('exhibitionOrganizers')
             ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('organizer'))
             ->label('Organizers')
-            ->modalHeading('Exhibition organizers')
+            ->modalHeading('Organizers')
             ->modalContent(fn (): View => view(
                 'filament.resources.exhibitions.partials.directory-manager',
                 ['directoryKind' => 'Organizer', 'records' => app(ExhibitionDirectoryService::class)->organizers()],
@@ -32,7 +32,7 @@ trait JournalWorkspaceDirectories
         $action = Action::make('exhibitionVenues')
             ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('venue'))
             ->label('Venues')
-            ->modalHeading('Exhibition venues')
+            ->modalHeading('Venues')
             ->modalContent(fn (): View => view(
                 'filament.resources.exhibitions.partials.directory-manager',
                 ['directoryKind' => 'Venue', 'records' => app(ExhibitionDirectoryService::class)->venues()],

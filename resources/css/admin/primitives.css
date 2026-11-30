@@ -504,9 +504,15 @@
     font-weight: 400;
     line-height: 1.35;
 }
-.admin-directory-row > .admin-action--icon-only {
+/* Compact catalog actions, whether in a name-only row or an
+   expandable disclosure, occupy the same centered 1.78rem icon slot.
+   The chevron and Plus already use the canonical admin-icon-action slot. */
+.admin-directory-row > .admin-action--icon-only,
+.admin-disclosure-row__actions > .admin-action--icon-only {
+    box-sizing: border-box;
     width: 1.78rem;
     min-width: 1.78rem;
+    height: 1.78rem;
     min-height: 1.78rem;
     padding: 0;
 }
