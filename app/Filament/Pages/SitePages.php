@@ -411,7 +411,7 @@ final class SitePages extends Page
                         ->placeholder(__('Top level'))
                         ->native()
                         ->nullable(),
-                ])->extraAttributes(['class' => 'pages-stage-new-fields']),
+                ]),
             ])
             ->statePath('pagesStageNewData');
     }

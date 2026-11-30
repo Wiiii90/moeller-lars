@@ -311,7 +311,7 @@ final class General extends Page
                                     )
                                         ->placeholder(__('Choose from Storage'))
                                         ->selectablePlaceholder(false)
-                                        ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'])
+                                        ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'], merge: true)
                                         ->nullable()
                                         ->live()
                                         ->suffixAction(
@@ -340,12 +340,11 @@ final class General extends Page
                                     self::appearanceSurfaceControls('background', 'Background'),
                                 ])
                                     ->columns(1)
+                                    ->visibleJs("appearanceTab === 'global'")
                                     ->extraAttributes([
-                                        'class' => 'admin-stage-panel-content general-appearance-stage__panel',
+                                        'class' => 'general-appearance-stage__panel',
                                         'data-appearance-panel' => 'global',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'global' }",
-                                        'x-bind:inert' => "appearanceTab !== 'global'",
-                                        'x-bind:aria-hidden' => "(appearanceTab !== 'global').toString()",
                                     ])
                                     ->columnSpanFull(),
 
@@ -466,12 +465,11 @@ final class General extends Page
 
                                 ])
                                     ->columns(1)
+                                    ->visibleJs("appearanceTab === 'title'")
                                     ->extraAttributes([
-                                        'class' => 'admin-stage-panel-content general-appearance-stage__panel',
+                                        'class' => 'general-appearance-stage__panel',
                                         'data-appearance-panel' => 'title',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'title' }",
-                                        'x-bind:inert' => "appearanceTab !== 'title'",
-                                        'x-bind:aria-hidden' => "(appearanceTab !== 'title').toString()",
                                     ])
                                     ->columnSpanFull(),
 
@@ -505,12 +503,11 @@ final class General extends Page
                                     self::appearanceSurfaceControls('header_divider_paint', 'Divider color'),
                                 ])
                                     ->columns(1)
+                                    ->visibleJs("appearanceTab === 'menu'")
                                     ->extraAttributes([
-                                        'class' => 'admin-stage-panel-content general-appearance-stage__panel',
+                                        'class' => 'general-appearance-stage__panel',
                                         'data-appearance-panel' => 'menu',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'menu' }",
-                                        'x-bind:inert' => "appearanceTab !== 'menu'",
-                                        'x-bind:aria-hidden' => "(appearanceTab !== 'menu').toString()",
                                     ])
                                     ->columnSpanFull(),
 
@@ -541,19 +538,17 @@ final class General extends Page
                                             ->extraInputAttributes(self::commitOnEnterAttributes())
                                             ->afterStateUpdated(self::persist('public_content_padding')),
                                     ])
-                                        ->columns(2)
-                                        ->extraAttributes(['class' => 'general-layout-row'])
+                                        ->columns(['default' => 2])
                                         ->columnSpanFull(),
 
                                     self::appearanceSurfaceControls('page_background', 'Page background'),
                                 ])
                                     ->columns(1)
+                                    ->visibleJs("appearanceTab === 'page'")
                                     ->extraAttributes([
-                                        'class' => 'admin-stage-panel-content general-appearance-stage__panel',
+                                        'class' => 'general-appearance-stage__panel',
                                         'data-appearance-panel' => 'page',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'page' }",
-                                        'x-bind:inert' => "appearanceTab !== 'page'",
-                                        'x-bind:aria-hidden' => "(appearanceTab !== 'page').toString()",
                                     ])
                                     ->columnSpanFull(),
 
@@ -568,13 +563,13 @@ final class General extends Page
                                 ->extraAttributes([
                                     // Filament positions searchable dropdowns outside clipped
                                     // field scrollers when this native context is present.
-                                    'class' => 'general-appearance-stage__scroll fi-fixed-positioning-context',
+                                    'class' => 'general-appearance-stage__scroll admin-visual-stage__field-scroll fi-fixed-positioning-context',
                                     'x-ref' => 'appearanceScroll',
                                 ])
                                 ->columnSpanFull(),
                         ])
                             ->columns(1)
-                            ->extraAttributes(['class' => 'general-appearance-stage__controls admin-form-controls'])
+                            ->extraAttributes(['class' => 'general-appearance-stage__controls admin-visual-stage__pane admin-visual-stage__editor-pane'])
                             ->columnSpanFull(),
 
                         View::make('filament.schemas.components.general-live-preview')
@@ -582,7 +577,7 @@ final class General extends Page
                     ])
                         ->columns(3)
                         ->extraAttributes(fn ($livewire): array => [
-                            'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split',
+                            'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview',
                             'x-data' => "{ appearanceTab: 'global', moreSpace: false }",
                             'x-bind:class' => "{ 'admin-visual-stage--expanded': moreSpace }",
                             'aria-label' => 'General settings and live public preview',
@@ -747,7 +742,7 @@ final class General extends Page
                     ])
                     ->native()->required()->live()
                     ->columnSpan(fn (callable $get): int => $get($surface.'_mode') === PublicAppearance::MODE_SOLID ? 1 : 2)
-                    ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
+                    ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                     ->afterStateUpdated(fn ($livewire) => $livewire instanceof self ? $livewire->persistSurfaceMode($surface) : null),
                 AdminColorControl::make(PublicAppearance::solidColorField($surface), 'Color')
                     ->required()
@@ -768,8 +763,7 @@ final class General extends Page
                     })
                     ->visible(fn (callable $get): bool => $get($surface.'_mode') === PublicAppearance::MODE_SOLID),
             ])
-                ->columns(2)
-                ->extraAttributes(['class' => 'general-appearance-mode-row'])
+                ->columns(['default' => 2])
                 ->columnSpanFull(),
 
             Group::make([
@@ -783,7 +777,7 @@ final class General extends Page
                         ->options(['circle' => __('Circle'), 'ellipse' => __('Ellipse')])
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
+                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                         ->afterStateUpdated(self::persist($surface.'_gradient_shape'))
                         ->visible(fn (callable $get): bool => $get($surface.'_mode') === PublicAppearance::MODE_RADIAL),
                     Select::make($surface.'_gradient_repeating')
@@ -792,7 +786,7 @@ final class General extends Page
                         ->formatStateUsing(static fn (mixed $state): string => (bool) $state ? '1' : '0')
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
+                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                         ->afterStateUpdated(function ($livewire, mixed $state) use ($surface): void {
                             if ($livewire instanceof self) {
                                 $livewire->persistChangedField($surface.'_gradient_repeating');
@@ -801,8 +795,7 @@ final class General extends Page
                         })
                         ->visible($gradient),
                 ])
-                    ->columns(2)
-                    ->extraAttributes(['class' => 'general-appearance-parameter-row'])
+                    ->columns(['default' => 2])
                     ->columnSpanFull(),
 
                 Group::make([
@@ -815,8 +808,7 @@ final class General extends Page
                         ->afterStateUpdated(self::persist($surface.'_gradient_center_y'))
                         ->visible($center),
                 ])
-                    ->columns(2)
-                    ->extraAttributes(['class' => 'general-appearance-center-row'])
+                    ->columns(['default' => 2])
                     ->visible($center)
                     ->columnSpanFull(),
 
@@ -829,12 +821,10 @@ final class General extends Page
                 self::appearanceColorsTable($surface)->columnSpanFull(),
             ])
                 ->columns(1)
-                ->extraAttributes(['class' => 'general-appearance-gradient-fields'])
                 ->visible($gradient)
                 ->columnSpanFull(),
         ])
             ->columns(1)
-            ->extraAttributes(['class' => 'general-background-row'])
             ->columnSpanFull();
     }
 

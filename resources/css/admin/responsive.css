@@ -276,9 +276,6 @@
         margin-left: 0 !important;
     }
 
-    .general-appearance-mode-row > .fi-sc,
-    .general-appearance-parameter-row > .fi-sc,
-    .general-appearance-center-row > .fi-sc,
     .general-two-column-settings > .fi-sc{
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
@@ -405,32 +402,6 @@
         border-right: 0 !important;
     }
 
-    .general-appearance-stage{
-        display: grid !important;
-        grid-template-columns: minmax(0, 1fr) !important;
-        grid-template-rows: minmax(0, 1fr) !important;
-    }
-
-    .general-appearance-stage::after{
-        display: none !important;
-    }
-
-    .general-appearance-stage__controls{
-        display: grid !important;
-        grid-column: 1 / -1 !important;
-        grid-row: 1 !important;
-        width: 100% !important;
-        height: 100% !important;
-        margin: 0 !important;
-        padding-right: 0 !important;
-        padding-left: 0 !important;
-        overflow: hidden !important;
-    }
-
-    .general-appearance-stage__preview{
-        display: none !important;
-    }
-
     /* One editor-only Narrow/Minimal state for direct Gallery and Journal
      * Stage pairs. The toolbar still owns every editorial action. */
     .admin-visual-stage--editor-preview{
@@ -441,14 +412,14 @@
         display: none !important;
         content: none !important;
     }
-    .admin-visual-stage--editor-preview > .admin-visual-stage__editor-pane{
+    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane{
         grid-column: 1 !important;
         grid-row: 1 !important;
         width: 100% !important;
         height: 100% !important;
         padding-inline: 0 !important;
     }
-    .admin-visual-stage--editor-preview > .admin-visual-stage__preview-pane{
+    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
         display: none !important;
     }
 

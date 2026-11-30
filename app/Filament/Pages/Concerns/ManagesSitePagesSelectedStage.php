@@ -80,7 +80,7 @@ trait ManagesSitePagesSelectedStage
                         ->visible(fn (): bool => ! $this->pagesSelectedIsHome()),
                     PageMetaDescriptionField::make()
                         ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
-                ])->extraAttributes(['class' => 'pages-stage-new-fields']),
+                ]),
                 PageHeadingFields::schema()
                     ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
             ])
