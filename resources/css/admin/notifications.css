@@ -193,6 +193,48 @@
     font-size: var(--admin-font-size-table-compact);
 }
 
+/* Errors need the full reason, not the topbar's single-line summary.
+ * Keep the existing Notification component and transport; only danger
+ * messages expand the central header surface beyond its compact height. */
+.admin-header-notification[data-status="danger"] {
+    height: auto;
+    min-height: var(--admin-header-control-size);
+    padding-block: .45rem;
+    align-items: start;
+}
+
+.admin-header-notification[data-status="danger"] .admin-header-notification__content {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: .16rem;
+    overflow: visible;
+    white-space: normal;
+}
+
+.admin-header-notification[data-status="danger"] :is(
+    .admin-header-notification__title,
+    .admin-header-notification__body
+) {
+    display: block;
+    height: auto;
+    overflow: visible;
+    line-height: 1.35;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.admin-header-notification[data-status="danger"] .admin-header-notification__body {
+    max-height: 35vh;
+    overflow-y: auto;
+}
+
+.admin-header-notification[data-status="danger"] .admin-header-notification__separator {
+    display: none;
+}
+
 .admin-header-notification[data-status="warning"] .admin-header-notification__title,
 .admin-header-notification[data-status="warning"] .admin-header-notification__icon {
     color: var(--admin-accent-strong);
@@ -479,6 +521,10 @@
     .admin-header-notification__body,
     .admin-header-notification__separator {
         display: none;
+    }
+    
+    .admin-header-notification[data-status="danger"] .admin-header-notification__body {
+        display: block;
     }
 
     .admin-header-notification__timer,

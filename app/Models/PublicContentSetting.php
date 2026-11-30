@@ -330,10 +330,9 @@ class PublicContentSetting extends Model
 
         $defaultCopyright = $setting->getAttribute('default_media_copyright_notice');
         if ($defaultCopyright !== null) {
-            if (! is_string($defaultCopyright)
-                || mb_strlen(RichTextDocument::plainText($defaultCopyright)) > 500) {
+            if (! is_string($defaultCopyright)) {
                 throw ValidationException::withMessages([
-                    'default_media_copyright_notice' => 'The default media copyright notice may contain no more than 500 visible characters.',
+                    'default_media_copyright_notice' => 'The copyright notice must be text.',
                 ]);
             }
 

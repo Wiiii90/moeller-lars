@@ -27,6 +27,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Group;
@@ -138,7 +139,7 @@ final class General extends Page
         'copyright' => [
             'field' => 'default_media_copyright_notice',
             'label' => 'Default Copyright Notice',
-            'maxLength' => 500,
+            'maxLength' => null,
             'helpTitle' => 'About the default copyright notice',
             'help' => 'Used only for media that inherit the global copyright notice. Each asset can supply its own notice or explicitly use none. This does not automatically add a copyright line to Artwork detail pages.',
         ],
@@ -857,18 +858,49 @@ final class General extends Page
             return;
         }
 
-        $this->persistActiveLegalEditor();
-        $this->legalTab = $pane;
-    }
-
-    public function persistActiveLegalEditor(): void
-    {
-        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? null;
-        if ($section === null) {
+        if (! $this->persistActiveLegalEditor()) {
             return;
         }
 
-        $this->persistChangedField($section['field']);
+        $this->legalTab = $pane;
+    }
+
+    public function persistActiveLegalEditor(): bool
+    {
+        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? null;
+        if ($section === null) {
+            return true;
+        }
+
+        return $this->persistChangedFields([$section['field']]);
+    }
+
+    /**
+     * The editor's Livewire state is a TipTap document, not stored HTML.
+     * Use Filament's own RichEditor state cast before passing it to the model.
+     */
+    private function persistedEditorValue(string $field): mixed
+    {
+        if ((self::LEGAL_SECTIONS[$this->legalTab]['field'] ?? null) !== $field) {
+            return $this->data[$field];
+        }
+
+        $editor = $this->form->getComponentByStatePath($field);
+        if (! $editor instanceof RichEditor) {
+            throw ValidationException::withMessages([
+                $field => 'The editor could not be accessed. Your changes remain in the current tab; please try again.',
+            ]);
+        }
+
+        $value = $editor->getState();
+
+        if (! is_string($value)) {
+            throw ValidationException::withMessages([
+                $field => 'The editor content could not be converted to text. Your changes remain in the current tab.',
+            ]);
+        }
+
+        return $value;
     }
 
     /** Gradient color stops use the shared AdminTableRepeater; Solid is one inline field. */
@@ -948,12 +980,9 @@ final class General extends Page
 
         $mode = $this->data[$surface.'_mode'] ?? PublicAppearance::MODE_SOLID;
         $isGradient = PublicAppearance::isGradient($mode);
-        $alias = $surface.($slot === 'primary' ? '_primary_color' : '_secondary_color');
         if (! in_array($slot, ['primary', 'secondary'], true) || (! $isGradient && $slot !== 'primary')) {
             return;
         }
-        $this->resetErrorBag('data.'.$alias);
-
         if ($isGradient && is_array($this->generalSettingsRecord()->getAttribute($surface.'_gradient_stops'))) {
             $stops = PublicAppearance::stops($this->generalSettingsRecord(), $surface);
             $index = $slot === 'primary' ? 0 : count($stops) - 1;
@@ -969,9 +998,6 @@ final class General extends Page
             $this->persistChangedFields($isGradient ? [$field] : [$surface.'_mode', $field]);
         }
 
-        foreach ($this->getErrorBag()->get('data.'.$field) as $message) {
-            $this->addError('data.'.$alias, $message);
-        }
         $this->syncAppearanceControlState();
     }
 
@@ -1280,48 +1306,55 @@ final class General extends Page
     }
 
     /** @param list<string> $fields */
-    private function persistChangedFields(array $fields): void
+    private function persistChangedFields(array $fields): bool
     {
         if (! is_array($this->data)) {
-            return;
+            return false;
         }
 
-        $record = PublicContentSetting::general();
         $changes = [];
-        foreach ($fields as $field) {
-            if (! in_array($field, self::PERSISTED_FIELDS, true) || ! array_key_exists($field, $this->data)) {
-                continue;
-            }
-            $this->clearPersistenceErrors($field);
-            $candidate = $this->normalizePersistenceValue($field, $this->data[$field]);
-            $previous = $this->normalizePersistenceValue($field, $record->getAttribute($field));
-            // Opening legacy copy must never rewrite unchanged stored text.
-            if (in_array($field, [
-                'default_media_copyright_notice', 'legal_imprint', 'legal_privacy',
-                'legal_usage_rights', 'legal_disclaimer',
-            ], true) && is_string($previous) && $candidate === trim(RichTextDocument::forEditor($previous))) {
-                continue;
-            }
-            if ($candidate !== $previous) {
-                $changes[$field] = $candidate;
-            }
-        }
-
-        if ($changes === []) {
-            return;
-        }
 
         try {
+            $record = PublicContentSetting::general();
+
+            foreach ($fields as $field) {
+                if (! in_array($field, self::PERSISTED_FIELDS, true) || ! array_key_exists($field, $this->data)) {
+                    continue;
+                }
+
+                $candidate = $this->normalizePersistenceValue($field, $this->persistedEditorValue($field));
+                $previous = $this->normalizePersistenceValue($field, $record->getAttribute($field));
+                // Opening legacy text does not silently rewrite the stored copy.
+                if (in_array($field, [
+                    'default_media_copyright_notice', 'legal_imprint', 'legal_privacy',
+                    'legal_usage_rights', 'legal_disclaimer',
+                ], true) && is_string($previous) && $candidate === trim(RichTextDocument::forEditor($previous))) {
+                    continue;
+                }
+                if ($candidate !== $previous) {
+                    $changes[$field] = $candidate;
+                }
+            }
+
+            if ($changes === []) {
+                return true;
+            }
+
             $updated = app(AdminSettingsService::class)->updatePublicContent($record, $changes);
             $this->settingsRecord = null;
             if (! $updated->wasChanged()) {
-                return;
+                return true;
             }
             foreach (array_keys($changes) as $field) {
+                // Do not replace a still-mounted RichEditor's TipTap document
+                // with stored HTML. Filament owns that client-side state.
+                if ((self::LEGAL_SECTIONS[$this->legalTab]['field'] ?? null) === $field) {
+                    continue;
+                }
+
                 $value = $updated->getAttribute($field);
                 // These two native Selects use string-valued options while
-                // the canonical model stores booleans. Keep Livewire state in
-                // the Select's option type after a successful autosave.
+                // the canonical model stores booleans.
                 $this->data[$field] = in_array($field, ['header_name_visible', 'header_name_auto_scale'], true)
                     ? ((bool) $value ? '1' : '0')
                     : $value;
@@ -1407,27 +1440,28 @@ final class General extends Page
                 implode(', ', array_map($this->persistenceFeedbackLabel(...), array_keys($changes))).' updated.',
                 'success',
             );
-        } catch (ValidationException $exception) {
-            foreach ($exception->errors() as $key => $messages) {
-                $errorKey = str_starts_with($key, 'data.') ? $key : 'data.'.$key;
-                foreach ($messages as $message) {
-                    $this->addError($errorKey, $message);
-                }
-            }
 
-            $message = collect($exception->errors())->flatten()->first();
+            return true;
+        } catch (ValidationException $exception) {
+            // Inline Filament error rows are not the Admin error surface.
+            // Retain the editor document, including on an attempted tab switch.
+            $message = collect($exception->errors())->flatten()->filter('is_string')->unique()->implode(' ');
             app(AdminNotifier::class)->notification(
-                'Change not saved',
-                is_string($message) ? $message : 'This setting could not be saved.',
+                count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
+                $message !== '' ? $message : 'This setting could not be saved. Your changes remain in the editor.',
                 'danger',
             );
+
+            return false;
         } catch (Throwable $exception) {
             report($exception);
-            $message = 'This setting could not be saved. Please try again.';
-            foreach (array_keys($changes) as $field) {
-                $this->addError('data.'.$field, $message);
-            }
-            app(AdminNotifier::class)->notification('Change not saved', $message, 'danger');
+            app(AdminNotifier::class)->notification(
+                count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
+                'An unexpected error occurred. Your changes remain in the editor; please try again.',
+                'danger',
+            );
+
+            return false;
         }
     }
 
@@ -1512,16 +1546,6 @@ final class General extends Page
             AdminHelp::make(__($title), __($body))->toHtml().
             '</span>',
         );
-    }
-
-    private function clearPersistenceErrors(string $field): void
-    {
-        $prefix = 'data.'.$field;
-        foreach ($this->getErrorBag()->keys() as $key) {
-            if ($key === $prefix || str_starts_with($key, $prefix.'.')) {
-                $this->resetErrorBag($key);
-            }
-        }
     }
 
     private function persistenceFeedbackLabel(string $field): string
