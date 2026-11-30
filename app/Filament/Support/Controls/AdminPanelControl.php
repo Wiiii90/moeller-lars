@@ -26,8 +26,12 @@ final class AdminPanelControl
     {
         $toggle = ($toggleControl ?? AdminControl::toggle($enabledField, $title))
             ->inline()
-            ->live()
             ->extraFieldWrapperAttributes(['class' => 'admin-option-panel__switch'], merge: true);
+        // Caller-owned toggles may use a single native Edit change event.
+        // Do not impose a second eager Livewire request on their autosave.
+        if ($toggleControl === null) {
+            $toggle->live();
+        }
         if ($defaultEnabled !== null) {
             $toggle->default($defaultEnabled);
         }

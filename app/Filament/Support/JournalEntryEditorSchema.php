@@ -22,6 +22,7 @@ use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -95,6 +96,7 @@ final class JournalEntryEditorSchema
             ...self::basicsFields($template),
             self::textSection('body'),
             self::gallerySection(),
+            self::blogImageViewerField(),
         ])->columns(['default' => 1]);
     }
 
@@ -128,6 +130,13 @@ final class JournalEntryEditorSchema
                 ? AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false)
                 : []),
         ];
+    }
+
+    /** Retain the Blog's existing per-entry image viewer action in Edit. */
+    private static function blogImageViewerField(): Toggle
+    {
+        return AdminControl::toggle('image_viewer_enabled', 'Enlarge images on click')
+            ->default(false)->columnSpanFull();
     }
 
     /** Per-entry overrides keep their independent persisted semantics. */
