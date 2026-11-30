@@ -1,8 +1,14 @@
 # Dev Worker 1 — Journal (active)
 
 - **Working branch:** `dev`
-- **Lease:** 42
+- **Lease:** 48
 - **Ownership:** Journal (Exhibitions and Blog), Exhibition Stage and its Public preview, independent organizer/venue catalogs. Shared dialog behavior belongs to Dev Worker 8, Gallery-wide controls to Dev Worker 4, Pages/Custom Page template controls to Dev Worker 2.
+
+## Current assignment (2026-11-30; replacement lease 48)
+
+- **User request:** Make the Blog list table responsive and consistent with Exhibitions and other current Admin tables; preserve existing Blog actions and ordering.
+- **Status:** Registered; source comparison, focused implementation and verification pending.
+- **Boundary:** Work on `dev`, own Journal Blog table and direct shared consumers only; no unapproved workflows, deployment or cross-role test/doc edits.
 
 ## Current implementation and accepted product rules
 
