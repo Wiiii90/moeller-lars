@@ -245,45 +245,8 @@ html.public-preview--embedded {
     opacity: 0;
 }
 
-/* A parent item's existing underline doubles as a hover-to-open countdown.
-   Shrink symmetrically until it disappears; animationend opens the same child
-   menu used by click and keyboard. No secondary progress indicator or timer.
-   Touch retains click opening. The existing underline is the functional
-   progress indicator in all motion modes; the actual mouse starts it. */
-@keyframes site-navigation-submenu-hover-countdown {
-    from { transform: scaleX(1); }
-    to { transform: scaleX(0); }
-}
-
-.site-navigation[data-navigation-ready] .site-navigation__rail [data-navigation-parent-link].is-hover-counting > .site-navigation__label::after {
-    opacity: 1;
-    animation: site-navigation-submenu-hover-countdown 2s linear forwards;
-}
-
-/* The cyclic window and level change remain immediate; only feedback inside
-   stable controls is eased, without animating menu width or position. */
-@media (prefers-reduced-motion: no-preference) {
-    .site-navigation__label::after {
-        transition: opacity 140ms ease;
-    }
-
-    .site-navigation__control > .public-icon,
-    .site-navigation__back > .public-icon {
-        transition: transform 140ms ease;
-    }
-
-    .site-navigation__control[data-direction="previous"]:is(:hover, :focus-visible) > .public-icon {
-        transform: translateX(-2px);
-    }
-
-    .site-navigation__control[data-direction="next"]:is(:hover, :focus-visible) > .public-icon {
-        transform: translateX(2px);
-    }
-
-    .site-navigation__back:is(:hover, :focus-visible) > .public-icon {
-        transform: translateY(-1px) scaleX(var(--public-return-icon-direction, 1));
-    }
-}
+/* The navigation uses immediate state changes. Hover only exposes the
+   ordinary underline; it never opens a submenu or starts a transition. */
 
 .site-navigation__primary > :is(a, button, span) {
     width: 100%;

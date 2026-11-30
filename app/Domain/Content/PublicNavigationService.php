@@ -15,7 +15,7 @@ final class PublicNavigationService
         private readonly SiteNodeRoute $routes,
     ) {}
 
-    /** @return Collection<int, covariant array{position: int, tie_breaker: int, label: string, url: ?string, current: bool, active: bool, children: list<array{label: string, url: ?string, current: bool}>}> */
+    /** @return Collection<int, covariant array{position: int, tie_breaker: int, label: string, url: ?string, destination: ?string, current: bool, active: bool, children: list<array{label: string, url: ?string, current: bool}>}> */
     public function items(): Collection
     {
         /** @var Builder<SiteSection> $query */
@@ -62,11 +62,25 @@ final class PublicNavigationService
             ], $children[(int) $section->getKey()] ?? []);
 
             $current = $this->routes->isCurrent($section);
+            $pageUrl = $this->sectionUrl($section);
+            // A parent with its own page is the first submenu destination.
+            // A navigation-only group opens its first routable child instead.
+            $destination = $pageUrl;
+            if ($destination === null) {
+                foreach ($childItems as $childItem) {
+                    if ($childItem['url'] !== null) {
+                        $destination = $childItem['url'];
+                        break;
+                    }
+                }
+            }
+
             $items[] = [
                 'position' => (int) $section->getAttribute('position'),
                 'tie_breaker' => (int) $section->getKey(),
                 'label' => $this->label($section),
-                'url' => $this->sectionUrl($section),
+                'url' => $pageUrl,
+                'destination' => $destination,
                 'current' => $current,
                 'active' => $current || collect($childItems)->contains(static fn (array $item): bool => $item['current']),
                 'children' => $childItems,

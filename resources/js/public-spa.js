@@ -35,7 +35,6 @@ export function initializePublicSpaLinks(root = document) {
         const link = event.target.closest?.('a[href]');
         if (!(link instanceof HTMLAnchorElement)
             || link.hasAttribute('wire:navigate')
-            || link.hasAttribute('data-navigation-parent-link')
             || link.hasAttribute('data-public-full-load')
             || link.hasAttribute('download')
             || link.relList.contains('external')

@@ -238,10 +238,10 @@ function initializeNavigationLevels(container, mainSurface, main, restoredWindow
 
     let activeEntry = entries.find(({ controls }) => !controls.submenu.hidden) ?? null;
 
-    // Keep visibility, accessibility and hover state in one transition owner.
+    // Server-selected routes own the active branch. The client owns only the
+    // explicit Back/Escape toggle and fallback buttons without a destination.
     const setEntryExpanded = (entry, expanded) => {
         const { parentLink, submenu } = entry.controls;
-        parentLink.classList.remove('is-hover-counting');
         submenu.hidden = !expanded;
         parentLink.setAttribute('aria-expanded', String(expanded));
         entry.item.dataset.submenuOpen = String(expanded);
@@ -279,36 +279,11 @@ function initializeNavigationLevels(container, mainSurface, main, restoredWindow
     for (const entry of entries) {
         const { parentLink, submenu, back } = entry.controls;
         back.addEventListener('click', () => showMain(true));
-        parentLink.addEventListener('click', (event) => {
-            if (event.button !== 0 || event.ctrlKey || event.metaKey
-                || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            showChildren(entry, true);
-        });
-        // Native link/button activation also covers the keyboard; ArrowDown
-        // keeps its default page-scroll behavior.
-
-        // The underline's two-second CSS animation owns hover completion.
-        // Pointer exit cancels it; clicks use the same child-level transition.
-        parentLink.addEventListener('pointerenter', (event) => {
-            // Query the actual pointing device, not the system's preferred
-            // input device (which may be touch even while a mouse is used).
-            if (event.pointerType !== 'mouse' || event.buttons !== 0 || mainSurface.hidden) return;
-            parentLink.classList.add('is-hover-counting');
-        });
-        parentLink.addEventListener('pointerleave', () => {
-            parentLink.classList.remove('is-hover-counting');
-        });
-        parentLink.addEventListener('animationend', (event) => {
-            if (event.animationName !== 'site-navigation-submenu-hover-countdown'
-                || event.pseudoElement !== '::after'
-                || !parentLink.classList.contains('is-hover-counting')
-                || mainSurface.hidden) return;
-
-            // Pointer hover preserves focus; only a keyboard-focused parent
-            // transfers it into the newly opened child level.
-            showChildren(entry, document.activeElement === parentLink);
-        });
+        if (parentLink instanceof HTMLButtonElement) {
+            // Only a group without any routable item still needs a button.
+            // Real links navigate immediately to the first submenu page.
+            parentLink.addEventListener('click', () => showChildren(entry, true));
+        }
 
         submenu.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
