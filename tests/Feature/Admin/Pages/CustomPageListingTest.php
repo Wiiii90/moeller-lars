@@ -4,6 +4,7 @@ use App\Filament\Pages\CustomPageWorkspace;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -83,4 +84,27 @@ it('resets pagination for search type and page size changes and prunes invisible
         ->set('selectedComponentTargets', ['0:text', '29:text'])
         ->call('setComponentPublished', 0, 'text', false)
         ->assertSet('selectedComponentTargets', ['0:text']);
+});
+
+it('rejects invalid hydrated component rows instead of rebuilding them', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Snapshot validation', 'snapshot-validation');
+    $settings->update(['blocks' => customPageWorkspaceBlocks(1)]);
+
+    $rows = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
+        ->get('components');
+    $workspace = new CustomPageWorkspace;
+    $workspace->components = $rows;
+    $workspace->hydrate();
+
+    unset($rows[0]['component_id']);
+    $workspace->components = $rows;
+
+    try {
+        $workspace->hydrate();
+        $this->fail('Invalid editor state was accepted.');
+    } catch (HttpException $exception) {
+        expect($exception->getStatusCode())->toBe(409)
+            ->and($exception->getMessage())->toBe('Editor state is invalid. Reload the workspace.')
+            ->and($workspace->components)->toBe($rows);
+    }
 });
