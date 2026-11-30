@@ -64,7 +64,9 @@ Workspace searches, filters, pager controls and compact inline controls may rema
 
 A native control is not a separate design system. It is another renderer of this contract.
 
-### Shared partial-date and time calendar (source `dev@c7625993`)
+### Shared partial-date and time calendar
+
+*Source boundary: `dev@c7625993` (30 November 2026).*
 
 `App\\Filament\\Support\\AdminPartialDateControl` uses one project-owned Blade field and `resources/js/admin-partial-date.js` for Year (`YYYY`), Month/Year (`YYYY-MM`) and Exact Day (`YYYY-MM-DD`). These are **three precision choices in one canonical stored date string**, not parallel date fields or a separate persisted `precision` property. The same renderer supplies an exact-date-plus-time variant for Vernissage; its time is converted using the configured Admin timezone and time display format, not a guessed browser timezone. Regional formatting changes presentation, not the saved ISO date or timestamp.
 
