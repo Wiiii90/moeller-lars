@@ -2,8 +2,15 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Gallery List/Dense Add Artwork row restored via the canonical shared component; Grid intentionally excluded. Browser acceptance pending.
+**State:** Active — Dummy Gallery editor Working Artwork lookup corrected at source. Validation/runtime acceptance pending; public publication boundary unchanged.
 
+
+## Current task (2026-11-30) — Validation Dummy Hero Gallery falsely shows Unavailable Artwork
+
+- Report: On Validation, a recently uploaded Artwork selected as a Dummy Gallery candidate displays `Unavailable artwork:<id>`, while older entries resolve. Inspected canonical `GalleryHeroWorkspaceSourceActions::dummyEditorMembers()`, `GalleryHeroResolver::dummyCandidates()`, `PublicArtworkQuery::editorialHeroCandidatesByIds()`/`heroCandidatesByIds()` and `ArtworkDraftService`. New Gallery Artwork starts as `draft`; the picker and add action intentionally use editorial Working eligibility, but the member editor reused `dummyCandidates` with its public default, silently excluding draft Artworks and falling back to `Unavailable <id>`.
+- Fixed only the admin member call by supplying `editorial: true`, using the existing canonical Working candidate query, in commit `20a4199f97f4843180e6003d0468db1125ac2a28`. Existing source member identity, title, thumbnail and metadata projection are preserved; no parallel lookup or compatibility flag was introduced.
+- **Public safety contract unchanged:** `GalleryHeroResolver::sourceGroup()` still resolves public candidates with the published-only query, and CommittedRead still controls live visibility. Selecting a draft in a Dummy Gallery does not publish it. Direct Storage media remains a distinct candidate type. Truly missing/unready Media or archived Artwork still produces the fallback as appropriate.
+- Source-only validation verified original root cause and corrected call; no Validation DB/Media runtime access, PHP lint, browser, tests, CI or deployment. Browser acceptance: newly uploaded draft with available thumbnail displays its actual title/preview in Dummy Gallery editor immediately after Add and on reload, remains grouped on source row, then after publishing Artwork and committing shows in public Hero; truly unavailable asset still cannot be used. Investigate Working/Committed media parity only if published/ready Artworks still fail.
 
 ## Current task (2026-11-30) — Gallery Add Artwork row for List and Dense
 
