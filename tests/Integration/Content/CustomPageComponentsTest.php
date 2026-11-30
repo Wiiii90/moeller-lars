@@ -268,3 +268,39 @@ it('moves components between Layout areas without changing unrelated content', f
     expect($areas[0]['blocks'])->toBe([])
         ->and(array_column($areas[1]['blocks'], 'name'))->toBe(['Second column', 'Biography']);
 });
+
+it('persists Empty Space dimensions without a heading and rejects invalid heights atomically', function (): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Spacer composition', 'spacer-composition');
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
+
+    $settings->update(['blocks' => [[
+        'type' => 'empty_space', 'name' => 'Between sections',
+        'published' => false, 'height' => 48, 'unit' => 'vh',
+    ]]]);
+    $saved = $settings->fresh()->components()[0];
+    expect($saved['type'])->toBe('empty_space')
+        ->and($saved['height'])->toBe(48)
+        ->and($saved['unit'])->toBe('vh')
+        ->and($saved['published'])->toBeFalse()
+        ->and($settings->fresh()->componentHeadingVisible($saved))->toBeFalse();
+
+    $settings->update(['blocks' => [['type' => 'empty_space', 'published' => true]]]);
+    $defaults = $settings->fresh()->components();
+    expect($defaults[0]['height'])->toBe(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+        ->and($defaults[0]['unit'])->toBe(CustomPageSetting::DEFAULT_SPACE_UNIT);
+
+    foreach ([
+        ['height' => 0, 'unit' => 'px'],
+        ['height' => 2001, 'unit' => 'px'],
+        ['height' => 101, 'unit' => 'vh'],
+        ['height' => '1.5', 'unit' => 'vh'],
+        ['height' => 20, 'unit' => 'rem'],
+    ] as $invalid) {
+        expect(fn () => $settings->update(['blocks' => [[
+            'type' => 'empty_space', ...$invalid,
+        ]]]))->toThrow(ValidationException::class);
+        expect($settings->fresh()->components())->toBe($defaults);
+    }
+});
