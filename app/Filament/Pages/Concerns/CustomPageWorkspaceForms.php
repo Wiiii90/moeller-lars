@@ -371,7 +371,8 @@ trait CustomPageWorkspaceForms
     /** Keep the public heading optional while retaining its authored override. */
     private function componentHeadingPanel(?Closure $onContactChange = null, bool $stage = false): \Filament\Schemas\Components\Group
     {
-        $heading = TextInput::make('title')->label('Heading')->maxLength(160)->columnSpanFull();
+        $heading = TextInput::make('title')->label('Heading')->placeholder('Use component name')
+            ->maxLength(160)->columnSpanFull();
         if ($stage) {
             $heading->live(debounce: 300);
         }
@@ -381,10 +382,9 @@ trait CustomPageWorkspaceForms
 
         return AdminPanelControl::make(
             'Show heading', 'heading_enabled', [$heading],
-            function (mixed $state, Get $get, Set $set) use ($onContactChange): void {
-                if ((bool) $state && trim((string) ($get('title') ?? '')) === '') {
-                    $set('title', (string) ($get('name') ?? ''));
-                }
+            function (mixed $state) use ($onContactChange): void {
+                // A blank override inherits the current Name, not a one-time
+                // copy that becomes stale when the Name is renamed.
                 if ($onContactChange !== null) {
                     $onContactChange('heading_enabled', (bool) $state);
                 }

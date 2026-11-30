@@ -63,7 +63,8 @@ trait CustomPageWorkspaceLifecycle
                 || ! array_key_exists('can_move_down', $component)
                 || ! array_key_exists('can_delete', $component)
                 || ! array_key_exists('layout_area_id', $component)
-                || ! array_key_exists('embedded_children', $component)) {
+                || ! array_key_exists('embedded_children', $component)
+                || ! array_key_exists('name', $component)) {
                 return false;
             }
         }
