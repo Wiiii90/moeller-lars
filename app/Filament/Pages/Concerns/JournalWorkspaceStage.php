@@ -47,7 +47,12 @@ trait JournalWorkspaceStage
         return [
             ...app(JournalSettingsService::class)->editorDefaults($this->section()),
             'title' => '',
-            'stage_publication_mode' => 'publish',
+            // Only New Blog owns these transient presentation toggles.
+            ...($this->journalTemplate() === JournalTemplate::Blog ? [
+                'stage_excerpt_enabled' => false,
+                'stage_text_enabled' => true,
+                'stage_gallery_enabled' => false,
+            ] : []),
         ];
     }
 
@@ -255,13 +260,39 @@ trait JournalWorkspaceStage
         }
     }
 
+    /**
+     * The New Blog's optional panel switches affect the submitted content,
+     * not the persisted BlogPost schema. Use the same projection for Public
+     * Preview and Submit without discarding still-authored Stage draft values.
+     *
+     * @param array<string, mixed> $form
+     * @return array<string, mixed>
+     */
+    private function newBlogStagePayload(array $form): array
+    {
+        foreach ([
+            'stage_excerpt_enabled' => 'excerpt',
+            'stage_text_enabled' => 'body',
+            'stage_gallery_enabled' => 'gallery_images',
+        ] as $switch => $field) {
+            if (! (bool) ($form[$switch] ?? false)) {
+                $form[$field] = $field === 'gallery_images' ? [] : null;
+            }
+            unset($form[$switch]);
+        }
+
+        return $form;
+    }
+
     /** Reuse the protected Public renderer for both new and selected edits. */
     private function publishJournalEditorPreview(): void
     {
         $form = null;
         $id = null;
         if ($this->journalStagePanel === 'new') {
-            $form = $this->newJournalFormData;
+            $form = $this->journalTemplate() === JournalTemplate::Blog
+                ? $this->newBlogStagePayload($this->newJournalFormData)
+                : $this->newJournalFormData;
         } elseif ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null) {
             $id = $this->selectedJournalEntryId;
             $form = $this->selectedJournalEdits[$id]['form'] ?? null;
@@ -294,20 +325,16 @@ trait JournalWorkspaceStage
     public function submitNewJournalEntry(): void
     {
         $this->rememberNewJournalEntry(false);
-        $data = [...$this->newJournalFormData, 'site_section_id' => $this->sectionId];
+        $form = $this->journalTemplate() === JournalTemplate::Blog
+            ? $this->newBlogStagePayload($this->newJournalFormData)
+            : $this->newJournalFormData;
+        $data = [...$form, 'site_section_id' => $this->sectionId];
         try {
             DB::transaction(function () use ($data): void {
                 if ($this->journalTemplate() === JournalTemplate::Blog) {
                     $service = app(BlogEditorialService::class);
                     $entry = $service->createDraft($data);
-                    match ((string) ($data['stage_publication_mode'] ?? 'publish')) {
-                        'draft' => null,
-                        'schedule' => $service->schedule($entry, $data['stage_scheduled_at'] ?? null),
-                        'publish' => $service->publish($entry),
-                        default => throw ValidationException::withMessages([
-                            'stage_publication_mode' => 'Choose a supported publication action.',
-                        ]),
-                    };
+                    $service->publish($entry);
                 } else {
                     $service = app(ExhibitionEditorialService::class);
                     $entry = $service->createDraft($data);

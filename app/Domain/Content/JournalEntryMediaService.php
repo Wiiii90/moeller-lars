@@ -111,35 +111,6 @@ final class JournalEntryMediaService
         return true;
     }
 
-    /**
-     * Preview the publication-state consequence of removing a Blog's last
-     * Rich Text media. The same empty-body rule is enforced during deletion.
-     *
-     * @param list<int> $removedAssetIds
-     */
-    public function blogRichTextStateAfterRemoving(BlogPost $post, array $removedAssetIds): ?string
-    {
-        $state = (string) $post->getAttribute('state');
-        if (! in_array($state, ['published', 'scheduled'], true)) {
-            return null;
-        }
-
-        $body = trim((string) ($post->getAttribute('body') ?? ''));
-        if ($body === '') {
-            return null;
-        }
-
-        foreach ($removedAssetIds as $id) {
-            $body = RichTextMediaReference::remove($body, $id);
-        }
-
-        if ($body !== '') {
-            return null;
-        }
-
-        return $state === 'published' ? 'unpublished' : 'draft';
-    }
-
     public function assertPublicReady(BlogPost|Exhibition $entry): void
     {
         $entry->loadMissing('mediaUsages.mediaAsset.variants');
@@ -195,10 +166,9 @@ final class JournalEntryMediaService
         foreach ($structuredOwners as $entry) {
             if ($entry instanceof BlogPost) {
                 $processedBlogIds[] = (int) $entry->getKey();
-                $action = $this->removeBlogRichTextReference($entry, $assetId)
-                    ?? 'blog_post.media_reference_removed';
+                $this->removeBlogRichTextReference($entry, $assetId);
                 $this->normalizeGallery($entry);
-                $this->recordBlogMediaRemoval($entry, $actor, $action);
+                $this->recordBlogMediaRemoval($entry, $actor);
 
                 continue;
             }
@@ -224,12 +194,11 @@ final class JournalEntryMediaService
             ->lockForUpdate()
             ->get();
         foreach ($posts as $post) {
-            $action = $this->removeBlogRichTextReference($post, $assetId);
-            if ($action === null) {
+            if (! $this->removeBlogRichTextReference($post, $assetId)) {
                 continue;
             }
 
-            $this->recordBlogMediaRemoval($post, $actor, $action);
+            $this->recordBlogMediaRemoval($post, $actor);
         }
 
         /** @var EloquentCollection<int, Exhibition> $exhibitions */
@@ -255,43 +224,29 @@ final class JournalEntryMediaService
         }
     }
 
-    private function removeBlogRichTextReference(BlogPost $post, int $assetId): ?string
+    private function removeBlogRichTextReference(BlogPost $post, int $assetId): bool
     {
         $source = (string) ($post->getAttribute('body') ?? '');
         if (! in_array($assetId, RichTextMediaReference::ids($source), true)) {
-            return null;
+            return false;
         }
 
-        $nextState = $this->blogRichTextStateAfterRemoving($post, [$assetId]);
+        // An empty Blog body is valid in every publication state. Deleting its
+        // last Rich Text media must never silently unpublish or deschedule it.
         $clean = RichTextMediaReference::remove($source, $assetId);
-        $state = (string) $post->getAttribute('state');
-
         $post->setAttribute('body', $clean === '' ? null : $clean);
-        if ($nextState !== null) {
-            $post->setAttribute('state', $nextState);
-            $post->setAttribute('scheduled_at', null);
-        }
         $post->save();
 
-        return match (true) {
-            $state === 'published' && (string) $post->getAttribute('state') === 'unpublished' => 'blog_post.unpublished',
-            $state === 'scheduled' && (string) $post->getAttribute('state') === 'draft' => 'blog_post.restored_to_draft',
-            default => 'blog_post.media_reference_removed',
-        };
+        return true;
     }
 
-    private function recordBlogMediaRemoval(BlogPost $post, User $actor, string $action): void
+    private function recordBlogMediaRemoval(BlogPost $post, User $actor): void
     {
-        $metadata = in_array($action, ['blog_post.unpublished', 'blog_post.restored_to_draft'], true)
-            ? ['reason' => 'referenced_rich_text_media_deleted']
-            : null;
-
         $this->audit->record(
             $actor,
-            $action,
+            'blog_post.media_reference_removed',
             'blog_post',
             (int) $post->getKey(),
-            $metadata,
         );
     }
 

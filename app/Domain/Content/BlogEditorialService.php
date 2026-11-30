@@ -233,12 +233,11 @@ final class BlogEditorialService
         $state = (string) $post->getAttribute('state');
         $body = $post->getAttribute('body');
         if (in_array($state, ['published', 'scheduled'], true)) {
-            if (! is_string($body) || trim($body) === '') {
-                throw ValidationException::withMessages(['body' => 'Published or scheduled posts require content.']);
-            }
+            // Text is optional even for a published Blog. Present media must
+            // still be public-ready; nonempty rich text must still validate.
             if ($validateMedia) {
                 $this->media->assertPublicReady($post);
-            } else {
+            } elseif (is_string($body) && trim($body) !== '') {
                 $this->richText->assertValid($body, allowEmbeddedMedia: true, requirePublicMedia: true);
             }
         } elseif (is_string($body) && trim($body) !== '') {

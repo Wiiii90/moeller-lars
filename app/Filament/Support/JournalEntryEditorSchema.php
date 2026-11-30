@@ -54,7 +54,6 @@ final class JournalEntryEditorSchema
                 self::title(),
                 MediaAssetSelect::makeId('cover_media_asset_id', __('Cover image'), imagesOnly: true)
                     ->placeholder(__('No cover image'))->nullable()->live()->columnSpanFull(),
-                self::imageViewerField()->live(),
             ];
         // Only the new-entry form may remain untitled until direct Submit.
         if ($creating) {
@@ -75,7 +74,15 @@ final class JournalEntryEditorSchema
             }
             $fields[] = self::exhibitionDescriptionPanel(stage: true);
             $fields[] = self::exhibitionGalleryPanel(stage: true);
+        } elseif ($creating) {
+            // New Blog entries use the same canonical enabled/disclosed panels
+            // as Exhibition content. Panel flags are unsaved Stage draft state:
+            // a BlogPost persists text and media, not redundant enable columns.
+            $fields[] = self::blogStageTextPanel('Excerpt', 'stage_excerpt_enabled', 'excerpt', false);
+            $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
+            $fields[] = self::gallerySection(stage: true, stagePanel: true);
         } else {
+            // Selected is intentionally unchanged until its separate review.
             $fields[] = AdminForm::section(__('Excerpt'))
                 ->schema(AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false, pageAutosave: true, stageCompact: true))
                 ->collapsible()->collapsed()->columnSpanFull();
@@ -83,15 +90,6 @@ final class JournalEntryEditorSchema
                 ->schema(AdminRichText::schema('body', __('Text'), null, allowEmbeddedMedia: true, pageAutosave: true, stageCompact: true))
                 ->collapsible()->collapsed()->columnSpanFull();
             $fields[] = self::gallerySection(stage: true)->collapsible()->collapsed()->columnSpanFull();
-            if ($creating) {
-                $fields[] = AdminControl::select('stage_publication_mode', 'On submit')
-                    ->options(['publish' => 'Publish', 'schedule' => 'Schedule', 'draft' => 'Save draft'])
-                    ->default('publish')->live()->required()->columnSpanFull();
-                $fields[] = DateTimePicker::make('stage_scheduled_at')
-                    ->label(__('Publish at'))->seconds(false)->native(false)->nullable()
-                    ->visible(fn (Get $get): bool => $get('stage_publication_mode') === 'schedule')
-                    ->columnSpanFull();
-            }
         }
 
         return $schema->components($fields)->columns(['default' => 1]);
@@ -212,7 +210,27 @@ final class JournalEntryEditorSchema
         ];
     }
 
-    private static function gallerySection(bool $stage = false): mixed
+    /** The New Blog Stage uses the existing panel control, not a Filament Section. */
+    private static function blogStageTextPanel(string $title, string $enabledField, string $field, bool $allowEmbeddedMedia): mixed
+    {
+        return AdminPanelControl::make(
+            $title,
+            $enabledField,
+            AdminRichText::schema(
+                $field, __($title), null,
+                allowEmbeddedMedia: $allowEmbeddedMedia,
+                pageAutosave: true,
+                hideLabel: true,
+                stageCompact: true,
+            ),
+            collapsible: true,
+            bodyColumns: ['default' => 1],
+            dense: true,
+            hideWhenDisabled: true,
+        );
+    }
+
+    private static function gallerySection(bool $stage = false, bool $stagePanel = false): mixed
     {
         $presentation = Select::make('gallery_presentation')
             ->label(__('Gallery presentation'))
@@ -230,10 +248,20 @@ final class JournalEntryEditorSchema
             $presentation->live();
         }
 
-        return AdminForm::section(__('Gallery'))->schema([
-            $presentation,
-            self::galleryImages(stage: $stage),
-        ]);
+        $galleryFields = [$presentation, self::galleryImages(table: $stagePanel, stage: $stage)];
+
+        return $stagePanel
+            ? AdminPanelControl::make(
+                'Gallery',
+                'stage_gallery_enabled',
+                $galleryFields,
+                collapsible: true,
+                bodyColumns: ['default' => 1],
+                compactRows: true,
+                dense: true,
+                hideWhenDisabled: true,
+            )
+            : AdminForm::section(__('Gallery'))->schema($galleryFields);
     }
 
     private static function carouselOptionDisabled(string $value, Get $get): bool
