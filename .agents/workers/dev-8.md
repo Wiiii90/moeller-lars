@@ -35,3 +35,9 @@
 - Direct consumer `resources/views/filament/pages/partials/gallery-hero-source-members.blade.php` now distinguishes `No artwork or media added` for the dummy gallery and `No available artwork` for regular Hero source.
 - `docs/admin/tables.md` still describes centered italic compact states; a later Docs worker must reconcile the obsolete rule after visual acceptance. No routine Dev documentation edits.
 - The previous X danger/Submit readiness defect remains reported by the user and is **not** to be declared browser-fixed by this separate empty-state change. Browser acceptance pending for both.
+
+## Explicit rule correction — no cosmetic preservation of rejected UI
+- The user explicitly requested a durable prohibition against changing only a rejected design's appearance while preserving its underlying composition and stale product rules.
+- Published policy to `AGENTS.md` and `.agents/skills/dev/SKILL.md`: trace user acceptance, owner, direct consumers and governing contract; eliminate/rework the obsolete concept as an entire composition; perform a focused source/reference check; never claim an unverified partial reskin as a fix.
+- Corrected the contradictory, formerly prescriptive empty-state paragraph in `docs/admin/tables.md`: large/framed placeholders, centered italic `Empty` and inline `No matches` + `Clear filters` are rejected, not templates to restore. No replacement design was invented.
+- The current shared compact empty-state implementation and direct usages are still an **unresolved design task**, not changed by this rules-only request. The unrelated dialog X/Submit browser failure also remains open.
