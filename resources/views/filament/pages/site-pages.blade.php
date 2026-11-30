@@ -35,15 +35,40 @@
 
         <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
             aria-label="Pages editor and live public preview">
-            <div class="admin-visual-stage__pane admin-visual-stage__editor-pane">
-                <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
-                <div class="admin-stage-tabs admin-stage-tabs--three" role="tablist" aria-label="Pages editing mode">
-                    @foreach (['create' => 'New', 'selected' => 'Selected', 'settings' => 'Settings'] as $panel => $label)
-                        <button class="admin-action {{ $pagesStagePanel === $panel ? 'is-primary' : '' }}"
-                            type="button" role="tab" aria-selected="{{ $pagesStagePanel === $panel ? 'true' : 'false' }}"
-                            wire:click="showPagesStagePanel('{{ $panel }}')">{{ __($label) }}</button>
-                    @endforeach
-                </div>
+            @php($pagesSelectedStageIds = $this->pagesStageSelectedIds())
+            @php($pagesSelectedStageTotal = count($pagesSelectedStageIds))
+            @php($pagesSelectedStagePosition = $this->pagesStageSelectedPosition())
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
+                        aria-label="Pages editor mode and selected page navigation">
+                        <button class="admin-action {{ $pagesStagePanel === 'create' ? 'is-primary' : '' }}"
+                            type="button" wire:click="showPagesStagePanel('create')"
+                            aria-pressed="{{ $pagesStagePanel === 'create' ? 'true' : 'false' }}">New</button>
+                        <div class="admin-action gallery-stage__queue-control {{ $pagesStagePanel === 'selected' ? 'is-primary' : '' }}"
+                            role="group" aria-label="Selected page navigation">
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedPage(-1)" @disabled($pagesSelectedStageTotal <= 1)
+                                aria-label="Previous selected page">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button"
+                                wire:click="showPagesStagePanel('selected')" @disabled($pagesSelectedStageTotal === 0)
+                                aria-pressed="{{ $pagesStagePanel === 'selected' ? 'true' : 'false' }}">
+                                Selected ({{ $pagesSelectedStagePosition }}/{{ $pagesSelectedStageTotal }})
+                            </button>
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedPage(1)" @disabled($pagesSelectedStageTotal <= 1)
+                                aria-label="Next selected page">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action {{ $pagesStagePanel === 'settings' ? 'is-primary' : '' }}"
+                            type="button" wire:click="showPagesStagePanel('settings')"
+                            aria-pressed="{{ $pagesStagePanel === 'settings' ? 'true' : 'false' }}">Settings</button>
+                    </div>
+                </header>
                 @if ($pagesStagePanel === 'create')
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
                         wire:key="pages-stage-new-editor">
@@ -63,14 +88,27 @@
                             </button>
                         </div>
                     </div>
-                @elseif ($pagesStagePanel === 'selected')
-                    @php($stageSelected = $this->stageSelectedPage())
-                    <div class="admin-stage-workspace admin-visual-stage__field-scroll" aria-label="Selected page">
-                        @if ($stageSelected === null)
-                            <x-admin.empty-state title="Select a page" :minimal="true" />
-                        @else
-                            <strong>{{ $stageSelected['navigation_label'] ?: $stageSelected['title'] }}</strong>
-                        @endif
+                @elseif ($pagesStagePanel === 'selected' && $pagesStageSelectedSectionId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}"
+                        wire:change="rememberPagesSelectedEdit">
+                        {{ $this->pagesStageSelectedForm }}
+                    </div>
+                    <div class="gallery-stage__editor-actions admin-toolbar" aria-label="Selected page actions">
+                        <div class="gallery-stage__action-group">
+                            <button class="admin-action is-danger" type="button" wire:click="discardPagesSelectedEdit"
+                                wire:loading.attr="disabled"
+                                wire:target="discardPagesSelectedEdit,submitPagesSelectedEdit">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" />
+                                <span class="gallery-stage__action-label">Discard</span>
+                            </button>
+                            <button class="admin-action is-success" type="button" wire:click="submitPagesSelectedEdit"
+                                wire:loading.attr="disabled"
+                                wire:target="discardPagesSelectedEdit,submitPagesSelectedEdit">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::DialogSubmit->mini()" />
+                                <span class="gallery-stage__action-label">Submit</span>
+                            </button>
+                        </div>
                     </div>
                 @else
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
