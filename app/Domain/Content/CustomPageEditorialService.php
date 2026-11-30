@@ -141,43 +141,15 @@ final class CustomPageEditorialService
     }
 
     /**
-     * Native sortable root sequence. Area placement is stored on each
-     * component and edited through the same canonical component action.
-     */
-    public function placeComponent(CustomPageSetting $settings, string $locator, int $position, int|string|null $groupId): bool
-    {
-        if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
-            || ($groupId !== null && $groupId !== 'root')) {
-            throw ValidationException::withMessages(['component' => 'Invalid component drag target.']);
-        }
-
-        return DB::transaction(function () use ($settings, $matches, $position): bool {
-            $fresh = $this->locked($settings);
-            $blocks = $fresh->components();
-            $index = (int) $matches[1];
-            $this->assertTarget($blocks, $index, $matches[2]);
-            $before = AdminOrderingState::fingerprints($blocks);
-            $component = $blocks[$index];
-            array_splice($blocks, $index, 1);
-            array_splice($blocks, max(0, min($position, count($blocks))), 0, [$component]);
-
-            return $this->persist($fresh, $blocks, [
-                'action' => 'site_section.page_components_reordered',
-                'scope' => 'page-components:'.(int) $fresh->getAttribute('site_section_id'),
-                'before' => $before,
-                'after' => AdminOrderingState::fingerprints($blocks),
-            ]);
-        });
-    }
-
-    /**
      * Native sortable groups place components at the root or inside Layout
      * areas in the same canonical document used by the Public renderer.
      */
     public function placeLayoutComponent(CustomPageSetting $settings, string $locator, int $position, string $destination): bool
     {
         if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
-            || ($destination !== 'root' && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination))) {
+            || ($destination !== 'root'
+                && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination)
+                && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination))) {
             throw ValidationException::withMessages(['component' => 'Choose a valid layout destination.']);
         }
 
@@ -186,7 +158,63 @@ final class CustomPageEditorialService
             $blocks = $fresh->components();
             $index = (int) $matches[1];
             $this->assertTarget($blocks, $index, $matches[2]);
+            $component = $blocks[$index];
             $areaId = $destination === 'root' ? null : $destination;
+
+            if (str_starts_with($destination, 'layout:')) {
+                // A table child list represents a Layout's areas as one logical
+                // parent, as in Pages. Choose the Area at the insertion seam,
+                // or the first Area when the Layout has no children.
+                if (($component['type'] ?? null) === 'layout') {
+                    throw ValidationException::withMessages([
+                        'component' => 'A Layout cannot be placed inside another Layout.',
+                    ]);
+                }
+                $layoutId = substr($destination, strlen('layout:'));
+                $layout = null;
+                foreach ($blocks as $candidate) {
+                    if (($candidate['type'] ?? null) === 'layout'
+                        && ($candidate['id'] ?? null) === $layoutId) {
+                        $layout = $candidate;
+                        break;
+                    }
+                }
+                if ($layout === null) {
+                    throw ValidationException::withMessages(['component' => 'The target Layout no longer exists.']);
+                }
+                $areaIds = array_column($layout['areas'] ?? [], 'id');
+                if ($areaIds === []) {
+                    throw ValidationException::withMessages(['component' => 'The target Layout has no Areas.']);
+                }
+
+                $members = [];
+                foreach ($areaIds as $candidateAreaId) {
+                    foreach ($blocks as $candidateIndex => $candidate) {
+                        if ($candidateIndex !== $index
+                            && ($candidate['layout_area_id'] ?? null) === $candidateAreaId) {
+                            $members[] = $candidate;
+                        }
+                    }
+                }
+                $position = max(0, min($position, count($members)));
+                $areaId = $members[$position]['layout_area_id']
+                    ?? ($members !== [] ? $members[count($members) - 1]['layout_area_id'] : $areaIds[0]);
+
+                $localPosition = 0;
+                foreach (array_slice($members, 0, $position) as $member) {
+                    if (($member['layout_area_id'] ?? null) === $areaId) {
+                        $localPosition++;
+                    }
+                }
+                $position = $localPosition;
+            }
+
+            if (($component['type'] ?? null) === 'layout' && $areaId !== null) {
+                throw ValidationException::withMessages([
+                    'component' => 'A Layout cannot be placed inside another Layout.',
+                ]);
+            }
+
             $ownerIndex = null;
             if ($areaId !== null) {
                 foreach ($blocks as $candidateIndex => $candidate) {
@@ -202,7 +230,6 @@ final class CustomPageEditorialService
             }
 
             $before = AdminOrderingState::fingerprints($blocks);
-            $component = $blocks[$index];
             array_splice($blocks, $index, 1);
             if ($areaId === null) {
                 unset($component['layout_area_id']);

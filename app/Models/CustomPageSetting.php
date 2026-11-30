@@ -468,6 +468,11 @@ final class CustomPageSetting extends Model
                 continue;
             }
             $this->validateLayoutComponent($layoutBlock);
+            if (($layoutBlock['layout_area_id'] ?? null) !== null) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'Layouts must be top-level components; only content can belong to a Layout area.',
+                ]);
+            }
             if (isset($layoutBlocks[$layoutBlock['id']])) {
                 throw ValidationException::withMessages(['blocks' => 'Layout IDs must be unique across the page.']);
             }
@@ -482,21 +487,8 @@ final class CustomPageSetting extends Model
             }
         }
 
-        // Parent chains must be finite, even if a cycle is unpublished.
-        foreach ($layoutBlocks as $layoutId => $layoutBlock) {
-            $seen = [$layoutId => true];
-            $parent = $layoutBlock['layout_area_id'] ?? null;
-            while (is_string($parent) && isset($layoutOwners[$parent])) {
-                $ownerId = $layoutOwners[$parent];
-                if (isset($seen[$ownerId])) {
-                    throw ValidationException::withMessages(['blocks' => 'Layout layouts cannot contain themselves.']);
-                }
-                $seen[$ownerId] = true;
-                $parent = $layoutBlocks[$ownerId]['layout_area_id'] ?? null;
-            }
-        }
-
-        $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
+        // Layouts are top-level by contract; content therefore has at most one parent.
+        $areaVisible = static function        $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
             $ownerId = $layoutOwners[$areaId] ?? null;
             while (is_string($ownerId) && isset($layoutBlocks[$ownerId])) {
                 $layout = $layoutBlocks[$ownerId];

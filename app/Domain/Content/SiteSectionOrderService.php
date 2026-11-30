@@ -93,6 +93,11 @@ final class SiteSectionOrderService
                 return false;
             }
 
+            if ($parentSectionId !== null && $fresh->nodeType() === SiteSectionType::NavigationNode) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A Group Node must remain a top-level page.',
+                ]);
+            }
             $targetParent = $this->targetParent($fresh, $parentSectionId);
             $targetParentId = $targetParent?->getKey();
             $targetParentId = $targetParentId === null ? null : (int) $targetParentId;

@@ -136,6 +136,11 @@ final class SiteSection extends Model
             }
 
             $parentId = $section->getAttribute('parent_id');
+            if ($parentId !== null && $nodeType === SiteSectionType::NavigationNode) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A Group Node must remain a top-level page.',
+                ]);
+            }
             if ($parentId !== null) {
                 if ($section->exists && (int) $parentId === (int) $section->getKey()) {
                     throw ValidationException::withMessages(['parent_id' => 'A site node cannot be its own parent.']);
