@@ -6,6 +6,10 @@
             value: $wire.entangle('{{ $getStatePath() }}'),
             options: @js($options),
             open: false,
+            committedValue: null,
+            init() {
+                this.committedValue = String(this.value ?? '');
+            },
             showAll: false,
             highlighted: -1,
             position: {},
@@ -43,11 +47,14 @@
                 this.value = name;
                 this.open = false;
                 this.$nextTick(() => {
-                    this.$refs.input.dispatchEvent(new Event('change', { bubbles: true }));
+                    this.commit();
                     this.$refs.input.blur();
                 });
             },
             commit() {
+                const current = String(this.value ?? '');
+                if (current === this.committedValue) return;
+                this.committedValue = current;
                 this.$refs.input.dispatchEvent(new Event('change', { bubbles: true }));
             },
         }"
