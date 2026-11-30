@@ -478,8 +478,15 @@
    disclosure button. Independent actions have their own keyboard targets. */
 .admin-disclosure-row {
     min-width: 0;
-    border-bottom: 1px solid var(--admin-line);
     color: var(--admin-text);
+}
+/* Only open entries have enclosing rules. Adjacent open entries share
+ * one boundary, as in the public exhibition disclosure list. */
+.admin-disclosure-row.is-expanded {
+    border-block: 1px solid var(--admin-line);
+}
+.admin-disclosure-row.is-expanded + .admin-disclosure-row.is-expanded {
+    border-block-start: 0;
 }
 /* Expandable directory records and plain name-only catalog entries share
  * the same identity/action axis. A simple catalog has no fake disclosure. */
@@ -493,10 +500,6 @@
 }
 .admin-directory-row {
     min-width: 0;
-    border-bottom: 1px solid var(--admin-line);
-}
-.admin-directory-row--create {
-    border-bottom-color: var(--admin-line-strong);
 }
 .admin-directory-row > .admin-inline-input {
     display: block;

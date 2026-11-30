@@ -185,17 +185,14 @@
 }
 
 /* A catalog's draft and existing rows share the central Admin disclosure
-   and native field controls. This sheet only owns the five-field geometry
-   and the separating rule between the draft row and the catalog. */
+   and native field controls. This sheet owns only the five-field geometry
+   and catalog spacing. */
 .journal-directory {
     container: journal-directory / inline-size;
     min-width: 0;
 }
 .journal-directory__create {
     margin-bottom: .45rem;
-}
-.journal-directory__create > .admin-disclosure-row {
-    border-bottom: 1px solid var(--admin-line-strong);
 }
 .journal-directory__entries { min-width: 0; }
 .journal-directory__fields {

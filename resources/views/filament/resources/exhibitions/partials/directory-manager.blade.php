@@ -74,54 +74,54 @@
 
     <div class="journal-directory__entries" role="list">
         @forelse ($records as $record)
-            <div role="listitem" wire:key="exhibition-directory-{{ $type }}-{{ $record->getKey() }}">
-                <x-admin.disclosure-row
-                    :label="$record->name"
-                    panel-id="exhibition-directory-details-{{ $type }}-{{ $record->getKey() }}"
-                >
-                    <x-slot:title>
-                        <input
-                            type="text"
-                            class="admin-inline-input"
-                            value="{{ $record->name }}"
-                            maxlength="240"
-                            required
-                            wire:change="{{ $saveMethod }}({{ $record->getKey() }}, 'name', $event.target.value)"
-                            aria-label="Name of {{ $type }} {{ $record->name }}"
-                        />
-                    </x-slot:title>
-                    <x-slot:actions>
-                        <x-admin.row-action
-                            :action="\App\Filament\Support\AdminRowAction::Delete"
-                            :icon-only="true"
-                            wire:click="{{ $deleteMethod }}({{ $record->getKey() }})"
-                            aria-label="Delete {{ $type }} {{ $record->name }}"
-                        />
-                    </x-slot:actions>
-                    <div class="journal-directory__fields">
-                        @foreach ($detailFields as $field => [$label, $inputType, $limit])
-                            <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
-                                <span>{{ $label }}</span>
-                                @if ($field === 'website')
-                                    <x-admin.web-url-input
-                                        :value="$record->{$field}"
-                                        wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
-                                        aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
-                                    />
-                                @else
-                                    <input
-                                        type="{{ $inputType }}"
-                                        value="{{ $record->{$field} }}"
-                                        maxlength="{{ $limit }}"
-                                        wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
-                                        aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
-                                    />
-                                @endif
-                            </label>
-                        @endforeach
-                    </div>
-                </x-admin.disclosure-row>
-            </div>
+            <x-admin.disclosure-row
+                role="listitem"
+                wire:key="exhibition-directory-{{ $type }}-{{ $record->getKey() }}"
+                :label="$record->name"
+                panel-id="exhibition-directory-details-{{ $type }}-{{ $record->getKey() }}"
+            >
+                <x-slot:title>
+                    <input
+                        type="text"
+                        class="admin-inline-input"
+                        value="{{ $record->name }}"
+                        maxlength="240"
+                        required
+                        wire:change="{{ $saveMethod }}({{ $record->getKey() }}, 'name', $event.target.value)"
+                        aria-label="Name of {{ $type }} {{ $record->name }}"
+                    />
+                </x-slot:title>
+                <x-slot:actions>
+                    <x-admin.row-action
+                        :action="\App\Filament\Support\AdminRowAction::Delete"
+                        :icon-only="true"
+                        wire:click="{{ $deleteMethod }}({{ $record->getKey() }})"
+                        aria-label="Delete {{ $type }} {{ $record->name }}"
+                    />
+                </x-slot:actions>
+                <div class="journal-directory__fields">
+                    @foreach ($detailFields as $field => [$label, $inputType, $limit])
+                        <label class="admin-data-field journal-directory__field journal-directory__field--{{ $field }}">
+                            <span>{{ $label }}</span>
+                            @if ($field === 'website')
+                                <x-admin.web-url-input
+                                    :value="$record->{$field}"
+                                    wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
+                                    aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
+                                />
+                            @else
+                                <input
+                                    type="{{ $inputType }}"
+                                    value="{{ $record->{$field} }}"
+                                    maxlength="{{ $limit }}"
+                                    wire:change="{{ $saveMethod }}({{ $record->getKey() }}, '{{ $field }}', $event.target.value)"
+                                    aria-label="{{ $directoryKind }} {{ strtolower($label) }}"
+                                />
+                            @endif
+                        </label>
+                    @endforeach
+                </div>
+            </x-admin.disclosure-row>
         @empty
             <x-admin.empty-state title="Empty" minimal />
         @endforelse

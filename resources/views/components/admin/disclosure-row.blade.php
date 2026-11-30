@@ -3,9 +3,17 @@
     'panelId',
 ])
 
-<div {{ $attributes->class(['admin-disclosure-row']) }} x-data="{ expanded: false }">
+<div {{ $attributes->class(['admin-disclosure-row']) }}
+    x-data="{ expanded: false }"
+    x-bind:class="{ 'is-expanded': expanded }"
+>
     <div class="admin-disclosure-row__header">
-        <div class="admin-disclosure-row__identity">
+        <div class="admin-disclosure-row__identity"
+            @isset($title)
+                x-on:click="expanded = true"
+                x-on:focusin="expanded = true"
+            @endisset
+        >
             @isset($title)
                 {{ $title }}
             @else

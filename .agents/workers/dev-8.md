@@ -2,7 +2,7 @@
 
 **Branch:** `dev`
 **Lease:** 49
-**State:** Active — shared dialog draft baseline repaired for native nested-modal return; Gallery Submit preference source-integrated; browser acceptance pending.
+**State:** Active — shared catalog appearance and identity-triggered disclosure source-integrated; browser acceptance pending, including prior dialog draft behavior.
 
 ## Assigned scope and accepted semantics
 - Filament native X remains at far right. For submitted Create/Command/Confirm, Submit sits immediately left; optional Create Clear stays farther left. Edit/Viewer action rails unchanged.
@@ -125,3 +125,9 @@
 - Confirmed in Filament 5.7.6 Actions `modals.js` and Support `modal.js`: entering a non-overlay child quietly closes its parent, then emits a fresh `x-modal-opened` when returning without unmounting the parent's Action. The prior observer reset the parent's initial baseline on every such event and selected the last stack item rather than the modal's own index.
 - Repaired only `resources/js/admin-dialog-draft.js`: use the native modal identifier for the Action nesting index, retain its opening baseline across quiet reopen, ignore another Action's state, and compare the semantic field values rather than serialized key order or null versus empty native input. Real close still clears the baseline; no new modal event, persistence handler, CSS override or focus/scroll changes.
 - Executed eleven focused assertions against the actual replacement module in an isolated JavaScript evaluator: opening defaults, typing, pre-blur revert, state synchronization, parent index and dirty state while child mounted, readiness and original baseline after child return, complete revert with reordered keys, real reopen, independent child, child edit and replacement Action identity. All passed. This is not a browser run; original X/Submit runtime reports still need actual acceptance, including Clear, media selection and date inputs. No tests added to the repository, no CI/deployment or shared database changes.
+
+## Materials, Venues and Organizers directory presentation (2026-12-01)
+- User requested the Gallery dialog heading `Materials`, removal of closed-item separators from all three catalogs, enclosing top and bottom rules only around expanded entries, and automatic expansion when clicking the editable name while preserving the explicit chevron and all other interactions.
+- Canonical `primitives.css` now owns expansion-only rules; the redundant create-row borders in both catalog styles are removed, with no change to field underline styling. Adjacent expanded saved rows share one boundary using the existing native list order, following the public Exhibitions reference in `public-presentation.css`. The saved directory row itself carries the existing stable list-item identity; no additional state owner is introduced. The shared disclosure component opens on identity click or keyboard focus; the toggle, Add/Delete, editable detail fields and all persistence paths remain unchanged. Materials intentionally remain flat name-only entries.
+- Corrected the directly contradictory Materials repeater description in `docs/admin/dialogs.md` within this bounded product change. No unrelated documentation reconciliation.
+- Source review and targeted structural checks only; browser verification still needed for click/focus and selection, chevron closing, adjacent open rows, empty/new rows, field underlines, deletion/rename and light/dark/narrow geometry. No CI, deployment or database changes.
