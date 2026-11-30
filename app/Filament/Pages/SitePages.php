@@ -285,27 +285,23 @@ final class SitePages extends Page
     public function showPagesStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)
-            || $this->pagesStagePanel === $panel
             || ($panel === 'selected' && $this->pagesStageSelectedIds() === [])) {
             return;
         }
 
-        if ($this->pagesStagePanel === 'selected') {
+        // Local Stage tabs use a deferred Livewire binding. By the time the
+        // action runs, the requested pane may already be the server property;
+        // never mistake that for a completed preview/draft transition.
+        if ($this->pagesStageSelectedSectionId !== null) {
             $this->rememberPagesSelectedEdit();
         }
         $this->pagesStagePanel = $panel;
+        $needsSelectedMount = $panel === 'selected'
+            && ! in_array($this->pagesStageSelectedSectionId, $this->pagesStageSelectedIds(), true);
         if ($panel === 'settings') {
             $this->refreshPagesStageSettings();
-        } elseif ($panel === 'selected') {
-            $ids = $this->pagesStageSelectedIds();
-            if ($ids === []) {
-                $this->pagesStagePanel = 'create';
-
-                return;
-            }
-            if (! in_array($this->pagesStageSelectedSectionId, $ids, true)) {
-                $this->loadPagesSelectedEntry($ids[0]);
-            }
+        } elseif ($needsSelectedMount) {
+            $this->loadPagesSelectedEntry($this->pagesStageSelectedIds()[0]);
         }
 
         // Settings previews site-wide heading defaults on Home; other modes
@@ -313,6 +309,13 @@ final class SitePages extends Page
         if ($panel === 'settings' || $this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
                 url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+        }
+
+        // The visible pane already changed in the browser. Re-render only
+        // when a missing Selected editor must be mounted, or freshly read
+        // external Settings data must update their existing fields.
+        if (! $needsSelectedMount && $panel !== 'settings') {
+            $this->skipRender();
         }
     }
 

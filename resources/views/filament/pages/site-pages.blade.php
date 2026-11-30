@@ -34,7 +34,19 @@
         </x-admin.metrics>
 
         <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
-            aria-label="Pages editor and live public preview">
+            aria-label="Pages editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('pagesStagePanel'),
+                selectPanel(next) {
+                    if (!['create', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    // A pane change is immediate; Livewire only persists
+                    // focus and form state, rather than remounting every form.
+                    this.panel = next
+                    $wire.showPagesStagePanel(next)
+                },
+            }">
             @php($pagesSelectedStageIds = $this->pagesStageSelectedIds())
             @php($pagesSelectedStageTotal = count($pagesSelectedStageIds))
             @php($pagesSelectedStagePosition = $this->pagesStageSelectedPosition())
@@ -43,19 +55,19 @@
                     <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
                     <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
                         aria-label="Pages editor mode and selected page navigation">
-                        <button class="admin-action {{ $pagesStagePanel === 'create' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showPagesStagePanel('create')"
-                            aria-pressed="{{ $pagesStagePanel === 'create' ? 'true' : 'false' }}">New</button>
-                        <div class="admin-action gallery-stage__queue-control {{ $pagesStagePanel === 'selected' ? 'is-primary' : '' }}"
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'create' }"
+                            type="button" x-on:click="selectPanel('create')"
+                            x-bind:aria-pressed="(panel === 'create').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
                             role="group" aria-label="Selected page navigation">
                             <button class="gallery-stage__queue-arrow" type="button"
                                 wire:click="navigateSelectedPage(-1)" @disabled($pagesSelectedStageTotal <= 1)
                                 aria-label="Previous selected page">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
                             </button>
-                            <button class="gallery-stage__queue-tab" type="button"
-                                wire:click="showPagesStagePanel('selected')" @disabled($pagesSelectedStageTotal === 0)
-                                aria-pressed="{{ $pagesStagePanel === 'selected' ? 'true' : 'false' }}">
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')" @disabled($pagesSelectedStageTotal === 0)
+                                x-bind:aria-pressed="(panel === 'selected').toString()">
                                 Selected ({{ $pagesSelectedStagePosition }}/{{ $pagesSelectedStageTotal }})
                             </button>
                             <button class="gallery-stage__queue-arrow" type="button"
@@ -64,24 +76,24 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
                             </button>
                         </div>
-                        <button class="admin-action {{ $pagesStagePanel === 'settings' ? 'is-primary' : '' }}"
-                            type="button" wire:click="showPagesStagePanel('settings')"
-                            aria-pressed="{{ $pagesStagePanel === 'settings' ? 'true' : 'false' }}">Settings</button>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
                     </div>
                 </header>
-                @if ($pagesStagePanel === 'create')
-                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="pages-stage-new-editor">
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'create'" x-cloak wire:key="pages-stage-new-editor">
                         {{ $this->pagesStageNewForm }}
                     </div>
                     <x-admin.stage-editor-actions
                         aria-label="New page actions"
                         discard="discardStagePage"
                         submit="createStagePage"
+                        x-show="panel === 'create'" x-cloak
                     />
-                @elseif ($pagesStagePanel === 'selected' && $pagesStageSelectedSectionId !== null)
+                @if ($pagesStageSelectedSectionId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}"
+                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}" x-show="panel === 'selected'" x-cloak
                         wire:change="rememberPagesSelectedEdit">
                         {{ $this->pagesStageSelectedForm }}
                     </div>
@@ -91,13 +103,13 @@
                         submit="submitPagesSelectedEdit"
                         discard-all="discardAllPagesSelectedEdits"
                         submit-all="submitAllPagesSelectedEdits"
+                        x-show="panel === 'selected'" x-cloak
                     />
-                @else
+                @endif
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        aria-label="Pages settings">
+                        x-show="panel === 'settings'" x-cloak aria-label="Pages settings">
                         {{ $this->pagesStageSettingsForm }}
                     </div>
-                @endif
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
                 <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>
