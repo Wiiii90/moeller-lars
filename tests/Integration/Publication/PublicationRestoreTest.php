@@ -73,7 +73,7 @@ it('reverts only the current LIVE commit by staging its parent and publishing a 
     publicationVersionSetDisclaimer('Current live state');
     $live = $publication->commit($actor, 'Current live state');
 
-    $staged = $versions->stageRevertOfCurrent($actor);
+    $staged = $versions->stageRevertOfCurrent($actor, (int) $live->getKey());
 
     expect((int) $staged['reverted']->getKey())->toBe((int) $live->getKey())
         ->and((int) $staged['checkpoint']->getKey())->toBe((int) $parent->getKey())
@@ -92,6 +92,42 @@ it('reverts only the current LIVE commit by staging its parent and publishing a 
         ->and((int) $revert->getAttribute('source_publication_checkpoint_id'))->toBe((int) $live->getKey())
         ->and(publicationVersionDisclaimer('committed'))->toBe('Parent state')
         ->and(PublicationCheckpoint::query()->whereKey($live->getKey())->exists())->toBeTrue();
+});
+
+it('rejects a stale selected LIVE commit without modifying Working, history or Activity', function (): void {
+    $actor = User::factory()->admin()->create();
+    $publication = app(PublicationService::class);
+    $versions = app(PublicationVersionService::class);
+
+    publicationVersionSetDisclaimer('Selected live version');
+    $selected = $publication->commit($actor, 'Selected live version');
+    expect($selected)->toBeInstanceOf(PublicationCheckpoint::class);
+
+    // Another administrator commits a newer version before Revert executes.
+    publicationVersionSetDisclaimer('Newer live version');
+    $newLive = $publication->commit($actor, 'Newer live version');
+    expect($newLive)->toBeInstanceOf(PublicationCheckpoint::class);
+
+    // Preserve a separate uncommitted draft when the stale action is rejected.
+    publicationVersionSetDisclaimer('Unpublished Working draft');
+    $workingBefore = publicationVersionDisclaimer();
+    $committedBefore = publicationVersionDisclaimer('committed');
+    $eventCount = AuditEvent::query()->count();
+    $checkpointCount = PublicationCheckpoint::query()->count();
+
+    expect(fn () => $versions->stageRevertOfCurrent($actor, (int) $selected->getKey()))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+
+    expect(publicationVersionDisclaimer())->toBe($workingBefore)
+        ->and(publicationVersionDisclaimer('committed'))->toBe($committedBefore)
+        ->and((int) $versions->currentLiveCheckpoint()?->getKey())->toBe((int) $newLive->getKey())
+        ->and($versions->workingContext())->toBe([
+            'operation' => null,
+            'source_publication_checkpoint_id' => null,
+        ])
+        ->and(AuditEvent::query()->count())->toBe($eventCount)
+        ->and(PublicationCheckpoint::query()->count())->toBe($checkpointCount)
+        ->and($publication->hasPendingChanges())->toBeTrue();
 });
 
 it('restores media parents before artwork media when reverting the current LIVE commit', function (): void {
@@ -138,7 +174,7 @@ it('restores media parents before artwork media when reverting the current LIVE 
     expect(DB::table('committed.media_assets')->where('id', $asset->getKey())->exists())->toBeFalse()
         ->and(DB::table('committed.artwork_media')->where('id', $usageId)->exists())->toBeFalse();
 
-    $staged = $versions->stageRevertOfCurrent($actor);
+    $staged = $versions->stageRevertOfCurrent($actor, (int) $live->getKey());
 
     expect((int) $staged['reverted']->getKey())->toBe((int) $live->getKey())
         ->and((int) $staged['checkpoint']->getKey())->toBe((int) $parent->getKey())

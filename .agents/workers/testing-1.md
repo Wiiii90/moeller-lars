@@ -25,10 +25,12 @@
 
 **History:** Earlier Testing Worker 1 handoff and qualified result are preserved in Git history, notably `46ce889a780598c09794e444c0d0dc5a62dcacbe`.
 
-## Preparation slice completed (2026-11-30)
+## Preparation slices completed (2026-11-30)
 
 - Authored a focused Publication commit regression in the canonical integration test: a framework-timestamp-only edit must remain non-pending; after a real edit Commit must copy complete rows across all 16 tracked Working/Committed tables, including timestamps, and produce a restorable checkpoint.
 - Authored a migration cutover test for stable Custom Page component identities: separate Working/Committed drafts, identical deterministic IDs, retained content, unchanged immutable checkpoint payload/hash and repeat migration idempotence.
 - Replaced the obsolete Exhibition Vernissage visibility test with the accepted permanent-date/legacy-text behavior; removed retired Skip Home and Gallery Artwork divider test files. The features and their persisted columns were intentionally removed on Dev.
 - **Verification:** Owner has reviewed the target application and test sources. PHP, database and browser tests have **not** been executed. These tests are provisional until an independently disposable PostgreSQL 17 runtime is used. No application source changes, Dev mutation, CI, deployment or new freeze.
 - **Next:** Reconcile the remaining historical test contracts for the new layout/module/gallery identity model, then cover Publication rollback, row insert/delete and concurrent Public reads after Dev Worker 7 finishes the active Publication change. Recheck new Dev HEAD before the next snapshot; do not silently assume source parity.
+
+- **Additional Publication contract:** Both successful Revert integration scenarios now explicitly pass the selected LIVE checkpoint ID. A new stale-selection test verifies that another Commit makes the previously selected Revert invalid without changing Working, Committed, the current LIVE head, Activity or stored checkpoint count. Source reviewed, **not executed**.
