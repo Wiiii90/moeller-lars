@@ -6,8 +6,8 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Filament\Support\Controls\AdminPanelControl;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\Placeholder;
 use Filament\Schemas\Schema;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
 use App\Models\User;
@@ -170,9 +170,9 @@ trait CustomPageWorkspaceLifecycle
     private function customHeadingSettingsPanel(): Group
     {
         return AdminPanelControl::make('Show component headings by default', 'component_heading_enabled', [
-            Placeholder::make('component_heading_scope')
+            TextEntry::make('component_heading_scope')
                 ->label('Scope')
-                ->content('Applies to content components that use this Custom Page default.'),
+                ->state('Applies to content components that use this Custom Page default.'),
         ], fn (mixed $state) => $this->updateCustomComponentHeadingDefault((bool) $state),
             bodyColumns: ['default' => 1], dense: true,
             defaultEnabled: $this->settings()->componentHeadingDefault(),
