@@ -32,13 +32,13 @@
         </select>
     </div>
     <div class="custom-page-component__layout">
-        @if ($type !== 'layout' && $layoutAreaOptions !== [])
+        @if ($type !== 'layout')
             <select class="admin-inline-select custom-page-component__layout-select"
                 aria-label="Placement for {{ $label }}"
-                wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
-                <option value="" @selected($row['layout_area_id'] === null)>Full width</option>
+                wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)"
+                @disabled(count($layoutAreaOptions) === 1)>
                 @foreach ($layoutAreaOptions as $areaId => $areaLabel)
-                    <option value="{{ $areaId }}" @selected($row['layout_area_id'] === $areaId)>{{ $areaLabel }}</option>
+                    <option value="{{ $areaId }}" @selected(($row['layout_area_id'] ?? 'root') === $areaId)>{{ $areaLabel }}</option>
                 @endforeach
             </select>
         @endif

@@ -137,7 +137,7 @@ trait CustomPageWorkspaceForms
             'publication_state' => 'unpublished',
             'text_enabled' => true,
             'body' => '',
-            'layout_area_id' => null,
+            'layout_area_id' => 'root',
             'layout_divider_before' => 'none',
             'layout_mode' => 'rows',
             'columns' => 2,
@@ -203,9 +203,12 @@ trait CustomPageWorkspaceForms
                     ...($get('type') === 'empty_space' ? [$dynamicFields] : []),
                     Select::make('layout_area_id')
                         ->label('Placement')
-                        ->placeholder('Full width (keep position)')
-                        ->options(fn (): array => $this->layoutAreaOptions())
+                        ->options(fn (): array => $this->componentPlacementOptions())
+                        ->default('root')
+                        ->formatStateUsing(static fn (mixed $state): mixed => $state === null || $state === '' ? 'root' : $state)
+                        ->selectablePlaceholder(false)
                         ->visible(fn (Get $get): bool => $get('type') !== 'layout')
+                        ->live(condition: $stage)
                         ->nullable(),
                     Select::make('layout_divider_before')
                         ->label('Separator above')
@@ -489,6 +492,23 @@ trait CustomPageWorkspaceForms
         return $options;
     }
 
+    /** @return array<string,string> */
+    public function componentPlacementOptions(?array $blocks = null): array
+    {
+        return ['root' => 'Full width', ...$this->layoutAreaOptions($blocks)];
+    }
+
+    public function hasLayoutComponents(?array $blocks = null): bool
+    {
+        foreach ($blocks ?? $this->settings()->components() as $block) {
+            if (($block['type'] ?? null) === 'layout') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function mediaSelectField(?Closure $onImageChange, string $type, bool $stage = false): Select
     {
         $allowed = $type === 'video' ? MediaTypePolicy::VIDEO_MIME_TYPES : MediaTypePolicy::IMAGE_MIME_TYPES;
@@ -515,6 +535,7 @@ trait CustomPageWorkspaceForms
         $data = [
             ...$block,
             'name' => $block['name'] ?? ($block['title'] ?? ''),
+            'layout_area_id' => $block['layout_area_id'] ?? 'root',
             'heading_enabled' => $this->settings()->componentHeadingOverride($block) === true,
             'heading_alignment' => $this->settings()->componentHeadingAlignmentFor($block),
             'heading_divider' => $this->settings()->componentHeadingDividerFor($block),
@@ -626,7 +647,7 @@ trait CustomPageWorkspaceForms
         }
 
         if ($type !== 'layout' && is_string($data['layout_area_id'] ?? null)
-            && $data['layout_area_id'] !== ''
+            && ! in_array($data['layout_area_id'], ['', 'root'], true)
             && ! preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $data['layout_area_id'])) {
             $payload['layout_area_id'] = $data['layout_area_id'];
         }
@@ -643,7 +664,8 @@ trait CustomPageWorkspaceForms
     {
         $value = $data['layout_area_id'] ?? null;
 
-        return is_string($value)
+        return ($data['type'] ?? null) !== 'layout'
+            && is_string($value)
             && preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $value)
             ? $value : null;
     }

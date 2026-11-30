@@ -153,6 +153,7 @@ trait CustomPageWorkspaceComponentActions
     {
         $action = Action::make('layoutCanvas')
             ->label('Layout')
+            ->disabled(fn (): bool => ! $this->hasLayoutComponents())
             ->modalHeading(__('Layout'))
             ->modalContent(fn () => view('filament.pages.partials.custom-page-layout-dialog'));
 
@@ -244,7 +245,8 @@ trait CustomPageWorkspaceComponentActions
                     'component' => 'Layouts must remain at the top level.',
                 ]);
             }
-            if ($destination !== '' && ! array_key_exists($destination, $this->layoutAreaOptions())) {
+            $destination = $destination === '' ? 'root' : $destination;
+            if (! array_key_exists($destination, $this->componentPlacementOptions())) {
                 throw ValidationException::withMessages([
                     'component' => 'Choose a valid Layout and Area.',
                 ]);
@@ -254,7 +256,7 @@ trait CustomPageWorkspaceComponentActions
             // to the chosen Area; the root value restores Full width.
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
                 $this->settings(), $index.':'.$type, PHP_INT_MAX,
-                $destination === '' ? 'root' : $destination,
+                $destination,
             );
             $this->reloadWorkspace();
             if ($changed) {
@@ -311,7 +313,8 @@ trait CustomPageWorkspaceComponentActions
             ->label('Add component')
             ->fillForm(fn (array $arguments): array => [
                 'type' => ($arguments['initialType'] ?? null) === 'layout' ? 'layout' : 'text',
-                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) ? $arguments['layoutAreaId'] : null,
+                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) && $arguments['layoutAreaId'] !== ''
+                    ? $arguments['layoutAreaId'] : 'root',
                 'layout_divider_before' => 'none',
                 'publication_state' => app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE)
                     ? 'published' : 'unpublished',

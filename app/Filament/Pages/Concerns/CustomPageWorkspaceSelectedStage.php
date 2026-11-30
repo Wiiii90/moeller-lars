@@ -200,7 +200,7 @@ trait CustomPageWorkspaceSelectedStage
                     $state = $this->customStageSelectedForm->getState();
                     $payloads[$id] = [
                         'block' => $this->componentPayload([...$state, 'type' => $original['type']], $original),
-                        'placement' => $this->componentPlacement($state),
+                        'placement' => $this->componentPlacement([...$state, 'type' => $original['type']]),
                     ];
                 }
 

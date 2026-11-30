@@ -34,7 +34,7 @@
                     </x-slot:actions>
                 </x-admin.empty-state>
             @else
-                @php($layoutAreaOptions = $this->layoutAreaOptions())
+                @php($layoutAreaOptions = $this->componentPlacementOptions())
                 <div class="custom-page-component-sequence__rows admin-pages__root-rows"
                     @if ($reorderEnabled)
                         wire:sort="sortComponent"
