@@ -18,7 +18,7 @@
 @endphp
 
 <div
-    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null) admin-stage-tabs--inline @endif @if ($paneHelp !== []) admin-stage-tabs--with-help @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
+    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null || $livewireAction !== null) admin-stage-tabs--inline @endif @if ($paneHelp !== []) admin-stage-tabs--with-help @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
     role="group"
     aria-label="{{ $ariaLabel }}"
     {{ $attributes }}
