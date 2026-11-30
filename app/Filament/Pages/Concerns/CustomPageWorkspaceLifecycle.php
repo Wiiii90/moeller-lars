@@ -192,19 +192,14 @@ trait CustomPageWorkspaceLifecycle
         );
     }
 
+    /** Stage Settings mirror Pages: heading presentation only.
+     * Convenience preferences belong exclusively to the real Settings dialog.
+     */
     public function customStageSettingsForm(Schema $schema): Schema
     {
-        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
-        $persist = function (array $data) use ($dialog): void {
-            if ($dialog->save($data)) {
-                app(AdminNotifier::class)->notification(title: 'Custom Page Settings saved', status: 'success');
-            }
-        };
-
-        return $schema->components([
-            $this->customHeadingSettingsPanel(),
-            ...$dialog->schema($persist),
-        ])->statePath('customStageSettingsData');
+        return $schema
+            ->components([$this->customHeadingSettingsPanel()])
+            ->statePath('customStageSettingsData');
     }
 
     private function customHeadingSettingsState(): array
@@ -220,11 +215,7 @@ trait CustomPageWorkspaceLifecycle
 
     private function refreshCustomStageSettings(): void
     {
-        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
-        $this->customStageSettingsForm->fill([
-            ...$dialog->fill(),
-            ...$this->customHeadingSettingsState(),
-        ]);
+        $this->customStageSettingsForm->fill($this->customHeadingSettingsState());
     }
 
     public function updateCustomComponentHeadingSetting(string $field, mixed $value): void

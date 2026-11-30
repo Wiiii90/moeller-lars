@@ -1,5 +1,11 @@
 # Dev Worker 2 — Custom Pages and user-assigned Pages Stage
 
+## Custom Page Stage Settings scope correction (2026-11-30, lease 47)
+
+- User reported Delete without confirmation and Auto-publish new components inside Custom Page Stage Settings; both are exclusively for the real Custom Page Settings dialog, matching Pages.
+- Removed the shared convenience-preference schema from `customStageSettingsForm` and removed its preference fields from `refreshCustomStageSettings`. The stage now contains only `customHeadingSettingsPanel()`, reusing the existing single settings owner; `pageSettingsAction` still holds both convenience toggles and the component heading panel.
+- Source-only validation: checked Stage and modal schema call sites; runtime/browser and CI not run. No migrations or service changes.
+
 ## Component Edit heading panel follow-up (2026-11-30, lease 47)
 
 - User requested the Page Edit label **Override heading** instead of **Show heading on this page**, and the same canonical AdminPanelControl in every eligible Custom Page component Edit dialog. Keep New/Add without heading controls and retain Name as the only heading text.
