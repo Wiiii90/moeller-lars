@@ -340,6 +340,30 @@ Artwork selection uses canonical Gallery eligibility, Artwork date and explicit 
 
 - Hero Artwork Home uses the existing resolved eligible Home group and shared `artwork-card` renderer. `show_details` controls the artwork information label; `show_gallery_link` controls Gallery-link visibility when only one Hero is displayed; when `show_navigation` enables cyclic previous/next buttons for a group with multiple eligible Artworks, the centered Gallery link is always shown and follows the category of the currently visible Artwork, even if the single-Hero toggle is off; and `enable_viewer` allows or disables clicking the Hero media to open the existing Artwork Viewer. Artwork information and viewer remain independent switches in the existing Home settings; Gallery-link visibility has the navigable-group exception above. Existing saved defaults remain unchanged (information on, Gallery link off when unset, navigation off, viewer on). Without viewer activation the Hero image/video is not an interactive link. When navigation is off, only the current resolved Hero member is rendered. No new publication filtering or Home selection algorithm is introduced.
 
+
+### Hero Artwork source-local metadata overrides
+
+In Gallery → Hero Artworks, a Gallery name is a navigation link, while the
+source group's **Edit** opens Hero-only source settings. The **Edit** action on
+an individual Artwork opens **Edit Hero Artwork**. Its canonical **Activate
+Override** panel permits source-local Title, partial Date, Material and
+structured Dimensions; inactive overrides leave their stored differences
+available for later reactivation while the Hero inherits the original Artwork.
+A Hero edit does **not** change the source Gallery's Artwork or primary Media
+File. There is no separate Hero Media File/ALT, source-field edit, freeform
+Custom dimensions input, Restore button or individual copyright visibility
+panel. General Hero display and copyright visibility remain in Hero settings.
+
+`GalleryHeroConfigurationService` owns the sparse
+`gallery_hero_settings.configuration.hero_artwork_overrides` map keyed by
+`sourceId|artwork:artworkId`; `GalleryHeroResolver` and the shared Hero
+Artwork card consume enabled metadata overlays after source ranking. Historical
+freeform dimensions from an original Artwork remain readable; they are not
+silently rewritten by the Hero editor. **Verification:** source-reviewed on
+`dev`, not PHP-runtime/browser/user-accepted. Pending browser review includes
+source-specific editing, off/on retention, intentional null values, original
+Artwork immutability, Stage and public Preview parity, and responsive dialogs.
+
 Home Custom/Under Construction and Custom Page share a single ordered public
 component renderer and the `CustomPageSetting` component validation contract:
 Image, Text (Heading/Rich Text), List, Divider (Thin/Subtle/Strong/Dotted),
