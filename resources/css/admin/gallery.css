@@ -1,5 +1,20 @@
 
 /* Gallery owns only its editor/upload internals. The shared Stage owns the split and pane geometry. */
+.gallery-stage__upload {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+
+.gallery-stage__upload .admin-gallery-upload {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: var(--admin-stage-header-gap);
+}
+
 .gallery-stage__upload--with-editor {
     flex: 0 0 auto;
 }
@@ -19,20 +34,6 @@
     width: 1.2rem;
     height: 1.2rem;
     margin: 0;
-}
-.gallery-stage__upload {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-}
-
-
-.gallery-stage__upload .admin-gallery-upload {
-    flex: 1 1 auto;
-    min-height: 0;
-    margin-top: var(--admin-stage-header-gap);
 }
 
 .gallery-stage__upload-status {
@@ -120,13 +121,6 @@
 .gallery-stage__queue-tab {
     white-space: nowrap;
     font-size: .75rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.gallery-stage__upload-tab-progress {
-    padding-left: .25rem;
-    color: var(--admin-muted);
-    font-size: .65rem;
     font-variant-numeric: tabular-nums;
 }
 

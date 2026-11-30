@@ -169,7 +169,7 @@ final class ArtworkInformation
         if ($enabled !== $base['enabled']) {
             $override['enabled'] = $enabled;
         }
-        foreach (self::FIELDS as $field => $label) {
+        foreach (array_keys(self::FIELDS) as $field) {
             $key = 'info_'.$field;
             $visible = array_key_exists($key, $data)
                 ? self::boolean($data[$key], $key)

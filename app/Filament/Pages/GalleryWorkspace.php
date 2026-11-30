@@ -159,11 +159,10 @@ final class GalleryWorkspace extends Page
      *
      * @return array{kind:string,artwork_id:?int,url:?string}
      */
-    public function galleryBackgroundPreviewTarget(?int $preferredArtworkId = null): array
+    public function galleryBackgroundPreviewTarget(): array
     {
         $ids = array_keys($this->selectedArtworkIdSet());
-        $single = $preferredArtworkId !== null && in_array($preferredArtworkId, $ids, true)
-            ? $preferredArtworkId : (count($ids) === 1 ? (int) $ids[0] : null);
+        $single = count($ids) === 1 ? (int) $ids[0] : null;
         foreach ($this->artworkDataset as $artwork) {
             if ($single !== null && (int) $artwork['id'] === $single
                 && ($artwork['can_preview'] ?? false) === true) {

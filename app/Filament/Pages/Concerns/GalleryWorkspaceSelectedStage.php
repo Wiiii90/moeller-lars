@@ -52,10 +52,11 @@ trait GalleryWorkspaceSelectedStage
         $this->selectedStageArtworkId = $id;
         if (! isset($this->selectedGalleryArtworkEdits[$id])
             || ! $this->selectedGalleryArtworkEdits[$id]['dirty']) {
+            $index = array_search($id, $this->orderedArtworkIds(), true);
             $this->selectedGalleryArtworkEdits[$id] = [
                 'form' => [
                     ...app(ArtworkEditDialog::class)->fill($artwork),
-                    'position' => (($index = array_search($id, $this->orderedArtworkIds(), true)) === false ? null : $index + 1),
+                    'position' => $index === false ? null : $index + 1,
                 ],
                 'original' => $artwork->getAttributes(),
                 'dirty' => false,
