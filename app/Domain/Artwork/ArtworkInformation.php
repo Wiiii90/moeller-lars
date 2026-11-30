@@ -201,14 +201,14 @@ final class ArtworkInformation
             $primary = $artwork->artworkMedia()->where('role', 'primary')->with('mediaAsset')->first();
             $asset = $primary?->getRelationValue('mediaAsset');
         }
-        $date = array_key_exists('date', $heroOverrides)
-            ? ArtworkDate::normalize($heroOverrides['date'])
-            : null;
+        // Artwork captions show the creation year only. Month/day remain
+        // persisted and available in the editorial form and sorting rules.
+        $year = array_key_exists('date', $heroOverrides)
+            ? ArtworkDate::normalize($heroOverrides['date'])['year']
+            : $artwork->getAttribute('year');
         $values = [
             'title' => trim((string) ($heroOverrides['title'] ?? $artwork->getAttribute('title'))),
-            'date' => $date === null
-                ? (ArtworkDate::display($artwork) ?? '')
-                : (ArtworkDate::displayParts($date['year'], $date['month'], $date['day']) ?? ''),
+            'date' => $year === null ? '' : sprintf('%04d', (int) $year),
             'dimensions' => array_key_exists('dimensions', $heroOverrides)
                 ? (ArtworkDimensions::display($heroOverrides['dimensions']) ?? '')
                 : (ArtworkDimensions::display($artwork->getAttribute('dimensions')) ?? ''),

@@ -2,9 +2,16 @@
 
 **Lease:** 38  
 **Branch:** dev  
-**State:** Active — original holder explicitly reinstated on 2026-11-25; Gallery browser acceptance remains open.
+**State:** Active — public Artwork caption date standardized to year-only in source; Gallery/browser acceptance remains open.
 
-## Current task (2026-11-22)
+## Current task (2026-11-30) — public Artwork caption Date
+
+- Artist observed that public Artwork Date sometimes displays a year and sometimes a full calendar date, and explicitly wants the **year only**.
+- Root cause: `ArtworkInformation::rows()` used `ArtworkDate::display()` and `displayParts()`; those reflect whether optional month and day were saved. All public Gallery, individual Artwork and Artwork-backed Hero captions use this same rows projection.
+- Single owner updated: `app/Domain/Artwork/ArtworkInformation.php` now renders a four-digit year from the canonical Artwork or a normalized Hero date override. An intentionally empty override remains empty. Month/day are preserved in persisted Artwork fields, Hero override input, Admin edit and regional date formatting elsewhere, and sorting behavior.
+- Verification: current source and direct Blade consumers reviewed, guarded commit to `dev`; no local PHP runtime, application browser, or test run. Public Preview/LIVE check required for year-only, year+month, full-date, empty date and Hero override; other administrative date displays must remain unchanged.
+
+## Prior Gallery presentation fixes (2026-11-22)
 
 - User supplied two Public Gallery screenshots showing inconsistent artwork-information alignment: one Artwork's caption extends past the visible right image edge; another aligns correctly. The Gallery had previously been accepted, so preserve its appearance/interaction while correcting the regression and consolidating the canonical presentation owner.
 - Confirmed current source: `resources/css/public-presentation.css` assigned the same Gallery card two independent media caps: the aspect-derived `.artwork-card__composition` width from `--gallery-artwork-height`, and a separate `max-height` on the contained image/video. With `object-fit: contain`, the latter can shrink visible paint without shrinking the element's width, leaving the caption aligned to the wrong edge.
@@ -36,7 +43,8 @@
 
 ## Next
 
-1. Verify native player Download action is absent in supporting browsers for Gallery, detail, Journal, Custom Pages and fullscreen Viewer, including dynamically appended Gallery cards and public navigation; confirm playback controls remain usable. Unsupported browser menus cannot be suppressed by this hint.
-2. Obtain real browser measurements for both screenshot Artworks on direct Public/Preview navigation and after appended batches. Verify media painted bounds vs caption bounds in landscape/portrait, initial loading, unavailable dimensions, narrow screens and video. User acceptance remains open.
-3. If computed Gallery `--gallery-media-aspect` is absent after Livewire navigation, establish the actual nonce/style delivery fault in the existing public style owner before making further architectural changes; no compensating page-local sizing script.
-4. Review the three retained commits, including chunk style delivery, cached back/forward navigation, repeated aspect rules and embedded two-column batch dividers. Verify the actual application with Testing before acceptance. No automatic deployment or Continuous Integration.
+1. Verify Public Gallery, Artwork detail and Artwork-backed Hero captions display only the year when the underlying date has optional month/day; confirm empty dates remain absent and Admin editing/filters still retain the full date.
+2. Verify native player Download action is absent in supporting browsers for Gallery, detail, Journal, Custom Pages and fullscreen Viewer, including dynamically appended Gallery cards and public navigation; confirm playback controls remain usable. Unsupported browser menus cannot be suppressed by this hint.
+3. Obtain real browser measurements for both screenshot Artworks on direct Public/Preview navigation and after appended batches. Verify media painted bounds vs caption bounds in landscape/portrait, initial loading, unavailable dimensions, narrow screens and video. User acceptance remains open.
+4. If computed Gallery `--gallery-media-aspect` is absent after Livewire navigation, establish the actual nonce/style delivery fault in the existing public style owner before making further architectural changes; no compensating page-local sizing script.
+5. Review the three retained commits, including chunk style delivery, cached back/forward navigation, repeated aspect rules and embedded two-column batch dividers. Verify the actual application with Testing before acceptance. No automatic deployment or Continuous Integration.
