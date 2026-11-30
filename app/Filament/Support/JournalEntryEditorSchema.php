@@ -2,17 +2,14 @@
 
 namespace App\Filament\Support;
 
-use App\Domain\Admin\AdminNotifier;
-use App\Domain\Content\ExhibitionDirectoryService;
 use App\Domain\Content\ExhibitionMapAddress;
+use App\Domain\Content\ExhibitionMapPresentation;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Pages\JournalWorkspace;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
-use App\Filament\Support\Dialogs\AdminDialog;
-use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
@@ -20,11 +17,11 @@ use App\Models\MediaAsset;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -48,25 +45,11 @@ final class JournalEntryEditorSchema
     /** The Stage reuses the canonical Journal fields in collapsible editor groups. */
     public static function stageEditor(Schema $schema, JournalTemplate $template, bool $creating = true): Schema
     {
-        $fields = $template === JournalTemplate::Exhibitions
-            ? self::basicsFields($template, stage: true)
-            : [
-                self::title(),
-                MediaAssetSelect::makeId('cover_media_asset_id', __('Cover image'), imagesOnly: true)
-                    ->placeholder(__('No cover image'))->nullable()->live()->columnSpanFull(),
-            ];
-        // Only the new-entry form may remain untitled until direct Submit.
-        if ($creating) {
-            $fields[0]->required(false);
-        }
-        $fields[0]->columnSpanFull();
+        $fields = self::basicsFields($template, stage: true, creating: $creating);
 
         if ($template === JournalTemplate::Exhibitions) {
-            $fields[] = self::dateFields()[0];
-            $fields[] = Grid::make()->columns(['default' => 2])->schema([
-                self::stageDirectoryInput('organizer'),
-                self::stageDirectoryInput('venue'),
-            ])->extraAttributes(['class' => 'journal-stage-directory'])->columnSpanFull();
+            $fields[] = self::dateFields();
+            $fields[] = self::directoryFieldsRow();
             // The Stage edits a venue, not individual address inputs.
             // Snapshot location values still flow into Submit and Public Preview.
             foreach (['location_text', 'postal_code', 'city', 'country'] as $field) {
@@ -98,36 +81,29 @@ final class JournalEntryEditorSchema
             return $schema
                 ->components([
                     ...self::basicsFields($template),
-                    ...self::dateFields(),
-                    self::imageViewerField(),
+                    self::dateFields(),
                     ...self::venueFields($exhibition),
-                    ...self::mapFields(),
                     self::exhibitionDescriptionPanel(),
                     self::exhibitionGalleryPanel(),
+                    ...self::mapFields($exhibition),
+                    self::exhibitionDefaultsPanel(),
                 ])
                 ->columns(['md' => 2]);
         }
 
         return $schema->components([
-            self::basicsSection($template),
+            ...self::basicsFields($template),
             self::textSection('body'),
             self::gallerySection(),
-        ]);
+        ])->columns(['default' => 1]);
     }
 
-    private static function basicsSection(JournalTemplate $template): mixed
+    /** One Title/Cover row shared by Stage New, Stage Selected and Edit. */
+    private static function basicsFields(JournalTemplate $template, bool $stage = false, bool $creating = false): array
     {
-        return AdminForm::section(__('Basics'))->schema(self::basicsFields($template))->columns(['md' => 2]);
-    }
-
-    private static function basicsFields(JournalTemplate $template, bool $stage = false): array
-    {
-        $schema = [
-            self::title(),
-        ];
-
-        if ($template === JournalTemplate::Blog) {
-            array_push($schema, ...AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false));
+        $title = self::title();
+        if ($creating) {
+            $title->required(false);
         }
 
         $cover = $template === JournalTemplate::Exhibitions
@@ -142,37 +118,35 @@ final class JournalEntryEditorSchema
         if ($stage) {
             $cover->live();
         }
-        $schema[] = $cover->nullable()->columnSpanFull();
 
-        if ($template === JournalTemplate::Exhibitions && ! $stage) {
-            $schema[] = self::videoControlsChoice('cover_video_controls_enabled')->columnSpanFull();
-        }
-
-        if ($template === JournalTemplate::Blog) {
-            $schema[] = self::imageViewerField();
-        }
-
-        return $schema;
+        return [
+            Grid::make()->columns(['default' => 2])
+                ->schema([$title, $cover->nullable()])
+                ->extraAttributes(['class' => 'journal-entry-heading-row'])
+                ->columnSpanFull(),
+            ...($template === JournalTemplate::Blog && ! $stage
+                ? AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false)
+                : []),
+        ];
     }
 
-    private static function imageViewerField(): Toggle
+    /** Per-entry overrides keep their independent persisted semantics. */
+    private static function exhibitionDefaultsPanel(): mixed
     {
-        return Toggle::make('image_viewer_enabled')
-            ->label(__('Enlarge images on click'))
-            ->default(false)
-            ->columnSpanFull();
+        return AdminPanelControl::settings(
+            'Activate Defaults',
+            [
+                AdminControl::checkbox('image_viewer_enabled', 'Enlarge images on click')->default(false),
+                self::videoControlsChoice('cover_video_controls_enabled'),
+            ],
+            columns: 2,
+        );
     }
 
     private static function venueFields(?Exhibition $exhibition): array
     {
         return [
-            Grid::make()
-                ->columns(['default' => 1, 'sm' => 2])
-                ->schema([
-                    self::publicLocationField('organizer', 'Organizer', 240, $exhibition),
-                    self::publicLocationField('venue', 'Venue', 240, $exhibition),
-                ])
-                ->columnSpanFull(),
+            self::directoryFieldsRow($exhibition),
             AdminControl::webUrl(self::publicLocationField('external_url', 'Exhibition website', 2048, $exhibition))->columnSpanFull(),
             Grid::make()
                 // Four fields are one composite address row at every breakpoint.
@@ -188,23 +162,21 @@ final class JournalEntryEditorSchema
         ];
     }
 
-    private static function dateFields(): array
+    /** Vernissage Help covers the three independent exhibition dates. */
+    private static function dateFields(): Grid
     {
-        return [
-            Grid::make()
-                ->columns(['default' => 1, 'sm' => 2])
-                ->schema([
-                    AdminPartialDateControl::make(
-                        'starts_on',
-                        __('Starts'),
-                        __('For a one-day exhibition, enter only the start date and leave Ends empty.'),
-                        RegionalFormats::adminRegion(),
-                    ),
-                    AdminPartialDateControl::make('ends_on', __('Ends'), region: RegionalFormats::adminRegion()),
-                ])
-                ->columnSpanFull(),
-            DateTimePicker::make('vernissage_at')->label(__('Vernissage'))->native(false)->displayFormat(fn (): string => RegionalFormats::pickerDateTimeFormat())->seconds(false)->default(null)->nullable()->columnSpanFull(),
-        ];
+        return Grid::make()->columns(['default' => 3])
+            ->schema([
+                DateTimePicker::make('vernissage_at')
+                    ->label(AdminHelp::label(
+                        'Vernissage', 'Exhibition dates help',
+                        'Vernissage is the opening event date and time, separate from the exhibition duration. Starts is the exhibition start; Ends is its last day. For a one-day exhibition, fill only Starts and leave Ends empty.',
+                    ))
+                    ->native(false)->displayFormat(fn (): string => RegionalFormats::pickerDateTimeFormat())
+                    ->seconds(false)->default(null)->nullable(),
+                AdminPartialDateControl::make('starts_on', __('Starts'), region: RegionalFormats::adminRegion()),
+                AdminPartialDateControl::make('ends_on', __('Ends'), region: RegionalFormats::adminRegion()),
+            ])->columnSpanFull();
     }
 
     /** The New Blog Stage uses the existing panel control, not a Filament Section. */
@@ -332,27 +304,47 @@ final class JournalEntryEditorSchema
         );
     }
 
-    private static function mapFields(): array
+    /** The map panel shows only the existing geocoded location. */
+    private static function mapFields(?Exhibition $exhibition): array
     {
+        $toggle = AdminControl::toggle('map_enabled', 'Map enabled')
+            ->label(AdminHelp::label(
+                'Map enabled', 'Map location help',
+                'Requires Country and either City or Postal code.',
+            ))
+            ->disabled(fn (Get $get): bool => ! (bool) $get('map_enabled')
+                && ! ExhibitionMapAddress::isSufficient([
+                    'postal_code' => $get('postal_code'),
+                    'city' => $get('city'),
+                    'country' => $get('country'),
+                ]));
+
         return [
-            Toggle::make('map_enabled')
-                ->label(new HtmlString(
-                    '<span class="admin-form-label-with-help">'.e(__('Map enabled'))
-                    .AdminHelp::make(__('Map location help'), __('Requires Country and either City or Postal code.'))->toHtml()
-                    .'</span>',
-                ))
-                // The central Edit change event is the only persistence request.
-                // A second eager Livewire request can race with the first
-                // enable immediately after a newly entered country is saved.
-                // Enabled maps remain switchable off, even if older records
-                // lack a complete address. New maps need an identifiable place.
-                ->disabled(fn (Get $get): bool => ! (bool) $get('map_enabled')
-                    && ! ExhibitionMapAddress::isSufficient([
-                        'postal_code' => $get('postal_code'),
-                        'city' => $get('city'),
-                        'country' => $get('country'),
-                    ]))
-                ->columnSpanFull(),
+            AdminPanelControl::make(
+                'Map enabled', 'map_enabled',
+                [
+                    Placeholder::make('map_preview')
+                        ->label('Map preview')->hiddenLabel()
+                        ->content(static function () use ($exhibition): HtmlString {
+                            $presentation = $exhibition instanceof Exhibition
+                                ? app(ExhibitionMapPresentation::class)->for($exhibition->fresh())
+                                : null;
+                            if ($presentation === null) {
+                                return new HtmlString('');
+                            }
+
+                            return new HtmlString(
+                                '<div class="journal-entry-editor__map">'
+                                .'<iframe src="'.e($presentation['embed_url']).'" title="Venue map preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>'
+                                .'</div>',
+                            );
+                        })->columnSpanFull(),
+                ],
+                bodyColumns: ['default' => 1],
+                dense: true,
+                hideWhenDisabled: true,
+                toggleControl: $toggle,
+            ),
         ];
     }
 
@@ -498,59 +490,36 @@ final class JournalEntryEditorSchema
             ->columnSpanFull();
     }
 
-    /** Reusable catalog fields shared by dialog management and inline creation. */
-    public static function directoryFields(string $kind): array
+    /** Stage and Edit use the identical one-row free-text catalog controls. */
+    private static function directoryFieldsRow(?Exhibition $exhibition = null): Grid
     {
-        return [
-            AdminControl::text('name', $kind)->required()->maxLength(240)->columnSpanFull(),
-            AdminControl::url('website', 'Website')->maxLength(2048)->nullable()->columnSpanFull(),
-            AdminControl::text('street', 'Street address')->maxLength(500)->nullable()->columnSpanFull(),
-            Grid::make()->columns(['default' => 1, 'sm' => 2])->schema([
-                AdminControl::text('postal_code', 'Postal code')->maxLength(16)->nullable(),
-                AdminControl::text('city', 'City')->maxLength(160)->nullable(),
-            ])->columnSpanFull(),
-            AdminControl::text('country', 'Country')->maxLength(160)->nullable()->columnSpanFull(),
-        ];
+        return Grid::make()->columns(['default' => 2])
+            ->schema([
+                self::publicLocationField('organizer', 'Organizer', 240, $exhibition),
+                self::publicLocationField('venue', 'Venue', 240, $exhibition),
+            ])
+            ->extraAttributes(['class' => 'journal-entry-directory-row'])
+            ->columnSpanFull();
     }
 
-    /**
-     * Stage-only single-row combobox: native completion suggests the reusable
-     * directory while allowing a new name without an intervening modal.
-     * The editorial write transaction is the only automatic create boundary.
-     */
-    private static function stageDirectoryInput(string $kind): TextInput
+    /** Save-time domain resolution creates unknown catalog names atomically. */
+    private static function directoryInput(string $kind): TextInput
     {
         $isVenue = $kind === 'venue';
-        $title = $isVenue ? 'Venue' : 'Organizer';
+        $label = $isVenue ? 'Venue' : 'Organizer';
         $field = AdminControl::browsableDatalist(
-            AdminControl::text($kind, $title)->maxLength(240)->nullable(),
+            AdminControl::text($kind, $label)
+                ->maxLength(240)->nullable()
+                ->placeholder('Enter or choose '.strtolower($label)),
             $isVenue
                 ? fn (): array => ExhibitionVenuePreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all()
                 : fn (): array => ExhibitionOrganizerPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all(),
-            strtolower($title).' entries',
+            strtolower($label).' entries',
         )->live(onBlur: true);
 
         if ($isVenue) {
             $field->afterStateUpdated(static fn (mixed $state, Set $set) => self::fillVenueSnapshot($state, $set));
         }
-
-        $action = Action::make('addStage'.ucfirst($kind))
-            ->label('Add '.strtolower($title))
-            ->modalHeading('Add '.strtolower($title))
-            ->schema(self::directoryFields($title))
-            ->action(static function (array $data, Set $schemaSet) use ($isVenue, $kind, $title): void {
-                if ($isVenue) {
-                    app(ExhibitionDirectoryService::class)->addVenue($data);
-                } else {
-                    app(ExhibitionDirectoryService::class)->addOrganizer($data);
-                }
-                $schemaSet($kind, trim((string) $data['name']));
-                if ($isVenue) {
-                    self::fillVenueSnapshot($data['name'], $schemaSet);
-                }
-                app(AdminNotifier::class)->notification(title: $title.' added', status: 'success');
-            });
-        $field->hintAction(AdminDialog::create($action, 'Add '.$title, AdminDialogSize::Default)->iconButton());
 
         return $field;
     }
@@ -575,56 +544,11 @@ final class JournalEntryEditorSchema
         }
     }
 
-    /** Organizer names remain exact canonical text in Exhibition snapshots. */
-    private static function organizerSelect(): Select
-    {
-        return AdminControl::select('organizer', 'Organizer')
-            ->options(fn (): array => ExhibitionOrganizerPreset::query()
-                ->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name', 'name')->all())
-            ->getOptionLabelUsing(static fn (mixed $value): ?string =>
-                is_string($value) && trim($value) !== '' ? $value : null)
-            ->searchable()->preload()->native(false)->nullable()
-            ->createOptionModalHeading('Add organizer')
-            ->createOptionForm(self::directoryFields('Organizer'))
-            ->createOptionAction(static fn (Action $action): Action =>
-                AdminDialog::create($action->label('Add organizer'), 'Add organizer', AdminDialogSize::Default))
-            ->createOptionUsing(static function (array $data): string {
-                app(ExhibitionDirectoryService::class)->addOrganizer($data);
-                app(AdminNotifier::class)->notification(title: 'Organizer added', status: 'success');
-
-                return trim((string) $data['name']);
-            });
-    }
-
-    /** The Venue selection never changes the Organizer. */
-    private static function venueSelect(): Select
-    {
-        return AdminControl::select('venue', 'Venue')
-            ->options(fn (): array => ExhibitionVenuePreset::query()
-                ->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name', 'name')->all())
-            ->getOptionLabelUsing(static fn (mixed $value): ?string =>
-                is_string($value) && trim($value) !== '' ? $value : null)
-            ->searchable()->preload()->native(false)->nullable()->live()
-            ->afterStateUpdated(static fn (mixed $state, Set $set) => self::fillVenueSnapshot($state, $set))
-            ->createOptionModalHeading('Add venue')
-            ->createOptionForm(self::directoryFields('Venue'))
-            ->createOptionAction(static fn (Action $action): Action =>
-                AdminDialog::create($action->label('Add venue'), 'Add venue', AdminDialogSize::Default))
-            ->createOptionUsing(static function (array $data): string {
-                app(ExhibitionDirectoryService::class)->addVenue($data);
-                app(AdminNotifier::class)->notification(title: 'Venue added', status: 'success');
-
-                return trim((string) $data['name']);
-            });
-    }
-
     private static function publicLocationField(string $name, string $label, int $max, ?Exhibition $exhibition): TextInput|Select
     {
-        $field = $name === 'organizer'
-            ? self::organizerSelect()
-            : ($name === 'venue'
-                ? self::venueSelect()
-                : TextInput::make($name)->label(__($label))->maxLength($max)->nullable());
+        $field = in_array($name, ['organizer', 'venue'], true)
+            ? self::directoryInput($name)
+            : AdminControl::text($name, $label)->maxLength($max)->nullable();
 
         if (! $exhibition instanceof Exhibition) {
             return $field;

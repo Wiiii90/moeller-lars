@@ -1198,3 +1198,21 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     outline: 1px solid var(--admin-control-border-focus);
     outline-offset: -2px;
 }
+
+/* Editable datalist controls share the unpartitioned icon affordance of
+   canonical calendar fields; there is no separate Add button. */
+.admin-browsable-datalist .fi-input-wrp-suffix {
+    border-inline-start: 0 !important;
+    padding-inline: var(--admin-control-text-inset);
+}
+.admin-browsable-datalist .admin-datalist-picker {
+    width: 1rem;
+    min-width: 1rem;
+}
+.admin-option-panel__heading {
+    min-height: 1.55rem;
+    display: flex;
+    align-items: center;
+    font-size: .73rem;
+    line-height: 1.2;
+}

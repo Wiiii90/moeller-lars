@@ -7,6 +7,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
+use Filament\Forms\Components\Toggle;
 use Illuminate\Support\Js;
 
 /**
@@ -21,9 +22,9 @@ final class AdminPanelControl
      *  presentation variants. The original Filament fields keep their own
      *  state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
     {
-        $toggle = AdminControl::toggle($enabledField, $title)
+        $toggle = ($toggleControl ?? AdminControl::toggle($enabledField, $title))
             ->inline()
             ->live()
             ->extraFieldWrapperAttributes(['class' => 'admin-option-panel__switch'], merge: true);
@@ -73,6 +74,20 @@ final class AdminPanelControl
                 : ['class' => $classes])
             ->columnSpanFull();
     }
+    /** Group independent persisted settings without inventing a master switch. */
+    public static function settings(string $title, array $fields, int $columns = 2): Group
+    {
+        return Group::make([
+            View::make('filament.support.admin-panel-heading')
+                ->viewData(['title' => $title]),
+            Group::make($fields)->columns(['default' => $columns])
+                ->extraAttributes(['class' => 'admin-option-panel__body']),
+        ])
+            ->columns(1)
+            ->extraAttributes(['class' => 'admin-option-panel admin-option-panel--dense'])
+            ->columnSpanFull();
+    }
+
     /**
      * One shared, panel-width responsive row for a two-field pair or
      * Heading Text (half) + Alignment and Divider (quarters).

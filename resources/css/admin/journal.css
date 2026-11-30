@@ -263,3 +263,23 @@
     width: 1rem;
     height: 1rem;
 }
+
+/* Shared Stage/Edit row composition: preserve one-line field identity. */
+.journal-entry-heading-row,
+.journal-entry-directory-row { min-width: 0; }
+.journal-entry-heading-row :is(.admin-control-field, .fi-fo-field),
+.journal-entry-directory-row :is(.admin-control-field, .fi-fo-field) { min-width: 0; }
+.journal-entry-directory-row .fi-fo-field-label-content,
+.journal-entry-directory-row .fi-input {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.journal-entry-editor__map iframe {
+    display: block;
+    width: 100%;
+    height: min(22rem, 55vh);
+    min-height: 12rem;
+    border: 0;
+}
