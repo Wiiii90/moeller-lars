@@ -34,12 +34,17 @@ final class JournalMediaRenderer
 
         $ownerKey = ($isExhibition ? 'exhibition:' : 'blog:').$ownerId;
         if (! array_key_exists($ownerKey, $this->videoControlsDefaultsByOwner)) {
-            $sectionId = $isExhibition
-                ? Exhibition::query()->whereKey($ownerId)->value('site_section_id')
-                : BlogPost::query()->whereKey($ownerId)->value('site_section_id');
-            $settings = $sectionId === null ? null : JournalSetting::query()
-                ->where('site_section_id', $sectionId)
-                ->first(['default_video_controls_enabled', 'default_settings_enabled']);
+            $owner = $isExhibition
+                ? Exhibition::query()->whereKey($ownerId)->first(['site_section_id', 'custom_page_module_id'])
+                : BlogPost::query()->whereKey($ownerId)->first(['site_section_id', 'custom_page_module_id']);
+            $moduleId = $owner?->getAttribute('custom_page_module_id');
+            $sectionId = $owner?->getAttribute('site_section_id');
+            $settings = $moduleId !== null
+                ? JournalSetting::query()->where('custom_page_module_id', $moduleId)
+                    ->first(['default_video_controls_enabled', 'default_settings_enabled'])
+                : ($sectionId === null ? null : JournalSetting::query()
+                    ->where('site_section_id', $sectionId)
+                    ->first(['default_video_controls_enabled', 'default_settings_enabled']));
             // Both Journal templates share Override Defaults. Turning it off
             // restores native playback for media without a per-item override.
             $this->videoControlsDefaultsByOwner[$ownerKey] = $settings === null

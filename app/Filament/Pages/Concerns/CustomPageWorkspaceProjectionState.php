@@ -8,6 +8,7 @@ use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SocialLinks;
 use App\Models\CustomPageSetting;
+use App\Models\CustomPageModule;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
@@ -379,13 +380,14 @@ trait CustomPageWorkspaceProjectionState
             ->mapWithKeys(static fn (mixed $name, mixed $id): array => [(int) $id => (string) $name])
             ->all();
 
-        $embeddedPageIds = collect($blocks)
+        $moduleIds = collect($blocks)
             ->filter(static fn (array $block): bool =>
                 in_array($block['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true))
-            ->pluck('source_page_id')->filter(fn ($id): bool => is_numeric($id))
-            ->map(fn ($id): int => (int) $id)->unique()->values()->all();
-        $embeddedPages = $embeddedPageIds === [] ? collect()
-            : SiteSection::query()->whereKey($embeddedPageIds)->get()->keyBy('id');
+            ->pluck('module_id')->filter(fn (mixed $id): bool => is_numeric($id))
+            ->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all();
+        $modules = $moduleIds === [] ? collect()
+            : CustomPageModule::query()->where('custom_page_setting_id', $settings->getKey())
+                ->whereKey($moduleIds)->get()->keyBy('id');
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);
         $projected = [];
@@ -403,8 +405,9 @@ trait CustomPageWorkspaceProjectionState
             $published = CustomPageSetting::componentPublished($block);
             $mediaId = is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null;
             $imageName = $mediaId !== null ? ($imageNames[$mediaId] ?? null) : null;
-            $source = $embeddedPages->get((int) ($block['source_page_id'] ?? 0));
-            $sourceTitle = $source instanceof SiteSection ? $source->getAttribute('title') : null;
+            $module = $modules->get((int) ($block['module_id'] ?? 0));
+            $sourceTitle = $module instanceof CustomPageModule
+                ? (string) ($block['name'] ?? (self::COMPONENT_LABELS[$type] ?? 'Component')) : null;
             if ($needle !== '' && ! str_contains(
                 mb_strtolower($this->componentSearchText($settings, $block, $imageName, $sourceTitle)),
                 $needle,
@@ -420,6 +423,7 @@ trait CustomPageWorkspaceProjectionState
 
             $projected[] = [
                 'embedded_children' => $embeddedChildren,
+                'module_id' => $module instanceof CustomPageModule ? (int) $module->getKey() : null,
                 'component_id' => $block['id'],
                 'index' => $index,
                 'position' => $index + 1,
@@ -468,16 +472,16 @@ trait CustomPageWorkspaceProjectionState
             if (! in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
                 continue;
             }
-            $sourceId = (int) ($blocks[$component['index']]['source_page_id'] ?? 0);
-            $source = $embeddedPages->get($sourceId);
-            if (! $source instanceof SiteSection) {
+            $moduleId = (int) ($blocks[$component['index']]['module_id'] ?? 0);
+            $module = $modules->get($moduleId);
+            if (! $module instanceof CustomPageModule
+                || $module->getAttribute('type') !== $type) {
                 continue;
             }
-            $key = $type.':'.$sourceId;
-            if (! array_key_exists($key, $childrenBySource)) {
-                $childrenBySource[$key] = $embeddedResolver->hierarchyChildren($type, $source);
+            if (! array_key_exists($moduleId, $childrenBySource)) {
+                $childrenBySource[$moduleId] = $embeddedResolver->hierarchyChildren($module);
             }
-            $component['embedded_children'] = $childrenBySource[$key];
+            $component['embedded_children'] = $childrenBySource[$moduleId];
         }
         unset($component);
 
@@ -537,7 +541,7 @@ trait CustomPageWorkspaceProjectionState
         }
         if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
             return [
-                'primary' => $sourceTitle ?? 'Choose a source page',
+                'primary' => $sourceTitle ?? 'Local module',
                 'secondary' => self::COMPONENT_LABELS[$type],
                 'meta' => '',
             ];

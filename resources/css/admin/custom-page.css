@@ -114,6 +114,23 @@
     text-align: end;
 }
 
+
+.custom-page-component__module-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: .45rem;
+}
+.custom-page-component__embedded-children > .custom-page-component__module-actions {
+    justify-content: flex-start;
+    padding: .2rem .25rem .4rem;
+}
+.custom-page-component__embedded-child .custom-page-component__module-actions {
+    margin-inline-start: auto;
+}
+
 /* Visual Layout dialog uses the same canonical root/child document as the table. */
 .custom-page-layout-stage {
     container-type: inline-size;

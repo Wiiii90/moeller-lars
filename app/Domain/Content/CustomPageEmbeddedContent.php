@@ -7,16 +7,15 @@ use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Media\PublicMedia;
 use App\Models\Artwork;
 use App\Models\BlogPost;
+use App\Models\CustomPageModule;
+use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\GalleryHeroSetting;
 use App\Models\SiteSection;
-use App\Routing\SiteNodeRoute;
 use Illuminate\Validation\ValidationException;
 
-/**
- * Resolves whole existing Gallery/Journal page templates embedded in a Custom
- * Page. Component placement and optional presentation belong to the consumer;
- * actual entries and settings retain their single canonical Page owner.
+/** Embedded modules are page-local owners of canonical Artwork and Journal
+ * records. No source SiteSection, copied renderer or second entry schema.
  */
 final class CustomPageEmbeddedContent
 {
@@ -24,97 +23,74 @@ final class CustomPageEmbeddedContent
         private readonly PublicArtworkQuery $artworks,
         private readonly PublicMedia $media,
         private readonly SitePreviewContext $preview,
-        private readonly SiteNodeRoute $routes,
         private readonly GalleryHeroPresentationResolver $heroPresentation,
         private readonly GalleryHeroResolver $heroResolver,
     ) {}
 
-    /** @return array<int,string> */
-    public function sourceOptions(string $type): array
-    {
-        [$pageType, $template] = self::template($type);
-
-        return SiteSection::query()
-            ->where('type', $pageType)
-            ->where('template', $template)
-            ->orderBy('title')->pluck('title', 'id')->all();
-    }
-
-    /** @return array{string,string} */
-    private static function template(string $type): array
-    {
-        return match ($type) {
-            'gallery' => ['gallery', GalleryTemplate::Standard->value],
-            'hero_artworks' => ['gallery', GalleryTemplate::HeroArtworks->value],
-            'exhibitions' => ['journal', JournalTemplate::Exhibitions->value],
-            'blog' => ['journal', JournalTemplate::Blog->value],
-            default => throw new \InvalidArgumentException('Unsupported embedded page template.'),
-        };
-    }
-
     /** @param array<string,mixed> $block */
-    public function assertValid(array $block, bool $public): void
+    public function assertValid(array $block, bool $public, ?CustomPageSetting $owner = null): void
     {
         $type = (string) ($block['type'] ?? '');
-        [$pageType, $template] = self::template($type);
-        $id = $block['source_page_id'] ?? null;
+        if (! in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+            throw ValidationException::withMessages(['type' => 'Unsupported embedded component.']);
+        }
+
+        $id = $block['module_id'] ?? null;
         if ($id === null && ! $public) {
-            return;
+            return; // Unsaved New Stage draft; module is allocated on Submit.
         }
         if (! is_int($id) || $id < 1) {
-            throw ValidationException::withMessages(['source_page_id' => 'Choose a complete source page.']);
+            throw ValidationException::withMessages(['module_id' => 'Save the module component before publishing it.']);
         }
-        $source = SiteSection::query()
-            ->whereKey($id)->where('type', $pageType)->where('template', $template)->first();
 
-        if (! $source instanceof SiteSection) {
-            throw ValidationException::withMessages(['source_page_id' => 'The selected page is not a matching template.']);
+        $module = CustomPageModule::forBlock($block, $owner);
+        if (! $module instanceof CustomPageModule) {
+            throw ValidationException::withMessages(['module_id' => 'The module is missing or belongs to another page.']);
         }
-        if ($public && (string) $source->getAttribute('state') !== 'published') {
-            throw ValidationException::withMessages(['source_page_id' => 'Publish the source page before publishing its component.']);
+        if ($type === 'gallery' && $module->artworkCategory === null) {
+            throw ValidationException::withMessages(['module_id' => 'The embedded Gallery is missing its collection.']);
         }
     }
 
-    /**
-     * Resolve an entire template from its existing page owner, not a subset of
-     * separately selected Artwork or Journal entry IDs.
-     *
-     * @param array<string,mixed> $block
+    /** @param array<string,mixed> $block
      * @return array<string,mixed>|null
      */
-    public function presentation(array $block): ?array
+    public function presentation(array $block, ?CustomPageSetting $owner = null): ?array
     {
         $type = (string) ($block['type'] ?? '');
-        try {
-            $this->assertValid($block, true);
-        } catch (ValidationException) {
-            // Unpublished or incomplete sources are not in the future public
-            // page. The Stage editor is available independently.
+        $module = CustomPageModule::forBlock($block, $owner);
+        if ($module === null) {
             return null;
         }
-        if (! is_int($block['source_page_id'] ?? null)) {
+
+        $page = $owner?->siteSection ?? $module->customPageSetting->siteSection;
+        if (! $page instanceof SiteSection) {
             return null;
         }
-        $section = SiteSection::query()->findOrFail($block['source_page_id']);
 
         if ($type === 'gallery') {
-            $category = $section->artworkCategory()->first();
+            $category = $module->artworkCategory;
             if ($category === null) {
                 return null;
             }
-            $batch = $this->artworks->categoryBatch((string) $category->getAttribute('slug'), $section);
-            $url = $this->routes->url($section);
+            $batch = $this->artworks->moduleCategoryBatch($category);
+            $galleryUrl = route('custom.module.gallery', [
+                'section' => $page->isHome() ? 'home' : $page->getAttribute('slug'),
+                'module' => $module->getKey(),
+            ]);
+
             return [
                 'type' => $type,
                 'category' => $category,
-                'section' => $section,
+                'section' => $page,
+                'module' => $module,
                 'artworks' => $batch['artworks'],
                 'outline' => $batch['outline'],
                 'hasMore' => $batch['hasMore'],
                 'page' => 1,
                 'galleryOffsets' => GalleryPresentation::indexCardOffsets($batch['outline'], $category),
                 'galleryGaps' => GalleryPresentation::indexCardGapSteps($batch['outline'], $category),
-                'galleryUrl' => $url === null ? null : $this->preview->url($url),
+                'galleryUrl' => $this->preview->url($galleryUrl),
                 'media' => $this->media,
             ];
         }
@@ -122,48 +98,60 @@ final class CustomPageEmbeddedContent
         if ($type === 'hero_artworks') {
             return [
                 'type' => $type,
-                ...$this->heroPresentation->presentation($section),
+                'module' => $module,
+                ...$this->heroPresentation->presentationForModule($module),
             ];
         }
 
         if ($type === 'exhibitions') {
-            $query = Exhibition::query()->where('site_section_id', $section->getKey())
+            $query = Exhibition::query()->where('custom_page_module_id', $module->getKey())
                 ->with('mediaUsages.mediaAsset.variants')
                 ->orderBy('position')->orderBy('id');
-            $query->where('state', 'published');
+            $this->preview->active()
+                ? $query->where('state', '<>', 'archived')
+                : $query->where('state', 'published');
 
-            return ['type' => $type, 'section' => $section, 'exhibitions' => $query->get()];
+            return [
+                'type' => $type, 'module' => $module, 'section' => $page,
+                'exhibitions' => $query->get(),
+            ];
         }
 
-        $query = BlogPost::query()->where('site_section_id', $section->getKey())
-            ->with('siteSection', 'mediaUsages.mediaAsset.variants')
-            ->orderBy('position')->orderBy('id');
-        $query->publiclyVisible();
+        if ($type === 'blog') {
+            $query = BlogPost::query()->where('custom_page_module_id', $module->getKey())
+                ->with('mediaUsages.mediaAsset.variants')
+                ->orderBy('position')->orderBy('id');
+            $this->preview->active()
+                ? $query->where('state', '<>', 'archived')
+                : $query->publiclyVisible();
 
-        return ['type' => $type, 'section' => $section, 'posts' => $query->get()];
+            return [
+                'type' => $type, 'module' => $module, 'section' => $page,
+                'posts' => $query->get(),
+            ];
+        }
+
+        return null;
     }
 
-    /**
-     * Read the actual ordered children of an embedded Gallery or Journal.
-     * This is a read-only projection of the canonical content owner; no
-     * fake SiteSections or duplicated persisted child records are created.
-     *
-     * @return list<array{id:string,kind:string,title:string,state:string}>
+    /** Actual native records listed beneath their owning component.
+     * @return list<array{id:string,kind:string,title:string,state:string,record_id:int|null}>
      */
-    public function hierarchyChildren(string $type, SiteSection $source): array
+    public function hierarchyChildren(CustomPageModule $module): array
     {
+        $type = (string) $module->getAttribute('type');
         if ($type === 'gallery') {
-            $gallery = $source->artworkCategory()->first();
-            if ($gallery === null) {
+            $category = $module->artworkCategory;
+            if ($category === null) {
                 return [];
             }
-
             return GalleryPresentation::orderArtworks(
-                Artwork::query()->where('artwork_category_id', $gallery->getKey()),
-                $gallery,
+                Artwork::query()->where('artwork_category_id', $category->getKey()),
+                $category,
             )->get(['id', 'title', 'state'])
                 ->map(static fn (Artwork $artwork): array => [
                     'id' => 'artwork:'.$artwork->getKey(),
+                    'record_id' => (int) $artwork->getKey(),
                     'kind' => 'Artwork',
                     'title' => (string) ($artwork->getAttribute('title') ?: 'Untitled artwork'),
                     'state' => ucfirst((string) $artwork->getAttribute('state')),
@@ -171,11 +159,12 @@ final class CustomPageEmbeddedContent
         }
 
         if ($type === 'hero_artworks') {
-            $settings = GalleryHeroSetting::forSection($source);
+            $settings = GalleryHeroSetting::forModule($module);
             $resolved = $this->heroResolver->resolve($settings);
-
             return $resolved['group']->map(static fn (GalleryHeroCandidate $candidate): array => [
                 'id' => $candidate->key(),
+                'record_id' => $candidate->artwork() instanceof Artwork
+                    ? (int) $candidate->artwork()->getKey() : null,
                 'kind' => $candidate->kind === 'artwork' ? 'Artwork' : 'Media',
                 'title' => $candidate->title(),
                 'state' => '',
@@ -183,11 +172,11 @@ final class CustomPageEmbeddedContent
         }
 
         if ($type === 'exhibitions') {
-            return Exhibition::query()->where('site_section_id', $source->getKey())
-                ->orderBy('position')->orderBy('id')
-                ->get(['id', 'title', 'state'])
+            return Exhibition::query()->where('custom_page_module_id', $module->getKey())
+                ->orderBy('position')->orderBy('id')->get(['id', 'title', 'state'])
                 ->map(static fn (Exhibition $entry): array => [
                     'id' => 'exhibition:'.$entry->getKey(),
+                    'record_id' => (int) $entry->getKey(),
                     'kind' => 'Exhibition',
                     'title' => (string) ($entry->getAttribute('title') ?: 'Untitled exhibition'),
                     'state' => ucfirst((string) $entry->getAttribute('state')),
@@ -195,11 +184,11 @@ final class CustomPageEmbeddedContent
         }
 
         if ($type === 'blog') {
-            return BlogPost::query()->where('site_section_id', $source->getKey())
-                ->orderBy('position')->orderBy('id')
-                ->get(['id', 'title', 'state'])
+            return BlogPost::query()->where('custom_page_module_id', $module->getKey())
+                ->orderBy('position')->orderBy('id')->get(['id', 'title', 'state'])
                 ->map(static fn (BlogPost $entry): array => [
                     'id' => 'post:'.$entry->getKey(),
+                    'record_id' => (int) $entry->getKey(),
                     'kind' => 'Post',
                     'title' => (string) ($entry->getAttribute('title') ?: 'Untitled post'),
                     'state' => ucfirst((string) $entry->getAttribute('state')),
@@ -209,35 +198,33 @@ final class CustomPageEmbeddedContent
         return [];
     }
 
-    /**
-     * @param list<array<string,mixed>> $blocks
+    /** @param list<array<string,mixed>> $blocks
      * @return array<int,array<string,mixed>>
      */
-    public function presentations(array $blocks, ?int $editorDraftIndex = null): array
+    public function presentations(array $blocks, ?int $editorDraftIndex = null, ?CustomPageSetting $owner = null): array
     {
         $resolved = [];
-        $visit = function (array $nodes) use (&$visit, &$resolved, $editorDraftIndex): void {
+        $visit = function (array $nodes) use (&$visit, &$resolved, $editorDraftIndex, $owner): void {
             foreach ($nodes as $node) {
-                if (! is_array($node) || ! \App\Models\CustomPageSetting::componentVisibleInPresentation($node, $editorDraftIndex)) {
+                if (! is_array($node) || ! CustomPageSetting::componentVisibleInPresentation($node, $editorDraftIndex)) {
                     continue;
                 }
                 if (($node['type'] ?? null) === 'layout') {
                     foreach ($node['areas'] ?? [] as $area) {
                         $visit($area['blocks'] ?? []);
                     }
-
                     continue;
                 }
-                if (! in_array($node['type'] ?? null, ['gallery', 'hero_artworks', 'exhibitions', 'blog'], true)) {
+                if (! in_array($node['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
                     continue;
                 }
-                $presentation = $this->presentation($node);
+                $presentation = $this->presentation($node, $owner);
                 if ($presentation !== null) {
                     $resolved[(int) $node['_root_index']] = $presentation;
                 }
             }
         };
-        $visit(\App\Models\CustomPageSetting::layoutProjection($blocks));
+        $visit(CustomPageSetting::layoutProjection($blocks));
 
         return $resolved;
     }

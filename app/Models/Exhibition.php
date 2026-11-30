@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['site_section_id', 'slug', 'title', 'state', 'archived_from_state', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'description_enabled', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'opening_text', 'vernissage_at', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'override_defaults_enabled', 'override_details_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
+#[Fillable(['site_section_id', 'custom_page_module_id', 'slug', 'title', 'state', 'archived_from_state', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'description_enabled', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'opening_text', 'vernissage_at', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'override_defaults_enabled', 'override_details_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
 #[Guarded(['id'])]
 class Exhibition extends Model
 {
@@ -26,6 +26,7 @@ class Exhibition extends Model
     protected function casts(): array
     {
         return [
+            'custom_page_module_id' => 'integer',
             'vernissage_at' => 'datetime',
             'geocoded_at' => 'datetime',
             'latitude' => 'decimal:7',
@@ -51,6 +52,12 @@ class Exhibition extends Model
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
+    }
+
+    /** @return BelongsTo<CustomPageModule, $this> */
+    public function customPageModule(): BelongsTo
+    {
+        return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
     }
 
     public function mediaUsages(): HasMany
@@ -95,8 +102,13 @@ class Exhibition extends Model
             return (bool) $this->getAttribute('image_viewer_enabled');
         }
 
-        $this->loadMissing('siteSection.journalSetting');
-        $setting = $this->siteSection?->journalSetting;
+        if ($this->getAttribute('custom_page_module_id') !== null) {
+            $this->loadMissing('customPageModule.journalSetting');
+            $setting = $this->customPageModule?->journalSetting;
+        } else {
+            $this->loadMissing('siteSection.journalSetting');
+            $setting = $this->siteSection?->journalSetting;
+        }
 
         return $setting !== null
             && (bool) $setting->getAttribute('default_settings_enabled')

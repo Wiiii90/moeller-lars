@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\BlogPost;
+use App\Models\CustomPageModule;
 use App\Models\SiteSection;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -34,13 +35,18 @@ final class BlogEditorialService
     public function createDraft(array $data): BlogPost
     {
         $actor = $this->audit->requireActor();
-        $sectionId = $this->journalSectionId($data['site_section_id'] ?? null);
+        $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
+        $sectionId = $moduleId === null
+            ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
 
-        return DB::transaction(function () use ($data, $sectionId, $actor): BlogPost {
+        return DB::transaction(function () use ($data, $sectionId, $moduleId, $actor): BlogPost {
             $payload = $data;
             $payload['site_section_id'] = $sectionId;
+            $payload['custom_page_module_id'] = $moduleId;
             $payload['state'] = 'draft';
-            $payload['position'] = $this->order->nextPosition(new BlogPost, $sectionId);
+            $payload['position'] = $moduleId === null
+                ? $this->order->nextPosition(new BlogPost, $sectionId)
+                : ((int) BlogPost::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1;
             $payload['published_at'] = null;
             $payload['scheduled_at'] = null;
 
@@ -52,6 +58,7 @@ final class BlogEditorialService
     {
         $actor = $this->audit->requireActor();
         $data['site_section_id'] = $post->getAttribute('site_section_id');
+        $data['custom_page_module_id'] = $post->getAttribute('custom_page_module_id');
         $data['gallery_presentation'] ??= $post->galleryPresentation();
         $data['image_viewer_enabled'] ??= (bool) $post->getAttribute('image_viewer_enabled');
         $validated = $this->validate($data, (int) $post->getKey());
@@ -59,7 +66,8 @@ final class BlogEditorialService
         return DB::transaction(function () use ($post, $data, $validated, $actor): BlogPost {
             /** @var BlogPost $fresh */
             $fresh = BlogPost::query()->whereKey($post->getKey())->lockForUpdate()->firstOrFail();
-            if ((int) $validated['site_section_id'] !== (int) $fresh->getAttribute('site_section_id')) {
+            if ((int) ($validated['site_section_id'] ?? 0) !== (int) ($fresh->getAttribute('site_section_id') ?? 0)
+                || (int) ($validated['custom_page_module_id'] ?? 0) !== (int) ($fresh->getAttribute('custom_page_module_id') ?? 0)) {
                 throw ValidationException::withMessages(['site_section_id' => 'Move posts between Journals through an explicit editorial workflow.']);
             }
 
@@ -164,7 +172,9 @@ final class BlogEditorialService
             $postId = (int) $fresh->getKey();
             $sectionId = (int) $fresh->getAttribute('site_section_id');
             $fresh->delete();
-            $this->order->compactAfterDeletion($fresh);
+            if ($fresh->getAttribute('custom_page_module_id') === null) {
+                $this->order->compactAfterDeletion($fresh);
+            }
             $this->audit->record($actor, 'blog_post.deleted', 'blog_post', $postId, [
                 'site_section_id' => $sectionId,
             ]);
@@ -229,7 +239,11 @@ final class BlogEditorialService
 
     private function prepareLifecycle(BlogPost $post, bool $validateMedia = true): void
     {
-        $this->journalSectionId($post->getAttribute('site_section_id'));
+        if ($post->getAttribute('custom_page_module_id') !== null) {
+            $this->moduleId($post->getAttribute('custom_page_module_id'));
+        } else {
+            $this->journalSectionId($post->getAttribute('site_section_id'));
+        }
         $state = (string) $post->getAttribute('state');
         $body = $post->getAttribute('body');
         if (in_array($state, ['published', 'scheduled'], true)) {
@@ -253,12 +267,14 @@ final class BlogEditorialService
 
     private function validate(array $data, ?int $ignoreId = null): array
     {
-        foreach (['site_section_id', 'title', 'state', 'position'] as $required) {
+        foreach (['title', 'state', 'position'] as $required) {
             if (! array_key_exists($required, $data)) {
                 throw ValidationException::withMessages([$required => 'Required Blog Journal form data is missing.']);
             }
         }
-        $sectionId = $this->journalSectionId($data['site_section_id']);
+        $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
+        $sectionId = $moduleId === null
+            ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
         $title = is_string($data['title']) ? trim($data['title']) : '';
         if ($title === '' || mb_strlen($title) > 240) {
             throw ValidationException::withMessages(['title' => 'The blog title is invalid.']);
@@ -293,6 +309,7 @@ final class BlogEditorialService
 
         return [
             'site_section_id' => $sectionId,
+            'custom_page_module_id' => $moduleId,
             'title' => $title,
             'body' => is_string($body) && trim($body) !== '' ? trim($body) : null,
             'state' => $state,
@@ -303,6 +320,22 @@ final class BlogEditorialService
             'published_at' => $this->dateTime($data['published_at'] ?? null, 'published_at'),
             'scheduled_at' => $this->dateTime($data['scheduled_at'] ?? null, 'scheduled_at'),
         ];
+    }
+
+    private function moduleId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1
+            || ! CustomPageModule::query()->whereKey($id)->where('type', 'blog')->exists()) {
+            throw ValidationException::withMessages([
+                'custom_page_module_id' => 'Choose an existing Blog component.',
+            ]);
+        }
+
+        return (int) $id;
     }
 
     private function journalSectionId(mixed $value): int

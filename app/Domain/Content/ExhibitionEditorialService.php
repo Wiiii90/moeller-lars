@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\Exhibition;
+use App\Models\CustomPageModule;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -24,7 +25,9 @@ final class ExhibitionEditorialService
     public function createDraft(array $data): Exhibition
     {
         $actor = $this->audit->requireActor();
-        $sectionId = $this->journalSectionId($data['site_section_id'] ?? null);
+        $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
+        $sectionId = $moduleId === null
+            ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
         $payload = $this->venueDefaultsWhenNotOverridden($this->validatedEditorialData($data, null), null);
         $payload['location_text'] = $this->streetOnly(
             $payload['location_text'] ?? null,
@@ -35,11 +38,14 @@ final class ExhibitionEditorialService
             $payload = [...$payload, ...$this->geocodePayload($payload)];
         }
 
-        return DB::transaction(function () use ($data, $payload, $sectionId, $actor): Exhibition {
+        return DB::transaction(function () use ($data, $payload, $sectionId, $moduleId, $actor): Exhibition {
             $entry = new Exhibition;
             $entry->fill([
                 ...$this->resolveDirectoryNames($payload),
                 'site_section_id' => $sectionId,
+                'custom_page_module_id' => $moduleId,
+                'position' => $moduleId === null ? (int) ($payload['position'] ?? 0)
+                    : ((int) Exhibition::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1,
                 'state' => 'draft',
                 'archived_from_state' => null,
                 'published_at' => null,
@@ -67,8 +73,12 @@ final class ExhibitionEditorialService
 
         return DB::transaction(function () use ($exhibition, $data, $actor): Exhibition {
             $fresh = Exhibition::query()->whereKey($exhibition->getKey())->lockForUpdate()->firstOrFail();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
-            if (array_key_exists('site_section_id', $data) && (int) $data['site_section_id'] !== $sectionId) {
+            $sectionId = $fresh->getAttribute('site_section_id');
+            $moduleId = $fresh->getAttribute('custom_page_module_id');
+            if ((array_key_exists('site_section_id', $data)
+                    && (int) ($data['site_section_id'] ?? 0) !== (int) ($sectionId ?? 0))
+                || (array_key_exists('custom_page_module_id', $data)
+                    && (int) ($data['custom_page_module_id'] ?? 0) !== (int) ($moduleId ?? 0))) {
                 throw ValidationException::withMessages([
                     'site_section_id' => 'Move exhibitions between Journals through an explicit editorial workflow.',
                 ]);
@@ -100,7 +110,7 @@ final class ExhibitionEditorialService
                 $payload = [...$payload, ...$this->geocodePayload($location)];
             }
 
-            $fresh->fill([...$payload, 'site_section_id' => $sectionId]);
+            $fresh->fill([...$payload, 'site_section_id' => $sectionId, 'custom_page_module_id' => $moduleId]);
             $mediaInput = $data;
             if (! (bool) $fresh->getAttribute('override_defaults_enabled')) {
                 // A disabled per-entry override inherits the Journal's controls.
@@ -286,7 +296,7 @@ final class ExhibitionEditorialService
     private function validatedEditorialData(array $data, ?Exhibition $entry): array
     {
         $allowed = [
-            'site_section_id', 'title', 'description', 'description_enabled', 'starts_on', 'ends_on', 'vernissage_at',
+            'site_section_id', 'custom_page_module_id', 'title', 'description', 'description_enabled', 'starts_on', 'ends_on', 'vernissage_at',
             'organizer', 'venue', 'location_text', 'postal_code', 'city', 'country', 'external_url',
             'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country',
             'override_details_enabled', 'override_defaults_enabled',
@@ -294,7 +304,8 @@ final class ExhibitionEditorialService
         ];
         $payload = array_intersect_key($data, array_flip($allowed));
         $payload = Validator::make($payload, [
-            'site_section_id' => ['required', 'integer', 'min:1'],
+            'site_section_id' => ['nullable', 'integer', 'min:1'],
+            'custom_page_module_id' => ['nullable', 'integer', 'min:1'],
             'title' => ['required', 'string', 'max:240'],
             'description' => ['nullable', 'string'],
             'description_enabled' => ['sometimes', 'boolean'],
@@ -322,6 +333,21 @@ final class ExhibitionEditorialService
             'show_country' => ['sometimes', 'boolean'],
             'map_enabled' => ['nullable', 'boolean'],
         ])->validate();
+
+        $moduleId = $this->moduleId($payload['custom_page_module_id'] ?? ($entry?->getAttribute('custom_page_module_id')));
+        if ($moduleId === null) {
+            $payload['site_section_id'] = $this->journalSectionId(
+                $payload['site_section_id'] ?? ($entry?->getAttribute('site_section_id')),
+            );
+        } else {
+            if (filled($payload['site_section_id'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'site_section_id' => 'A local module cannot also belong to a separate Journal page.',
+                ]);
+            }
+            $payload['site_section_id'] = null;
+        }
+        $payload['custom_page_module_id'] = $moduleId;
 
         foreach (['organizer', 'venue', 'location_text', 'postal_code', 'city', 'country', 'external_url'] as $field) {
             if (array_key_exists($field, $payload) && is_string($payload[$field])) {
@@ -492,6 +518,22 @@ final class ExhibitionEditorialService
         return collect([$values['location_text'] ?? null, $values['postal_code'] ?? null, $values['city'] ?? null, $values['country'] ?? null])
             ->map(static fn (mixed $value): string => is_string($value) ? mb_strtolower(trim($value)) : '')
             ->implode('|');
+    }
+
+    private function moduleId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1
+            || ! CustomPageModule::query()->whereKey($id)->where('type', 'exhibitions')->exists()) {
+            throw ValidationException::withMessages([
+                'custom_page_module_id' => 'Choose an existing Exhibitions component.',
+            ]);
+        }
+
+        return (int) $id;
     }
 
     private function journalSectionId(mixed $value): int

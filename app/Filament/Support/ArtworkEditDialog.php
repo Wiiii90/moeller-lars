@@ -317,7 +317,7 @@ final class ArtworkEditDialog
     /** @param array<string, mixed> $data
      * @return array<string, mixed>
      */
-    private function normalizeArtworkFormData(array $data, ?int $galleryId, ?Artwork $original = null): array
+    public function normalizeArtworkFormData(array $data, ?int $galleryId, ?Artwork $original = null): array
     {
         $data['artwork_category_id'] = $galleryId;
         if ($galleryId !== null && array_key_exists('info_enabled', $data)) {

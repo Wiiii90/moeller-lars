@@ -7,6 +7,7 @@ use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
+use App\Models\CustomPageModule;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -64,7 +65,10 @@ final class ArtworkPublicationService
 
         return $this->readiness(
             $artwork,
-            $section instanceof SiteSection && $section->getAttribute('state') === 'published',
+            ($section instanceof SiteSection && $section->getAttribute('state') === 'published')
+                || ($category instanceof ArtworkCategory
+                    && CustomPageModule::query()->where('artwork_category_id', $category->getKey())
+                        ->where('type', 'gallery')->exists()),
         )['publication_problem'] === null;
     }
 

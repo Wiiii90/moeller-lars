@@ -206,7 +206,7 @@ trait CustomPageWorkspaceForms
             'image_scale_percent' => CustomPageSetting::DEFAULT_IMAGE_SCALE_PERCENT,
             'image_alignment' => 'left',
             'video_controls_enabled' => true,
-            'source_page_id' => null,
+
         ];
     }
 
@@ -318,9 +318,8 @@ trait CustomPageWorkspaceForms
                     ->columnSpanFull(),
             ],
             'gallery', 'hero_artworks', 'exhibitions', 'blog' => [
-                Select::make('source_page_id')->label('Source page')
-                    ->options(fn (): array => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->sourceOptions($type))
-                    ->searchable()->nullable()->live(),
+                // The module is created with the component; member editing
+                // belongs to its own children in the component hierarchy.
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'text' => [
@@ -609,12 +608,14 @@ trait CustomPageWorkspaceForms
             'gallery' => [
                 'type' => 'gallery',
                 'published' => $published,
-                'source_page_id' => is_numeric($data['source_page_id'] ?? null) ? (int) $data['source_page_id'] : null,
+                'module_id' => is_numeric($data['module_id'] ?? ($existing['module_id'] ?? null))
+                    ? (int) ($data['module_id'] ?? $existing['module_id']) : null,
             ],
             'hero_artworks', 'exhibitions', 'blog' => [
                 'type' => $type,
                 'published' => $published,
-                'source_page_id' => is_numeric($data['source_page_id'] ?? null) ? (int) $data['source_page_id'] : null,
+                'module_id' => is_numeric($data['module_id'] ?? ($existing['module_id'] ?? null))
+                    ? (int) ($data['module_id'] ?? $existing['module_id']) : null,
             ],
             'text' => [
                 'type' => 'text',

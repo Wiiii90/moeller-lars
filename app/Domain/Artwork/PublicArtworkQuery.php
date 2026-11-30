@@ -57,6 +57,43 @@ class PublicArtworkQuery
         ];
     }
 
+    /** A local Gallery uses the same canonical Artwork/media query, but its
+     * independent module owner replaces the standalone SiteSection filter.
+     * @return Builder<Artwork>
+     */
+    private function moduleCategoryQuery(ArtworkCategory $category): Builder
+    {
+        return GalleryPresentation::orderArtworks(
+            $this->publicQuery()->where('artwork_category_id', $category->getKey()),
+            $category,
+        );
+    }
+
+    /** @return Collection<int, Artwork> */
+    public function moduleCategory(ArtworkCategory $category): Collection
+    {
+        $items = $this->moduleCategoryQuery($category)->get();
+        $this->assertUniquePositions($items);
+
+        return $items;
+    }
+
+    /** @return array{artworks:Collection<int,Artwork>,outline:Collection<int,Artwork>,hasMore:bool} */
+    public function moduleCategoryBatch(ArtworkCategory $category, int $page = 1): array
+    {
+        $query = $this->moduleCategoryQuery($category);
+        $outline = (clone $query)->withoutEagerLoads()->get(['artworks.id', 'artworks.position']);
+        $this->assertUniquePositions($outline);
+        $rows = (clone $query)->offset((max(1, $page) - 1) * self::GALLERY_BATCH_SIZE)
+            ->limit(self::GALLERY_BATCH_SIZE + 1)->get();
+
+        return [
+            'artworks' => $rows->take(self::GALLERY_BATCH_SIZE)->values(),
+            'outline' => $outline,
+            'hasMore' => $rows->count() > self::GALLERY_BATCH_SIZE,
+        ];
+    }
+
     /** @return Builder<Artwork>|null */
     private function categoryQuery(string $slug, ?\App\Models\SiteSection $section): ?Builder
     {

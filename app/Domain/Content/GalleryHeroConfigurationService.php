@@ -162,9 +162,14 @@ final class GalleryHeroConfigurationService
             $configuration['enabled_gallery_ids'] = $after;
             $fresh->setAttribute('configuration', $configuration);
             $fresh->save();
+            $entityType = $fresh->getAttribute('custom_page_module_id') !== null
+                ? 'custom_page_module' : 'site_section';
+            $ownerId = (int) ($fresh->getAttribute('custom_page_module_id')
+                ?? $fresh->getAttribute('site_section_id'));
             $this->audit->record(
-                $this->audit->requireActor(), 'site_section.updated', 'site_section',
-                (int) $fresh->getAttribute('site_section_id'),
+                $this->audit->requireActor(),
+                $entityType === 'custom_page_module' ? 'custom_page_module.updated' : 'site_section.updated',
+                $entityType, $ownerId,
             );
 
             return count(array_diff($before, $after)) + count(array_diff($after, $before));
@@ -421,23 +426,26 @@ final class GalleryHeroConfigurationService
 
             $fresh->save();
             $actor = $this->audit->requireActor();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
+            $module = $fresh->getAttribute('custom_page_module_id');
+            $entityType = $module === null ? 'site_section' : 'custom_page_module';
+            $ownerId = (int) ($module ?? $fresh->getAttribute('site_section_id'));
             if ($orderingState !== null) {
                 $this->audit->recordOrdering(
                     $actor,
-                    'site_section.gallery_hero_artworks_reordered',
-                    'site_section',
-                    $sectionId,
-                    'gallery-hero-artworks:'.$sectionId,
+                    $module === null ? 'site_section.gallery_hero_artworks_reordered'
+                        : 'custom_page_module.gallery_hero_artworks_reordered',
+                    $entityType,
+                    $ownerId,
+                    'gallery-hero-artworks:'.$entityType.':'.$ownerId,
                     $orderingState['before'],
                     $orderingState['after'],
                 );
             } else {
                 $this->audit->record(
                     $actor,
-                    'site_section.updated',
-                    'site_section',
-                    $sectionId,
+                    $module === null ? 'site_section.updated' : 'custom_page_module.updated',
+                    $entityType,
+                    $ownerId,
                 );
             }
 

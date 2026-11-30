@@ -23,8 +23,8 @@ final class EditorialComponentConversion
         $converted = match ($targetType) {
             'image' => ['type' => 'image', 'published' => $published, 'media_asset_id' => null, 'image_decorative' => false],
             'video' => ['type' => 'video', 'published' => $published, 'media_asset_id' => null, 'image_decorative' => false],
-            'gallery' => ['type' => 'gallery', 'published' => $published, 'source_page_id' => null],
-            'hero_artworks', 'exhibitions', 'blog' => ['type' => $targetType, 'published' => $published, 'source_page_id' => null],
+            'gallery' => ['type' => 'gallery', 'published' => $published],
+            'hero_artworks', 'exhibitions', 'blog' => ['type' => $targetType, 'published' => $published],
             'text' => ['type' => 'text', 'published' => $published, 'body' => null],
             'layout' => CustomPageSetting::layoutBlock($published),
             'contact' => [

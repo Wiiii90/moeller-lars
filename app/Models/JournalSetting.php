@@ -26,6 +26,20 @@ final class JournalSetting extends Model
         return $this->belongsTo(SiteSection::class);
     }
 
+    /** @return BelongsTo<CustomPageModule, $this> */
+    public function customPageModule(): BelongsTo
+    {
+        return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
+    }
+
+    public static function forModule(CustomPageModule $module): self
+    {
+        /** @var self $settings */
+        $settings = self::query()->where('custom_page_module_id', $module->getKey())->firstOrFail();
+
+        return $settings;
+    }
+
     public static function forSection(SiteSection|int $section): self
     {
         $sectionId = $section instanceof SiteSection ? (int) $section->getKey() : $section;

@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminOrderingState;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Models\CustomPageSetting;
+use App\Models\CustomPageModule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -24,6 +25,15 @@ final class CustomPageEditorialService
             $this->assertComponentType(is_string($type) ? $type : '');
             if ($type === 'legal_disclaimer' && $this->containsType($blocks, 'legal_disclaimer')) {
                 throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
+            }
+            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                if (isset($block['module_id'])) {
+                    throw ValidationException::withMessages(['module_id' => 'New modules create their own local owner.']);
+                }
+                $module = app(CustomPageModuleService::class)->create(
+                    $fresh, $type, (string) ($block['name'] ?? ''),
+                );
+                $block['module_id'] = (int) $module->getKey();
             }
             $blocks[] = $block;
             if ($placement !== null) {
@@ -57,6 +67,15 @@ final class CustomPageEditorialService
             if ($expectedType === 'layout') {
                 $blocks = $this->reshapeLayout($blocks, $index, $block);
             } else {
+                $previousModule = $blocks[$index]['module_id'] ?? null;
+                if (in_array($expectedType, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                    if ($previousModule !== ($block['module_id'] ?? null)) {
+                        throw ValidationException::withMessages([
+                            'module_id' => 'A component cannot be reassigned to another module.',
+                        ]);
+                    }
+                    CustomPageModule::owned((int) $previousModule, $fresh);
+                }
                 $blocks[$index] = $block;
             }
             if ($placement !== null) {
@@ -369,11 +388,25 @@ final class CustomPageEditorialService
             if ($targetType === 'legal_disclaimer' && $this->containsType($blocks, 'legal_disclaimer', exceptIndex: $index)) {
                 throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
             }
-            $originalId = $blocks[$index]['id'];
-            $blocks[$index] = EditorialComponentConversion::convert($blocks[$index], $targetType);
+            $previous = $blocks[$index];
+            $previousModuleId = $previous['module_id'] ?? null;
+            $originalId = $previous['id'];
+            $blocks[$index] = EditorialComponentConversion::convert($previous, $targetType);
             $blocks[$index]['id'] = $originalId;
+            if (in_array($targetType, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                $module = app(CustomPageModuleService::class)->create(
+                    $fresh, $targetType, (string) ($blocks[$index]['name'] ?? ''),
+                );
+                $blocks[$index]['module_id'] = (int) $module->getKey();
+            }
+            $changed = $this->persist($fresh, $blocks);
+            if ($changed && is_numeric($previousModuleId)) {
+                app(CustomPageModuleService::class)->delete(
+                    CustomPageModule::owned((int) $previousModuleId, $fresh),
+                );
+            }
 
-            return $this->persist($fresh, $blocks);
+            return $changed;
         });
     }
 
@@ -441,12 +474,24 @@ final class CustomPageEditorialService
             foreach ($indices as $index) {
                 CustomPageSetting::assertComponentDeletable($blocks[$index], $remaining);
             }
+            $orphanModules = [];
             rsort($indices);
             foreach ($indices as $index) {
+                if (is_numeric($blocks[$index]['module_id'] ?? null)) {
+                    $orphanModules[] = (int) $blocks[$index]['module_id'];
+                }
                 unset($blocks[$index]);
             }
+            $changed = $this->persist($fresh, array_values($blocks));
+            if ($changed) {
+                foreach ($orphanModules as $moduleId) {
+                    app(CustomPageModuleService::class)->delete(
+                        CustomPageModule::owned($moduleId, $fresh),
+                    );
+                }
+            }
 
-            return $this->persist($fresh, array_values($blocks));
+            return $changed;
         });
     }
 
