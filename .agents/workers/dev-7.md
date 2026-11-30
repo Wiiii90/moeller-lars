@@ -2,9 +2,10 @@
 
 - **Branch:** `dev`
 - **Lease:** 37
-- **Status:** Active; screenshot-driven Legal editor repair committed; browser acceptance pending.
-- **Claimed scope:** General Legal editor and the existing shared Stage tabs/Help and Rich Text visual frame.
-- **Current task:** Remove the obsolete 2×2 Legal textarea CSS and Filament wrapper spacing, suppress duplicate below-tab labels, retain original full help text as tab-attached bulbs, and style the real central Rich Text editor frame (including nested Filament root). Preserve the five persisted values, existing publication and inherited media rights; never replace or reset user-authored default copyright.
-- **Current baseline:** `daa99f0cac464637a8a05c23d8b846d72ee37c7b`.
-- **Verification:** `83efc6b2d93cc741acbd84798cdf80516b46cd4f` source commit verified in `dev`; no browser review, running server, migrations, CI or deployment. The current repair is source-complete but not visually accepted.
-- **Next:** Inspect rendered panel width, editor border, five bulb hover/focus, missing-gap elimination, selected tab persistence and save/reopen with unchanged default copyright; check public Legal and plain media metadata separately. Recheck worker lease and current dev head before next write.
+- **Status:** Active; Legal Rich Text selector rebuilt on canonical single-editor model; browser review pending.
+- **Scope:** General Legal, shared Stage switcher's optional server-backed mode and Help chrome, central Rich Text framing, direct editable/persisted legal fields.
+- **Source baseline:** `9efe4438ccf183224357debf72f5a8d47c4abc74`.
+- **Root cause:** Five separately mounted Rich Editors occupied five Filament form positions despite Alpine `x-show`, producing progressive vertical offsets; a composite Help tab gave both wrapper and inner `admin-action` separate selection/hover treatments. General input styling also overrode the intrinsic Rich Text frame.
+- **Change:** Single active `AdminRichText` schema selected from one five-field metadata map, server-session-selected tab, previous-field autosave through the existing canonical persistence method, one unified outer tab visual treatment and separate Bulb, no competing General overrides of the shared Editor frame. Legacy text and the five storage keys are preserved. Dev role skill updated with the generalized regression rule.
+- **Verification:** Source trace and checked remote commit only; no local application runtime, migrations, browser checks, automated tests, Continuous Integration or deployment.
+- **Testing handoff:** Verify selection at all five tabs (especially repeated rightward/leftward switching), stable editor top offset, focus/hover with lightbulbs, full four-sided Editor frame, no duplicate labels, small viewport, save on blur and on switching, unchanged plain-text legacy values, reload/session restoration, Public legal output and inherited copyright plain-text metadata. Test runner and authored tests belong to Testing worker.

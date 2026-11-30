@@ -35,6 +35,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Throwable;
+use Livewire\Attributes\Session;
 use UnitEnum;
 
 /**
@@ -132,6 +133,45 @@ final class General extends Page
 
     protected static string|UnitEnum|null $navigationGroup = null;
 
+    /** One canonical mapping for the Legal selector, field, editor and Help. */
+    private const LEGAL_SECTIONS = [
+        'copyright' => [
+            'field' => 'default_media_copyright_notice',
+            'label' => 'Default Copyright Notice',
+            'maxLength' => 500,
+            'helpTitle' => 'About the default copyright notice',
+            'help' => 'Used only for media that inherit the global copyright notice. Each asset can supply its own notice or explicitly use none. This does not automatically add a copyright line to Artwork detail pages.',
+        ],
+        'imprint' => [
+            'field' => 'legal_imprint',
+            'label' => 'Imprint',
+            'maxLength' => 20000,
+            'helpTitle' => 'About the imprint',
+            'help' => 'Identify the actual website operator, a serviceable postal address, reliable contact details and any legally required registration information. Publish only verified operator information; the Legal Disclaimer page component controls public display.',
+        ],
+        'privacy' => [
+            'field' => 'legal_privacy',
+            'label' => 'Privacy Policy',
+            'maxLength' => 20000,
+            'helpTitle' => 'About the privacy policy',
+            'help' => 'Describe verified processing of visitor data: hosting and access logs, contact messages and email delivery, enabled analytics, purposes, recipients, retention periods and applicable visitor rights. Check the real deployment and providers before publishing.',
+        ],
+        'usage' => [
+            'field' => 'legal_usage_rights',
+            'label' => 'Copyright & AI Use',
+            'maxLength' => 20000,
+            'helpTitle' => 'About copyright and AI use',
+            'help' => 'Distinguish rights in artworks from rights in photographs, explain permitted reuse and how to request a license, and state the intended terms for AI training and text/data mining. Do not claim rights or technical protections that have not been established.',
+        ],
+        'links' => [
+            'field' => 'legal_disclaimer',
+            'label' => 'External Links Notice',
+            'maxLength' => 20000,
+            'helpTitle' => 'About the external links notice',
+            'help' => 'Optional factual notice for links to third-party sites, including that those sites have their own content and privacy practices. Avoid blanket liability waivers; the External Links Notice appears through a published Legal Disclaimer component.',
+        ],
+    ];
+
     protected static ?string $navigationLabel = 'General';
 
     protected static ?string $title = 'General';
@@ -152,6 +192,10 @@ final class General extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /** Server-rendered editor selection, not a second store for legal content. */
+    #[Session]
+    public string $legalTab = 'copyright';
+
     // Edit Action identity is the unique social platform, not a mutable row index.
     // Autosaved reordering must not redirect later field edits to another profile.
     public ?string $editingSocialPlatform = null;
@@ -165,6 +209,10 @@ final class General extends Page
 
     public function mount(): void
     {
+        if (! array_key_exists($this->legalTab, self::LEGAL_SECTIONS)) {
+            $this->legalTab = 'copyright';
+        }
+
         $data = $this->generalSettingsRecord()->only(self::PERSISTED_FIELDS);
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
             $mode = $data[$surface.'_mode'] ?? null;
@@ -595,19 +643,26 @@ final class General extends Page
 
                     Group::make([
                         View::make('filament.schemas.components.general-legal-switcher')
-                            ->viewData(['help' => self::legalTabHelp()])
+                            ->viewData(fn ($livewire): array => [
+                                'panes' => array_map(static fn (array $section): string => $section['label'], self::LEGAL_SECTIONS),
+                                'help' => array_map(static fn (array $section): array => [
+                                    'label' => $section['helpTitle'],
+                                    'text' => $section['help'],
+                                ], self::LEGAL_SECTIONS),
+                                'activePane' => $livewire->legalTab,
+                            ])
                             ->columnSpanFull(),
-                        self::legalRichTextPane('default_media_copyright_notice', 'Default Copyright Notice', 500, 'copyright'),
-                        self::legalRichTextPane('legal_imprint', 'Imprint', 20000, 'imprint'),
-                        self::legalRichTextPane('legal_privacy', 'Privacy Policy', 20000, 'privacy'),
-                        self::legalRichTextPane('legal_usage_rights', 'Copyright & AI Use', 20000, 'usage'),
-                        self::legalRichTextPane('legal_disclaimer', 'External Links Notice', 20000, 'links'),
+                        Group::make()
+                            ->schema(fn (): array => $this->activeLegalEditorSchema())
+                            ->columns(1)
+                            ->extraAttributes([
+                                'class' => 'general-legal-editor',
+                                'x-on:artist-rich-editor-commit.stop' => '$wire.persistActiveLegalEditor()',
+                            ])
+                            ->columnSpanFull(),
                     ])
                         ->columns(1)
-                        ->extraAttributes([
-                            'class' => 'general-legal-settings',
-                            'x-data' => "{ legalTab: 'copyright' }",
-                        ])
+                        ->extraAttributes(['class' => 'general-legal-settings'])
                         ->columnSpanFull(),
                 ])
                     ->columns(1)
@@ -780,21 +835,40 @@ final class General extends Page
             ->columnSpanFull();
     }
 
-    private static function legalRichTextPane(string $field, string $label, int $maxLength, string $pane): Group
+    /** Only the selected persisted field is mounted as a Rich Editor. */
+    private function activeLegalEditorSchema(): array
     {
-        return Group::make([
-            ...AdminRichText::schema($field, $label, $maxLength, allowEmbeddedMedia: false, pageAutosave: true, hideLabel: true),
-        ])
-            ->columns(1)
-            ->extraAttributes([
-                'class' => 'general-legal-editor admin-stage-panel-content',
-                'x-show' => "legalTab === '".$pane."'",
-                'x-cloak' => '',
-                'x-bind:inert' => "legalTab !== '".$pane."'",
-                'x-bind:aria-hidden' => "(legalTab !== '".$pane."').toString()",
-                'x-on:artist-rich-editor-commit.stop' => '$wire.persistChangedField('.json_encode($field).')',
-            ])
-            ->columnSpanFull();
+        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? self::LEGAL_SECTIONS['copyright'];
+
+        return AdminRichText::schema(
+            $section['field'],
+            $section['label'],
+            $section['maxLength'],
+            allowEmbeddedMedia: false,
+            pageAutosave: true,
+            hideLabel: true,
+        );
+    }
+
+    /** Persist the old field before changing the one mounted editor. */
+    public function selectLegalPane(string $pane): void
+    {
+        if (! array_key_exists($pane, self::LEGAL_SECTIONS) || $pane === $this->legalTab) {
+            return;
+        }
+
+        $this->persistActiveLegalEditor();
+        $this->legalTab = $pane;
+    }
+
+    public function persistActiveLegalEditor(): void
+    {
+        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? null;
+        if ($section === null) {
+            return;
+        }
+
+        $this->persistChangedField($section['field']);
     }
 
     /** Gradient color stops use the shared AdminTableRepeater; Solid is one inline field. */
@@ -1393,33 +1467,6 @@ final class General extends Page
             'About contact form delivery',
             'Contact-form messages are delivered privately to this address. It can be different from the public email.',
         );
-    }
-
-    /** All five original contextual help descriptions follow the tab names. */
-    private static function legalTabHelp(): array
-    {
-        return [
-            'copyright' => [
-                'label' => 'About the default copyright notice',
-                'text' => 'Used only for media that inherit the global copyright notice. Each asset can supply its own notice or explicitly use none. This does not automatically add a copyright line to Artwork detail pages.',
-            ],
-            'imprint' => [
-                'label' => 'About the imprint',
-                'text' => 'Identify the actual website operator, a serviceable postal address, reliable contact details and any legally required registration information. Publish only verified operator information; the Legal Disclaimer page component controls public display.',
-            ],
-            'privacy' => [
-                'label' => 'About the privacy policy',
-                'text' => 'Describe verified processing of visitor data: hosting and access logs, contact messages and email delivery, enabled analytics, purposes, recipients, retention periods and applicable visitor rights. Check the real deployment and providers before publishing.',
-            ],
-            'usage' => [
-                'label' => 'About copyright and AI use',
-                'text' => 'Distinguish rights in artworks from rights in photographs, explain permitted reuse and how to request a license, and state the intended terms for AI training and text/data mining. Do not claim rights or technical protections that have not been established.',
-            ],
-            'links' => [
-                'label' => 'About the external links notice',
-                'text' => 'Optional factual notice for links to third-party sites, including that those sites have their own content and privacy practices. Avoid blanket liability waivers; the External Links Notice appears through a published Legal Disclaimer component.',
-            ],
-        ];
     }
 
     private static function regionalDatesLabel(): HtmlString

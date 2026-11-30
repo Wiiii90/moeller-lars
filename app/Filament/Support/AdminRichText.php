@@ -66,9 +66,9 @@ final class AdminRichText
         if ($hideLabel) {
             $editor->hiddenLabel();
         }
-        if ($stageCompact) {
-            // Commit semantic Rich Editor content on blur, without a server
-            // request or morph for every keystroke in the Stage.
+        if ($stageCompact || $pageAutosave) {
+            // Synchronize this editor on blur before its owning mutation.
+            // Neither typing nor switching tools writes on a timer.
             $editor->live(onBlur: true);
         }
 

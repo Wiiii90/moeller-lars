@@ -12,7 +12,7 @@
 
 | Dev Worker 6 | 32 | Active — Hero Artwork Edit reduced to central Activate Override panel for metadata; rejected media/ALT/custom/source/duplicate visibility controls removed; browser acceptance pending | Hero Artworks Edit, source overlays, Stage/Public consumers, direct media reference integration; coordinate with Dev Worker 3/4 | [dev-6.md](workers/dev-6.md) |
 
-| Dev Worker 7 | 37 | Active — General Legal tabbed Rich Text and screenshot corrections committed; browser acceptance pending | General Admin Legal editor, optional shared tab Help, central Rich Text frame and direct public legal/rights consumers; coordinate shared primitives with other Dev workers | [dev-7.md](workers/dev-7.md) |
+| Dev Worker 7 | 37 | Active — rebuilding General Legal as one server-selected Rich Text editor; browser review pending | General Admin Legal tab selector and editor, shared Stage switcher Help, direct legal/rights consumers | [dev-7.md](workers/dev-7.md) |
 | Dev Worker 8 | 40 | Active — corrected mounted Action dirty tracking and opt-in amber Create readiness source-integrated; browser acceptance pending | Restore X at top-right only in affected form dialogs; scope shared dialog action chrome and direct consumers, coordinate overlapping areas with existing owners | [dev-8.md](workers/dev-8.md) |
 | Dev Worker 10 | 26 | Active — rights-processing Validation readiness and completion | Media rights preparation/delivery pipeline, queue-worker integration requirements, current Validation activation evidence and safe rollout handoff; no deployments or artist-data changes without explicit approval | [dev-10.md](workers/dev-10.md) |
 

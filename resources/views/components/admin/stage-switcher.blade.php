@@ -6,6 +6,8 @@
     'externalState' => null,
     'rememberedState' => [],
     'paneHelp' => [],
+    'livewireActivePane' => null,
+    'livewireAction' => null,
 ])
 
 @php
@@ -20,6 +22,7 @@
     role="group"
     aria-label="{{ $ariaLabel }}"
     {{ $attributes }}
+    @if ($livewireAction === null)
     x-data="{
         activePane: @js($defaultPane),
         allowedPanes: @js($paneKeys),
@@ -57,23 +60,28 @@
             @endif
         },
     }"
+    @endif
 >
     @foreach ($normalizedPanes as $value => $label)
         @if (isset($paneHelp[$value]))
             <span class="admin-stage-tabs__item">
         @endif
         <button
-            class="admin-action"
+            class="{{ isset($paneHelp[$value]) ? 'admin-stage-tabs__button' : 'admin-action' }}"
             type="button"
             data-admin-stage-slot="{{ $loop->iteration }}"
-            aria-pressed="{{ $value === $defaultPane ? 'true' : 'false' }}"
-            x-on:click="selectPane(@js($value))"
-            @if ($externalState === null)
-                x-bind:class="{ 'is-primary': activePane === @js($value) }"
-                x-bind:aria-pressed="(activePane === @js($value)).toString()"
+            aria-pressed="{{ $value === ($livewireAction === null ? $defaultPane : $livewireActivePane) ? 'true' : 'false' }}"
+            @if ($livewireAction !== null)
+                wire:click="{{ $livewireAction }}(@js($value))"
             @else
-                x-bind:class="{ 'is-primary': {{ $externalState }} === @js($value) }"
-                x-bind:aria-pressed="({{ $externalState }} === @js($value)).toString()"
+                x-on:click="selectPane(@js($value))"
+                @if ($externalState === null)
+                    x-bind:class="{ 'is-primary': activePane === @js($value) }"
+                    x-bind:aria-pressed="(activePane === @js($value)).toString()"
+                @else
+                    x-bind:class="{ 'is-primary': {{ $externalState }} === @js($value) }"
+                    x-bind:aria-pressed="({{ $externalState }} === @js($value)).toString()"
+                @endif
             @endif
         >{{ $label }}</button>
         @if (isset($paneHelp[$value]))
