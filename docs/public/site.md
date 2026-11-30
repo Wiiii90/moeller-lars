@@ -629,7 +629,7 @@ General owns public email/visibility, social links, favicon, private Contact rec
 
 ## Public media delivery
 
-At the source-reviewed `dev@434975e1bd09` boundary, `MediaPreviewVariant` is the single selector for immutable image thumbnails (`public-v1`/`public-v2`) and video poster previews (`video-poster-v1`). New image previews use bounded libvips; new video posters are created with FFmpeg. Historical GD recovery remains separate. Publication/readiness may reject missing or corrupt required previews; it must not silently fabricate eligibility. These facts are source-only: no Validation/Production media, browser or migration was touched by this documentation pass.
+At the source-reviewed `dev@e1218132` boundary, `MediaPreviewVariant` is the **one** selector for a single available WebP image thumbnail or video poster of the canonical kind, validated against actual storage bytes; historical transform-profile metadata does not create multiple readers. New image previews use bounded libvips and video posters use FFmpeg. Historical GD regeneration and the separate cutover service are retired, not fallback Public runtime paths. Publication/readiness may reject missing or corrupt required previews; it must not silently fabricate eligibility. These facts are source-only: no Validation/Production media, browser or migration was touched by this documentation pass.
 
 Only media valid for the requesting public consumer is exposed.
 
