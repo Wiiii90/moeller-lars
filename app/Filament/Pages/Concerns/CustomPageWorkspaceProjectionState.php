@@ -233,9 +233,20 @@ trait CustomPageWorkspaceProjectionState
         if (($this->customPreviewAutoFocus && $changed) || $forceRefresh || $previewChanged) {
             $url = $this->customStagePreviewUrl();
             if ($this->customPreviewAutoFocus && $url !== null) {
-                $this->dispatch('admin-live-preview-updated', url: $url);
-            } else {
+                $this->dispatch('admin-live-preview-updated', url: $url,
+                    focusOnly: ! $previewChanged && ! $forceRefresh);
+            } elseif ($forceRefresh) {
                 $this->dispatch('admin-live-preview-updated');
+            } elseif ($previewChanged) {
+                $draftUrl = route('preview.custom-page.staged-component', [
+                    'section' => $this->sectionId, 'token' => $this->getId(),
+                ]);
+                if ($this->customStagePanel === 'settings') {
+                    $this->dispatch('admin-live-preview-updated', onlyIfViewing: $draftUrl,
+                        url: $this->previewUrl ?? route('preview.home'));
+                } else {
+                    $this->dispatch('admin-live-preview-updated', onlyIfViewing: $draftUrl);
+                }
             }
         }
     }

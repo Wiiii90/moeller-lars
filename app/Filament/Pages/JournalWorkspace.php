@@ -334,7 +334,7 @@ final class JournalWorkspace extends Page
             || ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null)) {
             $url = route('preview.journal.staged-entry', ['section' => $this->sectionId, 'token' => $this->getId()]);
 
-            if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
+            if ($this->journalPreviewAutoFocus && $this->journalTemplate() === JournalTemplate::Exhibitions) {
                 return $url.'#exhibition-'.($this->journalStagePanel === 'new' ? '-1' : $this->selectedJournalEntryId);
             }
 
@@ -1217,7 +1217,20 @@ final class JournalWorkspace extends Page
 
     private function reloadEntries(bool $refreshMetrics = true): void
     {
-        $this->journalTemplate() === JournalTemplate::Blog ? $this->loadPosts($refreshMetrics) : $this->loadExhibitions($refreshMetrics);
+        $isBlog = $this->journalTemplate() === JournalTemplate::Blog;
+        $isBlog ? $this->loadPosts($refreshMetrics) : $this->loadExhibitions($refreshMetrics);
+        $ids = $this->journalStageSelectedIds();
+        $previous = $isBlog ? $this->selectedPostIds : $this->selectedExhibitionIds;
+        if ($isBlog) {
+            $this->selectedPostIds = $ids;
+        } else {
+            $this->selectedExhibitionIds = $ids;
+        }
+        if ($ids !== array_map('intval', $previous)
+            || ($this->selectedJournalEntryId !== null && ! in_array($this->selectedJournalEntryId, $ids, true))) {
+            $this->syncJournalPreviewFocus(updateOnly: true);
+            $this->onJournalStageSelectionChanged(activateSelected: false);
+        }
     }
 
     private function setPagination(int $total): void

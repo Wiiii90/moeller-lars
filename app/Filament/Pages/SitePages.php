@@ -268,7 +268,8 @@ final class SitePages extends Page
         if (($this->pagesPreviewAutoFocus && $changed) || $forceRefresh) {
             if ($this->pagesPreviewAutoFocus) {
                 $this->dispatch('admin-live-preview-updated',
-                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(),
+                    focusOnly: ! $forceRefresh);
             } else {
                 // Preserve a manually navigated Public page while Auto-focus is off.
                 $this->dispatch('admin-live-preview-updated');
@@ -306,9 +307,9 @@ final class SitePages extends Page
 
         // Settings previews site-wide heading defaults on Home; other modes
         // preserve the existing selection-based preview focus.
-        if ($panel === 'settings' || $this->pagesPreviewAutoFocus) {
+        if ($this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(), focusOnly: true);
         }
 
         // The visible pane already changed in the browser. Re-render only

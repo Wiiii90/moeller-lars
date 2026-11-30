@@ -194,25 +194,20 @@ final class GalleryWorkspace extends Page
             $this->stagedArtworkData = $raw;
         }
         $this->rememberStagedArtworkChanges();
-        $this->publishStagedArtworkPreview();
+        $this->syncGalleryPreviewFocus();
     }
 
-    private function publishStagedArtworkPreview(): void
+    private function publishStagedArtworkPreview(bool $forceRefresh = false): void
     {
-        if ($this->selectedStagedMediaAssetId === null) {
+        if ($this->selectedStagedMediaAssetId === null || $this->galleryStagePanel !== 'upload') {
             return;
         }
-        session()->put('gallery.stage.preview.'.$this->getId(), [
+
+        $this->publishGalleryEditorPreview([
             'gallery_id' => (int) $this->galleryContext['id'],
             'media_asset_id' => $this->selectedStagedMediaAssetId,
-            'form' => is_array($this->stagedArtworkData) ? $this->stagedArtworkData : [],
-        ]);
-        if ($this->galleryPreviewAutoFocus && $this->galleryStagePanel === 'upload') {
-            $this->dispatch('admin-live-preview-updated',
-                url: $this->galleryStagePreviewUrl(),
-                title: $this->galleryStagePreviewTitle(),
-            );
-        }
+            'form' => $this->stagedArtworkData,
+        ], $forceRefresh);
     }
 
     private function forgetStagedArtworkPreview(): void
@@ -220,21 +215,50 @@ final class GalleryWorkspace extends Page
         session()->forget('gallery.stage.preview.'.$this->getId());
     }
 
-    /** Existing Artwork preview uses the same protected Stage URL and renderer. */
-    private function publishSelectedGalleryArtworkPreview(): void
+    /** Existing and uploaded Artwork drafts share one protected Preview snapshot. */
+    private function publishSelectedGalleryArtworkPreview(bool $forceRefresh = false): void
     {
         $id = $this->selectedStageArtworkId;
-        if ($id === null) {
+        if ($id === null || $this->galleryStagePanel !== 'selected') {
             return;
         }
-        session()->put('gallery.stage.preview.'.$this->getId(), [
+
+        $this->publishGalleryEditorPreview([
             'gallery_id' => (int) $this->galleryContext['id'],
             'artwork_id' => $id,
             'form' => $this->selectedGalleryArtworkEdits[$id]['form'] ?? $this->selectedStageArtworkData,
+        ], $forceRefresh);
+    }
+
+    private function galleryEditorPreviewUrl(): string
+    {
+        return route('preview.gallery.staged-artwork', [
+            'gallery' => (int) $this->galleryContext['id'],
+            'token' => $this->getId(),
         ]);
-        if ($this->galleryPreviewAutoFocus && $this->galleryStagePanel === 'selected') {
+    }
+
+    /** @param array<string,mixed> $next */
+    private function publishGalleryEditorPreview(array $next, bool $forceRefresh): void
+    {
+        $key = 'gallery.stage.preview.'.$this->getId();
+        $changed = session()->get($key) !== $next;
+        if ($changed) {
+            session()->put($key, $next);
+        }
+        if (! $changed && ! $forceRefresh) {
+            return;
+        }
+
+        if ($this->galleryPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle());
+                url: $this->galleryEditorPreviewUrl(), title: $this->galleryStagePreviewTitle());
+        } elseif ($forceRefresh) {
+            // An actual saved content mutation can affect the viewed Public
+            // page even when it is not the active draft route.
+            $this->dispatch('admin-live-preview-updated');
+        } else {
+            $this->dispatch('admin-live-preview-updated', onlyIfViewing: $this->galleryEditorPreviewUrl());
         }
     }
 
@@ -252,75 +276,73 @@ final class GalleryWorkspace extends Page
     /** The editor selection and the staged queue own the focused preview. */
     private function syncGalleryPreviewFocus(bool $forceRefresh = false): void
     {
-        if (! $this->galleryPreviewAutoFocus) {
-            // Pinned targets stay put except when the underlying Artwork or
-            // staged media was removed and its preview route is no longer valid.
-            $invalidStaged = $this->galleryStagePreview === 'staged'
-                && $this->selectedStagedMediaAssetId === null;
-            $invalidSelected = $this->galleryStagePreview === 'selected'
-                && ($this->selectedStageArtworkId === null
-                    || ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true));
-            $invalidArtwork = $this->galleryStagePreview === 'artwork'
-                && ! collect($this->artworkDataset)->contains(
-                    fn (array $artwork): bool => (int) $artwork['id'] === $this->galleryStagePreviewArtworkId
-                        && ($artwork['can_preview'] ?? false) === true,
-                );
-            if ($invalidStaged || $invalidSelected || $invalidArtwork) {
-                $this->galleryStagePreview = 'gallery';
-                $this->galleryStagePreviewArtworkId = null;
-                $forceRefresh = true;
-            }
-            if ($forceRefresh) {
-                $this->dispatch('admin-live-preview-updated',
-                    url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle());
-            }
-
-            return;
-        }
-
-        if ($this->galleryStagePanel === 'upload' && $this->selectedStagedMediaAssetId !== null) {
-            $changed = $this->galleryStagePreview !== 'staged'
-                || $this->galleryStagePreviewArtworkId !== null;
-            $this->galleryStagePreview = 'staged';
-            $this->galleryStagePreviewArtworkId = null;
-            // Switching tabs must not reload the same iframe. The selected
-            // Artwork and its form updates already call the preview owner.
-            if ($changed || $forceRefresh) {
-                $this->publishStagedArtworkPreview();
-            }
-
-            return;
-        }
-
-        if ($this->galleryStagePanel === 'selected' && $this->selectedStageArtworkId !== null) {
-            $selectedId = $this->selectedStageArtworkId;
-            $canPreview = collect($this->artworkDataset)->contains(
+        $upload = $this->galleryStagePanel === 'upload' && $this->selectedStagedMediaAssetId !== null;
+        $selectedId = $this->selectedStageArtworkId;
+        $selected = $this->galleryStagePanel === 'selected' && $selectedId !== null
+            && collect($this->artworkDataset)->contains(
                 fn (array $row): bool => (int) $row['id'] === $selectedId
                     && ($row['can_editor_preview'] ?? false) === true,
             );
-            if ($canPreview) {
-                $changed = $this->galleryStagePreview !== 'selected'
-                    || $this->galleryStagePreviewArtworkId !== $selectedId;
-                $this->galleryStagePreview = 'selected';
-                $this->galleryStagePreviewArtworkId = $selectedId;
-                if ($changed || $forceRefresh) {
-                    $this->publishSelectedGalleryArtworkPreview();
-                }
+
+        if (! $this->galleryPreviewAutoFocus) {
+            // The browser owns the actual viewed URL. Keep a draft live if
+            // that document is open, without forcing a different Public page.
+            if ($upload) {
+                $this->publishStagedArtworkPreview($forceRefresh);
 
                 return;
             }
+            if ($selected) {
+                $this->publishSelectedGalleryArtworkPreview($forceRefresh);
+
+                return;
+            }
+            $invalidEditor = ($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId === null)
+                || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId === null);
+            if ($invalidEditor) {
+                $this->forgetStagedArtworkPreview();
+                $this->galleryStagePreview = 'gallery';
+                $this->galleryStagePreviewArtworkId = null;
+                $this->dispatch('admin-live-preview-updated',
+                    onlyIfViewing: $this->galleryEditorPreviewUrl(), url: $this->publishedGalleryPreviewUrl());
+
+                return;
+            }
+            if ($forceRefresh) {
+                $this->dispatch('admin-live-preview-updated');
+            }
+
+            return;
+        }
+
+        if ($upload) {
+            $changed = $this->galleryStagePreview !== 'staged';
+            $this->galleryStagePreview = 'staged';
+            $this->galleryStagePreviewArtworkId = null;
+            $this->publishStagedArtworkPreview($changed || $forceRefresh);
+
+            return;
+        }
+
+        if ($selected) {
+            $changed = $this->galleryStagePreview !== 'selected'
+                || $this->galleryStagePreviewArtworkId !== $selectedId;
+            $this->galleryStagePreview = 'selected';
+            $this->galleryStagePreviewArtworkId = $selectedId;
+            $this->publishSelectedGalleryArtworkPreview($changed || $forceRefresh);
+
+            return;
         }
 
         $background = $this->galleryBackgroundPreviewTarget();
         $changed = $this->galleryStagePreview !== $background['kind']
             || $this->galleryStagePreviewArtworkId !== $background['artwork_id'];
-
         $this->galleryStagePreview = $background['kind'];
         $this->galleryStagePreviewArtworkId = $background['artwork_id'];
-
         if ($changed || $forceRefresh) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle());
+                url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle(),
+                focusOnly: ! $forceRefresh);
         }
     }
 
@@ -343,10 +365,7 @@ final class GalleryWorkspace extends Page
     {
         if (($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null)
             || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId !== null)) {
-            return route('preview.gallery.staged-artwork', [
-                'gallery' => (int) $this->galleryContext['id'],
-                'token' => $this->getId(),
-            ]);
+            return $this->galleryEditorPreviewUrl();
         }
         if ($this->galleryStagePreview !== 'artwork' || $this->galleryStagePreviewArtworkId === null) {
             return $this->publishedGalleryPreviewUrl();
@@ -407,7 +426,7 @@ final class GalleryWorkspace extends Page
     public function updatedSearch(): void
     {
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged();
+        $this->onGalleryStageSelectionChanged(activateSelected: false);
     }
 
     public function updatedStatusFilter(): void
@@ -417,7 +436,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged();
+        $this->onGalleryStageSelectionChanged(activateSelected: false);
     }
 
     public function updatedReadinessFilter(): void
@@ -427,7 +446,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged();
+        $this->onGalleryStageSelectionChanged(activateSelected: false);
     }
 
     public function resetFilters(): void
@@ -436,7 +455,7 @@ final class GalleryWorkspace extends Page
         $this->statusFilter = 'any';
         $this->readinessFilter = 'any';
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged();
+        $this->onGalleryStageSelectionChanged(activateSelected: false);
     }
 
     public function renameArtwork(int $artworkId, string $title): ?string
