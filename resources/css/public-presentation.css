@@ -1919,9 +1919,10 @@ html.public-preview--embedded {
     container-type: inline-size;
 }
 .exhibitions-page .journal-entry-gallery {
-    /* Moving galleries retain their canonical fitted stage widths, while
-       all four modes start at precisely the same text-column edge. */
-    margin: 1.7rem 0 0;
+    /* The Gallery lane starts on the text-column axis. Only the vertical
+       spacing belongs here: moving modes must keep their canonical centered
+       margin-inline:auto within that lane. */
+    margin-block: 1.7rem 0;
     padding-block: .3rem .65rem;
 }
 .exhibitions-page .journal-entry-gallery img {
@@ -1930,6 +1931,7 @@ html.public-preview--embedded {
 }
 .exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
     width: min(100%, 54rem);
+    margin-inline: 0;
 }
 .exhibitions-page .journal-entry-gallery--grid {
     grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
