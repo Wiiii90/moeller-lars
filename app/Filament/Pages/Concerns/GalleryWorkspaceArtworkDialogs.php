@@ -8,7 +8,6 @@ use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Artwork\ArtworkSort;
-use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\ArtworkEditDialog;
@@ -48,12 +47,6 @@ trait GalleryWorkspaceArtworkDialogs
                         'primary_media_asset_id' => 'Choose an available image or video from Storage.',
                     ]);
                 }
-                if ($asset === null && filled($data['primary_alt_text'] ?? null)) {
-                    throw ValidationException::withMessages([
-                        'primary_alt_text' => 'Choose a Media file before entering an ALT text override.',
-                    ]);
-                }
-
                 // The optional visual slug suggestion can still be pending if
                 // a title blur and modal submission arrive together. Persist a
                 // deterministic slug from the submitted title in that case.
@@ -71,12 +64,6 @@ trait GalleryWorkspaceArtworkDialogs
                     $artwork = app(ArtworkDraftService::class)->create($payload, $asset instanceof MediaAsset ? (int) $asset->getKey() : null);
                     if ($asset instanceof MediaAsset) {
                         app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
-                        if (filled($data['primary_alt_text'] ?? null)) {
-                            app(MediaAssetEditorialService::class)->updatePrimaryAltOverride(
-                                $artwork,
-                                (string) $data['primary_alt_text'],
-                            );
-                        }
                     }
                 });
 

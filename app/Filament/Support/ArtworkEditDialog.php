@@ -8,7 +8,6 @@ use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
-use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Resources\Artworks\Support\ArtworkMaterialSelect;
 use App\Filament\Support\Controls\AdminControl;
@@ -52,7 +51,6 @@ final class ArtworkEditDialog
             'dimension_unit' => $dimensions['unit'],
             'description' => $artwork->getAttribute('description'),
             'primary_media_asset_id' => $primary?->getAttribute('media_asset_id'),
-            'primary_alt_text' => $primary?->getAttribute('alt_text_override'),
             'artwork_date' => ArtworkDate::fromArtwork($artwork),
         ];
     }
@@ -166,11 +164,6 @@ final class ArtworkEditDialog
                     ] : []),
                     ...($compact ? [] : [$primaryMedia]),
                     ...($compact ? [] : [
-                        TextInput::make('primary_alt_text')
-                            ->label('ALT text override')
-                            ->maxLength(500)
-                            ->nullable()
-                            ->columnSpanFull(),
                         $dateControl,
                     ]),
 
@@ -195,13 +188,13 @@ final class ArtworkEditDialog
     }
 
     /** One individually enabled override panel on the same Artwork edit path. */
-    private function individualInformationPanel(string $label = 'Individual Artwork information'): \Filament\Schemas\Components\Group
+    private function individualInformationPanel(string $label = 'Show Information'): \Filament\Schemas\Components\Group
     {
         $fields = [
-            AdminControl::checkbox('info_enabled', 'Show information')->live(),
+            AdminControl::checkbox('info_enabled', 'Enabled')->live(),
         ];
-        foreach (ArtworkInformation::FIELDS as $field => $label) {
-            $fields[] = AdminControl::checkbox('info_'.$field, $label)->live();
+        foreach (ArtworkInformation::FIELDS as $field => $fieldLabel) {
+            $fields[] = AdminControl::checkbox('info_'.$field, $fieldLabel)->live();
         }
 
         return AdminPanelControl::make(
@@ -279,7 +272,6 @@ final class ArtworkEditDialog
         $before = [
             'artwork' => $artwork->getAttributes(),
             'primary_media_asset_id' => $currentAssetId,
-            'primary_alt_text' => $currentPrimary?->getAttribute('alt_text_override'),
         ];
         $assetId = (int) ($data['primary_media_asset_id'] ?? 0);
         $currentGalleryId = $artwork->getAttribute('artwork_category_id');
@@ -311,17 +303,6 @@ final class ArtworkEditDialog
                 $this->changePrimaryMedia($artwork, $assetId > 0 ? $assetId : null);
             }
 
-            $primary = $artwork->artworkMedia()->where('role', 'primary')->first();
-            if ($primary !== null) {
-                app(MediaAssetEditorialService::class)->updatePrimaryAltOverride(
-                    $artwork,
-                    filled($data['primary_alt_text'] ?? null) ? (string) $data['primary_alt_text'] : null,
-                );
-            } elseif (filled($data['primary_alt_text'] ?? null)) {
-                throw ValidationException::withMessages([
-                    'primary_alt_text' => 'Choose a Media file before entering an ALT text override.',
-                ]);
-            }
         });
 
         /** @var Artwork $freshArtwork */
@@ -330,7 +311,6 @@ final class ArtworkEditDialog
         $after = [
             'artwork' => $freshArtwork->getAttributes(),
             'primary_media_asset_id' => $freshPrimary === null ? 0 : (int) $freshPrimary->getAttribute('media_asset_id'),
-            'primary_alt_text' => $freshPrimary?->getAttribute('alt_text_override'),
         ];
 
         return $before !== $after;
@@ -383,7 +363,6 @@ final class ArtworkEditDialog
             'dimension_unit',
             'primary_media_asset_id',
             'primary_upload',
-            'primary_alt_text',
         ] as $field) {
             unset($data[$field]);
         }
