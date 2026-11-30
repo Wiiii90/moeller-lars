@@ -2,10 +2,10 @@
 
 - **Branch:** `dev`
 - **Lease:** 37
-- **Status:** Active; Legal Rich Text selector rebuilt on canonical single-editor model; browser review pending.
-- **Scope:** General Legal, shared Stage switcher's optional server-backed mode and Help chrome, central Rich Text framing, direct editable/persisted legal fields.
-- **Source baseline:** `9efe4438ccf183224357debf72f5a8d47c4abc74`.
-- **Root cause:** Five separately mounted Rich Editors occupied five Filament form positions despite Alpine `x-show`, producing progressive vertical offsets; a composite Help tab gave both wrapper and inner `admin-action` separate selection/hover treatments. General input styling also overrode the intrinsic Rich Text frame.
-- **Change:** Single active `AdminRichText` schema selected from one five-field metadata map, server-session-selected tab, previous-field autosave through the existing canonical persistence method, one unified outer tab visual treatment and separate Bulb, no competing General overrides of the shared Editor frame. Legacy text and the five storage keys are preserved. Dev role skill updated with the generalized regression rule.
-- **Verification:** Source trace and checked remote commit only; no local application runtime, migrations, browser checks, automated tests, Continuous Integration or deployment.
-- **Testing handoff:** Verify selection at all five tabs (especially repeated rightward/leftward switching), stable editor top offset, focus/hover with lightbulbs, full four-sided Editor frame, no duplicate labels, small viewport, save on blur and on switching, unchanged plain-text legacy values, reload/session restoration, Public legal output and inherited copyright plain-text metadata. Test runner and authored tests belong to Testing worker.
+- **Status:** Active; unsupported Legal text-length gates removed in source; browser/Testing acceptance pending.
+- **Scope:** General Legal, shared Rich Text/tab and persisted media-rights consumers.
+- **Baseline:** `041aeb322dc3818034bf3065246938912093f07d`.
+- **Finding:** The 20,000-character limit was duplicated in the Legal editor metadata and PublicContentSetting model but has no matching text-column constraint. The model measured serialized rich-text HTML length instead of visible copy. The separate default media copyright limit of 500 visible characters belongs to the media metadata policy.
+- **Change:** Remove 20,000-character gates in the four long-form Legal fields and the unrelated raw markup limit on inherited copyright. Preserve legal storage keys, safe markup and type checks, 500-visible-character copyright rule, user-authored data, audit and public rendering.
+- **Verification:** Source trace and checked remote commit only; no runtime, migrations, tests, browser review, CI or deployment.
+- **Testing handoff:** Replace obsolete 20,001-character rejection in GeneralSettingsPersistenceTest with positive long-form persistence and reload, verify formatted markup and clean validation of unsupported syntax, repeat tab switch/blur, confirm no-op versus real audit and inherited 500-visible-character media copyright.

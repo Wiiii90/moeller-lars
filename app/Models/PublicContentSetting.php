@@ -319,7 +319,6 @@ class PublicContentSetting extends Model
         $defaultCopyright = $setting->getAttribute('default_media_copyright_notice');
         if ($defaultCopyright !== null) {
             if (! is_string($defaultCopyright)
-                || mb_strlen($defaultCopyright) > 20000
                 || mb_strlen(RichTextDocument::plainText($defaultCopyright)) > 500) {
                 throw ValidationException::withMessages([
                     'default_media_copyright_notice' => 'The default media copyright notice may contain no more than 500 visible characters.',
@@ -392,8 +391,8 @@ class PublicContentSetting extends Model
             if ($value === null) {
                 continue;
             }
-            if (! is_string($value) || mb_strlen($value) > 20000) {
-                throw ValidationException::withMessages([$field => $label.' must contain no more than 20,000 characters.']);
+            if (! is_string($value)) {
+                throw ValidationException::withMessages([$field => $label.' must contain text.']);
             }
             // The historical external-links note stays byte-for-byte unchanged
             // until its own content is edited.
