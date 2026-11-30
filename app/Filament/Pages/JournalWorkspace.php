@@ -101,6 +101,9 @@ final class JournalWorkspace extends Page
 
     public array $exhibitions = [];
 
+    /** Unsaved inline directory creation fields; never part of Stage drafts. */
+    public array $directoryDrafts = [];
+
     public int $unfilteredEntryCount = 0;
 
     public string $search = '';

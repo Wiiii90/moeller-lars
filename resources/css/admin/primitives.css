@@ -474,8 +474,8 @@
 }
 
 
-/* One canonical disclosure interaction for compact Admin detail lists:
-   a single chevron button, with independent trailing row actions. */
+/* Canonical compact disclosure row: editable identity stays outside the one
+   disclosure button. Independent actions have their own keyboard targets. */
 .admin-disclosure-row {
     min-width: 0;
     border-bottom: 1px solid var(--admin-line);
@@ -485,39 +485,29 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
-    gap: .5rem;
+    gap: .4rem;
     min-height: 2.45rem;
 }
-.admin-disclosure-row__trigger {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: .6rem;
-    width: 100%;
-    min-width: 0;
-    min-height: 2.35rem;
-    padding: .35rem 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
+.admin-disclosure-row__identity { min-width: 0; }
+.admin-disclosure-row__identity .admin-inline-input {
+    display: block;
     font-size: var(--admin-font-size-table-identity);
     font-weight: 400;
     line-height: 1.35;
-    text-align: left;
-    cursor: pointer;
-}
-.admin-disclosure-row__trigger:is(:hover, :focus-visible) { color: var(--admin-text); }
-.admin-disclosure-row__trigger:focus-visible {
-    outline: 1px solid var(--admin-control-border-focus);
-    outline-offset: -1px;
 }
 .admin-disclosure-row__title {
+    display: block;
     min-width: 0;
     overflow: hidden;
+    font-size: var(--admin-font-size-table-identity);
+    font-weight: 400;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+.admin-disclosure-row__actions {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
 }
 .admin-disclosure-row__chevron {
     flex: none;
@@ -527,12 +517,6 @@
     transition: transform .16s ease;
 }
 .admin-disclosure-row__chevron.is-expanded { transform: rotate(180deg); }
-.admin-disclosure-row__actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-width: 1.8rem;
-}
 .admin-disclosure-row__body { min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
     .admin-disclosure-row__chevron { transition: none; }

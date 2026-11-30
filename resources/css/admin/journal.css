@@ -184,56 +184,70 @@
     font-weight: 600;
 }
 
-/* Directory manager places canonical disclosure rows and native Admin fields;
-   component typography, actions and input chrome stay with shared owners. */
+/* Directory manager composes the canonical Admin field and disclosure-row
+   controls. No page-owned field or icon visual grammar. */
 .journal-directory {
     container: journal-directory / inline-size;
     min-width: 0;
 }
-.journal-directory__toolbar {
+.journal-directory__create {
+    padding: .3rem 0 .75rem;
+    border-bottom: 1px solid var(--admin-line);
+}
+.journal-directory__create-actions {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: .75rem;
-    min-height: 2.45rem;
-    padding: 0 0 .45rem;
+    justify-content: flex-end;
+    margin-top: .5rem;
 }
-.journal-directory__count {
-    min-width: 0;
-    color: var(--admin-muted);
-    font-size: var(--admin-font-size-table-meta);
+.journal-directory__create-actions .admin-action {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+}
+.journal-directory__create-actions .admin-action__icon {
+    width: 1rem;
+    height: 1rem;
 }
 .journal-directory__entries { min-width: 0; }
 .journal-directory__fields {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     column-gap: .7rem;
     row-gap: .6rem;
     min-width: 0;
-    padding: .5rem 0 .85rem;
+}
+.journal-directory__fields--details {
+    padding: .45rem 0 .75rem;
 }
 .journal-directory__field { min-width: 0; }
-.journal-directory__field--name,
-.journal-directory__field--website,
-.journal-directory__field--street { grid-column: span 3; }
-.journal-directory__field--postal_code,
-.journal-directory__field--city,
-.journal-directory__field--country { grid-column: span 1; }
-@container journal-directory (max-width: 40rem) {
-    .journal-directory__field--name,
-    .journal-directory__field--website,
-    .journal-directory__field--street,
-    .journal-directory__field--postal_code,
-    .journal-directory__field--city,
-    .journal-directory__field--country { grid-column: span 3; }
-}
-@container journal-directory (max-width: 27rem) {
-    .journal-directory__field--name,
-    .journal-directory__field--website,
-    .journal-directory__field--street,
-    .journal-directory__field--country { grid-column: span 6; }
+.journal-directory__fields--new .journal-directory__field--name,
+.journal-directory__fields--new .journal-directory__field--website { grid-column: span 6; }
+.journal-directory__fields--new .journal-directory__field--street,
+.journal-directory__fields--details .journal-directory__field--street { grid-column: span 5; }
+.journal-directory__field--postal_code { grid-column: span 2; }
+.journal-directory__field--city { grid-column: span 3; }
+.journal-directory__field--country { grid-column: span 2; }
+.journal-directory__fields--details .journal-directory__field--website { grid-column: span 12; }
+@container journal-directory (max-width: 39rem) {
+    .journal-directory__fields--new .journal-directory__field--name,
+    .journal-directory__fields--new .journal-directory__field--website,
+    .journal-directory__fields--new .journal-directory__field--street,
+    .journal-directory__fields--details .journal-directory__field--street,
+    .journal-directory__fields--details .journal-directory__field--website { grid-column: span 6; }
     .journal-directory__field--postal_code,
     .journal-directory__field--city { grid-column: span 3; }
+    .journal-directory__field--country { grid-column: span 6; }
+}
+@container journal-directory (max-width: 26rem) {
+    .journal-directory__fields--new .journal-directory__field--name,
+    .journal-directory__fields--new .journal-directory__field--website,
+    .journal-directory__fields--new .journal-directory__field--street,
+    .journal-directory__fields--details .journal-directory__field--street,
+    .journal-directory__fields--details .journal-directory__field--website,
+    .journal-directory__field--country { grid-column: span 12; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city { grid-column: span 6; }
 }
 
 /* New, Selected and Settings use the same editor viewport and footer rail.

@@ -16,6 +16,7 @@ trait JournalWorkspaceDirectories
     public function exhibitionOrganizersAction(): Action
     {
         $action = Action::make('exhibitionOrganizers')
+            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('organizer'))
             ->label('Organizers')
             ->modalHeading('Exhibition organizers')
             ->modalContent(fn (): View => view(
@@ -29,6 +30,7 @@ trait JournalWorkspaceDirectories
     public function exhibitionVenuesAction(): Action
     {
         $action = Action::make('exhibitionVenues')
+            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('venue'))
             ->label('Venues')
             ->modalHeading('Exhibition venues')
             ->modalContent(fn (): View => view(
@@ -75,7 +77,41 @@ trait JournalWorkspaceDirectories
         return AdminDialog::create($action, 'Add venue', AdminDialogSize::Default);
     }
 
-    /** Expanded entry fields persist in place on change. */
+    /**
+     * A manager's top form uses the same catalog mutation, validation and
+     * audit owner as the separate Stage quick-create dialog. Never persist an
+     * incomplete entry when someone merely closes the manager.
+     */
+    public function createExhibitionDirectory(string $kind): void
+    {
+        abort_unless(in_array($kind, ['organizer', 'venue'], true), 404);
+
+        $data = $this->directoryDrafts[$kind] ?? [];
+        if (! $this->changeExhibitionDirectory(
+            fn (): bool => $kind === 'organizer'
+                ? app(ExhibitionDirectoryService::class)->addOrganizer($data)
+                : app(ExhibitionDirectoryService::class)->addVenue($data),
+            $kind === 'organizer' ? 'Organizer added' : 'Venue added',
+        )) {
+            return;
+        }
+
+        $this->resetExhibitionDirectoryDraft($kind);
+    }
+
+    private function resetExhibitionDirectoryDraft(string $kind): void
+    {
+        $this->directoryDrafts[$kind] = [
+            'name' => '',
+            'website' => '',
+            'street' => '',
+            'postal_code' => '',
+            'city' => '',
+            'country' => '',
+        ];
+    }
+
+    /** Existing catalog rows save their changed fields directly. */
     public function saveExhibitionOrganizerField(int $id, string $field, ?string $value): void
     {
         abort_unless(in_array($field, ['name', 'street', 'postal_code', 'city', 'country', 'website'], true), 404);
