@@ -8,13 +8,13 @@ use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SocialLinks;
 use App\Models\CustomPageSetting;
-use App\Models\CustomPageModule;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use Filament\Forms\Components\RichEditor;
 use Illuminate\Validation\ValidationException;
 use App\Routing\SiteNodeRoute;
+use App\Filament\Support\SiteNodePresentation;
 
 trait CustomPageWorkspaceProjectionState
 {
@@ -380,14 +380,15 @@ trait CustomPageWorkspaceProjectionState
             ->mapWithKeys(static fn (mixed $name, mixed $id): array => [(int) $id => (string) $name])
             ->all();
 
-        $moduleIds = collect($blocks)
+        $pageIds = collect($blocks)
             ->filter(static fn (array $block): bool =>
                 in_array($block['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true))
-            ->pluck('module_id')->filter(fn (mixed $id): bool => is_numeric($id))
+            ->pluck('page_id')->filter(static fn (mixed $id): bool => is_numeric($id))
             ->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all();
-        $modules = $moduleIds === [] ? collect()
-            : CustomPageModule::query()->where('custom_page_setting_id', $settings->getKey())
-                ->whereKey($moduleIds)->get()->keyBy('id');
+        $childPages = $pageIds === [] ? collect() : SiteSection::query()
+            ->whereIn('id', $pageIds)
+            ->where('parent_id', $settings->getAttribute('site_section_id'))
+            ->get()->keyBy('id');
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);
         $projected = [];
@@ -405,9 +406,12 @@ trait CustomPageWorkspaceProjectionState
             $published = CustomPageSetting::componentPublished($block);
             $mediaId = is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null;
             $imageName = $mediaId !== null ? ($imageNames[$mediaId] ?? null) : null;
-            $module = $modules->get((int) ($block['module_id'] ?? 0));
-            $sourceTitle = $module instanceof CustomPageModule
-                ? (string) ($block['name'] ?? (self::COMPONENT_LABELS[$type] ?? 'Component')) : null;
+            $page = $childPages->get((int) ($block['page_id'] ?? 0));
+            $validChildPage = $page instanceof SiteSection
+                && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
+                && [$page->getAttribute('type'), $page->getAttribute('template')]
+                    === \App\Domain\Content\CustomPageComponentPageService::template($type);
+            $sourceTitle = $validChildPage ? (string) $page->getAttribute('title') : null;
             if ($needle !== '' && ! str_contains(
                 mb_strtolower($this->componentSearchText($settings, $block, $imageName, $sourceTitle)),
                 $needle,
@@ -418,12 +422,9 @@ trait CustomPageWorkspaceProjectionState
             $content = $this->componentContent($settings, $block, $imageName, $sourceTitle);
             $areaId = $block['layout_area_id'] ?? null;
 
-            // Populate actual module children only for paginated visible rows.
-            $embeddedChildren = [];
-
             $projected[] = [
-                'embedded_children' => $embeddedChildren,
-                'module_id' => $module instanceof CustomPageModule ? (int) $module->getKey() : null,
+                'workspace_url' => $validChildPage
+                    ? app(SiteNodePresentation::class)->workspaceUrl($page) : null,
                 'component_id' => $block['id'],
                 'index' => $index,
                 'position' => $index + 1,
@@ -465,26 +466,6 @@ trait CustomPageWorkspaceProjectionState
             }
         }
         $visibleComponents = array_slice($projected, $offset, $this->pageSize);
-        $embeddedResolver = app(\App\Domain\Content\CustomPageEmbeddedContent::class);
-        $childrenBySource = [];
-        foreach ($visibleComponents as &$component) {
-            $type = $component['type'];
-            if (! in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                continue;
-            }
-            $moduleId = (int) ($blocks[$component['index']]['module_id'] ?? 0);
-            $module = $modules->get($moduleId);
-            if (! $module instanceof CustomPageModule
-                || $module->getAttribute('type') !== $type) {
-                continue;
-            }
-            if (! array_key_exists($moduleId, $childrenBySource)) {
-                $childrenBySource[$moduleId] = $embeddedResolver->hierarchyChildren($module);
-            }
-            $component['embedded_children'] = $childrenBySource[$moduleId];
-        }
-        unset($component);
-
         $this->components = array_map(
             static fn (array $component): array => [
                 ...$component,

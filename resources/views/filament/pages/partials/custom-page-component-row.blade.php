@@ -16,7 +16,12 @@
         @disabled(! $reorderEnabled)
         aria-label="Drag {{ $label }}" title="Drag to reorder"
     >⋮⋮</button>
-    <div class="custom-page-component__name" title="{{ $row['name'] }}">{{ $row['name'] }}</div>
+    @if ($row['workspace_url'] !== null)
+        <a class="custom-page-component__name custom-page-component__name--link" href="{{ $row['workspace_url'] }}"
+            title="Open {{ $row['name'] }} editor" wire:navigate>{{ $row['name'] }}</a>
+    @else
+        <div class="custom-page-component__name" title="{{ $row['name'] }}">{{ $row['name'] }}</div>
+    @endif
     <div class="custom-page-component__type">
         <select class="admin-inline-select custom-page-component__type-select"
             aria-label="Component type"

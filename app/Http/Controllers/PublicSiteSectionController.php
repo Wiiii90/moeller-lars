@@ -13,10 +13,6 @@ use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\PublicMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
-use App\Models\CustomPageModule;
-use App\Domain\Artwork\GalleryPresentation;
-use App\Domain\Artwork\PublicArtworkQuery;
-use App\Domain\Artwork\PublicArtworkViewerItem;
 use App\Models\Exhibition;
 use App\Models\JournalSetting;
 use App\Models\MediaAsset;
@@ -166,96 +162,6 @@ final class PublicSiteSectionController extends Controller
         }
 
         return $this->renderCustomPage($page, $settings, $blocks, $editorDraftIndex);
-    }
-
-    /** Every public module request is scoped to its actual Custom Page. */
-    private function visibleCustomModule(string $slug, int $moduleId): array
-    {
-        $query = SiteSection::query()->where('type', SiteSectionType::CustomPage->value);
-        $slug === 'home' ? $query->where('is_home', true) : $query->where('slug', $slug);
-        $this->preview->constrainSectionQuery($query);
-        $page = $query->firstOrFail();
-        $settings = CustomPageSetting::query()->where('site_section_id', $page->getKey())->firstOrFail();
-        $module = CustomPageModule::query()
-            ->whereKey($moduleId)->where('custom_page_setting_id', $settings->getKey())->firstOrFail();
-        $visible = collect($settings->components())->contains(
-            fn (array $block): bool => (int) ($block['module_id'] ?? 0) === $moduleId
-                && ($this->preview->active() || CustomPageSetting::componentPublished($block)),
-        );
-        abort_unless($visible, 404);
-
-        return [$page, $module];
-    }
-
-    /** Canonical Gallery batches and full Viewer sequence, scoped to a local
-     * module rather than an unrelated standalone Gallery page.
-     */
-    public function moduleGallery(string $section, int $module): View|JsonResponse
-    {
-        [, $local] = $this->visibleCustomModule($section, $module);
-        abort_unless($local->getAttribute('type') === 'gallery', 404);
-        $category = $local->artworkCategory;
-        abort_unless($category !== null, 404);
-        $query = app(PublicArtworkQuery::class);
-
-        if (request()->query('gallery_viewer') === '1'
-            && request()->header('X-Gallery-Viewer') === '1') {
-            $items = $query->moduleCategory($category)->map(
-                fn ($artwork): array => app(PublicArtworkViewerItem::class)->forArtwork($artwork, $this->media),
-            )->values()->all();
-
-            return response()->json(['items' => $items])->header('Cache-Control', 'private, no-store');
-        }
-
-        $requested = request()->query('gallery_page', '1');
-        abort_unless(is_scalar($requested)
-            && preg_match('/^[1-9][0-9]{0,4}$/', (string) $requested) === 1, 404);
-        $page = (int) $requested;
-        $batch = $query->moduleCategoryBatch($category, $page);
-        $data = [
-            'category' => $category, 'artworks' => $batch['artworks'],
-            'outline' => $batch['outline'], 'page' => $page, 'media' => $this->media,
-            'galleryOffsets' => GalleryPresentation::indexCardOffsets($batch['outline'], $category),
-            'galleryGaps' => GalleryPresentation::indexCardGapSteps($batch['outline'], $category),
-        ];
-        if (request()->header('X-Gallery-Chunk') !== '1') {
-            return view('pages.artworks.index', [
-                ...$data, 'section' => $local->customPageSetting->siteSection,
-                'hasMore' => $batch['hasMore'],
-                'galleryUrl' => route('custom.module.gallery', [
-                    'section' => $section, 'module' => $module,
-                ]),
-            ]);
-        }
-
-        $styles = '';
-        $html = view('pages.artworks.partials.batch', $data)
-            ->render(function () use (&$styles): void {
-                $styles = app('view')->yieldPushContent('public-component-styles');
-            });
-
-        return response()->json([
-            'html' => $html, 'styles' => $styles,
-            'nextPage' => $batch['hasMore'] ? $page + 1 : null,
-        ])->header('Cache-Control', 'private, no-store');
-    }
-
-    public function moduleBlogPost(string $section, int $module, int $post): View
-    {
-        [$page, $local] = $this->visibleCustomModule($section, $module);
-        abort_unless($local->getAttribute('type') === 'blog', 404);
-        $query = BlogPost::query()->where('custom_page_module_id', $local->getKey())
-            ->whereKey($post)->with('mediaUsages.mediaAsset.variants');
-        $this->preview->active()
-            ? $query->where('state', '<>', 'archived')
-            : $query->publiclyVisible();
-        $entry = $query->firstOrFail();
-
-        return view('pages.blog.show', [
-            'section' => $page, 'post' => $entry,
-            'richText' => $this->richText, 'media' => $this->media,
-            'journalMedia' => $this->journalMedia, 'siteNodeRoute' => $this->siteNodeRoute,
-        ]);
     }
 
     private function customPage(SiteSection $section): View

@@ -36,10 +36,27 @@ final class SiteNavigation
             }
         }
 
+        // The module's Page is a real SiteSection, so the existing Admin
+        // navigation hierarchy is the single source of its editor position.
+        // Only component-owned child Pages use dotted connector geometry.
+        $componentPageIds = [];
+        foreach ($sections as $owner) {
+            $settings = $owner->getRelationValue('customPageSetting');
+            if (! $settings instanceof \App\Models\CustomPageSetting) {
+                continue;
+            }
+            foreach ($settings->components() as $block) {
+                if (in_array($block['type'] ?? null, \App\Models\CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
+                    && is_numeric($block['page_id'] ?? null)) {
+                    $componentPageIds[(int) $block['page_id']] = (int) $owner->getKey();
+                }
+            }
+        }
+
         $items = [];
         foreach ($sections as $section) {
             if ($section->getAttribute('parent_id') === null) {
-                $items[] = $this->item($section, $childrenByParent, 0);
+                $items[] = $this->item($section, $childrenByParent, $componentPageIds, 0);
             }
         }
 
@@ -47,7 +64,7 @@ final class SiteNavigation
     }
 
     /** @param array<int, list<SiteSection>> $childrenByParent */
-    private function item(SiteSection $section, array $childrenByParent, int $depth): NavigationItem
+    private function item(SiteSection $section, array $childrenByParent, array $componentPageIds, int $depth): NavigationItem
     {
         $type = $section->nodeType();
         $label = trim((string) ($section->getAttribute('navigation_label') ?: $section->getAttribute('title')));
@@ -63,12 +80,15 @@ final class SiteNavigation
                 'data-admin-site-section' => (string) $section->getKey(),
                 'data-admin-site-section-depth' => (string) $depth,
                 'data-admin-site-section-type' => $type->value,
+                'data-admin-component-page' => isset($componentPageIds[(int) $section->getKey()])
+                    && $componentPageIds[(int) $section->getKey()]
+                        === (int) $section->getAttribute('parent_id') ? 'true' : 'false',
                 'data-admin-tree-branch' => $children === [] ? 'false' : 'true',
             ]);
 
         if ($children !== []) {
             $item->childItems(array_map(
-                fn (SiteSection $child): NavigationItem => $this->item($child, $childrenByParent, $depth + 1),
+                fn (SiteSection $child): NavigationItem => $this->item($child, $childrenByParent, $componentPageIds, $depth + 1),
                 $children,
             ));
         }

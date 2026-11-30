@@ -479,6 +479,13 @@ final class CustomPageSetting extends Model
                 continue;
             }
 
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                && isset($block['module_id']) && ! isset($block['page_id'])) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'An older local module must be moved to a real child Page before editing.',
+                ]);
+            }
+
             $published = self::componentPublished($block);
             $canonical = match ($type) {
                 'image', 'video' => [
@@ -507,12 +514,12 @@ final class CustomPageSetting extends Model
                 'gallery' => [
                     'type' => 'gallery',
                     'published' => $published,
-                    'module_id' => is_numeric($block['module_id'] ?? null) ? (int) $block['module_id'] : null,
+                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
                 ],
                 'hero_artworks', 'exhibitions', 'blog' => [
                     'type' => $type,
                     'published' => $published,
-                    'module_id' => is_numeric($block['module_id'] ?? null) ? (int) $block['module_id'] : null,
+                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
                 ],
                 'text' => [
                     'type' => 'text',

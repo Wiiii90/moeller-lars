@@ -139,7 +139,6 @@
                     @elseif ($type === 'blog')
                         @include('pages.blog.partials.list', [
                             'posts' => $template['posts'],
-                            'module' => $template['module'],
                             'section' => $template['section'],
                             'embeddedListing' => true,
                             'journalMedia' => app(\App\Domain\Content\JournalMediaRenderer::class),

@@ -7,14 +7,9 @@
             @php
                 $entrySection = ($embeddedListing ?? false) ? ($post->siteSection ?? $section) : $section;
                 $postUrl = $preview->url(
-                    isset($module)
-                        ? route('custom.module.post', [
-                            'section' => $section->isHome() ? 'home' : $section->slug,
-                            'module' => $module->getKey(), 'post' => $post->getKey(),
-                        ])
-                        : ($entrySection->isHome()
-                            ? route('home.journal.show', ['slug' => $post->getKey()])
-                            : route('journal.show', ['section' => $entrySection->slug, 'slug' => $post->getKey()]))
+                    $entrySection->isHome()
+                        ? route('home.journal.show', ['slug' => $post->getKey()])
+                        : route('journal.show', ['section' => $entrySection->slug, 'slug' => $post->getKey()])
                 );
                 $cover = $post->mediaUsages->firstWhere('role', \App\Models\JournalEntryMedia::ROLE_COVER);
                 $hasCover = $cover instanceof \App\Models\JournalEntryMedia;

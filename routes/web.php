@@ -58,10 +58,6 @@ Route::middleware(ProtectArtistPreview::class)
         Route::get('/journal-entries/{slug}', [PublicSiteSectionController::class, 'homeJournalEntry'])
             ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
             ->name('home.journal.show');
-        Route::get('/{section}/components/{module}/gallery', [PublicSiteSectionController::class, 'moduleGallery'])
-            ->whereNumber('module')->name('custom.module.gallery');
-        Route::get('/{section}/components/{module}/posts/{post}', [PublicSiteSectionController::class, 'moduleBlogPost'])
-            ->whereNumber('module')->whereNumber('post')->name('custom.module.post');
         Route::get('/{section}/{slug}', [PublicSiteSectionController::class, 'journalEntry'])
             ->where(['section' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'slug' => '[a-z0-9]+(?:-[a-z0-9]+)*'])
             ->name('journal.show');
@@ -107,10 +103,6 @@ Route::middleware(EnforcePublicSiteGate::class)->group(function (): void {
     Route::get('/journal-entries/{slug}', [PublicSiteSectionController::class, 'homeJournalEntry'])
             ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
             ->name('home.journal.show');
-        Route::get('/{section}/components/{module}/gallery', [PublicSiteSectionController::class, 'moduleGallery'])
-            ->whereNumber('module')->name('custom.module.gallery');
-        Route::get('/{section}/components/{module}/posts/{post}', [PublicSiteSectionController::class, 'moduleBlogPost'])
-            ->whereNumber('module')->whereNumber('post')->name('custom.module.post');
         Route::get('/{section}/{slug}', [PublicSiteSectionController::class, 'journalEntry'])
         ->where(['section' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'slug' => '[a-z0-9]+(?:-[a-z0-9]+)*'])
         ->name('journal.show');

@@ -608,14 +608,14 @@ trait CustomPageWorkspaceForms
             'gallery' => [
                 'type' => 'gallery',
                 'published' => $published,
-                'module_id' => is_numeric($data['module_id'] ?? ($existing['module_id'] ?? null))
-                    ? (int) ($data['module_id'] ?? $existing['module_id']) : null,
+                'page_id' => is_numeric($data['page_id'] ?? ($existing['page_id'] ?? null))
+                    ? (int) ($data['page_id'] ?? $existing['page_id']) : null,
             ],
             'hero_artworks', 'exhibitions', 'blog' => [
                 'type' => $type,
                 'published' => $published,
-                'module_id' => is_numeric($data['module_id'] ?? ($existing['module_id'] ?? null))
-                    ? (int) ($data['module_id'] ?? $existing['module_id']) : null,
+                'page_id' => is_numeric($data['page_id'] ?? ($existing['page_id'] ?? null))
+                    ? (int) ($data['page_id'] ?? $existing['page_id']) : null,
             ],
             'text' => [
                 'type' => 'text',

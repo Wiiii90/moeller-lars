@@ -6,7 +6,6 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceComponentActions;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceModuleActions;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
 use App\Models\CustomPageSetting;
@@ -28,7 +27,6 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspaceComponentActions;
     use CustomPageWorkspaceForms;
     use CustomPageWorkspaceLifecycle;
-    use CustomPageWorkspaceModuleActions;
     use CustomPageWorkspaceProjectionState;
     use CustomPageWorkspaceSelectedStage;
 

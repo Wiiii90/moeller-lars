@@ -2,11 +2,7 @@
 
 @section('title', $post->title.' · Lars Möller')
 @section('meta_description', \App\Domain\Content\RichTextDocument::plainText((string) ($post->excerpt ?: $post->title)))
-@section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath(
-    $post->getAttribute('custom_page_module_id') !== null
-        ? rtrim($siteNodeRoute->path($section), '/').'/components/'.$post->getAttribute('custom_page_module_id').'/posts/'.$post->getKey()
-        : (($section->isHome() ? '/journal-entries' : $siteNodeRoute->path($section)).'/'.$post->getKey())
-))
+@section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath(($section->isHome() ? '/journal-entries' : $siteNodeRoute->path($section)).'/'.$post->getKey()))
 
 @section('content')
     @php
