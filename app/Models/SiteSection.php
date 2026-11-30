@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
@@ -17,13 +19,16 @@ use Illuminate\Validation\ValidationException;
     'template',
     'title',
     'navigation_label',
+    'meta_description',
     'show_in_navigation',
+    'public_site_gate',
     'slug',
     'state',
     'position',
     'parent_id',
     'artwork_category_id',
     'content_heading_enabled',
+    'content_heading_mode',
     'content_heading_override',
     'content_heading_alignment',
     'content_heading_divider',
@@ -33,10 +38,8 @@ final class SiteSection extends Model
 {
     /**
      * Persistence values retained for migrations and raw database boundaries.
-     * SiteSectionType and JournalTemplate own application behavior.
+     * SiteSectionType, GalleryTemplate and JournalTemplate own application behavior.
      */
-    public const TYPE_HOME = 'home';
-
     public const TYPE_GALLERY = 'gallery';
 
     public const TYPE_NAVIGATION_GROUP = 'navigation_group';
@@ -49,13 +52,13 @@ final class SiteSection extends Model
 
     public const JOURNAL_TEMPLATE_EXHIBITIONS = 'exhibitions';
 
-    public const UNIQUE_TYPES = [self::TYPE_HOME];
-
     protected function casts(): array
     {
         return [
             'position' => 'integer',
             'show_in_navigation' => 'boolean',
+            'is_home' => 'boolean',
+            'public_site_gate' => 'boolean',
             'parent_id' => 'integer',
             'artwork_category_id' => 'integer',
             'content_heading_enabled' => 'boolean',
@@ -70,15 +73,17 @@ final class SiteSection extends Model
                 throw ValidationException::withMessages(['type' => 'The site node type is invalid.']);
             }
 
-            if ($section->exists && $section->isDirty('type')) {
-                $originalType = SiteSectionType::tryFrom((string) $section->getRawOriginal('type'));
-                if ($originalType === SiteSectionType::Home || $nodeType === SiteSectionType::Home) {
-                    throw ValidationException::withMessages(['type' => 'Home cannot be converted to or from another page type.']);
-                }
+            if ($section->exists && $section->isDirty('is_home')) {
+                throw ValidationException::withMessages(['is_home' => 'The system Home page identity cannot be changed.']);
             }
 
-            $heading = \App\Domain\Content\SitePageHeading::validated([
+            if ($section->isHome() && $nodeType === SiteSectionType::NavigationNode) {
+                throw ValidationException::withMessages(['type' => 'Home must render a public page.']);
+            }
+
+            $heading = SitePageHeading::validated([
                 'content_heading_enabled' => (bool) $section->getAttribute('content_heading_enabled'),
+                'content_heading_mode' => SitePageHeading::mode($section),
                 'content_heading_override' => $section->getAttribute('content_heading_override'),
                 'content_heading_alignment' => $section->getAttribute('content_heading_alignment') ?: 'left',
                 'content_heading_divider' => $section->getAttribute('content_heading_divider') ?: 'none',
@@ -92,28 +97,36 @@ final class SiteSection extends Model
                 if (! is_string($template) || JournalTemplate::tryFrom($template) === null) {
                     throw ValidationException::withMessages(['template' => 'A Journal page requires a supported template.']);
                 }
+            } elseif ($nodeType === SiteSectionType::Gallery) {
+                if (! is_string($template) || GalleryTemplate::tryFrom($template) === null) {
+                    throw ValidationException::withMessages(['template' => 'A Gallery page requires a supported template.']);
+                }
             } elseif ($template !== null) {
-                throw ValidationException::withMessages(['template' => 'Only Journal pages may select a template.']);
+                throw ValidationException::withMessages(['template' => 'Only Gallery and Journal pages may select a template.']);
             }
 
             if ($nodeType === SiteSectionType::Gallery) {
-                if (! is_numeric($section->getAttribute('artwork_category_id'))) {
-                    throw ValidationException::withMessages(['artwork_category_id' => 'A Gallery site node must reference its Gallery record.']);
+                if ($section->galleryTemplate() === GalleryTemplate::Standard
+                    && ! is_numeric($section->getAttribute('artwork_category_id'))) {
+                    throw ValidationException::withMessages(['artwork_category_id' => 'A Standard Gallery requires an Artwork collection.']);
                 }
             } elseif ($section->getAttribute('artwork_category_id') !== null) {
                 throw ValidationException::withMessages(['artwork_category_id' => 'Only Gallery site nodes may reference their Gallery record.']);
             }
 
             $slug = $section->getAttribute('slug');
-            if ($nodeType->requiresSlug()) {
+            if ($section->isHome() && $slug !== null) {
+                throw ValidationException::withMessages(['slug' => 'The Home page uses / and has no slug.']);
+            }
+            if ($nodeType->requiresSlug() && ! $section->isHome()) {
                 if (! is_string($slug) || trim($slug) === '') {
                     throw ValidationException::withMessages(['slug' => $nodeType->label().' requires a public URL slug.']);
                 }
             } elseif ($slug !== null) {
-                throw ValidationException::withMessages(['slug' => $nodeType->label().' does not own a public URL slug.']);
+                throw ValidationException::withMessages(['slug' => 'Home and navigation-only pages do not own a public URL slug.']);
             }
 
-            if ($nodeType === SiteSectionType::Home) {
+            if ($section->isHome()) {
                 if ((string) $section->getAttribute('state') !== 'published') {
                     throw ValidationException::withMessages(['state' => 'Home is always published.']);
                 }
@@ -123,12 +136,15 @@ final class SiteSection extends Model
             }
 
             $parentId = $section->getAttribute('parent_id');
+            if ($parentId !== null
+                && $nodeType === SiteSectionType::NavigationNode
+                && (! $section->exists
+                    || (int) $section->getOriginal('parent_id') !== (int) $parentId)) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'A Group Node must remain a top-level page.',
+                ]);
+            }
             if ($parentId !== null) {
-                if (! PublicContentSetting::navigationNestingEnabled()) {
-                    throw ValidationException::withMessages([
-                        'parent_id' => 'Nested pages are disabled in Pages settings.',
-                    ]);
-                }
                 if ($section->exists && (int) $parentId === (int) $section->getKey()) {
                     throw ValidationException::withMessages(['parent_id' => 'A site node cannot be its own parent.']);
                 }
@@ -138,7 +154,7 @@ final class SiteSection extends Model
                 if (! $parent instanceof self) {
                     throw ValidationException::withMessages(['parent_id' => 'The selected parent site node does not exist.']);
                 }
-                if ($parent->getAttribute('parent_id') !== null) {
+                if (! $parent->canContainSitePages()) {
                     throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
                 }
                 if ($section->exists && self::query()->where('parent_id', $section->getKey())->exists()) {
@@ -169,7 +185,7 @@ final class SiteSection extends Model
         });
 
         self::deleting(function (self $section): void {
-            if ($section->nodeType() === SiteSectionType::Home) {
+            if ($section->isHome()) {
                 throw ValidationException::withMessages(['section' => 'Home cannot be deleted.']);
             }
         });
@@ -185,6 +201,18 @@ final class SiteSection extends Model
         return SiteSectionType::from((string) $this->getAttribute('type'));
     }
 
+    /** System page identity independent of the selected content type. */
+    public function isHome(): bool
+    {
+        return (bool) $this->getAttribute('is_home');
+    }
+
+    /** Only ordinary top-level pages can receive one level of child pages. */
+    public function canContainSitePages(): bool
+    {
+        return ! $this->isHome() && $this->getAttribute('parent_id') === null;
+    }
+
     public function journalTemplate(): ?JournalTemplate
     {
         if ($this->nodeType() !== SiteSectionType::Journal) {
@@ -192,6 +220,15 @@ final class SiteSection extends Model
         }
 
         return JournalTemplate::from((string) $this->getAttribute('template'));
+    }
+
+    public function galleryTemplate(): ?GalleryTemplate
+    {
+        if ($this->nodeType() !== SiteSectionType::Gallery) {
+            return null;
+        }
+
+        return GalleryTemplate::from((string) $this->getAttribute('template'));
     }
 
     public function parent(): BelongsTo
@@ -222,5 +259,13 @@ final class SiteSection extends Model
     public function hasPublicPage(): bool
     {
         return $this->nodeType()->hasPublicPage();
+    }
+
+    /** Page metadata has a single owner, regardless of Gallery/Journal template. */
+    public function metaDescriptionOr(string $fallback): string
+    {
+        $description = trim((string) ($this->getAttribute('meta_description') ?? ''));
+
+        return $description !== '' ? $description : $fallback;
     }
 }

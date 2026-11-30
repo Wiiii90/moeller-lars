@@ -3,6 +3,11 @@
 namespace App\Models;
 
 use App\Domain\Content\PublicAppearance;
+use App\Domain\Content\SafeLinkPolicy;
+use App\Domain\Content\RichTextDocument;
+use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\UnsafeRichTextException;
+use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SocialLinks;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,9 +18,30 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use LogicException;
 
+/**
+ * @property string|null $frame_style
+ * @property string|null $menu_type
+ * @property string|null $menu_alignment
+ * @property bool|null $header_name_visible
+ * @property string|null $header_name_text
+ * @property string|null $header_name_alignment
+ * @property string|null $header_name_mobile_alignment
+ * @property string|null $header_name_position
+ * @property string|null $header_name_caps
+ * @property string|null $header_name_color
+ * @property int|null $header_name_size
+ * @property int|null $header_name_min_size
+ * @property string|null $header_divider_mode
+ * @property string|null $header_divider_color
+ * @property bool|null $header_name_auto_scale
+ * @property int|null $public_page_width
+ * @property int|null $public_content_padding
+ */
 #[Fillable([
     'regional_format',
     'number_format',
+    'time_format',
+    'time_zone',
     'contact_recipient_email',
     'public_email',
     'show_public_email',
@@ -30,6 +56,7 @@ use LogicException;
     'default_media_copyright_notice',
     'frame_style',
     'menu_type',
+    'menu_alignment',
     'background_mode',
     'background_color',
     'background_gradient_start',
@@ -97,10 +124,9 @@ use LogicException;
     'header_name_auto_scale',
     'public_page_width',
     'public_content_padding',
-    'navigation_nesting_enabled',
-    'navigation_hover_preview',
-    'pages_auto_publish',
-    'pages_delete_without_confirmation',
+    'page_heading_enabled',
+    'page_heading_alignment',
+    'page_heading_divider',
 ])]
 #[Guarded(['id', 'scope'])]
 class PublicContentSetting extends Model
@@ -157,10 +183,7 @@ class PublicContentSetting extends Model
             'header_name_auto_scale' => 'boolean',
             'public_page_width' => 'integer',
             'public_content_padding' => 'integer',
-            'navigation_nesting_enabled' => 'boolean',
-            'navigation_hover_preview' => 'boolean',
-            'pages_auto_publish' => 'boolean',
-            'pages_delete_without_confirmation' => 'boolean',
+            'page_heading_enabled' => 'boolean',
         ];
     }
 
@@ -189,23 +212,6 @@ class PublicContentSetting extends Model
         self::cacheGeneralForRequest($setting);
 
         return $setting;
-    }
-
-    public static function navigationNestingEnabled(): bool
-    {
-        $value = self::general()->getAttribute('navigation_nesting_enabled');
-
-        return $value === null ? true : (bool) $value;
-    }
-
-    public static function pagesAutoPublish(): bool
-    {
-        return (bool) self::general()->getAttribute('pages_auto_publish');
-    }
-
-    public static function pagesDeleteWithoutConfirmation(): bool
-    {
-        return (bool) self::general()->getAttribute('pages_delete_without_confirmation');
     }
 
     /** @return BelongsTo<MediaAsset, $this> */
@@ -252,6 +258,14 @@ class PublicContentSetting extends Model
         if (! is_string($numberFormat) || ! array_key_exists($numberFormat, RegionalFormats::NUMBER_OPTIONS)) {
             throw ValidationException::withMessages(['number_format' => 'Choose a supported number format.']);
         }
+        $timeFormat = $setting->getAttribute('time_format');
+        if (! is_string($timeFormat) || ! array_key_exists($timeFormat, RegionalFormats::TIME_OPTIONS)) {
+            throw ValidationException::withMessages(['time_format' => 'Choose a supported time format.']);
+        }
+        $timeZone = $setting->getAttribute('time_zone');
+        if (! is_string($timeZone) || ! array_key_exists($timeZone, RegionalFormats::timeZoneOptions())) {
+            throw ValidationException::withMessages(['time_zone' => 'Choose a supported time zone.']);
+        }
 
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
             $mode = $surface.'_mode';
@@ -285,12 +299,21 @@ class PublicContentSetting extends Model
         $setting->setAttribute('header_name_color', PublicAppearance::normalizeColor($setting->getAttribute('header_name_color'), 'header_name_color'));
         $setting->setAttribute('header_name_size', PublicAppearance::normalizeTitleSize($setting->getAttribute('header_name_size')));
         $setting->setAttribute('header_name_min_size', PublicAppearance::normalizeTitleMinSize($setting->getAttribute('header_name_min_size')));
-        $setting->setAttribute('frame_style', PublicAppearance::frameStyle($setting->getAttribute('frame_style')));
+        $setting->setAttribute('frame_style', PublicAppearance::frameStyle($setting->getAttribute('frame_style'), fromStorage: true));
         $setting->setAttribute('menu_type', PublicAppearance::menuType($setting->getAttribute('menu_type')));
+        $setting->setAttribute('menu_alignment', PublicAppearance::menuAlignment($setting->getAttribute('menu_alignment')));
         $setting->setAttribute('header_divider_mode', PublicAppearance::headerDivider($setting->getAttribute('header_divider_mode')));
         $setting->setAttribute('header_name_auto_scale', $setting->getAttribute('header_name_auto_scale') === null ? true : (bool) $setting->getAttribute('header_name_auto_scale'));
         $setting->setAttribute('public_page_width', PublicAppearance::normalizePageWidth($setting->getAttribute('public_page_width')));
         $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding')));
+        $alignment = $setting->getAttribute('page_heading_alignment');
+        if (! is_string($alignment) || ! array_key_exists($alignment, \App\Domain\Content\SitePageHeading::ALIGNMENTS)) {
+            throw ValidationException::withMessages(['page_heading_alignment' => 'Choose a supported default heading alignment.']);
+        }
+        $divider = $setting->getAttribute('page_heading_divider');
+        if (! is_string($divider) || ! array_key_exists($divider, \App\Domain\Content\SitePageHeading::DIVIDERS)) {
+            throw ValidationException::withMessages(['page_heading_divider' => 'Choose a supported default heading divider.']);
+        }
 
         $publicEmail = $setting->getAttribute('public_email');
         if ($publicEmail !== null && (! is_string($publicEmail) || filter_var($publicEmail, FILTER_VALIDATE_EMAIL) === false)) {
@@ -308,14 +331,15 @@ class PublicContentSetting extends Model
 
         $defaultCopyright = $setting->getAttribute('default_media_copyright_notice');
         if ($defaultCopyright !== null) {
-            if (! is_string($defaultCopyright) || mb_strlen($defaultCopyright) > 500) {
+            if (! is_string($defaultCopyright)) {
                 throw ValidationException::withMessages([
-                    'default_media_copyright_notice' => 'The default media copyright notice may contain no more than 500 characters.',
+                    'default_media_copyright_notice' => 'The copyright notice must be text.',
                 ]);
             }
 
-            $defaultCopyright = trim($defaultCopyright);
-            $setting->setAttribute('default_media_copyright_notice', $defaultCopyright === '' ? null : $defaultCopyright);
+            self::validateChangedRichText($setting, 'default_media_copyright_notice', $defaultCopyright);
+            $setting->setAttribute('default_media_copyright_notice',
+                RichTextDocument::plainText($defaultCopyright) === '' ? null : trim($defaultCopyright));
         }
 
         $socialLinks = $setting->getAttribute('social_links');
@@ -337,6 +361,7 @@ class PublicContentSetting extends Model
             }
 
             $platforms = [];
+            $linkPolicy = app(SafeLinkPolicy::class);
             foreach ($socialLinks as $index => $link) {
                 if (! is_array($link)) {
                     throw ValidationException::withMessages(["social_links.$index" => 'Each social link must be structured content.']);
@@ -353,14 +378,17 @@ class PublicContentSetting extends Model
                 }
                 $platforms[$platform] = true;
 
-                $scheme = is_string($url) ? strtolower((string) parse_url($url, PHP_URL_SCHEME)) : '';
-                if (! is_string($url) || mb_strlen($url) > 2048 || filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array($scheme, ['http', 'https'], true)) {
-                    throw ValidationException::withMessages(["social_links.$index.url" => 'Social links must use a valid HTTP or HTTPS URL.']);
+                $normalizedUrl = is_string($url) ? $linkPolicy->normalizeHttpUrl($url) : null;
+                if ($normalizedUrl === null) {
+                    throw ValidationException::withMessages(["social_links.$index.url" => 'Enter a website address such as www.example.de.']);
                 }
+                $socialLinks[$index]['url'] = $normalizedUrl;
+
                 if (! is_bool($visible)) {
                     throw ValidationException::withMessages(["social_links.$index.visible" => 'Social link visibility must be true or false.']);
                 }
             }
+            $setting->setAttribute('social_links', $socialLinks);
         }
 
         $faviconId = $setting->getAttribute('favicon_media_asset_id');
@@ -374,26 +402,36 @@ class PublicContentSetting extends Model
             }
         }
 
-        foreach (\App\Domain\Content\PublicLegalContent::EDITORIAL_FIELDS as $field => $label) {
+        foreach (PublicLegalContent::EDITORIAL_FIELDS as $field => $label) {
             $value = $setting->getAttribute($field);
             if ($value === null) {
                 continue;
             }
-            if (! is_string($value) || mb_strlen($value) > 20000) {
-                throw ValidationException::withMessages([$field => $label.' must contain no more than 20,000 characters.']);
+            if (! is_string($value)) {
+                throw ValidationException::withMessages([$field => $label.' must contain text.']);
             }
-            // Existing disclaimers may contain historical formatting. Editing
-            // another General setting must not silently rewrite that text.
-            if ($field === 'legal_disclaimer') {
-                if (trim($value) === '') {
-                    throw ValidationException::withMessages([$field => 'The existing legal note must contain text or be empty.']);
-                }
-
+            // The historical external-links note stays byte-for-byte unchanged
+            // until its own content is edited.
+            if ($field === 'legal_disclaimer' && ! $setting->isDirty($field)) {
                 continue;
             }
 
+            self::validateChangedRichText($setting, $field, $value);
             $normalized = trim($value);
-            $setting->setAttribute($field, $normalized === '' ? null : $normalized);
+            $setting->setAttribute($field, RichTextDocument::plainText($normalized) === '' ? null : $normalized);
+        }
+    }
+
+    private static function validateChangedRichText(self $setting, string $field, string $value): void
+    {
+        if (! $setting->isDirty($field) || ! RichTextDocument::isVisual($value)) {
+            return;
+        }
+
+        try {
+            app(SafeRichTextRenderer::class)->assertValid($value, allowEmbeddedMedia: false);
+        } catch (UnsafeRichTextException $exception) {
+            throw ValidationException::withMessages([$field => $exception->getMessage()]);
         }
     }
 }

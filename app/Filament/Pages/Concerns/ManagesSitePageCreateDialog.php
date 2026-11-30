@@ -4,15 +4,16 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
-use App\Filament\Support\PageHeadingFields;
+use App\Domain\Content\SiteSectionCreationDefaults;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
-use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Models\PublicContentSetting;
+use App\Filament\Support\PageHeadingFields;
 use App\Models\SiteSection;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -22,7 +23,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 
 trait ManagesSitePageCreateDialog
 {
@@ -35,43 +35,46 @@ trait ManagesSitePageCreateDialog
                 Grid::make()
                     ->columns(['md' => 2])
                     ->schema([
+                        TextInput::make('name')
+                            ->label('Name')
+                            ->placeholder('')
+                            ->maxLength(160),
                         Select::make('type')
                             ->label('Page type')
                             ->options(array_map('__', SiteSectionType::compactOptions()))
                             ->default(SiteSectionType::CustomPage->value)
                             ->native()
-                            ->required()
-                            ->live(),
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set): void {
+                                $set('template', match ($state) {
+                                    SiteSectionType::Gallery->value => GalleryTemplate::Standard->value,
+                                    SiteSectionType::Journal->value => JournalTemplate::Blog->value,
+                                    default => null,
+                                });
+                            }),
                         Select::make('template')
                             ->label('Template')
-                            ->options(array_map('__', JournalTemplate::options()))
-                            ->default(JournalTemplate::Blog->value)
+                            ->options(fn (Get $get): array => match ($get('type')) {
+                                SiteSectionType::Gallery->value => array_map('__', GalleryTemplate::options()),
+                                SiteSectionType::Journal->value => array_map('__', JournalTemplate::options()),
+                                default => [],
+                            })
                             ->native()
-                            ->required(fn (callable $get): bool => $get('type') === SiteSectionType::Journal->value)
-                            ->visible(fn (callable $get): bool => $get('type') === SiteSectionType::Journal->value),
-                        TextInput::make('name')
-                            ->label('Name')
-                            ->required()
-                            ->maxLength(160)
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(function (?string $state, Set $set, Get $get): void {
-                                if (blank($get('slug')) && filled($state)) {
-                                    $set('slug', rtrim(mb_substr(Str::slug($state), 0, 80), '-'));
-                                }
-                            }),
+                            ->visible(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true)),
                         TextInput::make('slug')
                             ->label('Public slug')
+                            ->placeholder('Generated automatically')
+                            ->nullable()
                             ->maxLength(80)
                             ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
-                            ->required(fn (callable $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false)
                             ->visible(fn (callable $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false),
                         Select::make('parent_id')
                             ->label('Parent page')
                             ->options(fn (): array => $this->parentOptions)
                             ->placeholder(__('Top level'))
                             ->native()
-                            ->nullable()
-                            ->visible(fn (): bool => $this->nestedNavigationEnabled),
+                            ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
+                            ->nullable(),
                         TextInput::make('position')
                             ->label('Position')
                             ->numeric()
@@ -81,8 +84,7 @@ trait ManagesSitePageCreateDialog
                             ->placeholder(__('Last')),
                     ]),
                 PageHeadingFields::schema()
-                    ->visible(fn (Get $get): bool =>
-                        SiteSectionType::tryFrom((string) $get('type'))?->hasPublicPage() ?? false),
+                    ->visible(fn (Get $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->hasPublicPage() ?? false),
             ])
             ->action(function (array $data): void {
                 try {
@@ -99,7 +101,7 @@ trait ManagesSitePageCreateDialog
                 );
             });
 
-        return AdminDialog::create($action, 'Create page', AdminDialogSize::Large, AdminIcon::Pages);
+        return AdminDialog::create($action, 'Create page', AdminDialogSize::Large);
     }
 
     /** @param array<string, mixed> $data */
@@ -110,8 +112,11 @@ trait ManagesSitePageCreateDialog
             throw ValidationException::withMessages(['type' => 'Choose a supported page type.']);
         }
 
-        $name = trim((string) ($data['name'] ?? ''));
-        $slug = trim((string) ($data['slug'] ?? ''));
+        $identity = app(SiteSectionCreationDefaults::class)->resolve(
+            $type, (string) ($data['name'] ?? ''), (string) ($data['slug'] ?? ''),
+        );
+        $name = $identity['name'];
+        $slug = $identity['slug'];
         $parentId = $this->dialogParentId($data['parent_id'] ?? null);
         $position = $this->dialogPosition($data['position'] ?? null);
         $editorial = app(SiteSectionEditorialService::class);
@@ -124,7 +129,7 @@ trait ManagesSitePageCreateDialog
                 $slug,
                 (string) ($data['template'] ?? JournalTemplate::Blog->value),
             ),
-            SiteSectionType::Gallery => $this->createGallerySection($name, $slug),
+            SiteSectionType::Gallery => $this->createGallerySection($name, $slug, (string) ($data['template'] ?? '')),
             default => throw ValidationException::withMessages(['type' => 'Choose a supported page type.']),
         };
 
@@ -149,6 +154,7 @@ trait ManagesSitePageCreateDialog
         if ($fresh->hasPublicPage()) {
             $fresh = $editorial->updatePageHeading($fresh, SitePageHeading::validated([
                 'content_heading_enabled' => (bool) ($data['content_heading_enabled'] ?? false),
+                'content_heading_mode' => $data['content_heading_mode'] ?? 'inherit',
                 'content_heading_override' => $data['content_heading_override'] ?? null,
                 'content_heading_alignment' => $data['content_heading_alignment'] ?? 'left',
                 'content_heading_divider' => $data['content_heading_divider'] ?? 'none',
@@ -165,7 +171,7 @@ trait ManagesSitePageCreateDialog
      */
     private function publishNewPageIfConfigured(SiteSection $section): SiteSection
     {
-        if (! PublicContentSetting::pagesAutoPublish()) {
+        if (! app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::PAGES)) {
             return $section;
         }
 
@@ -178,14 +184,20 @@ trait ManagesSitePageCreateDialog
         );
     }
 
-    private function createGallerySection(string $name, string $slug): SiteSection
+    private function createGallerySection(string $name, string $slug, string $template): SiteSection
     {
+        $selectedTemplate = GalleryTemplate::tryFrom($template);
+        if ($selectedTemplate === null) {
+            throw ValidationException::withMessages(['template' => 'Choose a supported Gallery template.']);
+        }
+        if ($selectedTemplate === GalleryTemplate::HeroArtworks) {
+            return app(SiteSectionEditorialService::class)->createHeroGallery($name, $slug);
+        }
+
         $gallery = app(GalleryEditorialService::class)->create([
             'name' => $name,
             'slug' => $slug,
             'parent_section_id' => null,
-            'description' => null,
-            'show_on_home' => false,
         ]);
 
         /** @var SiteSection $section */

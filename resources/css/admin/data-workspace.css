@@ -212,7 +212,8 @@
 
 .admin-data-table,
 .admin-table--data {
-    border-block: 0 !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--admin-line) !important;
 }
 
 .media-workspace__table-wrap {
@@ -274,7 +275,7 @@
     border-bottom: 0;
 }
 
-.admin-table--data tbody tr:hover,
+.admin-table--data:not(.admin-table--static) tbody tr:hover,
 .media-workspace__table tbody tr:hover {
     background: var(--admin-subtle);
 }
@@ -286,19 +287,8 @@
     border: 0;
 }
 
-.admin-data-table > .admin-empty-state,
-.admin-table--data > .admin-empty-state {
-    min-height: 5.2rem;
-    padding: 1.35rem .6rem;
-}
-
 .admin-table .admin-table__empty-cell {
     padding: 0;
-}
-
-.admin-table__empty-cell > .admin-empty-state {
-    min-height: 5.2rem;
-    padding: 1.35rem .6rem;
 }
 
 .admin-table__identity {
@@ -334,16 +324,22 @@
     white-space: nowrap;
 }
 
-/* The shared add-row primitive owns the one separator after a data table.
- * Never compress its height or marker for an individual workspace. */
-.media-workspace__table-wrap:has(+ .admin-add-row),
-.admin-table--data:has(+ .admin-add-row) {
-    border-bottom: 0 !important;
+/* Every standard data-table shell owns its lower separator, including the
+ * final row when no Add Row follows. Add Row owns only its body and its NEXT
+ * separator; no duplicate stroke at the table/Add Row boundary. Pagers reuse
+ * the same single shared edge instead of drawing another line over it. */
+:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) + .admin-add-row,
+.admin-pager + .admin-add-row {
+    border-top: 0;
+}
+
+:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) + .admin-pager {
+    border-top: 0;
 }
 
 /* Outside tables (e.g. an empty Storage library), the empty state's lower
  * border already separates content from the persistent add row. */
-.admin-empty-state + .admin-add-row {
+.admin-empty-state:not(.admin-empty-state--minimal) + .admin-add-row {
     border-top: 0;
 }
 
@@ -438,20 +434,21 @@
     box-sizing: border-box;
     display: grid;
     width: 4rem;
-    padding: .14rem 0;
+    padding: var(--admin-select-option-inset) 0;
     border: 1px solid var(--admin-line-strong);
-    border-radius: .2rem;
-    background: var(--admin-control-popover-surface, var(--admin-surface));
-    box-shadow: 0 .45rem 1rem rgba(0, 0, 0, .12);
-    color: var(--admin-text);
+    border-radius: var(--admin-overlay-corner-radius);
+    background: var(--admin-control-popup-surface);
+    box-shadow: none;
+    color: var(--admin-control-popup-ink);
 }
 
 .admin-pager__size-option {
     position: relative;
     box-sizing: border-box;
-    width: 100%;
-    min-height: 2rem;
-    padding: .42rem 1.4rem .42rem .5rem;
+    width: calc(100% - var(--admin-select-option-inset) - var(--admin-select-option-inset));
+    min-height: var(--admin-select-option-min-height);
+    margin-inline: var(--admin-select-option-inset);
+    padding: var(--admin-select-option-padding-y) 1.4rem var(--admin-select-option-padding-y) var(--admin-select-option-padding-x);
     border: 0;
     background: transparent;
     color: inherit;
@@ -466,7 +463,7 @@
 .admin-pager__size-option:hover,
 .admin-pager__size-option:focus-visible,
 .admin-pager__size-option.is-selected {
-    background: var(--admin-subtle);
+    background: var(--admin-select-selected-background);
     outline: none;
 }
 
@@ -503,3 +500,14 @@
 
 
 
+
+/* Preserve distinct Gallery/Storage Grid renderers while List and Dense
+ * share a table. Existing images and controls stay mounted between switches. */
+.admin-view-switcher[data-admin-view-mode="grid"] [data-admin-view-panel="table"],
+.admin-view-switcher:not([data-admin-view-mode="grid"]) [data-admin-view-panel="grid"] {
+    display: none !important;
+}
+.admin-view-switcher[data-admin-view-mode="dense"] .admin-view-list-only,
+.admin-view-switcher:not([data-admin-view-mode="dense"]) .admin-view-dense-only {
+    display: none !important;
+}

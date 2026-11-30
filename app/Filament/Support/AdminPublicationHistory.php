@@ -30,15 +30,14 @@ final class AdminPublicationHistory
         int $page = 1,
     ): array {
         $perPage = max(10, min(100, $perPage));
-        $currentSchemaHash = $this->versions->schemaHash();
         $liveId = $this->versions->currentLiveCheckpoint()?->getKey();
 
         /** @var LengthAwarePaginator<int, PublicationCheckpoint> $paginator */
         $paginator = $this->queryForFilters($area, $family, $search, $date, $hour)
             ->with([
                 'adminUser:id,name',
-                'parent:id,hash,snapshot_available,schema_hash',
-                'source:id,hash,snapshot_available,schema_hash',
+                'parent:id,hash,snapshot_available,schema_hash,snapshot_hash',
+                'source:id,hash,snapshot_available,schema_hash,snapshot_hash',
             ])
             ->orderByDesc('published_at')
             ->orderByDesc('id')
@@ -56,7 +55,6 @@ final class AdminPublicationHistory
                 ->map(fn (PublicationCheckpoint $checkpoint): array => $this->project(
                     $checkpoint,
                     $liveId === $checkpoint->getKey(),
-                    $currentSchemaHash,
                     $activityCounts[(int) $checkpoint->getKey()] ?? 0,
                 ))
                 ->values()
@@ -85,17 +83,26 @@ final class AdminPublicationHistory
             ->groupByRaw($dateExpression);
         $activeDays = DB::query()->fromSub($activeDaysQuery, 'active_days')->count();
 
-        $checkpointIds = (clone $query)
-            ->pluck('publication_checkpoints.id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-        $activityCounts = $this->activity->countsForCheckpoints($checkpointIds);
+        // Aggregate on the database rather than materializing every historical
+        // checkpoint ID and a per-checkpoint count map in PHP memory.
+        // Match AdminActivityFeed::countsForCheckpoints() exactly: superseded
+        // ordering events do not contribute to the visible activity total.
+        $activities = DB::table('publication_checkpoint_events as checkpoint_event')
+            ->join('audit_events as audit_event', 'audit_event.id', '=', 'checkpoint_event.audit_event_id')
+            ->leftJoin('admin_activity_ordering_events as ordering_event', 'ordering_event.audit_event_id', '=', 'audit_event.id')
+            ->leftJoin('admin_activity_ordering_projections as ordering_projection', 'ordering_projection.id', '=', 'ordering_event.projection_id')
+            ->whereIn('checkpoint_event.publication_checkpoint_id', (clone $query)->select('publication_checkpoints.id'))
+            ->where(function ($events): void {
+                $events->whereNull('ordering_event.audit_event_id')
+                    ->orWhereColumn('ordering_projection.last_audit_event_id', 'audit_event.id');
+            })
+            ->count();
 
         return [
-            'total' => count($checkpointIds),
+            'total' => (clone $query)->count(),
             'active_days' => $activeDays,
             'changes' => (int) (clone $query)->sum('change_count'),
-            'activities' => array_sum($activityCounts),
+            'activities' => $activities,
             'actors' => (clone $query)
                 ->whereNotNull('admin_user_id')
                 ->distinct()
@@ -163,21 +170,19 @@ final class AdminPublicationHistory
         $checkpoint = PublicationCheckpoint::query()
             ->with([
                 'adminUser:id,name',
-                'parent:id,hash,snapshot_available,schema_hash',
-                'source:id,hash,snapshot_available,schema_hash',
+                'parent:id,hash,snapshot_available,schema_hash,snapshot_hash',
+                'source:id,hash,snapshot_available,schema_hash,snapshot_hash',
             ])
             ->find($checkpointId);
         if (! $checkpoint instanceof PublicationCheckpoint) {
             return null;
         }
 
-        $currentSchemaHash = $this->versions->schemaHash();
         $liveId = $this->versions->currentLiveCheckpoint()?->getKey();
         $activity = $this->activity->forCheckpoint($checkpointId);
         $projected = $this->project(
             $checkpoint,
             $liveId === $checkpoint->getKey(),
-            $currentSchemaHash,
             count($activity),
         );
 
@@ -236,7 +241,7 @@ final class AdminPublicationHistory
     }
 
     /** @return array<string,mixed> */
-    private function project(PublicationCheckpoint $checkpoint, bool $live, string $currentSchemaHash, int $activityCount): array
+    private function project(PublicationCheckpoint $checkpoint, bool $live, int $activityCount): array
     {
         /** @var CarbonInterface $publishedAt */
         $publishedAt = $checkpoint->getAttribute('published_at');
@@ -246,13 +251,9 @@ final class AdminPublicationHistory
         $hash = (string) ($checkpoint->getAttribute('hash') ?? '');
         $schemaHash = $checkpoint->getAttribute('schema_hash');
         $snapshotAvailable = (bool) $checkpoint->getAttribute('snapshot_available');
-        $restorable = $snapshotAvailable
-            && is_string($schemaHash)
-            && hash_equals($schemaHash, $currentSchemaHash);
+        $restorable = $this->versions->isRestorable($checkpoint);
         $parentRestorable = $parent instanceof PublicationCheckpoint
-            && (bool) $parent->getAttribute('snapshot_available')
-            && is_string($parent->getAttribute('schema_hash'))
-            && hash_equals((string) $parent->getAttribute('schema_hash'), $currentSchemaHash);
+            && $this->versions->isRestorable($parent);
         $message = $checkpoint->getAttribute('message');
         $operation = (string) ($checkpoint->getAttribute('operation') ?? 'commit');
 

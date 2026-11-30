@@ -1,4 +1,8 @@
-<section class="media-workspace__library admin-visual-stage-followup" aria-label="Media library">
+<section class="media-workspace__library admin-visual-stage-followup admin-view-switcher"
+    aria-label="Media library"
+    data-admin-view-mode="{{ $viewMode }}"
+    x-data="{ viewMode: $wire.entangle('viewMode').live }"
+    x-bind:data-admin-view-mode="viewMode">
     @php
         $selectableAssetIds = collect($assets)
             ->filter(static fn (array $asset): bool => ($asset['selectable'] ?? false) === true)
@@ -93,41 +97,7 @@
         <x-slot:actions>
             <div class="admin-data-control-group media-workspace__view-group">
                 <span class="admin-data-control-label">{{ __('View') }}</span>
-                <div class="media-workspace__view-options admin-editorial-actions" role="group" aria-label="Media view">
-                    <button
-                        class="admin-action media-workspace__view-option {{ $viewMode === 'list' ? 'is-active' : '' }}"
-                        type="button"
-                        wire:click="setViewMode('list')"
-                        aria-label="List"
-                        title="List"
-                        aria-pressed="{{ $viewMode === 'list' ? 'true' : 'false' }}"
-                    >
-                        <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewList->mini()" class="media-workspace__view-icon" />
-                        <span class="admin-action__label">{{ __('List') }}</span>
-                    </button>
-                    <button
-                        class="admin-action media-workspace__view-option {{ $viewMode === 'grid' ? 'is-active' : '' }}"
-                        type="button"
-                        wire:click="setViewMode('grid')"
-                        aria-label="Grid"
-                        title="Grid"
-                        aria-pressed="{{ $viewMode === 'grid' ? 'true' : 'false' }}"
-                    >
-                        <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewGrid->mini()" class="media-workspace__view-icon" />
-                        <span class="admin-action__label">{{ __('Grid') }}</span>
-                    </button>
-                    <button
-                        class="admin-action media-workspace__view-option {{ $viewMode === 'dense' ? 'is-active' : '' }}"
-                        type="button"
-                        wire:click="setViewMode('dense')"
-                        aria-label="Dense"
-                        title="Dense"
-                        aria-pressed="{{ $viewMode === 'dense' ? 'true' : 'false' }}"
-                    >
-                        <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewDense->mini()" class="media-workspace__view-icon" />
-                        <span class="admin-action__label">{{ __('Dense') }}</span>
-                    </button>
-                </div>
+                <x-admin.view-options :view-mode="$viewMode" label="Media view" />
             </div>
         </x-slot:actions>
 
@@ -172,8 +142,7 @@
     </x-admin.controls>
 
     @if ($assets !== [])
-        @if ($viewMode === 'grid')
-            <section class="media-workspace__grid" aria-label="Media assets grid">
+            <section class="media-workspace__grid" data-admin-view-panel="grid" aria-label="Media assets grid">
                 @foreach ($assets as $asset)
                     @php($selected = in_array($asset['id'], $selectedAssets, true))
                     @php($displayFilename = pathinfo($asset['filename'], PATHINFO_FILENAME))
@@ -265,13 +234,11 @@
                     </article>
                 @endforeach
             </section>
-        @else
-            <x-admin.table class="media-workspace__table-wrap {{ $viewMode === 'dense' ? 'is-dense' : '' }}">
+            <x-admin.table class="media-workspace__table-wrap" data-admin-view-panel="table"
+                x-bind:class="{ 'is-dense': viewMode === 'dense' }">
                 <table class="media-workspace__table">
                     <colgroup>
-                        @if ($viewMode === 'list')
-                            <col class="media-workspace__col-preview">
-                        @endif
+                        <col class="media-workspace__col-preview admin-view-list-only">
                         <col class="media-workspace__col-media">
                         <col class="media-workspace__col-type admin-table__yield--minimal">
                         <col class="media-workspace__col-size admin-table__yield--narrow">
@@ -282,9 +249,7 @@
                     </colgroup>
                     <thead>
                         <tr>
-                            @if ($viewMode === 'list')
-                                <th scope="col" class="media-workspace__thumb-head">{{ __('Preview') }}</th>
-                            @endif
+                            <th scope="col" class="media-workspace__thumb-head admin-view-list-only">{{ __('Preview') }}</th>
                             <th scope="col" class="media-workspace__media-head">{{ __('Media') }}</th>
                             <th scope="col" class="media-workspace__type-head admin-table__yield--minimal">{{ __('Type') }}</th>
                             <th scope="col" class="media-workspace__size-head admin-table__yield--narrow">{{ __('Size') }}</th>
@@ -315,8 +280,7 @@
                             @php($selected = in_array($asset['id'], $selectedAssets, true))
                             @php($displayFilename = pathinfo($asset['filename'], PATHINFO_FILENAME))
                             <tr class="{{ $selected ? 'is-selected' : '' }}" wire:key="media-row-{{ $asset['id'] }}">
-                                @if ($viewMode === 'list')
-                                    <td class="media-workspace__thumb">
+                                    <td class="media-workspace__thumb admin-view-list-only">
                                         <button
                                             type="button"
                                             wire:click="mountAction('preview', { asset: {{ $asset['id'] }} })"
@@ -332,7 +296,6 @@
                                             @endif
                                         </button>
                                     </td>
-                                @endif
                                 <td class="media-workspace__identity media-workspace__media-cell">
                                     <button
                                         class="media-workspace__filename-button"
@@ -413,18 +376,14 @@
                     </tbody>
                 </table>
             </x-admin.table>
-        @endif
     @elseif ($libraryHasRecords)
-        <x-admin.empty-state title="No matching files">
-            <p>{{ __('Adjust the search or filters.') }}</p>
+        <x-admin.empty-state title="No matches" minimal>
             <x-slot:actions>
-                <button class="admin-action" type="button" wire:click="resetFilters">{{ __('Clear filters') }}</button>
+                <x-admin.clear-filters label="Clear filters" wire:click="resetFilters" />
             </x-slot:actions>
         </x-admin.empty-state>
     @else
-        <x-admin.empty-state title="No media files yet">
-            <p>{{ __('Upload a supported file to start the library.') }}</p>
-        </x-admin.empty-state>
+        <x-admin.empty-state title="Empty" minimal />
     @endif
 
     <x-admin.add-row

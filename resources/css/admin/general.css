@@ -1,187 +1,44 @@
-/* General appearance controls and device-aware public preview. */
-
-/*
- * General wide/compact preview split:
- * - desktop preview: settings 1/2 | preview 1/2
- * - phone preview:   settings 2/3 | preview 1/3
- *
- * Narrow/Minimal intentionally remove the parallel preview and expand the
- * Appearance controls/geometry across the full shared stage. The burger shell
- * is not a separate General state and must never make the preview reappear.
- */
-.general-appearance-stage {
-    position: relative;
-    display: grid !important;
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr) !important;
-    gap: 0 !important;
-    overflow: visible;
+/* General Appearance uses the shared editor/preview frame and field scroll
+ * owner. Only Filament's structural wrappers need adapting to that frame. */
+.general-appearance-stage > .fi-sc,
+.general-appearance-stage > .fi-sc > .fi-grid-col,
+.general-appearance-stage > .fi-sc > .fi-grid-col > .fi-sc-component,
+.general-appearance-stage__controls > .fi-sc > .fi-grid-col,
+.general-appearance-stage__controls > .fi-sc > .fi-grid-col > .fi-sc-component {
+    display: contents;
 }
 
-/* Filament wraps schema components in grid/component containers. Flatten only
- * wrapper ancestors of the two stage panes; internal field schemas stay intact. */
-.general-appearance-stage :not(
-    .general-appearance-stage__controls,
-    .general-appearance-stage__preview
-):has(.general-appearance-stage__controls),
-.general-appearance-stage :not(
-    .general-appearance-stage__controls,
-    .general-appearance-stage__preview
-):has(.general-appearance-stage__preview) {
-    display: contents !important;
-}
-
-.general-appearance-stage__controls,
-.general-appearance-stage__preview {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-}
-
-.general-appearance-stage[data-preview-device="desktop"] {
-    --admin-stage-divider-axis: 50%;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-}
-
-.general-appearance-stage[data-preview-device="mobile"] {
-    --admin-stage-divider-axis: 66.666667%;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) !important;
-}
-
-.general-appearance-stage__controls {
-    grid-column: 1;
-    grid-row: 1;
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    height: 100%;
-    min-height: 0;
-    padding-right: var(--admin-stage-pane-space);
-    overflow: hidden;
-}
-
-/* One stable header, one scroll owner. The tabbar and optional Stage tool
- * never leave view when the Appearance fields are scrolled. */
+/* The three actual children are the heading, tabs and shared scrollport.
+ * The final grid track is bounded independently of the visible form. */
 .general-appearance-stage__controls > .fi-sc {
+    flex: 1 1 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
-    align-content: stretch;
-    height: 100%;
+    min-width: 0;
     min-height: 0;
-    gap: 0 !important;
-    overflow: hidden;
+    gap: 0;
 }
 
-.general-appearance-stage__toolbar {
-    min-height: 0;
-    align-self: start;
+.general-appearance-stage__controls .general-stage-kicker {
+    margin-bottom: var(--admin-stage-header-gap);
 }
 
-/* The Appearance field area itself is the ONE layout/scroll owner.
- * Filament Group wrappers between this area and the four panels are
- * flattened below; only real field descendants retain their native grids. */
 .general-appearance-stage__scroll {
-    display: grid;
-    position: relative;
-    box-sizing: border-box;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content;
     align-content: start;
-    gap: 0;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    padding-block: var(--admin-section-gap) .2rem;
-    overflow-x: hidden;
-    overflow-y: auto;
-    scrollbar-width: none;
 }
 
-.general-appearance-stage__scroll::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
-}
-
-/* Filament inserts one or more wrappers around Group children. They are
- * NOT grid items: flatten precisely those ancestors carrying the four
- * appearance panels, leaving each panel's own field schema untouched. */
-.general-appearance-stage__scroll :not(.general-appearance-stage__panel):has(.general-appearance-stage__panel) {
-    display: contents !important;
-}
-
-/* All panels share a single grid cell. Only the active panel ever
- * contributes to the expanded track; inactive panels remain absolute.
- * Switching tabs recalculates intrinsic height through normal CSS layout. */
-.general-appearance-stage__panel {
-    grid-area: 1 / 1;
-    position: absolute;
-    inset: 0 auto auto 0;
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    visibility: hidden;
-    pointer-events: none;
-}
-
-/* Invisible absolute panels otherwise still enlarge scrollable overflow.
- * Exclude them from layout AND overflow; the active panel alone owns extent. */
-.general-appearance-stage__panel:not(.is-active) {
-    display: none !important;
-}
-
-.general-appearance-stage__panel.is-active {
-    position: relative;
-    inset: auto;
-    visibility: visible;
-    pointer-events: auto;
-}
-
-.general-appearance-stage__preview {
-    display: grid;
-    grid-column: 2;
-    grid-row: 1;
-    height: 100%;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    gap: 0;
-    padding-left: var(--admin-stage-pane-space);
-    overflow: hidden;
-}
-
-/* The active panel alone determines height; the Stage minimum stays intact.
- * The Preview must never contribute its fitted device height to this track. */
+/* More space is bounded, NOT an entire viewport-tall section. Reserve
+ * room for the Admin workspace and cap expansion at 54rem, which covers
+ * most of the full Title paint editor at normal font size. The shared
+ * Stage height remains the minimum on short screens.
+ *
+ * Crucially, this value never depends on conditional Filament fields:
+ * Show/Hide, tab switches and autosaves cannot resize the Stage/Preview.
+ * Long editors use the existing single field scroller, not another
+ * scroll owner or hidden duplicate form. */
 .general-appearance-stage.admin-visual-stage--expanded {
-    height: max-content;
-    min-height: var(--admin-visual-stage-height);
-    grid-template-rows: minmax(var(--admin-visual-stage-height), max-content) !important;
-}
-
-.general-appearance-stage.admin-visual-stage--expanded .general-appearance-stage__controls {
-    height: auto !important;
-    align-self: start;
-    grid-template-rows: max-content;
-}
-
-.general-appearance-stage.admin-visual-stage--expanded .general-appearance-stage__controls > .fi-sc {
-    height: auto;
-    grid-template-rows: auto auto max-content;
-    align-content: start;
-}
-
-.general-appearance-stage.admin-visual-stage--expanded .general-appearance-stage__scroll {
-    height: auto;
-    overflow: visible;
-}
-
-/* The Preview consumes the height chosen by the active panel but does
- * not feed its previously fitted size back into intrinsic track sizing. */
-.general-appearance-stage.admin-visual-stage--expanded .general-appearance-stage__preview {
-    contain: size;
-    height: 100%;
-    align-self: stretch;
+    height: clamp(var(--admin-visual-stage-height), calc(100dvh - 10rem), 54rem);
 }
 
 .general-stage-kicker,
@@ -190,41 +47,7 @@
     margin: 0;
 }
 
-.general-stage-kicker,
-.general-live-preview__title {
-    line-height: 1.2;
-}
-
-/* Canonical line-based General controls. */
-.admin-general .fi-input-wrp {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: var(--admin-control-height);
-    border: 0 !important;
-    border-bottom: 1px solid var(--admin-line) !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    --tw-ring-shadow: 0 0 #0000 !important;
-}
-
-.admin-general .fi-input-wrp:focus-within {
-    border-bottom-color: var(--admin-accent) !important;
-}
-
-.admin-general .fi-fo-field-wrp {
-    gap: .24rem;
-}
-
-.admin-general .fi-fo-field-label,
-.admin-general .fi-fo-field-label-content {
-    color: var(--admin-muted) !important;
-    font-size: .68rem !important;
-    font-weight: 700 !important;
-    letter-spacing: .09em;
-    line-height: 1.25;
-    text-transform: uppercase;
-}
+.general-stage-kicker { line-height: 1.2; }
 
 /* Required state remains validation state; General does not need red marks. */
 .admin-general :is(.fi-fo-field-label, .fi-fo-field-label-content, .fi-fo-field-wrp-label) > :is(
@@ -239,20 +62,26 @@
     display: none;
 }
 
-.admin-general .fi-input,
-.admin-general .fi-select-input {
-    min-height: calc(var(--admin-control-height) - 1px);
-    border-radius: 0 !important;
-    background: transparent !important;
-    color: var(--admin-text) !important;
-    font-size: .78rem !important;
+/* One full-width Legal editor and the shared five-tab strip. The editor's
+ * frame is owned by AdminRichText in forms.css; General controls only size. */
+.general-legal-settings {
+    min-width: 0;
 }
-
-.admin-general .fi-input-wrp .admin-form-control {
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+.general-legal-settings .admin-stage-tabs--inline {
+    --admin-stage-tabs-columns: 5;
+}
+.general-legal-editor {
+    min-width: 0;
+    --admin-rich-text-min-height: clamp(14rem, 27vh, 20rem);
+}
+@container admin-workspace (max-width: 52rem) {
+    .general-legal-settings .admin-stage-tabs--inline {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: max-content;
+        justify-content: start;
+        overflow-x: auto;
+    }
 }
 
 /* Contact and Legal own the same line-to-heading and heading-to-content
@@ -292,46 +121,9 @@
     overflow: hidden;
 }
 
-.general-background-row,
-.general-layout-row,
-.general-background-row > .fi-sc,
-.general-layout-row > .fi-sc,
-.general-background-row > .fi-sc > *,
-.general-layout-row > .fi-sc > * {
-    min-width: 0;
-}
-
-/* One vertical paint-editor owner. Nested semantic rows use the same two
- * columns, including the Angle/Shape + Repeating and Center X + Center Y pairs. */
-.general-background-row > .fi-sc,
-.general-appearance-gradient-fields > .fi-sc {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    grid-auto-flow: row !important;
-    gap: .65rem !important;
-}
-.general-appearance-mode-row > .fi-sc,
-.general-appearance-parameter-row > .fi-sc,
-.general-appearance-center-row > .fi-sc {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    grid-auto-flow: row !important;
-    align-items: start !important;
-    gap: .65rem var(--admin-stage-pane-space) !important;
-}
-
-.general-layout-row > .fi-sc {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0 var(--admin-stage-pane-space) !important;
-}
-
-.general-layout-row > .fi-sc > * {
-    grid-column: span 1 !important;
-    min-width: 0;
-}
-
-/* Contact and Legal share the metric-aligned half-width split. */
+/* General's Contact, Legal and Regional groups share the same metric-aligned
+ * column anchors. Contact has one row; multi-row groups use the equivalent
+ * gap with no first/last-only padding. */
 .general-two-column-settings > .fi-sc {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -342,228 +134,42 @@
     min-width: 0;
 }
 
-.general-two-column-settings > .fi-sc > :first-child {
+.general-contact-settings > .fi-sc > :first-child {
     padding-right: var(--admin-stage-pane-space);
 }
 
-.general-two-column-settings > .fi-sc > :last-child {
+.general-contact-settings > .fi-sc > :last-child {
     padding-left: var(--admin-stage-pane-space);
 }
 
-/* Legal: one compact default notice followed by a balanced 2 × 2 grid.
- * The existing Filament form controls remain the only field owners. */
+/* The schema has exactly two rows: selector and selected editor. No
+ * invisible sibling schema components or wrapper-flattening selectors. */
 .general-legal-settings > .fi-sc {
-    gap: var(--admin-section-gap) var(--admin-stage-pane-space) !important;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .75rem;
+    align-items: start;
+}
+.general-legal-settings > .fi-sc > * {
+    min-width: 0;
+}
+
+/* Regional Formats retain their own shared two-column geometry. */
+.general-regional-settings > .fi-sc {
+    gap: var(--admin-section-gap) calc(2 * var(--admin-stage-pane-space)) !important;
     align-items: start;
 }
 
-.general-legal-settings > .fi-sc > * {
+.general-regional-settings > .fi-sc > * {
     grid-column: span 1 !important;
     min-width: 0;
     padding: 0 !important;
 }
 
-.general-legal-settings > .fi-sc > :first-child {
-    grid-column: 1 / -1 !important;
-}
-
-.general-legal-settings textarea {
-    box-sizing: border-box;
-    display: block;
-    width: 100%;
-    height: 12rem;
-    min-height: 12rem;
-    padding: .55rem .6rem;
-    background: transparent !important;
-    color: var(--admin-text) !important;
-    font: inherit;
-    font-size: .78rem;
-    line-height: 1.5;
-    overflow-y: auto;
-    scrollbar-width: none;
-    resize: vertical;
-}
-
-/* Match scrollable admin stages: content remains scrollable without a rail. */
-.general-legal-settings textarea::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
-}
-
-.admin-general .general-legal-settings .fi-input-wrp:has(textarea) {
-    min-height: 12rem;
-    border: 1px solid var(--admin-line-strong) !important;
-    background: transparent !important;
-}
-
-.admin-general .general-legal-settings .fi-input-wrp:has(textarea):focus-within {
-    border-color: var(--admin-accent) !important;
-}
-
 @media (max-width: 48rem) {
-    .general-legal-settings > .fi-sc {
+    .general-regional-settings > .fi-sc {
         grid-template-columns: minmax(0, 1fr) !important;
     }
-
-    .general-legal-settings > .fi-sc > :first-child {
-        grid-column: 1 !important;
-    }
-}
-
-/* Preview header shares the exact heading and tool-row grammar with the
- * Appearance side. Icon geometry and separator strokes live in stage.css
- * and primitives.css, while the zoom percentage retains its specialised
- * shared zoom-value control in general-interactions.css. */
-.general-live-preview__title {
-    min-width: 0;
-}
-
-/* Preview frame */
-.general-live-preview__viewport {
-    box-sizing: border-box;
-    display: grid;
-    min-width: 0;
-    min-height: 0;
-    /* Same toolbar-to-content rhythm as the adjacent Appearance form.
-     * Keep the fitted browser top-aligned as More space enlarges its viewport. */
-    padding: calc(var(--admin-section-gap) + .5rem) 0 .35rem;
-    place-items: start center;
-    overflow: hidden;
-    background: transparent;
-}
-
-.general-live-preview__device {
-    position: relative;
-    box-sizing: border-box;
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    width: 1px;
-    height: 1px;
-    max-width: 100%;
-    max-height: 100%;
-    overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--admin-text) 42%, var(--admin-line-strong));
-    outline: 1px solid color-mix(in srgb, var(--admin-line-strong) 55%, transparent);
-    outline-offset: -2px;
-    background: var(--admin-surface);
-    box-shadow: 0 .18rem .5rem color-mix(in srgb, #000 9%, transparent);
-}
-
-.general-live-preview__device.is-desktop {
-    border-radius: .32rem;
-}
-
-.general-live-preview__device.is-mobile {
-    grid-template-rows: minmax(0, 1fr) auto;
-    border-radius: 1rem;
-    box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--admin-text) 18%, transparent),
-        0 .18rem .5rem color-mix(in srgb, #000 9%, transparent);
-}
-
-.general-live-preview__browser {
-    display: grid;
-    min-width: 0;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: .4rem;
-    padding: .2rem .35rem;
-    align-items: center;
-    border-bottom: 1px solid var(--admin-line-strong);
-    background: color-mix(in srgb, var(--admin-subtle) 84%, var(--admin-surface));
-    user-select: none;
-}
-
-.general-live-preview__browser-dots {
-    display: inline-flex;
-    gap: .18rem;
-    align-items: center;
-}
-
-.general-live-preview__browser-dots i {
-    display: block;
-    width: .26rem;
-    height: .26rem;
-    border-radius: 50%;
-    background: var(--admin-line-strong);
-}
-
-.general-live-preview__address {
-    display: flex;
-    min-width: 0;
-    height: .9rem;
-    gap: .3rem;
-    padding: 0 .3rem;
-    align-items: center;
-    overflow: hidden;
-    border: 1px solid var(--admin-line);
-    border-radius: .16rem;
-    background: var(--admin-surface);
-    color: var(--admin-muted);
-    font-size: .5rem;
-    line-height: 1;
-    white-space: nowrap;
-}
-
-.general-live-preview__favicon {
-    display: grid;
-    width: .62rem;
-    height: .62rem;
-    flex: 0 0 .62rem;
-    place-items: center;
-}
-
-.general-live-preview__favicon img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.general-live-preview__address span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.general-live-preview__page {
-    position: relative;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    background: #fff;
-    isolation: isolate;
-    pointer-events: auto;
-}
-
-.general-live-preview__device.is-mobile .general-live-preview__browser {
-    grid-row: 2;
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline: .3rem;
-    border-top: 1px solid var(--admin-line-strong);
-    border-bottom: 0;
-}
-
-.general-live-preview__device.is-mobile .general-live-preview__browser-dots {
-    display: none;
-}
-
-.general-live-preview__device.is-mobile .general-live-preview__page {
-    grid-row: 1;
-}
-
-.general-live-preview__device iframe {
-    position: absolute;
-    z-index: 1;
-    top: 0;
-    left: 0;
-    display: block;
-    border: 0;
-    background: #fff;
-    pointer-events: auto !important;
-    touch-action: auto;
-    transform-origin: top left;
-    backface-visibility: hidden;
 }
 
 /* Social Media is deliberately small: no search/filter/selection layer. */

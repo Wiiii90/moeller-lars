@@ -8,18 +8,17 @@ use InvalidArgumentException;
 
 /**
  * Immutable public-file identity. Any change in source, effective file rights,
- * ExifTool writing policy, or thumbnail transform creates a new revision.
+ * ExifTool writing policy, or canonical thumbnail bytes creates a new revision.
  */
 final class MediaRightsArtifactRevision
 {
-    public const CONTRACT = 'media-iptc-xmp-v1/exiftool-13.55';
+    public const CONTRACT = 'media-iptc-xmp-v2/exiftool-13.55';
 
     public function __construct(private readonly MediaIptcXmpWriter $writer) {}
 
     public function forSource(
         MediaAsset $asset,
-        MediaAsset|MediaVariant $source,
-        bool $mayReserveDataMining = false,
+        MediaAsset|MediaVariant $source
     ): string {
         $assetId = $asset->getKey();
         $sha = $source->getAttribute('sha256');
@@ -40,17 +39,16 @@ final class MediaRightsArtifactRevision
             (int) $source->getAttribute('media_asset_id') !== (int) $assetId
             || ! MediaPreviewVariant::isImageThumbnail($source)
         )) {
-            throw new InvalidArgumentException('The rights-bearing thumbnail must match its image and canonical transform.');
+            throw new InvalidArgumentException('The rights-bearing thumbnail must match its image and canonical preview.');
         }
 
         return hash('sha256', json_encode([
             'contract' => self::CONTRACT,
             'asset_id' => (int) $assetId,
             'role' => $isVariant ? 'thumbnail' : 'original',
-            'transform' => $isVariant ? (string) $source->getAttribute('transform_profile') : null,
             'source_sha256' => $sha,
             'source_mime' => $mime,
-            'tags' => $this->writer->tagsForAsset($asset, $mayReserveDataMining),
+            'tags' => $this->writer->tagsForAsset($asset),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }

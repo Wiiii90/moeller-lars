@@ -2,10 +2,15 @@
 
 namespace App\Domain\Migration;
 
-use App\Domain\Media\MediaPreviewVariant;
+use App\Domain\Content\ExhibitionAddressNormalizer;
+use App\Domain\Content\ExhibitionDate;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Media\MediaIntegrityService;
+use App\Domain\Media\MediaPreviewVariant;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
+use App\Models\GalleryHeroSetting;
+use App\Models\SiteSection;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use Illuminate\Support\Facades\DB;
@@ -94,9 +99,9 @@ final class LegacyMigrationValidator
                 }
 
                 $legacyId = $this->requiredInteger($artworkData, 'legacy_id');
-                $date = $this->nullableString($artworkData, 'work_date');
-                if ($date !== null) {
-                    $dateGroups[$date][] = $legacyId;
+                if (isset($artworkData['year'], $artworkData['month'], $artworkData['day'])) {
+                    $dateKey = sprintf('%04d-%02d-%02d', (int) $artworkData['year'], (int) $artworkData['month'], (int) $artworkData['day']);
+                    $dateGroups[$dateKey][] = $legacyId;
                 }
                 if (($artworkData['featured_on_home'] ?? false) === true) {
                     if ($expectedHomeSlug !== null) {
@@ -135,7 +140,7 @@ final class LegacyMigrationValidator
 
         // This comparison verifies the source manifest migration marker,
         // not the Home Hero. Public Home is resolved exclusively by the
-        // configured HomeHeroResolver and never uses featured_on_home.
+        // configured GalleryHeroResolver and never uses featured_on_home.
         $importedFeaturedSlugs = Artwork::query()
             ->where('migration_batch_id', $batch)
             ->where('featured_on_home', true)
@@ -183,21 +188,33 @@ final class LegacyMigrationValidator
     /** @param array<string, mixed> $expected @param list<string> $errors */
     private function compareCategory(ArtworkCategory $category, array $expected, array &$errors): void
     {
-        $checks = [
-            'name' => $expected['name'] ?? null,
-            'position' => $expected['position'] ?? null,
-            'show_on_home' => $expected['show_on_home'] ?? null,
-            'description' => $expected['description'] ?? null,
-            'state' => 'published',
-        ];
+        $slug = (string) $category->getAttribute('slug');
+        if ((string) $category->getAttribute('name') !== (string) ($expected['name'] ?? '')) {
+            $errors[] = "Category {$slug} name does not match the manifest.";
+        }
 
-        foreach ($checks as $field => $value) {
-            $actual = $category->getAttribute($field);
-            if (is_bool($value)) {
-                $actual = (bool) $actual;
-            }
-            if ($actual !== $value) {
-                $errors[] = "Category {$category->getAttribute('slug')} field {$field} does not match the manifest.";
+        /** @var SiteSection|null $section */
+        $section = $category->siteSection()->first();
+        if (! $section instanceof SiteSection
+            || $section->galleryTemplate() !== GalleryTemplate::Standard
+            || $section->getAttribute('state') !== 'published'
+            || (int) $section->getAttribute('position') !== (int) ($expected['position'] ?? -1)
+            || $section->getAttribute('meta_description') !== ($expected['description'] ?? null)) {
+            $errors[] = "Category {$slug} public Gallery page does not match the manifest.";
+        }
+
+        // The old manifest's global flag is a source-era input only. Modern
+        // source memberships live independently in each Hero configuration.
+        $expectedSource = (bool) ($expected['show_on_home'] ?? false);
+        $settingsRows = GalleryHeroSetting::query()->get(['id', 'configuration']);
+        if ($expectedSource && $settingsRows->isEmpty()) {
+            $errors[] = "Category {$slug} has a legacy Hero source but no Hero Artworks page.";
+        }
+        foreach ($settingsRows as $settings) {
+            $membership = $settings->configuration()['enabled_gallery_ids'] ?? [];
+            $enabled = is_array($membership) && in_array((int) $category->getKey(), $membership, true);
+            if ($expectedSource !== $enabled) {
+                $errors[] = "Category {$slug} Hero source selection does not match the manifest.";
             }
         }
     }
@@ -219,16 +236,14 @@ final class LegacyMigrationValidator
             return;
         }
 
-        $expectedDate = $this->nullableString($expected, 'work_date');
-        $actualDate = $artwork->getAttribute('work_date');
-        $actualDateText = $actualDate instanceof \DateTimeInterface ? $actualDate->format('Y-m-d') : null;
         $checks = [
             'slug' => $expected['slug'] ?? null,
             'title' => $expected['title'] ?? null,
             'position' => $expected['position'] ?? null,
             'legacy_date_raw' => $expected['legacy_date_raw'] ?? null,
-            'work_year' => $expected['work_year'] ?? null,
-            'date_precision' => $expected['date_precision'] ?? null,
+            'year' => $expected['year'] ?? null,
+            'month' => $expected['month'] ?? null,
+            'day' => $expected['day'] ?? null,
             'medium' => $expected['medium'] ?? null,
             'dimensions' => $expected['dimensions'] ?? null,
             'description' => $expected['description'] ?? null,
@@ -244,9 +259,6 @@ final class LegacyMigrationValidator
             if ($actual !== $value) {
                 $errors[] = "Artwork {$source}#{$legacyId} field {$field} does not match the manifest.";
             }
-        }
-        if ($actualDateText !== $expectedDate) {
-            $errors[] = "Artwork {$source}#{$legacyId} normalized date does not match the manifest.";
         }
 
         $primary = $artwork->artworkMedia()->where('role', 'primary')->get();
@@ -361,22 +373,26 @@ final class LegacyMigrationValidator
                 continue;
             }
 
+            $dates = ExhibitionDate::fromLegacy(
+                $expected['starts_on'],
+                $expected['ends_on'],
+                $expected['year_text'],
+            );
             $checks = [
                 'legacy_id' => $expected['legacy_id'],
                 'title' => $expected['title'],
-                'date_text' => $expected['year_text'],
                 'venue' => $expected['organisation'],
                 'location_text' => $expected['location'],
                 'description' => $expected['body'],
                 'opening_text' => $expected['opening_text'],
-                'starts_on' => $expected['starts_on'],
-                'ends_on' => $expected['ends_on'],
+                'starts_on' => $dates['starts_on'],
+                'ends_on' => $dates['ends_on'],
                 'position' => $position,
                 'state' => 'published',
             ];
             foreach ($checks as $field => $value) {
                 if ($field === 'location_text') {
-                    $normalized = app(\App\Domain\Content\ExhibitionAddressNormalizer::class)->parse($value);
+                    $normalized = app(ExhibitionAddressNormalizer::class)->parse($value);
                     $matchesLegacy = ($actual->location_text ?? null) === $value;
                     $matchesStructured = $normalized !== null
                         && ($actual->location_text ?? null) === $normalized['location_text']
@@ -456,19 +472,6 @@ final class LegacyMigrationValidator
         $value = $data[$key] ?? null;
         if (is_string($value) === false || trim($value) === '') {
             throw new RuntimeException("Legacy manifest field {$key} must be a non-empty string.");
-        }
-
-        return $value;
-    }
-
-    private function nullableString(array $data, string $key): ?string
-    {
-        $value = $data[$key] ?? null;
-        if ($value === null) {
-            return null;
-        }
-        if (is_string($value) === false) {
-            throw new RuntimeException("Legacy manifest field {$key} must be a string or null.");
         }
 
         return $value;

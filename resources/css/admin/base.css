@@ -125,6 +125,20 @@
     height: 1px;
 }
 
+/* A complete component Page lives under its Custom Page in the actual
+ * Admin navigation. Dotted connectors distinguish that ownership from
+ * ordinary solid SiteSection child links; no table-local fake tree exists. */
+.admin-sidebar-tree__node[data-admin-component-page="true"]::before {
+    background: repeating-linear-gradient(
+        to bottom, var(--admin-line-strong) 0 3px, transparent 3px 7px
+    );
+}
+.admin-sidebar-tree__node[data-admin-component-page="true"]::after {
+    background: repeating-linear-gradient(
+        to right, var(--admin-line-strong) 0 3px, transparent 3px 7px
+    );
+}
+
 .admin-sidebar-tree__node-row {
     position: relative;
     z-index: 1;

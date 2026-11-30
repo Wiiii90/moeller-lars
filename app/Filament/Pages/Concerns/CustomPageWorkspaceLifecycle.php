@@ -3,23 +3,25 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
-use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Content\CustomPageEditorialService;
+use App\Filament\Support\Controls\AdminPanelControl;
+use App\Filament\Support\Controls\AdminControl;
+use App\Domain\Content\SitePageHeading;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Schema;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Models\User;
+use Filament\Facades\Filament;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\CustomPageSetting;
-use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Grid;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceLifecycle
 {
-
     public function mount(int|string $section): void
     {
         /** @var SiteSection $siteSection */
@@ -38,49 +40,49 @@ trait CustomPageWorkspaceLifecycle
         $this->loadAvailableSocialPlatforms();
         $this->loadAnalyticsSnapshot($siteSection);
         $this->reloadWorkspace();
+        $this->customStageNewForm->fill($this->defaultCustomStageNew());
+        $this->refreshCustomStageSettings();
+        $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
     /**
-     * Livewire public properties are restored from the browser snapshot on
-     * each update. A tab opened before the independent Image-child row
-     * refactor can therefore still carry the old four-field child summary.
-     * The Blade table now requires full component projections. Rebuild only
-     * when a hydrated snapshot has the obsolete shape, before any Action
-     * or Sortable callback operates on its positional targets.
+     * A hydrated Livewire table snapshot may predate the current component
+     * projection. Check the actual row contract shared by the table and the
+     * Layout hierarchy; rebuild only a genuinely obsolete snapshot.
      */
     public function hydrate(): void
     {
-        foreach ($this->components as $component) {
-            if (! is_array($component)
-                || ! isset(
-                    $component['target'], $component['content'],
-                    $component['index'], $component['type'],
-                )
-                || ! array_key_exists('accepts_children', $component)
-                || ! array_key_exists('can_move_up', $component)
-                || ! array_key_exists('can_move_down', $component)
-                || ! is_array($component['children'] ?? null)) {
-                $this->loadComponentProjection();
-                return;
-            }
+        if (! $this->hasCurrentComponentProjection($this->components)) {
+            $this->loadComponentProjection();
+        }
+    }
 
-            foreach ($component['children'] as $child) {
-                if (! is_array($child)
-                    || ! isset(
-                        $child['target'],
-                        $child['index'],
-                        $child['image_index'],
-                        $child['position'],
-                        $child['content'],
-                        $child['type'],
-                    )
-                    || ! array_key_exists('can_move_up', $child)
-                    || ! array_key_exists('can_move_down', $child)) {
-                    $this->loadComponentProjection();
-                    return;
+    /** @param array<mixed> $components Hydrated browser snapshot. */
+    private function hasCurrentComponentProjection(array $components): bool
+    {
+        $requiredKeys = [
+            'workspace_url', 'component_id', 'index', 'position', 'type',
+            'layout_area_id', 'layout_id', 'type_label', 'name', 'content',
+            'status', 'published', 'target', 'editable', 'can_delete',
+            'can_move_up', 'can_move_down',
+        ];
+
+        foreach ($components as $component) {
+            if (! is_array($component)) {
+                return false;
+            }
+            foreach ($requiredKeys as $key) {
+                if (! array_key_exists($key, $component)) {
+                    return false;
                 }
             }
+            if (! is_array($component['content'])
+                || ! isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta'])) {
+                return false;
+            }
         }
+
+        return true;
     }
 
     public function getBreadcrumbs(): array
@@ -95,7 +97,7 @@ trait CustomPageWorkspaceLifecycle
 
     public function updatedComponentSearch(): void
     {
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function updatedComponentType(): void
@@ -104,20 +106,20 @@ trait CustomPageWorkspaceLifecycle
             $this->componentType = 'any';
         }
 
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function updatedPageSize(mixed $value): void
     {
         $this->pageSize = $this->normalizePageSize($value);
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function resetComponentFilters(): void
     {
         $this->componentSearch = '';
         $this->componentType = 'any';
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function previousPage(): void
@@ -128,7 +130,7 @@ trait CustomPageWorkspaceLifecycle
 
         $this->page--;
         $this->clearSelections();
-        $this->loadComponentProjection(refreshCvCount: false);
+        $this->loadComponentProjection();
     }
 
     public function nextPage(): void
@@ -139,127 +141,134 @@ trait CustomPageWorkspaceLifecycle
 
         $this->page++;
         $this->clearSelections();
-        $this->loadComponentProjection(refreshCvCount: false);
+        $this->loadComponentProjection();
+    }
+
+    public function updatedSelectedComponentTargets(): void
+    {
+        $this->onCustomStageSelectionChanged();
     }
 
     public function selectAllVisible(bool $selected): void
     {
         if (! $selected) {
             $this->clearSelections();
+            $this->onCustomStageSelectionChanged();
 
             return;
         }
 
-        $this->selectedComponentTargets = collect($this->components)
-            ->flatMap(static fn (array $row): array => [
-                $row['target'], ...array_column($row['children'] ?? [], 'target'),
-            ])
+        $this->selectedComponentTargets = collect($this->components)->pluck('target')
             ->filter(static fn (mixed $target): bool => is_string($target))
             ->values()
             ->all();
+        $this->onCustomStageSelectionChanged();
+    }
+
+    /** Page-specific user preference; this never controls Pages or General. */
+    private function customPageDeleteWithoutConfirmation(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User && (bool) $user->getAttribute('custom_page_delete_without_confirmation');
+    }
+
+    /** Settings owns component headings; the Pages heading remains separate. */
+    private function customHeadingSettingsPanel(): Group
+    {
+        return AdminPanelControl::make('Show component headings', 'component_heading_enabled', [
+            AdminPanelControl::inlineFields([
+                AdminControl::select('component_heading_alignment', 'Alignment')
+                ->options(SitePageHeading::ALIGNMENTS)
+                ->default('left')->native()->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updateCustomComponentHeadingSetting('component_heading_alignment', $state)),
+            AdminControl::select('component_heading_divider', 'Divider')
+                ->options(SitePageHeading::DIVIDERS)
+                ->default('none')->native()->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updateCustomComponentHeadingSetting('component_heading_divider', $state)),
+            ]),
+        ], fn (mixed $state) =>
+            $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
+            collapsible: true,
+            bodyColumns: ['default' => 1],
+            dense: true,
+            defaultEnabled: $this->settings()->componentHeadingDefault(),
+        );
+    }
+
+    /** Stage Settings mirror Pages: heading presentation only.
+     * Convenience preferences belong exclusively to the real Settings dialog.
+     */
+    public function customStageSettingsForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([$this->customHeadingSettingsPanel()])
+            ->statePath('customStageSettingsData');
+    }
+
+    private function customHeadingSettingsState(): array
+    {
+        $settings = $this->settings();
+
+        return [
+            'component_heading_enabled' => $settings->componentHeadingDefault(),
+            'component_heading_alignment' => $settings->componentHeadingAlignment(),
+            'component_heading_divider' => $settings->componentHeadingDivider(),
+        ];
+    }
+
+    private function refreshCustomStageSettings(): void
+    {
+        $this->customStageSettingsForm->fill($this->customHeadingSettingsState());
+    }
+
+    public function updateCustomComponentHeadingSetting(string $field, mixed $value): void
+    {
+        try {
+            $changed = app(CustomPageEditorialService::class)
+                ->updateComponentHeadingSetting($this->settings(), $field, $value);
+            $this->refreshCustomStageSettings();
+            if ($changed) {
+                $this->syncCustomPreviewFocus(forceRefresh: true);
+                app(AdminNotifier::class)->notification(
+                    title: 'Component heading settings updated', status: 'success',
+                );
+            }
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->refreshCustomStageSettings();
+            $this->stageValidationFailure('Component heading settings unchanged', $exception);
+        }
     }
 
     public function pageSettingsAction(): Action
     {
-        $action = Action::make('pageSettings')
-            ->label('Settings')
-            ->fillForm(function (): array {
-                $section = $this->section();
+        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
+        $persist = function (array $data) use ($dialog): void {
+            if ($dialog->save($data)) {
+                app(AdminNotifier::class)->notification(
+                    title: 'Custom Page Settings saved',
+                    status: 'success',
+                );
+            }
+        };
 
-                return [
-                    'title' => (string) $section->getAttribute('title'),
-                    'navigation_label' => (string) ($section->getAttribute('navigation_label') ?? ''),
-                    'slug' => (string) $section->getAttribute('slug'),
-                    'publication_state' => (string) $section->getAttribute('state') === 'published' ? 'published' : 'unpublished',
-                    'parent_id' => $section->getAttribute('parent_id'),
-                ];
-            })
-            ->schema([
-                Grid::make()
-                    ->columns(['md' => 2])
-                    ->schema([
-                        TextInput::make('title')
-                            ->label('Page title')
-                            ->required()
-                            ->maxLength(160),
-                        TextInput::make('navigation_label')
-                            ->label('Navigation label')
-                            ->maxLength(160),
-                        TextInput::make('slug')
-                            ->label('Public URL slug')
-                            ->required()
-                            ->maxLength(80)
-                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/'),
-                        Select::make('publication_state')
-                            ->label('Page status')
-                            ->options(['published' => 'Published', 'unpublished' => 'Unpublished'])
-                            ->required(),
-                        Select::make('parent_id')
-                            ->label('Navigation parent')
-                            ->options(fn (): array => $this->parentOptions())
-                            ->nullable()
-                            ->placeholder(__('Top level'))
-                            ->visible(fn (): bool => PublicContentSetting::navigationNestingEnabled()),
-                    ]),
-            ])
-            ->modalHeading(__('Page settings'))
-            ->action(function (array $data): void {
-                $before = $this->section()->only([
-                    'title',
-                    'navigation_label',
-                    'slug',
-                    'state',
-                    'parent_id',
-                    'position',
-                ]);
-
-                try {
-                    DB::transaction(function () use ($data): void {
-                        $service = app(SiteSectionEditorialService::class);
-                        $section = $service->updateCustomPageIdentity(
-                            $this->section(),
-                            (string) ($data['title'] ?? ''),
-                            is_string($data['navigation_label'] ?? null) ? $data['navigation_label'] : null,
-                            (string) ($data['slug'] ?? ''),
-                        );
-
-                        $service->updatePlacement(
-                            $section,
-                            ($data['publication_state'] ?? 'unpublished') === 'published' ? 'published' : 'hidden',
-                            PublicContentSetting::navigationNestingEnabled() && is_numeric($data['parent_id'] ?? null) ? (int) $data['parent_id'] : null,
-                        );
-                    });
-                } catch (ValidationException $exception) {
-                    $path = $this->getMountedActionSchema()->getStatePath();
-                    $errors = [];
-                    foreach ($exception->errors() as $field => $messages) {
-                        $errors[$path.'.'.$field] = $messages;
-                    }
-                    throw ValidationException::withMessages($errors);
-                }
-
-                $section = $this->section()->fresh();
-                $changed = $section instanceof SiteSection
-                    && $before !== $section->only([
-                        'title',
-                        'navigation_label',
-                        'slug',
-                        'state',
-                        'parent_id',
-                        'position',
-                    ]);
-                $section ??= $this->section();
-                $this->loadAnalyticsSnapshot($section);
-                $this->reloadWorkspace();
-                if ($changed) {
-                    $this->forceRender();
-                    app(AdminNotifier::class)->notification(
-                        title: 'Page settings saved',
-                        status: 'success',
-                    );
-                }
-            });
-
-        return AdminDialog::edit($action, AdminDialogSize::Default);
+        return AdminDialog::edit(
+            Action::make('pageSettings')
+                ->label('Custom Page Settings')
+                ->modalHeading(__('Custom Page Settings'))
+                ->fillForm(fn (): array => [
+                    ...$dialog->fill(),
+                    ...$this->customHeadingSettingsState(),
+                ])
+                ->schema(fn (): array => [
+                    $this->customHeadingSettingsPanel(),
+                    ...$dialog->schema($persist),
+                ])
+                ->action($persist),
+            AdminDialogSize::Default,
+        );
     }
+
 }

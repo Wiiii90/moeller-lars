@@ -4,9 +4,11 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Content\SitePreviewContext;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\SiteSection;
+use App\Routing\SiteNodeRoute;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Validation\ValidationException;
 
@@ -39,6 +41,12 @@ trait GalleryWorkspaceSelectionSupport
     private function selectedArtworks(): EloquentCollection
     {
         $ids = array_keys($this->selectedArtworkIdSet());
+        $visibleIds = array_column($this->artworks, 'id');
+        if (array_diff($ids, $visibleIds) !== []) {
+            throw ValidationException::withMessages([
+                'artworks' => 'The selection includes hidden artworks. Review the current results and select again.',
+            ]);
+        }
         if ($ids === []) {
             throw ValidationException::withMessages(['artworks' => 'Select at least one artwork.']);
         }
@@ -89,11 +97,13 @@ trait GalleryWorkspaceSelectionSupport
         /** @var ArtworkCategory $gallery */
         $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
         app(GalleryEditorialService::class)->reorderArtworks($gallery, $orderedIds);
+        $this->loadGallery((int) $gallery->getKey());
     }
 
     private function clearSelection(): void
     {
         $this->selectedArtworkIds = [];
+        $this->onGalleryStageSelectionChanged();
     }
 
     private function loadGallery(int $galleryId): void
@@ -109,10 +119,12 @@ trait GalleryWorkspaceSelectionSupport
             'slug' => (string) $gallery->getAttribute('slug'),
             'state' => (string) $section->getAttribute('state'),
             'sort_mode' => GalleryPresentation::sortMode($gallery),
-            'path' => '/'.ltrim((string) $gallery->getAttribute('slug'), '/'),
-            'preview_url' => app(\App\Domain\Content\SitePreviewContext::class)->previewUrlFor($section),
+            'show_artwork_information' => GalleryPresentation::showArtworkInformation($gallery),
+            'caption_layout' => GalleryPresentation::captionLayout($gallery),
+            'path' => app(SiteNodeRoute::class)->path($section) ?? '/',
+            'preview_url' => app(SitePreviewContext::class)->previewUrlFor($section),
             'public_url' => $section->getAttribute('state') === 'published'
-                ? route('site.section', ['section' => $gallery->getAttribute('slug')])
+                ? app(SiteNodeRoute::class)->url($section)
                 : null,
         ];
     }

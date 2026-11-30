@@ -12,12 +12,6 @@ final class RefreshMatomoReporting implements ShouldQueue
 {
     use Queueable;
 
-    private const CACHE_NAMESPACE = 'analytics:matomo:v5';
-
-    private const CACHE_SCHEMA = 6;
-
-    private const PRESETS = ['today', '7d', '30d', '12m'];
-
     public int $tries = 1;
 
     public function __construct(
@@ -27,20 +21,20 @@ final class RefreshMatomoReporting implements ShouldQueue
 
     public function handle(MatomoReportingClient $client): void
     {
-        $refreshKey = $this->cacheKey('refreshing');
+        $refreshKey = MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'refreshing');
 
         try {
-            if ($this->siteId <= 0 || ! in_array($this->preset, self::PRESETS, true)) {
+            if ($this->siteId <= 0 || ! in_array($this->preset, MatomoReportingClient::PRESETS, true)) {
                 return;
             }
 
-            $freshKey = $this->cacheKey('fresh');
+            $freshKey = MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'fresh');
             $stagedReport = Cache::get($freshKey);
 
             Cache::forget($freshKey);
             $client->report($this->preset);
 
-            if (! $this->isCurrentReport(Cache::get($freshKey)) && $this->isCurrentReport($stagedReport)) {
+            if (! MatomoReportingClient::isCurrentReport(Cache::get($freshKey)) && MatomoReportingClient::isCurrentReport($stagedReport)) {
                 Cache::put($freshKey, $stagedReport, 60);
             }
         } finally {
@@ -50,16 +44,6 @@ final class RefreshMatomoReporting implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        Cache::forget($this->cacheKey('refreshing'));
-    }
-
-    private function cacheKey(string $freshness): string
-    {
-        return self::CACHE_NAMESPACE.":site:{$this->siteId}:{$this->preset}:{$freshness}";
-    }
-
-    private function isCurrentReport(mixed $report): bool
-    {
-        return is_array($report) && ($report['schema'] ?? null) === self::CACHE_SCHEMA;
+        Cache::forget(MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'refreshing'));
     }
 }

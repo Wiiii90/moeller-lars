@@ -5,7 +5,14 @@
     --admin-line: #dedede;
     --admin-line-strong: #bdbdbd;
     --admin-surface: #fff;
+    /* Shared contour for blocking dialogs and transient popup surfaces. */
+    --admin-overlay-corner-radius: .25rem;
     --admin-subtle: #f7f7f6;
+    /* Shared state hues, consumed by Dashboard and Home. */
+    --admin-row-highlight-unread: color-mix(in srgb, var(--admin-accent) 6%, var(--admin-surface));
+    --admin-row-highlight-unread-hover: color-mix(in srgb, var(--admin-accent) 9%, var(--admin-surface));
+    --admin-row-highlight-pinned: color-mix(in srgb, #d6a52f 15%, var(--admin-surface));
+    --admin-row-highlight-pinned-hover: color-mix(in srgb, #d6a52f 20%, var(--admin-surface));
     --admin-accent: #b45309;
     --admin-accent-strong: #7c2d12;
     --admin-danger: #b42318;
@@ -229,9 +236,18 @@
     color: var(--admin-text);
 }
 
-.admin-action:disabled {
+.admin-action:disabled,
+.admin-action[aria-disabled="true"] {
     opacity: .38;
     cursor: default;
+}
+
+/* An ARIA-disabled action remains focusable/hoverable solely to explain why
+ * the unavailable command cannot run; its owner must omit any mutation hook. */
+.admin-action[aria-disabled="true"]:is(:hover, :focus-visible) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--admin-muted);
 }
 
 .admin-action.is-primary {
@@ -385,6 +401,36 @@
     justify-content: flex-start;
 }
 
+/* Compact empty rows are ordinary table/list content, not a centered
+ * placeholder or a separate framed notice. Align with the first data column;
+ * contextual reset/add actions stay on the same natural reading axis. Rich
+ * standalone empty states retain their independent presentation. */
+.admin-empty-state--minimal {
+    display: flex;
+    min-height: 2.5rem;
+    padding: .55rem .6rem;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    border: 0;
+    text-align: left;
+}
+
+.admin-empty-state--minimal .admin-empty-state__title {
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-body, .76rem);
+    font-weight: 400;
+    font-style: normal;
+    line-height: 1.35;
+}
+
+.admin-empty-state--minimal .admin-empty-state__actions {
+    margin: 0;
+    justify-content: flex-start;
+}
+
 .admin-metrics {
     gap: 0;
     border-block: 1px solid var(--admin-line-strong);
@@ -425,6 +471,83 @@
 
 .admin-metric.is-down .admin-metric__detail {
     color: var(--admin-danger);
+}
+
+
+/* Canonical compact disclosure row: editable identity stays outside the one
+   disclosure button. Independent actions have their own keyboard targets. */
+.admin-disclosure-row {
+    min-width: 0;
+    border-bottom: 1px solid var(--admin-line);
+    color: var(--admin-text);
+}
+/* Expandable directory records and plain name-only catalog entries share
+ * the same identity/action axis. A simple catalog has no fake disclosure. */
+.admin-disclosure-row__header,
+.admin-directory-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: .4rem;
+    min-height: 2.45rem;
+}
+.admin-directory-row {
+    min-width: 0;
+    border-bottom: 1px solid var(--admin-line);
+}
+.admin-directory-row--create {
+    border-bottom-color: var(--admin-line-strong);
+}
+.admin-directory-row > .admin-inline-input {
+    display: block;
+    font-size: var(--admin-font-size-table-identity);
+    font-weight: 400;
+    line-height: 1.35;
+}
+/* Compact catalog actions, whether in a name-only row or an
+   expandable disclosure, occupy the same centered 1.78rem icon slot.
+   The chevron and Plus already use the canonical admin-icon-action slot. */
+.admin-directory-row > .admin-action--icon-only,
+.admin-disclosure-row__actions > .admin-action--icon-only {
+    box-sizing: border-box;
+    width: 1.78rem;
+    min-width: 1.78rem;
+    height: 1.78rem;
+    min-height: 1.78rem;
+    padding: 0;
+}
+.admin-disclosure-row__identity { min-width: 0; }
+.admin-disclosure-row__identity .admin-inline-input {
+    display: block;
+    font-size: var(--admin-font-size-table-identity);
+    font-weight: 400;
+    line-height: 1.35;
+}
+.admin-disclosure-row__title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--admin-font-size-table-identity);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.admin-disclosure-row__actions {
+    display: flex;
+    align-items: center;
+    gap: .25rem;
+}
+.admin-disclosure-row__chevron {
+    flex: none;
+    width: .9rem;
+    height: .9rem;
+    color: var(--admin-muted);
+    transition: transform .16s ease;
+}
+.admin-disclosure-row__chevron.is-expanded { transform: rotate(180deg); }
+.admin-disclosure-row__body { min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+    .admin-disclosure-row__chevron { transition: none; }
 }
 
 .admin-list {

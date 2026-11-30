@@ -2,17 +2,17 @@
 
 namespace App\Domain\Media;
 
-use App\Domain\Content\HomeTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Publication\MediaRightsPublicationSelections;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
@@ -25,11 +25,10 @@ class PublicMedia
 {
     public const THUMBNAIL_KIND = 'thumbnail';
 
-    public const PUBLIC_TRANSFORM_PROFILE = MediaIngestService::LARGE_IMAGE_TRANSFORM_PROFILE;
-
     public function __construct(
         private readonly SitePreviewContext $preview,
-        private readonly \App\Domain\Publication\MediaRightsPublicationSelections $rightsSelections,
+        private readonly MediaRightsPublicationSelections $rightsSelections,
+        private readonly MediaReferenceQuery $referenceQuery,
     ) {}
 
     public function isPublicAsset(MediaAsset $asset): bool
@@ -56,7 +55,7 @@ class PublicMedia
             return true;
         }
 
-        if ($this->activeHomeReferencesAsset((int) $asset->getKey())) {
+        if ($this->activeGalleryHeroReferencesAsset((int) $asset->getKey())) {
             return true;
         }
 
@@ -258,75 +257,38 @@ class PublicMedia
 
     private function publishedCustomPageReferencesAsset(int $mediaAssetId): bool
     {
-        $publishedCustomPages = CustomPageSetting::query()
+        $settingsRows = CustomPageSetting::query()
             ->whereHas('siteSection', fn ($query) => $query
                 ->where('type', SiteSectionType::CustomPage->value)
                 ->where('state', 'published'))
             ->get(['id', 'blocks']);
 
-        foreach ($publishedCustomPages as $settings) {
-            foreach ($settings->components() as $block) {
-                if (! CustomPageSetting::componentPublished($block)) {
-                    continue;
-                }
-
-                $type = $block['type'] ?? null;
-                if ($type === 'image'
-                    && is_numeric($block['media_asset_id'] ?? null)
-                    && (int) $block['media_asset_id'] === $mediaAssetId) {
-                    return true;
-                }
-
-                if ($type === 'text'
-                    && is_string($block['body'] ?? null)
-                    && in_array($mediaAssetId, RichTextMediaReference::ids($block['body']), true)) {
-                    return true;
-                }
-
-                if ($type === 'list' && is_array($block['items'] ?? null)) {
-                    foreach ($block['items'] as $item) {
-                        if (! is_array($item) || ! CustomPageSetting::listItemPublished($item)) {
-                            continue;
-                        }
-                        if (is_string($item['body'] ?? null)
-                            && in_array($mediaAssetId, RichTextMediaReference::ids($item['body']), true)) {
-                            return true;
-                        }
-                    }
-                }
+        foreach ($settingsRows as $settings) {
+            if (in_array($mediaAssetId, $this->referenceQuery->componentMediaIds($settings->components(), true), true)) {
+                return true;
             }
         }
 
         return false;
     }
 
-    private function activeHomeReferencesAsset(int $mediaAssetId): bool
+    private function activeGalleryHeroReferencesAsset(int $mediaAssetId): bool
     {
-        /** @var HomePresentationSetting|null $settings */
-        $settings = HomePresentationSetting::query()
-            ->whereHas('siteSection', fn ($query) => $query->where('type', SiteSectionType::Home->value))
-            ->first(['id', 'template', 'configuration']);
-        if (! $settings instanceof HomePresentationSetting) {
-            return false;
-        }
+        $settings = GalleryHeroSetting::query()
+            ->whereHas('siteSection', fn (Builder $section) => $section
+                ->where('type', SiteSectionType::Gallery->value)
+                ->where('template', \App\Domain\Content\GalleryTemplate::HeroArtworks->value)
+                ->where('state', 'published'))
+            ->get(['id', 'site_section_id', 'configuration']);
 
-        $template = $settings->template();
-        if (! in_array($template, [HomeTemplate::UnderConstruction, HomeTemplate::Custom], true)) {
-            return false;
-        }
-
-        foreach ($settings->components($template) as $component) {
-            if (($component['type'] ?? null) === 'image'
-                && is_numeric($component['media_asset_id'] ?? null)
-                && (int) $component['media_asset_id'] === $mediaAssetId) {
-                return true;
+        foreach ($settings as $setting) {
+            if (! in_array($mediaAssetId, $this->referenceQuery->galleryHeroMediaIds($setting, activeOnly: true), true)) {
+                continue;
             }
+            $asset = MediaAsset::query()->with('variants')->find($mediaAssetId);
 
-            if (($component['type'] ?? null) === 'text'
-                && is_string($component['body'] ?? null)
-                && in_array($mediaAssetId, RichTextMediaReference::ids($component['body']), true)) {
-                return true;
-            }
+            return $asset instanceof MediaAsset
+                && \App\Domain\Content\GalleryHeroCandidate::mediaIsEligible($asset);
         }
 
         return false;

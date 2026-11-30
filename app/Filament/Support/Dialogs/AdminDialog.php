@@ -7,6 +7,7 @@ use App\Filament\Support\AdminRowAction;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\Width;
 
 final class AdminDialog
@@ -15,9 +16,21 @@ final class AdminDialog
         Action $action,
         string $submitLabel,
         AdminDialogSize $size = AdminDialogSize::Small,
-        ?AdminIcon $submitIcon = null,
+        ?Closure $onClear = null,
+        array $readinessFields = [],
     ): Action {
-        return self::committedTask($action, AdminDialogType::Create, $submitLabel, $size, $submitIcon);
+        // Every new-object editor uses one visual contract: a Plus opener
+        // and a plain Check inside the shared circular header button.
+        // No field is persisted when Filament's native X closes this modal.
+        return self::committedTask(
+            $action->icon(AdminIcon::Add->value)->iconPosition(IconPosition::Before),
+            AdminDialogType::Create,
+            $submitLabel,
+            $size,
+            AdminIcon::DialogSubmit,
+            $onClear,
+            $readinessFields,
+        );
     }
 
     /**
@@ -79,7 +92,9 @@ final class AdminDialog
                 // itself. The workspace behind it must reflect moves and
                 // publication changes in the same Livewire response.
                 $action->getLivewire()->forceRender();
-                if (! $role->isDangerAction()) $action->halt();
+                if (! $role->isDangerAction()) {
+                    $action->halt();
+                }
             });
     }
 
@@ -107,10 +122,8 @@ final class AdminDialog
         string $submitLabel = 'Confirm',
         bool $danger = false,
         bool|Closure $condition = true,
-        ?AdminIcon $icon = null,
     ): Action {
-        $submitIcon = $icon ?? ($danger ? AdminIcon::Delete : AdminIcon::DialogSubmit);
-        $submitClass = 'admin-dialog__header-action '.($danger ? 'is-danger' : 'is-primary');
+        $submitClass = 'admin-dialog__header-action '.($danger ? 'is-danger' : 'is-success');
 
         return self::base($action, AdminDialogType::Confirm, AdminDialogSize::Small)
             // Confirm is an application semantic, not Filament's confirmation mode.
@@ -120,9 +133,9 @@ final class AdminDialog
             ->modalDescription($description)
             ->modalSubmitAction(fn (Action $action): Action => $action
                 ->label($submitLabel)
-                ->icon($submitIcon->value)
+                ->icon(AdminIcon::DialogSubmit->value)
                 ->iconButton()
-                ->color($danger ? 'danger' : 'gray')
+                ->color($danger ? 'danger' : 'success')
                 ->extraAttributes(['class' => $submitClass]))
             ->modalCancelAction(false);
     }
@@ -133,17 +146,46 @@ final class AdminDialog
         string|Closure $submitLabel,
         AdminDialogSize $size,
         ?AdminIcon $submitIcon = null,
+        ?Closure $onClear = null,
+        array $readinessFields = [],
     ): Action {
-        return self::base($action, $type, $size)
+        $dialog = self::base($action, $type, $size, $readinessFields)
             ->modalSubmitAction(fn (Action $action): Action => $action
                 ->label($submitLabel)
                 ->icon(($submitIcon ?? AdminIcon::DialogSubmit)->value)
                 ->iconButton()
-                ->extraAttributes(['class' => 'admin-dialog__header-action is-primary']))
+                ->color('success')
+                ->extraAttributes(['class' => 'admin-dialog__header-action is-success']))
             ->modalCancelAction(false);
+
+        if ($type === AdminDialogType::Create) {
+            $dialog->extraModalFooterActions([
+                Action::make('clearCreateForm')
+                    ->label('Clear form')
+                    ->icon(AdminIcon::Clear->value)
+                    ->iconButton()
+                    ->color('gray')
+                    ->extraAttributes(['class' => 'admin-dialog__header-action'])
+                    ->action(function (Action $parentAction, $livewire) use ($onClear): void {
+                        // The nested Clear action cannot call Filament's protected
+                        // getMountedActionSchema(); resolve its parent's public schema.
+                        $livewire->getSchema('mountedActionSchema'.$parentAction->getNestingIndex())?->fill([]);
+                        $onClear?->__invoke($livewire);
+                        $livewire->forceRender();
+                    })
+                    // Clear is a nested, modal-less Action. Let Filament finish
+                    // and unmount this child normally while retaining Create.
+                    // Halting here leaves the child mounted, so a second Clear
+                    // nests another Action and corrupts the dialog stack.
+                    ->cancelParentActions(false),
+            ]);
+        }
+
+        return $dialog;
     }
 
-    private static function base(Action $action, AdminDialogType $type, AdminDialogSize $size): Action
+    /** @param list<string> $readinessFields */
+    private static function base(Action $action, AdminDialogType $type, AdminDialogSize $size, array $readinessFields = []): Action
     {
         $classes = [
             'admin-task-dialog',
@@ -152,8 +194,38 @@ final class AdminDialog
             'admin-dialog--'.$type->value,
         ];
 
+        if (in_array($type, [AdminDialogType::Create, AdminDialogType::Command, AdminDialogType::Confirm], true)) {
+            $classes[] = 'admin-dialog--submit';
+        }
+
         if ($type === AdminDialogType::Confirm) {
             $classes[] = 'admin-dialog--confirmation';
+        }
+
+        $windowAttributes = ['class' => implode(' ', $classes)];
+
+        // Readiness is advisory only: Create remains submittable when the
+        // domain can generate a draft's missing fields.
+        if ($type === AdminDialogType::Create && $readinessFields !== []) {
+            $windowAttributes['data-admin-dialog-readiness-fields'] = implode(',', $readinessFields);
+        }
+
+        if (in_array($type, [AdminDialogType::Create, AdminDialogType::Command], true)) {
+            // Only an unsaved change to this mounted task can make the native
+            // close action destructive. Initial form defaults do not count.
+            $windowAttributes += [
+                'x-data' => 'adminDialogDraft()',
+                'x-on:x-modal-opened.window' => 'if ($event.detail?.id === $el.closest(".fi-modal")?.id) captureDraft($wire.mountedActions)',
+                'x-on:modal-closed.window' => 'if ($event.detail?.id === $el.closest(".fi-modal")?.id) clearDraft()',
+                // On-blur Filament inputs still need immediate visual feedback
+                // while typing; each event is reconciled with the real mounted
+                // Action state, not with a second persistence mechanism.
+                'x-on:input.capture' => 'observeInput($event, $wire.mountedActions)',
+                'x-on:change.capture' => 'observeInput($event, $wire.mountedActions)',
+                'x-effect' => 'refreshDraft($wire.mountedActions)',
+                'x-bind:data-admin-dialog-dirty' => 'draftDirty ? "true" : null',
+                'x-bind:data-admin-dialog-readiness' => 'readinessFields.length ? (draftReady ? "ready" : "incomplete") : null',
+            ];
         }
 
         return $action
@@ -162,6 +234,6 @@ final class AdminDialog
             ->modalWidth(Width::Large)
             ->modalAlignment(Alignment::Start)
             ->modalFooterActionsAlignment(Alignment::Start)
-            ->extraModalWindowAttributes(['class' => implode(' ', $classes)]);
+            ->extraModalWindowAttributes($windowAttributes);
     }
 }

@@ -1,38 +1,15 @@
-/* Artist-title stacking is decided from stable browser/configuration
- * geometry, never from a rail whose size changes with is-title-stacked.
- * This is a one-way calculation on initial render, browser resize, and
- * font completion. No element observer, timer or layout feedback. */
-const INSIDE_MIN_TITLE_RAIL_REM = 15;
-const INSIDE_TITLE_PADDING_REM = 1.7;
-const INSIDE_MIN_NAV_RAIL_REM = 15;
-const INSIDE_TITLE_SHARE = 0.32;
+/* The Inside Menu title and navigation share the Page reading width.
+ * CSS owns the title's intrinsic grid track and fixed column gap; the
+ * responsive fit check uses those SAME values instead of a competing
+ * percentage-based width allocation. */
+const MIN_NAV_RAIL_REM = 15;
 
-export function headerShellGeometry(viewportWidth, shellMax, rem = 16) {
-    // Mirrors the public shell's single CSS gutter clamp. Unlike a
-    // getBoundingClientRect() read on the active navigation, this geometry
-    // is unaffected by the stacked-title class or page scrollbars.
-    const gutter = Math.min(1.5 * rem, Math.max(.65 * rem, viewportWidth * .02));
-    const menuWidth = Math.max(0, Math.min(shellMax, viewportWidth - 2 * gutter));
-    return { gutter, menuWidth };
+export function headerNeedsStack(readingWidth, titleWidth, gap, narrowViewport = false, rem = 16) {
+    if (narrowViewport) return true;
+
+    return titleWidth + gap + MIN_NAV_RAIL_REM * rem > readingWidth;
 }
 
-export function headerNeedsStack(mode, menuWidth, titleWidth, rem = 16) {
-    if (mode === 'outside') {
-        return titleWidth + INSIDE_TITLE_PADDING_REM * rem
-            + INSIDE_MIN_NAV_RAIL_REM * rem > menuWidth;
-    }
-    if (mode === 'inside') {
-        // The real title rail is minmax(15rem, 32%) in the unstacked menu.
-        // The name must fit INSIDE it, and navigation retains its own rail.
-        const nameRail = Math.max(INSIDE_MIN_TITLE_RAIL_REM * rem, menuWidth * INSIDE_TITLE_SHARE);
-        return titleWidth + INSIDE_TITLE_PADDING_REM * rem > nameRail
-            || menuWidth - nameRail < INSIDE_MIN_NAV_RAIL_REM * rem;
-    }
-    return false;
-}
-
-/* A wrapped link has a different rendered width from its real text width.
- * Canvas reads font glyph metrics without depending on the layout state. */
 function intrinsicTitleWidth(title, context) {
     const style = getComputedStyle(title);
     if (!context) return title.scrollWidth;
@@ -47,27 +24,29 @@ function intrinsicTitleWidth(title, context) {
 export function initializePublicHeader() {
     const header = document.querySelector('.site-header');
     const title = header?.querySelector('.site-title');
-    if (!(header instanceof HTMLElement) || !(title instanceof HTMLElement)) return () => {};
-
-    const mode = header.classList.contains('site-header--name-outside')
-        ? 'outside'
-        : (header.classList.contains('site-header--name-inside') ? 'inside' : 'other');
-    if (mode === 'other') return () => {};
+    const menu = header?.querySelector('.site-navigation');
+    if (!(header instanceof HTMLElement)
+        || !header.classList.contains('site-header--name-inside')
+        || !(title instanceof HTMLElement)
+        || !(menu instanceof HTMLElement)) return () => {};
 
     let disposed = false;
-    // Reuse one offscreen canvas context throughout this route's lifetime.
     const measurementContext = document.createElement('canvas').getContext('2d');
     const update = () => {
         if (disposed) return;
-        const root = getComputedStyle(document.documentElement);
-        const rem = Number.parseFloat(root.fontSize) || 16;
-        const configuredShellMax = Number.parseFloat(root.getPropertyValue('--public-shell-max')) || 800;
-        const { menuWidth } = headerShellGeometry(window.innerWidth, configuredShellMax, rem);
-        const titleWidth = intrinsicTitleWidth(title, measurementContext);
-        const stacked = headerNeedsStack(mode, menuWidth, titleWidth, rem);
-        if (header.classList.contains('is-title-stacked') !== stacked) {
-            header.classList.toggle('is-title-stacked', stacked);
-        }
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const menuStyle = getComputedStyle(menu);
+        const readingWidth = menu.clientWidth
+            - (Number.parseFloat(menuStyle.paddingLeft) || 0)
+            - (Number.parseFloat(menuStyle.paddingRight) || 0);
+        const stacked = headerNeedsStack(
+            Math.max(0, readingWidth),
+            intrinsicTitleWidth(title, measurementContext),
+            Number.parseFloat(menuStyle.columnGap) || 0,
+            window.matchMedia('(max-width: 40rem)').matches,
+            rem,
+        );
+        header.classList.toggle('is-title-stacked', stacked);
     };
 
     update();

@@ -1,20 +1,26 @@
-@props(['artwork'])
+@props(['artwork', 'rows' => null, 'detailUrl' => null])
 
 @php
-    $title = trim((string) $artwork->title);
-    $material = trim((string) ($artwork->medium ?? ''));
-    $size = \App\Domain\Artwork\ArtworkDimensions::display($artwork->dimensions) ?? '';
-    $year = $artwork->work_year !== null ? trim((string) $artwork->work_year) : '';
-    // Numeric legacy H × W [× 0] uses the editorial default cm.
-    // Other artist-authored custom expressions remain unchanged.
-    $details = implode(', ', array_filter([$size, $material], static fn (string $value): bool => $value !== ''));
+    $rows ??= \App\Domain\Artwork\ArtworkInformation::rows($artwork);
 @endphp
 
-<span class="artwork-caption">
-    <span class="artwork-caption__primary">
-        <span class="artwork-caption__title">{{ $title }}</span>@if ($year !== '')<span class="artwork-caption__year">, {{ $year }}</span>@endif
+@if ($rows !== [])
+    <span class="artwork-caption">
+        @foreach ($rows as $row)
+            <span class="artwork-caption__row">
+                @foreach (['left', 'center', 'right'] as $alignment)
+                    @if ($row[$alignment] !== [])
+                        <span class="artwork-caption__group artwork-caption__group--{{ $alignment }}">
+                            @foreach ($row[$alignment] as $item)
+                                {{-- Keep the field text flush with its element boundary:
+                                     CSS appends its comma via ::after, so trailing
+                                     Blade indentation would render as a space before it. --}}
+                                <span class="artwork-caption__field artwork-caption__field--{{ $item['field'] }}">@if ($item['field'] === 'title' && filled($detailUrl))<a class="artwork-caption__title-link" href="{{ $detailUrl }}">{{ $item['text'] }}</a>@else{{ $item['text'] }}@endif</span>
+                            @endforeach
+                        </span>
+                    @endif
+                @endforeach
+            </span>
+        @endforeach
     </span>
-    @if ($details !== '')
-        <span class="artwork-caption__secondary">{{ $details }}</span>
-    @endif
-</span>
+@endif

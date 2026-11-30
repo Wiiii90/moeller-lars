@@ -2,7 +2,6 @@
 
 namespace App\Domain\Artwork;
 
-use App\Domain\Content\SitePreviewContext;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Models\Artwork;
@@ -14,27 +13,108 @@ use LogicException;
 
 class PublicArtworkQuery
 {
-    public function __construct(private readonly SitePreviewContext $preview) {}
+    /** Six complete Artwork cards per request; only those rows load media relationships. */
+    public const GALLERY_BATCH_SIZE = 6;
 
     /** @return Collection<int, Artwork> */
-    public function category(string $slug): Collection
+    public function category(string $slug, ?\App\Models\SiteSection $section = null): Collection
+    {
+        $query = $this->categoryQuery($slug, $section);
+        if ($query === null) return new Collection;
+
+        /** @var Collection<int, Artwork> $artworks */
+        $artworks = $query->get();
+        $this->assertUniquePositions($artworks);
+
+        return $artworks;
+    }
+
+    /**
+     * Keep only compact identity/position data for deterministic Gallery
+     * composition; expensive media relationships are loaded per batch.
+     *
+     * @return array{artworks:Collection<int, Artwork>, outline:Collection<int, Artwork>, hasMore:bool}
+     */
+    public function categoryBatch(string $slug, ?\App\Models\SiteSection $section = null, int $page = 1): array
+    {
+        $query = $this->categoryQuery($slug, $section);
+        if ($query === null) {
+            return ['artworks' => new Collection, 'outline' => new Collection, 'hasMore' => false];
+        }
+
+        /** @var Collection<int, Artwork> $outline */
+        $outline = (clone $query)->withoutEagerLoads()->get(['artworks.id', 'artworks.position']);
+        $this->assertUniquePositions($outline);
+
+        /** @var Collection<int, Artwork> $rows */
+        $rows = (clone $query)->offset((max(1, $page) - 1) * self::GALLERY_BATCH_SIZE)
+            ->limit(self::GALLERY_BATCH_SIZE + 1)->get();
+
+        return [
+            'artworks' => $rows->take(self::GALLERY_BATCH_SIZE)->values(),
+            'outline' => $outline,
+            'hasMore' => $rows->count() > self::GALLERY_BATCH_SIZE,
+        ];
+    }
+
+    /** A local Gallery uses the same canonical Artwork/media query, but its
+     * independent module owner replaces the standalone SiteSection filter.
+     * @return Builder<Artwork>
+     */
+    private function moduleCategoryQuery(ArtworkCategory $category): Builder
+    {
+        return GalleryPresentation::orderArtworks(
+            $this->publicQuery()->where('artwork_category_id', $category->getKey()),
+            $category,
+        );
+    }
+
+    /** @return Collection<int, Artwork> */
+    public function moduleCategory(ArtworkCategory $category): Collection
+    {
+        $items = $this->moduleCategoryQuery($category)->get();
+        $this->assertUniquePositions($items);
+
+        return $items;
+    }
+
+    /** @return array{artworks:Collection<int,Artwork>,outline:Collection<int,Artwork>,hasMore:bool} */
+    public function moduleCategoryBatch(ArtworkCategory $category, int $page = 1): array
+    {
+        $query = $this->moduleCategoryQuery($category);
+        $outline = (clone $query)->withoutEagerLoads()->get(['artworks.id', 'artworks.position']);
+        $this->assertUniquePositions($outline);
+        $rows = (clone $query)->offset((max(1, $page) - 1) * self::GALLERY_BATCH_SIZE)
+            ->limit(self::GALLERY_BATCH_SIZE + 1)->get();
+
+        return [
+            'artworks' => $rows->take(self::GALLERY_BATCH_SIZE)->values(),
+            'outline' => $outline,
+            'hasMore' => $rows->count() > self::GALLERY_BATCH_SIZE,
+        ];
+    }
+
+    /** @return Builder<Artwork>|null */
+    private function categoryQuery(string $slug, ?\App\Models\SiteSection $section): ?Builder
     {
         /** @var ArtworkCategory|null $gallery */
         $gallery = ArtworkCategory::query()->where('slug', $slug)->first();
-        if (! $gallery instanceof ArtworkCategory) {
-            return new Collection;
-        }
+        if (! $gallery instanceof ArtworkCategory) return null;
 
-        /** @var Collection<int, Artwork> $artworks */
-        $artworks = GalleryPresentation::orderArtworks($this->publicQuery()
-            ->whereHas('category.siteSection', function (Builder $query) use ($slug): void {
-                $query->where('slug', $slug);
-                if (! $this->preview->active()) {
-                    $query->where('state', 'published');
+        return GalleryPresentation::orderArtworks($this->publicQuery()
+            ->whereHas('category.siteSection', function (Builder $query) use ($slug, $section): void {
+                if ($section instanceof \App\Models\SiteSection) {
+                    $query->whereKey($section->getKey());
+                } else {
+                    $query->where('slug', $slug);
                 }
-            }), $gallery)
-            ->get();
+                $query->where('state', 'published');
+            }), $gallery);
+    }
 
+    /** @param Collection<int, Artwork> $artworks */
+    private function assertUniquePositions(Collection $artworks): void
+    {
         $positions = $artworks
             ->map(static fn (Artwork $artwork): int => (int) $artwork->getAttribute('position'))
             ->all();
@@ -42,18 +122,14 @@ class PublicArtworkQuery
         if (count($positions) !== count(array_unique($positions))) {
             throw new LogicException('Visible artwork positions must be unique within a Gallery.');
         }
-
-        return $artworks;
     }
 
     /** @return Collection<int, Artwork> */
-    public function homeCandidates(int $limit = 12): Collection
+    public function heroCandidates(array $enabledGalleryIds, int $limit = 12): Collection
     {
         /** @var Collection<int, Artwork> $artworks */
-        $artworks = $this->homeQuery()
-            ->orderByDesc('work_year')
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
+        $artworks = $this->heroQuery($enabledGalleryIds)
+            ->orderByRaw(ArtworkSort::DATE_DESC_SQL)
             ->limit(max(1, min($limit, 50)))
             ->get();
 
@@ -61,22 +137,24 @@ class PublicArtworkQuery
     }
 
     /**
-     * Return the bounded automatic Home candidate group from the canonical Home eligibility query.
-     * Artwork date ordering uses the Artwork's work year/date; Added ordering uses Artwork created_at.
-     * MediaAsset timestamps never participate in either ordering.
+     * Return the bounded automatic Hero candidate group from the canonical Hero eligibility query.
+     * Artwork rules sort by the Artwork's year, month and optional day.
+     * Media Added rules sort by the primary MediaAsset upload timestamp.
+     * Both use the same eligible-gallery query and deterministic tie-breakers.
      *
-     * @param  list<int>  $manualIncludeIds
      * @return Collection<int, Artwork>
      */
-    public function configuredHomeCandidates(
+    public function configuredHeroCandidates(
+        array $enabledGalleryIds,
         int $groupSize = 12,
-        string $newestBy = 'artwork_date',
-        string $filter = 'all',
-        ?int $year = null,
-        array $manualIncludeIds = [],
+        string $sourceRule = 'newest_artwork',
+        array $excludeIds = [],
     ): Collection {
-        $query = $this->configuredHomeCandidateQuery($filter, $year, $manualIncludeIds);
-        $this->applyConfiguredHomeOrdering($query, $newestBy);
+        $query = $this->heroQuery($enabledGalleryIds);
+        if ($excludeIds !== []) {
+            $query->whereNotIn('id', $excludeIds);
+        }
+        ArtworkSort::apply($query, $sourceRule);
 
         /** @var Collection<int, Artwork> $artworks */
         $artworks = $query
@@ -86,37 +164,103 @@ class PublicArtworkQuery
         return $artworks;
     }
 
-    /** @return Collection<int, Artwork> */
-    public function newestHomeCandidates(?int $latestYear = null): Collection
+    /**
+     * Up to the requested number of candidates from each eligible Gallery, using precisely the same
+     * ArtworkSort ordering as Global sourcing. The SQL window operates on
+     * the canonical eligible set, before the overall group cap, so a Gallery
+     * with an excluded newest Artwork can still contribute its next newest.
+     *
+     * @return Collection<int, Artwork>
+     */
+    public function heroGalleryRepresentatives(
+        array $enabledGalleryIds,
+        string $sourceRule = 'newest_artwork',
+        array $excludeIds = [],
+        int $limit = 50,
+        int $perGallery = 1,
+    ): Collection {
+        $ranked = $this->heroQuery($enabledGalleryIds)->select('artworks.id')
+            ->selectRaw(
+                'ROW_NUMBER() OVER (PARTITION BY artworks.artwork_category_id ORDER BY '
+                .ArtworkSort::orderClause($sourceRule).') AS gallery_rank',
+            );
+        if ($excludeIds !== []) {
+            $ranked->whereNotIn('artworks.id', $excludeIds);
+        }
+
+        $representativeIds = DB::query()->fromSub($ranked->toBase(), 'ranked_hero_artworks')
+            ->where('gallery_rank', '<=', max(1, min($perGallery, 50)))
+            ->select('id');
+
+        $query = $this->heroQuery($enabledGalleryIds)->whereIn('artworks.id', $representativeIds);
+        ArtworkSort::apply($query, $sourceRule);
+
+        /** @var Collection<int, Artwork> $artworks */
+        $artworks = $query->limit(max(1, min($limit, 12500)))->get();
+
+        return $artworks;
+    }
+
+    /**
+     * Number of eligible Galleries after exclusions, independent of the
+     * candidate cap. Used to surface overflow rather than silently hiding it.
+     */
+    public function eligibleHeroGalleryCount(array $enabledGalleryIds, array $excludeIds = []): int
     {
-        $latestYear ??= $this->homeQuery()->max('work_year');
+        $query = $this->heroQuery($enabledGalleryIds);
+        if ($excludeIds !== []) {
+            $query->whereNotIn('artworks.id', $excludeIds);
+        }
+
+        return (int) $query->distinct()->count('artworks.artwork_category_id');
+    }
+
+    /** Count actual eligible per-Gallery slots before the public 50-item cap. */
+    public function eligibleHeroCandidateSlotsPerGallery(array $enabledGalleryIds, int $perGallery, array $excludeIds = []): int
+    {
+        $query = $this->heroQuery($enabledGalleryIds)->withoutEagerLoads();
+        if ($excludeIds !== []) {
+            $query->whereNotIn('artworks.id', $excludeIds);
+        }
+
+        return (int) $query
+            ->selectRaw('artworks.artwork_category_id, COUNT(*) AS gallery_candidates')
+            ->groupBy('artworks.artwork_category_id')
+            ->toBase()
+            ->get()
+            ->sum(static fn (object $row): int => min(max(1, min($perGallery, 50)), (int) $row->gallery_candidates));
+    }
+
+    /** @return Collection<int, Artwork> */
+    public function newestHeroCandidates(array $enabledGalleryIds, ?int $latestYear = null): Collection
+    {
+        $latestYear ??= $this->heroQuery($enabledGalleryIds)->max('year');
         if ($latestYear === null) {
             return new Collection;
         }
 
         /** @var Collection<int, Artwork> $artworks */
-        $artworks = $this->homeQuery()
-            ->where('work_year', $latestYear)
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
+        $artworks = $this->heroQuery($enabledGalleryIds)
+            ->where('year', $latestYear)
+            ->orderByRaw(ArtworkSort::DATE_DESC_SQL)
             ->get();
 
         return $artworks;
     }
 
-    public function homeCandidateById(int $id): ?Artwork
+    public function heroCandidateById(array $enabledGalleryIds, int $id): ?Artwork
     {
         if ($id <= 0) {
             return null;
         }
 
-        return $this->homeQuery()->whereKey($id)->first();
+        return $this->heroQuery($enabledGalleryIds)->whereKey($id)->first();
     }
 
     /** @param list<int> $ids
      * @return Collection<int, Artwork>
      */
-    public function homeCandidatesByIds(array $ids): Collection
+    public function heroCandidatesByIds(array $ids): Collection
     {
         $ids = $this->normalizedIds($ids);
         if ($ids === []) {
@@ -124,152 +268,94 @@ class PublicArtworkQuery
         }
 
         /** @var Collection<int, Artwork> $artworks */
-        $artworks = $this->homeQuery()
+        $artworks = $this->publicQuery()
             ->whereIn('id', $ids)
             ->get();
 
         return $artworks;
     }
 
-    /** @return Collection<int, Artwork> */
-    public function searchHomeCandidates(string $search, int $limit = 30): Collection
+    /**
+     * Hero's public candidate search respects publication. The Dummy Gallery
+     * editor has its own explicit Working selection, without altering public
+     * visibility, Hero automatic eligibility or the published Hero resolver.
+     *
+     * @return Collection<int, Artwork>
+     */
+    public function searchHeroCandidates(array $enabledGalleryIds, string $search, int $limit = 30, bool $requireHeroGallery = true): Collection
     {
-        $query = $this->homeQuery();
-        $term = trim($search);
-
-        if ($term !== '') {
-            $needle = '%'.mb_strtolower($term).'%';
-            $query->where(function (Builder $candidate) use ($needle): void {
-                $candidate
-                    ->whereRaw('LOWER(title) LIKE ?', [$needle])
-                    ->orWhereHas('category', fn (Builder $gallery): Builder => $gallery->whereRaw('LOWER(name) LIKE ?', [$needle]));
-            });
-        }
-
-        /** @var Collection<int, Artwork> $artworks */
-        $artworks = $query
-            ->orderByDesc('work_year')
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
-            ->limit(max(1, min($limit, 50)))
-            ->get();
-
-        return $artworks;
+        return $this->searchCandidates(
+            $requireHeroGallery ? $this->heroQuery($enabledGalleryIds) : $this->publicQuery(), $search, $limit,
+        );
     }
 
-    /**
-     * The configured Hero candidate pool always starts from the canonical Home eligibility query.
-     * `newest` includes the newest eligible year, `year` includes the chosen eligible year,
-     * and manual IDs may add other Home-eligible artworks.
-     *
-     * @param  list<int>  $manualIncludeIds
-     * @return Collection<int, Artwork>
-     */
-    public function homePoolCandidates(
-        string $rule = 'newest',
-        ?int $year = null,
-        array $manualIncludeIds = [],
-        int $limit = 12,
-    ): Collection {
-        /** @var Collection<int, Artwork> $artworks */
-        $artworks = $this->homePoolQuery($rule, $year, $manualIncludeIds)
-            ->orderByDesc('work_year')
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
-            ->limit(max(1, min($limit, 50)))
-            ->get();
-
-        return $artworks;
+    /** @return Collection<int, Artwork> */
+    public function searchEditorialHeroCandidates(string $search, int $limit = 30): Collection
+    {
+        return $this->searchCandidates($this->editorialQuery(), $search, $limit);
     }
 
-    /** @param list<int> $manualIncludeIds */
-    public function homePoolCandidateCount(
-        string $rule = 'newest',
-        ?int $year = null,
-        array $manualIncludeIds = [],
-    ): int {
-        return $this->homePoolQuery($rule, $year, $manualIncludeIds)
-            ->withoutEagerLoads()
-            ->count();
+    /** True count of editorial Hero candidates, not a preloaded search window. */
+    public function countEditorialHeroCandidates(string $search): int
+    {
+        return $this->candidateSearchQuery($this->editorialQuery()->withoutEagerLoads(), $search)->count();
     }
 
-    /** @param list<int> $manualIncludeIds */
-    public function randomForHomePool(
-        string $rule = 'newest',
-        ?int $year = null,
-        array $manualIncludeIds = [],
-    ): ?Artwork {
-        $query = $this->homePoolQuery($rule, $year, $manualIncludeIds);
-        $count = (clone $query)->withoutEagerLoads()->count();
-        if ($count < 1) {
-            return null;
-        }
-
-        return $query
-            ->orderBy('id')
-            ->offset(random_int(0, $count - 1))
-            ->first();
+    /** @return Collection<int, Artwork> */
+    public function pageEditorialHeroCandidates(string $search, int $offset, int $limit): Collection
+    {
+        return $this->searchCandidates($this->editorialQuery(), $search, $limit, $offset);
     }
 
-    /**
-     * Candidate previews for visible Gallery rows are selected from the same configured pool
-     * in one bounded partitioned query instead of one query per Gallery.
-     *
-     * @param  list<int>  $galleryIds
-     * @param  list<int>  $manualIncludeIds
-     * @return Collection<int, Artwork>
-     */
-    public function homePoolCandidatesForGalleries(
-        array $galleryIds,
-        string $rule = 'newest',
-        ?int $year = null,
-        array $manualIncludeIds = [],
-        int $perGallery = 5,
-    ): Collection {
-        $galleryIds = $this->normalizedIds($galleryIds);
-        $perGallery = max(1, min($perGallery, 5));
-        if ($galleryIds === []) {
-            return new Collection;
-        }
-
-        $ranked = $this->homePoolQuery($rule, $year, $manualIncludeIds)
-            ->withoutEagerLoads()
-            ->whereIn('artwork_category_id', $galleryIds)
-            ->select(['artworks.id', 'artworks.artwork_category_id'])
-            ->selectRaw(
-                'ROW_NUMBER() OVER (PARTITION BY artwork_category_id ORDER BY work_year DESC, work_date DESC, id DESC) AS home_candidate_rank',
-            );
-
-        $ids = DB::query()
-            ->fromSub($ranked, 'ranked_home_candidates')
-            ->where('home_candidate_rank', '<=', $perGallery)
-            ->pluck('id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-
+    /** @return Collection<int, Artwork> */
+    public function editorialHeroCandidatesByIds(array $ids): Collection
+    {
+        $ids = $this->normalizedIds($ids);
         if ($ids === []) {
             return new Collection;
         }
 
+        return $this->editorialQuery()->whereIn('id', $ids)->get();
+    }
+
+    /** @return Collection<int, Artwork> */
+    private function searchCandidates(Builder $query, string $search, int $limit, int $offset = 0): Collection
+    {
         /** @var Collection<int, Artwork> $artworks */
-        $artworks = $this->homeQuery()
-            ->whereIn('id', $ids)
-            ->orderByDesc('work_year')
-            ->orderByDesc('work_date')
-            ->orderByDesc('id')
+        $artworks = $this->candidateSearchQuery($query, $search)
+            ->orderByRaw(ArtworkSort::DATE_DESC_SQL)
+            ->offset(max(0, $offset))
+            ->limit(max(1, min($limit, 50)))
             ->get();
 
         return $artworks;
     }
 
-    /** @return array{eligible:int,newest_year:?int,newest_year_candidates:int} */
-    public function homeCandidateStatistics(): array
+    /** One filter for initial results, exact total count and later pages. */
+    private function candidateSearchQuery(Builder $query, string $search): Builder
     {
-        $query = $this->homeQuery()->withoutEagerLoads();
+        $term = trim($search);
+        if ($term === '') {
+            return $query;
+        }
+
+        $needle = '%'.mb_strtolower($term).'%';
+
+        return $query->where(function (Builder $candidate) use ($needle): void {
+            $candidate
+                ->whereRaw('LOWER(title) LIKE ?', [$needle])
+                ->orWhereHas('category', fn (Builder $gallery): Builder => $gallery->whereRaw('LOWER(name) LIKE ?', [$needle]));
+        });
+    }
+
+    /** @return array{eligible:int,newest_year:?int,newest_year_candidates:int} */
+    public function heroCandidateStatistics(array $enabledGalleryIds): array
+    {
+        $query = $this->heroQuery($enabledGalleryIds)->withoutEagerLoads();
         /** @var Artwork|null $summary */
         $summary = (clone $query)
             ->selectRaw('COUNT(*) AS eligible_count')
-            ->selectRaw('MAX(work_year) AS newest_year')
+            ->selectRaw('MAX(year) AS newest_year')
             ->first();
         $newestYear = $summary?->getAttribute('newest_year');
         $newestYear = is_numeric($newestYear) ? (int) $newestYear : null;
@@ -279,132 +365,93 @@ class PublicArtworkQuery
             'newest_year' => $newestYear,
             'newest_year_candidates' => $newestYear === null
                 ? 0
-                : (clone $query)->where('work_year', $newestYear)->count(),
+                : (clone $query)->where('year', $newestYear)->count(),
         ];
     }
 
-    public function homeCandidateCount(): int
+    public function heroCandidateCount(array $enabledGalleryIds): int
     {
-        return $this->homeQuery()->count();
+        return $this->heroQuery($enabledGalleryIds)->count();
     }
 
     public function publishedBySlug(string $slug): ?Artwork
     {
-        return $this->publicQuery()
+        return $this->detailQuery()
             ->where('slug', $slug)
-            ->whereHas('category.siteSection', function (Builder $query): void {
-                if (! $this->preview->active()) {
-                    $query->where('state', 'published');
-                }
-            })
             ->first();
     }
 
     /**
-     * @param  list<int>  $manualIncludeIds
-     * @return Builder<Artwork>
+     * Resolve genuine LIVE Artwork detail links, not only publication flags.
+     * Call under CommittedRead when used from an Admin Working context.
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
      */
-    private function configuredHomeCandidateQuery(string $filter, ?int $year, array $manualIncludeIds): Builder
+    public function publicDetailSlugsForIds(array $ids): array
     {
-        $query = $this->homeQuery();
-        if ($filter !== 'year') {
-            return $query;
+        $ids = $this->normalizedIds($ids);
+        if ($ids === []) {
+            return [];
         }
 
-        $manualIncludeIds = $this->normalizedIds($manualIncludeIds);
-
-        return $query->where(function (Builder $candidates) use ($year, $manualIncludeIds): void {
-            if ($year !== null) {
-                $candidates->where('work_year', $year);
-            } else {
-                $candidates->whereRaw('1 = 0');
-            }
-
-            if ($manualIncludeIds !== []) {
-                $candidates->orWhereIn('id', $manualIncludeIds);
-            }
-        });
-    }
-
-    /** @param Builder<Artwork> $query */
-    private function applyConfiguredHomeOrdering(Builder $query, string $newestBy): void
-    {
-        if ($newestBy === 'added') {
-            $query
-                ->orderByDesc('created_at')
-                ->orderByDesc('id');
-
-            return;
-        }
-
-        $query
-            ->orderByDesc('work_year')
-            ->orderByRaw('CASE WHEN work_date IS NULL THEN 1 ELSE 0 END')
-            ->orderByDesc('work_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-    }
-
-    /**
-     * @param  list<int>  $manualIncludeIds
-     * @return Builder<Artwork>
-     */
-    private function homePoolQuery(string $rule, ?int $year, array $manualIncludeIds): Builder
-    {
-        $manualIncludeIds = $this->normalizedIds($manualIncludeIds);
-        $query = $this->homeQuery();
-
-        if ($rule === 'year') {
-            return $query->where(function (Builder $candidates) use ($year, $manualIncludeIds): void {
-                if ($year !== null) {
-                    $candidates->where('work_year', $year);
-                } else {
-                    $candidates->whereRaw('1 = 0');
-                }
-
-                if ($manualIncludeIds !== []) {
-                    $candidates->orWhereIn('id', $manualIncludeIds);
-                }
-            });
-        }
-
-        $latestYear = (clone $query)->withoutEagerLoads()->max('work_year');
-
-        return $query->where(function (Builder $candidates) use ($latestYear, $manualIncludeIds): void {
-            if ($latestYear !== null) {
-                $candidates->where('work_year', $latestYear);
-            } else {
-                $candidates->whereRaw('1 = 0');
-            }
-
-            if ($manualIncludeIds !== []) {
-                $candidates->orWhereIn('id', $manualIncludeIds);
-            }
-        });
+        return $this->detailQuery()
+            ->withoutEagerLoads()
+            ->whereIn('artworks.id', $ids)
+            ->where('artworks.state', 'published')
+            ->whereHas('category.siteSection', static fn (Builder $section): Builder => $section->where('state', 'published'))
+            // When detail pages are disabled, the old URL redirects to the Gallery.
+            // That is not an independently openable public Artwork page.
+            ->whereHas('category', static fn (Builder $category): Builder => $category
+                ->where(static fn (Builder $pages): Builder => $pages
+                    ->where('artwork_pages_enabled', true)
+                    ->orWhereNull('artwork_pages_enabled')))
+            ->pluck('artworks.slug', 'artworks.id')
+            ->all();
     }
 
     /** @return Builder<Artwork> */
-    private function homeQuery(): Builder
+    private function detailQuery(): Builder
     {
-        /** @var Builder<Artwork> $query */
-        $query = $this->publicQuery();
+        return $this->publicQuery()
+            ->whereHas('category.siteSection', function (Builder $query): void {
+                $query->where('state', 'published');
+            });
+    }
 
-        /** @var Builder<Artwork> $result */
-        $result = $query
-            ->where('exclude_from_home', false)
-            ->whereHas('category', function (Builder $query): void {
-                $query->where('show_on_home', true)
-                    ->whereHas('siteSection', fn (Builder $section): Builder => $section->where('state', 'published'));
-            })
-            ->whereNotNull('work_year');
+    /** @param list<int> $enabledGalleryIds
+     * @return Builder<Artwork>
+     */
+    private function heroQuery(array $enabledGalleryIds): Builder
+    {
+        return $this->publicQuery()
+            ->whereIn('artworks.artwork_category_id', $enabledGalleryIds)
+            ->whereHas('category.siteSection',
+                static fn (Builder $section): Builder => $section->where('state', 'published'))
+            ->whereNotNull('year');
+    }
 
-        return $result;
+    /** @return Builder<Artwork> */
+    private function editorialQuery(): Builder
+    {
+        return $this->availablePresentationQuery()->where('state', '<>', 'archived');
     }
 
     /** @return Builder<Artwork> */
     private function publicQuery(): Builder
     {
-        $query = Artwork::query()
+        $query = $this->availablePresentationQuery();
+        // Preview reads published Working records; the public site reads
+        // published Committed records through its existing read context.
+        $query->where('state', 'published');
+
+        return $query;
+    }
+
+    /** @return Builder<Artwork> */
+    private function availablePresentationQuery(): Builder
+    {
+        return Artwork::query()
             ->with(['category.siteSection', 'artworkMedia.mediaAsset.variants'])
             // This read model drives public AND preview artwork cards. Neither
             // can render an incomplete draft without one viable primary asset.
@@ -425,24 +472,12 @@ class PublicArtworkQuery
                                         $images->whereIn('mime_type', MediaTypePolicy::IMAGE_MIME_TYPES)
                                             ->whereHas('variants', fn (Builder $variants) => $variants
                                                 ->where('variant_kind', MediaIngestService::THUMBNAIL_KIND)
-                                                ->whereIn('transform_profile', [
-                                                    MediaIngestService::TRANSFORM_PROFILE,
-                                                    MediaIngestService::LARGE_IMAGE_TRANSFORM_PROFILE,
-                                                ])
                                                 ->where('mime_type', 'image/webp')
                                                 ->where('state', 'available'), '=', 1);
                                     });
                             });
                     });
             });
-
-        if ($this->preview->active()) {
-            $query->where('state', '<>', 'archived');
-        } else {
-            $query->where('state', 'published');
-        }
-
-        return $query;
     }
 
     /** @param list<mixed> $ids

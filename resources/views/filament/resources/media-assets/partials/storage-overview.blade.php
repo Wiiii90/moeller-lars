@@ -41,9 +41,9 @@
 @endphp
 
 <x-admin.metrics :columns="6" class="storage-status-metrics admin-metrics--six-state" aria-label="Storage statistics">
-    <x-admin.metric class="storage-metric storage-metric--files" label="Files" :value="number_format($libraryFiles)">{{ __('Available') }}</x-admin.metric>
-    <x-admin.metric class="storage-metric storage-metric--images" label="Images" :value="number_format($libraryImages)">{{ __('Available images') }}</x-admin.metric>
-    <x-admin.metric class="storage-metric storage-metric--unreferenced" label="Unreferenced" :value="number_format($libraryUnreferenced)">{{ __('No canonical consumer') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--files" label="Files" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryFiles)">{{ __('Available') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--images" label="Images" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryImages)">{{ __('Available images') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--unreferenced" label="Unreferenced" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryUnreferenced)">{{ __('No canonical consumer') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--used" label="Original storage" :value="$capacity['authoritative'] ?? '—'">{{ __('Counts against allowance') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--generated" label="Generated" :value="$capacity['generated'] ?? '—'">{{ __('Rebuildable derivatives') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--remaining" label="Remaining" :value="$capacity['remaining'] ?? '—'">{{ $capacity['remaining_detail'] ?? 'Storage allowance' }}</x-admin.metric>
@@ -121,108 +121,49 @@
         <div
             class="media-workspace__dropzone admin-storage__dropzone"
             x-data="{
-                phase: 'idle',
-                progress: 0,
-                fileCount: 0,
-                completed: 0,
-                result: '',
+                phase: 'idle', progress: 0, processingStep: '', transferDetail: '', fileCount: 0,
+                completed: 0, result: '', pendingUploads: [], uploadRunning: false,
                 async uploadFiles(input) {
-                    if (this.phase === 'uploading' || this.phase === 'processing') return
-
-                    const files = Array.from(input.files ?? [])
-                    if (files.length === 0) return
-
-                    this.fileCount = files.length
-                    this.completed = 0
-                    this.progress = 0
-                    this.result = ''
-                    let added = 0
-                    let duplicates = 0
-                    let failed = 0
-                    const errors = []
-
-                    for (const file of files) {
-                        this.phase = 'uploading'
-
-                        const transferred = await new Promise((resolve) => {
-                            $wire.uploadMultiple(
-                                'directMedia',
-                                [file],
-                                () => resolve(true),
-                                () => resolve(false),
-                                (event) => {
-                                    const percent = Number(event?.detail?.progress ?? 0)
-                                    this.progress = Math.round(
-                                        (this.completed + percent / 100) * 100 / this.fileCount
-                                    )
-                                },
-                            )
-                        })
-
-                        if (!transferred) {
-                            failed++
-                            errors.push(file.name + ' — Transfer failed. Check the file size and connection.')
-                        } else {
-                            this.phase = 'processing'
-                            try {
-                                const outcome = await $wire.processDirectMedia(false)
-                                added += Number(outcome?.added ?? 0)
-                                duplicates += Number(outcome?.duplicates ?? 0)
-                                failed += Number(outcome?.failed ?? 0)
-                                for (const error of outcome?.errors ?? []) errors.push(error)
-                            } catch (error) {
-                                failed++
-                                errors.push(file.name + ' — Processing failed.')
-                                try { await $wire.set('directMedia', []) } catch {}
-                            }
-                        }
-
-                        this.completed++
-                        this.progress = Math.round(this.completed * 100 / this.fileCount)
-                    }
-
-                    input.value = ''
-                    const summary = added + ' uploaded, ' + duplicates + ' already in Storage, ' +
-                        failed + ' failed (' + this.fileCount + ' selected)'
-                    this.result = errors.length ? summary + ' · ' + errors.slice(0, 2).join('; ') : summary
-                    this.phase = 'result'
+                    await window.adminMediaUploader(this, input, $wire, 'storage')
                 },
             }"
-            x-bind:aria-busy="(phase === 'uploading' || phase === 'processing').toString()"
+            x-bind:aria-busy="uploadRunning.toString()"
         >
             <input
                 class="media-workspace__file-input"
                 id="storage-upload"
                 type="file"
                 x-on:change="uploadFiles($el)"
-                x-bind:disabled="phase === 'uploading' || phase === 'processing'"
                 accept="{{ implode(',', \App\Domain\Media\MediaTypePolicy::uploadAcceptedMimeTypes()) }}"
                 aria-label="Upload media files"
                 multiple
             >
             <div class="media-workspace__dropzone-copy">
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::UploadDropzone->value"
+                    class="media-workspace__dropzone-icon" aria-hidden="true" />
                 <strong
                     x-text="
                         phase === 'uploading'
-                            ? `Uploading file ${completed + 1} of ${fileCount} · ${progress}%`
+                            ? `Uploading file ${completed + 1} of ${fileCount} · ${progress.toFixed(1)}% · ${transferDetail}`
                             : phase === 'processing'
-                                ? `Processing file ${completed + 1} of ${fileCount}…`
+                                ? `${processingStep} · ${progress.toFixed(1)}%`
                                 : phase === 'result'
                                     ? result
                                     : 'Drop files here or choose from your device'
                     "
                 >{{ __('Drop files here or choose from your device') }}</strong>
-                <span x-show="phase === 'idle'">JPEG, PNG, WebP · {{ number_format(\App\Domain\Media\MediaTypePolicy::imageMaxBytes() / 1048576, 0) }} MiB / {{ number_format(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} MP; MP4, WebM · {{ number_format(\App\Domain\Media\MediaTypePolicy::videoMaxBytes() / 1048576, 0) }} MiB; MP3, M4A/AAC, Ogg, WAV · {{ number_format(\App\Domain\Media\MediaTypePolicy::audioMaxBytes() / 1048576, 0) }} MiB.</span>
+                <span x-show="phase === 'idle'">JPEG, PNG, WebP, MP4, WebM, MP3, M4A, Ogg, WAV. File size is limited by available site storage. Re-select an interrupted file to resume.</span>
             </div>
             <div
                 class="media-workspace__upload-progress"
-                x-show="phase === 'uploading'"
+                x-show="phase === 'uploading' || phase === 'processing'"
                 x-cloak
                 role="progressbar"
-                aria-label="Upload progress"
+                aria-label="Media upload status"
                 aria-valuemin="0"
                 aria-valuemax="100"
-                x-bind:aria-valuenow="progress"
+                x-bind:aria-valuenow="uploadRunning ? progress : null"
+                x-bind:aria-valuetext="phase === 'processing' ? processingStep + ' · ' + progress.toFixed(1) + '% complete' : null"
             >
                 <span class="media-workspace__upload-progress-track" aria-hidden="true">
                     <span class="media-workspace__upload-progress-fill" x-bind:style="`width: ${progress}%`"></span>
@@ -309,14 +250,14 @@
             @if (($storageAttention['unreferenced_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row">
                     <span>{{ __('Unused storage') }}</span>
-                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }} · {{ number_format($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 
             @if (($storageAttention['uncatalogued_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row is-warning">
                     <span>{{ __('Uncatalogued storage') }}</span>
-                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }} · {{ number_format($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 

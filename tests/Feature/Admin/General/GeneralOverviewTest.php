@@ -1,11 +1,11 @@
 <?php
 
 use App\Filament\Pages\General;
-use App\Filament\Resources\PublicContentSettings\PublicContentSettingResource;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -17,7 +17,11 @@ beforeEach(function (): void {
 it('rejects General requests after administrative access is lost', function (bool $guest): void {
     $actor = Auth::user();
     $component = Livewire::test(General::class);
-    if ($guest) { Auth::guard('web')->logout(); } else { $actor->forceFill(['is_admin' => false])->save(); }
+    if ($guest) {
+        Auth::guard('web')->logout();
+    } else {
+        $actor->forceFill(['is_admin' => false])->save();
+    }
     $before = PublicContentSetting::general()->public_email;
     $component->set('data.public_email', 'unauthorized@example.invalid')->assertForbidden();
     expect(PublicContentSetting::query()->findOrFail(1)->public_email)->toBe($before);
@@ -25,16 +29,15 @@ it('rejects General requests after administrative access is lost', function (boo
 
 require_once __DIR__.'/GeneralFixtures.php';
 
-it('uses General as the canonical singleton route with no global save action', function (): void {
-    $settings = PublicContentSetting::general();
-
-    expect(parse_url(General::getUrl(), PHP_URL_PATH))->toBe('/admin/general')
-        ->and(PublicContentSettingResource::getNavigationUrl())->toBe(General::getUrl());
+it('uses General directly and does not register retired Admin alias routes', function (): void {
+    expect(parse_url(General::getUrl(), PHP_URL_PATH))->toBe('/admin/general');
 
     $this->get(General::getUrl())
         ->assertOk()
         ->assertSee('General');
 
-    $legacyUrl = PublicContentSettingResource::getUrl('edit', ['record' => $settings]);
-    $this->get($legacyUrl)->assertRedirect(General::getUrl());
+    expect(Route::has('filament.admin.resources.public-content-settings.edit'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.custom-page-settings.edit'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.blog-posts.index'))->toBeFalse()
+        ->and(Route::has('filament.admin.resources.exhibitions.index'))->toBeFalse();
 });

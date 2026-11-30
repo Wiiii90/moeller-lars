@@ -7,14 +7,37 @@ use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['listing_title', 'listing_intro'])]
+#[Fillable(['listing_title', 'listing_intro', 'default_settings_enabled', 'default_image_viewer_enabled', 'default_video_controls_enabled'])]
 #[Guarded(['id', 'site_section_id'])]
 final class JournalSetting extends Model
 {
+    protected function casts(): array
+    {
+        return [
+            'default_image_viewer_enabled' => 'boolean',
+            'default_settings_enabled' => 'boolean',
+            'default_video_controls_enabled' => 'boolean',
+        ];
+    }
+
     /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
+    }
+
+    /** @return BelongsTo<CustomPageModule, $this> */
+    public function customPageModule(): BelongsTo
+    {
+        return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
+    }
+
+    public static function forModule(CustomPageModule $module): self
+    {
+        /** @var self $settings */
+        $settings = self::query()->where('custom_page_module_id', $module->getKey())->firstOrFail();
+
+        return $settings;
     }
 
     public static function forSection(SiteSection|int $section): self

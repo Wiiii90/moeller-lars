@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Domain\Content\ExhibitionDate;
 use App\Domain\Content\ExhibitionMapPresentation;
-use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\RegionalFormats;
-use Carbon\CarbonImmutable;
+use App\Domain\Content\SafeLinkPolicy;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['site_section_id', 'slug', 'title', 'state', 'archived_from_state', 'position', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'date_text', 'opening_text', 'vernissage_at', 'show_vernissage', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
+#[Fillable(['site_section_id', 'custom_page_module_id', 'slug', 'title', 'state', 'archived_from_state', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'description_enabled', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'opening_text', 'vernissage_at', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'override_defaults_enabled', 'override_details_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
 #[Guarded(['id'])]
 class Exhibition extends Model
 {
@@ -26,13 +26,11 @@ class Exhibition extends Model
     protected function casts(): array
     {
         return [
-            'starts_on' => 'date',
-            'ends_on' => 'date',
+            'custom_page_module_id' => 'integer',
             'vernissage_at' => 'datetime',
             'geocoded_at' => 'datetime',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
-            'show_vernissage' => 'boolean',
             'show_organizer' => 'boolean',
             'show_venue' => 'boolean',
             'show_external_url' => 'boolean',
@@ -40,8 +38,11 @@ class Exhibition extends Model
             'show_postal_code' => 'boolean',
             'show_city' => 'boolean',
             'show_country' => 'boolean',
+            'description_enabled' => 'boolean',
             'gallery_enabled' => 'boolean',
             'image_viewer_enabled' => 'boolean',
+            'override_defaults_enabled' => 'boolean',
+            'override_details_enabled' => 'boolean',
             'map_enabled' => 'boolean',
             'migrated_at' => 'datetime',
             'published_at' => 'datetime',
@@ -51,6 +52,12 @@ class Exhibition extends Model
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
+    }
+
+    /** @return BelongsTo<CustomPageModule, $this> */
+    public function customPageModule(): BelongsTo
+    {
+        return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
     }
 
     public function mediaUsages(): HasMany
@@ -63,44 +70,20 @@ class Exhibition extends Model
 
     public function temporalState(CarbonInterface $date): string
     {
-        $startsOn = $this->getAttribute('starts_on');
-        if ($startsOn === null) {
-            return 'unknown';
-        }
-
-        $date = CarbonImmutable::instance($date)->startOfDay();
-        $startsOn = CarbonImmutable::instance($startsOn)->startOfDay();
-        if ($date->isBefore($startsOn)) {
-            return 'upcoming';
-        }
-
-        $endsOn = $this->getAttribute('ends_on');
-        if ($endsOn !== null) {
-            return $date->isAfter(CarbonImmutable::instance($endsOn)->startOfDay()) ? 'past' : 'current';
-        }
-
-        return $date->isSameDay($startsOn) ? 'current' : 'past';
+        return ExhibitionDate::temporalState(
+            $this->getAttribute('starts_on'),
+            $this->getAttribute('ends_on'),
+            $date,
+        );
     }
 
     public function displayDate(): ?string
     {
-        $override = trim((string) ($this->getAttribute('date_text') ?? ''));
-        if ($override !== '') {
-            return $override;
-        }
-
-        $starts = $this->getAttribute('starts_on');
-        if (! $starts instanceof CarbonInterface) {
-            return null;
-        }
-        $start = CarbonImmutable::instance($starts);
-        $ends = $this->getAttribute('ends_on');
-        if (! $ends instanceof CarbonInterface || $start->isSameDay($ends)) {
-            return RegionalFormats::publicDate($start);
-        }
-        $end = CarbonImmutable::instance($ends);
-
-        return RegionalFormats::publicDateRange($start, $end);
+        return ExhibitionDate::display(
+            $this->getAttribute('starts_on'),
+            $this->getAttribute('ends_on'),
+            RegionalFormats::publicRegion(),
+        );
     }
 
     public function publicFieldVisible(string $field): bool
@@ -112,12 +95,30 @@ class Exhibition extends Model
         return $this->getAttribute('show_'.$field) !== false;
     }
 
-    public function publicAddress(): ?string
+    /** Inherit the active Journal viewer preference unless explicitly overridden. */
+    public function shouldEnableImageViewer(): bool
     {
-        if ($this->streetAddress() === null) {
-            return null;
+        if ((bool) $this->getAttribute('override_defaults_enabled')) {
+            return (bool) $this->getAttribute('image_viewer_enabled');
         }
 
+        if ($this->getAttribute('custom_page_module_id') !== null) {
+            $this->loadMissing('customPageModule.journalSetting');
+            $setting = $this->customPageModule?->journalSetting;
+        } else {
+            $this->loadMissing('siteSection.journalSetting');
+            $setting = $this->siteSection?->journalSetting;
+        }
+
+        return $setting !== null
+            && (bool) $setting->getAttribute('default_settings_enabled')
+            && (bool) $setting->getAttribute('default_image_viewer_enabled');
+    }
+
+    public function publicAddress(): ?string
+    {
+        // Individual visibility controls may intentionally expose only a
+        // city, postal code or country, without a street address.
         $postal = $this->publicFieldVisible('postal_code') ? trim((string) ($this->getAttribute('postal_code') ?? '')) : '';
         $city = $this->publicFieldVisible('city') ? trim((string) ($this->getAttribute('city') ?? '')) : '';
         $postalCity = trim($postal.' '.$city);
@@ -135,12 +136,49 @@ class Exhibition extends Model
         return $address !== '' ? $address : null;
     }
 
+    /**
+     * Avoid printing a migrated street address twice when a legacy rich-text
+     * description consists of nothing but that already visible address.
+     * Preserve all authored prose and media-bearing markup, without changing
+     * persisted content or the visibility of an independently hidden address.
+     */
+    public function hasDistinctPublicDescription(): bool
+    {
+        if (! (bool) $this->getAttribute('description_enabled')) {
+            return false;
+        }
+
+        $description = trim((string) ($this->getAttribute('description') ?? ''));
+        if ($description === '') {
+            return false;
+        }
+
+        // Match the old raw-text gate even when the public address itself
+        // is hidden: formatting must never cause an address-only description
+        // to become visible merely because it gained <p> markup.
+        if ($this->streetAddress() === null) {
+            return true;
+        }
+
+        if (preg_match('/<\\s*(?:a|img|video|audio|iframe|picture|figure|svg|table|ul|ol)\\b/i', $description)) {
+            return true;
+        }
+
+        $plain = strip_tags(preg_replace('/<br\\s*\\/?>/i', ' ', $description) ?? $description);
+        $plain = html_entity_decode($plain, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $normalize = static fn (string $text): string => mb_strtolower(
+            trim(preg_replace('/\\s+/u', ' ', $text) ?? $text)
+        );
+
+        return $normalize($plain) !== $normalize((string) $this->streetAddress());
+    }
+
     /** Public bylines prioritize the organizer and never append an unrelated city. */
     public function summaryAttribution(): ?string
     {
         $organizer = trim((string) ($this->getAttribute('organizer') ?? ''));
-        if ($organizer !== '') {
-            return $this->publicFieldVisible('organizer') ? $organizer : null;
+        if ($organizer !== '' && $this->publicFieldVisible('organizer')) {
+            return $organizer;
         }
 
         $venue = trim((string) ($this->getAttribute('venue') ?? ''));
@@ -157,7 +195,7 @@ class Exhibition extends Model
         $venue = trim((string) ($this->getAttribute('venue') ?? ''));
         $organizer = trim((string) ($this->getAttribute('organizer') ?? ''));
 
-        if ($venue === '' || $organizer === '') {
+        if ($venue === '') {
             return null;
         }
 
@@ -179,29 +217,16 @@ class Exhibition extends Model
             ->filter(static fn (mixed $value): bool => is_string($value) && trim($value) !== '')
             ->map(static fn (string $value): string => trim($value))
             ->unique()
-            ->implode(' · ');
+            ->implode(', ');
 
         return $location !== '' ? $location : null;
     }
 
-    public function shouldShowPublicVernissage(?CarbonInterface $date = null): bool
+    public function shouldShowPublicVernissage(): bool
     {
-        if (! (bool) $this->getAttribute('show_vernissage') || $this->vernissageDisplay() === null) {
-            return false;
-        }
-
-        $date ??= now();
-        if ($this->temporalState($date) === 'past') {
-            return false;
-        }
-
-        $vernissage = $this->getAttribute('vernissage_at');
-        if ($vernissage instanceof CarbonInterface) {
-            return ! CarbonImmutable::instance($date)->isAfter($vernissage);
-        }
-
-        // Historical free-text openings have no reliable timestamp.
-        return $this->temporalState($date) === 'upcoming';
+        // A recorded Vernissage remains visible during and after its date.
+        // Exhibition Starts/Ends and the opening date are independent facts.
+        return $this->vernissageDisplay() !== null;
     }
 
     public function vernissageDisplay(): ?string
@@ -286,7 +311,7 @@ class Exhibition extends Model
     {
         $presentation = (string) ($this->getAttribute('gallery_presentation') ?? 'grid');
 
-        return in_array($presentation, ['grid', 'mosaic', 'slideshow'], true) ? $presentation : 'grid';
+        return in_array($presentation, ['grid', 'mosaic', 'slideshow', 'carousel'], true) ? $presentation : 'grid';
     }
 
     public function shouldShowPublicMap(?CarbonInterface $date = null): bool

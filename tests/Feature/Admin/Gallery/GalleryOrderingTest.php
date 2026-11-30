@@ -2,13 +2,16 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\AdminNotification;
 use App\Models\Artwork;
 use App\Models\AuditEvent;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -16,8 +19,8 @@ require_once __DIR__.'/GalleryFixtures.php';
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
-    \Filament\Facades\Filament::setCurrentPanel('admin');
-    \Filament\Facades\Filament::bootCurrentPanel();
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
     galleryFixtureUnavailableAnalytics();
 });
 
@@ -31,11 +34,11 @@ it('orders newly created Manual Gallery Artworks first and leaves older records 
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
     $second = galleryFixtureArtwork($gallery, ['position' => 1]);
 
-    $created = app(\App\Domain\Artwork\ArtworkDraftService::class)->create([
+    $created = app(ArtworkDraftService::class)->create([
         'artwork_category_id' => $gallery->getKey(),
         'title' => 'Newest Gallery addition',
         'slug' => 'newest-gallery-addition',
-        'work_date' => null,
+        'artwork_date' => null,
     ]);
 
     expect(Artwork::query()->where('artwork_category_id', $gallery->getKey())
@@ -45,11 +48,11 @@ it('orders newly created Manual Gallery Artworks first and leaves older records 
 
 it('applies date sorting consistently without overwriting manual positions', function (): void {
     $gallery = galleryFixtureCategory();
-    $older = galleryFixtureArtwork($gallery, ['position' => 0, 'work_year' => 2023, 'work_date' => '2023-01-01']);
-    $newer = galleryFixtureArtwork($gallery, ['position' => 1, 'work_year' => 2026, 'work_date' => '2026-10-02']);
+    $older = galleryFixtureArtwork($gallery, ['position' => 0, 'year' => 2023, 'month' => 1, 'day' => 1]);
+    $newer = galleryFixtureArtwork($gallery, ['position' => 1, 'year' => 2026, 'month' => 10, 'day' => 2]);
     $gallery->forceFill(['sort_mode' => 'newest'])->save();
 
-    $ids = \App\Domain\Artwork\GalleryPresentation::orderArtworks(
+    $ids = GalleryPresentation::orderArtworks(
         Artwork::query()->where('artwork_category_id', $gallery->getKey()),
         $gallery->fresh(),
     )->pluck('id')->all();
@@ -87,6 +90,26 @@ it('persists native sort once while leaving Committed order unchanged and repeat
             ->and(AuditEvent::query()->count())->toBe($audits + 1)
             ->and(AdminNotification::query()->count())->toBe($notifications + 1);
     }
+});
+
+it('moves individual and selected artworks using the same stable one-slot ordering', function (): void {
+    $gallery = galleryFixtureCategory();
+    $artworks = collect(range(0, 3))->map(fn ($position) => galleryFixtureArtwork($gallery, ['position' => $position]));
+    [$a, $b, $c, $d] = $artworks->pluck('id')->all();
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id]);
+    $audits = AuditEvent::query()->count();
+
+    $editor->call('moveArtwork', $c, 'up')->assertHasNoErrors();
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$a, $c, $b, $d]);
+
+    $editor->set('selectedArtworkIds', [$c, $b])
+        ->call('moveSelectedArtworks', 'up')->assertHasNoErrors();
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
+        ->and(AuditEvent::query()->count())->toBe($audits + 2);
+
+    $editor->call('moveSelectedArtworks', 'up')->assertNotDispatched('admin-header-notification');
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
+        ->and(AuditEvent::query()->count())->toBe($audits + 2);
 });
 
 it('ignores malformed, foreign and out-of-range native sort requests', function (): void {

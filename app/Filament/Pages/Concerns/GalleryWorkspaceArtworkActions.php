@@ -3,16 +3,18 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkDraftService;
-use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\MediaReferenceCatalog;
 use App\Models\Artwork;
+use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -50,7 +52,11 @@ trait GalleryWorkspaceArtworkActions
             })
             ->action(function (array $data, array $arguments): void {
                 $artwork = $this->actionArtwork($arguments)->fresh();
-                $deleteFile = ($data['delete_media_file'] ?? false) === true;
+                // Skipping the Artwork confirmation never opts in to
+                // deleting the original Storage file or other references.
+                // Those destructive effects still require the review dialog.
+                $deleteFile = ! app(GalleryDeletionPreferences::class)->enabled()
+                    && ($data['delete_media_file'] ?? false) === true;
                 $asset = $this->availablePrimaryMediaAsset($arguments);
 
                 if ($deleteFile && (! $asset instanceof MediaAsset
@@ -61,10 +67,12 @@ trait GalleryWorkspaceArtworkActions
                 }
 
                 try {
-                    if ($deleteFile && $asset instanceof MediaAsset) {
+                    if ($deleteFile) {
                         // One media-domain transaction owns both the optional
                         // original deletion and the Gallery Artwork removal.
-                        app(MediaAssetEditorialService::class)->delete($asset, $artwork);
+                        app(MediaAssetEditorialService::class)->delete($asset, new MediaDeletionOptions(
+                            deleteArtworkIds: [(int) $artwork->getKey()],
+                        ));
                     } else {
                         app(ArtworkDraftService::class)->delete($artwork);
                     }
@@ -75,7 +83,7 @@ trait GalleryWorkspaceArtworkActions
                 } catch (\Throwable $exception) {
                     // Physical file cleanup can fail *after* a successful DB
                     // commit; distinguish that from an earlier failed mutation.
-                    if ($deleteFile && $asset instanceof MediaAsset
+                    if ($deleteFile
                         && ! Artwork::query()->whereKey($artwork->getKey())->exists()
                         && (string) $asset->fresh()?->getAttribute('state') === 'deleted') {
                         report($exception);
@@ -105,35 +113,7 @@ trait GalleryWorkspaceArtworkActions
             'Delete the Artwork slot. Optionally delete its independent Storage file and every remaining reference.',
             'Delete artwork',
             danger: true,
-        );
-    }
-
-    public function removeArtworkAction(): Action
-    {
-        $action = Action::make('removeArtwork')
-            ->label('Remove')
-            ->action(function (array $arguments): void {
-                try {
-                    app(ArtworkGalleryAssignmentService::class)->detach($this->actionArtwork($arguments));
-                } catch (ValidationException $exception) {
-                    $this->notifyValidationFailure('Artwork could not be removed', $exception);
-
-                    return;
-                }
-
-                $this->refreshWorkspaceAfterMutation();
-                app(AdminNotifier::class)->notification(
-                    title: 'Artwork removed from Gallery',
-                    status: 'success',
-                );
-            });
-
-        return AdminDialog::confirm(
-            $action,
-            'Remove artwork?',
-            'The artwork becomes unassigned. Its files in Storage stay intact and reusable.',
-            'Remove',
-            icon: AdminIcon::Detach,
+            condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
         );
     }
 
@@ -266,7 +246,7 @@ trait GalleryWorkspaceArtworkActions
                 'title' => (string) $artwork->getAttribute('title'),
                 'medium' => (string) ($artwork->getAttribute('medium') ?? ''),
                 'dimensions' => (string) ($artwork->getAttribute('dimensions') ?? ''),
-                'year' => $artwork->getAttribute('work_year'),
+                'year' => $artwork->getAttribute('year'),
                 'state' => $state,
                 'state_label' => (string) ($row['state_label'] ?? ucfirst($state)),
                 'readiness_label' => (string) ($row['readiness_label'] ?? '—'),
@@ -328,7 +308,6 @@ trait GalleryWorkspaceArtworkActions
             ->icon(AdminIcon::Delete->value)
             ->iconButton()
             ->color('danger')
-            ->disabled($published)
             ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
             ->action(function () use ($artworkId): void {
                 $this->replaceMountedAction('deleteArtwork', ['artwork' => $artworkId]);

@@ -5,7 +5,6 @@ namespace App\Filament\Resources\BlogPosts;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Resources\BlogPosts\Pages\EditBlogPost;
-use App\Filament\Resources\BlogPosts\Pages\ListBlogPosts;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\JournalEntryEditorSchema;
 use App\Models\BlogPost;
@@ -46,12 +45,14 @@ final class BlogPostResource extends Resource
             throw new LogicException('Blog posts must belong to a Blog Journal.');
         }
 
-        return route('journal.show', ['section' => $section->getAttribute('slug'), 'slug' => $post->getAttribute('slug')]);
+        return $section->isHome()
+            ? route('home.journal.show', ['slug' => $post->getKey()])
+            : route('journal.show', ['section' => $section->getAttribute('slug'), 'slug' => $post->getKey()]);
     }
 
     public static function getPages(): array
     {
-        return ['index' => ListBlogPosts::route('/'), 'edit' => EditBlogPost::route('/{record}/edit')];
+        return ['edit' => EditBlogPost::route('/{record}/edit')];
     }
 
     public static function canDelete(Model $record): bool

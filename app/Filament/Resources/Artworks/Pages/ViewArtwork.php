@@ -2,11 +2,14 @@
 
 namespace App\Filament\Resources\Artworks\Pages;
 
+use App\Domain\Artwork\ArtworkDate;
+use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Resources\Artworks\ArtworkResource;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
+use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -25,7 +28,8 @@ class ViewArtwork extends ViewRecord
             TextEntry::make('slug'),
             TextEntry::make('category.name')->label('Category'),
             TextEntry::make('state'),
-            TextEntry::make('work_date')->date(),
+            TextEntry::make('artwork_date')->label('Artwork date')
+                ->state(static fn (Artwork $record): ?string => ArtworkDate::display($record)),
             TextEntry::make('position'),
             TextEntry::make('medium'),
             TextEntry::make('dimensions'),
@@ -36,7 +40,10 @@ class ViewArtwork extends ViewRecord
                 ->state(function (Artwork $record): ?string {
                     /** @var ArtworkCategory|null $category */
                     $category = $record->getRelationValue('category');
-                    if ($record->getAttribute('state') !== 'published' || $category?->getAttribute('state') !== 'published') {
+                    // The publication state belongs to the Gallery's SiteSection,
+                    // not to ArtworkCategory, which has no "state" column.
+                    if ($record->getAttribute('state') !== 'published'
+                        || $category?->siteSection?->getAttribute('state') !== 'published') {
                         return null;
                     }
 
@@ -45,8 +52,8 @@ class ViewArtwork extends ViewRecord
                     $primary = $artworkMedia->firstWhere('role', 'primary');
                     $asset = $primary?->getRelationValue('mediaAsset');
                     /** @var MediaVariant|null $variant */
-                    $variant = $asset instanceof \App\Models\MediaAsset
-                        ? \App\Domain\Media\MediaPreviewVariant::preview($asset)
+                    $variant = $asset instanceof MediaAsset
+                        ? MediaPreviewVariant::preview($asset)
                         : null;
 
                     return $variant && app(PublicMedia::class)->isPublicVariant($variant) ? route('media.variant', $variant) : null;

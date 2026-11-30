@@ -3,6 +3,7 @@
 namespace App\Domain\Content;
 
 use App\Models\SiteSection;
+use App\Models\PublicContentSetting;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,11 +22,49 @@ final class SitePageHeading
         'dotted' => 'Dotted',
     ];
 
+    public const MODES = [
+        'inherit' => 'Use Pages defaults',
+        'show' => 'Show on this page',
+        'hide' => 'Hide on this page',
+    ];
+
+    public static function mode(SiteSection $section): string
+    {
+        $mode = $section->getAttribute('content_heading_mode');
+
+        return is_string($mode) && array_key_exists($mode, self::MODES)
+            ? $mode
+            : ((bool) $section->getAttribute('content_heading_enabled') ? 'show' : 'inherit');
+    }
+
+    /** @return array{enabled:bool, alignment:string, divider:string, text:string} */
+    public static function resolved(SiteSection $section): array
+    {
+        $mode = self::mode($section);
+        $general = PublicContentSetting::general();
+        $inherit = $mode === 'inherit';
+        $alignment = $inherit
+            ? $general->getAttribute('page_heading_alignment')
+            : $section->getAttribute('content_heading_alignment');
+        $divider = $inherit
+            ? $general->getAttribute('page_heading_divider')
+            : $section->getAttribute('content_heading_divider');
+
+        return [
+            'enabled' => $mode === 'show' || ($inherit && (bool) $general->getAttribute('page_heading_enabled')),
+            'alignment' => is_string($alignment) && array_key_exists($alignment, self::ALIGNMENTS) ? $alignment : 'left',
+            'divider' => is_string($divider) && array_key_exists($divider, self::DIVIDERS) ? $divider : 'none',
+            'text' => $inherit ? (string) $section->getAttribute('title') : self::text($section),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public static function formState(SiteSection $section): array
     {
         return [
-            'content_heading_enabled' => (bool) $section->getAttribute('content_heading_enabled'),
+            // The editor toggle is a local override, not effective visibility.
+            'content_heading_enabled' => self::mode($section) === 'show',
+            'content_heading_mode' => self::mode($section),
             'content_heading_override' => $section->getAttribute('content_heading_override'),
             'content_heading_alignment' => $section->getAttribute('content_heading_alignment') ?: 'left',
             'content_heading_divider' => $section->getAttribute('content_heading_divider') ?: 'none',
@@ -57,8 +96,18 @@ final class SitePageHeading
             throw ValidationException::withMessages(['content_heading_divider' => 'Choose a supported divider.']);
         }
 
+        $mode = $data['content_heading_mode'] ?? 'inherit';
+        if (! is_string($mode) || ! array_key_exists($mode, self::MODES)) {
+            throw ValidationException::withMessages([
+                'content_heading_mode' => 'Choose whether this page inherits or overrides the heading.',
+            ]);
+        }
+
         return [
-            'content_heading_enabled' => ($data['content_heading_enabled'] ?? false) === true,
+            'content_heading_mode' => $mode,
+            // The persisted compatibility flag always matches the local mode,
+            // never the globally resolved enabled state.
+            'content_heading_enabled' => $mode === 'show',
             'content_heading_override' => $override,
             'content_heading_alignment' => $alignment,
             'content_heading_divider' => $divider,

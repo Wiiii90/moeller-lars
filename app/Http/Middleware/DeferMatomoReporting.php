@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Analytics\MatomoConfiguration;
+use App\Domain\Analytics\MatomoReportingClient;
 use App\Jobs\RefreshMatomoReporting;
 use Closure;
 use Illuminate\Http\Request;
@@ -12,18 +13,6 @@ use Throwable;
 
 final class DeferMatomoReporting
 {
-    /**
-     * These values intentionally mirror MatomoReportingClient's cache contract.
-     * DeferMatomoReporting only stages an existing stale report or a short-lived
-     * loading sentinel into the canonical fresh slot; the reporting client
-     * remains the sole owner of live fetching and durable cache writes.
-     */
-    private const CACHE_NAMESPACE = 'analytics:matomo:v5';
-
-    private const CACHE_SCHEMA = 6;
-
-    private const PRESETS = ['today', '7d', '30d', '12m'];
-
     private const DEFAULT_PRESET = '30d';
 
     private const REFRESH_LOCK_SECONDS = 30;
@@ -40,18 +29,18 @@ final class DeferMatomoReporting
 
         try {
             $siteId = $this->configuration->siteId();
-            $freshKey = $this->cacheKey($siteId, $preset, 'fresh');
-            $staleKey = $this->cacheKey($siteId, $preset, 'stale');
+            $freshKey = MatomoReportingClient::cacheKey($siteId, $preset, 'fresh');
+            $staleKey = MatomoReportingClient::cacheKey($siteId, $preset, 'stale');
             $fresh = Cache::get($freshKey);
 
-            if ($this->isCurrentReport($fresh)) {
+            if (MatomoReportingClient::isCurrentReport($fresh)) {
                 return $next($request);
             }
 
             $stale = Cache::get($staleKey);
             Cache::put(
                 $freshKey,
-                is_array($stale) && $this->isCurrentReport($stale)
+                MatomoReportingClient::isCurrentReport($stale)
                     ? $this->staleForImmediateDisplay($stale)
                     : $this->loadingReport(),
                 60,
@@ -69,7 +58,7 @@ final class DeferMatomoReporting
             throw $exception;
         }
 
-        $refreshKey = $this->cacheKey($siteId, $preset, 'refreshing');
+        $refreshKey = MatomoReportingClient::cacheKey($siteId, $preset, 'refreshing');
         if (Cache::add($refreshKey, true, self::REFRESH_LOCK_SECONDS)) {
             try {
                 RefreshMatomoReporting::dispatch($siteId, $preset)
@@ -106,23 +95,13 @@ final class DeferMatomoReporting
 
                 $params = $call['params'] ?? null;
                 $preset = is_array($params) ? ($params[0] ?? null) : null;
-                if (is_string($preset) && in_array($preset, self::PRESETS, true)) {
+                if (is_string($preset) && in_array($preset, MatomoReportingClient::PRESETS, true)) {
                     return $preset;
                 }
             }
         }
 
         return self::DEFAULT_PRESET;
-    }
-
-    private function cacheKey(int $siteId, string $preset, string $freshness): string
-    {
-        return self::CACHE_NAMESPACE.":site:{$siteId}:{$preset}:{$freshness}";
-    }
-
-    private function isCurrentReport(mixed $report): bool
-    {
-        return is_array($report) && ($report['schema'] ?? null) === self::CACHE_SCHEMA;
     }
 
     /** @param array<string, mixed> $report
@@ -141,7 +120,7 @@ final class DeferMatomoReporting
     private function loadingReport(): array
     {
         return [
-            'schema' => self::CACHE_SCHEMA,
+            'schema' => MatomoReportingClient::CACHE_SCHEMA,
             'status' => 'loading',
             'cache' => 'deferred',
             'message' => 'Analytics data is loading in the background.',

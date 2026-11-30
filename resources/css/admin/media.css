@@ -601,30 +601,52 @@
 }
 
 /* Media-specific view and interaction polish. */
+/* One shared List / Grid / Dense view-control presentation for Storage
+ * and Gallery. The six-cell toolbar handles Wide labels and Compact icons. */
 .media-workspace__view-options {
-    display: inline-flex;
+    display: grid;
+    width: max-content;
+    min-width: 0;
     min-height: var(--admin-control-height);
-    gap: .18rem;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    gap: .12rem;
     align-items: center;
 }
-
 .media-workspace__view-option {
-    display: grid;
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    place-items: center;
+    display: inline-flex !important;
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    height: var(--admin-control-height);
+    padding-inline: .35rem;
+    flex-direction: row !important;
+    flex-wrap: nowrap;
+    gap: .3rem;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
     border: 1px solid transparent;
     border-radius: .2rem;
     background: transparent;
     color: var(--admin-muted);
     cursor: pointer;
 }
+.media-workspace__view-option.is-active {
+    border-color: var(--admin-accent);
+    background: var(--admin-subtle);
+    color: var(--admin-text);
+}
 
 .media-workspace__view-icon,
 .media-workspace__action-icon {
     width: 1rem;
     height: 1rem;
+    flex: 0 0 1rem;
+}
+.media-workspace__view-option > .admin-action__label {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }
 
 .media-workspace .media-workspace__filename-button {
@@ -731,7 +753,21 @@
 }
 
 .media-workspace__dropzone-copy {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
+    gap: .4rem;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.media-workspace__dropzone-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: .35rem;
+    flex: 0 0 auto;
+    color: var(--admin-muted);
 }
 
 .media-workspace__upload-progress {
@@ -759,9 +795,13 @@
 
 .media-workspace__upload-progress-fill {
     width: 0;
-    background: var(--admin-muted);
-    transition: width .12s linear;
+    background: var(--admin-accent);
+    transition: width .4s ease-out;
 }
+
+/* The width is always the last confirmed transfer or ingest milestone.
+ * A short transition only interpolates the visual step; it cannot advance
+ * the reported value or simulate server-side processing. */
 
 /* Media-specific delete-dialog content; shared modal geometry/chrome lives in dialog-contract.css. */
 .media-delete-dialog {
@@ -783,7 +823,13 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     border-block: 1px solid var(--admin-line);
-    scrollbar-gutter: stable;
+    scrollbar-width: none;
+}
+
+.media-delete-dialog__references::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 .media-delete-dialog__references > div {
@@ -816,13 +862,142 @@
 
 
 
-.admin-media-picker--visual .fi-select-input-ctn > .fi-dropdown-panel {
-    max-height: min(24rem, 55vh);
-    overflow-y: auto;
-    overscroll-behavior: contain;
+/* The single MediaAssetPicker uses the native popover top layer. Its list
+ * stays in the same Filament/Alpine component state and escapes every Stage,
+ * table and dialog overflow/mask ancestor without disabling their scrolling. */
+.admin-media-picker {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--admin-text);
 }
 
-.admin-media-picker--visual .fi-select-input-ctn > .fi-dropdown-panel > .fi-dropdown-list {
+.admin-media-picker__selected {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+}
+
+.admin-media-picker__trigger {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    gap: .5rem;
+    padding: .2rem .35rem;
+    align-items: center;
+    color: inherit;
+    text-align: left;
+}
+
+.admin-media-picker__value {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.admin-media-picker__placeholder {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--admin-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-media-picker__chevron {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+}
+
+.admin-media-picker__clear {
+    display: grid;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    place-items: center;
+    color: var(--admin-muted);
+}
+
+.admin-media-picker__clear svg {
+    width: .875rem;
+    height: .875rem;
+}
+
+.admin-media-picker__clear:hover,
+.admin-media-picker__clear:focus-visible {
+    color: var(--admin-text);
+}
+
+.admin-media-picker__dropdown {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: calc(100vw - 1rem);
+    overflow: hidden;
+    border: 1px solid var(--admin-line);
+    border-radius: var(--admin-overlay-corner-radius);
+    background: var(--admin-control-popover-surface);
+    box-shadow: 0 .65rem 1.5rem rgb(0 0 0 / 12%);
+}
+.admin-media-picker__dropdown:popover-open {
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-media-picker__search {
+    display: block;
+    width: 100%;
+    min-height: 2.25rem;
+    padding: .45rem .65rem;
+    border: 0;
+    border-bottom: 1px solid var(--admin-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--admin-text);
+    font-size: .75rem;
+    outline: none;
+}
+
+.admin-media-picker__list {
+    flex: 0 1 auto;
+    max-height: min(24rem, 55vh, var(--admin-media-picker-list-max-height, 24rem));
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.admin-media-picker__list::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.admin-media-picker__option {
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% - var(--admin-select-option-inset) - var(--admin-select-option-inset));
+    min-height: var(--admin-select-option-min-height);
+    margin-inline: var(--admin-select-option-inset);
+    padding: var(--admin-select-option-padding-y) var(--admin-select-option-padding-x);
+    border: 0;
+    border-radius: 0;
+    color: var(--admin-text);
+    background: var(--admin-control-popover-surface);
+    font-size: var(--admin-control-value-size);
+    line-height: 1.2;
+    cursor: pointer;
+    text-align: left;
+}
+
+/* One visual grid for the shared picker, used by Exhibition and
+ * Dummy Gallery with their respective eligible Media/Artwork sources. */
+.admin-media-picker--visual .admin-media-picker__list {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
     gap: 1px;
@@ -830,21 +1005,36 @@
     background: var(--admin-line);
 }
 
-.admin-media-picker--visual .fi-select-input-option {
-    display: block;
+.admin-media-picker--visual .admin-media-picker__option {
+    width: 100%;
     min-width: 0;
-    padding: 0;
-    border: 0;
-    background: var(--admin-surface);
+    margin-inline: 0;
+    /* Keep the accepted vertical breathing room, equally on every side. */
+    padding: var(--admin-select-option-padding-y);
 }
 
-.admin-media-picker--visual .fi-select-input-option:is(:hover, :focus-visible, .fi-selected) {
+.admin-media-picker__option:is(:hover, :focus-visible, .fi-selected) {
     background: var(--admin-subtle);
 }
 
-.admin-media-picker--visual .fi-select-input-option:focus-visible {
+.admin-media-picker__option:focus-visible,
+.admin-media-picker__trigger:focus-visible {
     outline: 2px solid var(--admin-text);
     outline-offset: -2px;
+}
+
+.admin-media-picker__status {
+    display: block;
+    width: 100%;
+    padding: .6rem;
+    color: var(--admin-muted);
+    font-size: .7rem;
+    text-align: center;
+}
+
+.admin-media-picker__retry {
+    cursor: pointer;
+    color: var(--admin-accent);
 }
 
 .admin-media-choice {
@@ -899,18 +1089,47 @@
     font-size: .65rem;
 }
 
-.admin-media-picker--visual .fi-select-input-value-label .admin-media-choice {
+/* Selected Media Files remain ordinary underline Selects, but keep a small
+ * preview alongside a single-line filename. The popup above retains its
+ * existing visual Storage thumbnail grid without a second picker control. */
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice {
     display: flex;
     align-items: center;
     gap: .5rem;
+    min-width: 0;
+    width: 100%;
 }
 
-.admin-media-picker--visual .fi-select-input-value-label .admin-media-choice__preview {
-    width: 2rem;
-    height: 2rem;
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice__preview {
+    width: 1.5rem;
+    height: 1.5rem;
     flex: none;
+    aspect-ratio: 1;
 }
 
-.admin-media-picker--visual .fi-select-input-value-label .admin-media-choice__meta {
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice__preview:has(.admin-media-choice__unavailable),
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice__meta small {
+    display: none;
+}
+
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice__meta {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
     padding: 0;
+}
+
+.admin-media-picker--visual .admin-media-picker__value .admin-media-choice__meta strong {
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .media-workspace__upload-progress-fill {
+        transition: none;
+    }
 }

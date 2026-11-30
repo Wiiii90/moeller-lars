@@ -2,15 +2,19 @@
 
 namespace App\Domain\Content;
 
+use App\Domain\Admin\AdminAuditService;
+use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Validator;
 
 final class JournalSettingsService
 {
     public function __construct(
         private readonly SiteSectionIdentityService $identity,
         private readonly SiteSectionEditorialService $sections,
+        private readonly AdminAuditService $audit,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -25,7 +29,7 @@ final class JournalSettingsService
             throw ValidationException::withMessages(['template' => 'Choose Blog or Exhibitions.']);
         }
         $title = $this->requiredText($data['title'] ?? null, 'title', 160, 'A Journal title is required.');
-        $navigationLabel = $data['navigation_label'] ?? null;
+        $navigationLabel = $data['navigation_label'] ?? $section->getAttribute('navigation_label');
         if ($navigationLabel !== null && ! is_string($navigationLabel)) {
             throw ValidationException::withMessages(['navigation_label' => 'The navigation label must be text.']);
         }
@@ -54,14 +58,78 @@ final class JournalSettingsService
             $updated = $this->identity->update(
                 $fresh,
                 $title,
-                is_string($data['slug'] ?? null) ? $data['slug'] : null,
+                is_string($data['slug'] ?? null) ? $data['slug'] : (string) $fresh->getAttribute('slug'),
                 $navigationLabel,
             );
             if ((string) $updated->getAttribute('template') !== $templateValue) {
                 $updated = $this->sections->updateJournalTemplate($updated, $templateValue);
             }
+
             return $updated;
         });
+    }
+
+    /** @return array<string, bool|string> */
+    public function displayValues(SiteSection $section): array
+    {
+        return $this->valuesFor(JournalSetting::forSection($section));
+    }
+
+    /** @return array<string, bool|string> */
+    public function editorDefaults(SiteSection $section): array
+    {
+        $values = $this->displayValues($section);
+
+        // Every entry owns its Gallery presentation. No Journal setting is
+        // consulted to decide the type of an individual Blog/Exhibition Gallery.
+        $defaults = [
+            'gallery_presentation' => $section->journalTemplate() === JournalTemplate::Blog ? 'sequence' : 'grid',
+            'image_viewer_enabled' => $values['default_settings_enabled']
+                ? $values['default_image_viewer_enabled'] : false,
+        ];
+        if ($section->journalTemplate() === JournalTemplate::Exhibitions) {
+            $defaults['gallery_enabled'] = false;
+        }
+
+        return $defaults;
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateDisplay(SiteSection $section, array $data): bool
+    {
+        if ($section->nodeType() !== SiteSectionType::Journal) {
+            throw ValidationException::withMessages(['section' => 'Only Journals have Journal presentation settings.']);
+        }
+
+        return DB::transaction(function () use ($section, $data): bool {
+            $setting = JournalSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->firstOrFail();
+            $source = $this->valuesFor($setting);
+            $values = Validator::make([...$source, ...array_intersect_key($data, $source)], [
+                'default_settings_enabled' => ['required', 'boolean'],
+                'default_image_viewer_enabled' => ['required', 'boolean'],
+                'default_video_controls_enabled' => ['required', 'boolean'],
+            ])->validate();
+
+            $setting->fill($values);
+            if (! $setting->isDirty()) {
+                return false;
+            }
+
+            $setting->save();
+            $this->audit->record($this->audit->requireActor(), 'journal_setting.updated', 'journal_setting', (int) $setting->getKey());
+
+            return true;
+        });
+    }
+
+    /** @return array<string, bool> */
+    private function valuesFor(JournalSetting $setting): array
+    {
+        return [
+            'default_settings_enabled' => (bool) $setting->getAttribute('default_settings_enabled'),
+            'default_image_viewer_enabled' => (bool) $setting->getAttribute('default_image_viewer_enabled'),
+            'default_video_controls_enabled' => (bool) ($setting->getAttribute('default_video_controls_enabled') ?? true),
+        ];
     }
 
     private function requiredText(mixed $value, string $field, int $maxLength, string $message): string

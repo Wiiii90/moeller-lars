@@ -1,9 +1,7 @@
 @php
     $label = $section['navigation_label'] ?: $section['title'];
     $isChild = (int) $section['depth'] === 1;
-    $isHome = $section['type'] === \App\Domain\Content\SiteSectionType::Home->value;
-    $homeState = $isHome ? app(\App\Filament\Support\HomeSettingsDialog::class)->tableState() : null;
-    $homeTemplateOptions = $isHome ? \App\Domain\Content\HomeTemplate::options() : [];
+    $isHome = $section['is_home'];
 @endphp
 
 <div
@@ -44,16 +42,17 @@
     </div>
 
     <div class="admin-pages__type" role="cell" data-cell="page-type">
-        @if ($isHome)
-            <span class="admin-inline-control-value">{{ __('Landing Page') }}</span>
-        @elseif ($section['can_convert'])
+        @if ($section['can_convert'])
             <select
                 class="admin-inline-select"
                 aria-label="Page type for {{ $label }}"
-                wire:change="convertSectionType({{ $section['id'] }}, $event.target.value)"
+                x-data
+                x-on:change="$wire.convertSectionType({{ $section['id'] }}, $event.target.value).then(type => { $el.value = type })"
             >
                 @foreach ($editableTypeOptions as $value => $typeLabel)
-                    <option value="{{ $value }}" @selected($section['type'] === $value)>{{ $typeLabel }}</option>
+                    @unless ($isHome && $value === \App\Domain\Content\SiteSectionType::NavigationNode->value)
+                        <option value="{{ $value }}" @selected($section['type'] === $value)>{{ $typeLabel }}</option>
+                    @endunless
                 @endforeach
             </select>
         @else
@@ -62,21 +61,23 @@
     </div>
 
     <div class="admin-pages__template" role="cell" data-cell="template">
-        @if ($isHome)
+        @if ($section['type'] === \App\Domain\Content\SiteSectionType::Gallery->value)
             <select
                 class="admin-inline-select"
-                aria-label="Home template"
-                wire:change="changeHomeTemplate({{ $section['id'] }}, $event.target.value)"
+                aria-label="Gallery template for {{ $label }}"
+                x-data
+                x-on:change="$wire.changeGalleryTemplate({{ $section['id'] }}, $event.target.value).then(template => { $el.value = template })"
             >
-                @foreach ($homeTemplateOptions as $value => $templateLabel)
-                    <option value="{{ $value }}" @selected(($homeState['template'] ?? null) === $value)>{{ $templateLabel }}</option>
+                @foreach (\App\Domain\Content\GalleryTemplate::options() as $value => $templateLabel)
+                    <option value="{{ $value }}" @selected($section['template'] === $value)>{{ __($templateLabel) }}</option>
                 @endforeach
             </select>
         @elseif ($section['type'] === \App\Domain\Content\SiteSectionType::Journal->value)
             <select
                 class="admin-inline-select"
                 aria-label="Journal template for {{ $label }}"
-                wire:change="changeJournalTemplate({{ $section['id'] }}, $event.target.value)"
+                x-data
+                x-on:change="$wire.changeJournalTemplate({{ $section['id'] }}, $event.target.value).then(template => { $el.value = template })"
             >
                 @foreach ($journalTemplateOptions as $value => $templateLabel)
                     <option value="{{ $value }}" @selected($section['template'] === $value)>{{ $templateLabel }}</option>
@@ -88,62 +89,15 @@
     <div class="admin-pages__utility-grid" role="presentation">
         <div class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--move-state-delete admin-toolbar admin-pages__row-actions" role="cell" data-cell="actions" aria-label="Actions for {{ $label }}">
             @if ($isHome)
-                @if ($homeState['skip_home'] ?? false)
-                    <div
-                        class="admin-pages__redirect-target"
-                        x-data="{ open: false }"
-                        x-on:click.outside="open = false"
-                        x-on:keydown.escape.window="open = false"
-                    >
-                        <button
-                            class="admin-action admin-action--with-icon"
-                            type="button"
-                            x-on:click="open = ! open"
-                            x-bind:aria-expanded="open.toString()"
-                            aria-haspopup="menu"
-                            aria-label="Skip Home destination: {{ $homeState['skip_target_label'] ?: 'next page' }}. Change destination"
-                            title="Change Skip Home destination"
-                        >
-                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Redirect->mini()" class="admin-action__icon" />
-                            <span class="admin-action__label">{{ $homeState['skip_target_label'] ?: 'Next page' }}</span>
-                        </button>
-                        <div class="admin-selection__menu" role="menu" x-cloak x-show="open">
-                            <button
-                                class="admin-action"
-                                type="button"
-                                role="menuitemradio"
-                                aria-checked="{{ $homeState['skip_target_section_id'] === null ? 'true' : 'false' }}"
-                                wire:click="changeSkipHomeTarget('')"
-                                x-on:click="open = false"
-                            >{{ __('Next page in order') }}</button>
-                            @foreach ($homeState['skip_target_options'] as $targetId => $targetLabel)
-                                <button
-                                    class="admin-action"
-                                    type="button"
-                                    role="menuitemradio"
-                                    aria-checked="{{ (int) $homeState['skip_target_section_id'] === (int) $targetId && $homeState['skip_target_section_id'] !== null ? 'true' : 'false' }}"
-                                    wire:click="changeSkipHomeTarget('{{ (int) $targetId }}')"
-                                    x-on:click="open = false"
-                                >{{ $targetLabel }}</button>
-                            @endforeach
-                        </div>
-                    </div>
-                @else
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                @endif
+                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
+                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
 
                 <x-admin.row-action
                     :action="\App\Filament\Support\AdminRowAction::Edit"
-                    wire:click="mountAction('editHome')"
+                    wire:click="mountAction('editPage', { section: {{ $section['id'] }} })"
                 />
 
-                <x-admin.row-action
-                    :action="($homeState['skip_home'] ?? false) ? \App\Filament\Support\AdminRowAction::ShowHome : \App\Filament\Support\AdminRowAction::SkipHome"
-                    wire:click="toggleSkipHome"
-                    wire:loading.attr="disabled"
-                    wire:target="toggleSkipHome"
-                />
+                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
 
                 <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
             @else

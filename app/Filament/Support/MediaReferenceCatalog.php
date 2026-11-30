@@ -2,18 +2,19 @@
 
 namespace App\Filament\Support;
 
-use App\Domain\Content\HomeTemplate;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
-use App\Filament\Resources\PublicContentSettings\PublicContentSettingResource;
+use App\Filament\Pages\General;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -29,13 +30,10 @@ final class MediaReferenceCatalog
     /** @var array<int, list<array{type:string,label:string,url:?string}>>|null */
     private ?array $contentReferenceRowsByMediaId = null;
 
-    private ?HomePresentationSetting $homeSettings = null;
-
-    private bool $homeSettingsLoaded = false;
-
     public function __construct(
         private readonly SiteNodePresentation $presentation,
         private readonly MediaReferenceQuery $referenceQuery,
+        private readonly JournalEntryMediaService $journalMedia,
     ) {}
 
     /** @return list<array{label:string,options:list<array{value:string,label:string}>}> */
@@ -196,8 +194,14 @@ final class MediaReferenceCatalog
         ]);
     }
 
-    /** @return list<array{type:string,label:string,url:?string}> */
-    public function references(MediaAsset $asset): array
+    /**
+     * A deletion preview supplies its complete selected asset IDs. Normal
+     * Storage listings omit them and do not compute deletion consequences.
+     *
+     * @param list<int>|null $deletingAssetIds
+     * @return list<array<string,mixed>>
+     */
+    public function references(MediaAsset $asset, ?array $deletingAssetIds = null): array
     {
         $rows = [];
         $kind = MediaTypePolicy::kind((string) $asset->getAttribute('mime_type'));
@@ -219,6 +223,10 @@ final class MediaReferenceCatalog
                 'type' => 'Gallery: '.$gallery,
                 'label' => (string) $artwork->getAttribute('title').' — '.($role === 'primary' ? 'Primary ' : 'Additional ').$noun,
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
+                // Only primary Artwork references own an optional Artwork
+                // deletion checkbox in the Storage confirmation.
+                'artwork_id' => (int) $artwork->getKey(),
+                'primary_artwork_id' => $role === 'primary' ? (int) $artwork->getKey() : null,
             ];
         }
 
@@ -238,33 +246,61 @@ final class MediaReferenceCatalog
             }
 
             $node = $entry->getRelationValue('siteSection');
-            $role = match ((string) $usage->getAttribute('role')) {
+            $mediaRole = (string) $usage->getAttribute('role');
+            $role = match ($mediaRole) {
                 JournalEntryMedia::ROLE_COVER => 'Cover image',
                 JournalEntryMedia::ROLE_GALLERY => 'Gallery image',
                 default => 'Journal image',
             };
-            $rows[] = [
+            $row = [
                 'type' => 'Journal: '.$template,
                 'label' => (string) $entry->getAttribute('title').' — '.$role,
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
+                'journal_entry_id' => ($entry instanceof BlogPost ? 'blog:' : 'exhibition:').$entry->getKey(),
             ];
-        }
 
-        foreach ($this->contentReferenceRowsByMediaId()[(int) $asset->getKey()] ?? [] as $row) {
+            if ($deletingAssetIds !== null && $mediaRole === JournalEntryMedia::ROLE_GALLERY) {
+                $fallback = $this->journalMedia->carouselFallbackAfterRemoving($entry, $deletingAssetIds);
+                if ($fallback !== null) {
+                    $row['impact'] = 'Carousel changes to Slideshow ('
+                        .$fallback['before'].' → '.$fallback['after'].' gallery files) if the selected files are deleted.';
+                }
+            }
             $rows[] = $row;
         }
 
-        foreach ($asset->getRelation('siteIdentitySettings') as $setting) {
+        foreach ($this->contentReferenceRowsByMediaId()[(int) $asset->getKey()] ?? [] as $row) {
+            if ($deletingAssetIds !== null && isset($row['blog_post_id'])) {
+                $post = BlogPost::query()->find((int) $row['blog_post_id']);
+                $nextState = $post instanceof BlogPost
+                    ? $this->journalMedia->blogRichTextStateAfterRemoving($post, $deletingAssetIds)
+                    : null;
+                if ($nextState === 'unpublished') {
+                    $row['impact'] = 'This published Blog will be unpublished because its Rich Text becomes empty.';
+                } elseif ($nextState === 'draft') {
+                    $row['impact'] = 'This scheduled Blog will return to Draft because its Rich Text becomes empty.';
+                }
+            }
+            $rows[] = $row;
+        }
+
+        if ($asset->getRelation('siteIdentitySettings')->isNotEmpty()) {
             $rows[] = [
                 'type' => 'Site identity',
                 'label' => 'Favicon',
-                'url' => PublicContentSettingResource::getUrl('edit', ['record' => $setting->getKey()]),
+                'url' => General::getUrl(),
             ];
         }
 
         $unique = [];
         foreach ($rows as $row) {
-            $unique[implode('|', [$row['type'], $row['label'], $row['url'] ?? ''])] = $row;
+            // Different Artworks can legitimately share the same title,
+            // Gallery and media role. Never merge their delete choices.
+            $unique[implode('|', [
+                $row['type'], $row['label'], $row['url'] ?? '',
+                $row['artwork_id'] ?? '',
+                $row['journal_entry_id'] ?? $row['blog_post_id'] ?? '',
+            ])] = $row;
         }
 
         return array_values($unique);
@@ -295,6 +331,30 @@ final class MediaReferenceCatalog
     }
 
     /** @return EloquentCollection<int, SiteSection> */
+    /** @return EloquentCollection<int, SiteSection> */
+    private function heroNodes(): EloquentCollection
+    {
+        return $this->nodes()->filter(
+            fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::Gallery
+                && $node->galleryTemplate() === GalleryTemplate::HeroArtworks,
+        );
+    }
+
+    /** @return list<int> */
+    private function heroMediaIds(SiteSection $node): array
+    {
+        if ($node->nodeType() !== SiteSectionType::Gallery
+            || $node->galleryTemplate() !== GalleryTemplate::HeroArtworks) {
+            return [];
+        }
+        /** @var GalleryHeroSetting|null $settings */
+        $settings = GalleryHeroSetting::query()->where('site_section_id', $node->getKey())->first();
+
+        return $settings instanceof GalleryHeroSetting
+            ? $this->referenceQuery->galleryHeroMediaIds($settings)
+            : [];
+    }
+
     private function journalNodes(): EloquentCollection
     {
         return $this->nodes()
@@ -304,7 +364,7 @@ final class MediaReferenceCatalog
     private function homeNode(): ?SiteSection
     {
         $node = $this->nodes()->first(
-            fn (SiteSection $candidate): bool => $candidate->nodeType() === SiteSectionType::Home,
+            fn (SiteSection $candidate): bool => $candidate->isHome(),
         );
 
         return $node instanceof SiteSection ? $node : null;
@@ -327,16 +387,32 @@ final class MediaReferenceCatalog
     private function applyKindDestination(Builder $query, SiteSectionType $type): void
     {
         if ($type === SiteSectionType::Gallery) {
-            $ids = $this->nodes()
+            $categoryIds = $this->nodes()
                 ->filter(fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::Gallery)
                 ->pluck('artwork_category_id')
                 ->filter(static fn (mixed $id): bool => is_numeric($id))
                 ->map(static fn (mixed $id): int => (int) $id)
-                ->values()
-                ->all();
-            $ids === []
-                ? $query->whereRaw('1 = 0')
-                : $query->whereHas('artworks', fn (Builder $artwork) => $artwork->whereIn('artwork_category_id', $ids));
+                ->values()->all();
+            $heroIds = [];
+            foreach ($this->heroNodes() as $node) {
+                $heroIds = array_merge($heroIds, $this->heroMediaIds($node));
+            }
+            $heroIds = array_values(array_unique($heroIds));
+
+            if ($categoryIds === [] && $heroIds === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where(function (Builder $assets) use ($categoryIds, $heroIds): void {
+                    if ($categoryIds !== []) {
+                        $assets->whereHas('artworks', fn (Builder $artwork) => $artwork->whereIn('artwork_category_id', $categoryIds));
+                    }
+                    if ($heroIds !== []) {
+                        $categoryIds !== []
+                            ? $assets->orWhereIn('media_assets.id', $heroIds)
+                            : $assets->whereIn('media_assets.id', $heroIds);
+                    }
+                });
+            }
 
             return;
         }
@@ -368,14 +444,26 @@ final class MediaReferenceCatalog
     /** @param Builder<MediaAsset> $query */
     private function applyGalleryDestination(Builder $query, SiteSection $node): void
     {
-        $id = $node->getAttribute('artwork_category_id');
-        if (! is_numeric($id)) {
+        $galleryId = $node->getAttribute('artwork_category_id');
+        $heroIds = $this->heroMediaIds($node);
+
+        if (! is_numeric($galleryId) && $heroIds === []) {
             $query->whereRaw('1 = 0');
 
             return;
         }
 
-        $query->whereHas('artworks', fn (Builder $artwork) => $artwork->where('artwork_category_id', (int) $id));
+        $query->where(function (Builder $assets) use ($galleryId, $heroIds): void {
+            if (is_numeric($galleryId)) {
+                $assets->whereHas('artworks',
+                    fn (Builder $artwork) => $artwork->where('artwork_category_id', (int) $galleryId));
+            }
+            if ($heroIds !== []) {
+                is_numeric($galleryId)
+                    ? $assets->orWhereIn('media_assets.id', $heroIds)
+                    : $assets->whereIn('media_assets.id', $heroIds);
+            }
+        });
     }
 
     /** @param Builder<MediaAsset> $query */
@@ -408,28 +496,19 @@ final class MediaReferenceCatalog
     /** @param Builder<MediaAsset> $query */
     private function applyHomeDestination(Builder $query): void
     {
-        $settings = $this->homeSettings();
-        if (! $settings instanceof HomePresentationSetting) {
+        $home = $this->homeNode();
+        if (! $home instanceof SiteSection) {
             $query->whereRaw('1 = 0');
 
             return;
         }
 
-        $ids = $this->referenceQuery->mediaIdsForHome($settings);
-        $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
-    }
-
-    private function homeSettings(): ?HomePresentationSetting
-    {
-        if ($this->homeSettingsLoaded) {
-            return $this->homeSettings;
-        }
-
-        $this->homeSettingsLoaded = true;
-        $settings = HomePresentationSetting::query()->first();
-        $this->homeSettings = $settings instanceof HomePresentationSetting ? $settings : null;
-
-        return $this->homeSettings;
+        match ($home->nodeType()) {
+            SiteSectionType::Gallery => $this->applyGalleryDestination($query, $home),
+            SiteSectionType::Journal => $this->applyJournalDestination($query, $home),
+            SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, $home),
+            default => $query->whereRaw('1 = 0'),
+        };
     }
 
     /** @return array<int, list<array{type:string,label:string,url:?string}>> */
@@ -452,6 +531,7 @@ final class MediaReferenceCatalog
                     'type' => 'Journal: Blog',
                     'label' => (string) $post->getAttribute('title').' — Rich Text image',
                     'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
+                    'blog_post_id' => (int) $post->getKey(),
                 ]);
             }
         }
@@ -481,18 +561,10 @@ final class MediaReferenceCatalog
                 $type = $component['type'] ?? null;
                 $mediaId = $component['media_asset_id'] ?? null;
 
-                if ($type === 'image' && is_numeric($mediaId) && (int) $mediaId > 0) {
+                if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true) && is_numeric($mediaId) && (int) $mediaId > 0) {
                     $this->appendReferenceRow($rows, (int) $mediaId, [
                         'type' => 'Custom Page: '.$this->nodeLabel($node),
-                        'label' => 'Image component',
-                        'url' => $this->presentation->workspaceUrl($node),
-                    ]);
-                }
-
-                if ($type === 'list' && is_numeric($mediaId) && (int) $mediaId > 0) {
-                    $this->appendReferenceRow($rows, (int) $mediaId, [
-                        'type' => 'Custom Page: '.$this->nodeLabel($node),
-                        'label' => 'List component image',
+                        'label' => $type === 'video' ? 'Video component' : 'Image component',
                         'url' => $this->presentation->workspaceUrl($node),
                     ]);
                 }
@@ -508,50 +580,21 @@ final class MediaReferenceCatalog
                     }
                 }
 
-                if ($type === 'list' && is_array($component['items'] ?? null)) {
-                    foreach ($component['items'] as $item) {
-                        if (! is_array($item) || ! is_string($item['body'] ?? null)) {
-                            continue;
-                        }
-                        $itemTitle = trim((string) ($item['title'] ?? ''));
-                        foreach (RichTextMediaReference::ids($item['body']) as $richTextMediaId) {
-                            $this->appendReferenceRow($rows, $richTextMediaId, [
-                                'type' => 'Custom Page: '.$this->nodeLabel($node),
-                                'label' => $itemTitle === '' ? 'List item Rich Text' : 'List item Rich Text · '.$itemTitle,
-                                'url' => $this->presentation->workspaceUrl($node),
-                            ]);
-                        }
-                    }
-                }
             }
         }
 
-        $homeNode = $this->homeNode();
-        $homeUrl = $homeNode instanceof SiteSection ? $this->presentation->workspaceUrl($homeNode) : null;
-        foreach (HomePresentationSetting::query()->get(['id', 'configuration']) as $settings) {
-            foreach ([HomeTemplate::UnderConstruction, HomeTemplate::Custom] as $template) {
-                foreach ($settings->components($template) as $component) {
-                    if (($component['type'] ?? null) === 'image'
-                        && is_numeric($component['media_asset_id'] ?? null)
-                        && (int) $component['media_asset_id'] > 0) {
-                        $this->appendReferenceRow($rows, (int) $component['media_asset_id'], [
-                            'type' => 'Home: '.$template->label(),
-                            'label' => 'Image component',
-                            'url' => $homeUrl,
-                        ]);
-                    }
+        foreach (GalleryHeroSetting::query()->with('siteSection')->get(['id', 'site_section_id', 'configuration']) as $setting) {
+            $node = $setting->getRelationValue('siteSection');
+            if (! $node instanceof SiteSection) {
+                continue;
+            }
 
-                    if (($component['type'] ?? null) === 'text' && is_string($component['body'] ?? null)) {
-                        $title = trim((string) ($component['title'] ?? ''));
-                        foreach (RichTextMediaReference::ids($component['body']) as $mediaId) {
-                            $this->appendReferenceRow($rows, $mediaId, [
-                                'type' => 'Home: '.$template->label(),
-                                'label' => $title === '' ? 'Rich Text component' : 'Rich Text · '.$title,
-                                'url' => $homeUrl,
-                            ]);
-                        }
-                    }
-                }
+            foreach ($this->referenceQuery->galleryHeroMediaIds($setting) as $mediaId) {
+                $this->appendReferenceRow($rows, $mediaId, [
+                    'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
+                    'label' => 'Selected Storage Hero candidate',
+                    'url' => $this->presentation->workspaceUrl($node),
+                ]);
             }
         }
 

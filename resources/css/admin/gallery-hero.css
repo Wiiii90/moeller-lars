@@ -1,0 +1,531 @@
+/* Gallery Hero presentation. Shared Admin primitives own its controls and tables. */
+
+/* Source Actions have one common track model for regular and Dummy Galleries.
+ * The header and body use the same shared, content-sized Hero action rail. */
+.gallery-hero-source-table {
+    --gallery-hero-source-actions-width: var(--admin-row-actions-hero-source-width);
+}
+
+.gallery-hero-source-table--gallery-order {
+    --gallery-hero-source-actions-width: var(--admin-row-actions-hero-ranked-width);
+}
+
+.gallery-hero-source-table__action-slot {
+    display: block;
+    min-width: 0;
+}
+
+/* Expanded source groups are one visual unit: no row separators between
+ * the Gallery and its candidates, or among those candidates. The last
+ * candidate keeps the canonical separator before the next Gallery. */
+.gallery-hero-source-table .gallery-hero-source-table__group:has(+ .gallery-hero-source-table__candidate-row) > td,
+.gallery-hero-source-table .gallery-hero-source-table__candidate-row:has(+ .gallery-hero-source-table__candidate-row) > td {
+    border-bottom: 0 !important;
+}
+
+/* The actions header, column and stable row rail share one source-mode width. */
+.gallery-hero-source-table__col-actions {
+    width: var(--gallery-hero-source-actions-width);
+}
+.gallery-hero-source-table .admin-table__actions .admin-row-actions-heading {
+    width: var(--gallery-hero-source-actions-width);
+    margin-inline-start: 0;
+    padding-inline-start: .25rem;
+}
+@container admin-table (max-width: 64rem) {
+    .gallery-hero-source-table--gallery-order table {
+        --gallery-hero-source-actions-width: var(--admin-row-actions-hero-ranked-compact-width);
+    }
+}
+@container admin-table (max-width: 38rem) {
+    .gallery-hero-source-table:not(.gallery-hero-source-table--gallery-order) table {
+        --gallery-hero-source-actions-width: var(--admin-row-actions-hero-compact-width);
+    }
+}
+
+.gallery-hero-source-table__gallery-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.gallery-hero-source-table__gallery-link--button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.gallery-hero-source-table__gallery-link:is(:hover, :focus-visible) {
+    color: var(--admin-accent-strong);
+    text-decoration: underline;
+}
+
+.gallery-hero-surface {
+    min-width: 0;
+    align-items: stretch;
+}
+
+.gallery-hero-rail__empty {
+    color: var(--admin-faint);
+    font-size: .66rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.gallery-hero-rail {
+    /* Rows retain fixed Chance and right-aligned Actions tracks without a retired Drag column. */
+    --gallery-hero-candidate-tracks: 1.9rem 3.7rem minmax(0, 1fr) 5.5rem 7.25rem;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--admin-line);
+    border-bottom: 0;
+}
+
+.gallery-hero-rail__summary {
+    display: grid;
+    gap: .45rem;
+    padding: 0 .65rem .5rem;
+    border-bottom: 1px solid var(--admin-line);
+}
+
+/* Quick editors are native admin-data-field controls; Home owns only their
+ * column allocation, not separate label, input or select styling. */
+.gallery-hero-stage-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.65fr) minmax(0, 1.6fr) minmax(0, .9fr);
+    gap: .4rem;
+    min-width: 0;
+}
+
+.gallery-hero-stage-candidates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.1rem;
+    gap: .25rem;
+    min-width: 0;
+}
+
+.gallery-hero-stage-settings .admin-data-field select,
+.gallery-hero-stage-settings .admin-data-field input {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+}
+
+.gallery-hero-rail__simulation {
+    display: flex;
+    gap: .35rem;
+    min-width: 0;
+    align-items: center;
+    overflow: hidden;
+    color: var(--admin-muted);
+    font-size: .61rem;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.gallery-hero-rail__simulation > span {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gallery-hero-rail__simulation > .gallery-hero-rail__simulation-separator {
+    flex: 0 0 auto;
+    overflow: visible;
+}
+
+.gallery-hero-rail__rows {
+    box-sizing: border-box;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.gallery-hero-rail__rows::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* The scrolling candidates own separators between entries, not a bottom
+ * border that competes with the scroll-edge fade. */
+.gallery-hero-rail__rows > .gallery-hero-candidate:last-child,
+.gallery-hero-rail__exclusions > .gallery-hero-candidate:last-child {
+    border-bottom: 0;
+}
+
+.gallery-hero-rail__empty {
+    display: grid;
+    min-height: 0;
+    flex: 1 1 auto;
+    place-items: center;
+}
+
+.gallery-hero-candidate {
+    display: grid;
+    grid-template-columns: var(--gallery-hero-candidate-tracks);
+    gap: .3rem;
+    min-width: 0;
+    padding: .42rem .4rem;
+    align-items: center;
+    border-bottom: 1px solid var(--admin-line);
+}
+
+.gallery-hero-candidate__position {
+    min-width: 0;
+}
+
+.gallery-hero-candidate__position .admin-position {
+    min-width: 1.6rem;
+    min-height: 1.6rem;
+    padding-inline: .2rem;
+}
+
+.gallery-hero-candidate.is-current {
+    background: var(--admin-subtle);
+}
+
+.gallery-hero-candidate.is-unavailable {
+    opacity: .58;
+}
+
+.gallery-hero-candidate__visual {
+    display: grid;
+    width: 3.7rem;
+    height: 3rem;
+    padding: 0;
+    place-items: center;
+    overflow: hidden;
+    border: 0;
+    background: var(--admin-subtle);
+    color: inherit;
+}
+
+button.gallery-hero-candidate__visual {
+    cursor: pointer;
+}
+
+button.gallery-hero-candidate__visual:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: -2px;
+}
+
+.gallery-hero-candidate__visual img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.gallery-hero-candidate__visual span {
+    color: var(--admin-faint);
+    font-size: .62rem;
+}
+
+.gallery-hero-candidate__meta {
+    display: grid;
+    min-width: 0;
+    gap: .08rem;
+}
+
+.gallery-hero-candidate__meta strong,
+.gallery-hero-candidate__meta span,
+.gallery-hero-candidate__meta small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gallery-hero-candidate__meta strong {
+    color: var(--admin-text);
+    font-size: .71rem;
+    font-weight: 600;
+}
+
+.gallery-hero-candidate__meta span,
+.gallery-hero-candidate__meta small {
+    color: var(--admin-muted);
+    font-size: .62rem;
+}
+
+.gallery-hero-weight {
+    display: flex;
+    grid-column: 4;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .12rem;
+    color: var(--admin-muted);
+}
+
+.gallery-hero-weight__next {
+    font-size: .58rem;
+    line-height: 1.15;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.gallery-hero-weight__inactive {
+    display: block;
+    text-align: center;
+}
+
+.gallery-hero-candidate__actions {
+    /* One stable axis for Disable/Enable and one for Remove. Single-action
+     * automatic candidates must never slide into the Remove slot. */
+    display: grid;
+    grid-column: 5;
+    grid-template-columns: repeat(2, 1.7rem);
+    justify-content: end;
+    align-items: center;
+    gap: .12rem;
+    min-width: 0;
+}
+
+.gallery-hero-candidate__actions .admin-action {
+    display: inline-flex;
+    box-sizing: border-box;
+    width: 1.7rem;
+    min-width: 0;
+    height: 1.8rem;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.gallery-hero-candidate__actions .admin-action__label {
+    display: none;
+}
+
+.gallery-hero-rail__exclusions-title {
+    padding: .6rem .5rem .3rem;
+    color: var(--admin-muted);
+    font-size: .62rem;
+    font-weight: 700;
+}
+
+.gallery-hero-surface__issue {
+    margin: .55rem .75rem;
+    color: var(--admin-muted);
+    font-size: .68rem;
+    line-height: 1.4;
+}
+
+/* One thumbnail frame is reused by the folded strip and the table rows.
+ * Keep images small and consistently rectangular, without cropping art. */
+.gallery-hero-source-table,
+.gallery-hero-source-members-table {
+    --gallery-hero-source-thumb-width: 2.55rem;
+    --gallery-hero-source-thumb-height: 2rem;
+}
+
+/* Both Hero source editors share table/date/action alignment, with only
+ * the source member mutation capabilities differing. */
+.gallery-hero-source-members-table {
+    --gallery-hero-source-thumb-height: 1.9rem;
+    --admin-row-actions-trailing-inset: var(--admin-table-edge-inset);
+}
+
+.gallery-hero-source-members-table table {
+    --admin-row-actions-width: var(--admin-row-actions-hero-member-width);
+}
+
+.gallery-hero-source-members-table__col-date {
+    width: 9.5rem;
+}
+
+.gallery-hero-source-members-table__col-actions {
+    width: calc(var(--admin-row-actions-hero-member-width) + var(--admin-table-edge-inset));
+}
+
+.gallery-hero-source-members-table .gallery-hero-source-table__candidate-inline {
+    grid-template-columns: var(--gallery-hero-source-thumb-width) minmax(0, 1fr);
+}
+
+.gallery-hero-source-members-table .gallery-hero-source-table__candidate-inline > :is(strong, .admin-inline-input) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gallery-hero-source-members-table__date {
+    font-variant-numeric: tabular-nums;
+}
+
+@container admin-table (max-width: 24rem) {
+    .gallery-hero-source-members-table__col-date {
+        width: 8.25rem;
+    }
+
+    /* At the narrowest dialog width, the name survives over a thumbnail. */
+    .gallery-hero-source-members-table .gallery-hero-source-candidate__preview {
+        display: none;
+    }
+
+    .gallery-hero-source-members-table .gallery-hero-source-table__candidate-inline {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
+}
+
+@container admin-table (max-width: 38rem) {
+    .gallery-hero-source-members-table table {
+        --admin-row-actions-width: var(--admin-row-actions-hero-member-compact-width);
+    }
+    .gallery-hero-source-members-table__col-actions {
+        width: calc(var(--admin-row-actions-hero-member-compact-width) + var(--admin-table-edge-inset));
+    }
+}
+
+.gallery-hero-source-candidates__toggle {
+    display: flex;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+}
+
+/* The Gallery strip is the sole expansion control; artwork thumbnails are static. */
+.gallery-hero-source-candidates__toggle:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: 2px;
+}
+
+.gallery-hero-source-candidates {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    gap: .2rem;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.gallery-hero-source-candidates::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.gallery-hero-source-candidates.is-dragging {
+    cursor: grabbing;
+}
+
+.gallery-hero-source-table__candidates {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.gallery-hero-source-candidate {
+    display: block;
+    width: var(--gallery-hero-source-thumb-width);
+    height: var(--gallery-hero-source-thumb-height);
+    flex: 0 0 var(--gallery-hero-source-thumb-width);
+}
+
+.gallery-hero-source-candidate__preview {
+    display: grid;
+    box-sizing: border-box;
+    width: var(--gallery-hero-source-thumb-width);
+    height: var(--gallery-hero-source-thumb-height);
+    min-width: 0;
+    padding: 0;
+    place-items: center;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    background: var(--admin-subtle);
+    color: inherit;
+}
+
+.gallery-hero-source-candidate__preview img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.gallery-hero-source-candidate__preview > span,
+.gallery-hero-source-candidates__empty {
+    color: var(--admin-faint);
+    font-size: var(--admin-font-size-table-meta);
+}
+
+/* Candidate rows use the table's normal Candidates / Actions / Selection tracks.
+ * The Gallery row above remains an independent source entity. */
+.gallery-hero-source-table__candidate-inline {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: var(--gallery-hero-source-thumb-width) minmax(0, 1fr) auto;
+    gap: .4rem;
+    align-items: center;
+}
+
+.gallery-hero-source-table__candidate-meta {
+    display: grid;
+    min-width: 0;
+    gap: .1rem;
+    /* Two metadata lines fit inside the existing 2rem thumbnail track.
+     * Keep the first Gallery row's height and vertically centered title stable. */
+    line-height: 1.2;
+}
+
+.gallery-hero-source-table__candidate-meta strong,
+.gallery-hero-source-table__candidate-meta small {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gallery-hero-source-table__candidate-meta strong {
+    color: var(--admin-text);
+    font-size: var(--admin-font-size-table-identity);
+}
+
+.gallery-hero-source-table__candidate-meta small {
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+}
+
+.gallery-hero-source-table__candidate-chance {
+    min-width: 0;
+    color: var(--admin-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Compact candidate rows without changing the Gallery row's height or actions. */
+.gallery-hero-source-table .gallery-hero-source-table__candidate-row > td {
+    padding-top: .36rem;
+    padding-bottom: .36rem;
+}
+
+/* Candidate actions use exactly the same central labeled two-slot rail as
+ * collapsed Gallery actions; compact labels follow the shared breakpoints. */
+
+@container admin-table (max-width: 38rem) {
+    .gallery-hero-source-table__candidate-inline {
+        gap: .25rem;
+    }
+}

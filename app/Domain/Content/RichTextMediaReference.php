@@ -70,7 +70,7 @@ final class RichTextMediaReference
     {
         $legacy = collect(self::references($source))->pluck('media_asset_id')->all();
         preg_match_all(self::HTML_IMAGE_PATTERN, $source, $matches);
-        $visual = array_map('intval', $matches[1] ?? []);
+        $visual = array_map('intval', $matches[1]);
 
         return array_values(array_unique(array_filter([...$legacy, ...$visual], static fn (int $id): bool => $id > 0)));
     }
@@ -100,36 +100,6 @@ final class RichTextMediaReference
         $clean = preg_replace('/(?:\R[ \t]*){3,}/', "\n\n", $clean);
 
         return trim(is_string($clean) ? $clean : '');
-    }
-
-    /**
-     * Extract only canonical rich-text media fields from Custom Page blocks.
-     * Titles, URLs, labels and other plain-text fields are deliberately ignored.
-     *
-     * @param  list<array<string, mixed>>  $blocks
-     * @return list<int>
-     */
-    public static function idsFromCustomPageBlocks(array $blocks): array
-    {
-        $ids = [];
-
-        foreach ($blocks as $block) {
-            if (($block['type'] ?? null) === 'text' && is_string($block['body'] ?? null)) {
-                $ids = array_merge($ids, self::ids($block['body']));
-            }
-
-            if (($block['type'] ?? null) !== 'list' || ! is_array($block['items'] ?? null)) {
-                continue;
-            }
-
-            foreach ($block['items'] as $item) {
-                if (is_array($item) && is_string($item['body'] ?? null)) {
-                    $ids = array_merge($ids, self::ids($item['body']));
-                }
-            }
-        }
-
-        return array_values(array_unique($ids));
     }
 
     private static function escapeAlt(string $alt): string
