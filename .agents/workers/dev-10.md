@@ -1,6 +1,6 @@
 # Dev Worker 10 — image-file rights processing and Validation readiness
 
-**Working branch:** `dev` | **Lease:** 26 | **State:** registered; source/platform configuration reviewed, deployed runtime unverified.
+**Working branch:** `dev` | **Lease:** 26 | **State:** image AI-mining reservation source corrected; runtime/rollout unverified.
 **User assignment:** Complete the previously deferred optional rights-bearing image pipeline and determine whether it is already active on Validation; identify and resolve source-side blockers, and prepare a precise activation handoff. Do not treat the prior thumbnail conversion as proof that rights-file preparation or delivery is active.
 
 ## Scope and ownership
@@ -15,11 +15,11 @@
 - `config/media.php` defaults both `MEDIA_RIGHTS_PREPARATION_ENABLED` and `MEDIA_RIGHTS_DELIVERY_ENABLED` to false.
 - Canonical `Wiiii90/server-platform` `main`, `platform/moeller-lars-validation/docker-compose.yml`: database queue connection is declared but no rights queue consumer or explicit rights feature flags are supplied. Production composition likewise lacks that worker. This is tracked-platform evidence, **not** observed live environment; any untracked operator override must be checked separately.
 - Earlier confirmed 2026-10-30 Validation `cutover` was the thumbnail derivative conversion, **not** evidence of rights metadata preparation, batch backfill or published rights-tagged artifacts.
-- `PUBLIC_RIGHTS_WORKSTREAM.md` keeps rights B2 deployment/activation as separately unaccepted and flags default off. Dev Worker 2's last active rights revision profile lookup was removed on dev; no confirmation of real old artifact inventory, job processing or delivery.
-- No server access, real environment status query, application migration, background queue job, image-file modification or deployment performed in this task.
+- Source `dfae9487ba9af9204149027fc6f39d4c30212e08`: the rights writer now embeds the fixed site-wide AI/non-search mining reservation into all newly staged image original/thumbnail copies; the obsolete per-image authorization switch was removed from the writer, artifact service and revision hashing. New v2 artifact identity prevents accidental reuse of old-policy bytes. Original media bytes are not changed. Rights activation and existing artifact inventory remain unverified.
+- No server access, actual environment-state query, image-file mutation, migration, batch processing or deployment performed. Production cutover remains separately gated: the approved current release, protected Validation content/media freeze, verified backup and isolated restore, application/runtime acceptance, controlled platform target and rollback must be demonstrated first.
 
 ## Next owner actions
-1. Validate rights artifact preparation/revision/selection with the Testing workstream using a disposable database/filesystem; check genuine old/new images, metadata readback, publication semantics, backfill and idempotent failures. Coordinate Testing's current round; do not duplicate its test authorship.
+1. Validate mandatory image DataMining tagging and v2 revision across original/thumbnail preparation, readback, public delivery and preservation of old originals with the existing Testing workstream; check real image metadata, backfill, publication and failure handling. Coordinate Testing's current round; do not duplicate its test authorship.
 2. If code defects are demonstrated, repair the canonical `dev` owners and direct consumers without changing ordinary upload paths unnecessarily. Record precise acceptance before any enablement.
 3. Hand off the platform-owned Validation worker and explicit preparation/delivery environment gates to the `server-platform` owner. The platform configuration must first be reviewed/updated under separate authorization.
 4. Require matched recoverable Validation database/media backup, read-only inventory and safe staged backfill before activation, then explicit user authorization to deploy or toggle rights delivery. Do not infer deployed state from source files.
