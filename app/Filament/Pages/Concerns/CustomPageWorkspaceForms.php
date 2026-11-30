@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminRichText;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\MediaAssetSelect;
 use App\Models\CustomPageSetting;
 use App\Models\PublicContentSetting;
@@ -186,6 +188,7 @@ trait CustomPageWorkspaceForms
             'type' => 'text',
             'publication_state' => 'unpublished',
             'title' => '',
+            'heading_enabled' => false,
             'body' => '',
             'layout_area_id' => null,
             'layout_divider_before' => 'none',
@@ -317,14 +320,11 @@ trait CustomPageWorkspaceForms
                 ] : []),
             ],
             'text' => [
-                TextInput::make('title')->label('Heading')->maxLength(160),
+                $this->componentHeadingPanel(),
                 ...AdminRichText::schema('body', 'Text Editor'),
             ],
             'contact' => [
-                $this->contactEditorField(
-                    TextInput::make('title')->label('Heading')->placeholder(__('Contact'))->maxLength(160)->columnSpanFull(),
-                    'title', $onContactChange, blur: true,
-                ),
+                $this->componentHeadingPanel($onContactChange),
                 $this->contactEditorField(
                     Toggle::make('contact_email_enabled')->label('Public Email')->default(true)->live(),
                     'contact_email_enabled', $onContactChange,
@@ -361,6 +361,29 @@ trait CustomPageWorkspaceForms
             ],
             default => [],
         };
+    }
+
+    /** Keep the public heading optional while retaining its authored override. */
+    private function componentHeadingPanel(?Closure $onContactChange = null): \Filament\Schemas\Components\Group
+    {
+        $heading = TextInput::make('title')->label('Heading')->maxLength(160)->columnSpanFull();
+        if ($onContactChange !== null) {
+            $heading = $this->contactEditorField($heading, 'title', $onContactChange, blur: true);
+        }
+
+        return AdminPanelControl::make(
+            'Show heading', 'heading_enabled', [$heading],
+            function (mixed $state, Get $get, Set $set) use ($onContactChange): void {
+                if ((bool) $state && trim((string) ($get('title') ?? '')) === '') {
+                    $set('title', (string) ($get('name') ?? ''));
+                }
+                if ($onContactChange !== null) {
+                    $onContactChange('heading_enabled', (bool) $state);
+                }
+            },
+            bodyColumns: ['default' => 1],
+            hideWhenDisabled: true,
+        );
     }
 
     /**
@@ -427,6 +450,9 @@ trait CustomPageWorkspaceForms
         $data = [
             ...$block,
             'name' => $block['name'] ?? '',
+            'heading_enabled' => $block['heading_enabled'] ?? (
+                ($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null)
+            ),
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',
         ];
         if (in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
@@ -463,7 +489,8 @@ trait CustomPageWorkspaceForms
         }
         $published = $existing !== null
             ? CustomPageSetting::componentPublished($existing)
-            : (($data['publication_state'] ?? 'unpublished') === 'published');
+            : (($data['publication_state'] ?? (app(AdminAutoPublishPreferences::class)
+                ->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE) ? 'published' : 'unpublished')) === 'published');
 
         $payload = match ($type) {
             'image', 'video' => [
@@ -500,8 +527,9 @@ trait CustomPageWorkspaceForms
             'text' => [
                 'type' => 'text',
                 'published' => $published,
-                'title' => $data['title'] ?? null,
-                'body' => $data['body'] ?? null,
+                'heading_enabled' => (bool) ($data['heading_enabled'] ?? ($existing['heading_enabled'] ?? filled($existing['title'] ?? null))),
+                'title' => $data['title'] ?? ($existing['title'] ?? null),
+                'body' => $data['body'] ?? ($existing['body'] ?? null),
             ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
@@ -599,7 +627,10 @@ trait CustomPageWorkspaceForms
         return [
             'type' => 'contact',
             'published' => $published,
-            'title' => $data['title'] ?? null,
+            'heading_enabled' => (bool) ($data['heading_enabled'] ?? ($existing['heading_enabled'] ?? true)),
+            'title' => $data['title'] ?? ($existing['title'] ?? null),
+            ...((trim((string) ($data['name'] ?? ($existing['name'] ?? ''))) !== '')
+                ? ['name' => trim((string) ($data['name'] ?? ($existing['name'] ?? '')))] : []),
             'children' => [
                 ['type' => 'public_email', 'published' => (bool) ($data['contact_email_enabled'] ?? true)],
                 [

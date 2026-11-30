@@ -96,8 +96,9 @@
             @if ($type === 'text')
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component">
                     <div class="custom-page__copy">
-                        @if (filled($block['title'] ?? null))
-                            @if ($isHome)<h2>{{ $block['title'] }}</h2>@else<h3>{{ $block['title'] }}</h3>@endif
+                        @php($textHeading = filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? null))
+                        @if (($block['heading_enabled'] ?? filled($block['title'] ?? null)) && filled($textHeading))
+                            @if ($isHome)<h2>{{ $textHeading }}</h2>@else<h3>{{ $textHeading }}</h3>@endif
                         @endif
                         @if (filled($block['body'] ?? null))
                             <div class="rich-text">{!! $homeImageViewerEnabled ? $imageViewer->renderRichText((string) $block['body'], 'home-rich-'.$imageBlockPrefix.'-'.$blockIndex) : $richText->render((string) $block['body']) !!}</div>
@@ -133,7 +134,7 @@
 
             @if ($type === 'contact')
                 <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact">
-                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$block['title'] ?? null" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
+                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? 'Contact')" :show-heading="$block['heading_enabled'] ?? true" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
                 </div>
             @endif
 

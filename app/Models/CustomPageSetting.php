@@ -377,12 +377,14 @@ final class CustomPageSetting extends Model
                 'text' => [
                     'type' => 'text',
                     'published' => $published,
+                    ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
                     'title' => $this->nullableTrimmedString($block['title'] ?? null),
                     'body' => $block['body'] ?? null,
                 ],
                 'contact' => [
                     'type' => 'contact',
                     'published' => $published,
+                    ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
                     'title' => $this->nullableTrimmedString($block['title'] ?? null),
                     'children' => $this->normalizeContactChildren($block),
                 ],
@@ -627,6 +629,11 @@ final class CustomPageSetting extends Model
                     throw ValidationException::withMessages(['blocks' => 'Move older media children into Layout areas before editing this page.']);
                 }
                 $this->validateMediaComponent($block, $public);
+            }
+            if (in_array($type, ['text', 'contact'], true)
+                && array_key_exists('heading_enabled', $block)
+                && ! is_bool($block['heading_enabled'])) {
+                throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
             }
             if ($type === 'text') {
                 $title = $block['title'] ?? null;

@@ -3,6 +3,7 @@
     'children' => [],
     'title' => 'Contact',
     'headingId' => 'contact-heading',
+    'showHeading' => true,
 ])
 
 @php
@@ -10,8 +11,10 @@
     $children = is_array($children) ? $children : [];
 @endphp
 
-<section class="contact-section" aria-labelledby="{{ $headingId }}">
-    <h2 id="{{ $headingId }}" class="category-heading">{{ filled($title) ? $title : 'Contact' }}</h2>
+<section class="contact-section" @if ($showHeading) aria-labelledby="{{ $headingId }}" @endif>
+    @if ($showHeading)
+        <h2 id="{{ $headingId }}" class="category-heading">{{ filled($title) ? $title : 'Contact' }}</h2>
+    @endif
 
     @foreach ($children as $childIndex => $child)
         @continue(! is_array($child))

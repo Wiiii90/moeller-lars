@@ -42,6 +42,17 @@ final class EditorialComponentConversion
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
+        // Editorial identity survives a type change. Heading visibility is
+        // meaningful only between the two heading-capable component types.
+        if (is_string($block['name'] ?? null) && trim($block['name']) !== '') {
+            $converted['name'] = $block['name'];
+        }
+        if (in_array($targetType, ['text', 'contact'], true)
+            && in_array($block['type'] ?? null, ['text', 'contact'], true)
+            && array_key_exists('heading_enabled', $block)) {
+            $converted['heading_enabled'] = $block['heading_enabled'];
+        }
+
         // Layout belongs to the containing Page, not the content type.
         // Conversion may discard type-specific fields but never reparent a
         // component or silently remove its separator.
