@@ -18,7 +18,7 @@
             $index = (int) ($component['_root_index'] ?? -1);
             $target = $index.':'.$type;
             $isLayout = $type === 'layout';
-            $selected = $stageLayoutFocusedTarget === $target;
+            $selected = $this->stageLayoutFocusedTarget === $target;
             $name = $type === 'text' && filled($component['title'] ?? null)
                 ? (string) $component['title']
                 : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component');
