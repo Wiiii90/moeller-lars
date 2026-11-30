@@ -19,13 +19,17 @@
             $target = $index.':'.$type;
             $isLayout = $type === 'layout';
             $selected = $this->stageLayoutFocusedTarget === $target;
+            $typeLabel = \App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component';
             $name = $isLayout
                 ? \App\Models\CustomPageSetting::layoutLabel($component, $this->settings()->components())
                 : (trim((string) ($component['name'] ?? ''))
                     ?: ($type === 'text' && filled($component['title'] ?? null)
                         ? (string) $component['title']
-                        : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component')));
-            $preview = $type === 'text' ? trim(strip_tags((string) ($component['body'] ?? ''))) : '';
+                        : 'Untitled'));
+            $published = \App\Models\CustomPageSetting::componentPublished($component);
+            $canDelete = \App\Models\CustomPageSetting::canDeleteComponent(
+                $component, $this->settings()->components(),
+            );
         @endphp
         <div class="custom-page-layout-stage__item{{ $selected ? ' is-selected' : '' }}"
             wire:key="custom-layout-component-{{ $index }}-{{ $type }}"
@@ -41,11 +45,10 @@
                         <button class="custom-page-layout-stage__identity" type="button"
                             wire:click="focusStageComponent({{ $index }}, 'layout')"
                             aria-pressed="{{ $selected ? 'true' : 'false' }}">
-                            <span>{{ $name }}</span>
+                            <span class="custom-page-layout-stage__name">{{ $name }}</span>
+                            <span class="custom-page-layout-stage__type">({{ $typeLabel }})</span>
                         </button>
-                        <span class="custom-page-layout-stage__dimensions">
-                            {{ (int) ($component['columns'] ?? 1) }} × {{ (int) ($component['rows'] ?? 1) }}
-                        </span>
+                        @include('filament.pages.partials.custom-page-layout-item-actions')
                     </div>
                     <div class="custom-page-layout-stage__cells custom-page-layout-stage__cells--columns-{{ $component['columns'] }} custom-page-layout-stage__cells--layout-{{ $component['column_layout'] ?? 'equal' }}"
                         @if (is_array($component['column_widths'] ?? null))
@@ -74,14 +77,10 @@
                     <button class="custom-page-layout-stage__identity" type="button"
                         wire:click="focusStageComponent({{ $index }}, '{{ $type }}')"
                         aria-pressed="{{ $selected ? 'true' : 'false' }}">
-                        <span>{{ $name }}</span>
-                        @if ($preview !== '')
-                            <small>{{ \Illuminate\Support\Str::limit($preview, 72) }}</small>
-                        @endif
+                        <span class="custom-page-layout-stage__name">{{ $name }}</span>
+                        <span class="custom-page-layout-stage__type">({{ $typeLabel }})</span>
                     </button>
-                    @unless ($component['published'] ?? true)
-                        <x-filament::icon icon="heroicon-m-eye-slash" class="custom-page-layout-stage__unpublished" />
-                    @endunless
+                    @include('filament.pages.partials.custom-page-layout-item-actions')
                 </div>
             @endif
         </div>

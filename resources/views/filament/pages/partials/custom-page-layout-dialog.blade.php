@@ -1,6 +1,15 @@
 <div class="custom-page-layout-dialog" aria-label="Custom Page layout editor"
     x-data="{
+        // Keep the compact dialog's current height only for an active gesture.
+        // On release it returns to natural content height; nothing is hidden.
         canvasSortConfig: {
+            onChoose({ from }) {
+                const dialog = from.closest('.custom-page-layout-dialog');
+                if (dialog) dialog.style.blockSize = `${dialog.getBoundingClientRect().height}px`;
+            },
+            onUnchoose({ from }) {
+                from.closest('.custom-page-layout-dialog')?.style.removeProperty('block-size');
+            },
             // Moving a Layout into another Layout is forbidden by the document
             // model. Reject it before Sortable draws a misleading drop preview.
             onMove: ({ to, dragged }) =>
