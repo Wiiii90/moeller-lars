@@ -17,6 +17,8 @@
 
 - Consolidated four mechanically fragmented traits: Gallery creation form helpers into ArtworkDialogs, Gallery readiness checks into DataProjection and shared failure notification into GalleryWorkspace, Custom Page action target validation into ComponentActions, and Pages Settings action into the existing dialog composition. Removed the private one-use firstValidationMessage wrapper; all public actions and existing behavior retained. Removed four source files; subsequent import verification caught and removed duplicate namespace declarations introduced by the merge in GalleryWorkspaceDataProjection. Runtime tests not executed. Docs generated inventories require regeneration.
 
+- Removed the mixed-responsibility CustomPageWorkspacePresentationHelpers trait: table summaries, search, pagination, selection and metrics now live in Data Projection; visual layout lookup/projection lives in Forms (shared with its canvas); record lookup lives in CustomPageWorkspace. All methods preserved apart from renaming obsolete ParentSearch terminology. Verified exact method inventory and unique namespace imports before commit.
+
 ## Next
 
 Continue removal of verified dead production paths, consolidate redundant structures where behavior is preserved, and retire/rewrite dependent tests in the same slice. Full isolated qualification and CI/deployment remain unauthorized.

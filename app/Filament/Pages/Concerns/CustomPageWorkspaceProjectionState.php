@@ -2,9 +2,9 @@
 
 namespace App\Filament\Pages\Concerns;
 
-use App\Domain\Content\RegionalFormats;
-
 use App\Domain\Analytics\ArtistReportingService;
+use App\Domain\Content\PublicLegalContent;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SocialLinks;
 use App\Models\CustomPageSetting;
@@ -212,7 +212,7 @@ trait CustomPageWorkspaceProjectionState
             $source = $embeddedPages->get((int) ($block['source_page_id'] ?? 0));
             $sourceTitle = $source instanceof SiteSection ? $source->getAttribute('title') : null;
             if ($needle !== '' && ! str_contains(
-                mb_strtolower($this->componentParentSearchText($settings, $block, $imageName, $sourceTitle)),
+                mb_strtolower($this->componentSearchText($settings, $block, $imageName, $sourceTitle)),
                 $needle,
             )) {
                 continue;
@@ -283,5 +283,154 @@ trait CustomPageWorkspaceProjectionState
             ['label' => 'Views', 'value' => $this->metricValue($this->analytics['page']['views'] ?? null), 'description' => 'This page, last 30 days'],
             ['label' => 'Contact messages', 'value' => $this->metricValue($this->analytics['contact_messages'] ?? null), 'description' => 'Site-wide, last 30 days'],
         ];
+    }
+
+    /**
+     * @param  array<string,mixed>  $block
+     * @return array{primary:string,secondary:string,meta:string}
+     */
+    private function componentContent(CustomPageSetting $settings, array $block, ?string $imageName, ?string $sourceTitle): array
+    {
+        $type = $block['type'] ?? null;
+        if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
+            return ['primary' => $imageName ?: ($type === 'video' ? 'Video unavailable' : 'Image unavailable'), 'secondary' => '', 'meta' => ''];
+        }
+        if ($type === 'text') {
+            $title = is_string($block['title'] ?? null) ? trim($block['title']) : '';
+            $body = $this->contentExcerpt($block['body'] ?? null);
+
+            return ['primary' => $title !== '' ? $title : $body, 'secondary' => $title !== '' ? $body : '', 'meta' => ''];
+        }
+        if ($type === 'layout') {
+            $columns = (int) ($block['columns'] ?? 2);
+            $rows = (int) ($block['rows'] ?? 1);
+            $areaIds = array_column($block['areas'] ?? [], 'id');
+            $placed = collect($settings->components())->filter(static fn (array $item): bool =>
+                in_array($item['layout_area_id'] ?? null, $areaIds, true))->count();
+
+            return [
+                'primary' => $columns.' columns × '.$rows.' rows',
+                'secondary' => $placed.' '.($placed === 1 ? 'component' : 'components').' placed',
+                'meta' => '',
+            ];
+        }
+        if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+            return [
+                'primary' => $sourceTitle ?? 'Choose a source page',
+                'secondary' => self::COMPONENT_LABELS[$type],
+                'meta' => '',
+            ];
+        }
+        if ($type === 'contact') {
+            $enabled = [];
+            foreach ($settings->contactChildren($block) as $child) {
+                $type = $child['type'] ?? null;
+                if (is_string($type) && CustomPageSetting::contactChildPublished($child)) {
+                    $enabled[] = self::CONTACT_CHILD_LABELS[$type] ?? $type;
+                }
+            }
+            $title = trim((string) ($block['title'] ?? ''));
+
+            return [
+                'primary' => $title !== '' ? $title : 'Contact',
+                'secondary' => $enabled === [] ? 'No contact items enabled' : implode(', ', $enabled),
+                'meta' => '',
+            ];
+        }
+        if ($type === 'legal_disclaimer') {
+            return [
+                'primary' => 'Legal Disclaimer from General',
+                'secondary' => PublicLegalContent::editorSummary(PublicContentSetting::general()),
+                'meta' => '',
+            ];
+        }
+
+        return ['primary' => '', 'secondary' => '', 'meta' => ''];
+    }
+
+    private function contentExcerpt(mixed $value, int $limit = 170): string
+    {
+        if (! is_string($value)) {
+            return '';
+        }
+        $value = preg_replace('/!\[\]\(media:\d+\)/', '[Image]', $value) ?? $value;
+        $text = preg_replace('/\s+/u', ' ', trim(strip_tags($value))) ?? '';
+        if (mb_strlen($text) <= $limit) {
+            return $text;
+        }
+
+        return rtrim(mb_substr($text, 0, max(1, $limit - 1))).'…';
+    }
+
+    private function componentSearchText(CustomPageSetting $settings, array $block, ?string $imageName, ?string $sourceTitle): string
+    {
+        $type = is_string($block['type'] ?? null) ? $block['type'] : '';
+        $parts = [self::COMPONENT_LABELS[$type] ?? $type, CustomPageSetting::componentPublished($block) ? 'Published' : 'Unpublished'];
+        if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
+            $parts[] = $imageName;
+        }
+        if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+            $parts[] = $sourceTitle;
+        }
+        if ($type === 'text') {
+            $parts[] = $block['title'] ?? null;
+            $parts[] = $block['body'] ?? null;
+
+        } elseif ($type === 'contact') {
+            $parts[] = implode(' ', array_map(
+                static fn (array $child): string => self::CONTACT_CHILD_LABELS[(string) ($child['type'] ?? '')] ?? '',
+                $settings->contactChildren($block),
+            ));
+        } elseif ($type === 'legal_disclaimer') {
+            $parts[] = PublicLegalContent::editorSummary(PublicContentSetting::general());
+        }
+
+        return implode(' ', array_filter($parts, static fn (mixed $part): bool => is_string($part) && trim($part) !== ''));
+    }
+
+    private function setPagination(int $total): void
+    {
+        $this->pageSize = $this->normalizePageSize($this->pageSize);
+        $this->total = $total;
+        $this->pages = max(1, (int) ceil($total / $this->pageSize));
+        $this->page = min(max(1, $this->page), $this->pages);
+    }
+
+    private function normalizePageSize(mixed $value): int
+    {
+        $size = is_numeric($value) ? (int) $value : self::DEFAULT_PAGE_SIZE;
+
+        return in_array($size, self::PAGE_SIZES, true) ? $size : self::DEFAULT_PAGE_SIZE;
+    }
+
+    private function retainVisibleSelections(): void
+    {
+        $visible = array_column($this->components, 'target');
+        $this->selectedComponentTargets = array_values(array_intersect($this->selectedComponentTargets, $visible));
+    }
+
+    private function clearSelections(): void
+    {
+        $this->selectedComponentTargets = [];
+        // A table mutation may have changed positional component targets.
+        // Never keep the canvas focused on a different component by accident.
+        $this->stageLayoutFocusedTarget = null;
+        $this->stageSelectedLayoutId = null;
+        $this->selectedCustomComponentTarget = null;
+        $this->customStageSelectedDrafts = [];
+        $this->customStageSelectedOriginals = [];
+        if ($this->customStagePanel === 'selected') {
+            $this->customStagePanel = 'create';
+        }
+    }
+
+    private function metricValue(mixed $metric): string
+    {
+        if (! is_array($metric) || ($metric['state'] ?? null) !== 'available' || ! is_numeric($metric['value'] ?? null)) {
+            return '—';
+        }
+        $value = (float) $metric['value'];
+
+        return RegionalFormats::adminNumber($value, $value === floor($value) ? 0 : 1);
     }
 }

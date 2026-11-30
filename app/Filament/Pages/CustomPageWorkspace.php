@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceComponentActions;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
-use App\Filament\Pages\Concerns\CustomPageWorkspacePresentationHelpers;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
+use App\Models\CustomPageSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -25,7 +27,6 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspaceComponentActions;
     use CustomPageWorkspaceForms;
     use CustomPageWorkspaceLifecycle;
-    use CustomPageWorkspacePresentationHelpers;
     use CustomPageWorkspaceProjectionState;
     use CustomPageWorkspaceSelectedStage;
 
@@ -121,5 +122,21 @@ final class CustomPageWorkspace extends Page
         $title = trim($this->pageTitle);
 
         return $title !== '' ? $title : __('Custom Page');
+    }
+
+    private function section(): SiteSection
+    {
+        /** @var SiteSection $section */
+        $section = SiteSection::query()->whereKey($this->sectionId)->where('type', SiteSectionType::CustomPage->value)->firstOrFail();
+
+        return $section;
+    }
+
+    private function settings(): CustomPageSetting
+    {
+        /** @var CustomPageSetting $settings */
+        $settings = CustomPageSetting::query()->findOrFail($this->settingsId);
+
+        return $settings;
     }
 }
