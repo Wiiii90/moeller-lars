@@ -192,10 +192,10 @@ trait GalleryWorkspaceDirectUpload
 
         $this->pendingBatchArtworkMedia[] = $this->pendingBatchArtworkRow($asset, $reused);
         $this->directPrimaryBatchAddedCount++;
-        // Select the first newly accepted file of every upload batch, even
-        // when an earlier Staged item remains selected. Subsequent uploads
-        // extend the queue without overriding the user's current selection.
-        if ($this->directPrimaryBatchAddedCount === 1 || $this->selectedStagedMediaAssetId === null) {
+        // Only the original 0/n dropzone may auto-open a newly finished
+        // upload. Never pull the artist away from a queued Artwork form,
+        // including the first accepted asset of a later upload batch.
+        if ($this->selectedStagedMediaAssetId === null) {
             $this->selectStagedArtwork($assetId);
         }
     }
