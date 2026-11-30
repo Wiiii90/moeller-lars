@@ -62,7 +62,13 @@
 }
 
 .admin-repeater-table--media .admin-repeater-table__col-actions {
-    width: var(--admin-row-actions-move-delete-width);
+    width: calc(var(--admin-row-actions-move-delete-width) + var(--admin-table-edge-inset));
+}
+
+/* The Stage media repeater declares icon-only actions in its shared view.
+ * Budget the same compact rail plus the actual cell inset. */
+.admin-repeater-table--stage-gallery .admin-repeater-table__col-actions {
+    width: calc(var(--admin-row-actions-move-delete-compact-width) + var(--admin-table-edge-inset));
 }
 
 .admin-repeater-table--media .fi-select-input .fi-dropdown-panel {
@@ -79,9 +85,10 @@
     white-space: nowrap;
 }
 
-@container admin-table (max-width: 46rem) {
+/* Match the responsive move/delete rail's own 34rem transition. */
+@container admin-table (max-width: 34rem) {
     .admin-repeater-table--media .admin-repeater-table__col-actions {
-        width: var(--admin-row-actions-move-delete-compact-width);
+        width: calc(var(--admin-row-actions-move-delete-compact-width) + var(--admin-table-edge-inset));
     }
 }
 

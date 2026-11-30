@@ -114,16 +114,6 @@
     height: .9rem;
 }
 
-.gallery-stage__settings {
-    display: block;
-    padding-block: .6rem;
-}
-
-.gallery-stage__form-scroll {
-    margin-top: var(--admin-stage-header-gap);
-    padding: .45rem .1rem 1.5rem;
-}
-
 .gallery-stage__editor-actions {
     flex: 0 0 auto;
     flex-wrap: nowrap;

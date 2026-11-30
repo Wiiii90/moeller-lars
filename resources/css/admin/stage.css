@@ -8,6 +8,7 @@
     --admin-stage-divider-inset: .25rem;
     --admin-stage-header-height: 2rem;
     --admin-stage-header-gap: .45rem;
+    --admin-stage-field-gap: calc(2 * var(--admin-stage-header-gap));
     --admin-stage-pane-space: var(--admin-section-gap);
     --admin-stage-orbit-size: 18.5rem;
     --admin-stage-orbit-caption-reserve: 2.28125rem;
@@ -84,11 +85,21 @@
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
+    padding: var(--admin-stage-field-gap) .1rem 1.5rem;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--admin-muted) 40%, transparent) transparent;
     scrollbar-gutter: stable;
+}
+
+/* The root form owns inter-field rhythm; nested option panels and control
+ * groups retain their intrinsic internal spacing. The first field starts
+ * the same distance below the tab rail as each following field row. */
+.admin-visual-stage__editor-pane > .admin-visual-stage__field-scroll > .fi-sc {
+    min-width: 0;
+    row-gap: var(--admin-stage-field-gap);
 }
 
 /* Non-editor responsive Stage panes retain hidden native scrollbar chrome. */

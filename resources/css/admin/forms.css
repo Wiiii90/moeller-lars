@@ -339,20 +339,22 @@
     text-transform: uppercase;
 }
 
+/* A label with Help occupies exactly the same line box as a plain label.
+ * The icon remains an independently operable control within that line. */
 .admin-form-label-with-help {
     display: inline-flex;
     gap: .2rem;
-    align-items: baseline;
-    line-height: 1.25;
+    align-items: center;
+    line-height: inherit;
 }
 
 .admin-form-label-with-help .admin-help {
-    align-self: baseline;
+    height: 1lh;
+    flex: none;
 }
 
 .admin-form-label-with-help .admin-help__trigger {
-    position: relative;
-    top: .12em;
+    height: 100%;
 }
 
 .admin-form-controls .fi-input,
@@ -699,8 +701,8 @@
     font-weight: 600;
 }
 
-/* The compact Stage variant belongs to the canonical RichEditor, not a
-   Journal-only parent override. Keep tools accessible in one scrollable rail. */
+/* The compact Stage variant belongs to the canonical RichEditor. Tools
+ * wrap within the available width instead of creating a horizontal scrollport. */
 .admin-rich-text--stage.fi-fo-rich-editor,
 .admin-rich-text--stage .fi-fo-rich-editor {
     border: 0;
@@ -709,19 +711,16 @@
 }
 .admin-rich-text--stage .fi-fo-rich-editor-toolbar {
     display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    flex-wrap: wrap;
+    min-width: 0;
     max-width: 100%;
     gap: .15rem;
     padding: .15rem 0;
-    scrollbar-width: thin;
-    scrollbar-color: var(--admin-muted) transparent;
 }
 .admin-rich-text--stage .fi-fo-rich-editor-toolbar-group {
-    flex: none;
-    flex-wrap: nowrap;
-    white-space: nowrap;
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
 }
 .admin-rich-text--stage .fi-fo-rich-editor-tool {
     flex-basis: 1.65rem;
