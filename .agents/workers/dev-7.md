@@ -1,8 +1,8 @@
 # Dev Worker 7 — General, Public Navigation, and Publication Reliability
 
 - **Branch:** `dev`
-- **Lease:** 37
-- **Status:** Active; source corrections prepared for publication transaction, performance, consistency and Admin feedback; isolated PostgreSQL/runtime and Testing acceptance pending.
+- **Lease:** 51
+- **Status:** Replacement chat took over on dev; auditing previously committed publication corrections against current source; database, concurrency and browser verification remain pending.
 - **Claimed scope:** General Admin and Public Navigation; artist-authorized audit and direct correction of canonical PublicationService, PublicationVersionService, Admin PublicationStateControl, Activity Revert entrypoints and immediate Working/Committed consumers. Coordinate overlapping page owners and Testing.
 - **Source baseline:** `c48c370f35ec28cd7902963d18cfefa5321ba61d`.
 - **Accepted publication invariant:** Publish/Unpublish only changes Working and the one Preview; Commit alone changes the public Committed snapshot. The complete historical snapshot, content-addressed shared payloads, audit history, media-retention protection and transactional rollback must remain intact.
