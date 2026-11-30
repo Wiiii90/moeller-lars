@@ -4,146 +4,157 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Models\CustomPageSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
-/** Stage editor for the current member of a table selection. */
+/** Selected Stage drafts belong to persistent component IDs, never row positions. */
 trait CustomPageWorkspaceSelectedStage
 {
-    /** Unsaved form data belongs only to the currently displayed component. */
     public array $customStageSelectedData = [];
 
-    /** @var array<string,array{form:array<string,mixed>}> */
+    /** @var array<string,array{form:array<string,mixed>,initial:array<string,mixed>}> */
+    #[Locked]
     public array $customStageSelectedDrafts = [];
 
-    /** Server-owned baseline; never accept an optimistic original from form state. */
     #[Locked]
     public array $customStageSelectedOriginals = [];
 
-    public ?string $selectedCustomComponentTarget = null;
+    #[Locked]
+    public ?string $selectedCustomComponentId = null;
 
     /** @return list<string> */
-    public function customStageSelectedTargets(): array
+    public function customStageSelectedIds(): array
     {
-        $selected = array_values(array_unique($this->selectedComponentTargets));
-        $visible = [];
+        $selected = array_fill_keys($this->selectedComponentTargets, true);
+        $ids = [];
         foreach ($this->componentHierarchyItems() as $item) {
-            $visible[] = $item['row']['target'];
-            foreach ($item['children'] as $child) {
-                $visible[] = $child['target'];
+            foreach ([$item['row'], ...$item['children']] as $row) {
+                if (isset($selected[$row['target']])) {
+                    $ids[] = $row['component_id'];
+                }
             }
         }
 
-        return array_values(array_intersect($visible, $selected));
+        return array_values(array_unique($ids));
     }
 
     public function customStageSelectedPosition(): int
     {
-        $index = array_search($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true);
+        $index = array_search($this->selectedCustomComponentId, $this->customStageSelectedIds(), true);
 
         return $index === false ? 0 : $index + 1;
     }
 
-    private function loadCustomSelectedComponent(string $target): void
+    private function customSelectedDraftIsDirty(string $id): bool
     {
-        if (! preg_match('/^(\d+):([a-z_]+)$/', $target, $matches)) {
-            throw ValidationException::withMessages(['component' => 'The selected component is invalid.']);
+        $draft = $this->customStageSelectedDrafts[$id] ?? null;
+
+        return $draft !== null && $draft['form'] !== $draft['initial'];
+    }
+
+    private function loadCustomSelectedComponent(string $id): void
+    {
+        $settings = $this->settings();
+        $index = $settings->componentIndex($id);
+        if ($index === null) {
+            throw ValidationException::withMessages(['component' => 'This component no longer exists.']);
+        }
+        $block = $settings->components()[$index];
+        $this->selectedCustomComponentId = $id;
+        if (! $this->customSelectedDraftIsDirty($id)) {
+            $this->customStageSelectedForm->fill($this->componentEditorData($block));
+            $form = $this->customStageSelectedForm->getRawState();
+            $this->customStageSelectedDrafts[$id] = ['form' => $form, 'initial' => $form];
+            $this->customStageSelectedOriginals[$id] = $block;
+
+            return;
         }
 
-        $block = $this->componentAt((int) $matches[1], $matches[2]);
-        $this->selectedCustomComponentTarget = $target;
-        if (! isset($this->customStageSelectedDrafts[$target])) {
-            $this->customStageSelectedDrafts[$target] = [
-                'form' => $this->componentEditorData($block),
-            ];
-            $this->customStageSelectedOriginals[$target] = $block;
-        }
-
-        $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
+        $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$id]['form']);
     }
 
     public function rememberCustomSelectedEdit(bool $refreshPreview = true): void
     {
-        $target = $this->selectedCustomComponentTarget;
-        if ($target === null || ! isset($this->customStageSelectedDrafts[$target])) {
+        $id = $this->selectedCustomComponentId;
+        if ($id === null || ! isset($this->customStageSelectedDrafts[$id])) {
             return;
         }
 
         $state = $this->customStageSelectedForm->getRawState();
-        if (is_array($state)) {
-            // A disabled Component type or an invisible conditional field is
-            // not dehydrated; preserve its draft value across navigation.
-            $this->customStageSelectedDrafts[$target]['form'] = [
-                ...$this->customStageSelectedDrafts[$target]['form'],
-                ...$state,
-            ];
-            if ($refreshPreview && $this->customStagePanel === 'selected') {
-                $this->syncCustomPreviewFocus(forceRefresh: true);
-            }
+        if (! is_array($state)) {
+            return;
+        }
+        $next = [...$this->customStageSelectedDrafts[$id]['form'], ...$state];
+        if ($next === $this->customStageSelectedDrafts[$id]['form']) {
+            return;
+        }
+        $this->customStageSelectedDrafts[$id]['form'] = $next;
+        if ($refreshPreview && $this->customStagePanel === 'selected') {
+            $this->syncCustomPreviewFocus();
         }
     }
 
     private function onCustomStageSelectionChanged(): void
     {
-        $targets = $this->customStageSelectedTargets();
-        if ($targets === []) {
-            $this->selectedCustomComponentTarget = null;
+        $ids = $this->customStageSelectedIds();
+        $active = $this->selectedCustomComponentId;
+        $next = in_array($active, $ids, true) ? $active : ($ids[0] ?? null);
+        if ($next === $active && ($next === null || $this->customStagePanel === 'selected')) {
+            return;
+        }
+        $this->rememberCustomSelectedEdit(false);
+        if ($next === null) {
+            $this->selectedCustomComponentId = null;
             if ($this->customStagePanel === 'selected') {
                 $this->customStagePanel = 'create';
             }
-            $this->syncCustomPreviewFocus();
-
-            return;
-        }
-
-        if (! in_array($this->selectedCustomComponentTarget, $targets, true)) {
-            if ($this->customStagePanel === 'selected') {
-                $this->rememberCustomSelectedEdit();
+        } else {
+            if ($next !== $active) {
+                $this->loadCustomSelectedComponent($next);
             }
-            $this->loadCustomSelectedComponent($targets[0]);
+            $this->customStagePanel = 'selected';
         }
-        $this->customStagePanel = 'selected';
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        $this->syncCustomPreviewFocus();
     }
 
     public function navigateSelectedCustomComponent(int $direction): void
     {
-        $targets = $this->customStageSelectedTargets();
-        if ($targets === []) {
+        $ids = $this->customStageSelectedIds();
+        if (! in_array($direction, [-1, 1], true) || count($ids) < 2) {
             return;
         }
-
-        $this->rememberCustomSelectedEdit();
-        $index = array_search($this->selectedCustomComponentTarget, $targets, true);
+        $this->rememberCustomSelectedEdit(false);
+        $index = array_search($this->selectedCustomComponentId, $ids, true);
         $current = $index === false ? 0 : $index;
-        $next = ($current + ($direction < 0 ? -1 : 1) + count($targets)) % count($targets);
-        $this->loadCustomSelectedComponent($targets[$next]);
+        $next = ($current + $direction + count($ids)) % count($ids);
+        $this->loadCustomSelectedComponent($ids[$next]);
         $this->customStagePanel = 'selected';
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        $this->syncCustomPreviewFocus();
     }
 
     public function discardCustomSelectedEdit(): void
     {
-        $target = $this->selectedCustomComponentTarget;
-        if ($target === null) {
+        $id = $this->selectedCustomComponentId;
+        if ($id === null) {
             return;
         }
-
-        unset($this->customStageSelectedDrafts[$target], $this->customStageSelectedOriginals[$target]);
-        $this->loadCustomSelectedComponent($target);
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        unset($this->customStageSelectedDrafts[$id], $this->customStageSelectedOriginals[$id]);
+        $this->loadCustomSelectedComponent($id);
+        $this->syncCustomPreviewFocus();
     }
 
     public function discardAllCustomSelectedEdits(): void
     {
-        $target = $this->selectedCustomComponentTarget;
-        $this->customStageSelectedDrafts = [];
-        $this->customStageSelectedOriginals = [];
-        if ($target !== null) {
-            $this->loadCustomSelectedComponent($target);
+        $active = $this->selectedCustomComponentId;
+        foreach ($this->customStageSelectedIds() as $id) {
+            unset($this->customStageSelectedDrafts[$id], $this->customStageSelectedOriginals[$id]);
         }
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        if ($active !== null) {
+            $this->loadCustomSelectedComponent($active);
+        }
+        $this->syncCustomPreviewFocus();
     }
 
     public function submitCustomSelectedEdit(): void
@@ -158,67 +169,70 @@ trait CustomPageWorkspaceSelectedStage
 
     private function submitCustomSelectedEdits(bool $all): void
     {
-        $active = $this->selectedCustomComponentTarget;
-        $this->rememberCustomSelectedEdit();
-        $selected = $this->customStageSelectedTargets();
-        $targets = array_values(array_filter($all ? $selected : [$active], fn ($target): bool =>
-            $target !== null && in_array($target, $selected, true)
-            && isset($this->customStageSelectedDrafts[$target], $this->customStageSelectedOriginals[$target])));
-        if ($targets === []) {
+        $active = $this->selectedCustomComponentId;
+        $this->rememberCustomSelectedEdit(false);
+        $selected = $this->customStageSelectedIds();
+        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool =>
+            $id !== null && in_array($id, $selected, true) && $this->customSelectedDraftIsDirty($id)));
+        if ($ids === []) {
             return;
         }
 
-        $failedTarget = $active;
+        $failedId = $active;
         try {
-            $changed = DB::transaction(function () use ($targets, &$failedTarget): int {
+            $changed = DB::transaction(function () use ($ids, &$failedId): int {
+                /** @var CustomPageSetting $settings */
+                $settings = CustomPageSetting::query()->whereKey($this->settingsId)->lockForUpdate()->firstOrFail();
                 $payloads = [];
-                foreach ($targets as $target) {
-                    $failedTarget = $target;
-                    [$index, $type] = explode(':', $target, 2);
-                    $current = $this->componentAt((int) $index, $type);
-                    $this->selectedCustomComponentTarget = $target;
-                    $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
+                foreach ($ids as $id) {
+                    $failedId = $id;
+                    $index = $settings->componentIndex($id);
+                    $current = $index !== null ? $settings->components()[$index] : null;
+                    $original = $this->customStageSelectedOriginals[$id];
+                    if ($current === null || ($current['type'] ?? null) !== ($original['type'] ?? null)) {
+                        throw ValidationException::withMessages(['component' => 'This component changed or was removed. Discard its draft to reload it.']);
+                    }
+                    $this->selectedCustomComponentId = $id;
+                    $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$id]['form']);
                     $state = $this->customStageSelectedForm->getState();
-                    $payloads[$target] = [
-                        'block' => $this->componentPayload([...$state, 'type' => $type], $current),
+                    $payloads[$id] = [
+                        'block' => $this->componentPayload([...$state, 'type' => $original['type']], $original),
                         'placement' => $this->componentPlacement($state),
                     ];
                 }
 
                 $changed = 0;
-                foreach ($payloads as $target => $entry) {
-                    $failedTarget = $target;
-                    [$index, $type] = explode(':', $target, 2);
+                foreach ($payloads as $id => $entry) {
+                    $failedId = $id;
+                    $original = $this->customStageSelectedOriginals[$id];
+                    // Resolve the ID under the domain lock for every write.
+                    // An earlier placement in this batch may change indices.
                     $changed += (int) app(CustomPageEditorialService::class)->updateBlock(
-                        $this->settings(), (int) $index, $type, $entry['block'],
-                        $this->customStageSelectedOriginals[$target], $entry['placement'],
+                        $settings, $id, $original['type'], $entry['block'], $original, $entry['placement'],
                     );
                 }
 
                 return $changed;
             });
         } catch (ValidationException $exception) {
-            $this->selectedCustomComponentTarget = $failedTarget;
-            if ($failedTarget !== null) {
-                $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$failedTarget]['form']);
+            $this->selectedCustomComponentId = $failedId;
+            if ($failedId !== null) {
+                $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$failedId]['form']);
             }
-            $this->syncCustomPreviewFocus(forceRefresh: true);
+            $this->syncCustomPreviewFocus();
             $this->stageValidationFailure($all ? 'Selected components unchanged' : 'Component unchanged', $exception);
 
             return;
         }
 
-        foreach ($targets as $target) {
-            unset($this->customStageSelectedDrafts[$target], $this->customStageSelectedOriginals[$target]);
+        foreach ($ids as $id) {
+            unset($this->customStageSelectedDrafts[$id], $this->customStageSelectedOriginals[$id]);
         }
-        $this->selectedCustomComponentTarget = $active;
-        $this->reloadWorkspace();
-        if ($active !== null && in_array($active, $this->customStageSelectedTargets(), true)) {
+        if ($active !== null) {
             $this->loadCustomSelectedComponent($active);
-        } else {
-            $this->onCustomStageSelectionChanged();
         }
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        $this->reloadWorkspace();
+        $this->syncCustomPreviewFocus(forceRefresh: $changed > 0);
         if ($changed > 0) {
             app(AdminNotifier::class)->notification(
                 title: $changed === 1 ? 'Component updated' : $changed.' components updated',

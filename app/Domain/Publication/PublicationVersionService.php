@@ -399,7 +399,10 @@ SQL;
                 $blocks = json_decode($blocks, true, 512, JSON_THROW_ON_ERROR);
             }
 
-            $canonical = HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id]));
+            $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+                HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id])),
+                (int) $row->id,
+            );
             if ($canonical === $blocks) {
                 continue;
             }

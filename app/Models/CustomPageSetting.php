@@ -191,6 +191,18 @@ final class CustomPageSetting extends Model
         return is_array($blocks) && array_is_list($blocks) ? $blocks : [];
     }
 
+    /** Resolve a persistent component identity in the current ordered document. */
+    public function componentIndex(string $id): ?int
+    {
+        foreach ($this->components() as $index => $block) {
+            if (($block['id'] ?? null) === $id) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Project stored content into layout areas without duplicating data ownership.
      * Each projected block retains its root index for the existing Preview anchors.
@@ -511,6 +523,9 @@ final class CustomPageSetting extends Model
             if (array_key_exists('layout_divider_before', $block) && $block['layout_divider_before'] !== null) {
                 $canonical['layout_divider_before'] = $block['layout_divider_before'];
             }
+            // Layouts already own a persistent identity. All other components
+            // receive one on creation, never on a read or a reorder.
+            $canonical['id'] = $block['id'] ?? ($type === 'layout' ? null : (string) Str::uuid());
             $normalized[] = $canonical;
         }
 
@@ -697,6 +712,7 @@ final class CustomPageSetting extends Model
             return true;
         };
 
+        $componentIds = [];
         foreach ($blocks as $blockIndex => $block) {
             if (! is_array($block)) {
                 throw ValidationException::withMessages(['blocks' => 'Each page component must be structured data.']);
@@ -706,6 +722,13 @@ final class CustomPageSetting extends Model
             if (! is_string($type) || ! in_array($type, self::COMPONENT_TYPES, true)) {
                 throw ValidationException::withMessages(['blocks' => 'A page component has an unsupported type.']);
             }
+            $id = $block['id'] ?? null;
+            if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id) || isset($componentIds[$id])) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'Component identities must be valid and unique across the page.',
+                ]);
+            }
+            $componentIds[$id] = true;
             if (! is_bool($block['published'] ?? true)) {
                 throw ValidationException::withMessages(['blocks' => 'Component publication state must be boolean.']);
             }

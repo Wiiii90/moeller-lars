@@ -160,22 +160,22 @@ trait CustomPageWorkspaceComponentActions
     public function showCustomStagePanel(string $panel): void
     {
         if (! in_array($panel, ['create', 'selected', 'settings'], true)
-            || ($panel === 'selected' && $this->customStageSelectedTargets() === [])) {
+            || ($panel === 'selected' && $this->customStageSelectedIds() === [])) {
             return;
         }
 
         // Tabs are locally visible first. Deferred Livewire synchronization
         // may already have set this panel before its action is invoked.
-        if ($this->selectedCustomComponentTarget !== null) {
+        if ($this->selectedCustomComponentId !== null) {
             $this->rememberCustomSelectedEdit(false);
         }
         $this->customStagePanel = $panel;
         $needsSelectedMount = $panel === 'selected'
-            && ! in_array($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true);
+            && ! in_array($this->selectedCustomComponentId, $this->customStageSelectedIds(), true);
         if ($panel === 'settings') {
             $this->refreshCustomStageSettings();
         } elseif ($needsSelectedMount) {
-            $this->loadCustomSelectedComponent($this->customStageSelectedTargets()[0]);
+            $this->loadCustomSelectedComponent($this->customStageSelectedIds()[0]);
         }
         $this->syncCustomPreviewFocus();
 

@@ -47,8 +47,8 @@
                     $wire.showCustomStagePanel(next)
                 },
             }">
-            @php($customSelectedStageTargets = $this->customStageSelectedTargets())
-            @php($customSelectedStageTotal = count($customSelectedStageTargets))
+            @php($customSelectedStageIds = $this->customStageSelectedIds())
+            @php($customSelectedStageTotal = count($customSelectedStageIds))
             @php($customSelectedStagePosition = $this->customStageSelectedPosition())
             <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
                 <header class="gallery-stage__workspace-header">
@@ -94,9 +94,9 @@
                         submit="createStageComponent"
                         x-show="panel === 'create'" x-cloak
                     />
-                @if ($selectedCustomComponentTarget !== null)
+                @if ($selectedCustomComponentId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="custom-selected-editor-{{ $selectedCustomComponentTarget }}" x-show="panel === 'selected'" x-cloak
+                        wire:key="custom-selected-editor-{{ $selectedCustomComponentId }}" x-show="panel === 'selected'" x-cloak
                         wire:change="rememberCustomSelectedEdit"
                         x-on:artist-rich-editor-commit="$wire.rememberCustomSelectedEdit()">
                         {{ $this->customStageSelectedForm }}

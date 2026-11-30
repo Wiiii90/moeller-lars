@@ -112,6 +112,38 @@ final class HistoricalCustomPageBlockCanonicalizer
     }
 
     /**
+     * Assign missing identities only at the historical import boundary.
+     * The old documents cannot express identity across reordered versions.
+     * A deterministic seed makes identical legacy Working/Committed documents
+     * and repeated restores agree without changing already persisted IDs.
+     */
+    public static function withComponentIds(mixed $blocks, int $settingsId): mixed
+    {
+        if (! is_array($blocks) || ! array_is_list($blocks)) {
+            throw new \RuntimeException("Invalid component document in Custom Page settings {$settingsId}.");
+        }
+
+        $seen = [];
+        foreach ($blocks as $index => &$block) {
+            if (! is_array($block)) {
+                throw new \RuntimeException("Invalid component {$index} in Custom Page settings {$settingsId}.");
+            }
+            $id = $block['id'] ?? (string) \Ramsey\Uuid\Uuid::uuid5(
+                \Ramsey\Uuid\Uuid::NAMESPACE_URL,
+                'moeller-lars/custom-page-settings/'.$settingsId.'/legacy-component/'.$index.'/'.($block['type'] ?? ''),
+            );
+            if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id) || isset($seen[$id])) {
+                throw new \RuntimeException("Invalid or duplicate component identity at {$settingsId}:{$index}.");
+            }
+            $seen[$id] = true;
+            $block['id'] = $id;
+        }
+        unset($block);
+
+        return $blocks;
+    }
+
+    /**
      * Stable IDs must survive repeat migration and checkpoint restore for the
      * same historical page. Paths distinguish multiple identical components.
      */

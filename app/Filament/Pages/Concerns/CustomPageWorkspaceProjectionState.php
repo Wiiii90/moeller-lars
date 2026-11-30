@@ -61,7 +61,7 @@ trait CustomPageWorkspaceProjectionState
     public function customStagePreviewUrl(): ?string
     {
         if ($this->customStagePanel === 'create'
-            || ($this->customStagePanel === 'selected' && $this->selectedCustomComponentTarget !== null)) {
+            || ($this->customStagePanel === 'selected' && $this->selectedCustomComponentId !== null)) {
             $url = route('preview.custom-page.staged-component', [
                 'section' => $this->sectionId, 'token' => $this->getId(),
             ]);
@@ -69,9 +69,11 @@ trait CustomPageWorkspaceProjectionState
                 return $url;
             }
 
+            $settings = $this->settings();
+            $index = $this->selectedCustomComponentId !== null ? $settings->componentIndex($this->selectedCustomComponentId) : null;
             $target = $this->customStagePanel === 'create'
-                ? count($this->settings()->components()).':'.(string) ($this->customStageNewData['type'] ?? 'text')
-                : $this->selectedCustomComponentTarget;
+                ? count($settings->components()).':'.(string) ($this->customStageNewData['type'] ?? 'text')
+                : ($index !== null ? $index.':'.$settings->components()[$index]['type'] : null);
             if (is_string($target) && preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
                 $anchor = in_array($matches[2], CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
                     ? 'custom-page-image-'.$matches[1]
@@ -109,9 +111,9 @@ trait CustomPageWorkspaceProjectionState
         $key = 'custom-page.stage.preview.'.$this->getId();
         $next = null;
         $mode = $this->customStagePanel;
-        $target = $mode === 'selected' ? $this->selectedCustomComponentTarget : null;
+        $id = $mode === 'selected' ? $this->selectedCustomComponentId : null;
 
-        if ($mode === 'create' || ($mode === 'selected' && $target !== null)) {
+        if ($mode === 'create' || ($mode === 'selected' && $id !== null)) {
             $schema = $mode === 'create' ? $this->customStageNewForm : $this->customStageSelectedForm;
             $raw = $schema->getRawState();
             $existing = null;
@@ -119,12 +121,15 @@ trait CustomPageWorkspaceProjectionState
             $type = is_array($raw) ? ($raw['type'] ?? null) : null;
 
             if ($mode === 'selected') {
-                if (preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
-                    $index = (int) $matches[1];
-                    $type = $matches[2];
-                    $block = $this->settings()->components()[$index] ?? null;
-                    if (is_array($block) && ($block['type'] ?? null) === $type) {
+                $settings = $this->settings();
+                $selectedIndex = $settings->componentIndex($id);
+                if ($selectedIndex !== null) {
+                    $index = $selectedIndex;
+                    $block = $settings->components()[$index];
+                    $original = $this->customStageSelectedOriginals[$id] ?? null;
+                    if (($block['type'] ?? null) === ($original['type'] ?? null)) {
                         $existing = $block;
+                        $type = $block['type'];
                     }
                 }
             }
@@ -178,7 +183,7 @@ trait CustomPageWorkspaceProjectionState
     public function rememberStageNewComponent(): void
     {
         if ($this->customStagePanel === 'create') {
-            $this->syncCustomPreviewFocus(forceRefresh: true);
+            $this->syncCustomPreviewFocus();
         }
     }
 
@@ -192,9 +197,14 @@ trait CustomPageWorkspaceProjectionState
     private function syncCustomPreviewFocus(bool $forceRefresh = false): void
     {
         $validTargets = [];
+        $activeTarget = null;
         foreach ($this->settings()->components() as $index => $block) {
             if (is_array($block) && is_string($block['type'] ?? null)) {
-                $validTargets[] = $index.':'.$block['type'];
+                $target = $index.':'.$block['type'];
+                $validTargets[] = $target;
+                if (($block['id'] ?? null) === $this->selectedCustomComponentId) {
+                    $activeTarget = $target;
+                }
             }
         }
         $selected = array_values(array_intersect($this->selectedComponentTargets, $validTargets));
@@ -205,7 +215,7 @@ trait CustomPageWorkspaceProjectionState
         }
         // The canvas focus is independent from table selection. Table bulk
         // selection still previews one component only when exactly one is checked.
-        $stageFocused = $this->customStagePanel === 'selected' ? $this->selectedCustomComponentTarget : null;
+        $stageFocused = $this->customStagePanel === 'selected' ? $activeTarget : null;
         $next = $this->customStagePanel === 'settings' ? null : ($stageFocused ?? (
             count($this->selectedComponentTargets) === 1 && count($selected) === 1
                 ? $selected[0] : null
@@ -346,6 +356,10 @@ trait CustomPageWorkspaceProjectionState
     private function loadComponentProjection(): void
     {
         $settings = $this->settings();
+        // Table targets encode presentation positions. Carry selection across
+        // a projection refresh by the previous rows' canonical identities.
+        $selectedIds = array_column(array_filter($this->components, fn (array $row): bool =>
+            in_array($row['target'], $this->selectedComponentTargets, true)), 'component_id');
         $blocks = $settings->components();
         $this->unfilteredComponentCount = count($blocks);
 
@@ -405,6 +419,7 @@ trait CustomPageWorkspaceProjectionState
 
             $projected[] = [
                 'embedded_children' => $embeddedChildren,
+                'component_id' => $block['id'],
                 'index' => $index,
                 'position' => $index + 1,
                 'type' => $type,
@@ -473,10 +488,11 @@ trait CustomPageWorkspaceProjectionState
             ],
             $visibleComponents,
         );
-        $this->retainVisibleSelections();
+        $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool =>
+            in_array($row['component_id'], $selectedIds, true)), 'target');
         // Search/pagination may have removed the current member of Selected.
         if ($this->customStagePanel === 'selected'
-            && ! in_array($this->selectedCustomComponentTarget, $this->customStageSelectedTargets(), true)) {
+            && ! in_array($this->selectedCustomComponentId, $this->customStageSelectedIds(), true)) {
             $this->onCustomStageSelectionChanged();
         }
         $this->syncCustomPreviewFocus(forceRefresh: true);
@@ -607,22 +623,15 @@ trait CustomPageWorkspaceProjectionState
         return in_array($size, self::PAGE_SIZES, true) ? $size : self::DEFAULT_PAGE_SIZE;
     }
 
-    private function retainVisibleSelections(): void
-    {
-        $visible = array_column($this->components, 'target');
-        $this->selectedComponentTargets = array_values(array_intersect($this->selectedComponentTargets, $visible));
-    }
-
     private function clearSelections(): void
     {
+        $this->rememberCustomSelectedEdit(false);
         $this->selectedComponentTargets = [];
-        // A table mutation may have changed positional component targets.
-        // Never keep the canvas focused on a different component by accident.
         $this->stageLayoutFocusedTarget = null;
         $this->stageSelectedLayoutId = null;
-        $this->selectedCustomComponentTarget = null;
-        $this->customStageSelectedDrafts = [];
-        $this->customStageSelectedOriginals = [];
+        $this->selectedCustomComponentId = null;
+        // Clearing a table selection is not a Discard command. Drafts are
+        // retained by identity even when their components move or are hidden.
         if ($this->customStagePanel === 'selected') {
             $this->customStagePanel = 'create';
         }

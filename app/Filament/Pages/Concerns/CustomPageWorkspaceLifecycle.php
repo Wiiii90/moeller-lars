@@ -65,7 +65,7 @@ trait CustomPageWorkspaceLifecycle
     {
         foreach ($components as $component) {
             if (! is_array($component)
-                || ! isset($component['target'], $component['content'], $component['index'], $component['type'])
+                || ! isset($component['target'], $component['content'], $component['index'], $component['type'], $component['component_id'])
                 || ! array_key_exists('can_move_up', $component)
                 || ! array_key_exists('can_move_down', $component)
                 || ! array_key_exists('can_delete', $component)

@@ -35,11 +35,15 @@ final class CustomPageEditorialService
     }
 
     /** @param array<string, mixed> $block */
-    public function updateBlock(CustomPageSetting $settings, int $index, string $expectedType, array $block, ?array $expectedBlock = null, ?string $placement = null): bool
+    public function updateBlock(CustomPageSetting $settings, int|string $index, string $expectedType, array $block, ?array $expectedBlock = null, ?string $placement = null): bool
     {
         return DB::transaction(function () use ($settings, $index, $expectedType, $block, $expectedBlock, $placement): bool {
             $fresh = $this->locked($settings);
             $blocks = $fresh->components();
+            $index = is_int($index) ? $index : $fresh->componentIndex($index);
+            if ($index === null) {
+                throw ValidationException::withMessages(['component' => 'This component no longer exists.']);
+            }
             $this->assertTarget($blocks, $index, $expectedType);
             $this->assertUnchangedBlock($blocks[$index], $expectedBlock);
 
@@ -47,6 +51,9 @@ final class CustomPageEditorialService
                 throw ValidationException::withMessages(['component' => 'The component type changed while it was being edited.']);
             }
 
+            // An edit cannot replace the identity, even when its payload is
+            // reconstructed by a form that intentionally has no ID field.
+            $block['id'] = $blocks[$index]['id'];
             if ($expectedType === 'layout') {
                 $blocks = $this->reshapeLayout($blocks, $index, $block);
             } else {
@@ -362,7 +369,9 @@ final class CustomPageEditorialService
             if ($targetType === 'legal_disclaimer' && $this->containsType($blocks, 'legal_disclaimer', exceptIndex: $index)) {
                 throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
             }
+            $originalId = $blocks[$index]['id'];
             $blocks[$index] = EditorialComponentConversion::convert($blocks[$index], $targetType);
+            $blocks[$index]['id'] = $originalId;
 
             return $this->persist($fresh, $blocks);
         });
