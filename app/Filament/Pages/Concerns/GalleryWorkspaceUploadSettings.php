@@ -42,7 +42,6 @@ trait GalleryWorkspaceUploadSettings
                     $updated = $service->update($gallery, [
                         'name' => $data['name'],
                         'edge_navigation_mode' => $this->galleryEdgeNavigationMode($data, GalleryPresentation::edgeMode($gallery)),
-                        'artwork_divider' => $data['artwork_divider'] ?? GalleryPresentation::DIVIDER_NONE,
                         // Sort changes are exclusively committed through the
                         // confirmed Action, never the Edit modal's autosave.
                         'sort_mode' => GalleryPresentation::sortMode($gallery),
@@ -151,14 +150,6 @@ trait GalleryWorkspaceUploadSettings
             ]);
         $fields[] = Grid::make(['default' => 1])
             ->schema([$this->galleryInformationPanel($stage)]);
-        if (! $stage) {
-            $fields[] = AdminControl::select('artwork_divider', 'Between Artworks')
-                ->options(GalleryPresentation::DIVIDER_OPTIONS)
-                ->default(GalleryPresentation::DIVIDER_NONE)
-                ->required()
-                ->columnSpanFull();
-        }
-
         return Grid::make(['default' => 1, 'sm' => 2])->schema($fields);
     }
 
@@ -312,7 +303,6 @@ trait GalleryWorkspaceUploadSettings
             'name' => (string) $gallery->getAttribute('name'),
             'edge_navigation_enabled' => GalleryPresentation::edgeMode($gallery) !== GalleryPresentation::EDGE_DISABLED,
             'edge_navigation_cyclic' => GalleryPresentation::edgeMode($gallery) === GalleryPresentation::EDGE_CYCLIC,
-            'artwork_divider' => GalleryPresentation::divider($gallery),
             'sort_mode' => GalleryPresentation::sortMode($gallery),
             'add_placement' => GalleryPresentation::addPlacement($gallery),
             ...ArtworkInformation::formValues(ArtworkInformation::gallery($gallery)),
