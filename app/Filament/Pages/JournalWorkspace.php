@@ -1113,7 +1113,7 @@ final class JournalWorkspace extends Page
         $analytics = app(ArtistReportingService::class)->blog(null, '30d');
         $this->metrics = [
             ['label' => 'Reads · 30d', 'value' => $this->analyticsValue($analytics['reads'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Posts opened')],
-            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Live posts'],
+            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Working state, commit to go live'],
             ['label' => 'Scheduled', 'value' => $records->where('state', 'scheduled')->count(), 'description' => 'Queued posts'],
             ['label' => 'Draft', 'value' => $records->where('state', 'draft')->count(), 'description' => 'Work in progress'],
             ['label' => 'Unpublished', 'value' => $records->where('state', 'unpublished')->count(), 'description' => 'Offline posts'],
@@ -1131,7 +1131,7 @@ final class JournalWorkspace extends Page
         $this->metrics = [
             ['label' => 'Visits · 30d', 'value' => $this->analyticsValue($analytics['page']['visits'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Journal page')],
             ['label' => 'Views · 30d', 'value' => $this->analyticsValue($analytics['page']['views'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Journal page')],
-            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Public exhibitions'],
+            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Working state, commit to go live'],
             ['label' => 'Current', 'value' => $timing->filter(fn (string $value): bool => $value === 'current')->count(), 'description' => 'Happening now'],
             ['label' => 'Upcoming', 'value' => $timing->filter(fn (string $value): bool => $value === 'upcoming')->count(), 'description' => 'Coming next'],
             ['label' => 'Interactions · 30d', 'value' => $this->analyticsSum($analytics['external_clicks'] ?? null, $analytics['directions_clicks'] ?? null), 'description' => $this->analyticsDescription($analytics, 'External + map')],
@@ -1273,12 +1273,19 @@ final class JournalWorkspace extends Page
 
     private function runPostBatch(string $label, callable $action): void
     {
+        $previousEditorEntryId = $this->selectedJournalEntryId;
         [$ok, $failed] = $this->runEntryBatch($this->selectedPosts(), $action);
         $this->selectedPostIds = [];
         $this->notifyBatch($label, $ok, $failed);
         $this->loadPosts();
         $this->syncJournalPreviewFocus(updateOnly: true);
         $this->onJournalStageSelectionChanged();
+        // Selection changes already refresh the Stage draft. Otherwise a
+        // successful batch publication change must refresh the current
+        // published Working page even if no editor target changed.
+        if ($ok > 0 && $this->selectedJournalEntryId === $previousEditorEntryId) {
+            $this->refreshJournalPreview();
+        }
     }
 
     private function runEntryBatch(iterable $records, callable $action): array
