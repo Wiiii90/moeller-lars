@@ -83,3 +83,29 @@ it('preserves already-canonical contact children while stripping obsolete top-le
         ],
     ]);
 });
+
+it('keeps persistent Custom Page component identities when their order changes', function (): void {
+    $legacy = [
+        ['type' => 'layout', 'id' => 'layout-stable-0001', 'areas' => []],
+        ['type' => 'text', 'body' => 'First biography'],
+        ['type' => 'text', 'body' => 'Second biography'],
+    ];
+
+    $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds($legacy, 42);
+    $ids = array_column($canonical, 'id');
+
+    expect($ids[0])->toBe('layout-stable-0001')
+        ->and(count(array_unique($ids)))->toBe(3)
+        ->and(HistoricalCustomPageBlockCanonicalizer::withComponentIds($legacy, 42))->toBe($canonical);
+
+    $reordered = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+        [$canonical[2], $canonical[0], $canonical[1]], 42,
+    );
+    expect(array_column($reordered, 'id'))->toBe([$ids[2], $ids[0], $ids[1]]);
+
+    // Malformed or repeated identities must fail rather than merge distinct
+    // components in an old immutable publication checkpoint.
+    expect(fn () => HistoricalCustomPageBlockCanonicalizer::withComponentIds([
+        $canonical[0], [...$canonical[1], 'id' => $ids[0]],
+    ], 42))->toThrow(RuntimeException::class, 'Invalid or duplicate component identity');
+});
