@@ -123,6 +123,8 @@
 - Changed only that selector to `'.admin-partial-date__popover[data-open]'` (correct because Alpine `x-bind:data-open` removes the attribute when closed), and explicitly documented the quote-free requirement at this owner. The rest of the new date-picker teleport and AdminHelp popover behavior remains unchanged. Checked HTML attribute boundaries against both broken and fixed versions; source-level regression check, not runtime browser verification.
 - No CI, deployment or testing workflow triggered.
 
-## Next
+## Current date picker verification and next action
 
-Inspect the current shared AdminHelp and partial-date implementation and direct Journal consumers. Verify the corrected attribute and popup lifecycle; browser acceptance of the actual application remains open. Preserve accepted Journal and Carousel behavior. Pending durable consolidation: retained product invariants above belong to their existing Journal, Admin controls and Public presentation contracts; Testing owns durable regression coverage.
+- Checked the current shared Help view, partial-date Blade view and JavaScript owner, PHP field factory, JournalEntryEditorSchema and JournalWorkspace/ExhibitionResource consumers. Eight focused source assertions passed: Help attribute boundary, matching open-state marker and removal, body teleport, open visibility, opening event, other picker closing and Help closing. Stage and dialogs still use the same three Exhibition date fields through the shared schema.
+- No additional application-code change warranted by these checks. No mounted application checkout or running Laravel runtime was available; actual calendar opening, selecting and persisting dates, dialog stacking and absence of visible raw markup remain subject to browser acceptance. Do not equate source assertions with live application verification.
+- Next: verify the current user preview build in the browser when available, preserving Journal and Carousel behavior. Pending durable consolidation: retained product invariants above belong to their existing Journal, Admin controls and Public presentation contracts; Testing owns durable regression coverage.

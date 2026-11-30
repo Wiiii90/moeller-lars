@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 1 | 52 | Active — replacement chat; shared date picker and AdminHelp correction under review | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
+| Dev Worker 1 | 52 | Active — shared date picker and AdminHelp source rechecked; live browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 2 | 50 | Active — embedded editors separated from public Pages hierarchy; Content counts and drag-only Layout dialog source-implemented; runtime/browser and migration qualification pending | Pages and Custom Pages editor; embedded Gallery/Hero/Journal full child pages, sidebar navigation, Name link and table; coordinate Journal Dev Worker 1, Gallery Dev Worker 4 and Stage Dev Worker 6 | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 4 | 46 | Active — corrected Dummy Gallery Working Artwork member lookup; public publication gate unchanged; Validation runtime acceptance pending | Gallery/Artwork editor and Public Preview; coordinate Hero Gallery source consumers with Stage owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
