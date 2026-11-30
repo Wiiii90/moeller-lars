@@ -826,6 +826,8 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-partial-date__icon { margin-inline: 0; }
 .admin-partial-date__popover {
     position: fixed;
+    inset: auto;
+    margin: 0;
     z-index: 10050;
     box-sizing: border-box;
     width: min(21.25rem, calc(100vw - 1rem));
@@ -908,6 +910,43 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     border-top: 1px solid var(--admin-line);
 }
 .admin-partial-date__footer > button { color: var(--admin-muted); padding: .2rem; }
+
+/* Date and date/time share one popover and calendar; time controls exist only
+   for exact timestamp fields and inherit the admin regional time preference. */
+.admin-partial-date__time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .35rem;
+    margin-top: .55rem;
+    padding-top: .55rem;
+    border-top: 1px solid var(--admin-line);
+}
+.admin-partial-date__time-label { margin-inline-end: auto; color: var(--admin-muted); }
+.admin-partial-date__time-input { display: flex; min-width: 0; }
+.admin-partial-date__time-input input {
+    width: 3.2rem;
+    min-width: 0;
+    padding: .25rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: transparent;
+    color: var(--admin-text);
+    text-align: center;
+}
+.admin-partial-date__time select {
+    padding: .25rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: var(--admin-control-popover-surface);
+    color: var(--admin-text);
+}
+.admin-partial-date__apply {
+    margin-inline-start: .4rem;
+    padding: .4rem .5rem;
+    background: var(--admin-subtle);
+    color: var(--admin-text);
+    font-weight: 600;
+}
+.admin-partial-date__apply:disabled { opacity: .4; cursor: default; }
 
 /* AdminPanelControl owns this frame and its internal rhythm. Panels use
  * the same flat square geometry in the Stage and Settings/Edit dialogs. */
@@ -1294,4 +1333,12 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 }
 .admin-option-panel__trailing-checkbox-row .fi-fo-field-label-content {
     white-space: nowrap;
+}
+
+/* Trailing Hide always occupies the intrinsic last track; never drift to
+   the next row or steal horizontal room from the input's value. */
+.admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) > :last-child {
+    justify-self: end;
+    align-self: center;
+    min-width: max-content;
 }

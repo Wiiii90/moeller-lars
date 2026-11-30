@@ -16,6 +16,7 @@ final class AdminPartialDateControl
         ?string $help = null,
         ?string $region = null,
         bool $liveUpdates = false,
+        bool $withTime = false,
     ): ViewField {
         $accessibleLabel = $label ?? 'Artwork date';
         $shownLabel = $help === null ? $accessibleLabel : new HtmlString(
@@ -32,6 +33,20 @@ final class AdminPartialDateControl
                 'region' => $region ?? RegionalFormats::adminRegion(),
                 'accessibleLabel' => $accessibleLabel,
                 'liveUpdates' => $liveUpdates,
+                'timeOptions' => $withTime ? [
+                    'timeFormat' => RegionalFormats::adminTimeFormat(),
+                    'timeZone' => RegionalFormats::adminTimeZone(),
+                ] : null,
             ]);
+    }
+
+    /** Exact-date and time picker using the shared calendar and popover. */
+    public static function makeDateTime(
+        string $name,
+        string $label,
+        string $help,
+        bool $liveUpdates = false,
+    ): ViewField {
+        return self::make($name, $label, $help, RegionalFormats::adminRegion(), $liveUpdates, withTime: true);
     }
 }

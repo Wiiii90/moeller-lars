@@ -15,7 +15,6 @@ use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -315,13 +314,11 @@ final class JournalEntryEditorSchema
         return Grid::make()->columns(['default' => 3])
             ->extraAttributes(['class' => 'journal-entry-date-row'])
             ->schema([
-                DateTimePicker::make('vernissage_at')
-                    ->label(AdminHelp::label(
-                        'Vernissage', 'Exhibition dates help',
-                        'Vernissage is the opening event date and time, separate from the exhibition duration. Starts is the exhibition start; Ends is its last day. For a one-day exhibition, fill only Starts and leave Ends empty.',
-                    ))
-                    ->native(false)->displayFormat(fn (): string => RegionalFormats::pickerDateTimeFormat())
-                    ->seconds(false)->default(null)->nullable(),
+                AdminPartialDateControl::makeDateTime(
+                    'vernissage_at',
+                    'Vernissage',
+                    'Vernissage is the opening event date and time, separate from the exhibition duration. Starts is the exhibition start; Ends is its last day. For a one-day exhibition, fill only Starts and leave Ends empty.',
+                ),
                 AdminPartialDateControl::make('starts_on', __('Starts'), region: RegionalFormats::adminRegion()),
                 AdminPartialDateControl::make('ends_on', __('Ends'), region: RegionalFormats::adminRegion()),
             ])->columnSpanFull();

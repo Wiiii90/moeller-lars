@@ -14,6 +14,9 @@
     x-data="{
         open: false,
         show() {
+            // A date picker has foreground focus. Never let a lower-row Help
+            // tooltip appear above its top-layer calendar.
+            if (document.querySelector('.admin-partial-date__popover:popover-open')) return;
             const panel = this.$refs.panel;
             if (! panel || panel.matches(':popover-open')) return;
 
@@ -51,6 +54,7 @@
     x-on:mouseleave="hide()"
     x-on:focusout="if (! $el.contains($event.relatedTarget)) hide()"
     x-on:keydown.escape.window="hide()"
+    x-on:admin-date-picker-opened.window="hide()"
     x-on:scroll.window="if (open) place()"
     x-on:resize.window="if (open) place()"
 >
