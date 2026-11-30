@@ -610,6 +610,7 @@ trait CustomPageWorkspaceComponentActions
             'Delete component?',
             submitLabel: 'Delete',
             danger: true,
+            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
         );
     }
 
@@ -642,6 +643,7 @@ trait CustomPageWorkspaceComponentActions
             'Delete items?',
             submitLabel: 'Delete',
             danger: true,
+            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
         );
     }
 }

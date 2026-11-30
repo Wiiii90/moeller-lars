@@ -4,8 +4,10 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Models\User;
+use Filament\Facades\Filament;
 use App\Domain\Content\SiteSectionType;
-use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\CustomPageSetting;
@@ -148,40 +150,35 @@ trait CustomPageWorkspaceLifecycle
         $this->onCustomStageSelectionChanged();
     }
 
+    /** Page-specific user preference; this never controls Pages or General. */
+    private function customPageDeleteWithoutConfirmation(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User && (bool) $user->getAttribute('custom_page_delete_without_confirmation');
+    }
+
     public function pageSettingsAction(): Action
     {
-        $action = Action::make('pageSettings')
-            ->label('Custom Page Settings')
-            ->fillForm(fn (): array => [
-                'auto_publish_new_components' => app(AdminAutoPublishPreferences::class)
-                    ->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE),
-            ])
-            ->schema([
-                AdminControl::toggle('auto_publish_new_components', 'Auto-publish new components')
-                    ->live()
-                    ->afterStateUpdated(function (mixed $state): void {
-                        if (app(AdminAutoPublishPreferences::class)->update(
-                            AdminAutoPublishPreferences::CUSTOM_PAGE, (bool) $state,
-                        )) {
-                            app(AdminNotifier::class)->notification(
-                                title: 'Custom Page Settings saved', status: 'success',
-                            );
-                        }
-                    }),
-            ])
-            ->modalHeading(__('Custom Page Settings'))
-            ->action(function (array $data): void {
-                if (app(AdminAutoPublishPreferences::class)->update(
-                    AdminAutoPublishPreferences::CUSTOM_PAGE,
-                    (bool) ($data['auto_publish_new_components']
-                        ?? app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE)),
-                )) {
-                    app(AdminNotifier::class)->notification(
-                        title: 'Custom Page Settings saved', status: 'success',
-                    );
-                }
-            });
+        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
+        $persist = function (array $data) use ($dialog): void {
+            if ($dialog->save($data)) {
+                app(AdminNotifier::class)->notification(
+                    title: 'Custom Page Settings saved',
+                    status: 'success',
+                );
+            }
+        };
 
-        return AdminDialog::edit($action, AdminDialogSize::Default);
+        return AdminDialog::edit(
+            Action::make('pageSettings')
+                ->label('Custom Page Settings')
+                ->modalHeading(__('Custom Page Settings'))
+                ->fillForm(fn (): array => $dialog->fill())
+                ->schema(fn (): array => $dialog->schema($persist))
+                ->action($persist),
+            AdminDialogSize::Default,
+        );
     }
+
 }

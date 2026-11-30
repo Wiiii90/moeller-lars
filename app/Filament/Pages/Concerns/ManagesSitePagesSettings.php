@@ -5,7 +5,7 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Admin\AdminNotifier;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\PagesSettingsDialog;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
 use Filament\Actions\Action;
 use Illuminate\Validation\ValidationException;
 
@@ -13,7 +13,7 @@ trait ManagesSitePagesSettings
 {
     public function pagesSettingsAction(): Action
     {
-        $dialog = app(PagesSettingsDialog::class);
+        $dialog = app(PageWorkspaceSettingsDialog::class);
 
         $persist = function (array $data) use ($dialog): void {
             try {
