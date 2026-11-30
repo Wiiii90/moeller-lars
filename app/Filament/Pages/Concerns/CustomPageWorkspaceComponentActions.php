@@ -5,6 +5,7 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\LayoutColumnWidths;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
@@ -218,7 +219,7 @@ trait CustomPageWorkspaceComponentActions
     /** Immediate Layout edits share the same domain resize/validation owner as Edit. */
     public function setStageLayoutProperty(string $field, mixed $value): void
     {
-        if (! in_array($field, ['layout_mode', 'columns', 'rows', 'column_layout', 'gap'], true)
+        if (! in_array($field, ['name', 'layout_mode', 'columns', 'rows'], true)
             || $this->stageSelectedLayoutId === null) {
             return;
         }
@@ -227,33 +228,59 @@ trait CustomPageWorkspaceComponentActions
         if ($selected === null) {
             $this->stageSelectedLayoutId = null;
             $this->refreshCustomStageLayoutForm();
+
             return;
         }
 
         $old = $selected['block'];
-        $data = [
-            'layout_mode' => (string) ($old['layout_mode'] ?? 'rows'),
-            'columns' => (int) ($old['columns'] ?? 2),
-            'rows' => (int) ($old['rows'] ?? 1),
-            'column_layout' => (string) ($old['column_layout'] ?? 'equal'),
-            'gap' => (string) ($old['gap'] ?? 'medium'),
-        ];
-        $data[$field] = in_array($field, ['columns', 'rows'], true) ? (int) $value : (string) $value;
-        if ($data['layout_mode'] === 'columns') {
-            $data['rows'] = 1;
-        }
-        if ($data['columns'] !== 2) {
-            $data['column_layout'] = 'equal';
-        }
+        $name = $field === 'name' ? (string) $value : (string) ($old['name'] ?? '');
+        $columns = $field === 'columns' ? (int) $value : (int) $old['columns'];
+        $mode = $field === 'layout_mode' ? (string) $value : (string) ($old['layout_mode'] ?? 'rows');
+        $rows = $mode === 'columns' ? 1 : ($field === 'rows' ? (int) $value : (int) $old['rows']);
+        $widths = LayoutColumnWidths::resize(LayoutColumnWidths::forBlock($old), $columns);
 
         try {
             $updated = array_replace($old, CustomPageSetting::layoutBlock(
                 CustomPageSetting::componentPublished($old),
-                $data['columns'], $data['rows'], $data['gap'],
-                $old, $data['column_layout'], $data['layout_mode'],
+                $columns, $rows, (string) ($old['gap'] ?? 'medium'),
+                $old, (string) ($old['column_layout'] ?? 'equal'), $mode,
+                $widths, $name,
             ));
+            // Clearing a Name must also clear the old persisted property.
+            if (trim($name) === '') {
+                unset($updated['name']);
+            }
             $changed = app(CustomPageEditorialService::class)->updateBlock(
                 $this->settings(), $selected['index'], 'layout', $updated, $old,
+            );
+            $this->reloadWorkspace();
+            $this->refreshCustomStageLayoutForm();
+            if ($changed) {
+                app(AdminNotifier::class)->notification(title: 'Layout updated', status: 'success');
+            }
+        } catch (ValidationException $exception) {
+            $this->refreshCustomStageLayoutForm();
+            $this->stageValidationFailure('Layout unchanged', $exception);
+        }
+    }
+
+    /** @param list<int> $widths */
+    public function setStageLayoutColumnWidths(array $widths): void
+    {
+        if ($this->stageSelectedLayoutId === null) {
+            return;
+        }
+        $selected = $this->stageLayoutById($this->stageSelectedLayoutId);
+        if ($selected === null) {
+            return;
+        }
+
+        $original = $selected['block'];
+        try {
+            $validated = LayoutColumnWidths::validated($widths, (int) $original['columns']);
+            $changed = app(CustomPageEditorialService::class)->updateBlock(
+                $this->settings(), $selected['index'], 'layout',
+                [...$original, 'column_widths' => $validated], $original,
             );
             $this->reloadWorkspace();
             $this->refreshCustomStageLayoutForm();
@@ -294,22 +321,23 @@ trait CustomPageWorkspaceComponentActions
     public function setTableComponentLayout(int $index, string $type, string $destination): void
     {
         try {
-            $original = $this->componentAt($index, $type);
-            if ($type === 'layout' || ! is_string($original['layout_area_id'] ?? null)) {
+            $this->componentAt($index, $type);
+            if ($type === 'layout') {
                 throw ValidationException::withMessages([
-                    'component' => 'Only components inside a Layout can switch Areas here.',
+                    'component' => 'Layouts must remain at the top level.',
                 ]);
             }
-            // Only choose a different Area of the same existing parent.
-            $validAreas = $this->componentAreaOptionsFor($original);
-            if (! array_key_exists($destination, $validAreas)) {
-                throw ValidationException::withMessages(['component' => 'Choose an Area in the current Layout.']);
+            if ($destination !== '' && ! array_key_exists($destination, $this->layoutAreaOptions())) {
+                throw ValidationException::withMessages([
+                    'component' => 'Choose a valid Layout and Area.',
+                ]);
             }
-            $updated = $original;
-            $updated['layout_area_id'] = $destination;
-
-            $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), $index, $type, $updated, $original,
+            // The same domain service owns table drag, visual Layout drag,
+            // and explicit parent/Area choices. Drop-down placement appends
+            // to the chosen Area; the root value restores Full width.
+            $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
+                $this->settings(), $index.':'.$type, PHP_INT_MAX,
+                $destination === '' ? 'root' : $destination,
             );
             $this->reloadWorkspace();
             if ($changed) {

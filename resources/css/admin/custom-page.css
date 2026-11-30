@@ -233,9 +233,9 @@
     padding: 0;
 }
 .custom-page-component__children-rows { display: grid; }
-.custom-page-component__header.is-child .custom-page-component__type {
-    padding-left: 1.15rem;
-}
-.custom-page-component__header.is-child .custom-page-component__content {
-    padding-left: .5rem;
+/* Root and child selects use the same inset and column boundaries.
+   Hierarchy is conveyed by parent grouping, not a shifted Drag or select. */
+.custom-page-component-sequence__layout-heading {
+    justify-self: start;
+    text-align: left;
 }

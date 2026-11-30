@@ -26,11 +26,12 @@
         </select>
     </div>
     <div class="custom-page-component__layout">
-        @if ($row['layout_area_id'] !== null && $type !== 'layout' && ($row['area_options'] ?? []) !== [])
+        @if ($type !== 'layout' && $layoutAreaOptions !== [])
             <select class="admin-inline-select custom-page-component__layout-select"
-                aria-label="Area for {{ $label }}"
+                aria-label="Layout Area for {{ $label }}"
                 wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
-                @foreach ($row['area_options'] as $areaId => $areaLabel)
+                <option value="" @selected($row['layout_area_id'] === null)>Full width</option>
+                @foreach ($layoutAreaOptions as $areaId => $areaLabel)
                     <option value="{{ $areaId }}" @selected($row['layout_area_id'] === $areaId)>{{ $areaLabel }}</option>
                 @endforeach
             </select>

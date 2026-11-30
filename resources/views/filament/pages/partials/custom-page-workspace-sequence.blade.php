@@ -3,7 +3,7 @@
             <div class="custom-page-component-sequence__header admin-hierarchy__header">
                 <span class="admin-hierarchy__ordering-heading">Position</span>
                 <span>Component</span>
-                <span class="custom-page-component-sequence__layout-heading">Area</span>
+                <span class="custom-page-component-sequence__layout-heading">Layout Area</span>
                 <span>Content</span>
                 <span class="custom-page-component-sequence__actions-heading admin-row-actions-heading">Actions</span>
                 <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" aria-label="Select all visible components">
@@ -26,6 +26,7 @@
                     </x-slot:actions>
                 </x-admin.empty-state>
             @else
+                @php($layoutAreaOptions = $this->layoutAreaOptions())
                 <div class="custom-page-component-sequence__rows admin-pages__root-rows"
                     @if ($reorderEnabled)
                         wire:sort="sortComponent"
@@ -41,6 +42,7 @@
                             @include('filament.pages.partials.custom-page-component-item', [
                                 'row' => $root, 'reorderEnabled' => $reorderEnabled,
                                 'componentTypeOptions' => $componentTypeOptions,
+                                'layoutAreaOptions' => $layoutAreaOptions,
                                 'isChild' => false,
                             ])
 
@@ -64,6 +66,7 @@
                                                 @include('filament.pages.partials.custom-page-component-item', [
                                                     'row' => $child, 'reorderEnabled' => $reorderEnabled,
                                                     'componentTypeOptions' => $componentTypeOptions,
+                                                    'layoutAreaOptions' => $layoutAreaOptions,
                                                     'isChild' => true,
                                                 ])
                                             </div>

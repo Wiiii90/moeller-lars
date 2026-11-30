@@ -2,6 +2,7 @@
     'row' => $row,
     'reorderEnabled' => $reorderEnabled,
     'componentTypeOptions' => $componentTypeOptions,
+    'layoutAreaOptions' => $layoutAreaOptions,
     'isChild' => $isChild,
 ])
 

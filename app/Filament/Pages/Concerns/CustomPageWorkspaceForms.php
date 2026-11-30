@@ -251,7 +251,7 @@ trait CustomPageWorkspaceForms
                     $typeField,
                     $statusField,
                         Select::make('layout_area_id')
-                            ->label('Layout area')
+                            ->label('Layout Area')
                             ->placeholder('Full width')
                             ->options(fn (): array => $this->layoutAreaOptions())
                             ->visible(fn (Get $get): bool => $get('type') !== 'layout')
@@ -396,55 +396,20 @@ trait CustomPageWorkspaceForms
     public function layoutAreaOptions(?array $blocks = null): array
     {
         $options = [];
-        $layoutNumber = 0;
-        foreach ($blocks ?? $this->settings()->components() as $block) {
+        $document = $blocks ?? $this->settings()->components();
+        foreach ($document as $block) {
             if (($block['type'] ?? null) !== 'layout') {
                 continue;
             }
-            $layoutNumber++;
-            $columns = (int) ($block['columns'] ?? 2);
+            $name = CustomPageSetting::layoutLabel($block, $document);
             foreach ($block['areas'] ?? [] as $index => $area) {
-                if (! is_array($area) || ! is_string($area['id'] ?? null)) {
-                    continue;
+                if (is_array($area) && is_string($area['id'] ?? null)) {
+                    $options[$area['id']] = $name.': Area '.($index + 1);
                 }
-                $row = intdiv($index, $columns) + 1;
-                $column = ($index % $columns) + 1;
-                $options[$area['id']] = 'Layout '.$layoutNumber.', row '.$row.', column '.$column;
             }
         }
 
         return $options;
-    }
-
-    /** @param array<string,mixed> $component
-     * @return array<string,string>
-     */
-    private function componentAreaOptionsFor(array $component): array
-    {
-        $areaId = $component['layout_area_id'] ?? null;
-        if (! is_string($areaId)) {
-            return [];
-        }
-
-        foreach ($this->settings()->components() as $block) {
-            if (($block['type'] ?? null) !== 'layout') {
-                continue;
-            }
-            $areas = is_array($block['areas'] ?? null) ? $block['areas'] : [];
-            if (! in_array($areaId, array_column($areas, 'id'), true)) {
-                continue;
-            }
-            $options = [];
-            foreach ($areas as $index => $area) {
-                if (is_string($area['id'] ?? null)) {
-                    $options[$area['id']] = 'Area '.($index + 1);
-                }
-            }
-
-            return $options;
-        }
-
-        return [];
     }
 
     private function mediaSelectField(?Closure $onImageChange, string $type): Select

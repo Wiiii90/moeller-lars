@@ -262,21 +262,6 @@ trait CustomPageWorkspaceProjectionState
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);
         $projected = [];
-        $localAreaOptions = [];
-        foreach ($blocks as $candidate) {
-            if (($candidate['type'] ?? null) !== 'layout') {
-                continue;
-            }
-            $choices = [];
-            foreach ($candidate['areas'] ?? [] as $areaIndex => $area) {
-                if (is_string($area['id'] ?? null)) {
-                    $choices[$area['id']] = 'Area '.($areaIndex + 1);
-                }
-            }
-            foreach (array_keys($choices) as $areaId) {
-                $localAreaOptions[$areaId] = $choices;
-            }
-        }
         $needle = mb_strtolower(trim($this->componentSearch));
 
         foreach ($blocks as $index => $block) {
@@ -324,8 +309,6 @@ trait CustomPageWorkspaceProjectionState
                 'type' => $type,
                 'layout_area_id' => is_string($areaId) ? $areaId : null,
                 'layout_id' => $type === 'layout' ? ($block['id'] ?? null) : null,
-                'area_options' => is_string($areaId)
-                    ? ($localAreaOptions[$areaId] ?? []) : [],
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
                 'content' => $content,
                 'status' => $published ? 'Published' : 'Unpublished',
