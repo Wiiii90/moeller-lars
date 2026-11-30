@@ -202,10 +202,15 @@ trait GalleryWorkspaceDataProjection
         $this->loadGalleryDataset();
         $this->projectArtworks();
         $this->refreshGalleryMetrics();
-        // The canonical Preview owner refreshes without remounting controls.
-        // Pass the current route because an editorial update can change an
-        // Artwork slug while retaining the selected Artwork identity.
-        $this->syncGalleryPreviewFocus(forceRefresh: true);
+        // Selection may have become invalid after a mutation/filter change.
+        // Keep the existing quick editor on a remaining selected identity.
+        if ($this->selectedStageArtworkId !== null
+            && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true)) {
+            $this->onGalleryStageSelectionChanged();
+        } else {
+            // A saved Artwork slug can change its public Preview route.
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
+        }
     }
 
     private function refreshGalleryMetrics(): void

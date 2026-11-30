@@ -103,6 +103,7 @@ trait GalleryWorkspaceSelectionSupport
     private function clearSelection(): void
     {
         $this->selectedArtworkIds = [];
+        $this->onGalleryStageSelectionChanged();
     }
 
     private function loadGallery(int $galleryId): void

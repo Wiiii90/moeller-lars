@@ -292,7 +292,7 @@ trait GalleryWorkspaceDirectUpload
 
         $this->rememberStagedArtworkChanges();
         $this->selectedStagedMediaAssetId = $assetId;
-        $this->galleryStagePanel = 'queue';
+        $this->galleryStagePanel = 'upload';
         if ($this->galleryPreviewAutoFocus) {
             $this->galleryStagePreview = 'staged';
             $this->galleryStagePreviewArtworkId = null;
@@ -616,7 +616,7 @@ trait GalleryWorkspaceDirectUpload
         $this->stagedArtworkData = [];
         $this->refreshWorkspaceAfterMutation();
         if ($this->pendingBatchArtworkMedia === []) {
-            $this->galleryStagePanel = 'settings';
+            $this->galleryStagePanel = 'upload';
             $this->forgetStagedArtworkPreview();
             $this->syncGalleryPreviewFocus();
         } else {

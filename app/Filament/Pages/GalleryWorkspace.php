@@ -11,6 +11,7 @@ use App\Filament\Pages\Concerns\GalleryWorkspaceDataProjection;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDirectUpload;
 use App\Filament\Pages\Concerns\GalleryWorkspaceMoveActions;
 use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
+use App\Filament\Pages\Concerns\GalleryWorkspaceSelectedStage;
 use App\Filament\Pages\Concerns\GalleryWorkspaceUploadSettings;
 use App\Models\Artwork;
 use App\Models\User;
@@ -37,6 +38,7 @@ final class GalleryWorkspace extends Page
     use GalleryWorkspaceDirectUpload;
     use GalleryWorkspaceMoveActions;
     use GalleryWorkspaceSelectionSupport;
+    use GalleryWorkspaceSelectedStage;
     use GalleryWorkspaceUploadSettings;
     use WithFileUploads;
 
@@ -80,6 +82,15 @@ final class GalleryWorkspace extends Page
     public ?array $stagedArtworkData = [];
 
     public ?int $selectedStagedMediaAssetId = null;
+
+    /** Canonical existing Artwork selected for the separate quick editor. */
+    public ?int $selectedStageArtworkId = null;
+
+    /** @var array<string, mixed> */
+    public array $selectedStageArtworkData = [];
+
+    /** @var array<int, array{form:array<string,mixed>,original:array<string,mixed>,dirty:bool}> */
+    public array $selectedGalleryArtworkEdits = [];
 
     public string $galleryStagePanel = 'upload';
 
@@ -131,6 +142,7 @@ final class GalleryWorkspace extends Page
     public function dehydrate(): void
     {
         $this->rememberStagedArtworkChanges();
+        $this->rememberSelectedGalleryArtworkChanges(false);
         $this->persistStagedArtworkQueue();
     }
 
@@ -147,10 +159,11 @@ final class GalleryWorkspace extends Page
      *
      * @return array{kind:string,artwork_id:?int,url:?string}
      */
-    public function galleryBackgroundPreviewTarget(): array
+    public function galleryBackgroundPreviewTarget(?int $preferredArtworkId = null): array
     {
         $ids = array_keys($this->selectedArtworkIdSet());
-        $single = count($ids) === 1 ? (int) $ids[0] : null;
+        $single = $preferredArtworkId !== null && in_array($preferredArtworkId, $ids, true)
+            ? $preferredArtworkId : (count($ids) === 1 ? (int) $ids[0] : null);
         foreach ($this->artworkDataset as $artwork) {
             if ($single !== null && (int) $artwork['id'] === $single
                 && ($artwork['can_preview'] ?? false) === true) {
@@ -193,7 +206,7 @@ final class GalleryWorkspace extends Page
             'media_asset_id' => $this->selectedStagedMediaAssetId,
             'form' => is_array($this->stagedArtworkData) ? $this->stagedArtworkData : [],
         ]);
-        if ($this->galleryPreviewAutoFocus && $this->galleryStagePanel === 'queue') {
+        if ($this->galleryPreviewAutoFocus && $this->galleryStagePanel === 'upload') {
             $this->dispatch('admin-live-preview-updated',
                 url: $this->galleryStagePreviewUrl(),
                 title: $this->galleryStagePreviewTitle(),
@@ -243,7 +256,7 @@ final class GalleryWorkspace extends Page
             return;
         }
 
-        if ($this->galleryStagePanel === 'queue' && $this->selectedStagedMediaAssetId !== null) {
+        if ($this->galleryStagePanel === 'upload' && $this->selectedStagedMediaAssetId !== null) {
             $changed = $this->galleryStagePreview !== 'staged'
                 || $this->galleryStagePreviewArtworkId !== null;
             $this->galleryStagePreview = 'staged';
@@ -257,7 +270,9 @@ final class GalleryWorkspace extends Page
             return;
         }
 
-        $background = $this->galleryBackgroundPreviewTarget();
+        $background = $this->galleryBackgroundPreviewTarget(
+            $this->galleryStagePanel === 'selected' ? $this->selectedStageArtworkId : null,
+        );
         $changed = $this->galleryStagePreview !== $background['kind']
             || $this->galleryStagePreviewArtworkId !== $background['artwork_id'];
 
@@ -272,7 +287,7 @@ final class GalleryWorkspace extends Page
 
     public function updatedSelectedArtworkIds(): void
     {
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function galleryStagePreviewTitle(): string
@@ -323,7 +338,7 @@ final class GalleryWorkspace extends Page
         $this->selectedArtworkIds = in_array($artworkId, $selected, true)
             ? array_values(array_diff($selected, [$artworkId]))
             : array_values(array_unique([...$selected, $artworkId]));
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function toggleVisibleArtworkSelection(): void
@@ -337,13 +352,13 @@ final class GalleryWorkspace extends Page
         $this->selectedArtworkIds = $allSelected
             ? array_values(array_diff($selected, $visibleIds))
             : array_values(array_unique([...$selected, ...$visibleIds]));
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function updatedSearch(): void
     {
         $this->projectArtworks();
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function updatedStatusFilter(): void
@@ -353,7 +368,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function updatedReadinessFilter(): void
@@ -363,7 +378,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function resetFilters(): void
@@ -372,7 +387,7 @@ final class GalleryWorkspace extends Page
         $this->statusFilter = 'any';
         $this->readinessFilter = 'any';
         $this->projectArtworks();
-        $this->syncGalleryPreviewFocus();
+        $this->onGalleryStageSelectionChanged();
     }
 
     public function renameArtwork(int $artworkId, string $title): ?string
