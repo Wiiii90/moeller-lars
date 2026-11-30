@@ -30,7 +30,6 @@
     --admin-row-action-slot-delete-width: 4.75rem;
     --admin-row-action-slot-state-width: 6rem; /* Unpublish / Show Home */
     --admin-row-action-slot-schedule-width: 5.75rem;
-    --admin-row-action-slot-archive-width: 5rem;
 
     /* Four fixed Storage labels: one shared recipe for rail, column and header. */
     --admin-row-action-slot-details-width: 4.75rem;
