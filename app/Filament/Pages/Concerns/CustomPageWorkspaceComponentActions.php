@@ -355,12 +355,7 @@ trait CustomPageWorkspaceComponentActions
 
     public function editComponentAction(): Action
     {
-        return $this->componentEditingAction('editComponent');
-    }
-
-    private function componentEditingAction(string $actionName): Action
-    {
-        $action = Action::make($actionName)
+        $action = Action::make('editComponent')
             ->label('Edit')
             ->fillForm(function (array $arguments): array {
                 $block = $this->actionComponent($arguments);
@@ -423,7 +418,7 @@ trait CustomPageWorkspaceComponentActions
                 },
             ))
             ->modalHeading(__('Edit component'))
-            ->extraModalFooterActions(fn (array $arguments): array => $this->componentEditHeaderActions($arguments, $actionName))
+            ->extraModalFooterActions(fn (array $arguments): array => $this->componentEditHeaderActions($arguments))
             ->action(function (array $data, array $arguments): void {
                 [$index, $type] = $this->actionComponentTarget($arguments);
                 $existing = $this->actionComponent($arguments);
@@ -510,16 +505,16 @@ trait CustomPageWorkspaceComponentActions
     }
 
     /** @param array<string,mixed> $target */
-    private function retargetComponentEditor(string $actionName, array $target): void
+    private function retargetComponentEditor(array $target): void
     {
-        $this->cacheAction($this->componentEditingAction($actionName));
-        $this->replaceMountedAction($actionName, $target);
+        $this->cacheAction($this->editComponentAction());
+        $this->replaceMountedAction('editComponent', $target);
     }
 
     /** @param array<string,mixed> $arguments
      * @return list<Action>
      */
-    private function componentEditHeaderActions(array $arguments, string $actionName): array
+    private function componentEditHeaderActions(array $arguments): array
     {
         [$index, $type] = $this->actionComponentTarget($arguments);
         $block = $this->componentAt($index, $type);
@@ -529,10 +524,10 @@ trait CustomPageWorkspaceComponentActions
 
         foreach (['up' => AdminRowAction::MoveUp, 'down' => AdminRowAction::MoveDown] as $direction => $role) {
             $canMove = $this->componentReorderEnabled() && ($direction === 'up' ? $index > 0 : $index < $count - 1);
-            $actions[] = AdminDialog::headerAction('dialogMove'.ucfirst($direction), $role, function () use ($index, $type, $direction, $actionName): void {
+            $actions[] = AdminDialog::headerAction('dialogMove'.ucfirst($direction), $role, function () use ($index, $type, $direction): void {
                 $this->moveComponent($index, $type, $direction);
                 $nextIndex = $index + ($direction === 'up' ? -1 : 1);
-                $this->retargetComponentEditor($actionName, ['componentIndex' => $nextIndex, 'componentType' => $type]);
+                $this->retargetComponentEditor(['componentIndex' => $nextIndex, 'componentType' => $type]);
             })->disabled(! $canMove);
         }
 
@@ -540,9 +535,9 @@ trait CustomPageWorkspaceComponentActions
         $actions[] = AdminDialog::headerAction(
             'dialogTogglePublication',
             $published ? AdminRowAction::Unpublish : AdminRowAction::Publish,
-            function () use ($index, $type, $published, $target, $actionName): void {
+            function () use ($index, $type, $published, $target): void {
                 $this->setComponentPublished($index, $type, ! $published);
-                $this->retargetComponentEditor($actionName, $target);
+                $this->retargetComponentEditor($target);
             },
         );
         $actions[] = AdminDialog::headerAction('dialogDeleteComponent', AdminRowAction::Delete, function () use ($target): void {

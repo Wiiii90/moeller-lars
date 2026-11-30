@@ -9,6 +9,8 @@
 
 - Custom Page projection now reuses the already-loaded embedded source records and builds layout options once per projection and once per table render. Removed obsolete CV-refresh parameters and unused divider state. No schema or product change.
 
+- Removed the obsolete generic Edit action factory and action-name threading; the single live Edit action remains the sole owner. Reconciled Custom Page Feature editing cases: retired List/Image-child interfaces removed, replaced with Layout assignment/atomicity/stale edit coverage, current media-specific playback behavior, and updated projection expectations.
+
 ## Next
 
 Continue removal of verified dead production paths, consolidate redundant structures where behavior is preserved, and retire/rewrite dependent tests in the same slice. Full isolated qualification and CI/deployment remain unauthorized.
