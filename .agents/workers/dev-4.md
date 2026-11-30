@@ -2,8 +2,15 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Dummy Gallery editor Working Artwork lookup corrected at source. Validation/runtime acceptance pending; public publication boundary unchanged.
+**State:** Active — Artwork Edit Description now uses canonical collapsible PanelControl; source verified, browser acceptance pending.
 
+
+## Current task (2026-12-01) — Artwork Edit Description panel
+
+- User requested the existing Description Rich Text field in the **Edit Artwork** dialog to use the established Admin PanelControl presentation, visually consistent with Exhibition Description.
+- The canonical Exhibition panel is `AdminPanelControl::make('Description', 'description_enabled', ...)` because Exhibitions persist a separate public description visibility flag. Artworks currently have no such flag and render only authored nonempty descriptions. Creating a new persisted visibility toggle to satisfy a visual request would alter data/public semantics.
+- Reused the shared **disclosure-only** `AdminPanelControl::settings('Description', ... columns: 1)` in the canonical `ArtworkEditDialog::schema()` for non-compact **Edit** paths only, embedding the existing `AdminRichText::schema('description', ... maxLength:10000)` with `hideLabel: true` and `panelEmbedded: true`. The expanded panel appears like the established Admin option panels without inventing a form field, persistence flag, or new CSS. Add Artwork and compact Stage edit remain unchanged.
+- Source-only validation: full Edit schema, unchanged `description` name/maxlength/validator, shared PanelControl implementation and Exhibition reference inspected. No PHP/browser runtime, tests, CI or deployment. Browser acceptance pending for rich-editor initialization, expand/collapse, saved description, media popup positioning and Edit modal layout.
 
 ## Current task (2026-11-30) — Validation Dummy Hero Gallery falsely shows Unavailable Artwork
 

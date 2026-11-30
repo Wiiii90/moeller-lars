@@ -176,7 +176,21 @@ final class ArtworkEditDialog
                     AdminDimensionsControl::make(),
                     ...($compact ? [$primaryMedia] : []),
 
-                    ...($compact ? [] : AdminRichText::schema('description', 'Description', 10000)),
+                    // The Artwork Edit dialog uses the shared collapsible
+                    // PanelControl presentation, as in Exhibition Description.
+                    // Artwork has no persisted description visibility toggle:
+                    // this is purely a visual disclosure, not a second state.
+                    ...($compact ? [] : ($creating
+                        ? AdminRichText::schema('description', 'Description', 10000)
+                        : [AdminPanelControl::settings(
+                            'Description',
+                            AdminRichText::schema(
+                                'description', 'Description', 10000,
+                                hideLabel: true,
+                                panelEmbedded: true,
+                            ),
+                            columns: 1,
+                        )])),
 
                     ...(! $creating ? [$this->individualInformationPanel()] : []),
                 ]),
