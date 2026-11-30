@@ -100,10 +100,11 @@
 }
 
 /* Carousel uses one gallery-wide fitted width (not the active slide ratio).
-   Fixed neighbor tracks put arrow rails close to the visible center artwork
-   without shifting the controls when navigating. */
+   Near previews scale with the available parent reading lane, so narrowing
+   an Exhibition's text column cannot hide both neighbors prematurely.
+   Symmetric side tracks keep arrow positions stable while navigating. */
 .journal-entry-gallery--carousel {
-    --journal-carousel-preview-width: 9rem;
+    --journal-carousel-preview-width: clamp(3.75rem, 14cqw, 9rem);
     --journal-carousel-far-preview-width: 5.5rem;
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
@@ -486,11 +487,10 @@
     }
 }
 
-/* Both Exhibition and Blog provide a content-size container. At narrower
-   widths enlarged previews would squeeze the central artwork, so retain
-   the Carousel setting but show one full-width frame with arrow buttons
-   beside pagination above the artwork. */
-@container (max-width: 48rem) {
+/* Only genuinely narrow reading lanes use one full-width frame with
+   pagination arrows above it. At ordinary Exhibition text-column widths
+   the reduced neighbor tracks preserve the actual Carousel composition. */
+@container (max-width: 28rem) {
     .journal-entry-gallery--carousel .journal-entry-gallery__item {
         right: 0;
         left: 0;
