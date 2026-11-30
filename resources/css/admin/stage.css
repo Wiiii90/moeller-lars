@@ -760,3 +760,10 @@
 }
 
 .pages-stage__toggle { display: flex; align-items: center; gap: .55rem; font-size: .75rem; }
+
+
+/* Compact Stage creation rows: same control scale as Gallery settings,
+ * without the default full editor-form vertical gap between each field. */
+.admin-pages-workspace .pages-stage-new-fields {
+    row-gap: .6rem;
+}

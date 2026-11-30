@@ -65,57 +65,17 @@
                     </div>
                 @elseif ($pagesStagePanel === 'selected')
                     @php($stageSelected = $this->stageSelectedPage())
-                    <div class="admin-stage-workspace admin-visual-stage__field-scroll" aria-label="Selected page appearance">
+                    <div class="admin-stage-workspace admin-visual-stage__field-scroll" aria-label="Selected page">
                         @if ($stageSelected === null)
                             <x-admin.empty-state title="Select a page" :minimal="true" />
-                        @elseif ($stageSelected['type'] === \App\Domain\Content\SiteSectionType::NavigationNode->value)
-                            <x-admin.empty-state title="Navigation node" :minimal="true" />
                         @else
-                            <div class="admin-stage-workspace__group">
-                                <strong>{{ $stageSelected['navigation_label'] ?: $stageSelected['title'] }}</strong>
-                                <label class="pages-stage__toggle">
-                                    <input type="checkbox" @checked($stageSelected['heading']['content_heading_enabled'])
-                                        wire:change="setPagesStageHeading({{ $stageSelected['id'] }}, 'content_heading_enabled', $event.target.checked)">
-                                    {{ __('Show page heading') }}
-                                </label>
-                                @if ($stageSelected['heading']['content_heading_enabled'])
-                                    <label class="admin-stage-workspace__field">
-                                        <span>{{ __('Heading text') }}</span>
-                                        <input type="text" maxlength="160"
-                                            value="{{ $stageSelected['heading']['content_heading_override'] }}"
-                                            wire:change="setPagesStageHeading({{ $stageSelected['id'] }}, 'content_heading_override', $event.target.value)"
-                                            placeholder="{{ __('Use page name') }}">
-                                    </label>
-                                    <label class="admin-stage-workspace__field">
-                                        <span>{{ __('Alignment') }}</span>
-                                        <select wire:change="setPagesStageHeading({{ $stageSelected['id'] }}, 'content_heading_alignment', $event.target.value)">
-                                            @foreach (\App\Domain\Content\SitePageHeading::ALIGNMENTS as $value => $label)
-                                                <option value="{{ $value }}" @selected($stageSelected['heading']['content_heading_alignment'] === $value)>{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                    </label>
-                                    <label class="admin-stage-workspace__field">
-                                        <span>{{ __('Divider') }}</span>
-                                        <select wire:change="setPagesStageHeading({{ $stageSelected['id'] }}, 'content_heading_divider', $event.target.value)">
-                                            @foreach (\App\Domain\Content\SitePageHeading::DIVIDERS as $value => $label)
-                                                <option value="{{ $value }}" @selected($stageSelected['heading']['content_heading_divider'] === $value)>{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                    </label>
-                                @endif
-                            </div>
+                            <strong>{{ $stageSelected['navigation_label'] ?: $stageSelected['title'] }}</strong>
                         @endif
                     </div>
                 @else
-                    <div class="admin-stage-workspace admin-visual-stage__field-scroll" aria-label="Navigation appearance">
-                        <div class="admin-stage-workspace__group">
-                            <strong>{{ __('Navigation appearance') }}</strong>
-                            <a class="admin-action admin-action--with-icon"
-                                href="{{ \App\Filament\Pages\General::getUrl() }}">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Settings->mini()" />
-                                {{ __('Edit global menu appearance') }}
-                            </a>
-                        </div>
+                    <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        aria-label="Pages settings">
+                        {{ $this->pagesStageSettingsForm }}
                     </div>
                 @endif
             </div>

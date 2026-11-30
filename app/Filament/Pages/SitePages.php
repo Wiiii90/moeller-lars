@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
@@ -15,6 +16,7 @@ use App\Domain\Content\SitePreviewContext;
 use App\Filament\Pages\Concerns\ManagesSitePageDialogs;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\HierarchyParentField;
@@ -24,6 +26,7 @@ use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\SiteSection;
+use App\Models\PublicContentSetting;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -97,6 +100,9 @@ final class SitePages extends Page
     /** Unsaved New Page Stage form; Add Page dialog remains the detailed editor. */
     public array $pagesStageNewData = [];
 
+    /** Site-wide defaults for every public Page, including Home. */
+    public array $pagesStageSettingsData = [];
+
     public ?int $pagesPreviewFocusedSectionId = null;
 
     /** @var array<int, string> */
@@ -152,6 +158,7 @@ final class SitePages extends Page
     {
         $this->loadSections();
         $this->pagesStageNewForm->fill($this->defaultPagesStageNew());
+        $this->refreshPagesStageSettings();
     }
 
     public function updatedSearch(): void
@@ -247,7 +254,7 @@ final class SitePages extends Page
     public function pagesStagePreviewTitle(): string
     {
         if ($this->pagesStagePanel === 'settings') {
-            return 'Interactive navigation preview';
+            return 'Interactive Pages heading preview';
         }
 
         return $this->pagesPreviewAutoFocus && $this->pagesPreviewFocusedSectionId !== null
@@ -313,12 +320,78 @@ final class SitePages extends Page
         }
 
         $this->pagesStagePanel = $panel;
+        if ($panel === 'settings') {
+            $this->refreshPagesStageSettings();
+        }
 
-        // Settings previews the actual navigation on Home, not the selected
-        // page's content. Other modes preserve the existing autofocus contract.
+        // Settings previews site-wide heading defaults on Home; other modes
+        // preserve the existing selection-based preview focus.
         if ($panel === 'settings' || $this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
                 url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+        }
+    }
+
+    /** The global heading defaults are saved through the existing General audit owner. */
+    public function pagesStageSettingsForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                AdminPanelControl::make('Activate Page Heading', 'page_heading_enabled', [
+                    AdminControl::select('page_heading_alignment', 'Alignment')
+                        ->options(SitePageHeading::ALIGNMENTS)
+                        ->default('left')
+                        ->live()
+                        ->afterStateUpdated(fn (mixed $state) =>
+                            $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
+                    AdminControl::select('page_heading_divider', 'Divider')
+                        ->options(SitePageHeading::DIVIDERS)
+                        ->default('none')
+                        ->live()
+                        ->afterStateUpdated(fn (mixed $state) =>
+                            $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
+                ], fn (mixed $state) =>
+                    $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
+                    collapsible: true,
+                    bodyColumns: ['default' => 1, 'md' => 2],
+                    dense: true,
+                ),
+            ])
+            ->statePath('pagesStageSettingsData');
+    }
+
+    private function refreshPagesStageSettings(): void
+    {
+        $setting = PublicContentSetting::general();
+        $this->pagesStageSettingsForm->fill([
+            'page_heading_enabled' => (bool) $setting->getAttribute('page_heading_enabled'),
+            'page_heading_alignment' => $setting->getAttribute('page_heading_alignment') ?: 'left',
+            'page_heading_divider' => $setting->getAttribute('page_heading_divider') ?: 'none',
+        ]);
+    }
+
+    public function updatePagesStageHeadingDefault(string $field, mixed $value): void
+    {
+        if (! in_array($field, [
+            'page_heading_enabled', 'page_heading_alignment', 'page_heading_divider',
+        ], true)) {
+            return;
+        }
+
+        try {
+            $setting = PublicContentSetting::general();
+            $updated = app(AdminSettingsService::class)->updatePublicContent($setting, [$field => $value]);
+            $this->refreshPagesStageSettings();
+            if ($updated->wasChanged($field)) {
+                $this->dispatch('admin-live-preview-updated',
+                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                app(AdminNotifier::class)->notification(
+                    title: 'Pages heading defaults updated', status: 'success',
+                );
+            }
+        } catch (ValidationException $exception) {
+            $this->refreshPagesStageSettings();
+            $this->validationNotification('Pages heading defaults unchanged', $exception);
         }
     }
 
@@ -355,7 +428,7 @@ final class SitePages extends Page
                         ->placeholder(__('Top level'))
                         ->native()
                         ->nullable(),
-                ]),
+                ])->extraAttributes(['class' => 'pages-stage-new-fields']),
             ])
             ->statePath('pagesStageNewData');
     }
@@ -396,45 +469,6 @@ final class SitePages extends Page
             app(AdminNotifier::class)->notification(title: $section->nodeType()->label().' added', status: 'success');
         } catch (ValidationException $exception) {
             $this->validationNotification('Page was not added', $exception);
-        }
-    }
-
-    /**
-     * Direct Page appearance editing uses the same audited heading owner
-     * as the full Pages Edit dialog. The Stage never edits a second model.
-     */
-    public function setPagesStageHeading(int $sectionId, string $field, mixed $value): void
-    {
-        if (! in_array($field, [
-            'content_heading_enabled',
-            'content_heading_override',
-            'content_heading_alignment',
-            'content_heading_divider',
-        ], true)) {
-            return;
-        }
-
-        $selected = $this->stageSelectedPage();
-        if ($selected === null || (int) $selected['id'] !== $sectionId
-            || $selected['type'] === SiteSectionType::NavigationNode->value) {
-            return;
-        }
-
-        try {
-            $section = SiteSection::query()->findOrFail($sectionId);
-            $before = SitePageHeading::formState($section);
-            $updated = app(SiteSectionEditorialService::class)->updatePageHeading(
-                $section, [$field => $value],
-            );
-            if ($before === SitePageHeading::formState($updated)) {
-                return;
-            }
-            $this->loadSections();
-            $this->syncPagesPreviewFocus(forceRefresh: true);
-            app(AdminNotifier::class)->notification(title: 'Page heading updated', status: 'success');
-        } catch (ValidationException $exception) {
-            $this->loadSections();
-            $this->validationNotification('Page heading unchanged', $exception);
         }
     }
 
