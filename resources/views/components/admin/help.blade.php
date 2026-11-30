@@ -14,9 +14,9 @@
     x-data="{
         open: false,
         show() {
-            // A date picker has foreground focus. Never let a lower-row Help
-            // tooltip appear above its top-layer calendar.
-            if (document.querySelector('.admin-partial-date__popover:popover-open')) return;
+            // A date picker has foreground focus. Keep Help below the open
+            // teleported calendar rather than reopening a top-layer tooltip.
+            if (document.querySelector('.admin-partial-date__popover[data-open="true"]')) return;
             const panel = this.$refs.panel;
             if (! panel || panel.matches(':popover-open')) return;
 
