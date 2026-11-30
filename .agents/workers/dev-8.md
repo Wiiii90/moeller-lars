@@ -50,3 +50,10 @@
 - Mandatory cross-worker corner continuity rule added to `AGENTS.md` and the Dev skill.
 - This task does not resolve prior dialog X danger and Submit readiness runtime regressions; those remain open.
 - Browser verification still required for Add by icon/Enter, empty/no-save, duplicate/error notification, rename on change/Enter, Delete, sorted projection, nested modal focus/scroll, and consistent all-four-corner appearance in light/dark/narrow states. Tests remain Testing-owned; old reorder tests need reconciliation.
+
+## Shared dialog visual-debt cleanup — dark side contours
+- Reproduced the exact styling cause from Filament 5.7.6's native `modal.css`: `.fi-modal-window` combines `shadow-xl` and `ring-1 ring-gray-950/5` (plus its Dark variant). These appear as dark vertical strokes despite our square window corners. Removed both at the one canonical window frame through `box-shadow: none !important` in `resources/css/admin/dialog-contract.css`; the overlay and deliberate header divider remain untouched.
+- Merged the separate `resources/css/admin/dialog-interactions.css` owner into the existing dialog contract and removed the separate CSS import/file. Preserved bounded action footer hitboxes, wrapper normalization, exact action target sizes, native X layering and accessible keyboard focus. Consolidated duplicate logical/physical inset declarations into the existing logical geometry.
+- Removed the now-unused `admin-dialog--table-viewer` padding variant: its Material Presets consumer was retired in the previous commit. No replacement page-local styling was added.
+- Examined the imported Admin CSS files for additional dialog-window styling; no later page CSS target was found. Native Filament dialog focus, draggable header, overflow/select handling and nested modal lifecycle were not rewritten.
+- Pending actual rendered review: Light/Dark, short/tall, mobile/narrow, nested modals, background scrim, drag/focus, searchable Select overlay and editing Save/Clear/X actions. Source-only correction is not a browser-verified resolution. Previous reported X dirty/readiness failure remains open and separate.

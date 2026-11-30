@@ -65,11 +65,12 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 
 .fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn > .fi-modal-window {
     max-height: calc(100dvh - var(--admin-dialog-layer-block-start) - 2rem);
-    /* The separately painted native header has square outer corners.
-     * Keep all four window corners square, rather than a square header
-     * visibly masking the top of a rounded-bottom window. Dropdown popups
-     * retain their own small shared radius. */
+    /* Filament supplies shadow-xl and ring-1 here, producing dark strokes
+     * along the vertical edges even after the corner contour was corrected.
+     * The Admin dialog is one flat surface: neither native shadow nor ring
+     * belongs on its frame. Header/content retain their internal divider. */
     border-radius: 0 !important;
+    box-shadow: none !important;
 }
 
 /* A visual Storage Select owns a positioned, scrollable contact sheet inside
@@ -194,13 +195,6 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
             max-height: calc(100vh - var(--admin-dialog-layer-block-start) - 1rem);
         }
     }
-}
-
-/* A table-only Viewer has no explanatory form area between its heading and
- * canonical column header. The dialog owns this vertical placement; table
- * rows retain exactly the same geometry as elsewhere in Admin. */
-.admin-dialog--table-viewer .fi-modal-content {
-    padding-block-start: .35rem;
 }
 
 /* Canonical admin dialog width and header-action contract.
@@ -355,29 +349,33 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 .admin-dialog--header-actions .fi-modal-footer {
     position: absolute !important;
     z-index: 10;
-    top: var(--admin-dialog-header-action-inset) !important;
     inset-block-start: var(--admin-dialog-header-action-inset) !important;
-    right: calc(
-        var(--admin-dialog-header-action-inset)
-        + var(--admin-dialog-header-action-size)
-        + var(--admin-dialog-header-action-gap)
-    ) !important;
     inset-inline-end: calc(
         var(--admin-dialog-header-action-inset)
         + var(--admin-dialog-header-action-size)
         + var(--admin-dialog-header-action-gap)
     ) !important;
-    bottom: auto !important;
     inset-block-end: auto !important;
-    left: auto !important;
     inset-inline-start: auto !important;
-    width: auto;
+    box-sizing: border-box;
+    /* Native Filament footers are full-width. Limit this one to the actual
+     * action rail so it cannot cover the X or form fields with a hit shield. */
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: calc(
+        100%
+        - var(--admin-dialog-header-action-inset)
+        - var(--admin-dialog-header-action-inset)
+        - var(--admin-dialog-header-action-size)
+        - var(--admin-dialog-header-action-gap)
+    ) !important;
     margin: 0 !important;
     padding: 0 !important;
     transform: none !important;
     border: 0;
     background: transparent;
     box-shadow: none;
+    pointer-events: none;
 }
 
 .admin-dialog--header-actions .fi-modal-footer-actions,
@@ -387,6 +385,14 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     gap: var(--admin-dialog-header-action-gap);
     align-items: center;
     flex-wrap: nowrap;
+    pointer-events: auto;
+}
+
+/* Filament Action buttons can render through wrappers that carry a native
+ * margin. Normalize the actual wrapper once, without a second stylesheet. */
+.admin-dialog--header-actions .fi-modal-footer-actions > * {
+    flex: 0 0 auto;
+    margin: 0 !important;
 }
 
 /* Context actions and the native Filament X intentionally share the exact same
@@ -398,8 +404,10 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     display: grid !important;
     width: var(--admin-dialog-header-action-size) !important;
     min-width: var(--admin-dialog-header-action-size) !important;
+    max-width: var(--admin-dialog-header-action-size) !important;
     height: var(--admin-dialog-header-action-size) !important;
     min-height: var(--admin-dialog-header-action-size) !important;
+    max-height: var(--admin-dialog-header-action-size) !important;
     margin: 0 !important;
     padding: 0 !important;
     place-items: center;
@@ -411,8 +419,8 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 }
 
 .admin-dialog--header-actions .fi-modal-close-btn {
-    top: var(--admin-dialog-header-action-inset) !important;
-    right: var(--admin-dialog-header-action-inset) !important;
+    z-index: 12;
+    inset-block-start: var(--admin-dialog-header-action-inset) !important;
     inset-inline-end: var(--admin-dialog-header-action-inset) !important;
 }
 
@@ -494,6 +502,16 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     --admin-dialog-action-border: color-mix(in srgb, var(--admin-accent) 58%, var(--admin-line-strong));
     --admin-dialog-action-color: var(--admin-accent-strong);
     --admin-dialog-action-hover-background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface));
+}
+
+/* Programmatic focus restoration must stay keyboard-visible without looking
+ * like a phantom mouse hover after a Livewire modal morph. */
+.admin-dialog--header-actions .fi-modal-close-btn:focus-visible {
+    border-color: var(--admin-dialog-action-hover-border, var(--admin-text)) !important;
+    background: var(--admin-surface) !important;
+    color: var(--admin-dialog-action-hover-color, var(--admin-text)) !important;
+    outline: 2px solid color-mix(in srgb, var(--admin-dialog-action-hover-color, var(--admin-text)) 34%, transparent);
+    outline-offset: 2px;
 }
 
 /* Shared read-only detail content used by Viewer dialogs. */
