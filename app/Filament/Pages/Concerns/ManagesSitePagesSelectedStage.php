@@ -234,9 +234,7 @@ trait ManagesSitePagesSelectedStage
                 // any concurrent movement.
                 'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
             ];
-            $headingMode = ! (bool) ($data['heading_override_enabled'] ?? false)
-                ? 'inherit'
-                : ((bool) ($data['content_heading_enabled'] ?? false) ? 'show' : 'hide');
+            $headingMode = $data['content_heading_mode'] ?? SitePageHeading::mode($section);
             $changed = DB::transaction(function () use ($id, $data, $headingMode): bool {
                 $section = SiteSection::query()->findOrFail($id);
                 // Reuse the canonical Pages Edit saving path, but bind it to

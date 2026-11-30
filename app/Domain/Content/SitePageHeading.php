@@ -64,7 +64,6 @@ final class SitePageHeading
         return [
             'content_heading_enabled' => self::resolved($section)['enabled'],
             'content_heading_mode' => self::mode($section),
-            'heading_override_enabled' => self::mode($section) !== 'inherit',
             'content_heading_override' => $section->getAttribute('content_heading_override'),
             'content_heading_alignment' => $section->getAttribute('content_heading_alignment') ?: 'left',
             'content_heading_divider' => $section->getAttribute('content_heading_divider') ?: 'none',

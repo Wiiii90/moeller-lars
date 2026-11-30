@@ -21,12 +21,15 @@ final class AdminPanelControl
      *  presentation variants. The original Filament fields keep their own
      *  state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = false, bool $dense = false, bool $hideWhenDisabled = false): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = false, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null): Group
     {
         $toggle = AdminControl::toggle($enabledField, $title)
             ->inline()
             ->live()
             ->extraFieldWrapperAttributes(['class' => 'admin-option-panel__switch'], merge: true);
+        if ($defaultEnabled !== null) {
+            $toggle->default($defaultEnabled);
+        }
         if ($onUpdated instanceof Closure) {
             $toggle->afterStateUpdated($onUpdated);
         }

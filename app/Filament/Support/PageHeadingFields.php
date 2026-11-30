@@ -6,8 +6,10 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\SitePageHeading;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
+use App\Models\PublicContentSetting;
 use Closure;
 use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\Hidden;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Illuminate\Validation\ValidationException;
@@ -26,18 +28,26 @@ final class PageHeadingFields
         // The single visible switch controls heading visibility. Turning it
         // on uses the page's name unless Heading text supplies an override.
         // Untouched inherited pages retain their Pages-level default.
-        return AdminPanelControl::make('Show heading on this page', 'content_heading_enabled', [
-            $heading,
-            Grid::make(['default' => 1, 'md' => 2])->schema([$alignment, $divider]),
-        ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
-            $mode = (bool) $state ? 'show' : 'hide';
-            $set('content_heading_mode', $mode);
-            self::persist($livewire, $persist, 'content_heading_mode', $mode, $successTitle);
-        },
-            collapsible: true,
-            bodyColumns: ['default' => 1],
-            dense: true,
-        );
+        // Keep the persisted mode outside the disabled optional body: on
+        // Create and Stage Selected, switching off must still submit "hide".
+        return Group::make([
+            Hidden::make('content_heading_mode')->default('inherit'),
+            AdminPanelControl::make('Show heading on this page', 'content_heading_enabled', [
+                $heading,
+                Grid::make(['default' => 1, 'md' => 2])->schema([$alignment, $divider]),
+            ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
+                $mode = (bool) $state ? 'show' : 'hide';
+                $set('content_heading_mode', $mode);
+                self::persist($livewire, $persist, 'content_heading_mode', $mode, $successTitle);
+            },
+                collapsible: true,
+                bodyColumns: ['default' => 1],
+                dense: true,
+                defaultEnabled: $persist === null
+                    ? (bool) PublicContentSetting::general()->getAttribute('page_heading_enabled')
+                    : null,
+            ),
+        ])->columns(1)->columnSpanFull();
     }
 
     /** @return list<mixed> */

@@ -154,9 +154,7 @@ trait ManagesSitePageCreateDialog
         if ($fresh->hasPublicPage()) {
             $fresh = $editorial->updatePageHeading($fresh, SitePageHeading::validated([
                 'content_heading_enabled' => (bool) ($data['content_heading_enabled'] ?? false),
-                'content_heading_mode' => ! (bool) ($data['heading_override_enabled'] ?? false)
-                    ? 'inherit'
-                    : ((bool) ($data['content_heading_enabled'] ?? false) ? 'show' : 'hide'),
+                'content_heading_mode' => $data['content_heading_mode'] ?? 'inherit',
                 'content_heading_override' => $data['content_heading_override'] ?? null,
                 'content_heading_alignment' => $data['content_heading_alignment'] ?? 'left',
                 'content_heading_divider' => $data['content_heading_divider'] ?? 'none',
