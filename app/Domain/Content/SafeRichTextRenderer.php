@@ -7,6 +7,7 @@ use App\Filament\Support\RichTextEditorPlugin;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\MediaAsset;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
@@ -207,7 +208,7 @@ final class SafeRichTextRenderer
                     continue;
                 }
 
-                if (! $this->isAllowedExternalImageUrl($url)) {
+                if (! $this->safeLinkPolicy->isAllowedExternalImageUrl($url)) {
                     throw UnsafeRichTextException::unsupportedSyntax();
                 }
             }
@@ -234,17 +235,7 @@ final class SafeRichTextRenderer
             return;
         }
 
-        $assets = MediaAsset::query()
-            ->whereIn('id', $uniqueIds)
-            ->where('state', 'available')
-            ->where('mime_type', 'like', 'image/%')
-            ->with('variants')
-            ->get()
-            ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
-
-        if ($assets->count() !== count($uniqueIds)) {
-            throw UnsafeRichTextException::unsupportedSyntax();
-        }
+        $assets = $this->availableImageAssets($uniqueIds);
 
         if (! $requirePublicMedia) {
             return;
@@ -264,6 +255,27 @@ final class SafeRichTextRenderer
                 throw UnsafeRichTextException::unsupportedSyntax();
             }
         }
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return Collection<int, MediaAsset>
+     */
+    private function availableImageAssets(array $ids): Collection
+    {
+        $assets = MediaAsset::query()
+            ->whereIn('id', $ids)
+            ->where('state', 'available')
+            ->where('mime_type', 'like', 'image/%')
+            ->with('variants')
+            ->get()
+            ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
+
+        if ($assets->count() !== count($ids)) {
+            throw UnsafeRichTextException::unsupportedSyntax();
+        }
+
+        return $assets;
     }
 
     /** @return list<array{media_asset_id: int, alt: string}> */
@@ -288,33 +300,22 @@ final class SafeRichTextRenderer
         // Every visual-editor image must identify a canonical Storage asset.
         // A bare external <img> would bypass the asset's publication,
         // availability and ALT checks.
+        $visualImageIds = [];
         foreach ($visualImageTags[0] as $imageTag) {
-            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag) !== 1) {
+            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
                 throw UnsafeRichTextException::unsupportedSyntax();
             }
+            $visualImageIds[] = (int) $idMatch[2];
         }
         $resolvedImages = [];
         if ($images !== []) {
-            $assets = MediaAsset::query()
-                ->whereIn('id', $images)
-                ->where('state', 'available')
-                ->where('mime_type', 'like', 'image/%')
-                ->with('variants')
-                ->get()
-                ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
-
-            if ($assets->count() !== count($images)) {
-                throw UnsafeRichTextException::unsupportedSyntax();
-            }
+            $assets = $this->availableImageAssets($images);
 
             if ($requirePublicMedia) {
                 // Resolve in document order: repeated references to one asset
                 // may have different editorial ALT overrides.
-                foreach ($visualImageTags[0] as $imageTag) {
-                    if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
-                        throw UnsafeRichTextException::unsupportedSyntax();
-                    }
-                    $asset = $assets->get((int) $idMatch[2]);
+                foreach ($visualImageTags[0] as $index => $imageTag) {
+                    $asset = $assets->get($visualImageIds[$index]);
                     if (! $asset instanceof MediaAsset) {
                         throw UnsafeRichTextException::unsupportedSyntax();
                     }
@@ -354,13 +355,5 @@ final class SafeRichTextRenderer
         }
 
         return $resolvedImages;
-    }
-
-    private function isAllowedExternalImageUrl(string $url): bool
-    {
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-
-        return in_array($scheme, ['http', 'https'], true)
-            && $this->safeLinkPolicy->isAllowed($url);
     }
 }

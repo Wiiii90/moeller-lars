@@ -36,7 +36,7 @@ final class CustomPageEditorialService
             }
             $blocks[] = $block;
             if ($placement !== null) {
-                $blocks = $this->placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
+                $blocks = self::placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
             }
 
             $changed = $this->persist($fresh, $blocks);
@@ -90,7 +90,7 @@ final class CustomPageEditorialService
                 $blocks[$index] = $block;
             }
             if ($placement !== null) {
-                $blocks = $this->placeRelativeToLayout($blocks, $index, $placement);
+                $blocks = self::placeRelativeToLayout($blocks, $index, $placement);
             }
 
             return $this->persist($fresh, $blocks);
@@ -101,12 +101,13 @@ final class CustomPageEditorialService
      * A full-width component can be anchored immediately before or after a
      * Layout without creating a fictitious Layout Area or persisting a
      * second ordering representation. Working and Published keep the same
-     * canonical ordered blocks document.
+     * canonical ordered blocks document. This pure operation is also used
+     * for the authenticated, non-persisted Stage preview.
      *
      * @param list<array<string,mixed>> $blocks
      * @return list<array<string,mixed>>
      */
-    private function placeRelativeToLayout(array $blocks, int $index, string $placement): array
+    public static function placeRelativeToLayout(array $blocks, int $index, string $placement): array
     {
         if (! preg_match('/^(before|after):([a-z0-9-]{8,64})$/i', $placement, $matches)) {
             throw ValidationException::withMessages([
@@ -263,7 +264,7 @@ final class CustomPageEditorialService
             $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
             if ($relative) {
                 $before = AdminOrderingState::fingerprints($blocks);
-                $blocks = $this->placeRelativeToLayout($blocks, $index, $destination);
+                $blocks = self::placeRelativeToLayout($blocks, $index, $destination);
 
                 return $this->persist($fresh, $blocks, [
                     'action' => 'site_section.page_components_reordered',

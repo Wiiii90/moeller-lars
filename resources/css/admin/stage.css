@@ -62,6 +62,23 @@
     margin-top: var(--admin-stage-header-gap);
 }
 
+/* A Stage with labeled native quick controls reserves their label rail on
+ * both sides. The Preview icons are centered against the inputs themselves,
+ * rather than against the preceding labels. Consumers share field metrics. */
+.admin-visual-stage--labeled-tools {
+    --admin-stage-tool-label-rail: calc(
+        var(--admin-font-size-control-label) * var(--admin-data-field-label-line-height)
+        + var(--admin-data-field-gap)
+    );
+}
+
+.admin-visual-stage--labeled-tools .admin-data-field > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Stage form scrollports stay bounded and independently scrollable.
  * The native MediaAssetPicker and Help use the browser's top layer; simple
  * Selects use their native popup, while Filament searchable Selects rely

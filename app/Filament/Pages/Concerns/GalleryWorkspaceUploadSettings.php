@@ -505,7 +505,7 @@ trait GalleryWorkspaceUploadSettings
     {
         $action = Action::make('materialPresets')
             ->label('Materials')
-            ->modalHeading('Material presets')
+            ->modalHeading('Materials')
             ->modalContent(fn (): View => view(
                 'filament.resources.artworks.partials.material-presets-directory',
                 ['presets' => app(ArtworkMaterialPresetService::class)->ordered()],

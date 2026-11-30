@@ -19,51 +19,6 @@ use Livewire\Livewire;
 
 require_once __DIR__.'/CustomPageFixtures.php';
 
-it('preserves a nested component changed after its own editor was mounted', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Child concurrency', 'child-concurrency');
-    $asset = customPageWorkspaceImage('child-concurrency');
-    $settings->update(['blocks' => [[
-        'type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true,
-        'children' => [['type' => 'text', 'title' => 'Original', 'body' => 'Original body']],
-    ]]]);
-    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('editImageChild', ['imageIndex' => 0, 'childIndex' => 0, 'componentType' => 'text']);
-    $child = $settings->fresh()->components()[0]['children'][0];
-    $child['body'] = 'Concurrent body';
-    app(CustomPageEditorialService::class)->updateImageChild($settings, 0, 0, 'text', $child);
-    app(AdminActivityNotificationContext::class)->discard();
-    $before = $settings->fresh()->components();
-    $audits = AuditEvent::query()->count();
-
-    $editor->fillForm(['body' => 'Stale body'])->callMountedAction()
-        ->assertHasFormErrors(['type'])->assertNotDispatched('admin-header-notification');
-    expect($settings->fresh()->components())->toBe($before)
-        ->and(AuditEvent::query()->count())->toBe($audits)
-        ->and(AdminNotification::query()->count())->toBe(0);
-});
-
-it('saves a nested component and returns it to page level when Parent is cleared', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Child parent', 'child-parent');
-    $asset = customPageWorkspaceImage('child-parent');
-    $settings->update(['blocks' => [[
-        'type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true,
-        'children' => [['type' => 'text', 'title' => 'Original', 'body' => 'Original body']],
-    ]]]);
-    $audits = AuditEvent::query()->count();
-    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('editImageChild', ['imageIndex' => 0, 'childIndex' => 0, 'componentType' => 'text']);
-    $nestedRichText = '<p data-artist-line-spacing="1.15">A <a href="mailto:artist@example.org">linked</a> biography</p>';
-    $editor->fillForm(['body' => $nestedRichText, 'parent_image_index' => null])->callMountedAction()
-        ->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
-    $blocks = $settings->fresh()->components();
-    expect($blocks)->toHaveCount(2)
-        ->and($blocks[0]['children'] ?? [])->toBeEmpty()
-        ->and($blocks[1]['body'])->toBe($nestedRichText)
-        ->and(AuditEvent::query()->count())->toBe($audits + 2)
-        ->and(AdminNotification::query()->count())->toBe(1)
-        ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
-});
-
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
     config()->set('analytics.matomo.reporting_enabled', false);
@@ -73,14 +28,14 @@ beforeEach(function (): void {
 
 it('keeps a changed component safe from a stale mounted editor', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Concurrent component', 'concurrent-component');
-    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'title' => 'Original', 'body' => 'Original body']]]);
+    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'name' => 'Original', 'body' => 'Original body']]]);
     $component = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text']);
     app(CustomPageEditorialService::class)->updateBlock($settings, 0, 'text',
-        ['type' => 'text', 'published' => true, 'title' => 'Concurrent', 'body' => 'Concurrent body']);
+        ['type' => 'text', 'published' => true, 'name' => 'Concurrent', 'body' => 'Concurrent body']);
     app(AdminActivityNotificationContext::class)->discard();
     $before = AuditEvent::query()->count();
-    $component->fillForm(['title' => 'Stale title', 'body' => 'Stale body'])->callMountedAction()
+    $component->fillForm(['name' => 'Stale title', 'body' => 'Stale body'])->callMountedAction()
         ->assertHasFormErrors(['type'])->assertNotDispatched('admin-header-notification');
     expect($settings->fresh()->components()[0]['body'])->toBe('Concurrent body')
         ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
@@ -88,13 +43,13 @@ it('keeps a changed component safe from a stale mounted editor', function (): vo
 
 it('saves a component once refreshes its projection and repeats without audit or feedback', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Feedback component', 'feedback-component');
-    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'title' => 'Original', 'body' => 'Body']]]);
+    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'name' => 'Original', 'body' => 'Body']]]);
     $before = AuditEvent::query()->count();
     $component = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
-        ->fillForm(['title' => 'Persisted title', 'body' => 'Persisted body'])->callMountedAction()
+        ->fillForm(['name' => 'Persisted title', 'body' => 'Persisted body'])->callMountedAction()
         ->assertHasNoFormErrors()->assertSee('Persisted title');
-    expect($settings->fresh()->components()[0]['title'])->toBe('Persisted title')
+    expect($settings->fresh()->components()[0]['name'])->toBe('Persisted title')
         ->and(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
     $component->callMountedAction()->assertNotDispatched('admin-header-notification');
@@ -116,11 +71,11 @@ it('rejects Custom Page component requests after administrative access is lost',
 
 it('rolls back component edits when auditing fails and allows a clean retry', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Atomic component', 'atomic-component');
-    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'title' => 'Original', 'body' => 'Original body']]]);
+    $settings->update(['blocks' => [['type' => 'text', 'published' => true, 'name' => 'Original', 'body' => 'Original body']]]);
     $before = AuditEvent::query()->count();
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
-        ->fillForm(['title' => 'Changed', 'body' => 'Changed body']);
+        ->fillForm(['name' => 'Changed', 'body' => 'Changed body']);
     $realAudit = app(AdminAuditService::class);
     $audit = Mockery::mock($realAudit);
     $audit->shouldReceive('record')->once()->andThrow(new RuntimeException('Audit unavailable'));
@@ -128,7 +83,7 @@ it('rolls back component edits when auditing fails and allows a clean retry', fu
     app()->forgetInstance(CustomPageEditorialService::class);
     try {
         expect(fn () => $editor->callMountedAction())->toThrow(RuntimeException::class, 'Audit unavailable');
-        expect($settings->fresh()->components()[0]['title'])->toBe('Original')
+        expect($settings->fresh()->components()[0]['name'])->toBe('Original')
             ->and($settings->fresh()->components()[0]['body'])->toBe('Original body')
             ->and(AuditEvent::query()->count())->toBe($before)
             ->and(AdminNotification::query()->count())->toBe(0);
@@ -138,81 +93,11 @@ it('rolls back component edits when auditing fails and allows a clean retry', fu
     }
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
-        ->fillForm(['title' => 'Changed', 'body' => 'Changed body'])->callMountedAction()
+        ->fillForm(['name' => 'Changed', 'body' => 'Changed body'])->callMountedAction()
         ->assertHasNoFormErrors()->assertSee('Changed')->assertDispatched('admin-header-notification');
     expect($settings->fresh()->components()[0]['body'])->toBe('<p>Changed body</p>')
         ->and(AuditEvent::query()->count())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
-});
-
-it('edits and reorders List entries only through the owning component dialog', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('CV list order', 'cv-list-order');
-    $settings->update(['blocks' => [[
-        'type' => 'list', 'published' => true, 'title' => 'CV',
-        'items' => [
-            ['published' => true, 'title' => 'First entry', 'context' => '2022'],
-            ['published' => true, 'title' => 'Second entry', 'context' => '2023'],
-            ['published' => true, 'title' => 'Third entry', 'context' => '2024'],
-        ],
-    ]]]);
-
-    $page = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
-    expect($page->get('components')[0]['children'])->toBe([]);
-    $page->assertDontSee('Add list item')
-        ->mountAction('editListComponent', ['componentIndex' => 0, 'componentType' => 'list'])
-        ->assertMountedActionModalSee('List entries')
-        ->fillForm([
-            'type' => 'list',
-            'publication_state' => 'published',
-            'title' => 'CV',
-            'items' => [
-                ['published' => true, 'title' => 'Third entry', 'context' => '2024'],
-                ['published' => true, 'title' => 'First entry', 'context' => '2022'],
-                ['published' => true, 'title' => 'Second entry', 'context' => '2023'],
-            ],
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors();
-
-    expect(array_column($settings->fresh()->components()[0]['items'], 'title'))->toBe([
-        'Third entry', 'First entry', 'Second entry',
-    ]);
-});
-
-it('persists List entry details and publication through the component Edit dialog', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('List editor test', 'list-editor-test');
-    $settings->update(['blocks' => [[
-        'type' => 'list', 'published' => true, 'title' => 'CV', 'media_asset_id' => null,
-        'items' => [[
-            'published' => true, 'context' => '2024', 'title' => 'First entry',
-            'meta' => 'Old context', 'location' => 'Berlin', 'url' => null,
-            'body' => 'First details',
-        ]],
-    ]]]);
-
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('editListComponent', ['componentIndex' => 0, 'componentType' => 'list'])
-        ->fillForm([
-            'type' => 'list',
-            'publication_state' => 'published',
-            'title' => 'CV',
-            'items' => [[
-                'published' => false, 'context' => 'Museum · 2026', 'title' => 'First entry updated',
-                'body' => 'Updated details',
-            ]],
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors();
-
-    $item = $settings->fresh()->components()[0]['items'][0];
-    expect($item['published'])->toBeFalse()
-        ->and($item['context'])->toBe('Museum · 2026')
-        ->and($item['title'])->toBe('First entry updated')
-        ->and($item['body'])->toBe('<p>Updated details</p>')
-        ->and($item)->not->toHaveKeys(['date', 'meta', 'location', 'url']);
-
-    $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
-    expect($workspace->get('components')[0]['children'])->toBe([]);
 });
 
 it('keeps Change type reachable when filtering makes drag sorting unavailable', function (): void {
@@ -223,16 +108,16 @@ it('keeps Change type reachable when filtering makes drag sorting unavailable', 
         ->set('componentSearch', 'Component 2')
         ->mountAction('changeComponentType', [
             'componentIndex' => 1,
-            'componentType' => 'list',
-            'targetType' => 'divider',
+            'componentType' => 'text',
+            'targetType' => 'layout',
         ])
         ->callMountedAction()
         ->assertHasNoErrors();
 
     $blocks = $settings->fresh()->components();
-    expect($blocks[1]['type'])->toBe('divider')
-        ->and($blocks[0]['type'])->toBe('list')
-        ->and($blocks[2]['type'])->toBe('list');
+    expect($blocks[1]['type'])->toBe('layout')
+        ->and($blocks[0]['type'])->toBe('text')
+        ->and($blocks[2]['type'])->toBe('text');
 });
 
 it('persists consecutive component edits without closing the autosaving dialog', function (): void {
@@ -240,15 +125,14 @@ it('persists consecutive component edits without closing the autosaving dialog',
     $settings->update(['blocks' => [[
         'type' => 'text',
         'published' => true,
-        'title' => 'Original heading',
+        'name' => 'Original heading',
         'body' => 'Original content',
     ]]]);
 
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
         ->fillForm([
-            'publication_state' => 'unpublished',
-            'title' => 'Revised heading',
+                        'name' => 'Revised heading',
             'body' => 'Revised content',
         ])
         ->callMountedAction()
@@ -257,14 +141,13 @@ it('persists consecutive component edits without closing the autosaving dialog',
         ->assertSee('Edit component');
 
     $first = $settings->fresh()->components()[0];
-    expect($first['published'])->toBeFalse()
-        ->and($first['title'])->toBe('Revised heading')
+    expect($first['published'])->toBeTrue()
+        ->and($first['name'])->toBe('Revised heading')
         ->and($first['body'])->toBe('<p>Revised content</p>');
 
     $formatted = '<p data-artist-line-spacing="2.0"><span class="color" data-color="#1457a4">Painted light</span> <a href="https://example.org/studio">Studio notes</a></p><table><tbody><tr><th>Year</th></tr><tr><td>2026</td></tr></tbody></table>';
     $editor->fillForm([
-        'publication_state' => 'unpublished',
-        'title' => 'Revised heading',
+                'name' => 'Revised heading',
         'body' => $formatted,
     ])
         ->callMountedAction()
@@ -287,9 +170,9 @@ it('persists consecutive component edits without closing the autosaving dialog',
 it('opens and saves the third Rich Text component from its absolute row target', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Targeted editor', 'targeted-editor');
     $settings->update(['blocks' => [
-        ['type' => 'text', 'published' => true, 'title' => null, 'body' => 'First text'],
-        ['type' => 'divider', 'published' => true, 'variant' => 'dotted'],
-        ['type' => 'text', 'published' => true, 'title' => null, 'body' => 'Third text'],
+        ['type' => 'text', 'published' => true, 'name' => null, 'body' => 'First text'],
+        CustomPageSetting::layoutBlock(true),
+        ['type' => 'text', 'published' => true, 'name' => null, 'body' => 'Third text'],
     ]]);
 
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
@@ -297,8 +180,7 @@ it('opens and saves the third Rich Text component from its absolute row target',
         ->assertMountedActionModalSee('Edit component')
         ->fillForm([
             'type' => 'text',
-            'publication_state' => 'published',
-            'title' => 'Third heading',
+                        'name' => 'Third heading',
             'body' => 'Updated third text',
         ])
         ->callMountedAction()
@@ -309,13 +191,12 @@ it('opens and saves the third Rich Text component from its absolute row target',
     $components = $settings->fresh()->components();
     expect($components)->toHaveCount(3)
         ->and($components[0]['body'])->toBe('First text')
-        ->and($components[1]['type'])->toBe('divider')
-        ->and($components[1]['variant'])->toBe('dotted')
-        ->and($components[2]['title'])->toBe('Third heading')
+        ->and($components[1]['type'])->toBe('layout')
+        ->and($components[2]['name'])->toBe('Third heading')
         ->and($components[2]['body'])->toBe('<p>Updated third text</p>');
 });
 
-it('edits the Contact heading and all Contact settings in the owning component without child rows', function (): void {
+it('edits Contact heading and toggles without discarding authored legacy form copy', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Contact editing', 'contact-editing');
     $settings->update(['blocks' => [[
         'type' => 'contact',
@@ -323,7 +204,7 @@ it('edits the Contact heading and all Contact settings in the owning component w
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
-            ['type' => 'contact_form', 'published' => true, 'form_state' => 'enabled'],
+            ['type' => 'contact_form', 'published' => true, 'form_state' => 'under_construction', 'status_text' => 'Coming soon'],
         ],
     ]]]);
 
@@ -332,21 +213,18 @@ it('edits the Contact heading and all Contact settings in the owning component w
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact'])
         ->fillForm([
             'type' => 'contact',
-            'publication_state' => 'published',
-            'title' => 'Get in touch',
+                        'name' => 'Get in touch',
             'contact_email_enabled' => false,
             'contact_social_enabled' => true,
             'contact_social_platforms' => [],
             'contact_form_enabled' => true,
-            'contact_form_state' => 'under_construction',
-            'contact_status_text' => 'Coming soon',
         ])
         ->call('callMountedAction')
         ->assertHasNoFormErrors();
 
     $contact = $settings->fresh()->components()[0];
     $children = collect($settings->fresh()->contactChildren($contact))->keyBy('type');
-    expect($contact['title'])->toBe('Get in touch')
+    expect($contact['name'])->toBe('Get in touch')
         ->and($children['public_email']['published'])->toBeFalse()
         ->and($children['social_links']['published'])->toBeTrue()
         ->and($children['contact_form']['published'])->toBeTrue()
@@ -356,20 +234,27 @@ it('edits the Contact heading and all Contact settings in the owning component w
     $preview = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()]);
     expect($preview->get('components')[0]['content'])->toMatchArray([
         'primary' => 'Get in touch',
-        'secondary' => 'Social Media Links · Contact Form',
+        'secondary' => 'Social Media Links, Contact Form',
         'meta' => '',
     ]);
-    $preview->assertDontSeeHtml('custom-page-child-row');
+    expect($preview->get('components'))->toHaveCount(1);
 });
 
-it('retains a selected Contact platform only while its General profile still exists', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Hidden social profile', 'hidden-social-profile');
+it('offers every configured General social profile without a global visibility switch', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Configured social profiles', 'configured-social-profiles');
     PublicContentSetting::general()->update(['social_links' => [
         ['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'],
         ['platform' => 'facebook', 'url' => 'https://example.invalid/facebook', 'visible' => false],
     ]]);
+    $profiles = PublicContentSetting::general()->fresh()->getAttribute('social_links');
+    expect($profiles)->toHaveCount(2)
+        ->and($profiles[0])->toMatchArray(['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'])
+        ->and($profiles[0])->not->toHaveKey('visible')
+        ->and($profiles[1])->toMatchArray(['platform' => 'facebook', 'url' => 'https://example.invalid/facebook'])
+        ->and($profiles[1])->not->toHaveKey('visible');
+
     $settings->update(['blocks' => [[
-        'type' => 'contact', 'published' => true, 'title' => 'Original',
+        'type' => 'contact', 'published' => true, 'name' => 'Original',
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram', 'facebook']],
@@ -378,10 +263,10 @@ it('retains a selected Contact platform only while its General profile still exi
     ]]]);
 
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->assertSet('availableSocialPlatforms', ['instagram' => 'Instagram'])
+        ->assertSet('availableSocialPlatforms', ['instagram' => 'Instagram', 'facebook' => 'Facebook'])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact']);
 
-    $editor->set('mountedActions.0.data.title', 'Updated contact')
+    $editor->fillForm(['name' => 'Updated contact'])->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertDispatched('admin-header-notification')
         ->assertSet('mountedActions.0.name', 'editComponent')
@@ -389,7 +274,7 @@ it('retains a selected Contact platform only while its General profile still exi
 
     $contact = $settings->fresh()->components()[0];
     $social = collect($settings->fresh()->contactChildren($contact))->firstWhere('type', 'social_links');
-    expect($contact['title'])->toBe('Updated contact')
+    expect($contact['name'])->toBe('Updated contact')
         ->and($social['social_platforms'])->toBe(['instagram', 'facebook'])
         ->and(AdminNotification::query()->count())->toBe(1);
 
@@ -399,28 +284,8 @@ it('retains a selected Contact platform only while its General profile still exi
 
     $contact = $settings->fresh()->components()[0];
     $social = collect($settings->fresh()->contactChildren($contact))->firstWhere('type', 'social_links');
-    expect($contact['title'])->toBe('Updated contact')
+    expect($contact['name'])->toBe('Updated contact')
         ->and($social['social_platforms'])->toBe(['facebook']);
-});
-
-it('preserves legacy List metadata as Context and links in Details without duplicate conversions', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Historical list', 'historical-list');
-    $settings->update(['blocks' => [[
-        'type' => 'list', 'title' => 'CV',
-        'items' => [[
-            'title' => 'Exhibition', 'date' => '2024', 'meta' => 'Museum', 'location' => 'Hamburg',
-            'url' => 'https://example.com/details', 'body' => 'Original details',
-        ]],
-    ]]]);
-    $item = $settings->fresh()->components()[0]['items'][0];
-    expect($item['context'])->toBe('2024 · Museum · Hamburg')
-        ->and($item['body'])->toContain('Original details')
-        ->toContain('[More information](https://example.com/details)')
-        ->and($item)->not->toHaveKeys(['date', 'meta', 'location', 'url']);
-
-    $settings->update(['blocks' => $settings->fresh()->components()]);
-    $again = $settings->fresh()->components()[0]['items'][0];
-    expect(substr_count($again['body'], '[More information]'))->toBe(1);
 });
 
 it('retains disabled Contact settings for later re-enabling', function (): void {
@@ -430,7 +295,7 @@ it('retains disabled Contact settings for later re-enabling', function (): void 
     [$section, $settings] = customPageWorkspaceRecord('Hidden Contact settings', 'hidden-contact-settings');
     $settings->update(['blocks' => [[
         'type' => 'contact',
-        'title' => 'Reach us',
+        'name' => 'Reach us',
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram']],
@@ -442,8 +307,7 @@ it('retains disabled Contact settings for later re-enabling', function (): void 
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact'])
         ->fillForm([
             'type' => 'contact',
-            'publication_state' => 'published',
-            'title' => 'Reach us',
+                        'name' => 'Reach us',
             'contact_email_enabled' => true,
             'contact_social_enabled' => false,
             'contact_form_enabled' => false,
@@ -466,26 +330,24 @@ it('creates Contact with all three options enabled by default and an editable he
         ->mountAction('addComponent')
         ->fillForm([
             'type' => 'contact',
-            'publication_state' => 'published',
-            'title' => 'Contact Lars',
+                        'name' => 'Contact Lars',
             'contact_email_enabled' => true,
             'contact_social_enabled' => true,
             'contact_social_platforms' => [],
             'contact_form_enabled' => true,
-            'contact_form_state' => 'enabled',
         ])
         ->callMountedAction()
         ->assertHasNoFormErrors();
 
     $contact = $settings->fresh()->components()[0];
-    expect($contact['title'])->toBe('Contact Lars')
+    expect($contact['name'])->toBe('Contact Lars')
         ->and(array_column($contact['children'], 'type'))->toBe(['public_email', 'social_links', 'contact_form'])
         ->and(array_column($contact['children'], 'published'))->toBe([true, true, true]);
 
     $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
     expect($workspace->get('components')[0]['content'])->toMatchArray([
         'primary' => 'Contact Lars',
-        'secondary' => 'Public Email · Social Media Links · Contact Form',
+        'secondary' => 'Public Email, Social Media Links, Contact Form',
         'meta' => '',
     ]);
 });
@@ -547,8 +409,8 @@ it('renders a scaled image and derives move permissions after filtering and pagi
             'image_decorative' => false,
             'image_scale_percent' => 150,
         ],
-        ['type' => 'text', 'published' => false, 'title' => 'Second component', 'body' => 'Text'],
-        ['type' => 'divider', 'published' => false, 'variant' => 'thin'],
+        ['type' => 'text', 'published' => false, 'name' => 'Second component', 'body' => 'Text'],
+        CustomPageSetting::layoutBlock(false),
     ]]);
 
     // Exercise the real GET that previously threw before the editor could open.
@@ -639,51 +501,44 @@ it('autosaves an image selection without closing the editor and notifies once pe
         ->assertSet('mountedActions.0.data.image_scale_percent', 50);
 });
 
-it('offers a visible Parent selector in CV List Edit and persists the nesting', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Parent chooser CV', 'parent-chooser-cv');
-    $asset = MediaAsset::query()->create([
-        'storage_key' => 'originals/parent-chooser-cv.jpg',
-        'original_filename' => 'parent-chooser-cv.jpg',
-        'mime_type' => 'image/jpeg',
-        'byte_size' => 4,
-        'sha256' => hash('sha256', 'parent-chooser-cv'),
-        'state' => 'available',
-        'alt_text' => 'CV portrait',
-    ]);
+it('edits a Rich Text component and its Layout assignment through the owning dialog', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Layout assignment', 'layout-assignment');
+    $layout = CustomPageSetting::layoutBlock(true);
+    $areaId = $layout['areas'][0]['id'];
     $settings->update(['blocks' => [
-        ['type' => 'image', 'image_decorative' => true, 'media_asset_id' => $asset->getKey()],
-        ['type' => 'list', 'title' => 'Curriculum Vitae', 'items' => [
-            ['title' => 'Born in Hamburg', 'context' => '1989'],
-            ['title' => 'Lives and works in Hamburg', 'context' => null],
-        ]],
+        $layout,
+        ['type' => 'text', 'name' => 'Curriculum Vitae', 'body' => '<p>Lives and works in Hamburg</p>'],
     ]]);
 
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
-        ->mountAction('editListComponent', ['componentIndex' => 1, 'componentType' => 'list'])
-        ->assertMountedActionModalSee('Parent')
-        ->assertSet('mountedActions.0.data.type', 'list')
-        ->set('mountedActions.0.data.parent_image_index', '0')
-        ->call('callMountedAction')
-        ->assertHasNoFormErrors()
-        ->assertSet('mountedActions.0.name', 'editImageChild')
-        ->assertSet('mountedActions.0.data.type', 'list');
+    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editComponent', ['componentIndex' => 1, 'componentType' => 'text'])
+        ->assertMountedActionModalSee('Placement')
+        ->fillForm(['layout_area_id' => $areaId, 'body' => '<p>Updated biography</p>'])
+        ->callMountedAction()->assertHasNoFormErrors();
 
     $blocks = $settings->fresh()->components();
-    expect($blocks)->toHaveCount(1)
-        ->and($blocks[0]['children'][0]['type'])->toBe('list')
-        ->and($blocks[0]['children'][0]['items'][1]['title'])->toBe('Lives and works in Hamburg')
-        ->and($blocks[0]['children'][0]['items'][1]['context'])->toBeNull();
+    expect($blocks)->toHaveCount(2)
+        ->and($blocks[0])->toBe($layout)
+        ->and($blocks[1]['layout_area_id'])->toBe($areaId)
+        ->and($blocks[1]['body'])->toBe('<p>Updated biography</p>');
+
+    $editor->fillForm(['layout_area_id' => null])->callMountedAction()->assertHasNoFormErrors();
+    $restored = $settings->fresh()->components();
+    expect($restored[1])->not->toHaveKey('layout_area_id')
+        ->and($restored[1]['body'])->toBe('<p>Updated biography</p>');
 });
 
-it('protects stale image autosave and nesting edits through the mounted validation owner', function (string $operation): void {
+it('protects stale media and Layout edits through the mounted validation owner', function (string $operation): void {
     [$section, $settings] = customPageWorkspaceRecord('Protected image', 'protected-image');
     $asset = customPageWorkspaceImage('protected-image');
     $replacement = customPageWorkspaceImage('replacement');
     $settings->update(['blocks' => [
         ['type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true],
-        ['type' => 'text', 'title' => 'Original', 'body' => 'Original body'],
+        ['type' => 'text', 'name' => 'Original', 'body' => 'Original body'],
     ]]);
-    $index = $operation === 'parent' ? 1 : 0;
+    $layout = CustomPageSetting::layoutBlock(true);
+    $settings->update(['blocks' => [...$settings->fresh()->components(), $layout]]);
+    $index = $operation === 'layout' ? 1 : 0;
     $type = $index === 1 ? 'text' : 'image';
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => $index, 'componentType' => $type]);
@@ -696,58 +551,57 @@ it('protects stale image autosave and nesting edits through the mounted validati
     if ($operation === 'autosave') {
         $editor->set('mountedActions.0.data.media_asset_id', (string) $replacement->id);
     } else {
-        $editor->fillForm($operation === 'parent' ? ['parent_image_index' => '0'] : ['image_scale_percent' => 50])
+        $editor->fillForm($operation === 'layout' ? ['layout_area_id' => $layout['areas'][0]['id']] : ['image_scale_percent' => 50])
             ->callMountedAction();
     }
     $editor->assertHasFormErrors(['type'])->assertNotDispatched('admin-header-notification');
     expect($settings->fresh()->components())->toBe($before)
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe(0);
-})->with(['autosave', 'save', 'parent']);
+})->with(['autosave', 'save', 'layout']);
 
-it('rolls back edited content and nesting together if the second audit fails and retries once', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Atomic nesting', 'atomic-nesting');
-    $asset = customPageWorkspaceImage('atomic-nesting');
+it('rolls back content and Layout assignment together when auditing fails', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Atomic layout', 'atomic-layout');
+    $layout = CustomPageSetting::layoutBlock(true);
+    $areaId = $layout['areas'][0]['id'];
     $settings->update(['blocks' => [
-        ['type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true],
-        ['type' => 'text', 'title' => 'Original', 'body' => 'Original body'],
+        $layout,
+        ['type' => 'text', 'name' => 'Original', 'body' => '<p>Original body</p>'],
     ]]);
     $before = $settings->fresh()->components();
     $audits = AuditEvent::query()->count();
+    $notifications = AdminNotification::query()->count();
     $realAudit = app(AdminAuditService::class);
     $audit = Mockery::mock($realAudit);
-    $recordings = 0;
-    $audit->shouldReceive('record')->twice()->andReturnUsing(function (...$parameters) use ($realAudit, &$recordings): AuditEvent {
-        if (++$recordings === 2) {
-            throw new RuntimeException('Nesting audit failed');
-        }
-
-        return $realAudit->record(...$parameters);
-    });
+    $audit->shouldReceive('record')->once()->andThrow(new RuntimeException('Layout audit failed'));
     app()->instance(AdminAuditService::class, $audit);
+    app()->forgetInstance(CustomPageEditorialService::class);
     try {
         $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
             ->mountAction('editComponent', ['componentIndex' => 1, 'componentType' => 'text'])
-            ->fillForm(['body' => 'Edited content', 'parent_image_index' => '0']);
-        expect(fn () => $editor->callMountedAction())->toThrow(RuntimeException::class, 'Nesting audit failed');
+            ->fillForm(['body' => '<p>Edited content</p>', 'layout_area_id' => $areaId]);
+        expect(fn () => $editor->callMountedAction())->toThrow(RuntimeException::class, 'Layout audit failed');
         expect($settings->fresh()->components())->toBe($before)
             ->and(AuditEvent::query()->count())->toBe($audits)
-            ->and(AdminNotification::query()->count())->toBe(0);
+            ->and(AdminNotification::query()->count())->toBe($notifications);
     } finally {
         app()->instance(AdminAuditService::class, $realAudit);
+        app()->forgetInstance(CustomPageEditorialService::class);
     }
+
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 1, 'componentType' => 'text'])
-        ->fillForm(['body' => 'Edited content', 'parent_image_index' => '0'])->callMountedAction()
-        ->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
-    expect($settings->fresh()->components())->toHaveCount(1)
-        ->and($settings->fresh()->components()[0]['children'][0]['body'])->toBe('<p>Edited content</p>')
-        ->and(AuditEvent::query()->count())->toBe($audits + 2)
-        ->and(AdminNotification::query()->count())->toBe(1)
-        ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
-    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
-    expect(AuditEvent::query()->count())->toBe($audits + 2)
-        ->and(AdminNotification::query()->count())->toBe(1);
+        ->fillForm(['body' => '<p>Edited content</p>', 'layout_area_id' => $areaId])
+        ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
+
+    $blocks = $settings->fresh()->components();
+    expect($blocks[1]['body'])->toBe('<p>Edited content</p>')
+        ->and($blocks[1]['layout_area_id'])->toBe($areaId)
+        ->and(AuditEvent::query()->count())->toBe($audits + 1)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 1);
+    $editor->callMountedAction()->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($audits + 1)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 1);
 });
 
 it('rejects an invalid image replacement at the mounted field without mutation or feedback', function (): void {
@@ -771,8 +625,8 @@ it('reorders and publishes Custom Page components in the editor', function (): v
     Filament::bootCurrentPanel();
     [$section, $settings] = customPageWorkspaceRecord('Dialog reorder', 'dialog-reorder');
     $settings->update(['blocks' => [
-        ['type' => 'text', 'published' => true, 'title' => 'First', 'body' => 'One'],
-        ['type' => 'text', 'published' => true, 'title' => 'Second', 'body' => 'Two'],
+        ['type' => 'text', 'published' => true, 'name' => 'First', 'body' => 'One'],
+        ['type' => 'text', 'published' => true, 'name' => 'Second', 'body' => 'Two'],
     ]]);
 
     $dialog = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
@@ -781,7 +635,7 @@ it('reorders and publishes Custom Page components in the editor', function (): v
     $dialog->mountAction('dialogMoveUp')
         ->assertSet('mountedActions.0.name', 'editComponent')
         ->assertSet('mountedActions.0.arguments.componentIndex', 0);
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe(['Second', 'First']);
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe(['Second', 'First']);
     expect($dialog->instance()->getMountedAction()->getModalAction('dialogMoveUp')->isDisabled())->toBeTrue();
 
     $dialog->mountAction('dialogTogglePublication')
@@ -792,7 +646,7 @@ it('reorders and publishes Custom Page components in the editor', function (): v
     $dialog->mountAction('dialogMoveDown')
         ->assertSet('mountedActions.0.name', 'editComponent')
         ->assertSet('mountedActions.0.arguments.componentIndex', 1);
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe(['First', 'Second']);
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe(['First', 'Second']);
     expect($dialog->instance()->getMountedAction()->getModalAction('dialogMoveDown')->isDisabled())->toBeTrue();
 });
 
@@ -806,14 +660,23 @@ it('persists image alignment and video playback preferences in the shared compon
 
     $image = $settings->fresh()->components()[0];
     expect(CustomPageSetting::imageAlignment($image))->toBe('center')
-        ->and(CustomPageSetting::videoControls($image))->toBeFalse();
+        ->and($image)->not->toHaveKey('video_controls_enabled');
 
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'image'])
         ->assertActionDataSet([
             'image_alignment' => 'center',
-            'video_controls_enabled' => false,
         ]);
+
+    $settings->update(['blocks' => [[
+        'type' => 'video', 'published' => false, 'media_asset_id' => null,
+        'video_controls_enabled' => false,
+    ]]]);
+    $video = $settings->fresh()->components()[0];
+    expect(CustomPageSetting::videoControls($video))->toBeFalse();
+    Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'video'])
+        ->assertActionDataSet(['video_controls_enabled' => false]);
 
     $settings->update(['blocks' => [[
         'type' => 'image', 'published' => false, 'media_asset_id' => null,

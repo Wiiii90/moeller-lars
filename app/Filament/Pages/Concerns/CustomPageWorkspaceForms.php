@@ -137,7 +137,7 @@ trait CustomPageWorkspaceForms
             'publication_state' => 'unpublished',
             'text_enabled' => true,
             'body' => '',
-            'layout_area_id' => null,
+            'layout_area_id' => 'root',
             'layout_divider_before' => 'none',
             'layout_mode' => 'rows',
             'columns' => 2,
@@ -203,9 +203,12 @@ trait CustomPageWorkspaceForms
                     ...($get('type') === 'empty_space' ? [$dynamicFields] : []),
                     Select::make('layout_area_id')
                         ->label('Placement')
-                        ->placeholder('Full width (keep position)')
-                        ->options(fn (): array => $this->layoutAreaOptions())
+                        ->options(fn (): array => $this->componentPlacementOptions())
+                        ->default('root')
+                        ->formatStateUsing(static fn (mixed $state): mixed => $state === null || $state === '' ? 'root' : $state)
+                        ->selectablePlaceholder(false)
                         ->visible(fn (Get $get): bool => $get('type') !== 'layout')
+                        ->live(condition: $stage)
                         ->nullable(),
                     Select::make('layout_divider_before')
                         ->label('Separator above')
@@ -260,6 +263,13 @@ trait CustomPageWorkspaceForms
                     ->maxValue(fn (Get $get): int => CustomPageSetting::SPACE_HEIGHT_LIMITS[(string) $get('unit')]
                         ?? CustomPageSetting::SPACE_HEIGHT_LIMITS[CustomPageSetting::DEFAULT_SPACE_UNIT])
                     ->default(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+                    ->validationMessages([
+                        'required' => 'Enter a height.',
+                        'numeric' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'integer' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'min' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                        'max' => fn (Get $get): string => CustomPageSetting::emptySpaceHeightMessage((string) $get('unit')),
+                    ])
                     ->required()
                     ->live(onBlur: true, condition: $stage),
                 AdminControl::select('unit')
@@ -482,6 +492,23 @@ trait CustomPageWorkspaceForms
         return $options;
     }
 
+    /** @return array<string,string> */
+    public function componentPlacementOptions(?array $blocks = null): array
+    {
+        return ['root' => 'Full width', ...$this->layoutAreaOptions($blocks)];
+    }
+
+    public function hasLayoutComponents(?array $blocks = null): bool
+    {
+        foreach ($blocks ?? $this->settings()->components() as $block) {
+            if (($block['type'] ?? null) === 'layout') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function mediaSelectField(?Closure $onImageChange, string $type, bool $stage = false): Select
     {
         $allowed = $type === 'video' ? MediaTypePolicy::VIDEO_MIME_TYPES : MediaTypePolicy::IMAGE_MIME_TYPES;
@@ -508,6 +535,7 @@ trait CustomPageWorkspaceForms
         $data = [
             ...$block,
             'name' => $block['name'] ?? ($block['title'] ?? ''),
+            'layout_area_id' => $block['layout_area_id'] ?? 'root',
             'heading_enabled' => $this->settings()->componentHeadingOverride($block) === true,
             'heading_alignment' => $this->settings()->componentHeadingAlignmentFor($block),
             'heading_divider' => $this->settings()->componentHeadingDividerFor($block),
@@ -592,8 +620,8 @@ trait CustomPageWorkspaceForms
             ],
             'empty_space' => ['type' => 'empty_space', 'published' => $published,
                 ...CustomPageSetting::emptySpaceDimensions([
-                    'height' => $data['height'] ?? ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
-                    'unit' => $data['unit'] ?? ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
+                    'height' => array_key_exists('height', $data) ? $data['height'] : ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
+                    'unit' => array_key_exists('unit', $data) ? $data['unit'] : ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
                 ]),
             ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
@@ -619,7 +647,7 @@ trait CustomPageWorkspaceForms
         }
 
         if ($type !== 'layout' && is_string($data['layout_area_id'] ?? null)
-            && $data['layout_area_id'] !== ''
+            && ! in_array($data['layout_area_id'], ['', 'root'], true)
             && ! preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $data['layout_area_id'])) {
             $payload['layout_area_id'] = $data['layout_area_id'];
         }
@@ -636,7 +664,8 @@ trait CustomPageWorkspaceForms
     {
         $value = $data['layout_area_id'] ?? null;
 
-        return is_string($value)
+        return ($data['type'] ?? null) !== 'layout'
+            && is_string($value)
             && preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $value)
             ? $value : null;
     }
@@ -698,14 +727,7 @@ trait CustomPageWorkspaceForms
         $previousPlatforms = is_array($social) ? ($social['social_platforms'] ?? []) : [];
         $selection = $data['contact_social_selected'] ?? null;
         $platforms = is_array($selection)
-            ? [
-                ...array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true)),
-                // General may hide a configured profile without deleting it.
-                // Deletions are cascaded centrally and are never preserved.
-                ...array_values(array_filter($previousPlatforms,
-                    fn (mixed $platform): bool => is_string($platform)
-                        && ! array_key_exists($platform, $this->availableSocialPlatforms))),
-            ]
+            ? array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true))
             : ($data['contact_social_platforms'] ?? ($existing !== null
                 ? $previousPlatforms : array_keys($this->availableSocialPlatforms)));
         return [
@@ -721,7 +743,7 @@ trait CustomPageWorkspaceForms
                 [
                     'type' => 'social_links',
                     'published' => (bool) ($data['contact_social_enabled'] ?? true),
-                    'social_platforms' => $this->validatedSocialPlatforms($platforms, $previousPlatforms),
+                    'social_platforms' => $this->validatedSocialPlatforms($platforms),
                 ],
                 [
                     'type' => 'contact_form',
@@ -731,13 +753,12 @@ trait CustomPageWorkspaceForms
         ];
     }
     /**
-     * New selections must be visible in General. An existing selection may
-     * remain while its General profile is hidden, but never after deletion.
+     * Validate against currently configured General profiles, not the
+     * editor's potentially stale list of available platforms.
      *
-     * @param  list<mixed>  $previousPlatforms
      * @return list<string>
      */
-    private function validatedSocialPlatforms(mixed $platforms, array $previousPlatforms = []): array
+    private function validatedSocialPlatforms(mixed $platforms): array
     {
         if (! is_array($platforms)) {
             return [];
@@ -749,9 +770,7 @@ trait CustomPageWorkspaceForms
         );
         $selected = [];
         foreach ($platforms as $platform) {
-            if (! is_string($platform)
-                || (! array_key_exists($platform, $this->availableSocialPlatforms)
-                    && (! in_array($platform, $previousPlatforms, true) || ! in_array($platform, $configured, true)))) {
+            if (! is_string($platform) || ! in_array($platform, $configured, true)) {
                 throw ValidationException::withMessages(['social_platforms' => 'Choose only social links still configured in General.']);
             }
             $selected[] = $platform;

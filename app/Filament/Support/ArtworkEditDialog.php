@@ -47,6 +47,7 @@ final class ArtworkEditDialog
             'dimension_depth' => $dimensions['depth'],
             'dimension_unit' => $dimensions['unit'],
             'description' => $artwork->getAttribute('description'),
+            'description_enabled' => (bool) $artwork->getAttribute('description_enabled'),
             'primary_media_asset_id' => $primary?->getAttribute('media_asset_id'),
             'artwork_date' => ArtworkDate::fromArtwork($artwork),
         ];
@@ -176,7 +177,22 @@ final class ArtworkEditDialog
                     AdminDimensionsControl::make(),
                     ...($compact ? [$primaryMedia] : []),
 
-                    ...($compact ? [] : AdminRichText::schema('description', 'Description', 10000)),
+                    // Share Exhibition's persisted visibility and collapsible
+                    // description panel; hiding preserves the authored text.
+                    ...($compact ? [] : ($creating
+                        ? AdminRichText::schema('description', 'Description', 10000)
+                        : [AdminPanelControl::make(
+                            'Description',
+                            'description_enabled',
+                            AdminRichText::schema(
+                                'description', 'Description', 10000,
+                                hideLabel: true,
+                                panelEmbedded: true,
+                            ),
+                            collapsible: true,
+                            bodyColumns: ['default' => 1],
+                            hideWhenDisabled: true,
+                        )])),
 
                     ...(! $creating ? [$this->individualInformationPanel()] : []),
                 ]),

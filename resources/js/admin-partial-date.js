@@ -192,7 +192,8 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
             this.open = true;
             this.$nextTick(() => this.reposition());
             window.dispatchEvent(new CustomEvent('admin-date-picker-opened', {
-                detail: { owner: this.$el },
+                // The click expression runs on the trigger, not the Alpine root.
+                detail: { owner: this.$root },
             }));
         },
         close() {

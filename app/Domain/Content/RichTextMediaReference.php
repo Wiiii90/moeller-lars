@@ -4,7 +4,8 @@ namespace App\Domain\Content;
 
 final class RichTextMediaReference
 {
-    private const MARKDOWN_PATTERN = '/!\[([^\r\n]*?)\]\(media:(\d+)\)/';
+    /** Capture authored ALT text and numeric asset ID from stored Markdown. */
+    public const MARKDOWN_PATTERN = '/!\[([^\r\n]*?)\]\(media:(\d+)\)/';
 
     // New visual rich content stores the canonical MediaAsset id in data-id.
     private const HTML_IMAGE_PATTERN = '/<img\\b(?=[^>]*\\bdata-id\\s*=\\s*[\"\\\'](\\d+)[\"\\\'])[^>]*>/i';
@@ -68,9 +69,10 @@ final class RichTextMediaReference
     /** @return list<int> */
     public static function ids(string $source): array
     {
-        $legacy = collect(self::references($source))->pluck('media_asset_id')->all();
-        preg_match_all(self::HTML_IMAGE_PATTERN, $source, $matches);
-        $visual = array_map('intval', $matches[1]);
+        preg_match_all(self::MARKDOWN_PATTERN, $source, $markdownMatches);
+        preg_match_all(self::HTML_IMAGE_PATTERN, $source, $visualMatches);
+        $legacy = array_map('intval', $markdownMatches[2]);
+        $visual = array_map('intval', $visualMatches[1]);
 
         return array_values(array_unique(array_filter([...$legacy, ...$visual], static fn (int $id): bool => $id > 0)));
     }

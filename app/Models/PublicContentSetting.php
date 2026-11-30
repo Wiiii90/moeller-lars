@@ -350,7 +350,6 @@ class PublicContentSetting extends Model
             $socialLinks = [[
                 'platform' => 'instagram',
                 'url' => 'https://www.instagram.com/'.trim($legacyInstagram).'/',
-                'visible' => (bool) $setting->getAttribute('show_instagram'),
             ]];
             $setting->setAttribute('social_links', $socialLinks);
         }
@@ -369,7 +368,6 @@ class PublicContentSetting extends Model
 
                 $platform = $link['platform'] ?? null;
                 $url = $link['url'] ?? null;
-                $visible = $link['visible'] ?? true;
                 if (! is_string($platform) || ! SocialLinks::supports($platform)) {
                     throw ValidationException::withMessages(["social_links.$index.platform" => 'Choose a supported social platform.']);
                 }
@@ -382,11 +380,10 @@ class PublicContentSetting extends Model
                 if ($normalizedUrl === null) {
                     throw ValidationException::withMessages(["social_links.$index.url" => 'Enter a website address such as www.example.de.']);
                 }
-                $socialLinks[$index]['url'] = $normalizedUrl;
-
-                if (! is_bool($visible)) {
-                    throw ValidationException::withMessages(["social_links.$index.visible" => 'Social link visibility must be true or false.']);
-                }
+                $socialLinks[$index] = [
+                    'platform' => $platform,
+                    'url' => $normalizedUrl,
+                ];
             }
             $setting->setAttribute('social_links', $socialLinks);
         }

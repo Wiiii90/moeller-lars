@@ -1,6 +1,6 @@
 {{-- A Material is only a name: no rank, drag target, table header or disclosure. --}}
 <div class="admin-directory"
-    aria-label="Material presets"
+    aria-label="Materials"
     x-data="{
         newName: '',
         saving: false,
@@ -16,7 +16,7 @@
         },
     }"
 >
-    <div class="admin-directory-row admin-directory-row--create">
+    <div class="admin-directory-row">
         <input type="text" class="admin-inline-input"
             x-model="newName"
             placeholder="Material name"

@@ -5,7 +5,7 @@
         x-on:keydown.escape.window="close()"
         x-on:resize.window="reposition()"
         x-on:scroll.window.capture="reposition()"
-        x-on:admin-date-picker-opened.window="if ($event.detail.owner !== $el) close()"
+        x-on:admin-date-picker-opened.window="if ($event.detail.owner !== $root) close()"
     >
         <button type="button"
             class="admin-partial-date__trigger"

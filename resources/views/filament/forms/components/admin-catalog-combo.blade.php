@@ -1,14 +1,25 @@
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
     <div
         class="admin-catalog-combo"
+        wire:key="admin-catalog-combo-{{ $getStatePath() }}"
+        data-catalog-options="{{ json_encode($options, JSON_THROW_ON_ERROR) }}"
         x-id="['catalog-options']"
         x-data="{
             value: $wire.entangle('{{ $getStatePath() }}'),
-            options: @js($options),
+            options: [],
             open: false,
             committedValue: null,
             init() {
                 this.committedValue = String(this.value ?? '');
+                this.readOptions();
+                this.$watch('value', next => {
+                    if (!this.open && document.activeElement !== this.$refs.input) {
+                        this.committedValue = String(next ?? '');
+                    }
+                });
+            },
+            readOptions() {
+                this.options = JSON.parse(this.$root.dataset.catalogOptions);
             },
             showAll: false,
             highlighted: -1,
@@ -33,6 +44,7 @@
                 };
             },
             reveal(all = false) {
+                this.readOptions();
                 this.showAll = all;
                 this.highlighted = -1;
                 this.open = true;
@@ -41,23 +53,33 @@
             shift(delta) {
                 if (!this.open) { this.reveal(false); return; }
                 if (!this.matches.length) return;
-                this.highlighted = (this.highlighted + delta + this.matches.length) % this.matches.length;
+                this.highlighted = this.highlighted < 0
+                    ? (delta > 0 ? 0 : this.matches.length - 1)
+                    : (this.highlighted + delta + this.matches.length) % this.matches.length;
             },
             choose(name) {
                 this.value = name;
+                this.commit();
                 this.open = false;
-                this.$nextTick(() => {
-                    this.commit();
-                    this.$refs.input.blur();
-                });
             },
             commit() {
                 const current = String(this.value ?? '');
                 if (current === this.committedValue) return;
                 this.committedValue = current;
-                this.$refs.input.dispatchEvent(new Event('change', { bubbles: true }));
+                // The native input change is stopped below. Edit owns one
+                // autosave event; New/Selected/Create need one explicit
+                // Livewire request so dependent fields refresh on commit.
+                this.$nextTick(() => {
+                    if (this.$root.closest('.admin-dialog--edit')) {
+                        this.$root.dispatchEvent(new Event('change', { bubbles: true }));
+                    } else {
+                        this.$wire.$commit();
+                    }
+                });
             },
         }"
+        x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !$refs.listbox?.contains($event.target)) open = false"
+        x-on:keydown.escape.window="open = false"
         x-on:resize.window="place()"
         x-on:scroll.window.capture="place()"
     >
@@ -70,8 +92,9 @@
                 x-model="value"
                 x-on:focus="reveal(false)"
                 x-on:click="reveal(false)"
-                x-on:input="reveal(false)"
-                x-on:blur="commit()"
+                x-on:input="value = $event.target.value; reveal(false)"
+                x-on:change.stop
+                x-on:blur="commit(); if (!$refs.field.contains($event.relatedTarget) && !$refs.listbox?.contains($event.relatedTarget)) open = false"
                 x-on:keydown.arrow-down.prevent="shift(1)"
                 x-on:keydown.arrow-up.prevent="shift(-1)"
                 x-on:keydown.enter.prevent="if (open && matches.length) choose(matches[highlighted >= 0 ? highlighted : 0])"
@@ -88,7 +111,7 @@
             />
             <button type="button" class="admin-catalog-combo__trigger" x-ref="trigger"
                 x-on:mousedown.prevent
-                x-on:click.stop="open ? open = false : reveal(true)"
+                x-on:click.stop="open && showAll ? open = false : reveal(true)"
                 x-bind:aria-expanded="open.toString()"
                 x-bind:aria-controls="$id('catalog-options')"
                 aria-label="Show saved {{ strtolower($accessibleLabel) }} entries"
@@ -97,10 +120,9 @@
             </button>
         </div>
         <template x-teleport="body">
-            <div class="admin-catalog-combo__options" x-cloak x-show="open" x-bind:style="position"
+            <div class="admin-catalog-combo__options" x-ref="listbox" x-cloak x-show="open" x-bind:style="position"
                 x-bind:id="$id('catalog-options')" role="listbox"
-                aria-label="Saved {{ strtolower($accessibleLabel) }} entries"
-                x-on:click.outside="if (!$refs.field.contains($event.target)) open = false">
+                aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                 <template x-for="(item, index) in matches" :key="item">
                     <button type="button" class="admin-catalog-combo__option" role="option"
                         x-text="item" x-bind:aria-selected="(highlighted === index).toString()"

@@ -38,19 +38,26 @@
     $informationRows = \App\Domain\Artwork\ArtworkInformation::rows($artwork, $primaryAsset);
 
     // A saved Rich Text fragment such as <p></p> is not visible editorial
-    // content. Do not emit its decorative divider when the safe rendered body
-    // contains only empty paragraphs or whitespace.
-    $renderedDescription = (string) $richText->render((string) ($artwork->description ?? ''));
+    // content. Render only enabled and nonempty editorial Rich Text; leaving
+    // the panel disabled never removes the author's saved description.
+    $descriptionEnabled = (bool) $artwork->getAttribute('description_enabled');
+    $renderedDescription = $descriptionEnabled
+        ? (string) $richText->render((string) ($artwork->description ?? ''))
+        : '';
     $plainDescription = html_entity_decode(strip_tags($renderedDescription), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-    $hasDescription = preg_match('/[^\\p{Z}\\s]/u', $plainDescription) === 1
-        || preg_match('/<(?:img|figure|video|audio|table|hr)\\b/i', $renderedDescription) === 1;
+    $hasDescription = $descriptionEnabled && (
+        preg_match('/[^\\p{Z}\\s]/u', $plainDescription) === 1
+        || preg_match('/<(?:img|figure|video|audio|table|hr)\\b/i', $renderedDescription) === 1
+    );
+    // Hidden editorial text must not leak via the public meta description.
+    $metaDescription = $descriptionEnabled ? trim(strip_tags((string) $artwork->description)) : '';
 @endphp
 
 {{-- Individual images and videos use one shared fitted-media composition.
      General still owns Menu and Page geometry. --}}
 @section('content_class', 'site-content--fitted-artwork site-content--fitted-media')
 @section('title', $artwork->title.' — Lars Möller')
-@section('meta_description', trim(strip_tags((string) $artwork->description)) ?: $artwork->title.' — Lars Möller')
+@section('meta_description', $metaDescription ?: $artwork->title.' — Lars Möller')
 @section('canonical', ($stagedPreview ?? false) ? route('preview.home') : app(\App\Domain\Content\CanonicalUrl::class)->forPath('/artworks/'.$artwork->slug))
 
 @section('content')

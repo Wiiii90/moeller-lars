@@ -35,7 +35,7 @@ final class RichTextDocument
         // stable MediaAsset IDs, not URLs or duplicate uploads.
         $references = [];
         $markdown = preg_replace_callback(
-            '/!\\[([^\\r\\n]*?)\\]\\(media:(\\d+)\\)/',
+            RichTextMediaReference::MARKDOWN_PATTERN,
             static function (array $match) use (&$references): string {
                 $key = 'RICHTEXTMEDIAREF'.count($references).'TOKEN';
                 $references[$key] = '<img data-id="'.(int) $match[2].'" alt="'.e($match[1]).'">';

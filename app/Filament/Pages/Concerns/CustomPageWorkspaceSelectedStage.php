@@ -200,7 +200,7 @@ trait CustomPageWorkspaceSelectedStage
                     $state = $this->customStageSelectedForm->getState();
                     $payloads[$id] = [
                         'block' => $this->componentPayload([...$state, 'type' => $original['type']], $original),
-                        'placement' => $this->componentPlacement($state),
+                        'placement' => $this->componentPlacement([...$state, 'type' => $original['type']]),
                     ];
                 }
 
@@ -223,7 +223,11 @@ trait CustomPageWorkspaceSelectedStage
                 $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$failedId]['form']);
             }
             $this->syncCustomPreviewFocus();
-            $this->stageValidationFailure($all ? 'Selected components unchanged' : 'Component unchanged', $exception);
+            $this->stageValidationFailure(
+                $all ? 'Selected components unchanged' : 'Component unchanged',
+                $exception,
+                $this->customStageSelectedForm->getStatePath(),
+            );
 
             return;
         }

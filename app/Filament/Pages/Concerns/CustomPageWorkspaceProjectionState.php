@@ -25,7 +25,7 @@ trait CustomPageWorkspaceProjectionState
     private function loadAvailableSocialPlatforms(): void
     {
         $general = PublicContentSetting::general();
-        $this->availableSocialPlatforms = collect(SocialLinks::visible($general->getAttribute('social_links')))
+        $this->availableSocialPlatforms = collect(SocialLinks::configured($general->getAttribute('social_links')))
             ->mapWithKeys(static fn (array $link): array => [$link['platform'] => SocialLinks::label($link['platform'])])
             ->all();
     }
@@ -171,6 +171,8 @@ trait CustomPageWorkspaceProjectionState
                 'index' => $index,
                 'type' => $type,
                 'block' => $block,
+                'placement' => $block !== null ? $this->componentPlacement($raw) : null,
+                'component_id' => $existing['id'] ?? null,
             ];
         }
 
@@ -378,6 +380,13 @@ trait CustomPageWorkspaceProjectionState
             in_array($row['target'], $this->selectedComponentTargets, true)), 'component_id');
         $blocks = $settings->components();
         $this->unfilteredComponentCount = count($blocks);
+        // The last Layout can disappear while a New draft is still open.
+        // With no Layout left, its only available placement is Full width.
+        // Do not rewrite Selected drafts: stale edits must still conflict.
+        if (array_key_exists('layout_area_id', $this->customStageNewData)
+            && ! $this->hasLayoutComponents($blocks)) {
+            $this->customStageNewData['layout_area_id'] = 'root';
+        }
 
         $imageIds = collect($blocks)
             ->filter(static fn (array $block): bool => in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true))

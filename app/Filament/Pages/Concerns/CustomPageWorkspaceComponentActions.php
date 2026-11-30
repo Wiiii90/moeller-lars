@@ -153,6 +153,7 @@ trait CustomPageWorkspaceComponentActions
     {
         $action = Action::make('layoutCanvas')
             ->label('Layout')
+            ->disabled(fn (): bool => ! $this->hasLayoutComponents())
             ->modalHeading(__('Layout'))
             ->modalContent(fn () => view('filament.pages.partials.custom-page-layout-dialog'));
 
@@ -231,7 +232,7 @@ trait CustomPageWorkspaceComponentActions
             $this->reloadWorkspace(navigationChanged: true);
             app(AdminNotifier::class)->notification(title: 'Component created', status: 'success');
         } catch (ValidationException $exception) {
-            $this->stageValidationFailure('Component was not created', $exception);
+            $this->stageValidationFailure('Component was not created', $exception, $this->customStageNewForm->getStatePath());
         }
     }
 
@@ -244,7 +245,8 @@ trait CustomPageWorkspaceComponentActions
                     'component' => 'Layouts must remain at the top level.',
                 ]);
             }
-            if ($destination !== '' && ! array_key_exists($destination, $this->layoutAreaOptions())) {
+            $destination = $destination === '' ? 'root' : $destination;
+            if (! array_key_exists($destination, $this->componentPlacementOptions())) {
                 throw ValidationException::withMessages([
                     'component' => 'Choose a valid Layout and Area.',
                 ]);
@@ -254,7 +256,7 @@ trait CustomPageWorkspaceComponentActions
             // to the chosen Area; the root value restores Full width.
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
                 $this->settings(), $index.':'.$type, PHP_INT_MAX,
-                $destination === '' ? 'root' : $destination,
+                $destination,
             );
             $this->reloadWorkspace();
             if ($changed) {
@@ -266,7 +268,21 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    private function stageValidationFailure(string $title, ValidationException $exception): void
+    private function stageValidationFailure(string $title, ValidationException $exception, ?string $statePath = null): void
+    {
+        if ($statePath !== null) {
+            foreach ($this->componentValidationErrors($exception, $statePath) as $field => $errors) {
+                foreach ($errors as $error) {
+                    if (! in_array($error, $this->getErrorBag()->get($field), true)) {
+                        $this->addError($field, $error);
+                    }
+                }
+            }
+        }
+        $this->notifyComponentValidationFailure($title, $exception);
+    }
+
+    private function notifyComponentValidationFailure(string $title, ValidationException $exception): void
     {
         $messages = array_merge(...array_values($exception->errors()));
         app(AdminNotifier::class)->notification(
@@ -276,24 +292,45 @@ trait CustomPageWorkspaceComponentActions
         );
     }
 
+    /** Filament's native form rules can fail before the action callback runs. */
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $title = match ($this->getMountedAction()?->getName()) {
+            'addComponent' => 'Component was not created',
+            'editComponent' => 'Component unchanged',
+            default => null,
+        };
+        if ($title !== null) {
+            $this->notifyComponentValidationFailure($title, $exception);
+        }
+    }
+
     public function addComponentAction(): Action
     {
         $action = Action::make('addComponent')
             ->label('Add component')
             ->fillForm(fn (array $arguments): array => [
                 'type' => ($arguments['initialType'] ?? null) === 'layout' ? 'layout' : 'text',
-                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) ? $arguments['layoutAreaId'] : null,
+                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) && $arguments['layoutAreaId'] !== ''
+                    ? $arguments['layoutAreaId'] : 'root',
                 'layout_divider_before' => 'none',
                 'publication_state' => app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE)
                     ? 'published' : 'unpublished',
                 'media_asset_id' => null,
+                ...CustomPageSetting::emptySpaceDimensions([]),
             ])
             ->schema($this->componentEditorSchema())
             ->modalHeading(__('Add component'))
             ->action(function (array $data): void {
-                app(CustomPageEditorialService::class)->addBlock(
-                    $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
-                );
+                try {
+                    app(CustomPageEditorialService::class)->addBlock(
+                        $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->throwComponentDialogValidation('Component was not created', $exception);
+                }
 
                 $this->clearSelections();
                 $this->reloadWorkspace(navigationChanged: true);
@@ -354,7 +391,7 @@ trait CustomPageWorkspaceComponentActions
                             $this->editingComponentOriginal,
                         );
                     } catch (ValidationException $exception) {
-                        $this->throwComponentEditValidation($exception);
+                        $this->throwComponentDialogValidation('Component unchanged', $exception);
                     }
                     $this->editingComponentOriginal = $this->settings()->components()[$index];
                     if (! $changed) {
@@ -386,7 +423,7 @@ trait CustomPageWorkspaceComponentActions
                         $this->componentPlacement($data),
                     );
                 } catch (ValidationException $exception) {
-                    $this->throwComponentEditValidation($exception);
+                    $this->throwComponentDialogValidation('Component unchanged', $exception);
                 }
                 $this->editingComponentOriginal = $this->settings()->components()[$index];
 
@@ -437,7 +474,7 @@ trait CustomPageWorkspaceComponentActions
                 $this->settings(), $index, 'contact', $payload, $this->editingComponentOriginal,
             );
         } catch (ValidationException $exception) {
-            $this->throwComponentEditValidation($exception);
+            $this->throwComponentDialogValidation('Component unchanged', $exception);
         }
         $this->editingComponentOriginal = $this->componentAt($index, 'contact');
         if (! $changed) {
@@ -448,14 +485,26 @@ trait CustomPageWorkspaceComponentActions
         app(AdminNotifier::class)->notification(title: 'Component saved', status: 'success');
     }
 
-    private function throwComponentEditValidation(ValidationException $exception): never
+    private function throwComponentDialogValidation(string $title, ValidationException $exception): never
     {
-        $path = $this->getMountedActionSchema()->getStatePath();
+        $this->notifyComponentValidationFailure($title, $exception);
+
+        throw ValidationException::withMessages(
+            $this->componentValidationErrors($exception, $this->getMountedActionSchema()->getStatePath()),
+        );
+    }
+
+    /** @return array<string, list<string>> */
+    private function componentValidationErrors(ValidationException $exception, string $statePath): array
+    {
         $errors = [];
         foreach ($exception->errors() as $field => $messages) {
-            $errors[$path.'.'.($field === 'component' ? 'type' : $field)] = $messages;
+            $path = str_starts_with($field, $statePath.'.')
+                ? $field : $statePath.'.'.($field === 'component' ? 'type' : $field);
+            $errors[$path] = $messages;
         }
-        throw ValidationException::withMessages($errors);
+
+        return $errors;
     }
 
     /** @param array<string,mixed> $target */

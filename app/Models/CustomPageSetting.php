@@ -385,22 +385,36 @@ final class CustomPageSetting extends Model
     /** @return array{height:int,unit:string} */
     public static function emptySpaceDimensions(array $block): array
     {
-        $unit = $block['unit'] ?? self::DEFAULT_SPACE_UNIT;
+        $unit = array_key_exists('unit', $block) ? $block['unit'] : self::DEFAULT_SPACE_UNIT;
         if (! is_string($unit) || ! array_key_exists($unit, self::SPACE_HEIGHT_LIMITS)) {
             throw ValidationException::withMessages(['unit' => 'Choose px or vh.']);
         }
 
-        $raw = $block['height'] ?? self::DEFAULT_SPACE_HEIGHT;
+        $raw = array_key_exists('height', $block) ? $block['height'] : self::DEFAULT_SPACE_HEIGHT;
+        // Filament numeric fields dehydrate to floats, including whole numbers.
+        // Accept an integral finite float only within range before casting.
+        $maximum = self::SPACE_HEIGHT_LIMITS[$unit];
+        if (is_float($raw) && is_finite($raw) && floor($raw) === $raw
+            && $raw >= 1 && $raw <= $maximum) {
+            $raw = (int) $raw;
+        }
         $height = is_int($raw) || is_string($raw)
             ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => [
                 'min_range' => 1,
-                'max_range' => self::SPACE_HEIGHT_LIMITS[$unit],
+                'max_range' => $maximum,
             ]]) : false;
         if ($height === false) {
-            throw ValidationException::withMessages(['height' => 'Enter a whole number between 1 and '.self::SPACE_HEIGHT_LIMITS[$unit].'.']);
+            throw ValidationException::withMessages(['height' => self::emptySpaceHeightMessage($unit)]);
         }
 
         return ['height' => $height, 'unit' => $unit];
+    }
+
+    public static function emptySpaceHeightMessage(string $unit): string
+    {
+        $unit = array_key_exists($unit, self::SPACE_HEIGHT_LIMITS) ? $unit : self::DEFAULT_SPACE_UNIT;
+
+        return 'Height must be a whole number from 1 to '.self::SPACE_HEIGHT_LIMITS[$unit].' '.$unit.'.';
     }
 
     public static function componentPublished(array $block): bool
