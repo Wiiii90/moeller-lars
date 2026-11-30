@@ -40,11 +40,16 @@ it('still requires the canonical public thumbnail for image publication', functi
     $image = galleryFixtureAsset();
     galleryFixturePrimary($artwork, $image);
 
-    expect(app(ArtworkPublicationService::class)->mediaReady($image))->toBeFalse();
+    $publication = app(ArtworkPublicationService::class);
+    $readiness = $publication->readiness($artwork->fresh('artworkMedia.mediaAsset.variants'), true);
+    expect($readiness['media_problem'])->toBe('Thumbnail processing required')
+        ->and($publication->canPublish($artwork))->toBeFalse();
 
     testStoredImageThumbnail($image);
 
-    expect(app(ArtworkPublicationService::class)->mediaReady($image->fresh('variants')))->toBeTrue();
+    $readiness = $publication->readiness($artwork->fresh('artworkMedia.mediaAsset.variants'), true);
+    expect($readiness['media_problem'])->toBeNull()
+        ->and($publication->canPublish($artwork))->toBeTrue();
 });
 
 it('requires unpublish before detach and preserves the historical publication timestamp when unpublishing', function (): void {
@@ -75,7 +80,9 @@ it('rejects audio publication even if an invalid primary usage was inserted outs
 
     $publication = app(ArtworkPublicationService::class);
 
-    expect($publication->mediaReady($audio))->toBeFalse()
+    $readiness = $publication->readiness($artwork->fresh('artworkMedia.mediaAsset.variants'), true);
+    expect($readiness['media_problem'])->toBe('Primary media must be image or video')
+        ->and($publication->canPublish($artwork))->toBeFalse()
         ->and(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
 });
 

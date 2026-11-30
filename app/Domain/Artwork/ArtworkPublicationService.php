@@ -57,21 +57,52 @@ final class ArtworkPublicationService
 
     private function isPublishable(Artwork $artwork): bool
     {
-        /** @var Collection<int, ArtworkMedia> $primaries */
-        $primaries = $artwork->getRelation('artworkMedia')->where('role', 'primary')->values();
-        $primary = $primaries->count() === 1 ? $primaries->first() : null;
         /** @var ArtworkCategory|null $category */
         $category = $artwork->getRelationValue('category');
-        /** @var SiteSection|null $siteSection */
+        /** @var SiteSection|null $section */
         $section = $category?->getRelationValue('siteSection');
-        $asset = $primary?->getRelationValue('mediaAsset');
 
-        return $category instanceof ArtworkCategory
-            && $section instanceof SiteSection
-            && $section->getAttribute('state') === 'published'
-            && $primary instanceof ArtworkMedia
-            && $asset instanceof MediaAsset
-            && $this->mediaReady($asset, $primary->getAttribute('alt_text_override'));
+        return $this->readiness(
+            $artwork,
+            $section instanceof SiteSection && $section->getAttribute('state') === 'published',
+        )['publication_problem'] === null;
+    }
+
+    /**
+     * Evaluate the already-loaded primary usage once for both the Gallery
+     * projection and the actual publication gate. Media eligibility is
+     * independent of the Gallery's publication state (Working previews).
+     *
+     * @return array{primary:?ArtworkMedia,asset:?MediaAsset,media_problem:?string,publication_problem:?string}
+     */
+    public function readiness(Artwork $artwork, bool $galleryPublished): array
+    {
+        /** @var Collection<int, ArtworkMedia> $primaries */
+        $primaries = $artwork->getRelation('artworkMedia')->where('role', 'primary')->values();
+        /** @var ArtworkMedia|null $primary */
+        $primary = $primaries->count() === 1 ? $primaries->first() : null;
+        /** @var MediaAsset|null $asset */
+        $asset = $primary?->getRelationValue('mediaAsset');
+        $mediaProblem = match (true) {
+            $primaries->isEmpty() => 'Primary media required',
+            $primaries->count() !== 1 => 'Primary media is ambiguous',
+            ! $asset instanceof MediaAsset => 'Primary media unavailable',
+            default => $this->mediaReadinessProblem($asset, $primary?->getAttribute('alt_text_override')),
+        };
+
+        $publicationProblem = match (true) {
+            ! filled($artwork->getAttribute('title')) || ! filled($artwork->getAttribute('slug')) => 'Missing title or URL',
+            $mediaProblem !== null => $mediaProblem,
+            ! $galleryPublished => 'Gallery must be published',
+            default => null,
+        };
+
+        return [
+            'primary' => $primary,
+            'asset' => $asset,
+            'media_problem' => $mediaProblem,
+            'publication_problem' => $publicationProblem,
+        ];
     }
 
     public function unpublish(Artwork $artwork): Artwork
@@ -91,20 +122,23 @@ final class ArtworkPublicationService
         return $fresh->fresh(['category', 'artworkMedia.mediaAsset.variants']);
     }
 
-    public function mediaReady(MediaAsset $asset, ?string $altOverride = null): bool
+    private function mediaReadinessProblem(MediaAsset $asset, ?string $altOverride): ?string
     {
-        if ($asset->getAttribute('state') !== 'available' || (blank($altOverride) && blank($asset->getAttribute('alt_text')))) {
-            return false;
+        if ($asset->getAttribute('state') !== 'available') {
+            return 'Primary media unavailable';
         }
 
         $mime = (string) $asset->getAttribute('mime_type');
-        if (MediaTypePolicy::isVideo($mime)) {
-            return MediaPreviewVariant::videoPoster($asset) !== null;
+        if (! in_array($mime, MediaTypePolicy::VISUAL_MIME_TYPES, true)) {
+            return 'Primary media must be image or video';
         }
-        if (! MediaTypePolicy::isImage($mime)) {
-            return false;
+        if (blank($altOverride) && blank($asset->getAttribute('alt_text'))) {
+            return 'ALT text required';
+        }
+        if (MediaTypePolicy::isVideo($mime)) {
+            return MediaPreviewVariant::videoPoster($asset) === null ? 'Video poster processing required' : null;
         }
 
-        return MediaPreviewVariant::imageThumbnail($asset) !== null;
+        return MediaPreviewVariant::imageThumbnail($asset) === null ? 'Thumbnail processing required' : null;
     }
 }

@@ -13,7 +13,6 @@ use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Publication\CommittedRead;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
-use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -48,23 +47,17 @@ trait GalleryWorkspaceDataProjection
             fn (): array => app(PublicArtworkQuery::class)->publicDetailSlugsForIds($records->modelKeys()),
         );
 
-        $this->artworkDataset = $records->values()->map(function (Artwork $artwork, int $index) use ($galleryPublished, $artworkPagesEnabled, $count, $committedSlugs): array {
-            /** @var EloquentCollection<int, ArtworkMedia> $primaries */
-            $primaries = $artwork->getRelation('artworkMedia')->where('role', 'primary')->values();
-            /** @var ArtworkMedia|null $primary */
-            $primary = $primaries->count() === 1 ? $primaries->first() : null;
-            /** @var MediaAsset|null $primaryAsset */
-            $primaryAsset = $primary?->getRelationValue('mediaAsset');
+        $publication = app(ArtworkPublicationService::class);
+        $this->artworkDataset = $records->values()->map(function (Artwork $artwork, int $index) use ($galleryPublished, $artworkPagesEnabled, $count, $committedSlugs, $publication): array {
+            $readiness = $publication->readiness($artwork, $galleryPublished);
+            $primaryAsset = $readiness['asset'];
             /** @var MediaVariant|null $thumbnail */
             $thumbnail = $primaryAsset instanceof MediaAsset
                 ? MediaPreviewVariant::preview($primaryAsset)
                 : null;
             $mime = $primaryAsset instanceof MediaAsset ? (string) $primaryAsset->getAttribute('mime_type') : '';
             $kind = MediaTypePolicy::isVideo($mime) ? 'video' : (MediaTypePolicy::isImage($mime) ? 'image' : 'none');
-            $mediaReady = $primaryAsset instanceof MediaAsset
-                && app(ArtworkPublicationService::class)->mediaReady(
-                    $primaryAsset, $primary?->getAttribute('alt_text_override'),
-                );
+            $mediaReady = $readiness['media_problem'] === null;
 
             return [
                 'id' => (int) $artwork->getKey(),
@@ -76,18 +69,18 @@ trait GalleryWorkspaceDataProjection
                 'state_label' => $artwork->getAttribute('state') === 'draft'
                     ? 'Unpublished'
                     : ucfirst((string) $artwork->getAttribute('state')),
-                'readiness_label' => $this->readinessLabel($artwork, $galleryPublished, $primaries->count(), $primaryAsset, $primary),
-                'is_ready' => $this->isReadyToPublish($artwork, $galleryPublished, $primaries->count(), $primaryAsset, $primary),
+                'readiness_label' => $readiness['publication_problem'] ?? 'Ready',
+                'is_ready' => $readiness['publication_problem'] === null,
                 // The public Preview route accepts viable Working drafts too.
                 // Never auto-focus an incomplete page that would return 404.
                 'can_preview' => $artworkPagesEnabled
                     && $artwork->getAttribute('state') !== 'archived'
                     && filled($artwork->getAttribute('slug'))
-                    && $primaries->count() === 1 && $mediaReady,
+                    && $mediaReady,
                 // Selected Editor uses its protected Stage preview even when
                 // public Artwork Detail pages are deliberately disabled.
                 'can_editor_preview' => $artwork->getAttribute('state') !== 'archived'
-                    && $primaries->count() === 1 && $mediaReady,
+                    && $mediaReady,
                 'year' => $artwork->getAttribute('year'),
                 'date' => ArtworkDate::display($artwork),
                 'medium' => $artwork->getAttribute('medium'),
@@ -273,47 +266,5 @@ trait GalleryWorkspaceDataProjection
         $minutes = intdiv($seconds % 3600, 60);
 
         return $hours.'h '.str_pad((string) $minutes, 2, '0', STR_PAD_LEFT).'m';
-    }
-
-    private function isReadyToPublish(Artwork $artwork, bool $galleryPublished, int $primaryCount, ?MediaAsset $primaryAsset, ?ArtworkMedia $primary): bool
-    {
-        return filled($artwork->getAttribute('title'))
-            && filled($artwork->getAttribute('slug'))
-            && $primaryCount === 1
-            && $primaryAsset instanceof MediaAsset
-            && app(ArtworkPublicationService::class)->mediaReady($primaryAsset, $primary?->getAttribute('alt_text_override'))
-            && $galleryPublished;
-    }
-
-    private function readinessLabel(Artwork $artwork, bool $galleryPublished, int $primaryCount, ?MediaAsset $primaryAsset, ?ArtworkMedia $primary): string
-    {
-        if (! filled($artwork->getAttribute('title')) || ! filled($artwork->getAttribute('slug'))) {
-            return 'Missing title or URL';
-        }
-        if ($primaryCount !== 1) {
-            return $primaryCount === 0 ? 'Primary media required' : 'Primary media is ambiguous';
-        }
-        if (! $primaryAsset || $primaryAsset->getAttribute('state') !== 'available') {
-            return 'Primary media unavailable';
-        }
-
-        $mime = (string) $primaryAsset->getAttribute('mime_type');
-        if (! MediaTypePolicy::isImage($mime) && ! MediaTypePolicy::isVideo($mime)) {
-            return 'Primary media must be image or video';
-        }
-        if (! filled($primary?->getAttribute('alt_text_override')) && ! filled($primaryAsset->getAttribute('alt_text'))) {
-            return 'ALT text required';
-        }
-        if (MediaTypePolicy::isImage($mime) && MediaPreviewVariant::imageThumbnail($primaryAsset) === null) {
-            return 'Thumbnail processing required';
-        }
-        if (MediaTypePolicy::isVideo($mime) && MediaPreviewVariant::videoPoster($primaryAsset) === null) {
-            return 'Video poster processing required';
-        }
-        if (! $galleryPublished) {
-            return 'Gallery must be published';
-        }
-
-        return 'Ready';
     }
 }
