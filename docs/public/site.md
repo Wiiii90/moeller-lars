@@ -366,6 +366,33 @@ silently rewritten by the Hero editor. **Verification:** source-reviewed on
 source-specific editing, off/on retention, intentional null values, original
 Artwork immutability, Stage and public Preview parity, and responsive dialogs.
 
+### Hero Artwork Admin Stage and source-list review (deferred)
+
+The current source implements one shared split Admin Stage for Hero Artwork:
+the candidate/settings editor is on the left and the full Public Live
+Preview is on the right, using the existing shared responsive Stage
+geometry. Candidate clicks and Random/Sequential Stage simulation update the
+private preview; simulated timing is not a public rotation schedule.
+
+In the Hero source table, the Gallery has a dedicated first row with its
+own Gallery actions and selection. Expansion adds one separate row per
+Artwork/Storage candidate, including the first; their actions and selection
+remain candidate-scoped. Expanded rows form a single visual Gallery group
+without internal separators, retaining only the boundary before the next
+Gallery. The left editor rail no longer has a separate Hero-only background
+paint; it inherits the shared Admin Stage. The shared Live Preview still
+retains its own white canvas fallbacks; do not confuse those with the Hero
+editor's background.
+
+**Acceptance and ownership:** These statements describe implemented source,
+not executed browser tests or accepted rendering. Before work resumes,
+verify expanded regular/Dummy groups, independent Edit/Enable/Remove/
+Selection behavior, compact action alignment, Stage split at desktop and
+mobile sizes, clicked candidate and simulation synchronization with the
+private Public Preview, and background appearance in light/dark themes.
+Hero Artwork work was explicitly paused by the user on 30 November 2026;
+no active Dev worker owns these deferred checks until the user assigns one.
+
 Home Custom/Under Construction and Custom Page share a single ordered public
 component renderer and the `CustomPageSetting` component validation contract:
 Image, Text (Heading/Rich Text), List, Divider (Thin/Subtle/Strong/Dotted),
