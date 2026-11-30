@@ -36,6 +36,22 @@
 }
 
 
+/* An embedded Gallery is the complete canonical single-stream Gallery, not
+   an alternate two-column presentation. A narrow Layout area is a container
+   width change even when the browser viewport itself remains desktop-wide.
+   Only the Gallery's responsive rhythm changes; its Artwork order, card
+   rendering and Gallery-owned settings remain untouched. */
+@container (max-width: 40rem) {
+    .custom-page__embedded--gallery .artwork-list {
+        --gallery-artwork-gap: clamp(1rem, 3svh, 2rem);
+    }
+    .custom-page__embedded--gallery .artwork-list > .artwork-card {
+        --gallery-gap-jitter: 0rem;
+        --gallery-drift-left: 1fr;
+        --gallery-drift-right: 1fr;
+    }
+}
+
 /* Layout is structural: the same Layout and areas work in Public and Preview.
    Area content stays in the original Custom Page document, not a new Page. */
 .custom-page__layout {

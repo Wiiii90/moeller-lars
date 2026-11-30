@@ -1,4 +1,4 @@
-    <div class="artwork-list{{ ($embeddedGalleryPresentation ?? 'sequence') === 'two_columns' ? ' artwork-list--embedded-columns' : '' }}"
+    <div class="artwork-list"
         data-artwork-viewer-sequence data-gallery-infinite
         data-gallery-viewer-manifest="{{ isset($galleryUrl) ? $galleryUrl.'?gallery_viewer=1' : request()->fullUrlWithQuery(['gallery_viewer' => '1']) }}">
         @include('pages.artworks.partials.batch')

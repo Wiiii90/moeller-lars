@@ -207,7 +207,6 @@ trait CustomPageWorkspaceForms
             'image_alignment' => 'left',
             'video_controls_enabled' => true,
             'source_page_id' => null,
-            'gallery_presentation' => 'sequence',
         ];
     }
 
@@ -322,11 +321,6 @@ trait CustomPageWorkspaceForms
                 Select::make('source_page_id')->label('Source page')
                     ->options(fn (): array => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->sourceOptions($type))
                     ->searchable()->nullable()->live(),
-                ...($type === 'gallery' ? [
-                    Select::make('gallery_presentation')->label('Presentation')
-                        ->options(['sequence' => 'Sequence', 'two_columns' => 'Two columns'])
-                        ->default('sequence')->required(),
-                ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'text' => [
@@ -609,7 +603,6 @@ trait CustomPageWorkspaceForms
                 'type' => 'gallery',
                 'published' => $published,
                 'source_page_id' => is_numeric($data['source_page_id'] ?? null) ? (int) $data['source_page_id'] : null,
-                'gallery_presentation' => $data['gallery_presentation'] ?? 'sequence',
             ],
             'hero_artworks', 'exhibitions', 'blog' => [
                 'type' => $type,

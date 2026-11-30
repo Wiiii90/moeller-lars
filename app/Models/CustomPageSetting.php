@@ -452,7 +452,6 @@ final class CustomPageSetting extends Model
                     'type' => 'gallery',
                     'published' => $published,
                     'source_page_id' => is_numeric($block['source_page_id'] ?? null) ? (int) $block['source_page_id'] : null,
-                    'gallery_presentation' => $block['gallery_presentation'] ?? 'sequence',
                 ],
                 'hero_artworks', 'exhibitions', 'blog' => [
                     'type' => $type,
