@@ -210,6 +210,19 @@ trait CustomPageWorkspaceLifecycle
                 ->updateComponentHeadingDefault($this->settings(), $enabled);
             $this->refreshCustomStageSettings();
             if ($changed) {
+                // Inherited toggles must reflect a changed default even when
+                // New or a selected draft was mounted before Settings opened.
+                if (($this->customStageNewData['heading_mode'] ?? null) === 'inherit') {
+                    $this->customStageNewData['heading_enabled'] = $enabled;
+                }
+                if (($this->customStageSelectedData['heading_mode'] ?? null) === 'inherit') {
+                    $this->customStageSelectedData['heading_enabled'] = $enabled;
+                }
+                foreach ($this->customStageSelectedDrafts as $target => $draft) {
+                    if (($draft['form']['heading_mode'] ?? null) === 'inherit') {
+                        $this->customStageSelectedDrafts[$target]['form']['heading_enabled'] = $enabled;
+                    }
+                }
                 // Both Preview and Public must resolve the effective default.
                 $this->syncCustomPreviewFocus(forceRefresh: true);
                 app(AdminNotifier::class)->notification(
