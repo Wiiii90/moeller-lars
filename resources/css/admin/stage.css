@@ -9,6 +9,7 @@
     --admin-stage-header-height: 2rem;
     --admin-stage-header-gap: .45rem;
     --admin-stage-field-gap: calc(2 * var(--admin-stage-header-gap));
+    --admin-stage-scroll-fade: 1rem;
     --admin-stage-pane-space: var(--admin-section-gap);
     --admin-stage-orbit-size: 18.5rem;
     --admin-stage-orbit-caption-reserve: 2.28125rem;
@@ -65,17 +66,22 @@
  * The native MediaAssetPicker and Help use the browser's top layer; simple
  * Selects use their native popup, while Filament searchable Selects rely
  * on viewport-fixed positioning. Never solve a clipped popup by allowing
- * the Stage scrollport to overflow or escalating its z-index. Disable
- * the optional fade mask only for Filament's fixed-position Select. */
+ * the Stage scrollport to overflow or escalating its z-index.
+ * The accepted Hero scroll-edge fade belongs to every shared field scrollport.
+ * The opaque border-box minus padding-box layer retains the native scrollbar
+ * gutter; its width is determined by the browser, not a feature CSS constant.
+ * Disable the mask completely while a fixed-position Select is open. */
 .admin-visual-stage__field-scroll {
-    -webkit-mask-image: var(--admin-stage-scroll-mask, none);
-    mask-image: var(--admin-stage-scroll-mask, none);
+    mask:
+        linear-gradient(to bottom, #000 calc(100% - var(--admin-stage-scroll-fade)), transparent) padding-box,
+        linear-gradient(#000, #000) padding-box,
+        linear-gradient(#000, #000) border-box;
+    mask-composite: add, exclude, add;
 }
 
 .admin-visual-stage__field-scroll:has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger)),
 .admin-visual-stage__field-scroll:has(select:open) {
-    -webkit-mask-image: none;
-    mask-image: none;
+    mask: none;
 }
 
 /* Editor Stage forms share one native, restrained scrollbar. Keep the

@@ -140,10 +140,6 @@
 }
 
 .gallery-hero-rail__rows {
-    /* Match Gallery's accepted scroll-edge fade without adding another
-     * boundary beneath the candidates. The shared Stage scroll owner
-     * suppresses this mask while a Select popup is open. */
-    --admin-stage-scroll-mask: linear-gradient(to bottom, #000 0%, #000 calc(100% - 1rem), transparent);
     box-sizing: border-box;
     min-height: 0;
     flex: 1 1 auto;
