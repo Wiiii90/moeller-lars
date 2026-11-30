@@ -81,10 +81,14 @@
     min-width: 0;
 }
 
-/* A single editorial heading scale for Rich Text, Contact and Legal.
-   The public page heading is one larger rank in the same family. */
+/* One editorial heading scale for all content components; the overall
+   Page heading remains one larger rank in the same family. */
 .custom-page__copy > h3,
 .custom-page__copy > h2,
+.custom-page__media > h3,
+.custom-page__media > h2,
+.custom-page__embedded > h3,
+.custom-page__embedded > h2,
 .custom-page__contact .category-heading,
 .custom-page__legal h2 {
     width: auto;
