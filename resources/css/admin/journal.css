@@ -276,12 +276,12 @@
     border: 0;
 }
 
-/* Journal detail override rows: two columns of field/Hide pairs. Values that
-   match the selected Venue snapshot are informationally muted, while a typed
-   replacement retains the normal editable field color. */
-.journal-exhibition-detail-pair { min-width: 0; }
-.journal-exhibition-detail-pair .fi-fo-field { min-width: 0; }
-.journal-exhibition-detail-pair .fi-fo-checkbox { align-self: end; }
-.journal-exhibition-detail--inherited .fi-input { color: var(--admin-muted) !important; }
+/* Selected directory names are read-only inherited reference values inside
+   the override panel; the editable canonical catalog combo remains above. */
+.journal-exhibition-detail-reference .fi-input,
+.journal-exhibition-detail--inherited .fi-input {
+    color: var(--admin-muted) !important;
+}
+.journal-exhibition-detail-reference .fi-input::placeholder { opacity: 1; }
 .journal-entry-editor__map { display: flex; justify-content: center; }
 .journal-entry-editor__map iframe { flex: 0 1 42rem; max-width: 100%; }

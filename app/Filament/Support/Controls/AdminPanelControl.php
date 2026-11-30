@@ -5,6 +5,7 @@ namespace App\Filament\Support\Controls;
 use Closure;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
@@ -103,6 +104,19 @@ final class AdminPanelControl
                 'class' => 'admin-option-panel admin-option-panel--dense admin-option-panel--collapsible',
                 'x-data' => '{ expanded: true }',
             ])
+            ->columnSpanFull();
+    }
+
+    /**
+     * One full-width labeled input followed by a compact right-aligned
+     * independent Checkbox. The row never collapses into stacked label/Hide
+     * controls because the panel uses its own responsive two-track grammar.
+     */
+    public static function trailingCheckboxRow(mixed $field, Checkbox $checkbox): Grid
+    {
+        return Grid::make()->columns(['default' => 2])
+            ->schema([$field, $checkbox])
+            ->extraAttributes(['class' => 'admin-option-panel__trailing-checkbox-row'])
             ->columnSpanFull();
     }
 

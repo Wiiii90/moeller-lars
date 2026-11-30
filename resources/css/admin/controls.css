@@ -1273,3 +1273,25 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     line-height: 1.2;
     text-transform: uppercase;
 }
+
+/* Canonical full-width field + trailing checkbox row. The panel body owns a
+   SINGLE column of these rows, and every row reserves only the checkbox's
+   intrinsic width. No nested half-width input labels or grid spans. */
+.admin-option-panel__trailing-checkbox-row { min-width: 0; }
+.admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) max-content !important;
+    column-gap: .8rem !important;
+    align-items: center;
+    min-width: 0;
+}
+.admin-option-panel__trailing-checkbox-row :is(.fi-fo-field, .admin-control-field) { min-width: 0; }
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(.fi-checkbox-input) {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+}
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label-content {
+    white-space: nowrap;
+}

@@ -192,8 +192,8 @@ final class JournalEntryEditorSchema
             'Override Exhibition Details',
             'override_details_enabled',
             [
-                self::hideDetailFlag('organizer', 'Hide organizer'),
-                self::hideDetailFlag('venue', 'Hide venue'),
+                self::referencePair('organizer', 'Organizer'),
+                self::referencePair('venue', 'Venue'),
                 self::detailPair('external_url', 'Exhibition website', 2048),
                 self::detailPair('location_text', 'Street address', 500),
                 self::detailPair('postal_code', 'Postal code', 16),
@@ -201,11 +201,26 @@ final class JournalEntryEditorSchema
                 self::detailPair('country', 'Country', 160),
             ],
             collapsible: true,
-            bodyColumns: ['default' => 2],
+            bodyColumns: ['default' => 1],
             dense: true,
             hideWhenDisabled: false,
             defaultEnabled: false,
             toggleControl: AdminControl::toggle('override_details_enabled', 'Override Exhibition Details'),
+        );
+    }
+
+    /** Display the Organizer/Venue already chosen above, without a second editor. */
+    private static function referencePair(string $name, string $label): Grid
+    {
+        $reference = AdminControl::text('detail_reference_'.$name, $label)
+            ->readOnly()
+            ->dehydrated(false)
+            ->placeholder(static fn (Get $get): string => trim((string) ($get($name) ?? '')) ?: 'Not selected')
+            ->extraFieldWrapperAttributes(['class' => 'journal-exhibition-detail-reference'], merge: true);
+
+        return AdminPanelControl::trailingCheckboxRow(
+            $reference,
+            self::hideDetailFlag($name, 'Hide'),
         );
     }
 
@@ -214,6 +229,7 @@ final class JournalEntryEditorSchema
         $field = $name === 'external_url'
             ? AdminControl::url($name, $label)
             : AdminControl::text($name, $label);
+
         $field->maxLength($maxLength)->nullable()
             ->placeholder(static fn (Get $get): ?string => self::venueDetail($get('venue'), $name))
             ->extraFieldWrapperAttributes(static function (Get $get) use ($name): array {
@@ -226,12 +242,10 @@ final class JournalEntryEditorSchema
                         : 'admin-panel-inline-field'];
             }, merge: true);
 
-        return Grid::make()->columns(['default' => 12])
-            ->schema([
-                $field->columnSpan(9),
-                self::hideDetailFlag($name, 'Hide')->columnSpan(3),
-            ])
-            ->extraAttributes(['class' => 'journal-exhibition-detail-pair']);
+        return AdminPanelControl::trailingCheckboxRow(
+            $field,
+            self::hideDetailFlag($name, 'Hide'),
+        );
     }
 
     private static function hideDetailFlag(string $name, string $label): \Filament\Forms\Components\Checkbox
