@@ -17,7 +17,7 @@ These rules **do not create a second CSS/control implementation authority**. Sha
 ## Native select value readability
 
 - The central native/select grammar in `layouts.css` and `task-surfaces.css` reserves the picker-icon rail and uses a one-line ellipsis only as the final fallback. Do not shrink type or overlay an arrow on the selected value to accommodate an undersized column.
-- Give columns and toolbar filter tracks enough width for the longest ordinary selected label while the control is inline: Pages Template includes “Under Construction”; Activity Type includes “Archive / delete”. Pages gives Template the necessary width in Wide and removes that supportive column at its established Compact transition. Four-filter toolbars use the **same single filter-popover mechanism** when workspace width reaches 76rem; three-filter toolbars retain their 54rem switch. Never let longer labels force row wrapping or overlap the fixed action/Selection rail.
+- Give columns and toolbar filter tracks enough width for the longest ordinary selected label while the control is inline: Pages Template uses the current Page/Journal/Gallery labels (not retired “Under Construction”); Activity Type includes “Archive / delete”. Pages gives Template the necessary width in Wide and removes that supportive column at its established Compact transition. Four-filter toolbars use the **same single filter-popover mechanism** when workspace width reaches 76rem; three-filter toolbars retain their 54rem switch. Never let longer labels force row wrapping or overlap the fixed action/Selection rail.
 - Check both Light/Dark native select renderings and narrow widths after changing option labels. Do not duplicate select state or reintroduce custom select JavaScript.
 
 ## Shell/header geometry
@@ -48,9 +48,7 @@ These rules **do not create a second CSS/control implementation authority**. Sha
   - Analytics: Visits + Unique visitors + Tracked actions -> Visits + Unique visitors.
   - Storage: Original storage + Remaining + Files -> Original storage + Remaining.
   - Activity: Changes + Pending + Commits -> Changes + Pending.
-  - Home Hero Artwork: Visits + Eligible Artworks + Candidate Group -> Visits + Eligible Artworks.
-  - Home Under Construction / Custom: Components + Images + Media References -> Components + Media References.
-  - Home follows Dashboard's state gating: the Narrow set is exact thirds across the full metric strip; the two-metric Minimal set is exact 50/50 and may engage only when the Burger shell is active and the workspace is <=38rem.
+  - Home has no independent metric strip or Home-template density state: the Page is edited through its native Gallery, Journal or Custom Page workspace and follows that workspace's semantic priorities.
 - Dashboard uses four effective presentation states only: Wide, Compact, Narrow and Minimal. The burger/mobile shell is not an additional Dashboard state; shell collapse may force Narrow but must never create a parallel responsive composition.
 - Never reduce a metric strip to a one-column list.
 - Minimal may omit a metric strip entirely only where that feature's own contract allows it; this does not override the Dashboard 6/6/3/2 rule.

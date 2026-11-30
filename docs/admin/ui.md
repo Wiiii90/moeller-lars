@@ -43,7 +43,7 @@ Do not add a decorative kicker above the page heading.
 
 Do not interpret this as a requirement to add fake metrics or a fake toolbar to a page that does not need them.
 
-**Admin and public navigation are separate projections of the same site tree.** The Filament Sidebar is the editorial navigation: it includes existing draft and published pages in their persisted order, including component-owned Gallery/Hero/Journal editor children shown with dashed connectors. The public menu includes only eligible published ordinary Pages, not component-owned editor children; an ordinary published child of an unavailable editorial parent becomes a public root entry. Preview has its separate authenticated draft exception. Skip Home affects both projections, but does not remove other draft pages from the Admin Sidebar. Historical navigation-visibility columns retained for Publication restores do not define current visibility; the canonical domain services do.
+**Admin and public navigation are separate projections of the same site tree.** The Filament Sidebar is the editorial navigation: it includes existing draft and published pages in their persisted order, including component-owned Gallery/Hero/Journal editor children shown with dashed connectors. The public menu includes only eligible published ordinary Pages, not component-owned editor children; an ordinary published child of an unavailable editorial parent becomes a public root entry. Preview has its separate authenticated draft exception. The Home Page is always a published `/` root; its explicit **Show in public navigation** flag controls only its optional menu entry, not the route or the draft Admin Sidebar. Legacy page-visibility fields retained for History do not replace the current publication rules; only the Home-specific navigation flag remains an active independent menu visibility control.
 
 After a **successful persisted navigation change** (page creation/editing, publication, deletion, hierarchy/order or applicable Home/Pages settings), `SitePages::loadSections(navigationChanged: true)` emits Filament's existing `refresh-sidebar` event once. The native Sidebar re-queries `SiteNavigation`; filtering, paging, opening a modal, validation errors and no-ops must not trigger a refresh. This does not publish drafts and does not introduce a second JavaScript tree, polling, forced reload or duplicate state. The public counterpart is documented in the [Public implementation contract](../public/site.md).
 
@@ -72,12 +72,7 @@ PAGE
 Settings  Add component  Preview
 ```
 
-```text
-CUSTOM / UNDER CONSTRUCTION
-Settings  Add component  Preview
-```
-
-For Home, the label is the active template name rather than the generic word Home when that is the meaningful control context.
+Home uses its active Gallery, Journal or Custom Page editor and the relevant native task controls. The retired Under Construction/Home component editor is **not** a fourth action-group example or a second button set.
 
 Rules:
 
