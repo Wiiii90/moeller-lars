@@ -4,7 +4,7 @@ use App\Domain\Content\HistoricalCustomPageBlockCanonicalizer;
 use App\Models\CustomPageSetting;
 
 it('keeps legacy custom-page aliases outside normal runtime interpretation', function (): void {
-    expect(CustomPageSetting::listItemPublished(['visible' => false]))->toBeTrue();
+    expect(CustomPageSetting::COMPONENT_TYPES)->not->toContain('list', 'divider');
 
     $settings = new CustomPageSetting;
 
