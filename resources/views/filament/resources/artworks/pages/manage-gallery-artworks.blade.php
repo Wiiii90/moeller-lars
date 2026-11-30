@@ -61,7 +61,8 @@
                 selectPanel(next) {
                     if (!['upload', 'selected', 'settings'].includes(next)
                         || (next === 'selected' && this.$root.querySelector('[data-gallery-stage-selected-tab]')?.disabled)) return
-                    this.panel = next
+                    // Livewire owns the mode and preserving pending form edits.
+                    // Do not race a second Alpine -> Livewire state mutation.
                     $wire.showGalleryStagePanel(next)
                 },
             }">

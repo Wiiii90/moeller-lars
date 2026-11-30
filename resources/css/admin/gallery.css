@@ -142,8 +142,17 @@
     }
 }
 @container (max-width: 19rem) {
+    /* The Selected label is longer; borrow space from the short Settings
+     * label without moving any Stage tab onto a second row. */
+    .admin-stage-tabs.gallery-stage__workspace-tabs {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, .45fr);
+    }
     .gallery-stage__queue-control > .gallery-stage__queue-tab {
         font-size: .625rem;
+    }
+    .admin-stage-tabs.gallery-stage__workspace-tabs > .admin-action:last-child {
+        font-size: .625rem;
+        padding-inline: .25rem;
     }
 }
 
