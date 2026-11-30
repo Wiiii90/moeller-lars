@@ -136,22 +136,6 @@ trait CustomPageWorkspacePresentationHelpers
         return CustomPageSetting::layoutProjection($this->settings()->components());
     }
 
-    /** @return array<int,string> */
-    private function parentOptions(): array
-    {
-        return SiteSection::query()
-            ->whereNull('parent_id')
-            ->whereKeyNot($this->sectionId)
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get()
-            ->filter(static fn (SiteSection $section): bool => $section->canContainSitePages())
-            ->mapWithKeys(static fn (SiteSection $section): array => [
-                (int) $section->getKey() => (string) ($section->getAttribute('navigation_label') ?: $section->getAttribute('title')),
-            ])
-            ->all();
-    }
-
     private function setPagination(int $total): void
     {
         $this->pageSize = $this->normalizePageSize($this->pageSize);

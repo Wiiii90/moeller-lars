@@ -48,27 +48,6 @@
     min-width: 0;
 }
 
-.custom-page-component-add-row {
-    margin: 0 0 .35rem;
-}
-
-.custom-page-dialog .fi-modal-footer-actions {
-    width: 100%;
-    align-items: center;
-    gap: .5rem;
-}
-
-.custom-page-dialog .custom-page-dialog__cancel {
-    order: 10;
-    margin-inline-end: auto;
-}
-
-.custom-page-dialog .custom-page-dialog__primary {
-    order: 30;
-    margin-inline-start: auto;
-}
-
-
 
 /* Contact and Legal Disclaimer are two-line identities: heading + one summary. */
 .custom-page-component__content--two-lines > :is(strong, span) {

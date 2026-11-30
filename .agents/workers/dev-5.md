@@ -6,6 +6,7 @@
 - Initial source baseline: `36ac9a392f2f1e583e35e26ca74fb2bf2f1bb886`.
 - Preserve real persisted schema, snapshots, historical publication and media compatibility; coordinate overlapping active feature ownership. Tests and durable docs remain owned by their respective workers.
 - Verification: tracked-tree inventory (1,110 files at registration); initial bounded scan of JavaScript modules, stylesheet entry imports, domain services and selected Admin workspaces/traits. First source slice removes 75 unused namespace imports from 8 files; no runtime behavior or persistent compatibility changed. Source-only lexical verification; runtime not available.
+- Second slice: removed unused private Custom Page parent-options query after checking the workspace, all composing traits and its Blade views; deleted four orphaned Custom Page toolbar/dialog style blocks after checking the dynamic layout classes and shared dialog/Settings owners. Also removed remaining confirmed unused imports in the checked workspace files. 44 source lines deleted; no new implementation. Browser/runtime and test execution not available.
 
 ## Next
 

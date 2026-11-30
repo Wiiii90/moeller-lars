@@ -11,7 +11,6 @@ use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use Filament\Actions\Action;
-use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceLifecycle
 {

@@ -3,7 +3,6 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Content\CustomPageEditorialService;
-use App\Models\CustomPageSetting;
 use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceTargetHelpers
