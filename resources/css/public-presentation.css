@@ -1664,9 +1664,10 @@ html.public-preview--embedded {
     --exhibition-date-track: 6.5rem;
     --exhibition-column-gap: 1.2rem;
     --exhibition-rule: rgba(130, 116, 100, .35);
-    /* With a cover, the detail's media column and gap align with the
-       title axis. Without a cover, the detail body uses its full width. */
+    /* One cover-track measurement owns both the feature and aligned gallery.
+       Without a cover, the gallery starts at the regular detail edge. */
     --exhibition-title-offset: calc(var(--exhibition-media-track) + var(--exhibition-date-track) + 2 * var(--exhibition-column-gap));
+    --exhibition-cover-column: min(14rem, calc(var(--exhibition-title-offset) - var(--exhibition-column-gap)));
     color: var(--public-ink);
 }
 .exhibition-entry {
@@ -1855,7 +1856,7 @@ html.public-preview--embedded {
 @container (min-width: 27rem) {
     .exhibition-entry__feature--with-cover {
         display: grid;
-        grid-template-columns: min(14rem, calc(var(--exhibition-title-offset) - var(--exhibition-column-gap))) minmax(0, 1fr);
+        grid-template-columns: var(--exhibition-cover-column) minmax(0, 1fr);
         column-gap: var(--exhibition-column-gap);
         align-items: start;
     }
@@ -1967,6 +1968,32 @@ html.public-preview--embedded {
 .exhibitions-page .journal-entry-gallery img {
     max-height: 28rem;
     object-fit: contain;
+}
+
+/* Grid and Mosaic occupy a restrained exhibition catalogue strip rather than
+   stretching every image across the full reading area. Slideshow/Carousel and
+   the same shared Gallery component on Blog retain their own sizing. */
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+    width: min(100%, 54rem);
+    margin-inline: 0;
+}
+
+.exhibitions-page .journal-entry-gallery--grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+}
+
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) img {
+    max-height: 24rem;
+}
+
+/* When the feature has enough space for its side-by-side cover, begin the
+   gallery at that cover's right edge. Narrow layouts keep their full-width
+   gallery instead of squeezing Mosaic into undersized image lanes. */
+@container (min-width: 40rem) {
+    .exhibition-entry--with-cover .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+        width: min(54rem, calc(100% - var(--exhibition-cover-column)));
+        margin-inline-start: var(--exhibition-cover-column);
+    }
 }
 @container (max-width: 34rem) {
     .exhibition-entry {
