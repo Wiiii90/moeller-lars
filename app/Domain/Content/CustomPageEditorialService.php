@@ -73,8 +73,15 @@ final class CustomPageEditorialService
                     }
                     $pages = app(CustomPageComponentPageService::class);
                     $pages->resolve($fresh, $block);
-                    $pages->rename($fresh, $block);
-                    $pages->synchronize($fresh, $block);
+                    // An unrelated component edit must not overwrite direct
+                    // changes made in the complete child Page's own editor.
+                    if (($blocks[$index]['name'] ?? null) !== ($block['name'] ?? null)) {
+                        $pages->rename($fresh, $block);
+                    }
+                    if (CustomPageSetting::componentPublished($blocks[$index])
+                        !== CustomPageSetting::componentPublished($block)) {
+                        $pages->synchronize($fresh, $block);
+                    }
                 }
                 $blocks[$index] = $block;
             }
