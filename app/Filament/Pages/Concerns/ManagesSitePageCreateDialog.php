@@ -35,6 +35,10 @@ trait ManagesSitePageCreateDialog
                 Grid::make()
                     ->columns(['md' => 2])
                     ->schema([
+                        TextInput::make('name')
+                            ->label('Name')
+                            ->placeholder('')
+                            ->maxLength(160),
                         Select::make('type')
                             ->label('Page type')
                             ->options(array_map('__', SiteSectionType::compactOptions()))
@@ -57,10 +61,6 @@ trait ManagesSitePageCreateDialog
                             })
                             ->native()
                             ->visible(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true)),
-                        TextInput::make('name')
-                            ->label('Name')
-                            ->placeholder('')
-                            ->maxLength(160),
                         TextInput::make('slug')
                             ->label('Public slug')
                             ->placeholder('Generated automatically')

@@ -67,6 +67,10 @@ trait ManagesSitePageEditDialog
                 Grid::make()
                     ->columns(['md' => 2])
                     ->schema([
+                        TextInput::make('name')
+                            ->label('Name')
+                            ->required()
+                            ->maxLength(160),
                         Select::make('type')
                             ->label('Page type')
                             ->options(fn (): array => array_diff_key(
@@ -95,10 +99,6 @@ trait ManagesSitePageEditDialog
                             ->native()
                             ->required(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true))
                             ->visible(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true)),
-                        TextInput::make('name')
-                            ->label('Name')
-                            ->required()
-                            ->maxLength(160),
                         TextInput::make('slug')
                             ->label('Public slug')
                             ->maxLength(80)
