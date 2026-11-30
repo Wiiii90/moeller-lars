@@ -18,37 +18,7 @@ trait GalleryWorkspaceMoveActions
 {
     public function moveArtwork(int $artworkId, string $direction): void
     {
-        if (! in_array($direction, ['up', 'down'], true)) {
-            throw new InvalidArgumentException('Artwork order direction must be up or down.');
-        }
-
-        if (! $this->artworkReorderingAvailable()) {
-            app(AdminNotifier::class)->notification(
-                title: 'Clear filters to reorder',
-                status: 'warning',
-            );
-
-            return;
-        }
-
-        $orderedIds = $this->orderedArtworkIds();
-        $index = array_search($artworkId, $orderedIds, true);
-        if ($index === false) {
-            return;
-        }
-
-        $targetIndex = $direction === 'up' ? $index - 1 : $index + 1;
-        if (! array_key_exists($targetIndex, $orderedIds)) {
-            return;
-        }
-
-        [$orderedIds[$index], $orderedIds[$targetIndex]] = [$orderedIds[$targetIndex], $orderedIds[$index]];
-        $this->saveArtworkOrder($orderedIds);
-        $this->refreshWorkspaceAfterMutation();
-        app(AdminNotifier::class)->notification(
-            title: 'Gallery order updated',
-            status: 'success',
-        );
+        $this->moveArtworksOneSlot([$artworkId], $direction, 'Gallery order updated');
     }
 
     public function sortArtwork(int|string $artworkId, int|string $position): void
@@ -114,6 +84,12 @@ trait GalleryWorkspaceMoveActions
 
     public function moveSelectedArtworks(string $direction): void
     {
+        $this->moveArtworksOneSlot(array_keys($this->selectedArtworkIdSet()), $direction, 'Selected artworks reordered');
+    }
+
+    /** @param list<int> $artworkIds */
+    private function moveArtworksOneSlot(array $artworkIds, string $direction, string $successTitle): void
+    {
         if (! in_array($direction, ['up', 'down'], true)) {
             throw new InvalidArgumentException('Artwork order direction must be up or down.');
         }
@@ -127,8 +103,7 @@ trait GalleryWorkspaceMoveActions
             return;
         }
 
-        $selectedIds = array_keys($this->selectedArtworkIdSet());
-        if ($selectedIds === []) {
+        if ($artworkIds === []) {
             app(AdminNotifier::class)->notification(
                 title: 'Select artworks first',
                 status: 'warning',
@@ -138,7 +113,7 @@ trait GalleryWorkspaceMoveActions
         }
 
         $currentIds = $this->orderedArtworkIds();
-        $orderedIds = ArtworkSelectionOrder::moveOneSlot($currentIds, $selectedIds, $direction);
+        $orderedIds = ArtworkSelectionOrder::moveOneSlot($currentIds, $artworkIds, $direction);
         if ($orderedIds === $currentIds) {
             return;
         }
@@ -146,7 +121,7 @@ trait GalleryWorkspaceMoveActions
         $this->saveArtworkOrder($orderedIds);
         $this->refreshWorkspaceAfterMutation();
         app(AdminNotifier::class)->notification(
-            title: 'Selected artworks reordered',
+            title: $successTitle,
             status: 'success',
         );
     }

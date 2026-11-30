@@ -92,6 +92,26 @@ it('persists native sort once while leaving Committed order unchanged and repeat
     }
 });
 
+it('moves individual and selected artworks using the same stable one-slot ordering', function (): void {
+    $gallery = galleryFixtureCategory();
+    $artworks = collect(range(0, 3))->map(fn ($position) => galleryFixtureArtwork($gallery, ['position' => $position]));
+    [$a, $b, $c, $d] = $artworks->pluck('id')->all();
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id]);
+    $audits = AuditEvent::query()->count();
+
+    $editor->call('moveArtwork', $c, 'up')->assertHasNoErrors();
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$a, $c, $b, $d]);
+
+    $editor->set('selectedArtworkIds', [$c, $b])
+        ->call('moveSelectedArtworks', 'up')->assertHasNoErrors();
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
+        ->and(AuditEvent::query()->count())->toBe($audits + 2);
+
+    $editor->call('moveSelectedArtworks', 'up')->assertNotDispatched('admin-header-notification');
+    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
+        ->and(AuditEvent::query()->count())->toBe($audits + 2);
+});
+
 it('ignores malformed, foreign and out-of-range native sort requests', function (): void {
     $gallery = galleryFixtureCategory();
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
