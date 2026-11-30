@@ -99,14 +99,19 @@
     --journal-slideshow-header-height: 0rem;
 }
 
-/* The Carousel and controls share symmetric, proportional preview tracks.
-   Gallery alignment belongs to the page; media count is independent of its
-   available width. Arrow rails keep their fixed positions during navigation. */
+/* The Carousel keeps one compact, centered stage. Its overall width is
+   derived from the existing stage height and the two navigation rails, not
+   the full Exhibition text lane or the active image's changing aspect ratio.
+   Near/far previews and arrow positions share this fixed gallery geometry. */
 .journal-entry-gallery--carousel {
     --journal-carousel-preview-width: 13%;
     --journal-carousel-arrow-rail: 2.75rem;
     --journal-carousel-header-height: 2.25rem;
-    width: 100%;
+    width: min(100%, calc(
+        var(--journal-gallery-stage-height)
+        + var(--journal-carousel-arrow-rail)
+        + var(--journal-carousel-arrow-rail)
+    ));
     height: calc(var(--journal-gallery-stage-height) + var(--journal-carousel-header-height));
     overflow: hidden;
 }
@@ -489,41 +494,6 @@
         grid-row: 1;
     }
 }
-
-.journal-entry-gallery--carousel .journal-entry-gallery__item {
-    right: 0;
-    left: 0;
-    width: 100%;
-}
-
-.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="previous"],
-.journal-entry-gallery--carousel .journal-entry-gallery__item[data-journal-slide-position="next"] {
-    display: none;
-}
-
-.journal-entry-gallery--carousel .journal-entry-gallery__controls {
-    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
-}
-
-.journal-entry-gallery--carousel .journal-entry-gallery__controls button:first-child {
-    grid-column: 1;
-    grid-row: 1;
-}
-
-.journal-entry-gallery--carousel .journal-entry-gallery__controls button:last-child {
-    grid-column: 3;
-    grid-row: 1;
-}
-
-.journal-entry-gallery--carousel .journal-entry-gallery__controls [data-journal-slide-status] {
-    grid-column: 2;
-}
-
-.journal-entry-gallery--carousel:not(:has(> .journal-entry-gallery__controls)) .journal-entry-gallery__item {
-    left: 50%;
-    width: 100%;
-}
-
 
 /* Exhibition maps are loaded only inside one native dialog. Leaflet's
    required OSM attribution remains visible on the map. */
