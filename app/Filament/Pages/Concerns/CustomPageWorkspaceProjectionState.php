@@ -219,8 +219,8 @@ trait CustomPageWorkspaceProjectionState
             }
         }
         $selected = array_values(array_intersect($this->selectedComponentTargets, $validTargets));
-        // The canvas focus is independent from table selection. Table bulk
-        // selection still previews one component only when exactly one is checked.
+        // The Selected Stage previews its active component. Table bulk
+        // selection previews one component only when exactly one is checked.
         $stageFocused = $this->customStagePanel === 'selected' ? $activeTarget : null;
         $next = $this->customStagePanel === 'settings' ? null : ($stageFocused ?? (
             count($this->selectedComponentTargets) === 1 && count($selected) === 1
@@ -384,23 +384,19 @@ trait CustomPageWorkspaceProjectionState
             ->mapWithKeys(static fn (mixed $name, mixed $id): array => [(int) $id => (string) $name])
             ->all();
 
-        $pageIds = collect($blocks)
-            ->filter(static fn (array $block): bool =>
-                in_array($block['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true))
-            ->pluck('page_id')->filter(static fn (mixed $id): bool => is_numeric($id))
-            ->map(static fn (mixed $id): int => (int) $id)->unique()->values()->all();
+        $pageIds = $settings->componentPageIds();
         $childPages = $pageIds === [] ? collect() : SiteSection::query()
             ->whereIn('id', $pageIds)
             ->where('parent_id', $settings->getAttribute('site_section_id'))
             ->with(['artworkCategory' => static fn ($query) => $query->withCount('artworks')])
             ->get()->keyBy('id');
-        $blogCounts = BlogPost::query()->whereIn('site_section_id', $pageIds)
+        $blogCounts = $pageIds === [] ? collect() : BlogPost::query()->whereIn('site_section_id', $pageIds)
             ->selectRaw('site_section_id, count(*) as entry_count')->groupBy('site_section_id')
             ->pluck('entry_count', 'site_section_id');
-        $exhibitionCounts = Exhibition::query()->whereIn('site_section_id', $pageIds)
+        $exhibitionCounts = $pageIds === [] ? collect() : Exhibition::query()->whereIn('site_section_id', $pageIds)
             ->selectRaw('site_section_id, count(*) as entry_count')->groupBy('site_section_id')
             ->pluck('entry_count', 'site_section_id');
-        $heroSettings = GalleryHeroSetting::query()->whereIn('site_section_id', $pageIds)
+        $heroSettings = $pageIds === [] ? collect() : GalleryHeroSetting::query()->whereIn('site_section_id', $pageIds)
             ->get()->keyBy('site_section_id');
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);

@@ -566,7 +566,7 @@ final class SitePages extends Page
     {
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canChangePublication()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canChangePublication()) {
             return;
         }
 
@@ -1172,7 +1172,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $sections */
         $sections = SiteSection::query()->whereKey($ids)->get();
 
-        return $sections;
+        return $sections->reject(static fn (SiteSection $section): bool => $section->componentOwnerId() !== null)->values();
     }
 
     /** @return list<int> */
