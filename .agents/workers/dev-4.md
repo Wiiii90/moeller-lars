@@ -2,8 +2,16 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Public Gallery Artwork captions corrected at shared whitespace owner; browser/runtime verification pending. Upload selection and navigation latency findings remain recorded.
+**State:** Active — Gallery Stage tab response optimized with immediate Alpine change and conditional Livewire skipRender; Selected form avoids duplicate ordering query. Arrow latency still requires runtime timings.
 
+
+## Current task (2026-11-30) — Gallery Editor responsiveness
+
+- User recalled earlier slow List/Grid/Dense View switching and requested the same solution if its underlying cause matches Gallery Editor navigation. Verified the historical changes: `268869d46b83` moved View switches to Alpine instead of Livewire `setViewMode`, while `5c032efc2772` had already moved older Gallery Stage tab visibility to browser-local toggles. The later Upload/Selected/Settings Editor introduced `$wire.showGalleryStagePanel(next)` per tab click, regressing that responsiveness.
+- Scoped fix: `manage-gallery-artworks.blade.php` now changes the existing deferred-entangled `panel` immediately before invoking canonical `showGalleryStagePanel(next)` to retain Preview/session effects. In `GalleryWorkspaceSelectedStage`, the action conditionally calls standard Livewire `skipRender()` when no new Selected form needs mounting, avoiding a complete Gallery/Filament/table re-render for normal tab switches. A missing Selected editor is still mounted through normal render; no new parallel form state or JS component.
+- Eliminated another redundant Selected navigation database query: `loadSelectedGalleryArtwork()` now gets the Artwork position from the already loaded canonical unfiltered `artworkDataset` rather than calling `orderedArtworkIds()`, which retrieved ordered IDs from the database again. This is safe because `loadGalleryDataset()` uses the same canonical `GalleryPresentation::orderArtworks()` and is refreshed after edits.
+- Upload/Selected Artwork **arrow navigation remains server-owned** because Filament must load each distinct form state and refresh unsaved private Preview. The shared iframe also reloads on a changed focus, with cache-busting, and an Upload Position hint may run real sort queries. Neither can honestly be claimed fast or fully resolved without application timings.
+- Verified current source/guards, historical commits, and Livewire 3 official documentation confirming deferred entangle and conditional skipRender. No Laravel runtime/browser, tests, CI or deployment run. Browser check: rapid Upload/Selected/Settings tab changes, Preview Auto Focus on/off, unsaved draft fields, selected IDs, remembered tabs and iframe focus; separately time Upload/Selected arrows and Position placeholder queries on a running app before deeper optimization.
 
 ## Current task (2026-11-30) — Public Artwork punctuation whitespace
 
