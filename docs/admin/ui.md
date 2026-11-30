@@ -450,6 +450,8 @@ Rules:
 
 If a browser pass shows one stage or separator at a different vertical position, first determine whether the shared token/primitive is being bypassed. Do not immediately add a local correction.
 
+The shared [Editorial Editor/Preview Stage contract](responsive.md#editorial-editorpreview-stages-current-source-through-deve1218132) owns split proportions, fixed heading/tab rows, bounded form scrolling with the shared fade and reactive Preview behavior across Gallery, Pages, Custom Pages, Journal and Hero Artwork. Feature styles may compose only their internal controls, not another Stage outer layout.
+
 Shared admin navigation/action semantics use `App\Filament\Support\AdminIcon`. Prefer semantic catalog entries over scattered Heroicon literals for meanings already represented by the catalog, and keep distinct meanings visually distinguishable rather than reusing one glyph for unrelated concepts.
 
 See [Admin browser workflow](browser-review.md) for the direct/worker browser-reconciliation loop around these contracts.
