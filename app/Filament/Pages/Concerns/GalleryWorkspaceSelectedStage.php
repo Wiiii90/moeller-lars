@@ -34,6 +34,7 @@ trait GalleryWorkspaceSelectedStage
             ->components(app(ArtworkEditDialog::class)->schema(
                 compact: true,
                 primaryReadOnly: true,
+                positionCount: count($this->artworkDataset),
             ))
             ->statePath('selectedStageArtworkData');
     }
@@ -52,7 +53,10 @@ trait GalleryWorkspaceSelectedStage
         if (! isset($this->selectedGalleryArtworkEdits[$id])
             || ! $this->selectedGalleryArtworkEdits[$id]['dirty']) {
             $this->selectedGalleryArtworkEdits[$id] = [
-                'form' => app(ArtworkEditDialog::class)->fill($artwork),
+                'form' => [
+                    ...app(ArtworkEditDialog::class)->fill($artwork),
+                    'position' => (($index = array_search($id, $this->orderedArtworkIds(), true)) === false ? null : $index + 1),
+                ],
                 'original' => $artwork->getAttributes(),
                 'dirty' => false,
             ];
@@ -192,7 +196,18 @@ trait GalleryWorkspaceSelectedStage
                     // Restore fields intentionally absent from the compact
                     // editor (slug, description, media), never overwrite them.
                     $data = [...$dialog->fill($artwork), ...$edit['form']];
+                    // Position is owned by Gallery ordering, not by the
+                    // metadata editor or its general Artwork update command.
+                    unset($data['position']);
                     $dialog->save($artwork, $data, savePrimaryMedia: false);
+                }
+                // Validate and save all metadata before reordering any row;
+                // otherwise Save All would change another row's original
+                // position before its concurrency check.
+                foreach ($edits as $selectedId => $edit) {
+                    if (filled($edit['form']['position'] ?? null)) {
+                        $this->moveArtworkToPosition((int) $selectedId, $edit['form']['position']);
+                    }
                 }
             });
         } catch (ValidationException $exception) {
