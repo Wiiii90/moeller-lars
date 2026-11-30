@@ -42,17 +42,6 @@
                             <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewGrid->mini()" class="admin-action__icon" />
                             <span class="admin-action__label">{{ __('Layout') }}</span>
                         </button>
-                        @if ($previewUrl)
-                            <a class="admin-action admin-action--with-icon" href="{{ $previewUrl }}" target="_blank" rel="noopener" aria-label="Preview Custom Page">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </a>
-                        @else
-                            <button class="admin-action admin-action--with-icon" type="button" disabled aria-label="Preview Custom Page">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </button>
-                        @endif
                     </div>
                 </div>
             </x-slot:actions>

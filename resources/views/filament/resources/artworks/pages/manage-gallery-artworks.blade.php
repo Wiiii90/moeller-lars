@@ -315,17 +315,6 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Materials->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Materials') }}</span>
                             </button>
-                            @if ($galleryContext['preview_url'])
-                                <a class="admin-action admin-action--with-icon" href="{{ $galleryContext['preview_url'] }}" target="_blank" rel="noopener" aria-label="Preview Gallery">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </a>
-                            @else
-                                <button class="admin-action admin-action--with-icon" type="button" disabled title="A preview URL is unavailable for this Gallery" aria-label="Preview Gallery">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </button>
-                            @endif
                         </div>
                     </div>
                     <div class="admin-data-control-group gallery-workspace__view-group">

@@ -231,17 +231,6 @@
                                     <span class="admin-action__label">Venues</span>
                                 </button>
                             @endunless
-                            @if ($journalPreviewUrl)
-                                <a class="admin-action admin-action--with-icon" href="{{ $journalPreviewUrl }}" target="_blank" rel="noopener" aria-label="Preview Journal">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </a>
-                            @else
-                                <button class="admin-action admin-action--with-icon" type="button" disabled title="A preview URL is unavailable for this Journal" aria-label="Preview Journal">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Preview') }}</span>
-                                </button>
-                            @endif
                         </div>
                     </div>
                 </x-slot:actions>

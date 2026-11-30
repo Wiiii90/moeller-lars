@@ -198,12 +198,6 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Add page') }}</span>
                             </button>
-                            <a class="admin-action admin-action--with-icon"
-                                href="{{ $this->pagesStagePreviewUrl() }}"
-                                target="_blank" rel="noopener noreferrer" aria-label="Preview selected page">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </a>
                         </div>
                     </div>
                 </x-slot:actions>

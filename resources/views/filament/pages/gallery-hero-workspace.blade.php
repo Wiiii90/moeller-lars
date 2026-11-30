@@ -246,10 +246,6 @@
                                     <span class="admin-action__label">{{ __('Add Dummy Gallery') }}</span>
                                 </button>
                             @endif
-                            <a class="admin-action admin-action--with-icon" href="{{ $previewUrl }}" target="_blank" rel="noopener">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </a>
                         </div>
                     </div>
                 </x-slot:actions>
