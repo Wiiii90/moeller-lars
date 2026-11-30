@@ -914,13 +914,10 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     row-gap: .4rem;
     column-gap: .65rem;
 }
-/* The disclosure requires only a narrow track. The default equal Filament
- * columns incorrectly halve the width available to toggle titles. */
+/* Both header controls occupy their actual Filament grid cells, with one
+ * shared vertical center. The disclosure needs only its intrinsic track. */
 .admin-option-panel__header {
-    position: relative;
     width: 100%;
-    min-height: 2rem;
-    padding-inline-end: 0;
 }
 .admin-option-panel__header > :is(.fi-sc, .fi-sc-grid) {
     grid-template-columns: minmax(0, 1fr) 1.9rem !important;
@@ -958,12 +955,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-option-panel__body :is(.fi-sc, .fi-sc-grid) {
     row-gap: .3rem;
     column-gap: .65rem;
-}
-
-/* Optional Journal panel mode: an off switch hides its configuration.
- * Enabling reveals it; the existing disclosure still controls expansion. */
-.admin-option-panel--hide-when-disabled:has(.admin-option-panel__switch .fi-toggle[aria-checked="false"]) .admin-option-panel__body {
-    display: none;
 }
 
 .admin-option-panel__body .admin-control-field {
@@ -1032,10 +1023,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 }
 
 .admin-option-panel__disclosure {
-    position: absolute;
-    inset-inline-end: 0;
-    top: 50%;
-    transform: translateY(-50%);
     box-sizing: border-box;
     display: flex;
     width: 1.9rem;

@@ -49,7 +49,7 @@
             @php($selectedStagePosition = $this->journalStageSelectedPosition())
             <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
                 <header class="gallery-stage__workspace-header">
-                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ $isBlog ? __('Blog editor') : __('Exhibitions editor') }}</h2>
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
                     <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group" aria-label="Journal editor mode and selected entry navigation">
                         <button class="admin-action {{ $journalStagePanel === 'new' ? 'is-primary' : '' }}"
                             type="button" wire:click="showJournalStagePanel('new')"

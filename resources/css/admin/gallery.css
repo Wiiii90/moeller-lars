@@ -116,30 +116,11 @@
 
 .gallery-stage__settings {
     display: block;
-    flex: 1 1 auto;
-    min-height: 0;
-    min-width: 0;
     padding-block: .6rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
-}
-
-.gallery-stage__settings::-webkit-scrollbar,
-.gallery-stage__form-scroll::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
 }
 
 .gallery-stage__form-scroll {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
     margin-top: var(--admin-stage-header-gap);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: none;
     padding: .45rem .1rem 1.5rem;
 }
 
@@ -570,13 +551,6 @@
     padding-inline: .3rem;
 }
 
-
-/* Keep the accepted scroll-edge fade as a Gallery presentation token.
- * The shared Stage scroll owner suppresses this mask while a Select is open
- * so the dropdown is not clipped by its ancestor's masking layer. */
-:is(.gallery-stage__settings, .gallery-stage__form-scroll) {
-    --admin-stage-scroll-mask: linear-gradient(to bottom, #000 0%, #000 calc(100% - 1rem), transparent);
-}
 
 /* Gallery List and Dense consume the ranked Admin table and shared action rail.
  * The two views differ only in data density and the genuine columns they need. */

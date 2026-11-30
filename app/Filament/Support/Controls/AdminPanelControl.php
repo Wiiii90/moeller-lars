@@ -7,6 +7,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
+use Illuminate\Support\Js;
 
 /**
  * One reusable enable-and-configure panel for Filament schemas, shared by
@@ -39,11 +40,20 @@ final class AdminPanelControl
             ])->columns(['default' => 2])->extraAttributes(['class' => 'admin-option-panel__header'])
             : $toggle->columnSpanFull();
 
+        // Hide the schema grid item rather than its inner Group element.
+        // Client visibility retains mounted form state without an empty row.
+        $bodyVisibility = [];
+        if ($collapsible) {
+            $bodyVisibility[] = 'expanded';
+        }
+        if ($hideWhenDisabled) {
+            $bodyVisibility[] = '$get('.Js::from($enabledField).')';
+        }
+
         $body = Group::make($fields)
             ->disabled(fn (Get $get): bool => ! (bool) $get($enabledField))
-            ->extraAttributes($collapsible
-                ? ['class' => 'admin-option-panel__body', 'x-show' => 'expanded', 'x-cloak' => true]
-                : ['class' => 'admin-option-panel__body'])
+            ->visibleJs($bodyVisibility === [] ? null : implode(' && ', $bodyVisibility))
+            ->extraAttributes(['class' => 'admin-option-panel__body'])
             ->columns($bodyColumns)
             ->columnSpanFull();
 
@@ -51,8 +61,7 @@ final class AdminPanelControl
             .($collapsible ? ' admin-option-panel--collapsible' : '')
             .($unlinedFields ? ' admin-option-panel--unlined-fields' : '')
             .($compactRows ? ' admin-option-panel--compact-rows' : '')
-            .($dense ? ' admin-option-panel--dense' : '')
-            .($hideWhenDisabled ? ' admin-option-panel--hide-when-disabled' : '');
+            .($dense ? ' admin-option-panel--dense' : '');
 
         return Group::make([$header, $body])
             ->columns(1)
