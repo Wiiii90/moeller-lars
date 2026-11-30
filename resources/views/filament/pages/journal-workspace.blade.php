@@ -87,38 +87,40 @@
                 </header>
 
                 <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        x-show="panel === 'new'" x-cloak wire:key="journal-new-editor"
+                        x-show.important="panel === 'new'" x-cloak wire:key="journal-new-editor"
                         wire:change="rememberNewJournalEntry"
                         x-on:artist-rich-editor-commit="$wire.rememberNewJournalEntry()">
                         {{ $this->journalNewForm }}
                     </div>
                     <x-admin.stage-editor-actions
+                        wire:key="journal-stage-new-actions"
                         aria-label="New Journal entry actions"
                         discard="discardNewJournalEntry"
                         submit="submitNewJournalEntry"
-                        x-show="panel === 'new'" x-cloak
+                        x-show.important="panel === 'new'" x-cloak
                     />
                 @if ($selectedJournalEntryId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}" x-show="panel === 'selected'" x-cloak
+                        wire:key="journal-selected-editor-{{ $selectedJournalEntryId }}" x-show.important="panel === 'selected'" x-cloak
                         wire:change="rememberSelectedJournalEdit"
                         x-on:artist-rich-editor-commit="$wire.rememberSelectedJournalEdit()">
                         {{ $this->journalSelectedForm }}
                     </div>
                     <x-admin.stage-editor-actions
+                        wire:key="journal-stage-selected-actions"
                         aria-label="Selected Journal entry actions"
                         discard="discardSelectedJournalEdit"
                         submit="submitSelectedJournalEdit"
                         discard-all="discardAllSelectedJournalEdits"
                         submit-all="submitAllSelectedJournalEdits"
-                        x-show="panel === 'selected'" x-cloak
+                        x-show.important="panel === 'selected'" x-cloak
                     />
                 @endif
                     <div class="gallery-stage__settings gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        x-show="panel === 'settings'" x-cloak wire:key="journal-settings-editor">
+                        x-show.important="panel === 'settings'" x-cloak wire:key="journal-settings-editor">
                         {{ $this->journalStageSettingsForm }}
                     </div>
-                    <x-admin.stage-editor-actions aria-hidden="true" x-show="panel === 'settings'" x-cloak />
+                    <x-admin.stage-editor-actions wire:key="journal-stage-settings-actions" aria-hidden="true" x-show.important="panel === 'settings'" x-cloak />
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
                 <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>

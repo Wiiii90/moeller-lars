@@ -41,8 +41,6 @@
                     if (!['create', 'selected', 'settings'].includes(next)
                         || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
                         || this.panel === next) return
-                    // A pane change is immediate; Livewire only persists
-                    // focus and form state, rather than remounting every form.
                     this.panel = next
                     $wire.showPagesStagePanel(next)
                 },
@@ -82,32 +80,34 @@
                     </div>
                 </header>
                 <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        x-show="panel === 'create'" x-cloak wire:key="pages-stage-new-editor">
+                        x-show.important="panel === 'create'" x-cloak wire:key="pages-stage-new-editor">
                         {{ $this->pagesStageNewForm }}
                     </div>
                     <x-admin.stage-editor-actions
+                        wire:key="pages-stage-new-actions"
                         aria-label="New page actions"
                         discard="discardStagePage"
                         submit="createStagePage"
-                        x-show="panel === 'create'" x-cloak
+                        x-show.important="panel === 'create'" x-cloak
                     />
                 @if ($pagesStageSelectedSectionId !== null)
                     <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}" x-show="panel === 'selected'" x-cloak
+                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}" x-show.important="panel === 'selected'" x-cloak
                         wire:change="rememberPagesSelectedEdit">
                         {{ $this->pagesStageSelectedForm }}
                     </div>
                     <x-admin.stage-editor-actions
+                        wire:key="pages-stage-selected-actions"
                         aria-label="Selected page actions"
                         discard="discardPagesSelectedEdit"
                         submit="submitPagesSelectedEdit"
                         discard-all="discardAllPagesSelectedEdits"
                         submit-all="submitAllPagesSelectedEdits"
-                        x-show="panel === 'selected'" x-cloak
+                        x-show.important="panel === 'selected'" x-cloak
                     />
                 @endif
                     <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
-                        x-show="panel === 'settings'" x-cloak aria-label="Pages settings">
+                        x-show.important="panel === 'settings'" x-cloak wire:key="pages-stage-settings-editor" aria-label="Pages settings">
                         {{ $this->pagesStageSettingsForm }}
                     </div>
             </div>
