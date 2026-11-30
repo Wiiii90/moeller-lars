@@ -21,9 +21,10 @@
             $selected = $this->stageLayoutFocusedTarget === $target;
             $name = $isLayout
                 ? \App\Models\CustomPageSetting::layoutLabel($component, $this->settings()->components())
-                : ($type === 'text' && filled($component['title'] ?? null)
-                    ? (string) $component['title']
-                    : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component'));
+                : (trim((string) ($component['name'] ?? ''))
+                    ?: ($type === 'text' && filled($component['title'] ?? null)
+                        ? (string) $component['title']
+                        : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component')));
             $preview = $type === 'text' ? trim(strip_tags((string) ($component['body'] ?? ''))) : '';
         @endphp
         <div class="custom-page-layout-stage__item{{ $selected ? ' is-selected' : '' }}"
