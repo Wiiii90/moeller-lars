@@ -46,7 +46,7 @@ trait CustomPageWorkspaceForms
                         ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4'])
                         ->live()
                         ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('columns', $state)),
-                    Grid::make(['default' => 1, 'sm' => 2, 'lg' => 4])
+                    Grid::make()->columns(fn (Get $get): int => max(1, min(4, (int) $get('columns'))))
                         ->schema($this->layoutWidthInputs(immediate: true))
                         ->columnSpanFull(),
                 ]),
@@ -226,16 +226,8 @@ trait CustomPageWorkspaceForms
                     ->fill()
             );
 
-        $statusField = Select::make('publication_state')
-            ->label('Status')
-            ->options(['published' => __('Published'), 'unpublished' => __('Unpublished')])
-            ->default('published')
-            ->visible(fn (Get $get): bool => $get('type') !== 'layout'
-                || (! $selected && $onTypeChange === null));
-
-        // Type and Status share the first row in Create, Selected and Edit.
-        // Edit type changes use the canonical conversion Action, never a
-        // second implicit mutation in the field state callback.
+        // Name is the internal editorial identity; public headings are separate.
+        // Publication is controlled by the existing row/modal Action.
         $dynamicFields = Grid::make()
             ->columns(['default' => 1, 'sm' => 2])
             ->schema(fn (Get $get): array => [
@@ -248,19 +240,29 @@ trait CustomPageWorkspaceForms
             Grid::make()
                 ->columns(['default' => 1, 'sm' => 2])
                 ->schema([
+                    AdminControl::text('name', 'Name')->maxLength(160),
                     $typeField,
-                    $statusField,
-                        Select::make('layout_area_id')
-                            ->label('Layout Area')
-                            ->placeholder('Full width')
-                            ->options(fn (): array => $this->layoutAreaOptions())
-                            ->visible(fn (Get $get): bool => $get('type') !== 'layout')
-                            ->nullable(),
-                        Select::make('layout_divider_before')
-                            ->label('Separator above')
-                            ->options(['none' => 'None', ...self::DIVIDER_LABELS])
-                            ->default('none'),
-
+                    Select::make('layout_area_id')
+                        ->label('Layout Area')
+                        ->placeholder('Full width')
+                        ->options(fn (): array => $this->layoutAreaOptions())
+                        ->visible(fn (Get $get): bool => $get('type') !== 'layout')
+                        ->nullable(),
+                    Select::make('layout_divider_before')
+                        ->label('Separator above')
+                        ->options(['none' => 'None', ...self::DIVIDER_LABELS])
+                        ->default('none'),
+                    Select::make('layout_mode')
+                        ->label('Arrangement')
+                        ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
+                        ->default('rows')
+                        ->live()
+                        ->visible(fn (Get $get): bool => $get('type') === 'layout')
+                        ->afterStateUpdated(function (mixed $state, Set $set): void {
+                            if ($state === 'columns') {
+                                $set('rows', 1);
+                            }
+                        }),
                     $dynamicFields,
                 ]),
         ];
@@ -292,17 +294,6 @@ trait CustomPageWorkspaceForms
                 ] : []),
             ],
             'layout' => [
-                TextInput::make('name')->label('Name')->maxLength(160)
-                    ->placeholder('e.g. Contact section')->columnSpanFull(),
-                Select::make('layout_mode')->label('Arrangement')
-                    ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
-                    ->default('rows')->live()
-                    ->afterStateUpdated(function (mixed $state, Set $set): void {
-                        if ($state === 'columns') {
-                            $set('rows', 1);
-                        }
-                    })
-                    ->columnSpanFull(),
                 Select::make('rows')->label('Rows')->options(array_combine(
                     range(1, 12), array_map('strval', range(1, 12)),
                 ))->default(1)->disabled(fn (Get $get): bool => $get('layout_mode') === 'columns'),
@@ -311,7 +302,7 @@ trait CustomPageWorkspaceForms
                 ])->default(2)->live()
                     ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
                         $this->onLayoutColumnsChanged($state, $get, $set)),
-                Grid::make(['default' => 1, 'sm' => 2, 'lg' => 4])
+                Grid::make()->columns(fn (Get $get): int => max(1, min(4, (int) $get('columns'))))
                     ->schema($this->layoutWidthInputs())
                     ->columnSpanFull(),
             ],
@@ -435,6 +426,7 @@ trait CustomPageWorkspaceForms
     {
         $data = [
             ...$block,
+            'name' => $block['name'] ?? '',
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',
         ];
         if (in_array($block['type'] ?? null, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
@@ -469,8 +461,9 @@ trait CustomPageWorkspaceForms
         if (! is_string($type) || ! array_key_exists($type, self::COMPONENT_LABELS)) {
             throw ValidationException::withMessages(['type' => 'Choose a supported component type.']);
         }
-        $published = ($data['publication_state']
-            ?? (CustomPageSetting::componentPublished($existing ?? []) ? 'published' : 'unpublished')) === 'published';
+        $published = $existing !== null
+            ? CustomPageSetting::componentPublished($existing)
+            : (($data['publication_state'] ?? 'unpublished') === 'published');
 
         $payload = match ($type) {
             'image', 'video' => [
@@ -513,6 +506,16 @@ trait CustomPageWorkspaceForms
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
+
+        if ($type !== 'layout') {
+            $name = trim((string) ($data['name'] ?? ($existing['name'] ?? '')));
+            if (mb_strlen($name) > 160) {
+                throw ValidationException::withMessages(['name' => 'Component name must not exceed 160 characters.']);
+            }
+            if ($name !== '') {
+                $payload['name'] = $name;
+            }
+        }
 
         if ($type !== 'layout' && is_string($data['layout_area_id'] ?? null)
             && $data['layout_area_id'] !== '') {

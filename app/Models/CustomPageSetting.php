@@ -388,6 +388,12 @@ final class CustomPageSetting extends Model
                 ],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
+            if ($type !== 'layout') {
+                $name = $this->nullableTrimmedString($block['name'] ?? null);
+                if ($name !== null) {
+                    $canonical['name'] = $name;
+                }
+            }
             if (array_key_exists('layout_area_id', $block) && $block['layout_area_id'] !== null) {
                 $canonical['layout_area_id'] = $block['layout_area_id'];
             }
@@ -591,6 +597,10 @@ final class CustomPageSetting extends Model
             }
             if (! is_bool($block['published'] ?? true)) {
                 throw ValidationException::withMessages(['blocks' => 'Component publication state must be boolean.']);
+            }
+            if (isset($block['name'])
+                && (! is_string($block['name']) || mb_strlen($block['name']) > 160)) {
+                throw ValidationException::withMessages(['blocks' => 'Component name must not exceed 160 characters.']);
             }
 
             $areaId = $block['layout_area_id'] ?? null;
