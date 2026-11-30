@@ -51,7 +51,7 @@ final class CustomPageComponentPageService
         }
         $title = mb_substr($title, 0, 160);
         // Slugs are stable identities. Component renames do not rewrite URLs.
-        $base = mb_substr(Str::slug($title), 0, 90);
+        $base = rtrim(mb_substr(Str::slug($title), 0, 67), '-');
         $slug = ($base !== '' ? $base : 'component').'-'.Str::lower(Str::random(12));
         $editorial = app(SiteSectionEditorialService::class);
 
@@ -64,7 +64,7 @@ final class CustomPageComponentPageService
                 'parent_section_id' => null,
             ]);
             $page = $gallery->siteSection()->firstOrFail();
-            app(SiteSectionOrderService::class)->moveTo($page, (int) $parent->getKey(), PHP_INT_MAX);
+            app(SiteSectionOrderService::class)->attachComponentPage($page, $owner);
         } else {
             $page = match ($type) {
                 'hero_artworks' => $editorial->createHeroGallery($title, $slug),
@@ -72,7 +72,7 @@ final class CustomPageComponentPageService
                     $title, $slug, $type === 'blog' ? JournalTemplate::Blog->value : JournalTemplate::Exhibitions->value,
                 ),
             };
-            app(SiteSectionOrderService::class)->moveTo($page, (int) $parent->getKey(), PHP_INT_MAX);
+            app(SiteSectionOrderService::class)->attachComponentPage($page, $owner);
         }
 
         return $page->refresh();

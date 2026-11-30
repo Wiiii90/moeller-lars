@@ -96,27 +96,30 @@ trait CustomPageWorkspaceSelectedStage
         }
     }
 
-    private function onCustomStageSelectionChanged(): void
+    private function onCustomStageSelectionChanged(bool $activateSelected = true, bool $refreshPreview = true): void
     {
         $ids = $this->customStageSelectedIds();
         $active = $this->selectedCustomComponentId;
         $next = in_array($active, $ids, true) ? $active : ($ids[0] ?? null);
-        if ($next === $active && ($next === null || $this->customStagePanel === 'selected')) {
+        $panel = $this->customStagePanel;
+        $nextPanel = $next === null
+            ? ($panel === 'selected' ? 'create' : $panel)
+            : ($activateSelected ? 'selected' : $panel);
+        if ($next === $active && $nextPanel === $panel) {
             return;
         }
         $this->rememberCustomSelectedEdit(false);
-        if ($next === null) {
-            $this->selectedCustomComponentId = null;
-            if ($this->customStagePanel === 'selected') {
-                $this->customStagePanel = 'create';
-            }
-        } else {
-            if ($next !== $active) {
+        if ($next !== $active) {
+            if ($next === null) {
+                $this->selectedCustomComponentId = null;
+            } else {
                 $this->loadCustomSelectedComponent($next);
             }
-            $this->customStagePanel = 'selected';
         }
-        $this->syncCustomPreviewFocus();
+        $this->customStagePanel = $nextPanel;
+        if ($refreshPreview) {
+            $this->syncCustomPreviewFocus();
+        }
     }
 
     public function navigateSelectedCustomComponent(int $direction): void

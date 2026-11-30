@@ -19,6 +19,21 @@
                 <div class="custom-page__divider custom-page__divider--{{ $block['layout_divider_before'] }}" aria-hidden="true"></div>
             @endif
 
+            @if ($type === 'empty_space')
+                @php
+                    $space = \App\Models\CustomPageSetting::emptySpaceDimensions($block);
+                    $spaceClass = 'custom-page__space--'.$space['height'].$space['unit'];
+                @endphp
+                @push('public-component-styles')
+                    <style nonce="{{ request()->attributes->get(\App\Http\Middleware\SecurityHeaders::STYLE_NONCE_ATTRIBUTE) }}">
+                        .{{ $spaceClass }} { block-size: {{ $space['height'] }}{{ $space['unit'] }}; }
+                    </style>
+                @endpush
+                <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
+                    class="custom-page__component custom-page__space {{ $spaceClass }}{{ $editorDraftIndex === $blockIndex ? ' custom-page__space--editing' : '' }}"
+                    aria-hidden="true"></div>
+            @endif
+
             @if ($type === 'layout')
                 @if (is_array($block['column_widths'] ?? null))
                     @push('public-component-styles')

@@ -33,14 +33,18 @@ final class CustomPageEditorialService
                     $fresh, $type, (string) ($block['name'] ?? ''),
                 );
                 $block['page_id'] = (int) $page->getKey();
-                app(CustomPageComponentPageService::class)->synchronize($fresh, $block);
             }
             $blocks[] = $block;
             if ($placement !== null) {
                 $blocks = $this->placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
             }
 
-            return $this->persist($fresh, $blocks);
+            $changed = $this->persist($fresh, $blocks);
+            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                app(CustomPageComponentPageService::class)->synchronize($fresh, $block);
+            }
+
+            return $changed;
         });
     }
 
@@ -404,7 +408,6 @@ final class CustomPageEditorialService
                     $fresh, $targetType, (string) ($blocks[$index]['name'] ?? ''),
                 );
                 $blocks[$index]['page_id'] = (int) $page->getKey();
-                app(CustomPageComponentPageService::class)->synchronize($fresh, $blocks[$index]);
             }
             // A populated child Page must not disappear as an accidental side
             // effect of changing its parent component's type.
@@ -412,7 +415,12 @@ final class CustomPageEditorialService
                 app(CustomPageComponentPageService::class)->delete($fresh, $previous);
             }
 
-            return $this->persist($fresh, $blocks);
+            $changed = $this->persist($fresh, $blocks);
+            if (in_array($targetType, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                app(CustomPageComponentPageService::class)->synchronize($fresh, $blocks[$index]);
+            }
+
+            return $changed;
         });
     }
 

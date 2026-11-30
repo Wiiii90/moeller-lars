@@ -19,10 +19,12 @@
             <x-filament::icon icon="heroicon-o-calendar-days" class="admin-partial-date__icon" />
         </button>
 
-        <section class="admin-partial-date__popover"
+        <template x-teleport="body">
+            <section class="admin-partial-date__popover"
                 x-ref="popover"
-                popover="manual"
+                x-cloak x-show="open"
                 x-bind:style="position"
+                x-bind:data-open="open ? 'true' : null"
                 role="dialog"
                 aria-label="{{ $accessibleLabel }} {{ $timeOptions ? 'date and time picker' : 'date picker' }}"
                 x-on:click.outside="if (!$refs.trigger.contains($event.target)) close()"
@@ -93,6 +95,7 @@
                 <div class="admin-partial-date__footer">
                     <button type="button" x-on:click="clear()" x-bind:disabled="!value">Clear date</button>
                 </div>
-        </section>
+            </section>
+        </template>
     </div>
 </x-dynamic-component>

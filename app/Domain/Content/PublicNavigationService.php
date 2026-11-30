@@ -2,6 +2,7 @@
 
 namespace App\Domain\Content;
 
+use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +23,14 @@ final class PublicNavigationService
         $query = SiteSection::query();
 
         $query->where('state', 'published');
+
+        // Embedded templates have native editor identities but are content
+        // inside their owner, not independently selectable menu destinations.
+        // Include hidden owners when deriving exclusions.
+        $componentIds = CustomPageSetting::query()->get(['site_section_id', 'blocks'])
+            ->flatMap(static fn (CustomPageSetting $settings): array => $settings->componentPageIds())
+            ->unique()->values()->all();
+        $query->whereNotIn('id', $componentIds);
 
         // Only Home has an independent public-menu visibility switch.
         $query->where(static function (Builder $sections): void {

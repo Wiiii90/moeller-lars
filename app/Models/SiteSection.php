@@ -136,6 +136,13 @@ final class SiteSection extends Model
             }
 
             $parentId = $section->getAttribute('parent_id');
+            $componentOwnerId = $section->componentOwnerId();
+            if ($componentOwnerId !== null
+                && ((int) $parentId !== $componentOwnerId || $section->isDirty(['type', 'template']))) {
+                throw ValidationException::withMessages([
+                    'parent_id' => 'Move or convert the component through its owning Custom Page.',
+                ]);
+            }
             if ($parentId !== null
                 && $nodeType === SiteSectionType::NavigationNode
                 && (! $section->exists
@@ -154,10 +161,10 @@ final class SiteSection extends Model
                 if (! $parent instanceof self) {
                     throw ValidationException::withMessages(['parent_id' => 'The selected parent site node does not exist.']);
                 }
-                if (! $parent->canContainSitePages()) {
+                if (! $parent->canContainSitePages() && $componentOwnerId !== (int) $parentId) {
                     throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
                 }
-                if ($section->exists && self::query()->where('parent_id', $section->getKey())->exists()) {
+                if ($section->exists && $section->hasOrdinaryChildPages()) {
                     throw ValidationException::withMessages([
                         'parent_id' => 'A page that already has child pages cannot itself become a child page.',
                     ]);
@@ -211,6 +218,30 @@ final class SiteSection extends Model
     public function canContainSitePages(): bool
     {
         return ! $this->isHome() && $this->getAttribute('parent_id') === null;
+    }
+
+    /** @return list<int> Embedded editor children are not public submenu Pages. */
+    public function componentPageIds(): array
+    {
+        return $this->customPageSetting?->componentPageIds() ?? [];
+    }
+
+    /** The persisted component reference, rather than a second ownership flag, is authoritative. */
+    public function componentOwnerId(): ?int
+    {
+        $parentId = $this->getOriginal('parent_id');
+        if (! $this->exists || $parentId === null) {
+            return null;
+        }
+        $owner = CustomPageSetting::query()->where('site_section_id', $parentId)->first();
+
+        return $owner !== null && in_array((int) $this->getKey(), $owner->componentPageIds(), true)
+            ? (int) $parentId : null;
+    }
+
+    public function hasOrdinaryChildPages(): bool
+    {
+        return $this->children()->whereNotIn('id', $this->componentPageIds())->exists();
     }
 
     public function journalTemplate(): ?JournalTemplate

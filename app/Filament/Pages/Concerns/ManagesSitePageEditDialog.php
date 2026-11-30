@@ -377,6 +377,7 @@ trait ManagesSitePageEditDialog
 
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
+        abort_if($section->componentOwnerId() !== null, 404);
 
         return $this->dialogSectionCache[$sectionId] = $section;
     }
@@ -427,6 +428,7 @@ trait ManagesSitePageEditDialog
                 static fn ($query) => $query->whereNull('parent_id'),
                 static fn ($query) => $query->where('parent_id', $parentId),
             )
+            ->whereNotIn('id', $parentId === null ? [] : (SiteSection::query()->find($parentId)?->componentPageIds() ?? []))
             ->orderBy('position')
             ->orderBy('id')
             ->pluck('id')

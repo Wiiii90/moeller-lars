@@ -268,7 +268,8 @@ final class SitePages extends Page
         if (($this->pagesPreviewAutoFocus && $changed) || $forceRefresh) {
             if ($this->pagesPreviewAutoFocus) {
                 $this->dispatch('admin-live-preview-updated',
-                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(),
+                    focusOnly: ! $forceRefresh);
             } else {
                 // Preserve a manually navigated Public page while Auto-focus is off.
                 $this->dispatch('admin-live-preview-updated');
@@ -306,9 +307,9 @@ final class SitePages extends Page
 
         // Settings previews site-wide heading defaults on Home; other modes
         // preserve the existing selection-based preview focus.
-        if ($panel === 'settings' || $this->pagesPreviewAutoFocus) {
+        if ($this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(), focusOnly: true);
         }
 
         // The visible pane already changed in the browser. Re-render only
@@ -566,7 +567,7 @@ final class SitePages extends Page
     {
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canChangePublication()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canChangePublication()) {
             return;
         }
 
@@ -616,7 +617,7 @@ final class SitePages extends Page
 
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canDelete()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canDelete()) {
             return;
         }
 
@@ -755,7 +756,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $topLevel */
         $topLevel = SiteSection::query()
             ->whereNull('parent_id')
-            ->with(['children' => static function (Relation $relation): void {
+            ->with(['customPageSetting', 'children' => static function (Relation $relation): void {
                 $query = $relation->getQuery();
                 $query->orderBy('position');
                 $query->orderBy('id');
@@ -769,7 +770,9 @@ final class SitePages extends Page
         $topCount = $topLevel->count();
         foreach ($topLevel->values() as $topIndex => $section) {
             /** @var EloquentCollection<int, SiteSection> $children */
-            $children = $section->getRelation('children');
+            $children = $section->getRelation('children')
+                ->reject(static fn (SiteSection $child): bool => in_array((int) $child->getKey(), $section->componentPageIds(), true))
+                ->values();
             $label = $this->sectionLabel($section);
             $isHome = $section->isHome();
             $previous = $topIndex > 0 ? $topLevel->values()->get($topIndex - 1) : null;
@@ -845,9 +848,9 @@ final class SitePages extends Page
         $this->selectedSectionIds = array_values(array_intersect($this->selectedIds(), $visibleIds));
         // Current selection is always a checked, still-visible table row.
         // Page creation must not implicitly tick a row just to populate Stage.
-        if ($this->pagesStagePanel === 'selected'
+        if ($this->pagesStageSelectedSectionId !== null
             && ! in_array($this->pagesStageSelectedSectionId, $this->pagesStageSelectedIds(), true)) {
-            $this->onPagesStageSelectionChanged();
+            $this->onPagesStageSelectionChanged(activateSelected: false);
         }
         $this->syncPagesPreviewFocus(forceRefresh: $navigationChanged);
         $this->reorderEnabled = ! $this->filtersActive && $this->totalGroups <= $this->perPage;
@@ -1170,7 +1173,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $sections */
         $sections = SiteSection::query()->whereKey($ids)->get();
 
-        return $sections;
+        return $sections->reject(static fn (SiteSection $section): bool => $section->componentOwnerId() !== null)->values();
     }
 
     /** @return list<int> */

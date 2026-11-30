@@ -185,18 +185,18 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
             if (this.open) { this.close(); return; }
 
             this.readValue();
-            // The native Popover API shares the browser's top layer with
-            // AdminHelp; lower form rows cannot draw through the calendar.
-            this.$refs.popover.showPopover();
+            // Keep the popup outside Stage scrollports and Filament dialogs.
+            // Position it before Alpine makes the teleported panel visible,
+            // then use its measured height after the first DOM update.
+            this.reposition(true);
             this.open = true;
-            this.reposition();
+            this.$nextTick(() => this.reposition());
             window.dispatchEvent(new CustomEvent('admin-date-picker-opened', {
                 detail: { owner: this.$el },
             }));
         },
         close() {
             this.open = false;
-            if (this.$refs.popover?.matches(':popover-open')) this.$refs.popover.hidePopover();
         },
         chooseMode(mode) {
             this.mode = mode;

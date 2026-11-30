@@ -292,8 +292,12 @@ trait GalleryHeroWorkspaceSourceActions
             ? ['id' => 0, 'name' => 'New Dummy Gallery', 'members' => $this->draftDummyMembers]
             : $this->dummyGallery($galleryId);
         $resolver = app(GalleryHeroResolver::class);
+        // The Dummy Gallery editor accepts eligible Working Artworks, even
+        // before publication. Its public Hero renderer intentionally applies
+        // the stricter published-only query; do not use that query here.
         $available = $resolver->dummyCandidates(
             $gallery['members'], (int) $gallery['id'], (string) $gallery['name'],
+            editorial: true,
         );
         if (! $creating) {
             $stored = app(GalleryHeroConfigurationService::class)

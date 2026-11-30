@@ -767,6 +767,40 @@
     padding-inline: 0 !important;
 }
 
+/* Selection paint follows the actual checkbox, not a separately rendered
+ * row class that can lag behind a Livewire selection update. The existing
+ * two-pixel accent frame is inset, so it cannot change table geometry. */
+:is(.admin-table--data, .admin-data-table, .media-workspace__table) tbody tr:has(> td:is(.admin-table__selection, .media-workspace__selection-cell) input:checked),
+.admin-hierarchy__row:has(.admin-hierarchy__selection input:checked) {
+    background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface));
+}
+
+:is(.admin-table--data, .admin-data-table, .media-workspace__table) tbody tr:has(> td:is(.admin-table__selection, .media-workspace__selection-cell) input:checked) > td {
+    box-shadow: inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
+}
+
+:is(.admin-table--data, .admin-data-table, .media-workspace__table) tbody tr:has(> td:is(.admin-table__selection, .media-workspace__selection-cell) input:checked) > td:first-child {
+    box-shadow: inset 2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
+}
+
+:is(.admin-table--data, .admin-data-table, .media-workspace__table) tbody tr:has(> td:is(.admin-table__selection, .media-workspace__selection-cell) input:checked) > td:last-child {
+    box-shadow: inset -2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
+}
+
+.admin-hierarchy__row:has(.admin-hierarchy__selection input:checked) {
+    box-shadow: inset 0 0 0 2px var(--admin-accent);
+}
+
+.gallery-workspace__card:has(.gallery-workspace__selection-checkbox input:checked)::after,
+.media-workspace__grid-item.is-selected::after {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--admin-accent);
+    content: "";
+    pointer-events: none;
+}
+
 .admin-table__selection--trailing,
 .media-workspace__selection-head--trailing,
 .media-workspace__selection-cell--trailing {

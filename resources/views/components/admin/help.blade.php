@@ -14,9 +14,10 @@
     x-data="{
         open: false,
         show() {
-            // A date picker has foreground focus. Never let a lower-row Help
-            // tooltip appear above its top-layer calendar.
-            if (document.querySelector('.admin-partial-date__popover:popover-open')) return;
+            // A date picker has foreground focus. This Alpine expression is
+            // inside a double-quoted HTML attribute, so its selector must not
+            // contain unescaped double quotes (which corrupt the whole Admin DOM).
+            if (document.querySelector('.admin-partial-date__popover[data-open]')) return;
             const panel = this.$refs.panel;
             if (! panel || panel.matches(':popover-open')) return;
 

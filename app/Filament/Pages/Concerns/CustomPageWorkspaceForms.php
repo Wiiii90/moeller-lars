@@ -8,6 +8,7 @@ use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
+use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminRichText;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
@@ -27,57 +28,6 @@ use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceForms
 {
-    /** Existing visual Layout dialog owns these immediate-edit controls. */
-    public function customStageLayoutForm(Schema $schema): Schema
-    {
-        return $schema
-            ->components([
-                Grid::make(['default' => 1, 'sm' => 2])->schema([
-                    AdminControl::text('name', 'Name')
-                        ->maxLength(160)->columnSpanFull()->live(onBlur: true)
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('name', $state)),
-                    AdminControl::select('layout_mode', 'Arrangement')
-                        ->options(['rows' => 'Aligned rows', 'columns' => 'Independent columns'])
-                        ->columnSpanFull()->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('layout_mode', $state)),
-                    AdminControl::select('rows', 'Rows')
-                        ->options(array_combine(range(1, 12), array_map('strval', range(1, 12))))
-                        ->disabled(fn (Get $get): bool => $get('layout_mode') === 'columns')
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('rows', $state)),
-                    AdminControl::select('columns', 'Columns')
-                        ->options([1 => '1', 2 => '2', 3 => '3', 4 => '4'])
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) => $this->setStageLayoutProperty('columns', $state)),
-                    Grid::make()->columns(fn (Get $get): int => max(1, min(4, (int) $get('columns'))))
-                        ->schema($this->layoutWidthInputs(immediate: true))
-                        ->columnSpanFull(),
-                ]),
-            ])
-            ->statePath('customStageLayoutData');
-    }
-
-    private function refreshCustomStageLayoutForm(): void
-    {
-        $selected = $this->stageSelectedLayoutId !== null
-            ? $this->stageLayoutById($this->stageSelectedLayoutId) : null;
-        if ($selected === null) {
-            $this->stageSelectedLayoutId = null;
-            $this->customStageLayoutForm->fill([]);
-
-            return;
-        }
-
-        $layout = $selected['block'];
-        $this->customStageLayoutForm->fill([
-            'name' => $layout['name'] ?? '',
-            'layout_mode' => $layout['layout_mode'] ?? 'rows',
-            'columns' => $layout['columns'] ?? 2,
-            'rows' => $layout['rows'] ?? 1,
-            ...$this->layoutWidthData($layout),
-        ]);
-    }
-
     /** @param array<string,mixed> $layout
      * @return array<string,int>
      */
@@ -92,7 +42,7 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return list<mixed> */
-    private function layoutWidthInputs(bool $immediate = false): array
+    private function layoutWidthInputs(): array
     {
         $inputs = [];
         for ($number = 1; $number <= 4; $number++) {
@@ -106,13 +56,13 @@ trait CustomPageWorkspaceForms
                 ->live(onBlur: true)
                 ->visible(fn (Get $get): bool => $number <= (int) $get('columns'))
                 ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
-                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set, $immediate));
+                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set));
         }
 
         return $inputs;
     }
 
-    private function rebalanceLayoutWidthInput(int $index, mixed $state, Get $get, Set $set, bool $immediate): void
+    private function rebalanceLayoutWidthInput(int $index, mixed $state, Get $get, Set $set): void
     {
         $count = max(1, min(4, (int) $get('columns')));
         $values = [];
@@ -124,9 +74,6 @@ trait CustomPageWorkspaceForms
         );
         foreach ($balanced as $number => $width) {
             $set('column_width_'.($number + 1), $width);
-        }
-        if ($immediate) {
-            $this->setStageLayoutColumnWidths($balanced);
         }
     }
 
@@ -202,6 +149,7 @@ trait CustomPageWorkspaceForms
             'column_width_3' => 25,
             'column_width_4' => 25,
             'name' => '',
+            ...CustomPageSetting::emptySpaceDimensions([]),
             'media_asset_id' => null,
             'image_scale_percent' => CustomPageSetting::DEFAULT_IMAGE_SCALE_PERCENT,
             'image_alignment' => 'left',
@@ -249,9 +197,10 @@ trait CustomPageWorkspaceForms
         return [
             Grid::make()
                 ->columns(['default' => 1, 'sm' => 2])
-                ->schema([
+                ->schema(fn (Get $get): array => [
                     $nameField,
                     $typeField,
+                    ...($get('type') === 'empty_space' ? [$dynamicFields] : []),
                     Select::make('layout_area_id')
                         ->label('Placement')
                         ->placeholder('Full width (keep position)')
@@ -273,7 +222,7 @@ trait CustomPageWorkspaceForms
                                 $set('rows', 1);
                             }
                         }),
-                    $dynamicFields,
+                    ...($get('type') !== 'empty_space' ? [$dynamicFields] : []),
                 ]),
         ];
     }
@@ -303,6 +252,23 @@ trait CustomPageWorkspaceForms
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
                 ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
+            ],
+            'empty_space' => [
+                AdminControl::number('height', 'Height')
+                    ->integer()
+                    ->minValue(1)
+                    ->maxValue(fn (Get $get): int => CustomPageSetting::SPACE_HEIGHT_LIMITS[(string) $get('unit')]
+                        ?? CustomPageSetting::SPACE_HEIGHT_LIMITS[CustomPageSetting::DEFAULT_SPACE_UNIT])
+                    ->default(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+                    ->required()
+                    ->live(onBlur: true, condition: $stage),
+                AdminControl::select('unit')
+                    ->label(AdminHelp::label('Unit', 'Space unit help',
+                        'px: Fixed height in CSS pixels. vh: Relative to the viewport height; 25 vh is one quarter of the browser viewport height.'))
+                    ->options(['px' => 'px', 'vh' => 'vh'])
+                    ->default(CustomPageSetting::DEFAULT_SPACE_UNIT)
+                    ->required()
+                    ->live(condition: $stage),
             ],
             'layout' => [
                 Select::make('rows')->label('Rows')->options(array_combine(
@@ -624,11 +590,17 @@ trait CustomPageWorkspaceForms
                 'body' => ($data['text_enabled'] ?? true)
                     ? ($data['body'] ?? ($existing['body'] ?? null)) : null,
             ],
+            'empty_space' => ['type' => 'empty_space', 'published' => $published,
+                ...CustomPageSetting::emptySpaceDimensions([
+                    'height' => $data['height'] ?? ($existing['height'] ?? CustomPageSetting::DEFAULT_SPACE_HEIGHT),
+                    'unit' => $data['unit'] ?? ($existing['unit'] ?? CustomPageSetting::DEFAULT_SPACE_UNIT),
+                ]),
+            ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
             'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+        if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
             $headingOverride = $this->componentHeadingOverride($data, $existing);
             if ($headingOverride !== null) {
                 $payload['heading_enabled'] = $headingOverride;
@@ -786,18 +758,6 @@ trait CustomPageWorkspaceForms
         }
 
         return array_values(array_unique($selected));
-    }
-
-    /** @return array{index:int,block:array<string,mixed>}|null */
-    private function stageLayoutById(string $id): ?array
-    {
-        foreach ($this->settings()->components() as $index => $block) {
-            if (($block['type'] ?? null) === 'layout' && ($block['id'] ?? null) === $id) {
-                return ['index' => $index, 'block' => $block];
-            }
-        }
-
-        return null;
     }
 
     /** The visual canvas projects the same layout document as the Public renderer. */

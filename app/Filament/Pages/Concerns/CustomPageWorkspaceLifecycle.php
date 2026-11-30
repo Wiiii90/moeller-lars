@@ -45,20 +45,8 @@ trait CustomPageWorkspaceLifecycle
         $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
-    /**
-     * A hydrated Livewire table snapshot may predate the current component
-     * projection. Check the actual row contract shared by the table and the
-     * Layout hierarchy; rebuild only a genuinely obsolete snapshot.
-     */
+    /** Reject invalid editor state before interpreting positional mutation targets. */
     public function hydrate(): void
-    {
-        if (! $this->hasCurrentComponentProjection($this->components)) {
-            $this->loadComponentProjection();
-        }
-    }
-
-    /** @param array<mixed> $components Hydrated browser snapshot. */
-    private function hasCurrentComponentProjection(array $components): bool
     {
         $requiredKeys = [
             'workspace_url', 'component_id', 'index', 'position', 'type',
@@ -67,22 +55,16 @@ trait CustomPageWorkspaceLifecycle
             'can_move_up', 'can_move_down',
         ];
 
-        foreach ($components as $component) {
-            if (! is_array($component)) {
-                return false;
-            }
-            foreach ($requiredKeys as $key) {
-                if (! array_key_exists($key, $component)) {
-                    return false;
-                }
-            }
-            if (! is_array($component['content'])
-                || ! isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta'])) {
-                return false;
-            }
+        foreach ($this->components as $component) {
+            abort_unless(
+                is_array($component)
+                    && array_diff($requiredKeys, array_keys($component)) === []
+                    && is_array($component['content'])
+                    && isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta']),
+                409,
+                'Editor state is invalid. Reload the workspace.',
+            );
         }
-
-        return true;
     }
 
     public function getBreadcrumbs(): array
@@ -129,7 +111,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page--;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -140,7 +121,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page++;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -152,7 +132,7 @@ trait CustomPageWorkspaceLifecycle
     public function selectAllVisible(bool $selected): void
     {
         if (! $selected) {
-            $this->clearSelections();
+            $this->selectedComponentTargets = [];
             $this->onCustomStageSelectionChanged();
 
             return;

@@ -318,10 +318,6 @@ trait GalleryWorkspaceDirectUpload
         $this->rememberStagedArtworkChanges();
         $this->selectedStagedMediaAssetId = $assetId;
         $this->galleryStagePanel = 'upload';
-        if ($this->galleryPreviewAutoFocus) {
-            $this->galleryStagePreview = 'staged';
-            $this->galleryStagePreviewArtworkId = null;
-        }
         $form = is_array($selected['form'] ?? null) ? $selected['form'] : [];
         if ($form === []) {
             $form = [
@@ -347,7 +343,7 @@ trait GalleryWorkspaceDirectUpload
         $form['primary_media_asset_id'] = $assetId;
         $this->stagedArtworkData = $form;
         $this->stagedArtworkForm->fill($form);
-        $this->publishStagedArtworkPreview();
+        $this->syncGalleryPreviewFocus();
     }
 
     /** Immediate Stage discard; never silently detach other content that

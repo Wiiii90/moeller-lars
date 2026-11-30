@@ -12,8 +12,15 @@
                         type="checkbox"
                         wire:change="selectAllVisible($event.target.checked)"
                         x-data
-                        x-bind:checked="$wire.selectedComponentTargets.length === {{ $visibleSelectableCount }} && {{ $visibleSelectableCount }} > 0"
-                        x-effect="$el.indeterminate = ($wire.selectedComponentTargets.length > 0) && ($wire.selectedComponentTargets.length < {{ $visibleSelectableCount }})"
+                        x-effect="
+                            const visible = $wire.components.map(row => row.target);
+                            const selected = $wire.selectedComponentTargets;
+                            const count = visible.filter(target => selected.includes(target)).length;
+                            $el.checked = visible.length > 0 && count === visible.length;
+                            $el.indeterminate = count > 0 && count < visible.length;
+                            $el.disabled = visible.length === 0;
+                            $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
+                        "
                     >
                 </label>
             </div>
@@ -38,7 +45,7 @@
                     @foreach ($this->componentHierarchyItems() as $item)
                         @php($root = $item['row'])
                         <div class="custom-page-component admin-hierarchy__group"
-                            wire:key="custom-component-root-{{ $root['target'] }}"
+                            wire:key="custom-component-root-{{ $root['component_id'] }}"
                             @if ($reorderEnabled) wire:sort:item="{{ $root['target'] }}" @endif>
                             @include('filament.pages.partials.custom-page-component-item', [
                                 'row' => $root, 'reorderEnabled' => $reorderEnabled,
@@ -62,7 +69,7 @@
                                             wire:sort:group-id="layout:{{ $root['layout_id'] }}"
                                         @endif>
                                         @foreach ($item['children'] as $child)
-                                            <div wire:key="custom-component-child-{{ $child['target'] }}"
+                                            <div wire:key="custom-component-child-{{ $child['component_id'] }}"
                                                 @if ($reorderEnabled) wire:sort:item="{{ $child['target'] }}" @endif>
                                                 @include('filament.pages.partials.custom-page-component-item', [
                                                     'row' => $child, 'reorderEnabled' => $reorderEnabled,
