@@ -180,7 +180,7 @@ html.fi .admin-workspace .admin-live-preview__device-picker > select.admin-live-
     width: 1px;
     height: 1px;
     overflow: hidden;
-    background: transparent;
+    background: #fff;
 }
 .admin-live-preview__page {
     position: relative;
@@ -188,7 +188,7 @@ html.fi .admin-workspace .admin-live-preview__device-picker > select.admin-live-
     min-height: 0;
     overflow: hidden;
     isolation: isolate;
-    background: transparent;
+    background: #fff;
 }
 .admin-live-preview__frame {
     position: absolute;
@@ -199,7 +199,7 @@ html.fi .admin-workspace .admin-live-preview__device-picker > select.admin-live-
     margin: 0;
     padding: 0;
     border: 0;
-    background: transparent;
+    background: #fff;
     transform-origin: top left;
     /* A 2D scale needs no forced backface compositing layer. */
     touch-action: auto;
