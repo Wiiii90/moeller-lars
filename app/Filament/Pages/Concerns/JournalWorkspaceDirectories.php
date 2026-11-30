@@ -16,7 +16,6 @@ trait JournalWorkspaceDirectories
     public function exhibitionOrganizersAction(): Action
     {
         $action = Action::make('exhibitionOrganizers')
-            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('organizer'))
             ->label('Organizers')
             ->modalHeading('Exhibition organizers')
             ->modalContent(fn (): View => view(
@@ -30,7 +29,6 @@ trait JournalWorkspaceDirectories
     public function exhibitionVenuesAction(): Action
     {
         $action = Action::make('exhibitionVenues')
-            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('venue'))
             ->label('Venues')
             ->modalHeading('Exhibition venues')
             ->modalContent(fn (): View => view(
@@ -75,41 +73,6 @@ trait JournalWorkspaceDirectories
             });
 
         return AdminDialog::create($action, 'Add venue', AdminDialogSize::Default);
-    }
-
-    /**
-     * Create directly from the directory manager without mounting another
-     * modal. The existing catalog services own validation and audit.
-     */
-    public function createExhibitionDirectory(string $kind): void
-    {
-        abort_unless(in_array($kind, ['organizer', 'venue'], true), 404);
-        $data = $this->directoryDrafts[$kind] ?? [];
-        $service = app(ExhibitionDirectoryService::class);
-        $title = $kind === 'organizer' ? 'Organizer added' : 'Venue added';
-
-        if (! $this->changeExhibitionDirectory(
-            fn (): bool => $kind === 'organizer'
-                ? $service->addOrganizer($data)
-                : $service->addVenue($data),
-            $title,
-        )) {
-            return;
-        }
-
-        $this->resetExhibitionDirectoryDraft($kind);
-    }
-
-    private function resetExhibitionDirectoryDraft(string $kind): void
-    {
-        $this->directoryDrafts[$kind] = [
-            'name' => '',
-            'website' => '',
-            'street' => '',
-            'postal_code' => '',
-            'city' => '',
-            'country' => '',
-        ];
     }
 
     /** Expanded entry fields persist in place on change. */
