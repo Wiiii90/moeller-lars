@@ -177,7 +177,7 @@ trait CustomPageWorkspaceComponentActions
         } elseif ($needsSelectedMount) {
             $this->loadCustomSelectedComponent($this->customStageSelectedTargets()[0]);
         }
-        $this->syncCustomPreviewFocus(forceRefresh: true);
+        $this->syncCustomPreviewFocus();
 
         // Only a missing Selected editor or freshly reloaded Settings data
         // needs a full Filament/Workspace morph. The pane already switched.
