@@ -115,7 +115,7 @@ final class ArtworkEditDialog
                         : 'Unpublish this Artwork before changing or removing its primary Media File.',
                 ] : [], merge: true)
                 ->live()
-                ->afterStateUpdated(static function (mixed $state, callable $set) use ($onPrimaryMediaChanged): void {
+                ->afterStateUpdated(static function (mixed $state) use ($onPrimaryMediaChanged): void {
                     // On Edit, persist only through the audited primary owner.
                     if ($onPrimaryMediaChanged instanceof Closure) {
                         $onPrimaryMediaChanged(filled($state) ? (int) $state : null);

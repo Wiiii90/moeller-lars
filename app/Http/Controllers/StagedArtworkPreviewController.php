@@ -7,6 +7,7 @@ use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\PublicMedia;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
@@ -63,8 +64,11 @@ final class StagedArtworkPreviewController extends Controller
 
         $title = trim((string) ($data['title'] ?? ''));
         $title = $title !== '' ? $title : (string) $asset->getAttribute('original_filename');
-        $alt = trim((string) ($data['primary_alt_text'] ?? $asset->getAttribute('alt_text') ?? ''));
-        $alt = mb_substr($alt !== '' ? $alt : $title, 0, 500);
+        if (blank($asset->getAttribute('alt_text'))) {
+            $asset->setAttribute('alt_text', MediaAssetEditorialService::defaultAltTextFromFilename(
+                (string) $asset->getAttribute('original_filename'),
+            ));
+        }
 
         $artwork = new Artwork;
         $artwork->forceFill([
@@ -88,7 +92,7 @@ final class StagedArtworkPreviewController extends Controller
             'media_asset_id' => $asset->getKey(),
             'role' => 'primary',
             'position' => 1,
-            'alt_text_override' => $alt,
+            'alt_text_override' => null,
         ]);
         $usage->setRelation('mediaAsset', $asset);
         $artwork->setRelation('artworkMedia', new Collection([$usage]));

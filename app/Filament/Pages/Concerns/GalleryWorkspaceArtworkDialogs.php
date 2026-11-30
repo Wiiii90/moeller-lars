@@ -60,7 +60,7 @@ trait GalleryWorkspaceArtworkDialogs
                 unset($payload['position_explicit']);
                 // Gallery auto-publication has been retired. New Artwork
                 // always starts as a draft; Publish remains an explicit action.
-                DB::transaction(function () use ($payload, $asset, $data): void {
+                DB::transaction(function () use ($payload, $asset): void {
                     $artwork = app(ArtworkDraftService::class)->create($payload, $asset instanceof MediaAsset ? (int) $asset->getKey() : null);
                     if ($asset instanceof MediaAsset) {
                         app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
@@ -271,7 +271,6 @@ trait GalleryWorkspaceArtworkDialogs
             'dimension_unit',
             'primary_media_asset_id',
             'primary_upload',
-            'primary_alt_text',
         ] as $field) {
             unset($data[$field]);
         }
