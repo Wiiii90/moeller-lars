@@ -124,7 +124,7 @@ class MediaIngestService
 
         foreach ($candidates as $asset) {
             $mime = (string) $asset->getAttribute('mime_type');
-            if ($size > MediaTypePolicy::maxBytesFor($mime)) {
+            if ($size > MediaTypePolicy::maxUploadBytes()) {
                 continue;
             }
 
@@ -387,7 +387,7 @@ class MediaIngestService
             throw $this->validationFailure('The uploaded media type is not allowed.');
         }
 
-        if ($size > MediaTypePolicy::maxBytesFor($mime)) {
+        if ($size > MediaTypePolicy::maxUploadBytes()) {
             throw $this->validationFailure('The uploaded media has an invalid size for this media type.');
         }
 

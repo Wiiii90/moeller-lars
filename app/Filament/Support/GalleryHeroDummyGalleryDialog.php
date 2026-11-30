@@ -128,7 +128,7 @@ final class GalleryHeroDummyGalleryDialog
         $storage = MediaAssetSelect::pageOptions(
             $storageOffset,
             $search,
-            allowedMimeTypes: [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES],
+            allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
             modifyQueryUsing: static function (Builder $query): void {
                 $query->whereRaw("NULLIF(BTRIM(alt_text), '') IS NOT NULL")
                     ->whereRaw('CHAR_LENGTH(alt_text) <= 500')

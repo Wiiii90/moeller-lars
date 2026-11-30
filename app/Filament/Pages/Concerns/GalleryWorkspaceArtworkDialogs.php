@@ -42,7 +42,7 @@ trait GalleryWorkspaceArtworkDialogs
                     ? MediaAsset::query()->whereKey($assetId)->where('state', 'available')->first()
                     : null;
                 if ($assetId > 0 && (! $asset instanceof MediaAsset
-                    || ! in_array((string) $asset->getAttribute('mime_type'), $this->primaryMimeTypes(), true))) {
+                    || ! in_array((string) $asset->getAttribute('mime_type'), MediaTypePolicy::VISUAL_MIME_TYPES, true))) {
                     throw ValidationException::withMessages([
                         'primary_media_asset_id' => 'Choose an available image or video from Storage.',
                     ]);
@@ -276,11 +276,5 @@ trait GalleryWorkspaceArtworkDialogs
         }
 
         return $data;
-    }
-
-    /** @return list<string> */
-    private static function primaryMimeTypes(): array
-    {
-        return [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES];
     }
 }

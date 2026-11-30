@@ -92,7 +92,7 @@ final class ArtworkEditDialog
             $primaryMedia = MediaAssetSelect::makeId(
                 'primary_media_asset_id',
                 'Media file',
-                allowedMimeTypes: self::primaryMimeTypes(),
+                allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
             )
                 ->placeholder(__('No primary media'))
                 ->disabled()
@@ -103,7 +103,7 @@ final class ArtworkEditDialog
             $primaryMedia = MediaAssetSelect::makeId(
                 'primary_media_asset_id',
                 'Media file',
-                allowedMimeTypes: self::primaryMimeTypes(),
+                allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
             )
                 ->placeholder(__('No primary media'))
                 ->nullable()
@@ -362,11 +362,5 @@ final class ArtworkEditDialog
         }
 
         return $data;
-    }
-
-    /** @return list<string> */
-    private static function primaryMimeTypes(): array
-    {
-        return [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES];
     }
 }

@@ -322,7 +322,7 @@ it('rejects uploads over the byte limit before writes', function (): void {
     $handle = fopen($path, 'c+b');
     expect($handle)->not->toBeFalse();
     try {
-        expect(ftruncate($handle, MediaTypePolicy::imageMaxBytes() + 1))->toBeTrue();
+        expect(ftruncate($handle, MediaTypePolicy::maxUploadBytes() + 1))->toBeTrue();
     } finally {
         fclose($handle);
     }
@@ -330,7 +330,7 @@ it('rejects uploads over the byte limit before writes', function (): void {
 
     // The fake retains sizeToReport from creation; use the actual file size.
     $actualUpload = new UploadedFile($path, 'oversized.jpg', null, null, true);
-    expect($actualUpload->getSize())->toBe(MediaTypePolicy::imageMaxBytes() + 1);
+    expect($actualUpload->getSize())->toBe(MediaTypePolicy::maxUploadBytes() + 1);
     expect(fn () => app(MediaIngestService::class)->ingest($actualUpload))
         ->toThrow(ValidationException::class, 'The uploaded media has an invalid size for this media type.');
     expect(MediaAsset::count())->toBe(0)

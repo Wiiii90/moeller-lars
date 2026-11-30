@@ -137,7 +137,7 @@ final class JournalEntryEditorSchema
             ? MediaAssetSelect::makeId(
                 'cover_media_asset_id',
                 __('Cover image or video'),
-                allowedMimeTypes: [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES],
+                allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
             )->placeholder(__('No cover media'))
             : MediaAssetSelect::makeId('cover_media_asset_id', __('Cover image'), imagesOnly: true)
                 ->placeholder(__('No cover image'));
@@ -395,7 +395,7 @@ final class JournalEntryEditorSchema
                     MediaAssetSelect::makeId(
                         'media_asset_id',
                         __('Image or video'),
-                        allowedMimeTypes: [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES],
+                        allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
                     )->required()->live(),
                     ...($stage ? [] : [self::videoControlsChoice('video_controls_enabled')]),
                 ])
@@ -418,7 +418,7 @@ final class JournalEntryEditorSchema
                 MediaAssetSelect::makeId(
                     'media_asset_id',
                     __('Image or video'),
-                    allowedMimeTypes: [...MediaTypePolicy::IMAGE_MIME_TYPES, ...MediaTypePolicy::VIDEO_MIME_TYPES],
+                    allowedMimeTypes: MediaTypePolicy::VISUAL_MIME_TYPES,
                 )
                     ->hiddenLabel()
                     ->required()

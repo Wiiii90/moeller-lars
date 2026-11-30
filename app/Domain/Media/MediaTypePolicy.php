@@ -18,6 +18,9 @@ final class MediaTypePolicy
     ];
 
     /** @var list<string> */
+    public const VISUAL_MIME_TYPES = [...self::IMAGE_MIME_TYPES, ...self::VIDEO_MIME_TYPES];
+
+    /** @var list<string> */
     public const AUDIO_MIME_TYPES = [
         'audio/mpeg',
         'audio/mp4',
@@ -115,32 +118,12 @@ final class MediaTypePolicy
      * An unconfigured quota is not permission for unrestricted resumable
      * staging: ResumableMediaUploadService rejects start until it is set.
      */
-    public static function maxBytesFor(string $mimeType): int
+    public static function maxUploadBytes(): int
     {
         $configured = config('media.quota_bytes');
 
         return is_numeric($configured) && (int) $configured > 0
             ? (int) $configured
             : PHP_INT_MAX;
-    }
-
-    public static function maxUploadBytes(): int
-    {
-        return self::maxBytesFor('application/octet-stream');
-    }
-
-    public static function imageMaxBytes(): int
-    {
-        return self::maxUploadBytes();
-    }
-
-    public static function videoMaxBytes(): int
-    {
-        return self::maxUploadBytes();
-    }
-
-    public static function audioMaxBytes(): int
-    {
-        return self::maxUploadBytes();
     }
 }
