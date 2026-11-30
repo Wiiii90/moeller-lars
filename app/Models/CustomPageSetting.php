@@ -121,7 +121,8 @@ final class CustomPageSetting extends Model
             'show' => true,
             'hide' => false,
             default => array_key_exists('heading_enabled', $block)
-                ? (bool) $block['heading_enabled'] : null,
+                ? (bool) $block['heading_enabled']
+                : ((($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null)) ? true : null),
         };
     }
 
@@ -133,6 +134,11 @@ final class CustomPageSetting extends Model
     public function componentHeadingText(array $block): string
     {
         $name = trim((string) ($block['name'] ?? ''));
+        if ($name === '') {
+            // Read-only compatibility until the next canonical save moves this
+            // historic title into the existing Name field.
+            $name = trim((string) ($block['title'] ?? ''));
+        }
         if ($name !== '') {
             return $name;
         }
@@ -695,7 +701,7 @@ final class CustomPageSetting extends Model
                 }
                 $this->validateMediaComponent($block, $public);
             }
-            if (in_array($type, ['text', 'contact'], true)
+            if (! in_array($type, ['layout', 'legal_disclaimer'], true)
                 && array_key_exists('heading_enabled', $block)
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);

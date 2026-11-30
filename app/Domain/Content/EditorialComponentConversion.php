@@ -18,8 +18,6 @@ final class EditorialComponentConversion
     {
         self::assertType($targetType);
 
-        $title = ! in_array($block['type'] ?? null, ['layout', 'legal_disclaimer'], true)
-            && is_string($block['title'] ?? null) ? $block['title'] : null;
         $published = CustomPageSetting::componentPublished($block);
 
         $converted = match ($targetType) {

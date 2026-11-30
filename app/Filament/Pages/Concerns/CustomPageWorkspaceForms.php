@@ -486,7 +486,7 @@ trait CustomPageWorkspaceForms
     {
         $data = [
             ...$block,
-            'name' => $block['name'] ?? '',
+            'name' => $block['name'] ?? ($block['title'] ?? ''),
             'heading_enabled' => $this->settings()->componentHeadingVisible($block),
             'text_enabled' => filled($block['body'] ?? null),
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',

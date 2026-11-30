@@ -1,5 +1,13 @@
 # Dev Worker 2 — Custom Pages and user-assigned Pages Stage
 
+## User correction — Pages and Custom Page heading grammar (2026-11-30, lease 47)
+
+- User rejects the Custom Page `Scope` paragraph, Heading behavior selection, any New/Add component heading controls, separate Heading text/Title entry, and the previous "Activate Page Heading" wording. Settings labels must be "Show page headings" (Pages) and "Show component headings" (Custom Page). Both Settings contexts have Alignment and Divider in the canonical `AdminPanelControl` as applicable.
+- User wants the existing persisted component `name` as the sole heading text. Selected and Edit retain a single Show heading visibility toggle for individual override; New/Add inherit the Custom Page default with no heading inputs at all. Retire newly introduced `heading_mode` writes and Title field, but read old mode/title data to preserve visibility and move an unnamed legacy title into canonical Name on save. New data never persist a duplicate heading text.
+- Rich Text is inside the same frameless shared `AdminPanelControl` pattern as Exhibition Description, with transient `text_enabled` and the existing canonical Rich Editor. Disabled Text content stays in an unsaved draft while Public/Submit omit it; no transient enable flag is stored. The effective stage Preview uses the same component payload as Submit.
+- Implemented `4fbe2f3a` with frontend public alignment/divider and model/editorial settings; add forward migration `2026_11_30_230100_add_custom_page_component_heading_appearance.php` in Working and committed publication schemas. Subsequent source correction preserves old non-duplicate titles and prior heading visibility without exposing another editor.
+- This is a **source-only** correction. No fresh database migration was run; no PHP runtime lint, application build, browser focus/preview test, Publication comparison, direct Public Page acceptance or CI occurred. Do not say the editor is browser-qualified; coordinate grouped verification with Testing. Actual browser acceptance must compare Stage New/Selected/Edit/Settings dialogs, effective alignment/dividers on Public, legacy blocks, auto-publish and draft Discard behavior. The user has time pressure; avoid expanding scope.
+
 ## Implemented follow-up and acceptance boundary (2026-11-30, lease 47)
 
 - Pages New/Selected field layout: `18f5a68c`; two 2-column rows Name/Parent and Type/Template, no Slug or Meta Description in Selected; detailed Edit dialog retains both and Position. New continues to pass null Position through the canonical append order path.
