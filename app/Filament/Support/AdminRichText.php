@@ -21,6 +21,7 @@ final class AdminRichText
         bool $pageAutosave = false,
         bool $hideLabel = false,
         bool $stageCompact = false,
+        bool $panelEmbedded = false,
     ): array {
         $toolbar = [
             ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
@@ -61,7 +62,8 @@ final class AdminRichText
             ->columnSpanFull()
             // The frame and visual styles belong to the editor's actual root.
             // Parent field wrappers own form layout, not component appearance.
-            ->extraAttributes(['class' => 'admin-rich-text-editor-frame admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : '')]);
+            ->extraAttributes(['class' => ($panelEmbedded ? 'admin-rich-text-editor--panel' : 'admin-rich-text-editor-frame')
+                .' admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : '')]);
 
         if ($hideLabel) {
             $editor->hiddenLabel();

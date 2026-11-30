@@ -143,10 +143,18 @@ trait JournalWorkspaceStage
 
     private function stageEntryForm(BlogPost|Exhibition $entry): array
     {
-        return [
+        $form = [
             ...$entry->attributesToArray(),
             ...app(JournalEntryEditorState::class)->for($entry),
         ];
+
+        if ($entry instanceof BlogPost) {
+            $form['stage_excerpt_enabled'] = filled($form['excerpt'] ?? null);
+            $form['stage_text_enabled'] = filled($form['body'] ?? null);
+            $form['stage_gallery_enabled'] = count($form['gallery_images'] ?? []) > 0;
+        }
+
+        return $form;
     }
 
     private function loadSelectedJournalEntry(int $id): void
@@ -268,7 +276,7 @@ trait JournalWorkspaceStage
      * @param array<string, mixed> $form
      * @return array<string, mixed>
      */
-    private function newBlogStagePayload(array $form): array
+    private function blogStagePayload(array $form): array
     {
         foreach ([
             'stage_excerpt_enabled' => 'excerpt',
@@ -291,11 +299,14 @@ trait JournalWorkspaceStage
         $id = null;
         if ($this->journalStagePanel === 'new') {
             $form = $this->journalTemplate() === JournalTemplate::Blog
-                ? $this->newBlogStagePayload($this->newJournalFormData)
+                ? $this->blogStagePayload($this->newJournalFormData)
                 : $this->newJournalFormData;
         } elseif ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null) {
             $id = $this->selectedJournalEntryId;
             $form = $this->selectedJournalEdits[$id]['form'] ?? null;
+            if (is_array($form) && $this->journalTemplate() === JournalTemplate::Blog) {
+                $form = $this->blogStagePayload($form);
+            }
         }
         $key = 'journal.stage.preview.'.$this->getId();
         $next = is_array($form) ? [
@@ -326,7 +337,7 @@ trait JournalWorkspaceStage
     {
         $this->rememberNewJournalEntry(false);
         $form = $this->journalTemplate() === JournalTemplate::Blog
-            ? $this->newBlogStagePayload($this->newJournalFormData)
+            ? $this->blogStagePayload($this->newJournalFormData)
             : $this->newJournalFormData;
         $data = [...$form, 'site_section_id' => $this->sectionId];
         try {
@@ -414,7 +425,7 @@ trait JournalWorkspaceStage
                     $data = [...$edit['form'], 'site_section_id' => $this->sectionId];
                     if ($entry instanceof BlogPost) {
                         $data = [
-                            ...$data,
+                            ...$this->blogStagePayload($data),
                             'state' => $entry->getAttribute('state'),
                             'position' => $entry->getAttribute('position'),
                             'published_at' => $entry->getAttribute('published_at'),

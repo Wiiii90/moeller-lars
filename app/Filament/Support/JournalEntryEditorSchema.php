@@ -82,14 +82,11 @@ final class JournalEntryEditorSchema
             $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
             $fields[] = self::gallerySection(stage: true, stagePanel: true);
         } else {
-            // Selected is intentionally unchanged until its separate review.
-            $fields[] = AdminForm::section(__('Excerpt'))
-                ->schema(AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false, pageAutosave: true, stageCompact: true))
-                ->collapsible()->collapsed()->columnSpanFull();
-            $fields[] = AdminForm::section(__('Text'))
-                ->schema(AdminRichText::schema('body', __('Text'), null, allowEmbeddedMedia: true, pageAutosave: true, stageCompact: true))
-                ->collapsible()->collapsed()->columnSpanFull();
-            $fields[] = self::gallerySection(stage: true)->collapsible()->collapsed()->columnSpanFull();
+            // New and Selected use exactly the same canonical panel controls.
+            // Existing Blog values determine their initial enabled state.
+            $fields[] = self::blogStageTextPanel('Excerpt', 'stage_excerpt_enabled', 'excerpt', false);
+            $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
+            $fields[] = self::gallerySection(stage: true, stagePanel: true);
         }
 
         return $schema->components($fields)->columns(['default' => 1]);
@@ -222,6 +219,7 @@ final class JournalEntryEditorSchema
                 pageAutosave: true,
                 hideLabel: true,
                 stageCompact: true,
+                panelEmbedded: true,
             ),
             collapsible: true,
             bodyColumns: ['default' => 1],
@@ -293,6 +291,7 @@ final class JournalEntryEditorSchema
                 pageAutosave: $stage,
                 hideLabel: true,
                 stageCompact: $stage,
+                panelEmbedded: true,
             ),
             collapsible: true,
             bodyColumns: ['default' => 1],

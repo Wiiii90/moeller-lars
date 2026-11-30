@@ -472,9 +472,10 @@
     font-size: .7rem;
 }
 
-/* One square, complete frame on the Filament RichEditor root.
-   Other admin input fields keep their intentionally underlined controls.
-   The root class is set by AdminRichText for every shared editor. */
+/* Standalone Rich Text has one complete frame. When AdminRichText is explicitly
+   embedded in a framed AdminPanelControl, the editor itself is frameless:
+   one enclosing panel, no competing box or bottom underline.
+   These are factory-selected root variants, not ancestor CSS overrides. */
 .admin-rich-text-editor-frame {
     border: 1px solid var(--admin-line-strong);
     border-radius: 0;
@@ -485,6 +486,13 @@
 
 .admin-rich-text-editor-frame:focus-within {
     border-color: var(--admin-control-border-focus, var(--admin-accent));
+}
+.admin-rich-text-editor--panel {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--admin-text);
 }
 
 .admin-rich-text--visual .fi-fo-rich-editor-toolbar {
@@ -703,8 +711,8 @@
 
 /* The compact Stage variant belongs to the canonical RichEditor. Tools
  * wrap within the available width instead of creating a horizontal scrollport. */
-.admin-rich-text--stage.fi-fo-rich-editor,
-.admin-rich-text--stage .fi-fo-rich-editor {
+.admin-rich-text--stage.admin-rich-text-editor-frame.fi-fo-rich-editor,
+.admin-rich-text--stage .admin-rich-text-editor-frame.fi-fo-rich-editor {
     border: 0;
     border-bottom: 1px solid var(--admin-control-border);
     box-shadow: none;
