@@ -16,7 +16,6 @@ use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -52,11 +51,7 @@ final class JournalEntryEditorSchema
         if ($template === JournalTemplate::Exhibitions) {
             $fields[] = self::dateFields();
             $fields[] = self::directoryFieldsRow();
-            // The Stage edits a venue, not individual address inputs.
-            // Snapshot location values still flow into Submit and Public Preview.
-            foreach (['location_text', 'postal_code', 'city', 'country'] as $field) {
-                $fields[] = Hidden::make($field);
-            }
+            $fields[] = self::exhibitionDetailsPanel();
             $fields[] = self::exhibitionDescriptionPanel(stage: true);
             $fields[] = self::exhibitionGalleryPanel(stage: true);
         } elseif ($creating) {
@@ -84,11 +79,12 @@ final class JournalEntryEditorSchema
                 ->components([
                     ...self::basicsFields($template),
                     self::dateFields(),
-                    ...self::venueFields($exhibition),
+                    self::directoryFieldsRow(),
+                    self::exhibitionDetailsPanel(),
                     self::exhibitionDescriptionPanel(),
                     self::exhibitionGalleryPanel(),
                     ...self::mapFields($exhibition),
-                    self::exhibitionDefaultsPanel(),
+                    self::exhibitionDefaultsPanel($exhibition),
                 ])
                 ->columns(['md' => 2]);
         }
@@ -140,36 +136,147 @@ final class JournalEntryEditorSchema
             ->default(false)->columnSpanFull();
     }
 
-    /** Per-entry overrides keep their independent persisted semantics. */
-    private static function exhibitionDefaultsPanel(): mixed
+    /** One real persisted master switch and two independently named checkboxes. */
+    private static function exhibitionDefaultsPanel(?Exhibition $exhibition): mixed
     {
-        return AdminPanelControl::settings(
-            'Activate Defaults',
+        $video = AdminControl::checkbox('cover_video_controls_enabled', 'Show video playback controls')
+            ->formatStateUsing(static function (mixed $state) use ($exhibition): bool {
+                if (is_bool($state)) {
+                    return $state;
+                }
+                if ($state === 'show') {
+                    return true;
+                }
+                if ($state === 'hide') {
+                    return false;
+                }
+
+                $setting = $exhibition?->siteSection?->journalSetting;
+
+                return $setting === null || ! (bool) $setting->getAttribute('default_settings_enabled')
+                    || (bool) $setting->getAttribute('default_video_controls_enabled');
+            })
+            ->dehydrateStateUsing(static function (mixed $state) use ($exhibition): string {
+                $saved = $exhibition?->mediaUsages()
+                    ->where('role', \App\Models\JournalEntryMedia::ROLE_COVER)
+                    ->first();
+                $setting = $exhibition?->siteSection?->journalSetting;
+                $journalDefault = $setting === null || ! (bool) $setting->getAttribute('default_settings_enabled')
+                    || (bool) $setting->getAttribute('default_video_controls_enabled');
+                if ($saved instanceof \App\Models\JournalEntryMedia
+                    && $saved->videoControlsChoice() === 'inherit'
+                    && (bool) $state === $journalDefault) {
+                    return 'inherit';
+                }
+
+                return (bool) $state ? 'show' : 'hide';
+            })
+            ->default(true);
+
+        return AdminPanelControl::make(
+            'Override Defaults',
+            'override_defaults_enabled',
             [
                 AdminControl::checkbox('image_viewer_enabled', 'Enlarge images on click')->default(false),
-                self::videoControlsChoice('cover_video_controls_enabled'),
+                $video,
             ],
-            columns: 2,
+            collapsible: true,
+            bodyColumns: ['default' => 2],
+            dense: true,
+            hideWhenDisabled: true,
+            defaultEnabled: false,
+            toggleControl: AdminControl::toggle('override_defaults_enabled', 'Override Defaults'),
         );
     }
 
-    private static function venueFields(?Exhibition $exhibition): array
+    /**
+     * Website and address are independent Exhibition snapshots. The selected
+     * Venue supplies inherited reference values but never creates a live
+     * link from a published Exhibition to a mutable directory entry.
+     */
+    private static function exhibitionDetailsPanel(): mixed
     {
-        return [
-            self::directoryFieldsRow($exhibition),
-            AdminControl::webUrl(self::publicLocationField('external_url', 'Exhibition website', 2048, $exhibition))->columnSpanFull(),
-            Grid::make()
-                // Four fields are one composite address row at every breakpoint.
-                // A narrower dialog must not silently split this into two rows.
-                ->columns(4)
-                ->schema([
-                    self::publicLocationField('location_text', 'Street address', 500, $exhibition),
-                    self::publicLocationField('city', 'City', 160, $exhibition),
-                    self::publicLocationField('postal_code', 'Postal code', 16, $exhibition),
-                    self::publicLocationField('country', 'Country', 160, $exhibition),
-                ])
-                ->columnSpanFull(),
-        ];
+        return AdminPanelControl::make(
+            'Override Exhibition Details',
+            'override_details_enabled',
+            [
+                self::hideDetailFlag('organizer', 'Hide organizer'),
+                self::hideDetailFlag('venue', 'Hide venue'),
+                self::detailPair('external_url', 'Exhibition website', 2048),
+                self::detailPair('location_text', 'Street address', 500),
+                self::detailPair('postal_code', 'Postal code', 16),
+                self::detailPair('city', 'City', 160),
+                self::detailPair('country', 'Country', 160),
+            ],
+            collapsible: true,
+            bodyColumns: ['default' => 2],
+            dense: true,
+            hideWhenDisabled: true,
+            defaultEnabled: false,
+            toggleControl: AdminControl::toggle('override_details_enabled', 'Override Exhibition Details'),
+        );
+    }
+
+    private static function detailPair(string $name, string $label, int $maxLength): Grid
+    {
+        $field = $name === 'external_url'
+            ? AdminControl::url($name, $label)
+            : AdminControl::text($name, $label);
+        $field->maxLength($maxLength)->nullable()
+            ->placeholder(static fn (Get $get): ?string => self::venueDetail($get('venue'), $name))
+            ->extraFieldWrapperAttributes(static function (Get $get) use ($name): array {
+                $reference = self::venueDetail($get('venue'), $name);
+                $current = $get($name);
+
+                return ['class' => $reference !== null
+                    && is_string($current) && trim($current) === trim($reference)
+                        ? 'admin-panel-inline-field journal-exhibition-detail--inherited'
+                        : 'admin-panel-inline-field'];
+            }, merge: true);
+
+        return Grid::make()->columns(['default' => 12])
+            ->schema([
+                $field->columnSpan(9),
+                self::hideDetailFlag($name, 'Hide')->columnSpan(3),
+            ])
+            ->extraAttributes(['class' => 'journal-exhibition-detail-pair']);
+    }
+
+    private static function hideDetailFlag(string $name, string $label): \Filament\Forms\Components\Checkbox
+    {
+        return AdminControl::checkbox('show_'.$name, $label)
+            ->formatStateUsing(static fn (mixed $state): bool => $state === false)
+            ->dehydrateStateUsing(static fn (mixed $state): bool => ! (bool) $state)
+            ->default(false);
+    }
+
+    private static function venueDetail(mixed $venueName, string $field): ?string
+    {
+        if (! is_string($venueName) || trim($venueName) === '') {
+            return null;
+        }
+        $source = [
+            'external_url' => 'website',
+            'location_text' => 'street',
+            'postal_code' => 'postal_code',
+            'city' => 'city',
+            'country' => 'country',
+        ][$field] ?? null;
+        if ($source === null) {
+            return null;
+        }
+
+        $key = 'journal.venue.'.mb_strtolower(trim($venueName));
+        $request = request();
+        $venue = $request->attributes->get($key);
+        if (! $request->attributes->has($key)) {
+            $venue = ExhibitionVenuePreset::query()
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($venueName))])->first();
+            $request->attributes->set($key, $venue ?? false);
+        }
+        $value = $venue instanceof ExhibitionVenuePreset ? $venue->getAttribute($source) : null;
+
+        return is_string($value) && trim($value) !== '' ? $value : null;
     }
 
     /** Vernissage Help covers the three independent exhibition dates. */
@@ -503,12 +610,12 @@ final class JournalEntryEditorSchema
     }
 
     /** Stage and Edit use the identical one-row free-text catalog controls. */
-    private static function directoryFieldsRow(?Exhibition $exhibition = null): Grid
+    private static function directoryFieldsRow(): Grid
     {
         return Grid::make()->columns(['default' => 2])
             ->schema([
-                self::publicLocationField('organizer', 'Organizer', 240, $exhibition),
-                self::publicLocationField('venue', 'Venue', 240, $exhibition),
+                self::directoryInput('organizer'),
+                self::directoryInput('venue'),
             ])
             ->extraAttributes(['class' => 'journal-entry-directory-row'])
             ->columnSpanFull();
@@ -548,6 +655,7 @@ final class JournalEntryEditorSchema
             return;
         }
         foreach ([
+            'website' => 'external_url',
             'street' => 'location_text',
             'postal_code' => 'postal_code',
             'city' => 'city',
@@ -557,36 +665,5 @@ final class JournalEntryEditorSchema
         }
     }
 
-    private static function publicLocationField(string $name, string $label, int $max, ?Exhibition $exhibition): TextInput|ViewField
-    {
-        $field = in_array($name, ['organizer', 'venue'], true)
-            ? self::directoryInput($name)
-            : AdminControl::text($name, $label)->maxLength($max)->nullable();
 
-        if (! $exhibition instanceof Exhibition) {
-            return $field;
-        }
-
-        $visible = static fn (): bool => $exhibition->fresh()->publicFieldVisible($name);
-
-        return $field->hintAction(
-            Action::make('togglePublicVisibility_'.$name)
-                ->label(static fn (): string => $visible()
-                    ? __('Hide from public page')
-                    : __('Show on public page'))
-                ->icon(static fn (): string => $visible()
-                    ? AdminIcon::Unpublish->value
-                    : AdminIcon::Publish->value)
-                ->color('gray')
-                ->iconButton()
-                ->action(static function (Component $livewire) use ($exhibition, $name, $visible): void {
-                    /** @var JournalWorkspace $livewire */
-                    $livewire->setExhibitionFieldVisibility((int) $exhibition->getKey(), $name, ! $visible());
-                })
-                ->after(static function (Action $action): void {
-                    $action->getLivewire()->forceRender();
-                    $action->halt();
-                }),
-        );
-    }
 }

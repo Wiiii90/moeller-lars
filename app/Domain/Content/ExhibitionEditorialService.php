@@ -25,7 +25,7 @@ final class ExhibitionEditorialService
     {
         $actor = $this->audit->requireActor();
         $sectionId = $this->journalSectionId($data['site_section_id'] ?? null);
-        $payload = $this->validatedEditorialData($data, null);
+        $payload = $this->venueDefaultsWhenNotOverridden($this->validatedEditorialData($data, null), null);
         $payload['location_text'] = $this->streetOnly(
             $payload['location_text'] ?? null,
             $payload['city'] ?? null,
@@ -74,7 +74,9 @@ final class ExhibitionEditorialService
                 ]);
             }
 
-            $payload = $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh));
+            $payload = $this->venueDefaultsWhenNotOverridden(
+                $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh)), $fresh,
+            );
             $location = [
                 'location_text' => array_key_exists('location_text', $payload) ? $payload['location_text'] : $fresh->getAttribute('location_text'),
                 'postal_code' => array_key_exists('postal_code', $payload) ? $payload['postal_code'] : $fresh->getAttribute('postal_code'),
@@ -99,8 +101,13 @@ final class ExhibitionEditorialService
             }
 
             $fresh->fill([...$payload, 'site_section_id' => $sectionId]);
-            $mediaChanged = $this->hasStructuredMediaInput($data)
-                ? $this->media->syncStructuredMedia($fresh, $data)
+            $mediaInput = $data;
+            if (! (bool) $fresh->getAttribute('override_defaults_enabled')) {
+                // A disabled per-entry override inherits the Journal's controls.
+                $mediaInput['cover_video_controls_enabled'] = 'inherit';
+            }
+            $mediaChanged = $this->hasStructuredMediaInput($mediaInput)
+                ? $this->media->syncStructuredMedia($fresh, $mediaInput)
                 : false;
             $this->media->reconcileCarouselPresentation($fresh);
 
@@ -117,29 +124,6 @@ final class ExhibitionEditorialService
             }
 
             return $fresh->fresh(['mediaUsages.mediaAsset']);
-        });
-    }
-
-    public function setPublicFieldVisibility(Exhibition $entry, string $field, bool $visible): bool
-    {
-        if (! in_array($field, Exhibition::PUBLIC_VISIBILITY_FIELDS, true)) {
-            throw new InvalidArgumentException('Unknown exhibition visibility field.');
-        }
-
-        $actor = $this->audit->requireActor();
-
-        return DB::transaction(function () use ($entry, $field, $visible, $actor): bool {
-            $fresh = Exhibition::query()->whereKey($entry->getKey())->lockForUpdate()->firstOrFail();
-            $column = 'show_'.$field;
-            if ((bool) $fresh->getAttribute($column) === $visible) {
-                return false;
-            }
-
-            $fresh->setAttribute($column, $visible);
-            $fresh->save();
-            $this->audit->record($actor, 'exhibition.updated', 'exhibition', $fresh->getKey());
-
-            return true;
         });
     }
 
@@ -303,7 +287,10 @@ final class ExhibitionEditorialService
     {
         $allowed = [
             'site_section_id', 'title', 'description', 'description_enabled', 'starts_on', 'ends_on', 'vernissage_at',
-            'organizer', 'venue', 'location_text', 'postal_code', 'city', 'country', 'external_url', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'map_enabled',
+            'organizer', 'venue', 'location_text', 'postal_code', 'city', 'country', 'external_url',
+            'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country',
+            'override_details_enabled', 'override_defaults_enabled',
+            'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'map_enabled',
         ];
         $payload = array_intersect_key($data, array_flip($allowed));
         $payload = Validator::make($payload, [
@@ -324,6 +311,15 @@ final class ExhibitionEditorialService
             'gallery_enabled' => ['nullable', 'boolean'],
             'gallery_presentation' => ['nullable', Rule::in(['grid', 'mosaic', 'slideshow', 'carousel'])],
             'image_viewer_enabled' => ['sometimes', 'boolean'],
+            'override_details_enabled' => ['sometimes', 'boolean'],
+            'override_defaults_enabled' => ['sometimes', 'boolean'],
+            'show_organizer' => ['sometimes', 'boolean'],
+            'show_venue' => ['sometimes', 'boolean'],
+            'show_external_url' => ['sometimes', 'boolean'],
+            'show_location_text' => ['sometimes', 'boolean'],
+            'show_postal_code' => ['sometimes', 'boolean'],
+            'show_city' => ['sometimes', 'boolean'],
+            'show_country' => ['sometimes', 'boolean'],
             'map_enabled' => ['nullable', 'boolean'],
         ])->validate();
 
@@ -370,13 +366,63 @@ final class ExhibitionEditorialService
         if (array_key_exists('gallery_enabled', $payload)) {
             $payload['gallery_enabled'] = (bool) $payload['gallery_enabled'];
         }
-        if (array_key_exists('image_viewer_enabled', $payload)) {
-            $payload['image_viewer_enabled'] = (bool) $payload['image_viewer_enabled'];
+        foreach ([
+            'image_viewer_enabled', 'override_details_enabled', 'override_defaults_enabled',
+            'show_organizer', 'show_venue', 'show_external_url', 'show_location_text',
+            'show_postal_code', 'show_city', 'show_country',
+        ] as $booleanField) {
+            if (array_key_exists($booleanField, $payload)) {
+                $payload[$booleanField] = (bool) $payload[$booleanField];
+            }
         }
         if (array_key_exists('map_enabled', $payload)) {
             $payload['map_enabled'] = (bool) $payload['map_enabled'];
         }
         $payload['gallery_presentation'] = (string) ($payload['gallery_presentation'] ?? ($entry?->getAttribute('gallery_presentation') ?? 'grid'));
+
+        return $payload;
+    }
+
+    /**
+     * The venue is a source of initial, independent Exhibition snapshots, not
+     * an ongoing link to mutable directory details. Apply it only on creation,
+     * a deliberate venue change, or when retiring an enabled detail override.
+     */
+    private function venueDefaultsWhenNotOverridden(array $payload, ?Exhibition $entry): array
+    {
+        $override = (bool) ($payload['override_details_enabled']
+            ?? $entry?->getAttribute('override_details_enabled') ?? false);
+        if ($override) {
+            return $payload;
+        }
+
+        $venueName = trim((string) ($payload['venue'] ?? $entry?->getAttribute('venue') ?? ''));
+        $previousName = trim((string) ($entry?->getAttribute('venue') ?? ''));
+        $venueChanged = array_key_exists('venue', $payload)
+            && mb_strtolower($venueName) !== mb_strtolower($previousName);
+        $overrideDisabled = (bool) ($entry?->getAttribute('override_details_enabled') ?? false)
+            && array_key_exists('override_details_enabled', $payload)
+            && $payload['override_details_enabled'] === false;
+
+        if ($entry !== null && ! $venueChanged && ! $overrideDisabled) {
+            return $payload;
+        }
+
+        $venue = $venueName === '' ? null : \App\Models\ExhibitionVenuePreset::query()
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($venueName)])->first();
+
+        foreach ([
+            'website' => 'external_url',
+            'street' => 'location_text',
+            'postal_code' => 'postal_code',
+            'city' => 'city',
+            'country' => 'country',
+        ] as $source => $target) {
+            $payload[$target] = $venue?->getAttribute($source);
+        }
+        foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+            $payload['show_'.$field] = true;
+        }
 
         return $payload;
     }

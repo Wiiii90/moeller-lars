@@ -211,7 +211,7 @@ final class PublicSiteSectionController extends Controller
         $exhibitions = ExhibitionChronology::order(Exhibition::query()
             ->where('site_section_id', $section->getKey())
             ->when($this->preview->active(), fn (Builder $query) => $query->where('state', '<>', 'archived'), fn (Builder $query) => $query->where('state', 'published'))
-            ->with('mediaUsages.mediaAsset.variants')->get());
+            ->with(['mediaUsages.mediaAsset.variants', 'siteSection.journalSetting'])->get());
 
         return view('pages.exhibitions', [
             'section' => $section, 'settings' => JournalSetting::forSection($section), 'exhibitions' => $exhibitions,

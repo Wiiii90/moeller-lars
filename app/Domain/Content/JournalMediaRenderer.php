@@ -40,7 +40,7 @@ final class JournalMediaRenderer
             $settings = $sectionId === null ? null : JournalSetting::query()
                 ->where('site_section_id', $sectionId)
                 ->first(['default_video_controls_enabled', 'default_settings_enabled']);
-            // Both Journal templates share Activate Defaults. Turning it off
+            // Both Journal templates share Override Defaults. Turning it off
             // restores native playback for media without a per-item override.
             $this->videoControlsDefaultsByOwner[$ownerKey] = $settings === null
                 || ! (bool) $settings->getAttribute('default_settings_enabled')

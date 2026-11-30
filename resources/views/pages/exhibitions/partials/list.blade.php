@@ -16,13 +16,14 @@
                 $physicalVenue = $exhibition->publicVenue();
                 $location = $exhibition->mapLocationLabel();
                 $hasDescription = $exhibition->hasDistinctPublicDescription();
+                $viewerEnabled = $exhibition->shouldEnableImageViewer();
                 $hasCover = $cover instanceof \App\Models\JournalEntryMedia;
                 $hasFacts = $vernissage !== null || $address !== null || $physicalVenue !== null;
                 $hasActions = $map !== null || ($exhibition->publicFieldVisible('external_url') && $exhibition->external_url !== null);
                 $hasFeature = $hasCover || $hasFacts || $hasActions || $hasDescription;
                 $hasDetails = $hasFeature || $gallery->isNotEmpty();
             @endphp
-            <article id="exhibition-{{ isset($embedPrefix) ? $embedPrefix.'-' : '' }}{{ $exhibition->getKey() }}" class="exhibition-entry{{ $hasCover ? ' exhibition-entry--with-cover' : '' }}" @if ($exhibition->image_viewer_enabled) data-artwork-viewer-sequence @endif data-matomo-event-view="exhibition_view" data-matomo-event-category="Journal" data-matomo-event-name="{{ $exhibition->title }}">
+            <article id="exhibition-{{ isset($embedPrefix) ? $embedPrefix.'-' : '' }}{{ $exhibition->getKey() }}" class="exhibition-entry{{ $hasCover ? ' exhibition-entry--with-cover' : '' }}" @if ($viewerEnabled) data-artwork-viewer-sequence @endif data-matomo-event-view="exhibition_view" data-matomo-event-category="Journal" data-matomo-event-name="{{ $exhibition->title }}">
                 @if ($hasDetails)
                     <details class="exhibition-entry__disclosure">
                         <summary class="exhibition-entry__summary">
@@ -74,7 +75,7 @@
                             @if ($hasFeature)
                                 <div class="exhibition-entry__feature{{ $hasCover ? ' exhibition-entry__feature--with-cover' : '' }}">
                                     @if ($hasCover)
-                                        {!! $journalMedia->render($cover, 'journal-entry-media journal-entry-media--cover exhibition-entry__cover', includeInheritedCopyright: false, showCaption: false, enableViewer: (bool) $exhibition->image_viewer_enabled, manualVideoPlayback: $isVideoCover) !!}
+                                        {!! $journalMedia->render($cover, 'journal-entry-media journal-entry-media--cover exhibition-entry__cover', includeInheritedCopyright: false, showCaption: false, enableViewer: (bool) $viewerEnabled, manualVideoPlayback: $isVideoCover) !!}
                                     @endif
                                     @if ($hasFacts || $hasActions || $hasDescription)
                                         <div class="exhibition-entry__content">
@@ -123,7 +124,7 @@
                                                 </div>
                                             @endif
                                             @if ($hasDescription)
-                                                <div class="rich-text journal-entry-content exhibition-entry__description">{!! $exhibition->image_viewer_enabled ? $journalMedia->renderRichText((string) $exhibition->description) : $richText->render((string) $exhibition->description) !!}</div>
+                                                <div class="rich-text journal-entry-content exhibition-entry__description">{!! $viewerEnabled ? $journalMedia->renderRichText((string) $exhibition->description) : $richText->render((string) $exhibition->description) !!}</div>
                                             @endif
                                         </div>
                                     @endif
@@ -131,7 +132,7 @@
                             @endif
 
                             @if ($gallery->isNotEmpty())
-                                <x-journal-gallery :gallery="$gallery" :presentation="$galleryPresentation" label="Exhibition media" :journal-media="$journalMedia" :show-captions="true" :enable-viewer="(bool) $exhibition->image_viewer_enabled" />
+                                <x-journal-gallery :gallery="$gallery" :presentation="$galleryPresentation" label="Exhibition media" :journal-media="$journalMedia" :show-captions="true" :enable-viewer="(bool) $viewerEnabled" />
                             @endif
 
                             @if ($map !== null)

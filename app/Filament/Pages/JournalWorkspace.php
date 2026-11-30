@@ -566,7 +566,7 @@ final class JournalWorkspace extends Page
         // One Journal Settings panel for both Blog and Exhibitions.
         // Gallery presentation belongs to the individual entry, not here.
         $fields[] = AdminPanelControl::make(
-            'Activate Defaults',
+            'Override Defaults',
             'default_settings_enabled',
             [$viewer, $videoControls],
             $stage ? fn (mixed $state) => $this->updateJournalStageSetting('default_settings_enabled', (bool) $state) : null,
@@ -730,26 +730,6 @@ final class JournalWorkspace extends Page
             'Create draft',
             AdminDialogSize::Large,
             readinessFields: ['title', 'starts_on'],
-        );
-    }
-
-    public function setExhibitionFieldVisibility(int $id, string $field, bool $visible): void
-    {
-        abort_unless($this->journalTemplate() === JournalTemplate::Exhibitions, 404);
-        $exhibition = $this->exhibition($id);
-        if (! app(ExhibitionEditorialService::class)->setPublicFieldVisibility($exhibition, $field, $visible)) {
-            return;
-        }
-
-        $saved = $exhibition->fresh()->getAttributes();
-        $this->entryEditorOriginal['record']['show_'.$field] = $saved['show_'.$field];
-        $this->entryEditorOriginal['record']['updated_at'] = $saved['updated_at'];
-
-        $this->loadExhibitions(false);
-        $this->syncJournalPreviewFocus(forceRefresh: true);
-        app(AdminNotifier::class)->notification(
-            title: __('Exhibition visibility updated'),
-            status: 'success',
         );
     }
 

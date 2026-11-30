@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['site_section_id', 'slug', 'title', 'state', 'archived_from_state', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'description_enabled', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'opening_text', 'vernissage_at', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
+#[Fillable(['site_section_id', 'slug', 'title', 'state', 'archived_from_state', 'kind', 'organizer', 'venue', 'city', 'country', 'location_text', 'postal_code', 'show_organizer', 'show_venue', 'show_external_url', 'show_location_text', 'show_postal_code', 'show_city', 'show_country', 'description', 'description_enabled', 'external_url', 'directions_url', 'starts_on', 'ends_on', 'opening_text', 'vernissage_at', 'latitude', 'longitude', 'geocoded_at', 'gallery_enabled', 'gallery_presentation', 'image_viewer_enabled', 'override_defaults_enabled', 'override_details_enabled', 'map_enabled', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at', 'published_at'])]
 #[Guarded(['id'])]
 class Exhibition extends Model
 {
@@ -40,6 +40,8 @@ class Exhibition extends Model
             'description_enabled' => 'boolean',
             'gallery_enabled' => 'boolean',
             'image_viewer_enabled' => 'boolean',
+            'override_defaults_enabled' => 'boolean',
+            'override_details_enabled' => 'boolean',
             'map_enabled' => 'boolean',
             'migrated_at' => 'datetime',
             'published_at' => 'datetime',
@@ -86,12 +88,25 @@ class Exhibition extends Model
         return $this->getAttribute('show_'.$field) !== false;
     }
 
-    public function publicAddress(): ?string
+    /** Inherit the active Journal viewer preference unless explicitly overridden. */
+    public function shouldEnableImageViewer(): bool
     {
-        if ($this->streetAddress() === null) {
-            return null;
+        if ((bool) $this->getAttribute('override_defaults_enabled')) {
+            return (bool) $this->getAttribute('image_viewer_enabled');
         }
 
+        $this->loadMissing('siteSection.journalSetting');
+        $setting = $this->siteSection?->journalSetting;
+
+        return $setting !== null
+            && (bool) $setting->getAttribute('default_settings_enabled')
+            && (bool) $setting->getAttribute('default_image_viewer_enabled');
+    }
+
+    public function publicAddress(): ?string
+    {
+        // Individual visibility controls may intentionally expose only a
+        // city, postal code or country, without a street address.
         $postal = $this->publicFieldVisible('postal_code') ? trim((string) ($this->getAttribute('postal_code') ?? '')) : '';
         $city = $this->publicFieldVisible('city') ? trim((string) ($this->getAttribute('city') ?? '')) : '';
         $postalCity = trim($postal.' '.$city);
@@ -150,8 +165,8 @@ class Exhibition extends Model
     public function summaryAttribution(): ?string
     {
         $organizer = trim((string) ($this->getAttribute('organizer') ?? ''));
-        if ($organizer !== '') {
-            return $this->publicFieldVisible('organizer') ? $organizer : null;
+        if ($organizer !== '' && $this->publicFieldVisible('organizer')) {
+            return $organizer;
         }
 
         $venue = trim((string) ($this->getAttribute('venue') ?? ''));
@@ -168,7 +183,7 @@ class Exhibition extends Model
         $venue = trim((string) ($this->getAttribute('venue') ?? ''));
         $organizer = trim((string) ($this->getAttribute('organizer') ?? ''));
 
-        if ($venue === '' || $organizer === '') {
+        if ($venue === '') {
             return null;
         }
 
@@ -190,7 +205,7 @@ class Exhibition extends Model
             ->filter(static fn (mixed $value): bool => is_string($value) && trim($value) !== '')
             ->map(static fn (string $value): string => trim($value))
             ->unique()
-            ->implode(' · ');
+            ->implode(', ');
 
         return $location !== '' ? $location : null;
     }
