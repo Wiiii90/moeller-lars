@@ -34,7 +34,9 @@
 }
 
 .admin-control-field .fi-fo-field-label,
-.admin-control-field .fi-fo-field-label-content {
+.admin-control-field .fi-fo-field-label-content,
+.admin-form-controls .fi-fo-field-label,
+.admin-form-controls .fi-fo-field-label-content {
     color: var(--admin-control-label-color) !important;
     font-size: var(--admin-control-label-size) !important;
     font-weight: 700 !important;
@@ -966,27 +968,49 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-option-panel__header {
     width: 100%;
 }
-.admin-option-panel__header > :is(.fi-sc, .fi-sc-grid) {
+.admin-option-panel__header > :is(.fi-sc, .fi-sc-grid),
+.admin-option-panel__settings-header {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) 1.9rem !important;
     align-items: center;
+    column-gap: .35rem;
+    min-width: 0;
 }
 .admin-option-panel__switch {
     min-width: 0;
     min-height: 0;
     align-self: center;
 }
+/* One title contract, independent of the presence of a master switch,
+ * disclosure, editor mode or body density. Match the effective accepted
+ * Gallery title size and tracking; density changes body geometry only. */
 .admin-option-panel__switch .fi-fo-field-label:has(> .fi-toggle) {
-    min-height: 2rem !important;
+    min-height: 1.9rem !important;
     display: grid !important;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center !important;
-    gap: .5rem !important;
+    gap: .35rem !important;
     margin-block: 0 !important;
+}
+.admin-option-panel__switch :is(.fi-fo-field-label, .fi-fo-field-label-content),
+.admin-option-panel__heading {
+    color: var(--admin-control-label-color) !important;
+    font-size: var(--admin-control-label-size) !important;
+    font-weight: 700 !important;
+    letter-spacing: .012em;
+    line-height: 1.2 !important;
+    text-transform: uppercase;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 .admin-option-panel__switch .fi-fo-field-label-content {
     align-self: center;
-    line-height: 1.2 !important;
-    white-space: nowrap;
+}
+.admin-option-panel__heading {
+    display: flex;
+    align-items: center;
+    min-height: 1.9rem;
 }
 .admin-option-panel__body {
     min-width: 0;
@@ -1016,14 +1040,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-option-panel--dense :is(.fi-sc, .fi-sc-grid) {
     row-gap: .24rem;
     column-gap: .35rem;
-}
-.admin-option-panel--dense .admin-option-panel__switch .fi-fo-field-label:has(> .fi-toggle) {
-    min-height: 1.55rem !important;
-    gap: .35rem !important;
-}
-.admin-option-panel--dense .admin-option-panel__switch .fi-fo-field-label-content {
-    font-size: .73rem;
-    letter-spacing: .012em;
 }
 .admin-option-panel--dense .admin-option-panel__body {
     margin-top: .15rem;
@@ -1288,31 +1304,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 .admin-catalog-combo__option:focus-visible,
 .admin-catalog-combo__option[aria-selected="true"] { background: var(--admin-subtle); }
 .admin-catalog-combo__empty { padding: .45rem .55rem; color: var(--admin-muted); font-size: .73rem; }
-/* Settings-only convenience groups share the normal PanelControl frame
- * and disclosure. They do not invent a separate enabling preference. */
-.admin-option-panel__settings-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 1.9rem;
-    align-items: center;
-    column-gap: .35rem;
-    min-width: 0;
-}
-/* Match the native Gallery PanelControl switch-title label exactly:
- * the shared Admin label color, uppercase weight and dense title rhythm.
- * Settings has a disclosure instead of a master enable switch. */
-.admin-option-panel__heading {
-    min-height: 1.55rem;
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    color: var(--admin-control-label-color);
-    font-size: .73rem;
-    font-weight: 700;
-    letter-spacing: .012em;
-    line-height: 1.2;
-    text-transform: uppercase;
-}
-
 /* Canonical full-width field + trailing checkbox row. The panel body owns a
    SINGLE column of these rows, and every row reserves only the checkbox's
    intrinsic width. No nested half-width input labels or grid spans. */

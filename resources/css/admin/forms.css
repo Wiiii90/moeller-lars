@@ -329,16 +329,6 @@
     gap: .28rem;
 }
 
-.admin-form-controls .fi-fo-field-label,
-.admin-form-controls .fi-fo-field-label-content {
-    color: var(--admin-muted) !important;
-    font-size: .68rem !important;
-    font-weight: 700 !important;
-    letter-spacing: .09em;
-    line-height: 1.2;
-    text-transform: uppercase;
-}
-
 /* A label with Help occupies exactly the same line box as a plain label.
  * The icon remains an independently operable control within that line. */
 .admin-form-label-with-help {
