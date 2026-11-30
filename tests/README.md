@@ -1,6 +1,6 @@
 # Test suites — canonical testing branch
 
-**Temporary final qualification exception:** The Testing Worker 1 holding the active branch-local roster lease owns stabilization on `testing` and may correct confirmed application, migration, test, and test infrastructure defects there. The frozen `dev` tree is the baseline. Review each intentional divergence and qualify the resulting exact tree. Transfer the reviewed application and test changes selectively only after explicit approval, exclude branch-local records, and reverify the integrated tree. Existing isolation and architecture requirements still apply.
+**Active preparatory phase:** The 2026-11-09 stabilization exception has ended. `dev` is active and owns application behavior; Testing owns the canonical test suite and fixtures on `testing`, based on pinned Dev source snapshots. A snapshot sync is not a passed test. The next complete qualification requires a user-declared Dev freeze, positively isolated execution, registered Testing Worker review and explicit selective-transfer approval. No application fixes on Testing without new explicit authorization.
 
 Tests protect observable domain/product behavior and durable invariants, not repair history or implementation spellings. **`testing` is the authoritative curated suite**; `dev` carries ongoing application features but Dev workers no longer create or maintain tests. The current production changes are periodically merged into `testing` while preserving canonical test deletions and refactors. Only an explicitly authorized, isolated qualification and user-directed promotion puts the curated suite back on `dev` before cutover; `main` is a separate release step.
 
@@ -8,7 +8,7 @@ Tests protect observable domain/product behavior and durable invariants, not rep
 
 Review the cumulative `dev` source changes since the last accepted integration, including framework/library changes, shared components, migrations and test configuration. Reconsider and consolidate the whole affected suite rather than adding branch-specific regressions. Preparatory reconciliation may run in parallel with Dev.
 
-Final Codex/native test execution and corrections require **a user-declared Dev freeze**, a verified frozen baseline with reviewed stabilization changes, independent isolated database/filesystem checks, and final approval before selective transfer. During the temporary exception, repair confirmed application defects on testing; otherwise return them to Dev. a new Dev commit requires a fresh source-parity check and affected test rerun. Do not infer browser/user acceptance from authored test code.
+Final Codex/native qualification requires **a user-declared Dev freeze**, a verified exact candidate, a positively isolated disposable database/filesystem, owner-reviewed results and explicit approval before selective transfer. While Dev is active, correct obsolete tests and fixtures only on Testing; send confirmed application defects to the owning Dev worker. New Dev commits require source reconciliation and proportionate follow-up checks at the appropriate gate. Never infer browser/user acceptance from authored test code.
 
 ## Layers
 
