@@ -2,7 +2,7 @@
 
 **Branch:** `dev`
 **Lease:** 49
-**State:** Active — replacement chat explicitly requested continuation; Gallery Submit preference source-integrated, shared dialog follow-up pending actual browser acceptance.
+**State:** Active — shared dialog draft baseline repaired for native nested-modal return; Gallery Submit preference source-integrated; browser acceptance pending.
 
 ## Assigned scope and accepted semantics
 - Filament native X remains at far right. For submitted Create/Command/Confirm, Submit sits immediately left; optional Create Clear stays farther left. Edit/Viewer action rails unchanged.
@@ -26,7 +26,7 @@
 - No deployment, tests on shared databases, branch transfer or broad test runs authorized.
 
 ## Next
-1. Browser-qualify the interactive input/close lifecycle and source readiness projections.
+1. Browser-qualify the repaired nested-dialog draft baseline, native input/close lifecycle and source readiness projections.
 2. Reconcile known source issues if acceptance identifies them, without workarounds; hand stable behavior to Docs.
 
 ## Subsequent assignment — compact empty table rows
@@ -120,3 +120,8 @@
 - The Add Artwork modal and Stage single/batch Submit paths all use the same helper. Per-Submit and batch notifications accurately distinguish Published from Draft and aggregate mixed batch outcomes. No changes were made to media-upload reception, the Stage upload queue, global Gallery defaults, public snapshot commit, other Pages/Journal preference scopes, or data migrations.
 - Browser/Testing-owner cases: Gallery Settings checkbox enabled by default and personal persistence; enabled/disabled Submit in Add Artwork, Stage single and batch; upload without Submit remains queued; ready vs incomplete or unpublished parent (draft) readiness; atomic rollback for real validation errors; batch mixed published/draft notification accuracy; list state updated without extra action; Settings stays dialog-only; media retained; actual Gallery deletion checkbox remains independent.
 - Source review only unless a running disposable environment is available; no CI, deployment or persistent DB migrations executed.
+
+## Shared dialog draft baseline continuity (2026-11-30)
+- Confirmed in Filament 5.7.6 Actions `modals.js` and Support `modal.js`: entering a non-overlay child quietly closes its parent, then emits a fresh `x-modal-opened` when returning without unmounting the parent's Action. The prior observer reset the parent's initial baseline on every such event and selected the last stack item rather than the modal's own index.
+- Repaired only `resources/js/admin-dialog-draft.js`: use the native modal identifier for the Action nesting index, retain its opening baseline across quiet reopen, ignore another Action's state, and compare the semantic field values rather than serialized key order or null versus empty native input. Real close still clears the baseline; no new modal event, persistence handler, CSS override or focus/scroll changes.
+- Executed eleven focused assertions against the actual replacement module in an isolated JavaScript evaluator: opening defaults, typing, pre-blur revert, state synchronization, parent index and dirty state while child mounted, readiness and original baseline after child return, complete revert with reordered keys, real reopen, independent child, child edit and replacement Action identity. All passed. This is not a browser run; original X/Submit runtime reports still need actual acceptance, including Clear, media selection and date inputs. No tests added to the repository, no CI/deployment or shared database changes.

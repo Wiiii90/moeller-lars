@@ -48,6 +48,25 @@ function sameInputValue(a, b) {
     return String(a ?? '') === String(b ?? '');
 }
 
+// Compare form values, not JSON serialization order or the empty-string
+// representation of an unfilled native input.
+function sameDraftValue(a, b) {
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b)
+            && a.length === b.length
+            && a.every((value, index) => sameDraftValue(value, b[index]));
+    }
+
+    if ((a !== null && typeof a === 'object') || (b !== null && typeof b === 'object')) {
+        if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        return [...keys].every((key) => sameDraftValue(a[key], b[key]));
+    }
+
+    return sameInputValue(a, b);
+}
+
 function provided(value) {
     if (value == null || value === false) return false;
     if (typeof value === 'string') return value.trim() !== '';
@@ -70,6 +89,7 @@ function inputValue(input) {
 export function adminDialogDraft() {
     return {
         draftIndex: -1,
+        draftActionName: null,
         draftBaseline: null,
         draftActive: false,
         draftDirty: false,
@@ -83,12 +103,25 @@ export function adminDialogDraft() {
         },
 
         captureDraft(mountedActions) {
-            const actions = Array.isArray(mountedActions) ? mountedActions : [];
-            this.draftIndex = actions.length - 1;
-            this.draftBaseline = JSON.stringify(clone(actions[this.draftIndex]?.data));
-            this.draftActive = true;
-            this.pendingInputs = {};
-            this.refreshDraft(actions);
+            // Filament's native modal ID identifies the owning Action even
+            // when a child is mounted. A quiet close/reopen of a parent is
+            // not a new draft and must retain the original opening baseline.
+            const match = this.$el.closest('.fi-modal')?.id.match(/-action-(\d+)$/);
+            if (!match) return;
+
+            const index = Number(match[1]);
+            const action = mountedActions?.[index];
+            if (!action) return;
+
+            if (!this.draftActive || this.draftIndex !== index || this.draftActionName !== action.name) {
+                this.draftIndex = index;
+                this.draftActionName = action.name;
+                this.draftBaseline = clone(action.data);
+                this.draftActive = true;
+                this.pendingInputs = {};
+            }
+
+            this.refreshDraft(mountedActions);
         },
 
         observeInput(event, mountedActions) {
@@ -118,7 +151,10 @@ export function adminDialogDraft() {
         refreshDraft(mountedActions) {
             if (!this.draftActive || this.draftIndex < 0) return;
 
-            const data = clone(mountedActions?.[this.draftIndex]?.data);
+            const action = mountedActions?.[this.draftIndex];
+            if (!action || action.name !== this.draftActionName) return;
+
+            const data = clone(action.data);
             const effective = clone(data);
 
             for (const [path, value] of Object.entries(this.pendingInputs)) {
@@ -129,12 +165,13 @@ export function adminDialogDraft() {
                 }
             }
 
-            this.draftDirty = JSON.stringify(effective) !== this.draftBaseline;
+            this.draftDirty = !sameDraftValue(effective, this.draftBaseline);
             this.draftReady = this.readinessFields.every((path) => provided(fieldValue(effective, path)));
         },
 
         clearDraft() {
             this.draftIndex = -1;
+            this.draftActionName = null;
             this.draftBaseline = null;
             this.draftActive = false;
             this.draftDirty = false;
