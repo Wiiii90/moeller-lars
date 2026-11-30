@@ -488,7 +488,7 @@ final class CustomPageSetting extends Model
         }
 
         // Layouts are top-level by contract; content therefore has at most one parent.
-        $areaVisible = static function        $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
+        $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
             $ownerId = $layoutOwners[$areaId] ?? null;
             while (is_string($ownerId) && isset($layoutBlocks[$ownerId])) {
                 $layout = $layoutBlocks[$ownerId];
