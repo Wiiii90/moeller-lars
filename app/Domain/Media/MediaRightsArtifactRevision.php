@@ -12,14 +12,13 @@ use InvalidArgumentException;
  */
 final class MediaRightsArtifactRevision
 {
-    public const CONTRACT = 'media-iptc-xmp-v1/exiftool-13.55';
+    public const CONTRACT = 'media-iptc-xmp-v2/exiftool-13.55';
 
     public function __construct(private readonly MediaIptcXmpWriter $writer) {}
 
     public function forSource(
         MediaAsset $asset,
-        MediaAsset|MediaVariant $source,
-        bool $mayReserveDataMining = false,
+        MediaAsset|MediaVariant $source
     ): string {
         $assetId = $asset->getKey();
         $sha = $source->getAttribute('sha256');
@@ -49,7 +48,7 @@ final class MediaRightsArtifactRevision
             'role' => $isVariant ? 'thumbnail' : 'original',
             'source_sha256' => $sha,
             'source_mime' => $mime,
-            'tags' => $this->writer->tagsForAsset($asset, $mayReserveDataMining),
+            'tags' => $this->writer->tagsForAsset($asset),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }
