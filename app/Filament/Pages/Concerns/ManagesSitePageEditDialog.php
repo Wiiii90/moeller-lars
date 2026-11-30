@@ -155,7 +155,10 @@ trait ManagesSitePageEditDialog
                     $section = $this->dialogSection($arguments);
                     $updated = app(SiteSectionEditorialService::class)->updatePageHeading($section, [$field => $value]);
                     $this->dialogSectionCache = [];
-                    $this->pageDialogOriginals[(int) $section->getKey()][$field] = $updated->getAttribute($field);
+                    // An override transition updates the persisted mode and
+                    // its historical visibility flag together.
+                    $this->pageDialogOriginals[(int) $section->getKey()] =
+                        $this->pageDialogPersistedState($updated);
                     $this->loadSections();
                     $changed = $updated->wasChanged($field);
                     if ($changed) {

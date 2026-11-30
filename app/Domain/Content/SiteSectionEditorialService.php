@@ -47,6 +47,13 @@ final class SiteSectionEditorialService
                 ...SitePageHeading::formState($fresh),
                 ...$data,
             ]);
+            // The local visibility control writes a three-state override.
+            // Keep the historical boolean in sync for every existing reader
+            // and the Edit form when the user explicitly shows or hides it.
+            if (array_key_exists('content_heading_mode', $data)
+                && $values['content_heading_mode'] !== 'inherit') {
+                $values['content_heading_enabled'] = $values['content_heading_mode'] === 'show';
+            }
             $fresh->fill($values);
             if ($fresh->isDirty()) {
                 $fresh->save();
