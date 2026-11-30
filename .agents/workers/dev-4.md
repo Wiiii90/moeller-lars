@@ -2,8 +2,17 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Artwork Edit Description now uses canonical collapsible PanelControl; source verified, browser acceptance pending.
+**State:** Active — Artwork Description toggle wired through model, validation, migration and Public display; hardcoded narrative rule removed. Runtime/browser checks pending.
 
+
+## Current task (2026-12-01) — Artwork Description visibility and Public narrative rule
+
+- User superseded the previous disclosure-only Artwork Description choice: Edit Artwork must use the **real enabled switch** like Exhibitions. Existing Artwork detail description was perceived as too narrow and had an undesired mandatory separator.
+- Verified `JournalEntryEditorSchema::exhibitionDescriptionPanel()` uses `AdminPanelControl::make('Description','description_enabled',...)` and the shared `AdminRichText::schema(..., hideLabel:true, panelEmbedded:true)`. Replaced the prior Artwork Edit-only `AdminPanelControl::settings` disclosure with the same canonical panel control, keeping the existing rich editor/maxlength, existing Create dialog, compact Stage and Save mechanics.
+- Added real `description_enabled` boolean to `Artwork` fillable/cast, `ArtworkDraftService` validated editorial input and `ArtworkEditDialog::fill`. Disabled panel hides/deactivates Rich Text inputs without dropping saved description; form persists only the switch. New migration `2026_12_01_000040_add_artwork_description_visibility.php` adds the boolean to both PostgreSQL Working (`public`) and Committed under `PublicationSnapshot::LOCK_KEY`, with default **true** to keep all historically public descriptions visible and allow new descriptions authored via Create to display. Generic database migration handled.
+- Public Artwork detail view gates safe Rich Text rendering and meta description with the same boolean; with switch off, no narrative HTML and no description content in SEO meta. Existing nonempty-content detection remains. Removed only the directly hardcoded `border-top` and associated `padding-top` in `.artwork-detail__narrative` CSS, leaving margin and other shared dividers untouched.
+- Layout inspection: `.artwork-detail__narrative` was already `width:100%`; its container is the General-owned Content track within public Page padding. The previously accepted fitted-media-width cap applies only to actual image and caption, not this narrative. No width patch introduced; narrow text may simply reflect short authored paragraphs or General's configured content inset.
+- Static source checks passed for all touched paths, canonical Exhibition control, public view/meta, migration/PublicationSnapshot and layout. Commit `929ff5f08ce8900b4302cad83b83137f16a1707e`. No local PHP/database runtime, migrations, tests, browser acceptance, CI or deployment. Test Worker should verify existing description preserved on migration; enable/disable and re-enable retaining Rich Text; Public/Preview/Committed publication, meta, rich-media body and absent line; unaffected Create/Stage; visual alignment in different viewport widths.
 
 ## Current task (2026-12-01) — Artwork Edit Description panel
 
