@@ -237,8 +237,9 @@
 /* Journal form rows are shared by Stage and Edit. The Dates row is always
    three equal, shrinkable tracks, even inside a two-column Edit schema. */
 .journal-entry-date-row { min-width: 0; }
+.journal-entry-date-row:is(.fi-sc, .fi-sc-grid),
 .journal-entry-date-row > .fi-sc-grid,
-.journal-entry-date-row > .fi-sc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.journal-entry-date-row > .fi-sc { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .journal-entry-date-row .fi-fo-field { min-width: 0; }
 .admin-repeater-table--stage-gallery .admin-table__ordering-heading {
     font-size: 0;

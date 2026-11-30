@@ -1317,6 +1317,7 @@ button.admin-split-toggle.fi-toggle:focus-visible {
    SINGLE column of these rows, and every row reserves only the checkbox's
    intrinsic width. No nested half-width input labels or grid spans. */
 .admin-option-panel__trailing-checkbox-row { min-width: 0; }
+.admin-option-panel__trailing-checkbox-row:is(.fi-sc, .fi-sc-grid),
 .admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) max-content !important;
@@ -1337,6 +1338,7 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 
 /* Trailing Hide always occupies the intrinsic last track; never drift to
    the next row or steal horizontal room from the input's value. */
+.admin-option-panel__trailing-checkbox-row:is(.fi-sc, .fi-sc-grid) > :last-child,
 .admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) > :last-child {
     justify-self: end;
     align-self: center;
