@@ -6,7 +6,7 @@
     $draftPath = 'directoryDrafts.'.$type;
     // The top draft and saved entries share exactly these five optional fields.
     $detailFields = [
-        'website' => ['Website', 'url', 2048],
+        'website' => ['Website', 'text', 2048],
         'street' => ['Street address', 'text', 500],
         'postal_code' => ['Postal code', 'text', 16],
         'city' => ['City', 'text', 160],

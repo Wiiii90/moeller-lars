@@ -3,6 +3,7 @@
 namespace App\Filament\Support\Controls;
 
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\SafeLinkPolicy;
 use Illuminate\Support\HtmlString;
 
 use Filament\Forms\Components\Checkbox;
@@ -97,9 +98,32 @@ final class AdminControl
         return self::text($name, $label)->email();
     }
 
+    /**
+     * Website entry accepts a bare domain such as www.example.de and stores
+     * an absolute, validated HTTPS URL. Native type=url validation is not used
+     * here because it blocks host-first input before server normalization.
+     */
     public static function url(string $name, ?string $label = null): TextInput
     {
-        return self::text($name, $label)->url();
+        return self::webUrl(self::text($name, $label));
+    }
+
+    public static function webUrl(TextInput $field): TextInput
+    {
+        return $field
+            ->rule(static fn (): \Closure => static function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+                if (! is_string($value) || app(SafeLinkPolicy::class)->normalizeHttpUrl($value) === null) {
+                    $fail('Enter a website address such as www.example.de or https://example.de.');
+                }
+            })
+            ->dehydrateStateUsing(static fn (mixed $state): mixed =>
+                is_string($state)
+                    ? (app(SafeLinkPolicy::class)->normalizeHttpUrl($state) ?? $state)
+                    : $state
+            );
     }
 
     public static function number(string $name, ?string $label = null): TextInput

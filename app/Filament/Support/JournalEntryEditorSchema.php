@@ -178,7 +178,7 @@ final class JournalEntryEditorSchema
                     self::publicLocationField('venue', 'Venue', 240, $exhibition),
                 ])
                 ->columnSpanFull(),
-            self::publicLocationField('external_url', 'Exhibition website', 2048, $exhibition)->url()->columnSpanFull(),
+            AdminControl::webUrl(self::publicLocationField('external_url', 'Exhibition website', 2048, $exhibition))->columnSpanFull(),
             Grid::make()
                 // Four fields are one composite address row at every breakpoint.
                 // A narrower dialog must not silently split this into two rows.

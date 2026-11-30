@@ -4,6 +4,45 @@ namespace App\Domain\Content;
 
 final class SafeLinkPolicy
 {
+    /**
+     * Accept ordinary host-first website input but always store a safe,
+     * absolute HTTP(S) URL. Keep the existing isAllowed() strict for rendered
+     * links, rich text and already-persisted content.
+     *
+     * Explicit schemes other than HTTP(S), protocol-relative URLs, credentials
+     * and malformed values are rejected, never silently rewritten.
+     */
+    public function normalizeHttpUrl(string $input): ?string
+    {
+        $input = trim($input);
+        if ($input === '' || str_starts_with($input, '/') || str_contains($input, '\\')) {
+            return null;
+        }
+
+        // Do not turn javascript:, ftp:, mailto: or an incomplete http:
+        // scheme into a guessed hostname.
+        $scheme = parse_url($input, PHP_URL_SCHEME);
+        if ($scheme === false) {
+            return null;
+        }
+
+        if (is_string($scheme)) {
+            if (! in_array(strtolower($scheme), ['http', 'https'], true)) {
+                return null;
+            }
+
+            $url = $input;
+        } else {
+            $url = 'https://'.$input;
+        }
+
+        if (mb_strlen($url) > 2048) {
+            return null;
+        }
+
+        return $this->isAllowed($url) ? $url : null;
+    }
+
     public function isAllowed(string $url): bool
     {
         if ($url === '' || trim($url) !== $url) {

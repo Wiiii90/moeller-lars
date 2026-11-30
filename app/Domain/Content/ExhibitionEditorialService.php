@@ -356,8 +356,12 @@ final class ExhibitionEditorialService
         }
 
         $url = $payload['external_url'] ?? null;
-        if (is_string($url) && $url !== '' && ! $this->links->isAllowed($url)) {
-            throw ValidationException::withMessages(['external_url' => 'Use a safe absolute HTTP or HTTPS URL.']);
+        if (is_string($url) && $url !== '') {
+            $canonicalUrl = $this->links->normalizeHttpUrl($url);
+            if ($canonicalUrl === null) {
+                throw ValidationException::withMessages(['external_url' => 'Enter a website address such as www.example.de.']);
+            }
+            $payload['external_url'] = $canonicalUrl;
         }
 
         if (array_key_exists('description_enabled', $payload)) {

@@ -214,11 +214,11 @@ final class ExhibitionDirectoryService
             $values['name'] = $this->name((string) $values['name']);
         }
         if (isset($values['website']) && $values['website'] !== '') {
-            $website = $values['website'];
-            $scheme = strtolower((string) parse_url($website, PHP_URL_SCHEME));
-            if (! in_array($scheme, ['http', 'https'], true) || filter_var($website, FILTER_VALIDATE_URL) === false) {
-                throw ValidationException::withMessages(['website' => 'Enter an absolute HTTP or HTTPS website URL.']);
+            $website = app(SafeLinkPolicy::class)->normalizeHttpUrl($values['website']);
+            if ($website === null) {
+                throw ValidationException::withMessages(['website' => 'Enter a website address such as www.example.de.']);
             }
+            $values['website'] = $website;
         }
         foreach (['street', 'postal_code', 'city', 'country', 'website'] as $field) {
             if (($values[$field] ?? null) === '') {
