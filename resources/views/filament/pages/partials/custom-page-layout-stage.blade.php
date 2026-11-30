@@ -11,7 +11,7 @@
     wire:sort="sortStageComponent"
     wire:sort:group="custom-layout-canvas"
     wire:sort:group-id="{{ $stageAreaId }}"
-    @if ($stageItems === []) wire:sort:config="{ emptyInsertThreshold: 0 }" @endif>
+    wire:sort:config="canvasSortConfig">
     @foreach ($stageItems as $component)
         @php
             $type = (string) ($component['type'] ?? '');
@@ -29,7 +29,8 @@
         @endphp
         <div class="custom-page-layout-stage__item{{ $selected ? ' is-selected' : '' }}"
             wire:key="custom-layout-component-{{ $index }}-{{ $type }}"
-            wire:sort:item="{{ $target }}">
+            wire:sort:item="{{ $target }}"
+            data-layout-kind="{{ $type }}">
             @if ($isLayout)
                 <section class="custom-page-layout-stage__layout">
                     <div class="custom-page-layout-stage__header">

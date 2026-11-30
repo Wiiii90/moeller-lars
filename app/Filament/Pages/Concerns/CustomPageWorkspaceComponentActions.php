@@ -197,19 +197,26 @@ trait CustomPageWorkspaceComponentActions
     public function sortStageComponent(string $target, int $position, int|string|null $groupId = null): void
     {
         try {
+            $selectedLayoutId = $this->stageSelectedLayoutId;
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
                 $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
             );
-            $this->stageLayoutFocusedTarget = null;
-            $this->stageSelectedLayoutId = null;
-            $this->refreshCustomStageLayoutForm();
-            // Sorting changes absolute component positions. Never retain
-            // checkbox targets that may now refer to other components.
+            if (! $changed) {
+                return;
+            }
+
+            // Index-based table targets must be cleared after reordering.
+            // A selected Layout, however, has a persistent ID: restore that
+            // inspector after refreshing rather than collapsing it on drop.
             $this->clearSelections();
             $this->reloadWorkspace();
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Layout placement updated', status: 'success');
+            if ($selectedLayoutId !== null && ($selected = $this->stageLayoutById($selectedLayoutId)) !== null) {
+                $this->stageSelectedLayoutId = $selectedLayoutId;
+                $this->stageLayoutFocusedTarget = $selected['index'].':layout';
+                $this->refreshCustomStageLayoutForm();
             }
+
+            app(AdminNotifier::class)->notification(title: 'Layout placement updated', status: 'success');
         } catch (ValidationException $exception) {
             $this->reloadWorkspace();
             $this->stageValidationFailure('Layout placement unchanged', $exception);
