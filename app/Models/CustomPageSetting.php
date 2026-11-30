@@ -196,7 +196,8 @@ final class CustomPageSetting extends Model
             'gap' => $gap,
             'column_layout' => $columns === 2 ? $columnLayout : 'equal',
             'column_widths' => $widths,
-            ...($label !== '' ? ['name' => $label] : []),
+            // An empty string explicitly clears a previously named Layout.
+            'name' => $label,
             'areas' => $areas,
         ];
     }

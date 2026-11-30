@@ -246,10 +246,6 @@ trait CustomPageWorkspaceComponentActions
                 $old, (string) ($old['column_layout'] ?? 'equal'), $mode,
                 $widths, $name,
             ));
-            // Clearing a Name must also clear the old persisted property.
-            if (trim($name) === '') {
-                unset($updated['name']);
-            }
             $changed = app(CustomPageEditorialService::class)->updateBlock(
                 $this->settings(), $selected['index'], 'layout', $updated, $old,
             );

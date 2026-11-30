@@ -193,8 +193,9 @@
 .custom-page-layout-stage__inspector {
     box-sizing: border-box;
     flex: 0 1 auto;
-    max-height: 10rem;
+    max-height: min(36vh, 23rem);
     min-height: 0;
+    overflow-y: auto;
     padding-block: .35rem .1rem;
     margin-top: .3rem;
     border-top: 1px solid var(--admin-line);
@@ -207,7 +208,7 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    max-height: min(69vh, 42rem);
+    max-height: min(82vh, 52rem);
     gap: .5rem;
 }
 .custom-page-layout-dialog > .custom-page-layout-stage {
@@ -218,7 +219,7 @@
 }
 .custom-page-layout-dialog > .custom-page-layout-stage__inspector {
     flex: 0 0 auto;
-    max-height: min(26vh, 12rem);
+    max-height: min(36vh, 23rem);
     overflow-y: auto;
 }
 
