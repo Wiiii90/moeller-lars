@@ -37,39 +37,6 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    /** @param list<string> $targets */
-    public function reorderComponents(array $targets): void
-    {
-        if (! $this->componentReorderEnabled()) {
-            return;
-        }
-
-        $sequence = [];
-        foreach ($targets as $target) {
-            if (! str_contains($target, ':')) {
-                throw ValidationException::withMessages(['component' => 'The component sequence is invalid.']);
-            }
-
-            [$index, $type] = explode(':', $target, 2);
-            if (! ctype_digit($index) || ! array_key_exists($type, self::COMPONENT_LABELS)) {
-                throw ValidationException::withMessages(['component' => 'The component sequence is invalid.']);
-            }
-
-            $sequence[] = ['index' => (int) $index, 'type' => $type];
-        }
-
-        $changed = app(CustomPageEditorialService::class)->reorderBlocks($this->settings(), $sequence);
-        $this->clearSelections();
-        $this->reloadWorkspace();
-
-        if ($changed) {
-            app(AdminNotifier::class)->notification(
-                title: 'Component order updated',
-                status: 'success',
-            );
-        }
-    }
-
     /** One native Livewire Sortable entry for every hierarchy level.
      * The destination group ID alone determines the new parent. */
     private function placeSortedComponent(string $target, int $position, int|string|null $groupId): void
@@ -122,11 +89,6 @@ trait CustomPageWorkspaceComponentActions
                 status: 'success',
             );
         }
-    }
-
-    public function moveSelectedComponents(string $direction): void
-    {
-        $this->moveSelected($direction);
     }
 
     public function setComponentPublished(int $index, string $type, bool $published): void
@@ -681,10 +643,5 @@ trait CustomPageWorkspaceComponentActions
             submitLabel: 'Delete',
             danger: true,
         );
-    }
-
-    public function deleteSelectedComponentsAction(): Action
-    {
-        return $this->deleteSelectedAction();
     }
 }

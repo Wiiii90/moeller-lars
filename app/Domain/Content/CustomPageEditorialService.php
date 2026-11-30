@@ -295,30 +295,6 @@ final class CustomPageEditorialService
         });
     }
 
-    /** @param list<array{index:int,type:string}> $targets */
-    public function reorderBlocks(CustomPageSetting $settings, array $targets): bool
-    {
-        return DB::transaction(function () use ($settings, $targets): bool {
-            $fresh = $this->locked($settings);
-            $blocks = $fresh->components();
-            if (count($targets) !== count($blocks)) {
-                throw ValidationException::withMessages(['component' => 'The component sequence changed. Reload the workspace and try again.']);
-            }
-            $indices = $this->validatedIndices($blocks, $targets);
-            if (count($indices) !== count($blocks)) {
-                throw ValidationException::withMessages(['component' => 'The component sequence is incomplete.']);
-            }
-            $next = array_map(static fn (array $target): array => $blocks[$target['index']], $targets);
-
-            return $this->persist($fresh, $next, [
-                'action' => 'site_section.page_components_reordered',
-                'scope' => 'page-components:'.(int) $fresh->getAttribute('site_section_id'),
-                'before' => AdminOrderingState::fingerprints($blocks),
-                'after' => AdminOrderingState::fingerprints($next),
-            ]);
-        });
-    }
-
     public function deleteBlock(CustomPageSetting $settings, int $index, string $expectedType): bool
     {
         return $this->deleteBlocks($settings, [['index' => $index, 'type' => $expectedType]]);
