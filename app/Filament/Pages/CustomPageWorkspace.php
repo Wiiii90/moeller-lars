@@ -93,9 +93,6 @@ final class CustomPageWorkspace extends Page
     public array $componentTypeOptions = self::COMPONENT_LABELS;
 
     /** @var array<string, string> */
-    public array $dividerVariantOptions = self::DIVIDER_LABELS;
-
-    /** @var array<string, string> */
     public array $availableSocialPlatforms = [];
 
     /** @var list<array{label:string,value:string,description:string}> */

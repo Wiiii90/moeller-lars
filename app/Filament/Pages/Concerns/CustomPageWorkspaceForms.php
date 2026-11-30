@@ -295,11 +295,12 @@ trait CustomPageWorkspaceForms
     }
 
     /** @return array<string, string> */
-    public function layoutAreaOptions(): array
+    /** @param list<array<string,mixed>>|null $blocks */
+    public function layoutAreaOptions(?array $blocks = null): array
     {
         $options = [];
         $layoutNumber = 0;
-        foreach ($this->settings()->components() as $block) {
+        foreach ($blocks ?? $this->settings()->components() as $block) {
             if (($block['type'] ?? null) !== 'layout') {
                 continue;
             }

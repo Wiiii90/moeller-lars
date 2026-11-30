@@ -16,11 +16,10 @@ trait CustomPageWorkspacePresentationHelpers
      * @param  array<string,mixed>  $block
      * @return array{primary:string,secondary:string,meta:string}
      */
-    private function componentContent(CustomPageSetting $settings, array $block, ?string $imageName): array
+    private function componentContent(CustomPageSetting $settings, array $block, ?string $imageName, ?string $sourceTitle): array
     {
         $type = $block['type'] ?? null;
         if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
-            // The hierarchy owns children; the media cell identifies its asset.
             return ['primary' => $imageName ?: ($type === 'video' ? 'Video unavailable' : 'Image unavailable'), 'secondary' => '', 'meta' => ''];
         }
         if ($type === 'text') {
@@ -43,10 +42,8 @@ trait CustomPageWorkspacePresentationHelpers
             ];
         }
         if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-            $page = \App\Models\SiteSection::query()->find($block['source_page_id'] ?? null);
-
             return [
-                'primary' => $page?->getAttribute('title') ?? 'Choose a source page',
+                'primary' => $sourceTitle ?? 'Choose a source page',
                 'secondary' => self::COMPONENT_LABELS[$type],
                 'meta' => '',
             ];
@@ -92,7 +89,7 @@ trait CustomPageWorkspacePresentationHelpers
         return rtrim(mb_substr($text, 0, max(1, $limit - 1))).'…';
     }
 
-    private function componentParentSearchText(CustomPageSetting $settings, array $block, ?string $imageName): string
+    private function componentParentSearchText(CustomPageSetting $settings, array $block, ?string $imageName, ?string $sourceTitle): string
     {
         $type = is_string($block['type'] ?? null) ? $block['type'] : '';
         $parts = [self::COMPONENT_LABELS[$type] ?? $type, CustomPageSetting::componentPublished($block) ? 'Published' : 'Unpublished'];
@@ -100,7 +97,7 @@ trait CustomPageWorkspacePresentationHelpers
             $parts[] = $imageName;
         }
         if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-            $parts[] = \App\Models\SiteSection::query()->whereKey($block['source_page_id'] ?? 0)->value('title');
+            $parts[] = $sourceTitle;
         }
         if ($type === 'text') {
             $parts[] = $block['title'] ?? null;

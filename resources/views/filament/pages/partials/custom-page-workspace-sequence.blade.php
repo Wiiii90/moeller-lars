@@ -33,6 +33,7 @@
                         wire:sort:group-id="root"
                     @endif
                 >
+                    @php($layoutAreaOptions = $this->layoutAreaOptions())
                     @foreach ($components as $pageComponent)
                         <article
                             class="custom-page-component admin-hierarchy__group"
@@ -40,7 +41,7 @@
                             @if ($reorderEnabled) wire:sort:item="{{ $pageComponent['target'] }}" @endif
                         >
                             @include('filament.pages.partials.custom-page-component-row', [
-                                'row' => $pageComponent,
+                                'row' => $pageComponent, 'layoutAreaOptions' => $layoutAreaOptions,
                                 'reorderEnabled' => $reorderEnabled, 'componentTypeOptions' => $componentTypeOptions,
                             ])
 

@@ -82,7 +82,7 @@ trait CustomPageWorkspaceLifecycle
 
     public function updatedComponentSearch(): void
     {
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function updatedComponentType(): void
@@ -91,20 +91,20 @@ trait CustomPageWorkspaceLifecycle
             $this->componentType = 'any';
         }
 
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function updatedPageSize(mixed $value): void
     {
         $this->pageSize = $this->normalizePageSize($value);
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function resetComponentFilters(): void
     {
         $this->componentSearch = '';
         $this->componentType = 'any';
-        $this->refreshFromFirstPage(refreshCvCount: false);
+        $this->refreshFromFirstPage();
     }
 
     public function previousPage(): void
@@ -115,7 +115,7 @@ trait CustomPageWorkspaceLifecycle
 
         $this->page--;
         $this->clearSelections();
-        $this->loadComponentProjection(refreshCvCount: false);
+        $this->loadComponentProjection();
     }
 
     public function nextPage(): void
@@ -126,7 +126,7 @@ trait CustomPageWorkspaceLifecycle
 
         $this->page++;
         $this->clearSelections();
-        $this->loadComponentProjection(refreshCvCount: false);
+        $this->loadComponentProjection();
     }
 
     public function updatedSelectedComponentTargets(): void

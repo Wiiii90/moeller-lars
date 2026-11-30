@@ -7,6 +7,8 @@
 - Completed initial cleanup: 382 production lines removed across 19 files, including obsolete Pages creation/placement, Custom Page whole-list ordering/aliases, orphaned styles and unused imports.
 - Current test reconciliation: Custom Page native sorting, layout-area placement, filtering/pagination, invalid-target notification and audit contracts now exercised instead of the deleted full-list ordering and image nesting endpoints. Shared component fixture uses supported Rich Text instead of retired List; listing and dependent filtered conversion case updated. No runtime execution; other historical Custom Page editing/integration cases still need reconciliation.
 
+- Custom Page projection now reuses the already-loaded embedded source records and builds layout options once per projection and once per table render. Removed obsolete CV-refresh parameters and unused divider state. No schema or product change.
+
 ## Next
 
 Continue removal of verified dead production paths, consolidate redundant structures where behavior is preserved, and retire/rewrite dependent tests in the same slice. Full isolated qualification and CI/deployment remain unauthorized.

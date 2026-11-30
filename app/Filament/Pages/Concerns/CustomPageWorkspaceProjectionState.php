@@ -148,7 +148,7 @@ trait CustomPageWorkspaceProjectionState
         return true;
     }
 
-    private function refreshFromFirstPage(bool $refreshCvCount = false): void
+    private function refreshFromFirstPage(): void
     {
         $this->page = 1;
         $this->clearSelections();
@@ -163,7 +163,7 @@ trait CustomPageWorkspaceProjectionState
             && $this->total <= $this->pageSize;
     }
 
-    private function loadComponentProjection(bool $refreshCvCount = false): void
+    private function loadComponentProjection(): void
     {
         $settings = $this->settings();
         $blocks = $settings->components();
@@ -190,10 +190,11 @@ trait CustomPageWorkspaceProjectionState
             ->pluck('source_page_id')->filter(fn ($id): bool => is_numeric($id))
             ->map(fn ($id): int => (int) $id)->unique()->values()->all();
         $embeddedPages = $embeddedPageIds === [] ? collect()
-            : \App\Models\SiteSection::query()->whereKey($embeddedPageIds)->get()->keyBy('id');
+            : SiteSection::query()->whereKey($embeddedPageIds)->get()->keyBy('id');
 
         $counts = array_fill_keys(array_keys(self::COMPONENT_LABELS), 0);
         $projected = [];
+        $areaOptions = $this->layoutAreaOptions($blocks);
         $needle = mb_strtolower(trim($this->componentSearch));
 
         foreach ($blocks as $index => $block) {
@@ -208,17 +209,17 @@ trait CustomPageWorkspaceProjectionState
             $published = CustomPageSetting::componentPublished($block);
             $mediaId = is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null;
             $imageName = $mediaId !== null ? ($imageNames[$mediaId] ?? null) : null;
-            $parentSearch = mb_strtolower($this->componentParentSearchText($settings, $block, $imageName));
-            if ($needle !== '') {
-                $parentMatches = str_contains($parentSearch, $needle);
-                if (! $parentMatches) {
-                    continue;
-                }
+            $source = $embeddedPages->get((int) ($block['source_page_id'] ?? 0));
+            $sourceTitle = $source instanceof SiteSection ? $source->getAttribute('title') : null;
+            if ($needle !== '' && ! str_contains(
+                mb_strtolower($this->componentParentSearchText($settings, $block, $imageName, $sourceTitle)),
+                $needle,
+            )) {
+                continue;
             }
 
-            $content = $this->componentContent($settings, $block, $imageName);
+            $content = $this->componentContent($settings, $block, $imageName, $sourceTitle);
             $areaId = $block['layout_area_id'] ?? null;
-            $areaOptions = $this->layoutAreaOptions();
             if (is_string($areaId) && isset($areaOptions[$areaId])) {
                 $content['secondary'] = trim(implode(', ', array_filter([
                     $content['secondary'], $areaOptions[$areaId],
@@ -228,8 +229,7 @@ trait CustomPageWorkspaceProjectionState
             $embeddedChildren = [];
             if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
                 $sourceId = (int) ($block['source_page_id'] ?? 0);
-                $source = $embeddedPages->get($sourceId);
-                if ($source instanceof \App\Models\SiteSection) {
+                if ($source instanceof SiteSection) {
                     $embeddedChildren[] = [
                         'id' => $sourceId,
                         'kind' => 'page',
