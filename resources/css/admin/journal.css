@@ -184,68 +184,132 @@
     font-weight: 600;
 }
 
-/* Journal directory manager: native fields follow the canonical Admin
- * control typography and remain directly editable without a separate dialog. */
-.journal-directory-table {
-    min-width: 0;
+/* Compact, responsive directory editor in the canonical large Viewer dialog. */
+.journal-directory {
+    container: journal-directory / inline-size;
     width: 100%;
-    table-layout: fixed;
+    min-width: 0;
 }
-
-.journal-directory-table col.journal-directory__name-col { width: 28%; }
-.journal-directory-table col.journal-directory__details-col { width: auto; }
-.journal-directory-table col.journal-directory__actions-col { width: 5.5rem; }
-
-.journal-directory__name-cell,
-.journal-directory__details-cell {
-    vertical-align: top;
+.journal-directory__create {
+    display: grid;
+    gap: .65rem;
+    padding: .3rem 0 1rem;
+    border-bottom: 1px solid var(--admin-line);
 }
-
-.journal-directory__detail-grid {
+.journal-directory__section-heading {
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-control-label);
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+.journal-directory__field-grid {
     display: grid;
     min-width: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .55rem;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: .7rem;
+    row-gap: .55rem;
 }
-
 .journal-directory__field {
+    grid-column: span 2;
     display: grid;
     min-width: 0;
-    gap: .25rem;
+    gap: .22rem;
 }
-
+.journal-directory__field--name { grid-column: span 4; }
+.journal-directory__field--website { grid-column: span 8; }
+.journal-directory__field--street { grid-column: span 5; }
+.journal-directory__field--postal_code { grid-column: span 2; }
+.journal-directory__field--city { grid-column: span 3; }
+.journal-directory__field--country { grid-column: span 2; }
 .journal-directory__field > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .journal-directory__field > input {
     box-sizing: border-box;
+    display: block;
     width: 100%;
     min-width: 0;
     min-height: var(--admin-control-height);
     padding: .35rem .5rem;
-    border: 1px solid var(--admin-control-border);
+    border: 0;
+    border-bottom: 1px solid var(--admin-control-border);
+    border-radius: 0;
     background: transparent;
     color: var(--admin-text);
     font: inherit;
 }
-
 .journal-directory__field > input:focus-visible {
-    border-color: var(--admin-control-border-focus);
-    outline: 0;
+    border-bottom-color: var(--admin-control-border-focus);
+    outline: none;
 }
-
-.journal-directory__field--website,
-.journal-directory__field--street {
-    grid-column: 1 / -1;
+.journal-directory__create-actions { display: flex; justify-content: flex-end; }
+.journal-directory__list { display: grid; min-width: 0; }
+.journal-directory__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: start;
+    gap: .5rem;
+    min-width: 0;
+    border-bottom: 1px solid var(--admin-line);
 }
-
-@media (max-width: 640px) {
-    .journal-directory-table col.journal-directory__name-col { width: 32%; }
-    .journal-directory__detail-grid { grid-template-columns: minmax(0, 1fr); }
-    .journal-directory__detail-grid > .journal-directory__field { grid-column: 1; }
+.journal-directory__item:last-child { border-bottom: 0; }
+.journal-directory__entry { min-width: 0; }
+.journal-directory__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: .4rem 0;
+    cursor: pointer;
+    list-style: none;
+}
+.journal-directory__summary::-webkit-details-marker { display: none; }
+.journal-directory__summary::marker { content: ''; }
+.journal-directory__entry-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.journal-directory__chevron {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: var(--admin-muted);
+    transition: transform .16s ease;
+}
+.journal-directory__entry[open] .journal-directory__chevron { transform: rotate(180deg); }
+.journal-directory__field-grid--edit { padding: .15rem 0 .85rem; }
+.journal-directory__item-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 2.75rem;
+}
+@container journal-directory (max-width: 46rem) {
+    .journal-directory__field--name,
+    .journal-directory__field--website,
+    .journal-directory__field--street { grid-column: span 6; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city { grid-column: span 3; }
+    .journal-directory__field--country { grid-column: span 6; }
+}
+@container journal-directory (max-width: 30rem) {
+    .journal-directory__field--name,
+    .journal-directory__field--website,
+    .journal-directory__field--street,
+    .journal-directory__field--country { grid-column: span 12; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city { grid-column: span 6; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .journal-directory__chevron { transition: none; }
 }
 
 /* New, Selected and Settings use the same editor viewport and footer rail.

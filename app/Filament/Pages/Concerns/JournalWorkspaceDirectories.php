@@ -23,8 +23,7 @@ trait JournalWorkspaceDirectories
                 ['directoryKind' => 'Organizer', 'records' => app(ExhibitionDirectoryService::class)->organizers()],
             ));
 
-        return AdminDialog::viewer($action, AdminDialogSize::Default)
-            ->extraModalWindowAttributes(['class' => 'admin-dialog--table-viewer'], merge: true);
+        return AdminDialog::viewer($action, AdminDialogSize::Large);
     }
 
     public function exhibitionVenuesAction(): Action
@@ -37,8 +36,7 @@ trait JournalWorkspaceDirectories
                 ['directoryKind' => 'Venue', 'records' => app(ExhibitionDirectoryService::class)->venues()],
             ));
 
-        return AdminDialog::viewer($action, AdminDialogSize::Default)
-            ->extraModalWindowAttributes(['class' => 'admin-dialog--table-viewer'], merge: true);
+        return AdminDialog::viewer($action, AdminDialogSize::Large);
     }
 
     public function addExhibitionOrganizerAction(): Action
@@ -77,7 +75,37 @@ trait JournalWorkspaceDirectories
         return AdminDialog::create($action, 'Add venue', AdminDialogSize::Default);
     }
 
-    /** Every table field persists in place on change; no separate Edit dialog. */
+    /**
+     * Create directly from the directory manager without mounting another
+     * modal. The existing catalog services own validation and audit.
+     */
+    public function createExhibitionDirectory(string $kind): void
+    {
+        abort_unless(in_array($kind, ['organizer', 'venue'], true), 404);
+        $data = $this->directoryDrafts[$kind] ?? [];
+        $service = app(ExhibitionDirectoryService::class);
+        $title = $kind === 'organizer' ? 'Organizer added' : 'Venue added';
+
+        if (! $this->changeExhibitionDirectory(
+            fn (): bool => $kind === 'organizer'
+                ? $service->addOrganizer($data)
+                : $service->addVenue($data),
+            $title,
+        )) {
+            return;
+        }
+
+        $this->directoryDrafts[$kind] = [
+            'name' => '',
+            'website' => '',
+            'street' => '',
+            'postal_code' => '',
+            'city' => '',
+            'country' => '',
+        ];
+    }
+
+    /** Expanded entry fields persist in place on change. */
     public function saveExhibitionOrganizerField(int $id, string $field, ?string $value): void
     {
         abort_unless(in_array($field, ['name', 'street', 'postal_code', 'city', 'country', 'website'], true), 404);

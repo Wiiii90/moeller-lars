@@ -102,6 +102,12 @@ final class JournalWorkspace extends Page
 
     public array $exhibitions = [];
 
+    /** Unsaved inline catalog creation input, unrelated to Stage drafts. */
+    public array $directoryDrafts = [
+        'organizer' => ['name' => '', 'website' => '', 'street' => '', 'postal_code' => '', 'city' => '', 'country' => ''],
+        'venue' => ['name' => '', 'website' => '', 'street' => '', 'postal_code' => '', 'city' => '', 'country' => ''],
+    ];
+
     public int $unfilteredEntryCount = 0;
 
     public string $search = '';
