@@ -81,6 +81,8 @@ final class JournalWorkspace extends Page
 
     protected static ?string $title = 'Journal';
 
+    protected string $view = 'filament.pages.journal-workspace';
+
     #[Locked]
     public int $sectionId = 0;
 
@@ -141,14 +143,6 @@ final class JournalWorkspace extends Page
         $this->reloadEntries();
         $this->refreshJournalStageSettings();
         $this->restoreJournalStageEditor();
-    }
-
-    public function getView(): string
-    {
-        return match ($this->journalTemplate()) {
-            JournalTemplate::Blog => 'filament.resources.blog-posts.pages.list-blog-posts',
-            JournalTemplate::Exhibitions => 'filament.resources.exhibitions.pages.list-exhibitions',
-        };
     }
 
     public function getTitle(): string

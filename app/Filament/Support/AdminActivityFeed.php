@@ -9,12 +9,12 @@ use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\Activity;
 use App\Filament\Pages\GalleryWorkspace;
+use App\Filament\Pages\General;
 use App\Filament\Pages\SitePages;
 use App\Filament\Resources\Artworks\ArtworkResource;
 use App\Filament\Resources\BlogPosts\BlogPostResource;
 use App\Filament\Resources\Exhibitions\ExhibitionResource;
 use App\Filament\Resources\MediaAssets\MediaAssetResource;
-use App\Filament\Resources\PublicContentSettings\PublicContentSettingResource;
 use App\Models\AdminActivityOrderingEvent;
 use App\Models\AdminActivityOrderingProjection;
 use App\Models\Artwork;
@@ -723,7 +723,7 @@ final class AdminActivityFeed
             'exhibition' => ExhibitionResource::getUrl('edit', ['record' => $entityId]),
             'blog_post' => BlogPostResource::getUrl('edit', ['record' => $entityId]),
             'blog_setting' => SitePages::getUrl(),
-            'public_content_setting' => PublicContentSettingResource::getNavigationUrl(),
+            'public_content_setting' => General::getUrl(),
             'publication_checkpoint' => Activity::getUrl().'?view=commits',
             default => null,
         };

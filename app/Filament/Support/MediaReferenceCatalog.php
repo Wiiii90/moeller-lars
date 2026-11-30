@@ -9,7 +9,7 @@ use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
-use App\Filament\Resources\PublicContentSettings\PublicContentSettingResource;
+use App\Filament\Pages\General;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
@@ -288,7 +288,7 @@ final class MediaReferenceCatalog
             $rows[] = [
                 'type' => 'Site identity',
                 'label' => 'Favicon',
-                'url' => PublicContentSettingResource::getUrl('edit', ['record' => $setting->getKey()]),
+                'url' => General::getUrl(),
             ];
         }
 
