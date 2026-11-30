@@ -182,6 +182,7 @@ trait CustomPageWorkspacePresentationHelpers
         $this->stageSelectedLayoutId = null;
         $this->selectedCustomComponentTarget = null;
         $this->customStageSelectedDrafts = [];
+        $this->customStageSelectedOriginals = [];
         if ($this->customStagePanel === 'selected') {
             $this->customStagePanel = 'create';
         }

@@ -36,11 +36,15 @@ trait ManagesSitePagesSelectedStage
                     AdminControl::text('name', 'Name')
                         ->maxLength(160)->required(),
                     AdminControl::select('type', 'Page type')
-                        ->options(array_map('__', SiteSectionType::compactOptions()))
+                        ->options(fn (): array => array_diff_key(
+                            array_map('__', SiteSectionType::compactOptions()),
+                            $this->pagesSelectedIsHome() ? [SiteSectionType::NavigationNode->value => true] : [],
+                        ))
                         ->required()->native()->live()
                         ->afterStateUpdated(function (?string $state, Set $set): void {
                             $set('template', match ($state) {
-                                SiteSectionType::Gallery->value => GalleryTemplate::Standard->value,
+                                SiteSectionType::Gallery->value => $this->pagesSelectedIsHome()
+                                    ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value,
                                 SiteSectionType::Journal->value => JournalTemplate::Blog->value,
                                 default => null,
                             });
@@ -52,6 +56,9 @@ trait ManagesSitePagesSelectedStage
                             default => [],
                         })
                         ->native()
+                        ->required(fn (Get $get): bool => in_array($get('type'), [
+                            SiteSectionType::Gallery->value, SiteSectionType::Journal->value,
+                        ], true))
                         ->visible(fn (Get $get): bool => in_array($get('type'), [
                             SiteSectionType::Gallery->value, SiteSectionType::Journal->value,
                         ], true)),

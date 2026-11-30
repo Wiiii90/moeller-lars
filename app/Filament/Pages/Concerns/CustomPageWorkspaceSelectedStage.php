@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 /** Stage editor for the current member of a table selection. */
 trait CustomPageWorkspaceSelectedStage
@@ -13,8 +14,12 @@ trait CustomPageWorkspaceSelectedStage
     /** Unsaved form data belongs only to the currently displayed component. */
     public array $customStageSelectedData = [];
 
-    /** @var array<string,array{form:array<string,mixed>,original:array<string,mixed>}> */
+    /** @var array<string,array{form:array<string,mixed>}> */
     public array $customStageSelectedDrafts = [];
+
+    /** Server-owned baseline; never accept an optimistic original from form state. */
+    #[Locked]
+    public array $customStageSelectedOriginals = [];
 
     public ?string $selectedCustomComponentTarget = null;
 
@@ -45,8 +50,8 @@ trait CustomPageWorkspaceSelectedStage
         if (! isset($this->customStageSelectedDrafts[$target])) {
             $this->customStageSelectedDrafts[$target] = [
                 'form' => $this->componentEditorData($block),
-                'original' => $block,
             ];
+            $this->customStageSelectedOriginals[$target] = $block;
         }
 
         $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$target]['form']);
@@ -111,7 +116,7 @@ trait CustomPageWorkspaceSelectedStage
             return;
         }
 
-        unset($this->customStageSelectedDrafts[$target]);
+        unset($this->customStageSelectedDrafts[$target], $this->customStageSelectedOriginals[$target]);
         $this->loadCustomSelectedComponent($target);
         $this->syncCustomPreviewFocus(forceRefresh: true);
     }
@@ -123,7 +128,7 @@ trait CustomPageWorkspaceSelectedStage
             return;
         }
         $draft = $this->customStageSelectedDrafts[$target] ?? null;
-        if ($draft === null) {
+        if ($draft === null || ! isset($this->customStageSelectedOriginals[$target])) {
             return;
         }
 
@@ -133,9 +138,10 @@ trait CustomPageWorkspaceSelectedStage
             $state = $this->customStageSelectedForm->getState();
             $payload = $this->componentPayload([...$state, 'type' => $type], $current);
             $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), (int) $index, $type, $payload, $draft['original'],
+                $this->settings(), (int) $index, $type, $payload,
+                $this->customStageSelectedOriginals[$target],
             );
-            unset($this->customStageSelectedDrafts[$target]);
+            unset($this->customStageSelectedDrafts[$target], $this->customStageSelectedOriginals[$target]);
             $this->reloadWorkspace();
             if (in_array($target, $this->customStageSelectedTargets(), true)) {
                 $this->loadCustomSelectedComponent($target);
