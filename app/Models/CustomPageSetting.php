@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
-#[Fillable(['blocks'])]
+#[Fillable(['blocks', 'component_heading_enabled'])]
 #[Guarded(['id', 'site_section_id'])]
 final class CustomPageSetting extends Model
 {
@@ -61,7 +61,7 @@ final class CustomPageSetting extends Model
 
     protected function casts(): array
     {
-        return ['blocks' => 'array'];
+        return ['blocks' => 'array', 'component_heading_enabled' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -87,6 +87,24 @@ final class CustomPageSetting extends Model
     public function assertEditableComponents(): void
     {
         $this->validateBlocks(requirePublicMedia: false);
+    }
+
+    /** Custom Page-level default for Text and Contact component headings. */
+    public function componentHeadingDefault(): bool
+    {
+        return (bool) $this->getAttribute('component_heading_enabled');
+    }
+
+    /** Existing blocks without a heading mode preserve their legacy behavior. */
+    public function componentHeadingVisible(array $block): bool
+    {
+        return match ($block['heading_mode'] ?? null) {
+            'inherit' => $this->componentHeadingDefault(),
+            'show' => true,
+            'hide' => false,
+            default => (bool) ($block['heading_enabled']
+                ?? (($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null))),
+        };
     }
 
     /** @return list<array<string, mixed>> */
@@ -378,6 +396,7 @@ final class CustomPageSetting extends Model
                     'type' => 'text',
                     'published' => $published,
                     ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
+                    ...(array_key_exists('heading_mode', $block) ? ['heading_mode' => $block['heading_mode']] : []),
                     'title' => $this->nullableTrimmedString($block['title'] ?? null),
                     'body' => $block['body'] ?? null,
                 ],
@@ -385,6 +404,7 @@ final class CustomPageSetting extends Model
                     'type' => 'contact',
                     'published' => $published,
                     ...(array_key_exists('heading_enabled', $block) ? ['heading_enabled' => $block['heading_enabled']] : []),
+                    ...(array_key_exists('heading_mode', $block) ? ['heading_mode' => $block['heading_mode']] : []),
                     'title' => $this->nullableTrimmedString($block['title'] ?? null),
                     'children' => $this->normalizeContactChildren($block),
                 ],
@@ -634,6 +654,11 @@ final class CustomPageSetting extends Model
                 && array_key_exists('heading_enabled', $block)
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
+            }
+            if (in_array($type, ['text', 'contact'], true)
+                && array_key_exists('heading_mode', $block)
+                && ! in_array($block['heading_mode'], ['inherit', 'show', 'hide'], true)) {
+                throw ValidationException::withMessages(['blocks' => 'Choose a supported component heading mode.']);
             }
             if ($type === 'text') {
                 $title = $block['title'] ?? null;

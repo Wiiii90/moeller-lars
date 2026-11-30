@@ -99,8 +99,10 @@
                         submit-all="submitAllCustomSelectedEdits"
                     />
                 @else
-                    <div class="gallery-stage__settings admin-visual-stage__field-scroll"
-                        aria-label="Custom Page settings"></div>
+                    <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        aria-label="Custom Page settings">
+                        {{ $this->customStageSettingsForm }}
+                    </div>
                 @endif
             </div>
             <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">

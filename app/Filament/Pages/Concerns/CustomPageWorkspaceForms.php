@@ -188,7 +188,8 @@ trait CustomPageWorkspaceForms
             'type' => 'text',
             'publication_state' => 'unpublished',
             'title' => '',
-            'heading_enabled' => false,
+            'heading_enabled' => $this->settings()->componentHeadingDefault(),
+            'heading_mode' => 'inherit',
             'body' => '',
             'layout_area_id' => null,
             'layout_divider_before' => 'none',
@@ -368,10 +369,13 @@ trait CustomPageWorkspaceForms
         };
     }
 
-    /** Keep the public heading optional while retaining its authored override. */
+    /** A component inherits this Custom Page's default until explicitly
+     * shown or hidden. The PanelControl retains the existing edit grammar.
+     */
     private function componentHeadingPanel(?Closure $onContactChange = null, bool $stage = false): \Filament\Schemas\Components\Group
     {
-        $heading = TextInput::make('title')->label('Heading')->placeholder('Use component name')
+        $heading = TextInput::make('title')->label('Heading')
+            ->placeholder(fn (Get $get): string => trim((string) ($get('name') ?? '')) ?: 'Use component name')
             ->maxLength(160)->columnSpanFull();
         if ($stage) {
             $heading->live(debounce: 300);
@@ -380,18 +384,56 @@ trait CustomPageWorkspaceForms
             $heading = $this->contactEditorField($heading, 'title', $onContactChange, blur: true);
         }
 
-        return AdminPanelControl::make(
-            'Show heading', 'heading_enabled', [$heading],
-            function (mixed $state) use ($onContactChange): void {
-                // A blank override inherits the current Name, not a one-time
-                // copy that becomes stale when the Name is renamed.
+        $mode = Select::make('heading_mode')
+            ->label('Heading behavior')
+            ->options([
+                'inherit' => 'Use Custom Page default',
+                'show' => 'Show for this component',
+                'hide' => 'Hide for this component',
+            ])
+            ->default('inherit')
+            ->native()
+            ->live()
+            ->afterStateUpdated(function (mixed $state, Set $set) use ($onContactChange): void {
+                $set('heading_enabled', match ($state) {
+                    'show' => true,
+                    'hide' => false,
+                    default => $this->settings()->componentHeadingDefault(),
+                });
                 if ($onContactChange !== null) {
-                    $onContactChange('heading_enabled', (bool) $state);
+                    $onContactChange('heading_mode', $state);
                 }
-            },
-            bodyColumns: ['default' => 1],
-            hideWhenDisabled: true,
-        );
+            })
+            ->columnSpanFull();
+
+        return \Filament\Schemas\Components\Group::make([
+            $mode,
+            AdminPanelControl::make(
+                'Show heading', 'heading_enabled', [$heading],
+                function (mixed $state, Set $set) use ($onContactChange): void {
+                    $mode = (bool) $state ? 'show' : 'hide';
+                    $set('heading_mode', $mode);
+                    if ($onContactChange !== null) {
+                        $onContactChange('heading_mode', $mode);
+                    }
+                },
+                bodyColumns: ['default' => 1],
+                hideWhenDisabled: true,
+            ),
+        ])->columns(1)->columnSpanFull();
+    }
+
+    /** @param array<string,mixed> $data
+     * @param array<string,mixed>|null $existing
+     */
+    private function componentHeadingMode(array $data, ?array $existing): string
+    {
+        $mode = $data['heading_mode'] ?? ($existing['heading_mode'] ?? 'inherit');
+        if (! is_string($mode) || ! in_array($mode, ['inherit', 'show', 'hide'], true)) {
+            throw ValidationException::withMessages(['heading_mode' => 'Choose a supported heading behavior.']);
+        }
+
+        return $mode;
     }
 
     /**
@@ -460,8 +502,9 @@ trait CustomPageWorkspaceForms
         $data = [
             ...$block,
             'name' => $block['name'] ?? '',
-            'heading_enabled' => $block['heading_enabled'] ?? (
-                ($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null)
+            'heading_enabled' => $this->settings()->componentHeadingVisible($block),
+            'heading_mode' => $block['heading_mode'] ?? (
+                $this->settings()->componentHeadingVisible($block) ? 'show' : 'hide'
             ),
             'publication_state' => CustomPageSetting::componentPublished($block) ? 'published' : 'unpublished',
         ];
@@ -537,7 +580,7 @@ trait CustomPageWorkspaceForms
             'text' => [
                 'type' => 'text',
                 'published' => $published,
-                'heading_enabled' => (bool) ($data['heading_enabled'] ?? ($existing['heading_enabled'] ?? filled($existing['title'] ?? null))),
+                'heading_mode' => $this->componentHeadingMode($data, $existing),
                 'title' => $data['title'] ?? ($existing['title'] ?? null),
                 'body' => $data['body'] ?? ($existing['body'] ?? null),
             ],
@@ -637,7 +680,7 @@ trait CustomPageWorkspaceForms
         return [
             'type' => 'contact',
             'published' => $published,
-            'heading_enabled' => (bool) ($data['heading_enabled'] ?? ($existing['heading_enabled'] ?? true)),
+            'heading_mode' => $this->componentHeadingMode($data, $existing),
             'title' => $data['title'] ?? ($existing['title'] ?? null),
             ...((trim((string) ($data['name'] ?? ($existing['name'] ?? ''))) !== '')
                 ? ['name' => trim((string) ($data['name'] ?? ($existing['name'] ?? '')))] : []),

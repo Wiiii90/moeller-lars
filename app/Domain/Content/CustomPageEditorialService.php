@@ -426,6 +426,29 @@ final class CustomPageEditorialService
         });
     }
 
+    /** Audited per-Custom-Page component heading default, independent of
+     * the site-wide Page Heading managed by Pages/General.
+     */
+    public function updateComponentHeadingDefault(CustomPageSetting $settings, bool $enabled): bool
+    {
+        return DB::transaction(function () use ($settings, $enabled): bool {
+            $fresh = $this->locked($settings);
+            if ($fresh->componentHeadingDefault() === $enabled) {
+                return false;
+            }
+            $actor = $this->audit->requireActor();
+            $fresh->forceFill(['component_heading_enabled' => $enabled])->save();
+            $this->audit->record(
+                $actor,
+                'site_section.updated',
+                'site_section',
+                (int) $fresh->getAttribute('site_section_id'),
+            );
+
+            return true;
+        });
+    }
+
     private function locked(CustomPageSetting $settings): CustomPageSetting
     {
         /** @var CustomPageSetting $fresh */

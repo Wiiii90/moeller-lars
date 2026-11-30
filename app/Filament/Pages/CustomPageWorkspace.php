@@ -70,6 +70,9 @@ final class CustomPageWorkspace extends Page
     /** Unsaved New Stage form, built from the canonical component editor schema. */
     public array $customStageNewData = [];
 
+    /** Immediate Custom Page preferences shared with the Settings dialog. */
+    public array $customStageSettingsData = [];
+
     /** Keep the three editorial modes visible without duplicating table ordering. */
     public string $customStagePanel = 'create';
 

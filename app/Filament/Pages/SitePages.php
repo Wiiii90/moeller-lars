@@ -31,6 +31,7 @@ use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -315,31 +316,35 @@ final class SitePages extends Page
         }
     }
 
-    /** The global heading defaults are saved through the existing General audit owner. */
+    /** One heading settings panel for the Pages Stage and Settings dialog. */
+    private function pagesHeadingSettingsPanel(): Group
+    {
+        return AdminPanelControl::make('Activate Page Heading', 'page_heading_enabled', [
+            AdminControl::select('page_heading_alignment', 'Alignment')
+                ->options(SitePageHeading::ALIGNMENTS)
+                ->default('left')
+                ->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
+            AdminControl::select('page_heading_divider', 'Divider')
+                ->options(SitePageHeading::DIVIDERS)
+                ->default('none')
+                ->live()
+                ->afterStateUpdated(fn (mixed $state) =>
+                    $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
+        ], fn (mixed $state) =>
+            $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
+            collapsible: true,
+            bodyColumns: ['default' => 1, 'md' => 2],
+            dense: true,
+        );
+    }
+
+    /** The site-wide heading defaults use the existing audited General owner. */
     public function pagesStageSettingsForm(Schema $schema): Schema
     {
         return $schema
-            ->components([
-                AdminPanelControl::make('Activate Page Heading', 'page_heading_enabled', [
-                    AdminControl::select('page_heading_alignment', 'Alignment')
-                        ->options(SitePageHeading::ALIGNMENTS)
-                        ->default('left')
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) =>
-                            $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
-                    AdminControl::select('page_heading_divider', 'Divider')
-                        ->options(SitePageHeading::DIVIDERS)
-                        ->default('none')
-                        ->live()
-                        ->afterStateUpdated(fn (mixed $state) =>
-                            $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
-                ], fn (mixed $state) =>
-                    $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
-                    collapsible: true,
-                    bodyColumns: ['default' => 1, 'md' => 2],
-                    dense: true,
-                ),
-            ])
+            ->components([$this->pagesHeadingSettingsPanel()])
             ->statePath('pagesStageSettingsData');
     }
 

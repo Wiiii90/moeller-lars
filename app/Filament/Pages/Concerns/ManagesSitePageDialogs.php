@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminNotifier;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Models\PublicContentSetting;
 use Filament\Actions\Action;
 use Illuminate\Validation\ValidationException;
 
@@ -47,8 +48,16 @@ trait ManagesSitePageDialogs
             Action::make('pagesSettings')
                 ->label('Settings')
                 ->modalHeading(__('Pages settings'))
-                ->fillForm(fn (): array => $dialog->fill())
-                ->schema(fn (): array => $dialog->schema($persist))
+                ->fillForm(fn (): array => [
+                    ...$dialog->fill(),
+                    'page_heading_enabled' => (bool) PublicContentSetting::general()->getAttribute('page_heading_enabled'),
+                    'page_heading_alignment' => PublicContentSetting::general()->getAttribute('page_heading_alignment') ?: 'left',
+                    'page_heading_divider' => PublicContentSetting::general()->getAttribute('page_heading_divider') ?: 'none',
+                ])
+                ->schema(fn (): array => [
+                    $this->pagesHeadingSettingsPanel(),
+                    ...$dialog->schema($persist),
+                ])
                 ->action($persist),
             AdminDialogSize::Default,
         );

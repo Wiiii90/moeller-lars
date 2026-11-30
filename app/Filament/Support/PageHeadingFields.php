@@ -56,7 +56,8 @@ final class PageHeadingFields
         return [
             AdminControl::text('content_heading_override')
                 ->label('Heading text')
-                ->placeholder('Use page name')
+                ->placeholder(fn (\Filament\Schemas\Components\Utilities\Get $get): string =>
+                    trim((string) ($get('name') ?? '')) ?: 'Use page name')
                 ->maxLength(160)
                 ->live(onBlur: true)
                 ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_override', $state, $successTitle)),

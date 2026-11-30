@@ -97,7 +97,7 @@
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component">
                     <div class="custom-page__copy">
                         @php($textHeading = filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? null))
-                        @if (($block['heading_enabled'] ?? filled($block['title'] ?? null)) && filled($textHeading))
+                        @if ($componentSettings->componentHeadingVisible($block) && filled($textHeading))
                             @if ($isHome)<h2>{{ $textHeading }}</h2>@else<h3>{{ $textHeading }}</h3>@endif
                         @endif
                         @if (filled($block['body'] ?? null))
@@ -134,7 +134,7 @@
 
             @if ($type === 'contact')
                 <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact">
-                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? 'Contact')" :show-heading="$block['heading_enabled'] ?? true" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
+                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="filled($block['title'] ?? null) ? $block['title'] : ($block['name'] ?? 'Contact')" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" />
                 </div>
             @endif
 

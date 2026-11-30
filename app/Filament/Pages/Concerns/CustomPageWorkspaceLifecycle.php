@@ -4,6 +4,11 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Content\CustomPageEditorialService;
+use App\Filament\Support\Controls\AdminPanelControl;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Placeholder;
+use Filament\Schemas\Schema;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -35,6 +40,7 @@ trait CustomPageWorkspaceLifecycle
         $this->loadAnalyticsSnapshot($siteSection);
         $this->reloadWorkspace();
         $this->customStageNewForm->fill($this->defaultCustomStageNew());
+        $this->refreshCustomStageSettings();
         $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
@@ -160,6 +166,62 @@ trait CustomPageWorkspaceLifecycle
         return $user instanceof User && (bool) $user->getAttribute('custom_page_delete_without_confirmation');
     }
 
+    /** The Stage and dialog share one component heading default owner. */
+    private function customHeadingSettingsPanel(): Group
+    {
+        return AdminPanelControl::make('Show component headings by default', 'component_heading_enabled', [
+            Placeholder::make('component_heading_scope')
+                ->label('Scope')
+                ->content('Applies to Text and Contact components that use this Custom Page default.'),
+        ], fn (mixed $state) => $this->updateCustomComponentHeadingDefault((bool) $state),
+            bodyColumns: ['default' => 1], dense: true,
+            defaultEnabled: $this->settings()->componentHeadingDefault(),
+        );
+    }
+
+    public function customStageSettingsForm(Schema $schema): Schema
+    {
+        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
+        $persist = function (array $data) use ($dialog): void {
+            if ($dialog->save($data)) {
+                app(AdminNotifier::class)->notification(title: 'Custom Page Settings saved', status: 'success');
+            }
+        };
+
+        return $schema->components([
+            $this->customHeadingSettingsPanel(),
+            ...$dialog->schema($persist),
+        ])->statePath('customStageSettingsData');
+    }
+
+    private function refreshCustomStageSettings(): void
+    {
+        $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
+        $this->customStageSettingsForm->fill([
+            ...$dialog->fill(),
+            'component_heading_enabled' => $this->settings()->componentHeadingDefault(),
+        ]);
+    }
+
+    public function updateCustomComponentHeadingDefault(bool $enabled): void
+    {
+        try {
+            $changed = app(CustomPageEditorialService::class)
+                ->updateComponentHeadingDefault($this->settings(), $enabled);
+            $this->refreshCustomStageSettings();
+            if ($changed) {
+                // Both Preview and Public must resolve the effective default.
+                $this->syncCustomPreviewFocus(forceRefresh: true);
+                app(AdminNotifier::class)->notification(
+                    title: 'Component heading default updated', status: 'success',
+                );
+            }
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->refreshCustomStageSettings();
+            $this->stageValidationFailure('Component heading default unchanged', $exception);
+        }
+    }
+
     public function pageSettingsAction(): Action
     {
         $dialog = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::CUSTOM_PAGE);
@@ -176,8 +238,14 @@ trait CustomPageWorkspaceLifecycle
             Action::make('pageSettings')
                 ->label('Custom Page Settings')
                 ->modalHeading(__('Custom Page Settings'))
-                ->fillForm(fn (): array => $dialog->fill())
-                ->schema(fn (): array => $dialog->schema($persist))
+                ->fillForm(fn (): array => [
+                    ...$dialog->fill(),
+                    'component_heading_enabled' => $this->settings()->componentHeadingDefault(),
+                ])
+                ->schema(fn (): array => [
+                    $this->customHeadingSettingsPanel(),
+                    ...$dialog->schema($persist),
+                ])
                 ->action($persist),
             AdminDialogSize::Default,
         );

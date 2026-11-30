@@ -1,5 +1,13 @@
 # Dev Worker 2 — Custom Pages and user-assigned Pages Stage
 
+## Follow-up assignment — Pages Stage and component heading inheritance (2026-11-30; lease 47)
+
+- User requests Pages New/Selected two-row layout (Name + Parent, Type + Template), Page Type renamed Type, Navigation parent renamed Parent; remove Slug and Meta Description only from Selected, retain those and Position in Edit dialog; New remains appended. Add the already-existing site-wide Page Heading `AdminPanelControl` to the Pages Settings dialog as well as its Stage Settings pane.
+- Custom Page Settings must contain an immediate global-per-Custom-Page component heading default in Stage and Settings dialog, not the site-wide SiteSection Page Heading. Text/Contact headings independently inherit, show or hide; a blank per-component heading override follows current Name. Add forward-only schema migration to public and committed schemas, with no rewrite of the published 2026-08-21 creation migration and no destructive data update. Preserve legacy heading visibility when blocks do not contain a mode.
+- New component settings, private Preview, Public Page and existing Contact modal autosave must use the same domain heading resolution. Selected Stage currently uses intentional draft/Submit/Discard semantics; user also requests immediate saving, which conflicts with the existing explicit discardable draft contract and requires focused UI reconciliation rather than pretending the preview update is a database commit.
+- Current pre-implementation baseline `dev@18f5a68c`: Pages Stage New/Selected two-row layout already source-committed; remaining Global Heading and Public work pending until next checked commit. In other workstreams, shared Rich Text popovers have changed on dev; preserve their ownership and avoid unrelated CSS changes.
+- Verification required: direct Public Page/Preview parity on each heading mode, Page editor parent/type/template choices, navigation end insertion, optimistic Selected form baseline, General Pages global heading precedence, Settings dialog+Stage state persistence and Publication Working/Committed schema. No browser/runtime/CI/deploy or real database migration has been performed from this session.
+
 ## Current identity and handoff status (2026-11-30)
 
 - **Branch:** `dev`. **Current lease:** 47, active, explicitly taken over on 2026-11-30 from lease 41. The user assigned this chat Custom Pages and Pages ownership; this identity assignment authorizes read-only source orientation, not automatic implementation of the unfinished backlog.

@@ -169,6 +169,9 @@ trait CustomPageWorkspaceComponentActions
             $this->rememberCustomSelectedEdit();
         }
         $this->customStagePanel = $panel;
+        if ($panel === 'settings') {
+            $this->refreshCustomStageSettings();
+        }
         if ($panel === 'selected') {
             $targets = $this->customStageSelectedTargets();
             if (! in_array($this->selectedCustomComponentTarget, $targets, true)) {
