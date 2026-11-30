@@ -1,13 +1,13 @@
 # Dev workstream — branch-local coordination
 
-**Next lease token:** 46
+**Next lease token:** 47
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
 | Dev Worker 1 | 42 | Active — replacement chat continues Journal (Blog and Exhibitions); exhibition settings simplification and current Stage/browser acceptance in progress | Journal Stage, organizer/venue directories, private preview and per-Exhibition presentation; coordinate shared controls and template ownership with Dev Workers 4/2/8 | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 2 | 41 | Active — Custom Page 1–4-column, one-level Pages-style hierarchy and Area sorting on dev; Pages Group/drag landing refinements; browser acceptance pending | All Pages/Home page identities, hierarchy, type/template configuration, Page Settings and dialogs, Pages Stage, and Custom Page model/editor/Public composition; explicit transfer from retired Dev Worker 5; coordinate shared Journal, Gallery and controls with owners | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 3 | 36 | Active — separated Hero source Gallery row from all expanded candidate rows; source review complete, runtime/browser acceptance pending | Hero Artworks Stage/Public Preview and explicitly requested Hero source-list row ownership correction; coordinate other Hero source actions with Dev Worker 6 | [dev-3.md](workers/dev-3.md) |
-| Dev Worker 4 | 38 | Active — Gallery Stage Artwork Information now labels Date as Year, using existing public year-only caption semantics; browser verification pending | Gallery/Artwork Public presentation and related editorial paths; coordinate shared owner changes | [dev-4.md](workers/dev-4.md) |
+| Dev Worker 4 | 46 | Active — Gallery Editor Upload/Selected/Settings split, compact edit and Show Information cleanup implemented on dev; browser/runtime verification pending | Gallery/Artwork editor and Public Preview; align shared controls with Journal owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
 | Dev Worker 6 | 45 | Active — shared Stage orientation and iterative redesign | Shared Admin Stage components, geometry, controls and interaction contracts across pages; coordinate feature-specific changes with existing feature owners and shared dialog/control owners | [dev-6.md](workers/dev-6.md) |
 | Dev Worker 7 | 37 | Active — fixing canonical Rich Text autosave, no inline General errors and detailed failure Notifications; browser/Testing acceptance pending | General Legal editor and persistence, central Notification error presentation, direct media copyright consumer | [dev-7.md](workers/dev-7.md) |

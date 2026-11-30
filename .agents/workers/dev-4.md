@@ -1,8 +1,19 @@
 # Dev Worker 4 — Gallery/Artwork
 
-**Lease:** 38  
+**Lease:** 46  
 **Branch:** dev  
-**State:** Active — shared Gallery Artwork Information label updated to Year; public year-only output retained; browser acceptance pending.
+**State:** Active — Gallery Upload/Selected/Settings Stage separation and Artwork information panel correction integrated in source; browser/runtime acceptance pending.
+
+
+## Current task (2026-11-30) — Editor Upload / Selected / Settings
+
+- User superseded the merged Staged queue idea: Upload (i/n) only for new uploaded media / creation, Selected (i/n) only for existing chosen Artworks with navigation, Settings third. Heading is Editor; no fourth tab or duplicate Artwork identity.
+- The existing first-completed upload batch selects its media immediately and enters Upload. The dropzone becomes compact when a ready upload exists; the canonical Upload Submit/Discard and reference-safe Storage semantics remain unchanged.
+- Selected reuses Gallery row selection, the shared compact ArtworkEditDialog schema, unsaved per-existing-ID form snapshots and original attributes. Saves use canonical ArtworkEditDialog::save() without changing primary media, and canonical Gallery position reordering; Save All checks original metadata before reorders. Revert edits affects unsaved form state only; it never deletes Artwork or Storage media.
+- The protected StagedArtworkPreviewController now renders selected in-memory Artwork edits using original media and category; it is available even when Artwork detail pages are disabled. Media readiness gates preview. With Auto Focus on, selecting or navigating focuses the existing selected Artwork and quick edits refresh the preview without persisting. An unready primary may fall back to Gallery.
+- The prior individual-information panel had a heading corrupted by foreach variable shadowing. Its only outer toggle is now Show Information; the nested show checkbox and redundant individual activation checkbox are retired. ArtworkInformation::individualFromForm() writes only real differences from Gallery defaults and preserves fields omitted while the panel is disabled.
+- ALT override editing and its writer/callback are removed from Artwork Add/Edit/Selected. Existing persisted ALT values are not cleared. Public URL slug remains a legitimate Artwork detail URL identity and is editable in full Artwork Edit, not in compact Upload/Selected.
+- Source/cascade/consumer review was performed. No local Laravel runtime, PHP lint, browser, test suite, CI or deployment was executed. Acceptance pending for upload batch/first selection, Selected multi-selection and Save All, private preview and auto-focus, custom info overrides, compact Stage geometry and responsive overflow.
 
 ## Current task (2026-11-30) — Gallery Stage Settings date label
 
