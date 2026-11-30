@@ -40,10 +40,10 @@ final class JournalMediaRenderer
             $settings = $sectionId === null ? null : JournalSetting::query()
                 ->where('site_section_id', $sectionId)
                 ->first(['default_video_controls_enabled', 'default_settings_enabled']);
-            // Disabling Exhibition defaults restores native video playback.
-            // Blog settings remain independent of the Exhibition defaults panel.
+            // Both Journal templates share Activate Defaults. Turning it off
+            // restores native playback for media without a per-item override.
             $this->videoControlsDefaultsByOwner[$ownerKey] = $settings === null
-                || ($isExhibition && ! (bool) $settings->getAttribute('default_settings_enabled'))
+                || ! (bool) $settings->getAttribute('default_settings_enabled')
                 ? true : (bool) $settings->getAttribute('default_video_controls_enabled');
         }
 

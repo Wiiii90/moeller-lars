@@ -47,7 +47,8 @@ final class StagedJournalPreviewController extends Controller
                 : Exhibition::query()->where('site_section_id', $section)->findOrFail($entryId))
             : null;
         $settings = JournalSetting::forSection($page);
-        $defaultVideoControls = (bool) ($settings->getAttribute('default_video_controls_enabled') ?? true);
+        $defaultVideoControls = ! (bool) $settings->getAttribute('default_settings_enabled')
+            || (bool) ($settings->getAttribute('default_video_controls_enabled') ?? true);
         $usages = $this->mediaUsages($form, $defaultVideoControls, $existing);
         $title = trim((string) ($form['title'] ?? ''));
         $title = $title !== '' ? $title : ($template === JournalTemplate::Blog ? 'Untitled post' : 'Untitled exhibition');

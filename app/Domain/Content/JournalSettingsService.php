@@ -6,7 +6,6 @@ use App\Domain\Admin\AdminAuditService;
 use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
 
@@ -73,7 +72,7 @@ final class JournalSettingsService
     /** @return array<string, bool|string> */
     public function displayValues(SiteSection $section): array
     {
-        return $this->valuesFor($section, JournalSetting::forSection($section));
+        return $this->valuesFor(JournalSetting::forSection($section));
     }
 
     /** @return array<string, bool|string> */
@@ -81,21 +80,18 @@ final class JournalSettingsService
     {
         $values = $this->displayValues($section);
 
-        if ($section->journalTemplate() === JournalTemplate::Blog) {
-            return [
-                'gallery_presentation' => $values['default_gallery_presentation'],
-                'image_viewer_enabled' => $values['default_image_viewer_enabled'],
-            ];
-        }
-
-        // Exhibition-specific gallery and vernissage choices do not inherit
-        // Journal-wide presentation. Disabling defaults restores basic values.
-        return [
-            'gallery_presentation' => 'grid',
-            'gallery_enabled' => false,
+        // Every entry owns its Gallery presentation. No Journal setting is
+        // consulted to decide the type of an individual Blog/Exhibition Gallery.
+        $defaults = [
+            'gallery_presentation' => $section->journalTemplate() === JournalTemplate::Blog ? 'sequence' : 'grid',
             'image_viewer_enabled' => $values['default_settings_enabled']
                 ? $values['default_image_viewer_enabled'] : false,
         ];
+        if ($section->journalTemplate() === JournalTemplate::Exhibitions) {
+            $defaults['gallery_enabled'] = false;
+        }
+
+        return $defaults;
     }
 
     /** @param array<string, mixed> $data */
@@ -107,17 +103,12 @@ final class JournalSettingsService
 
         return DB::transaction(function () use ($section, $data): bool {
             $setting = JournalSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->firstOrFail();
-            $source = $this->valuesFor($section, $setting);
-            $rules = [
+            $source = $this->valuesFor($setting);
+            $values = Validator::make([...$source, ...array_intersect_key($data, $source)], [
+                'default_settings_enabled' => ['required', 'boolean'],
                 'default_image_viewer_enabled' => ['required', 'boolean'],
                 'default_video_controls_enabled' => ['required', 'boolean'],
-            ];
-            if ($section->journalTemplate() === JournalTemplate::Blog) {
-                $rules['default_gallery_presentation'] = ['required', Rule::in(['sequence', 'grid', 'mosaic', 'slideshow', 'carousel'])];
-            } else {
-                $rules['default_settings_enabled'] = ['required', 'boolean'];
-            }
-            $values = Validator::make([...$source, ...array_intersect_key($data, $source)], $rules)->validate();
+            ])->validate();
 
             $setting->fill($values);
             if (! $setting->isDirty()) {
@@ -131,26 +122,13 @@ final class JournalSettingsService
         });
     }
 
-    /** @return array<string, bool|string> */
-    private function valuesFor(SiteSection $section, JournalSetting $setting): array
+    /** @return array<string, bool> */
+    private function valuesFor(JournalSetting $setting): array
     {
-        $values = [
-            'default_image_viewer_enabled' => (bool) $setting->getAttribute('default_image_viewer_enabled'),
-            'default_video_controls_enabled' => (bool) ($setting->getAttribute('default_video_controls_enabled') ?? true),
-        ];
-
-        if ($section->journalTemplate() === JournalTemplate::Blog) {
-            $presentation = trim((string) ($setting->getAttribute('default_gallery_presentation') ?? ''));
-
-            return [
-                'default_gallery_presentation' => $presentation !== '' ? $presentation : 'sequence',
-                ...$values,
-            ];
-        }
-
         return [
             'default_settings_enabled' => (bool) $setting->getAttribute('default_settings_enabled'),
-            ...$values,
+            'default_image_viewer_enabled' => (bool) $setting->getAttribute('default_image_viewer_enabled'),
+            'default_video_controls_enabled' => (bool) ($setting->getAttribute('default_video_controls_enabled') ?? true),
         ];
     }
 

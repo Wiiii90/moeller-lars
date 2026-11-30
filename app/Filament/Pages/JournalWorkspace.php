@@ -543,46 +543,25 @@ final class JournalWorkspace extends Page
         if (! $stage) {
             $fields[] = AdminControl::text('title', 'Journal title')->required()->maxLength(160)->columnSpanFull();
         }
-        $viewer = ($this->journalTemplate() === JournalTemplate::Exhibitions
-            ? AdminControl::checkbox('default_image_viewer_enabled', 'Enlarge images on click')
-            : AdminControl::toggle('default_image_viewer_enabled', 'Enlarge images on click'));
-        $videoControls = ($this->journalTemplate() === JournalTemplate::Exhibitions
-            ? AdminControl::checkbox('default_video_controls_enabled', 'Show video playback controls')
-            : AdminControl::toggle('default_video_controls_enabled', 'Show video playback controls'));
+        $viewer = AdminControl::checkbox('default_image_viewer_enabled', 'Enlarge images on click');
+        $videoControls = AdminControl::checkbox('default_video_controls_enabled', 'Show video playback controls');
         if ($stage) {
             $viewer->live()->afterStateUpdated(fn (mixed $state) => $this->updateJournalStageSetting('default_image_viewer_enabled', (bool) $state));
             $videoControls->live()->afterStateUpdated(fn (mixed $state) => $this->updateJournalStageSetting('default_video_controls_enabled', (bool) $state));
         }
 
-        if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
-            $fields[] = AdminPanelControl::make(
-                'Activate Defaults',
-                'default_settings_enabled',
-                [$viewer, $videoControls],
-                $stage ? fn (mixed $state) => $this->updateJournalStageSetting('default_settings_enabled', (bool) $state) : null,
-                collapsible: true,
-                bodyColumns: ['default' => 2],
-                dense: true,
-                hideWhenDisabled: true,
-            );
-        } else {
-            // The Blog's separate media-sequence default is unchanged.
-            $gallery = AdminControl::select('default_gallery_presentation')
-                ->label('Default gallery presentation')
-                ->options([
-                    'sequence' => 'Media sequence',
-                    'grid' => 'Grid',
-                    'mosaic' => 'Mosaic',
-                    'slideshow' => 'Slideshow',
-                    'carousel' => 'Carousel',
-                ])->required();
-            if ($stage) {
-                $gallery->live()->afterStateUpdated(fn (mixed $state) => $this->updateJournalStageSetting('default_gallery_presentation', $state));
-            }
-            $fields[] = $gallery->columnSpanFull();
-            $fields[] = $viewer->columnSpanFull();
-            $fields[] = $videoControls->columnSpanFull();
-        }
+        // One Journal Settings panel for both Blog and Exhibitions.
+        // Gallery presentation belongs to the individual entry, not here.
+        $fields[] = AdminPanelControl::make(
+            'Activate Defaults',
+            'default_settings_enabled',
+            [$viewer, $videoControls],
+            $stage ? fn (mixed $state) => $this->updateJournalStageSetting('default_settings_enabled', (bool) $state) : null,
+            collapsible: true,
+            bodyColumns: ['default' => 2],
+            dense: true,
+            hideWhenDisabled: true,
+        );
 
         return Grid::make(['default' => 1])->schema($fields);
     }
