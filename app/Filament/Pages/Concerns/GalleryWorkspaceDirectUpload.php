@@ -217,8 +217,9 @@ trait GalleryWorkspaceDirectUpload
             $added, $duplicates, $failed, $errors, 'gallery',
         );
 
-        // Queue selection is owned by the first completed asset or the
-        // user's explicit navigation, not by the end of a transport batch.
+        // Queue selection changes only when a file completes while the
+        // artist is on the 0/n dropzone, or through explicit navigation.
+        // Finishing the batch must never redirect an active Artwork editor.
         return ['summary' => $summary, 'added' => $added, 'failed' => $failed, 'duplicates' => $duplicates];
     }
 

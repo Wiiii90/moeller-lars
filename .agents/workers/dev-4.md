@@ -2,8 +2,15 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Gallery Upload 0/n restored to the original Dropbox without extra upload rows. Original 1/n..n/n editor preserved; browser/runtime verification pending.
+**State:** Active — upload completion auto-select now strictly depends on 0/n. Editor navigation latency traced to Livewire form rendering and full public iframe refresh; runtime timing/browser verification pending.
 
+
+## Current task (2026-11-30) — upload completion selection and editor navigation latency
+
+- User clarified: only when the Upload stage is **0/n**, each newly completed file may auto-select the just-finished asset (e.g. 2/2). While any existing upload Artwork editor 1/n...n/n is active, a newly completed upload must be appended without changing the selection. This supersedes the earlier "first completed in batch always selects" rule.
+- In `GalleryWorkspaceDirectUpload::queueResumablePrimaryMediaAsset()`, removed the `directPrimaryBatchAddedCount === 1` selection bypass. Only `selectedStagedMediaAssetId === null` triggers `selectStagedArtwork()`. The per-batch count remains solely for upload result reporting; the media queue, original form snapshots, circular 0/n navigation and saved session queue are untouched.
+- Bounded source review found multiple plausible latency contributors. Every `navigateStagedArtwork` and `navigateSelectedGalleryArtwork` is a Livewire server action, selecting an Artwork fills a Filament editor and the Gallery stage rerenders; with Auto Focus on, a private Preview iframe receives `admin-live-preview-updated` and `admin-live-preview.js` forces a new iframe navigation with a cache-busting `_appearance` timestamp. The compact Upload's Position suggestion closure also calls `GalleryPresentation/ArtworkSort::suggestedAdditionPosition()`, which can query all Gallery Artworks and primary-media times depending on sorting. Browser event `wire:change` on the Stage form may initiate an additional Livewire request on blur before arrow clicks. None of these relative costs was measured; avoid claiming Preview is the exclusive cause or rewriting established forms without profiling.
+- Verified current source invariants including per-file selection, preserved drafts/sessions/Upload 0/n and no unintended new widgets; no local Laravel/browser runtime or timing data, tests, CI or deployment. Next acceptance: 0/1 -> completed asset -> 1/1; while editing 1/2 a new upload never steals focus; returning to 0/2 just before a completion focuses the just-finished 3/3; Submit/Discard/navigation remain unchanged. For performance, compare navigation timing with existing Auto Focus on/off and inspect Livewire response/morph, database/Position placeholder, and iframe load separately. Any optimization requires grounded measurements.
 
 ## Current task (2026-11-30) — Gallery Upload 0/n behavior restoration
 
