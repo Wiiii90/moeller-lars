@@ -475,12 +475,11 @@ trait GalleryWorkspaceUploadSettings
             ->label('Materials')
             ->modalHeading('Material presets')
             ->modalContent(fn (): View => view(
-                'filament.resources.artworks.partials.material-presets-table',
+                'filament.resources.artworks.partials.material-presets-directory',
                 ['presets' => app(ArtworkMaterialPresetService::class)->ordered()],
             ));
 
-        return AdminDialog::viewer($action, AdminDialogSize::Default)
-            ->extraModalWindowAttributes(['class' => 'admin-dialog--table-viewer'], merge: true);
+        return AdminDialog::viewer($action, AdminDialogSize::Default);
     }
 
     public function addMaterialPreset(string $name): bool
@@ -504,29 +503,6 @@ trait GalleryWorkspaceUploadSettings
         $this->saveMaterialChange(
             fn (): bool => app(ArtworkMaterialPresetService::class)->delete($id),
             'Material deleted',
-        );
-    }
-
-    public function moveMaterialPreset(int $id, string $direction): void
-    {
-        if (! in_array($direction, ['up', 'down'], true)) {
-            return;
-        }
-
-        $rows = app(ArtworkMaterialPresetService::class)->ordered();
-        $current = $rows->search(static fn ($row): bool => (int) $row->getKey() === $id);
-        if ($current === false) {
-            return;
-        }
-
-        $this->sortMaterialPreset($id, $current + ($direction === 'up' ? -1 : 1));
-    }
-
-    public function sortMaterialPreset(int $id, int $position): void
-    {
-        $this->saveMaterialChange(
-            fn (): bool => app(ArtworkMaterialPresetService::class)->move($id, $position),
-            'Material order updated',
         );
     }
 
