@@ -15,27 +15,6 @@
     margin-top: var(--admin-stage-header-gap);
 }
 
-.gallery-stage__upload--with-editor {
-    flex: 0 0 auto;
-}
-.gallery-stage__upload--with-editor .admin-gallery-upload {
-    flex: 0 0 auto;
-    margin-top: .35rem;
-}
-.gallery-stage__upload--with-editor .admin-gallery-upload__dropzone {
-    min-height: 2.5rem;
-    padding: .35rem .5rem;
-}
-.gallery-stage__upload--with-editor .admin-gallery-upload__copy {
-    flex-direction: row;
-    gap: .45rem;
-}
-.gallery-stage__upload--with-editor .admin-gallery-upload__icon {
-    width: 1.2rem;
-    height: 1.2rem;
-    margin: 0;
-}
-
 .gallery-stage__upload-status {
     display: flex;
     flex: 0 0 auto;

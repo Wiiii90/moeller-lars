@@ -46,6 +46,7 @@
             aria-label="Gallery editor and interactive preview"
             x-data="{
                 panel: $wire.entangle('galleryStagePanel'),
+                uploadSelection: $wire.entangle('selectedStagedMediaAssetId'),
                 panelStorageKey: @js('admin-gallery.editor.'.(int) $galleryContext['id']),
                 init() {
                     window.adminRememberedTabs.connectAlpine(this, {
@@ -84,13 +85,13 @@
                         <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'upload' }"
                             role="group" aria-label="Uploaded Artwork navigation">
                             <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(-1)"
-                                @disabled($uploadTotal <= 1) aria-label="Previous uploaded artwork">
+                                @disabled($uploadTotal === 0) aria-label="Previous upload position">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
                             </button>
                             <button class="gallery-stage__queue-tab" type="button" x-on:click="selectPanel('upload')"
                                 x-bind:aria-pressed="(panel === 'upload').toString()">Upload (<span aria-live="polite">{{ $uploadPosition }}/{{ $uploadTotal }}</span>)</button>
                             <button class="gallery-stage__queue-arrow" type="button" wire:click="navigateStagedArtwork(1)"
-                                @disabled($uploadTotal <= 1) aria-label="Next uploaded artwork">
+                                @disabled($uploadTotal === 0) aria-label="Next upload position">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
                             </button>
                         </div>
@@ -114,7 +115,7 @@
                     </div>
                 </header>
 
-            <div class="gallery-stage__upload{{ $pendingBatchArtworkMedia !== [] ? ' gallery-stage__upload--with-editor' : '' }}" x-show="panel === 'upload'" x-cloak
+            <div class="gallery-stage__upload" x-show="panel === 'upload' && uploadSelection === null" x-cloak
                 x-bind:aria-busy="uploadRunning.toString()">
                 <div class="gallery-stage__upload-status" role="status" aria-live="polite" aria-atomic="true">
                     <span x-text="
@@ -151,12 +152,10 @@
                         <div class="admin-gallery-upload__copy">
                             <x-filament::icon :icon="\App\Filament\Support\AdminIcon::UploadDropzone->value"
                                 class="admin-gallery-upload__icon" aria-hidden="true" />
-                            <strong>{{ $pendingBatchArtworkMedia === [] ? 'Drop images or videos here, or choose files' : 'Add more images or videos' }}</strong>
-                            @if ($pendingBatchArtworkMedia === [])
+                            <strong>Drop images or videos here, or choose files</strong>
                             <span x-show="phase === 'idle'">
                                 JPEG, PNG, WebP (max {{ \App\Domain\Content\RegionalFormats::adminNumber(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} megapixels); MP4 and WebM. Interrupted transfers can be resumed by selecting the same file.
                             </span>
-                            @endif
                             <span x-show="phase === 'result'" x-text="result" x-cloak></span>
                         </div>
                     </div>

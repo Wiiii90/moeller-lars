@@ -88,6 +88,14 @@ trait GalleryWorkspaceDirectUpload
             return;
         }
 
+        // Slot 0 is the original upload dropzone, even when this Gallery
+        // still has unfinished Artwork forms in its session queue.
+        if (array_key_exists('selected', $snapshot) && $snapshot['selected'] === null) {
+            $this->selectedStagedMediaAssetId = null;
+
+            return;
+        }
+
         $selected = is_numeric($snapshot['selected'] ?? null)
             ? (int) $snapshot['selected'] : 0;
         $ids = array_column($restored, 'media_asset_id');
@@ -259,22 +267,37 @@ trait GalleryWorkspaceDirectUpload
         return '';
     }
 
-    /** Keep queue navigation on the same selection, form and Preview lifecycle. */
+    /** Navigate the upload dropzone (0/n) and the existing queue (1/n..n/n). */
     public function navigateStagedArtwork(int $direction): void
     {
-        if (! in_array($direction, [-1, 1], true)) {
-            return;
-        }
-
-        $current = $this->stagedArtworkPosition();
-        if ($current === 0) {
-            return;
-        }
-
         $total = count($this->pendingBatchArtworkMedia);
-        // Navigation is circular; 0/1 queues remain bounded by the UI.
-        $target = ($current - 1 + $direction + $total) % $total;
-        $this->selectStagedArtwork((int) $this->pendingBatchArtworkMedia[$target]['media_asset_id']);
+        if (! in_array($direction, [-1, 1], true) || $total === 0) {
+            return;
+        }
+
+        // Preserve the established circular arrows while including the
+        // original dropzone as position zero; never create another queue row.
+        $target = ($this->stagedArtworkPosition() + $direction + $total + 1) % ($total + 1);
+        if ($target === 0) {
+            $this->showStagedArtworkUploader();
+
+            return;
+        }
+
+        $this->selectStagedArtwork((int) $this->pendingBatchArtworkMedia[$target - 1]['media_asset_id']);
+    }
+
+    /** Return to the original uploader without discarding queued forms/media. */
+    private function showStagedArtworkUploader(): void
+    {
+        $this->rememberStagedArtworkChanges();
+        $this->selectedStagedMediaAssetId = null;
+        $this->stagedArtworkData = [];
+        $this->galleryStagePanel = 'upload';
+        if ($this->galleryStagePreview === 'staged') {
+            $this->forgetStagedArtworkPreview();
+        }
+        $this->syncGalleryPreviewFocus();
     }
 
     public function selectStagedArtwork(int $assetId): void
