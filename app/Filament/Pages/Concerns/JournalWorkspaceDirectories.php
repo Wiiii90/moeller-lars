@@ -16,7 +16,7 @@ trait JournalWorkspaceDirectories
     public function exhibitionOrganizersAction(): Action
     {
         $action = Action::make('exhibitionOrganizers')
-            ->mountUsing(fn (): void => $this->resetExhibitionDirectoryDraft('organizer'))
+            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('organizer'))
             ->label('Organizers')
             ->modalHeading('Exhibition organizers')
             ->modalContent(fn (): View => view(
@@ -30,7 +30,7 @@ trait JournalWorkspaceDirectories
     public function exhibitionVenuesAction(): Action
     {
         $action = Action::make('exhibitionVenues')
-            ->mountUsing(fn (): void => $this->resetExhibitionDirectoryDraft('venue'))
+            ->mountUsing(fn () => $this->resetExhibitionDirectoryDraft('venue'))
             ->label('Venues')
             ->modalHeading('Exhibition venues')
             ->modalContent(fn (): View => view(
