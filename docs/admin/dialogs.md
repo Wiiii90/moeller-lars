@@ -65,24 +65,6 @@ Edits operate on an existing record or settings object.
 
 Use `AdminDialog::edit()`.
 
-**List entry exception:** In Custom Pages and the Home Custom / Under Construction
-templates, List entries are edited within the owning component form through
-the shared `ComponentListEditor` Repeater. Repeater add/remove/reorder buttons
-change a draft collection and do not reliably emit the native `change` event
-that commits ordinary Edit fields. List components therefore use the canonical
-`AdminDialog::command()` with an explicit **Apply changes** action, committing
-the entire component and ordered entries atomically through the existing
-editorial service. Other components keep the normal autosaving Edit dialog.
-Neither surface exposes standalone List child rows or Add List Item table
-buttons. Type conversion continues through the existing confirmed conversion
-Action; the List command must not mutate on close/cancel.
-
-The shared List entries expose **Entry, Context, Published and Details**, not separate
-Date/Organisation/Location/URL inputs or an embedded-image insert control.
-`CustomPageSetting::listItemContext()` and `listItemDetails()` preserve
-legacy authored data by folding old Context fields and optional HTTP(S)
-links into the new representation.
-
 **Custom Page Contact is a single parent editor.** Optional Heading
 (default display `Contact`), Public Email, Social Media Links and
 Contact Form are edited with the existing native-change Edit autosave;
@@ -91,9 +73,11 @@ form-mode and status fields must preserve previously authored values
 when hidden by a disabled toggle. Contact and Legal Disclaimer each
 project a heading plus **one ellipsized content summary**; there are no
 standalone Contact child rows, separate child Actions or child Selection
-on Custom Page. Home's remaining child-row presentation is a distinct
-editorial surface; use [the Table owner](tables.md#component-sequences)
-for the current distinction.
+on Custom Page. Home uses its native Gallery, Journal or Custom Page template,
+not a retained Home List or Under Construction editor. The [canonical
+Custom Page Table owner](tables.md#component-sequences) describes the current
+component and Layout row structure; legacy List/Divider content belongs only
+to the documented historical conversion boundary.
 
 
 ### Create
