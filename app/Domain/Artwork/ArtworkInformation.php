@@ -17,7 +17,7 @@ final class ArtworkInformation
 {
     public const FIELDS = [
         'title' => 'Title',
-        'date' => 'Date',
+        'date' => 'Year',
         'dimensions' => 'Dimensions',
         'material' => 'Material',
         'credits' => 'Media credits',

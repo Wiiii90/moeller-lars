@@ -2,7 +2,13 @@
 
 **Lease:** 38  
 **Branch:** dev  
-**State:** Active — public Artwork caption date standardized to year-only in source; Gallery/browser acceptance remains open.
+**State:** Active — shared Gallery Artwork Information label updated to Year; public year-only output retained; browser acceptance pending.
+
+## Current task (2026-11-30) — Gallery Stage Settings date label
+
+- User requested that the Show Artwork Information checkbox labeled `Date` under Gallery Stage → Settings be labeled `Year`, matching the already implemented year-only public Artwork caption.
+- The checkbox label comes from `ArtworkInformation::FIELDS['date']`, shared by Gallery Stage Settings, the full Gallery Settings dialog and the Individual Artwork Information panel. Changed that single human-facing label to `Year`; kept the persisted/configuration key `date` unchanged for existing data, audit, form handling and compatibility. The actual Artwork Date editorial control remains a partial date input, and Gallery date ordering still uses full dates.
+- The prior public `ArtworkInformation::rows()` year-only formatting remains intact; no second presentation path or new data model. Verified all three consuming form schema iterations in the current repository. Commit/source verification only; browser/Laravel runtime acceptance remains open.
 
 ## Current task (2026-11-30) — public Artwork caption Date
 
