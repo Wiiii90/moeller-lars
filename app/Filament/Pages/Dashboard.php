@@ -9,6 +9,7 @@ use App\Domain\Admin\DashboardNotificationRetention;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\DashboardOverview;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
@@ -473,15 +474,17 @@ final class Dashboard extends Page
                         ->label('Keep notification history')
                         ->options(DashboardNotificationRetention::options())
                         ->required(),
-                    AdminControl::toggle('delete_without_confirmation', 'Delete messages without confirmation')
-                        ->live()
-                        ->afterStateUpdated(static function (Get $get) use ($persist): void {
-                            $persist([
-                                'notification_filter' => $get('notification_filter'),
-                                'notification_retention' => $get('notification_retention'),
-                                'delete_without_confirmation' => $get('delete_without_confirmation'),
-                            ]);
-                        }),
+                    AdminPanelControl::settings('Convenience Settings', [
+                        AdminControl::toggle('delete_without_confirmation', 'Delete messages without confirmation')
+                            ->live()
+                            ->afterStateUpdated(static function (Get $get) use ($persist): void {
+                                $persist([
+                                    'notification_filter' => $get('notification_filter'),
+                                    'notification_retention' => $get('notification_retention'),
+                                    'delete_without_confirmation' => $get('delete_without_confirmation'),
+                                ]);
+                            }),
+                    ], columns: 1),
                 ])
                 ->action($persist),
             AdminDialogSize::Small,

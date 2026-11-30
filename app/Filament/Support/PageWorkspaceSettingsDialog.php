@@ -4,10 +4,10 @@ namespace App\Filament\Support;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Models\User;
 use Closure;
 use Filament\Facades\Filament;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -73,9 +73,7 @@ final class PageWorkspaceSettingsDialog
         }
 
         return [
-            Grid::make()
-                ->columns(['md' => 2])
-                ->schema([$delete, $publish]),
+            AdminPanelControl::settings('Convenience Settings', [$delete, $publish]),
         ];
     }
 

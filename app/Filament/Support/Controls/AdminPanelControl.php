@@ -79,17 +79,30 @@ final class AdminPanelControl
             ->columnSpanFull();
     }
 
-    /** Group independent persisted settings without inventing a master switch. */
+    /**
+     * Independent personal preferences in one collapsible Settings-only
+     * panel. A disclosure is not a master enable switch: each existing
+     * toggle keeps its own persistence, state and effect.
+     *
+     * @param list<mixed> $fields
+     */
     public static function settings(string $title, array $fields, int $columns = 2): Group
     {
         return Group::make([
             View::make('filament.support.admin-panel-heading')
-                ->viewData(['title' => $title]),
-            Group::make($fields)->columns(['default' => $columns])
-                ->extraAttributes(['class' => 'admin-option-panel__body']),
+                ->viewData(['title' => $title])
+                ->columnSpanFull(),
+            Group::make($fields)
+                ->columns(['default' => 1, 'md' => max(1, $columns)])
+                ->visibleJs('expanded')
+                ->extraAttributes(['class' => 'admin-option-panel__body'])
+                ->columnSpanFull(),
         ])
             ->columns(1)
-            ->extraAttributes(['class' => 'admin-option-panel admin-option-panel--dense'])
+            ->extraAttributes([
+                'class' => 'admin-option-panel admin-option-panel--dense admin-option-panel--collapsible',
+                'x-data' => '{ expanded: true }',
+            ])
             ->columnSpanFull();
     }
 

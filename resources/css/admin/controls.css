@@ -1209,9 +1209,19 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     width: 1rem;
     min-width: 1rem;
 }
+/* Settings-only convenience groups share the normal PanelControl frame
+ * and disclosure. They do not invent a separate enabling preference. */
+.admin-option-panel__settings-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.9rem;
+    align-items: center;
+    column-gap: .35rem;
+    min-width: 0;
+}
 .admin-option-panel__heading {
     min-height: 1.55rem;
     display: flex;
+    min-width: 0;
     align-items: center;
     font-size: .73rem;
     line-height: 1.2;
