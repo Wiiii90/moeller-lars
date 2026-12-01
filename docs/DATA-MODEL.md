@@ -154,6 +154,7 @@ erDiagram
     PUBLICATION_CHECKPOINT ||..o{ PUBLICATION_CHECKPOINT_EVENT : "closed Activity"
     AUDIT_EVENT ||..o| PUBLICATION_CHECKPOINT_EVENT : "associated once"
     PUBLICATION_CHECKPOINT ||..o{ PUBLICATION_VERSION_ROW_MANIFEST : "retained snapshot"
+    PUBLICATION_CHECKPOINT |o..o{ PUBLICATION_WORKING_CONTEXT : "staged source"
     HISTORY_PAYLOAD ||..o{ PUBLICATION_VERSION_ROW_MANIFEST : "immutable content"
     HISTORY_PAYLOAD |o..o{ ADMIN_ACTION_RECEIPT : "optional Undo snapshot"
     USER ||..o{ ADMIN_ACTION_RECEIPT : "Undo actor"
@@ -186,6 +187,11 @@ erDiagram
         string row_key
         integer payload_id
     }
+    PUBLICATION_WORKING_CONTEXT {
+        integer id
+        string operation
+        integer source_publication_checkpoint_id
+    }
     HISTORY_PAYLOAD {
         integer id
         string fingerprint
@@ -199,7 +205,7 @@ erDiagram
     }
 ```
 
-The manifest identity is the checkpoint/table/row key tuple. Checkpoint metadata may survive removal of its unprotected restore payload; shared payloads are referenced by multiple manifests/receipts. `publication_version_rows` is the SQL View projection, not a second base entity. Audit entity identifiers are domain references, not universal FKs to every editorial table. Activity grouping and notification associations are shown separately below. Actual retained payload and actor compatibility, trigger behavior and physical cardinality remain qualification requirements. See [Audit, Undo and editorial checkpoints](#audit-undo-and-editorial-checkpoints) and the [schema evolution trace](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
+The Working context is a logical singleton with optional checkpoint source, not a per-user draft. The manifest identity is the checkpoint/table/row key tuple. Checkpoint metadata may survive removal of its unprotected restore payload; shared payloads are referenced by multiple manifests/receipts. `publication_version_rows` is the SQL View projection, not a second base entity. Audit entity identifiers are domain references, not universal FKs to every editorial table. Activity grouping and notification associations are shown separately below. Actual retained payload and actor compatibility, trigger behavior and physical cardinality remain qualification requirements. See [Audit, Undo and editorial checkpoints](#audit-undo-and-editorial-checkpoints) and the [schema evolution trace](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
 
 ### Activity grouping and notifications
 
@@ -513,11 +519,11 @@ A persistent notification may reference an audit event for navigation/context, b
 
 ## Operational metrics
 
-Application-local operational metrics store bounded aggregate request/error/performance/admin-health data. Human visitor analytics remain canonical in Matomo.
+Application-local operational metrics store bounded aggregate request/error/performance/admin-health data. Human visitor analytics remain canonical in Matomo. [The supporting relation dictionary](architecture/schema-evolution.md#source-derived-data-dictionary-history-admin-and-runtime) records the source-owned keys and field types for local metrics, directory, History, rights and Admin/runtime objects.
 
 ## Framework/runtime tables
 
-Laravel user/session/cache/job tables support authenticated administration/runtime infrastructure. No legacy user/password/session data is imported.
+Laravel user/session/cache/job tables support authenticated administration/runtime infrastructure. No pre-Laravel legacy user/password/session data is imported. The approved artist-curated Validation-derived target is a separate transfer subject: preserved historical actor IDs, protected auth credentials, editorial directories, private submissions and transient runtime state require explicit independently reviewed dispositions; see the [transfer matrix](migration/plan.md#required-transfer-matrix-review).
 
 ## Deletion rules
 
