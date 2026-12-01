@@ -664,6 +664,8 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 /* Global angle field: a compact numeric input with a ColorPicker-like dial popup.
  * The picker is teleported to the root so the scrollable Stage cannot clip it. */
 .admin-angle-control {
+    flex: 1 1 0;
+    width: 100%;
     min-width: 0;
 }
 

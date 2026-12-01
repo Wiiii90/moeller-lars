@@ -11,6 +11,7 @@ use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\SocialLinks;
 use App\Filament\Support\AdminAngleControl;
 use App\Filament\Support\AdminColorControl;
+use App\Filament\Support\AdminColorStopList;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\AdminHelp;
@@ -27,7 +28,6 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
@@ -313,24 +313,10 @@ final class General extends Page
                                             includeDimensions: false,
                                         )
                                             ->placeholder(__('Choose from Storage'))
-                                            ->selectablePlaceholder(false)
-                                            ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'], merge: true)
+                                            ->selectablePlaceholder(true)
+                                            ->extraFieldWrapperAttributes(['class' => 'general-site-icon-control'], merge: true)
                                             ->nullable()
                                             ->live()
-                                            ->suffixAction(
-                                                Action::make('removeFavicon')
-                                                    ->label('Remove site icon')
-                                                    ->icon(AdminIcon::Remove->mini())
-                                                    ->iconButton()
-                                                    ->color('gray')
-                                                    ->extraAttributes(['class' => 'general-site-icon-remove'])
-                                                    ->visible(fn (callable $get): bool => filled($get('favicon_media_asset_id')))
-                                                    ->action(function ($livewire): void {
-                                                        if ($livewire instanceof self) {
-                                                            $livewire->removeFavicon();
-                                                        }
-                                                    }),
-                                            )
                                             ->afterStateUpdated(self::persist('favicon_media_asset_id')),
 
                                         Select::make('frame_style')
@@ -716,16 +702,6 @@ final class General extends Page
             ->statePath('data');
     }
 
-    public function removeFavicon(): void
-    {
-        if (! is_array($this->data)) {
-            return;
-        }
-
-        $this->data['favicon_media_asset_id'] = null;
-        $this->persistChangedField('favicon_media_asset_id');
-    }
-
     /** Shared editor for all five global paints, including Title and Divider. */
     private static function appearanceSurfaceControls(string $surface, string $label): Group
     {
@@ -819,7 +795,7 @@ final class General extends Page
                     ->lazy()
                     ->afterStateUpdated(self::persist($surface.'_gradient_repeat_span'))
                     ->visible(fn (callable $get): bool => $gradient($get) && (bool) $get($surface.'_gradient_repeating')),
-                self::appearanceColorStops($surface)->columnSpanFull(),
+                self::appearanceColorStopEditor($surface),
             ])
                 ->columns(1)
                 ->visible($gradient)
@@ -898,14 +874,36 @@ final class General extends Page
         return $value;
     }
 
-    /** One non-table list of editable color stops for every paint panel. */
-    private static function appearanceColorStops(string $surface): Repeater
+    /** A draft entry and the saved stops share the directory row grammar. */
+    private static function appearanceColorStopEditor(string $surface): Group
     {
-        return Repeater::make($surface.'_gradient_stops')
+        return Group::make([
+            Group::make([
+                AdminColorControl::make($surface.'_new_stop_color', 'New color')
+                    ->hiddenLabel()
+                    ->placeholder('Color')
+                    ->dehydrated(false),
+                AdminControl::text($surface.'_new_stop_position', 'New color position')
+                    ->hiddenLabel()
+                    ->placeholder('Position')
+                    ->integer()->minValue(0)->maxValue(100)
+                    ->suffix('%')
+                    ->dehydrated(false),
+                View::make('filament.support.admin-color-stop-add')
+                    ->viewData(['surface' => $surface]),
+            ])->columns(['default' => 3])
+                ->extraAttributes(['class' => 'admin-color-stop-entry'])
+                ->columnSpanFull(),
+            self::appearanceColorStops($surface),
+        ])->columns(1)->columnSpanFull();
+    }
+
+    private static function appearanceColorStops(string $surface): AdminColorStopList
+    {
+        return AdminColorStopList::make($surface.'_gradient_stops')
             ->label('Colors')
             ->hiddenLabel()
             ->columns(['default' => 2])
-            ->extraAttributes(['class' => 'admin-gradient-stops'])
             ->schema([
                 AdminColorControl::make('color', 'Color')
                     ->hiddenLabel()
@@ -917,7 +915,6 @@ final class General extends Page
                     ->integer()
                     ->minValue(0)
                     ->maxValue(100)
-                    ->default(50)
                     ->suffix('%')
                     ->required()
                     ->live(onBlur: true),
@@ -928,7 +925,7 @@ final class General extends Page
             ->reorderable(false)
             ->cloneable(false)
             ->collapsible(false)
-            ->addable()
+            ->addable(false)
             ->deletable()
             ->live()
             ->afterStateUpdated(function ($livewire) use ($surface): void {
@@ -936,8 +933,42 @@ final class General extends Page
                     $livewire->persistAppearanceStops($surface);
                 }
             })
-            ->addActionLabel('Add color')
             ->columnSpanFull();
+    }
+
+    public function addAppearanceStop(string $surface): bool
+    {
+        if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
+            return false;
+        }
+
+        $record = PublicContentSetting::general();
+        $modeField = $surface.'_mode';
+        if (! PublicAppearance::surfaceEnabled($record, $surface)
+            || ! PublicAppearance::isGradient(PublicAppearance::normalizeMode($record->getAttribute($modeField), $modeField))) {
+            return false;
+        }
+
+        $field = $surface.'_gradient_stops';
+        $colorField = $surface.'_new_stop_color';
+        $positionField = $surface.'_new_stop_position';
+        $previous = $this->data[$field] ?? null;
+        $stops = is_array($previous) ? array_values($previous) : PublicAppearance::stops($record, $surface);
+        $stops[] = [
+            'color' => $this->data[$colorField] ?? null,
+            'position' => $this->data[$positionField] ?? null,
+        ];
+
+        if (! $this->saveAppearanceStops($surface, $stops)) {
+            $this->data[$field] = $previous;
+
+            return false;
+        }
+
+        $this->data[$colorField] = null;
+        $this->data[$positionField] = null;
+
+        return true;
     }
 
     public function persistAppearanceStops(string $surface): void
@@ -1076,12 +1107,17 @@ final class General extends Page
     }
 
     /** @param list<array{color:mixed,position:mixed}> $stops */
-    private function saveAppearanceStops(string $surface, array $stops): void
+    private function saveAppearanceStops(string $surface, array $stops): bool
     {
-        $validated = PublicAppearance::normalizeStops($stops, $surface.'_gradient_stops');
-        $this->data[$surface.'_gradient_stops'] = $validated;
-        $this->persistChangedField($surface.'_gradient_stops');
+        $field = $surface.'_gradient_stops';
+        $this->data[$field] = $stops;
+        if (! $this->persistChangedFields([$field])) {
+            return false;
+        }
+
         $this->syncAppearanceControlState();
+
+        return true;
     }
 
     public function addSocialLinkAction(): Action
@@ -1626,10 +1662,7 @@ final class General extends Page
             'header_name_color', 'header_name_gradient_start', 'header_name_gradient_end', 'header_divider_color',
             'header_divider_paint_gradient_start', 'header_divider_paint_gradient_end' => $this->normalizeColorCandidate($value),
             'background_gradient_angle', 'menu_background_gradient_angle', 'page_background_gradient_angle', 'header_name_gradient_angle', 'header_divider_paint_gradient_angle' => is_numeric($value) && (string) (int) $value === trim((string) $value) ? (int) $value : ($value === '' ? null : $value),
-            'background_gradient_stops', 'menu_background_gradient_stops', 'page_background_gradient_stops', 'header_name_gradient_stops', 'header_divider_paint_gradient_stops' => is_array($value) ? array_map(static fn (mixed $stop): mixed => is_array($stop)
-                    ? ['color' => is_string($stop['color'] ?? null) ? strtoupper($stop['color']) : ($stop['color'] ?? null),
-                        'position' => is_numeric($stop['position'] ?? null) ? (int) $stop['position'] : ($stop['position'] ?? null)]
-                    : $stop, array_values($value)) : $value,
+            'background_gradient_stops', 'menu_background_gradient_stops', 'page_background_gradient_stops', 'header_name_gradient_stops', 'header_divider_paint_gradient_stops' => is_array($value) ? PublicAppearance::normalizeStops($value, $field) : $value,
             'background_gradient_repeating', 'menu_background_gradient_repeating', 'page_background_gradient_repeating', 'header_name_gradient_repeating', 'header_divider_paint_gradient_repeating' => (bool) $value,
             'background_gradient_repeat_span', 'menu_background_gradient_repeat_span', 'page_background_gradient_repeat_span', 'header_name_gradient_repeat_span', 'header_divider_paint_gradient_repeat_span',
             'background_gradient_center_x', 'menu_background_gradient_center_x', 'page_background_gradient_center_y', 'header_name_gradient_center_x', 'header_name_gradient_center_y', 'header_divider_paint_gradient_center_x', 'header_divider_paint_gradient_center_y',
