@@ -1,11 +1,37 @@
-# Testing Worker 2 — browser qualification support
+# Testing Worker 2 — Admin browser qualification
 
 - Owner: Testing Worker 2, lease 9, branch `testing`; supports Testing Worker 1.
-- Frozen Dev recorded by Worker 1: `ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. Reviewed source at `26488d4408d12be3b5aa33fcf2aad5798af54b0d`; original failed candidate `d626db16c19835e20d7c5333bcd47c98f760aa60`.
-- Scope (owner instruction and #34 comment 7313531577): full Admin browser/component/E2E qualification, Admin browser fixtures/selectors and Playwright config. Public browser/JS and non-Feature PHP belong to Testing-3; Feature/bootstrap/runner to Testing-1. No product edits. Review Page Creation, Rich Text/media picker, Gallery Ordering, dialogs, autosave, focus, persistence, Working/Committed and audit/notification contracts. Coordinate grouped isolated runtime with Testing-1. Initial dialog finding: `tests/browser/e2e/admin/dialog-scroll-lock.spec.mjs`; original failure (Issue #34, comment 7312401260) reported 551px background motion, not enough runtime evidence to identify exact cause. Original and current test blob were identical. `resources/views/filament/pages/site-pages.blade.php` places Add page below the visual editor/preview, and the original test captured window.scrollY before Playwright scrolled the trigger into view at 1280x360. Source confirms the measurement conflated click preparation and modal opening. `admin-dialog-geometry.js` delegates document lock/focus to Filament; `dialog-contract.css` contains the shared backdrop containment. No production change justified.
-- Corrected only the long-page scenario: explicitly bring the trigger into view before baseline, preserve strict root-width/scroll-position checks at opening and closing, choose wheel direction with actual scroll room, observe asynchronous wheel effects and scroll events, require scrolling to work again after close. All four original scenarios retained; short-page and Dashboard cases untouched. No tolerance added. This is a source-reviewed test correction, not proof that the original 551px was caused solely by actionability scrolling.
-- Next: review all known Admin failure groups and their direct owners, then include existing dialog-scroll-lock file in Worker 1's already planned isolated Chromium Browser group (no extra run/command solely for this edit). On reproduction preserve trace and exact pre-click/post-open/wheel/close position and focus evidence; investigate native Filament focus/lock or shared backdrop only if still failing. No CI, local execution, integration, protected-data operations or deployment performed. Await actual browser result; no qualification claim.
+- Frozen Dev: `ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. Original failed browser candidate: `d626db16c19835e20d7c5333bcd47c98f760aa60` (37 passed, 41 failed across all browser projects, not current evidence).
+- Scope: [#34 coordination](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7313531577): all Admin browser E2E/component/profiling, Admin browser support, Playwright config. Testing-1 owns Feature, shared runner/bootstrap and grouped execution; Testing-3 owns Public browser/component and other test layers. No production changes.
+- State: source correction and review of all 11 Admin E2E specs and Admin profiling spec complete; **actual qualification pending isolated browser execution**. Reviewed Admin test owners and current implementation for the four explicitly reported failure groups, plus other Admin tests. Exact historical individual logs not present in GitHub; local original directory remains `storage/framework/testing/qualification-d626db16-20261201`. Do not infer the remaining original failures from aggregate counts.
 
-- Reviewed Page Creation/Rich Text setup against `ManagesSitePageCreateDialog.php`, `SitePages.php`, Pages row and `AdminRichText.php`. Canonical shared real-UI helper removes duplicated modal setup; Page Creation now searches exact table link before/after reload rather than assuming new pages are on first page. Hidden public route 404 retained; Rich Text seven cases unchanged beyond setup. General source confirmed native top-layer Storage picker searchbox (not old Filament dropdown/combobox); autosave response now matches actual submitted header_name_visible field on hashed/plain Livewire endpoint. No application edits; source review only. Next Gallery/ordering, remaining Admin and config/discovery checks.
+## Published changes
 
-- Gallery source confirms List default, persisted session viewMode and current labelled readiness filter; previous fixes from Testing-1 retained. Wide mouse drag checks all four existing engine profiles, now additionally reverts to configured mobile viewport and taps the real fallback move button in mobile projects (not physical touch drag or Safari). Page ordering explicitly selects largest existing page size and asserts no next page, avoiding incidental pagination disabling drag. Dialog release now verifies real wheel instead of programmatic scroll (which may bypass overflow hidden). Playwright discovery repaired stale `artwork-fit.spec.mjs` glob (file absent, merged into `artwork-viewer.spec.mjs`) in three device projects; inform Testing-3, no Public test content changes. Source-only; no test cases removed.
+| Commit | Source-reviewed correction |
+| --- | --- |
+| `a28e9c56` | Dialog long-page baseline after explicit trigger visibility; exact scroll/gutter checks and wheel observations retained. Historical 551px displacement not conclusively diagnosed without trace. |
+| `cf737f90` | Expanded roster and worker record. |
+| `eab8fd70` | Shared real-UI Custom Page creation/search fixture, exact table link before/after reload; seven Rich Text scenarios retained; current native General Storage picker and field-specific Livewire response. |
+| `91728931` | Preserve Gallery wide-grid real drag; actual narrow device fallback tap in mobile profiles, Page ordering explicitly non-paginated, genuine dialog wheel unlock. Temporary config discovery adjustment superseded below. |
+| `358d977d` | Dashboard native checkbox autosave instead of switch; field-specific Dashboard/filter update waits; genuine wheel release and actual Help focus transition. |
+| `e74d5446` | Profiling separates legitimate iframe navigation from main document navigation, additionally checks main document time origin; console error checks preserved. |
+| `38b26ca4` | Testing-3 restored the separate Public artwork-fit spec; restore original three device-project match lists. No edits to Public test content. |
+
+All test scenarios retained. Source-only V8 syntax parsing of all 11 Admin E2E files, profiling, support and config succeeded at `38b26ca4` (module import/export syntax stripped for parser; no execution or import resolution). Exact configured file paths exist. No Playwright pass claimed.
+
+## Grouped runtime matrix — Testing-1 execution
+
+Use the existing `tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Browser --project=<name>` entrypoint from the synchronized clean testing root. Runner forces isolated Linux/Docker, disposable PostgreSQL and seeded fixtures, and forwards project/options to Playwright. No direct npm invocation against persistent Preview. Each project gets its own fresh database/fixture; include Public tests in the same project run rather than running each worker's paths separately. Preserve per-project stdout/stderr, exit code, test-results/traces, screenshots, HTML report and profiling JSON before next project overwrites them. Record exact candidate SHA/build; no automatic CI/deployment.
+
+| Project | Admin cases (source count, not actual discovery) |
+| --- | ---: |
+| e2e-chromium | 35 (all 11 Admin files) |
+| e2e-webkit-desktop | 9 (Gallery 2, Rich Text 7) |
+| e2e-webkit-mobile | 2 (Gallery) |
+| e2e-chromium-mobile | 2 (Gallery) |
+| profiling-chromium | 1 (3 measured flows) |
+| component-chromium | 0 (Public-only, Testing-3) |
+
+49 Admin project instances expected. Include all six projects in full campaign. Mobile emulation is not physical Safari. For any residual failure preserve first assertion, test/project, call log, DOM/trace, screenshot and relevant request/response; diagnose stale test vs implementation without weakening contracts. Prioritize common Page creation fixture failures first, then Rich Text, Gallery and scroll/geometry. No source changes based on speculation.
+
+**Blocker:** Chat workspace has no mounted Windows repository, Docker or PowerShell and no current browser runtime or historical complete traces. Testing-1 owns grouped execution; after actual results arrive, Testing-2 owns remaining Admin failure diagnosis. No protected data operation, CI, deployment or qualification acceptance performed.
