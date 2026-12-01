@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { createCustomPage, signIn } from '../../support/admin.mjs';
+import { callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
@@ -71,17 +71,9 @@ test('a delayed Storage options response cannot revert an editor save', async ({
     const received = new Promise(resolve => { optionsReceived = resolve; });
     const released = new Promise(resolve => { responseReleased = resolve; });
     let captured = false;
-    const containsCall = (request, method, argument) => {
-        if (request.method() !== 'POST') return false;
-        try {
-            return request.postDataJSON().components.some(component => component.calls.some(call =>
-                call.method === method && (argument === undefined || call.params[1] === argument)));
-        } catch {
-            return false;
-        }
-    };
+    const feedback = await observeAdminNotifications(page);
     const intercept = async route => {
-        if (captured || !containsCall(route.request(), 'callSchemaComponentMethod', 'loadMediaPage')) {
+        if (captured || !callsLivewireMethod(route.request(), 'callSchemaComponentMethod', 'loadMediaPage')) {
             return route.continue();
         }
         captured = true;
@@ -91,23 +83,26 @@ test('a delayed Storage options response cannot revert an editor save', async ({
         await route.fulfill({ response });
         responseReleased();
     };
-    await page.route('**/livewire-*/update', intercept);
+    await page.route(isLivewireUpdateUrl, intercept);
 
     try {
         await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
         await received;
         await editable.fill('First saved edit');
-        const firstSave = page.waitForResponse(response => containsCall(response.request(), 'callMountedAction'));
+        const firstSave = page.waitForResponse(response => callsLivewireMethod(response.request(), 'callMountedAction'));
         await modal.getByRole('heading', { name: 'Edit component' }).click();
         expect((await firstSave).ok()).toBe(true);
+        await expect.poll(async () => (await feedback()).some(message => message.status === 'success'),
+            { message: 'First edit must be saved while the older Storage response is still held' }).toBe(true);
         releaseResponse();
         await released;
         await page.waitForLoadState('networkidle');
         await expect(panel(modal, 'Image from Storage')).toBeHidden();
-        await page.unroute('**/livewire-*/update', intercept);
+        await expect(editable).toHaveText('First saved edit');
+        await page.unroute(isLivewireUpdateUrl, intercept);
 
         await editable.fill('Second saved edit');
-        const secondSave = page.waitForResponse(response => containsCall(response.request(), 'callMountedAction'));
+        const secondSave = page.waitForResponse(response => callsLivewireMethod(response.request(), 'callMountedAction'));
         await modal.getByRole('heading', { name: 'Edit component' }).click();
         expect((await secondSave).ok()).toBe(true);
         await page.keyboard.press('Escape');
@@ -117,7 +112,7 @@ test('a delayed Storage options response cannot revert an editor save', async ({
         await expect(editable).toHaveText('Second saved edit');
     } finally {
         releaseResponse();
-        await page.unroute('**/livewire-*/update', intercept);
+        await page.unroute(isLivewireUpdateUrl, intercept);
     }
 });
 
@@ -126,25 +121,28 @@ test('independent editors reject a genuinely stale Rich Text save', async ({ pag
     const otherPage = await context.newPage();
     await otherPage.goto(page.url());
     const second = await openExistingEditor(otherPage);
-    const savedAction = response => {
-        try {
-            return response.request().postDataJSON().components.some(component =>
-                component.calls.some(call => call.method === 'callMountedAction'));
-        } catch {
-            return false;
-        }
-    };
+    const savedAction = response => callsLivewireMethod(response.request(), 'callMountedAction');
+    const firstFeedback = await observeAdminNotifications(page);
+    const secondFeedback = await observeAdminNotifications(otherPage);
 
     await first.editable.fill('First editor saved this');
     const firstSave = page.waitForResponse(savedAction);
     await first.modal.getByRole('heading', { name: 'Edit component' }).click();
     expect((await firstSave).ok()).toBe(true);
+    await expect.poll(async () => (await firstFeedback()).some(message => message.status === 'success')).toBe(true);
 
     await second.editable.fill('Second editor attempted this');
     const secondSave = otherPage.waitForResponse(savedAction);
     await second.modal.getByRole('heading', { name: 'Edit component' }).click();
     expect((await secondSave).ok()).toBe(true);
-    await expect(second.modal.getByText('This component changed since the editor was opened. Reopen the editor.')).toBeVisible();
+    // Validation is surfaced by the canonical AdminNotifier, not solely
+    // by a field-local error on the mounted dialog. HTTP 200 is not success.
+    await expect.poll(async () => (await secondFeedback()).some(message =>
+        message.status === 'danger' && message.title === 'Component unchanged' &&
+        message.body === 'This component changed since the editor was opened. Reopen the editor.'
+    )).toBe(true);
+    expect((await secondFeedback()).filter(message => message.status === 'success')).toEqual([]);
+    await expect(second.modal).toBeVisible();
 
     await page.reload();
     first = await openExistingEditor(page);
@@ -160,12 +158,8 @@ test('closed picker openings and forged selections cannot insert an image', asyn
     // The opening token is registered before the option list is opened.
     await expect(picker().getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
 
-    const validation = page.waitForResponse(response => {
-        try {
-            return response.request().postDataJSON().components.some(component => component.calls.some(call =>
-                call.method === 'callSchemaComponentMethod' && call.params[1] === 'validateStorageImage'));
-        } catch { return false; }
-    });
+    const validation = page.waitForResponse(response =>
+        callsLivewireMethod(response.request(), 'callSchemaComponentMethod', 'validateStorageImage'));
     await picker().locator('[data-rich-text-media-picker]').evaluate(element => {
         const shell = element.closest('.admin-rich-text-editor-shell');
         const opening = window.Alpine.$data(shell).imageOpeningId;
@@ -184,12 +178,7 @@ test('closed picker openings and forged selections cannot insert an image', asyn
     const delivery = new Promise(resolve => { delivered = resolve; });
     let intercepted = false;
     const routeSelection = async route => {
-        let selection = false;
-        try {
-            selection = route.request().postDataJSON().components.some(component =>
-                Object.hasOwn(component.updates, 'mediaAssetId'));
-        } catch { /* Unrelated request. */ }
-        if (intercepted || !selection) return route.continue();
+        if (intercepted || !updatesLivewireField(route.request(), 'mediaAssetId')) return route.continue();
         intercepted = true;
         const response = await route.fetch();
         captured();
@@ -197,7 +186,7 @@ test('closed picker openings and forged selections cannot insert an image', asyn
         await route.fulfill({ response });
         delivered();
     };
-    await page.route('**/livewire-*/update', routeSelection);
+    await page.route(isLivewireUpdateUrl, routeSelection);
     try {
         await (await storageImageOption(modal)).click();
         await received;
@@ -207,14 +196,14 @@ test('closed picker openings and forged selections cannot insert an image', asyn
         await expect(picker()).toBeVisible();
         release();
         await delivery;
-        await page.unroute('**/livewire-*/update', routeSelection);
+        await page.unroute(isLivewireUpdateUrl, routeSelection);
         await page.waitForLoadState('networkidle');
         await expect(editable.locator('img[data-id]')).toHaveCount(0);
         await (await storageImageOption(modal)).click();
         await expect(editable.locator('img[data-id]')).toHaveCount(1);
     } finally {
         release();
-        await page.unroute('**/livewire-*/update', routeSelection);
+        await page.unroute(isLivewireUpdateUrl, routeSelection);
     }
 });
 

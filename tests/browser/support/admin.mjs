@@ -34,13 +34,40 @@ export async function findCustomPage(page, title) {
   return destination;
 }
 
+/** Recognize both the plain and hashed Livewire update endpoint. */
+export function isLivewireUpdateUrl(url) {
+  return /\/livewire(?:-[^/]+)?\/update$/.test(new URL(url).pathname);
+}
+
+export function callsLivewireMethod(request, method, argument) {
+  if (request.method() !== 'POST' || !isLivewireUpdateUrl(request.url())) return false;
+  try {
+    return request.postDataJSON().components.some(component =>
+      (component.calls ?? []).some(call => call.method === method &&
+        (argument === undefined || call.params?.[1] === argument)));
+  } catch {
+    return false;
+  }
+}
+
 /** Match a Livewire update by its submitted field, not by an obsolete route. */
 export function updatesLivewireField(request, field) {
-  if (request.method() !== 'POST' || !/\/livewire(?:-[^/]+)?\/update$/.test(new URL(request.url()).pathname)) return false;
+  if (request.method() !== 'POST' || !isLivewireUpdateUrl(request.url())) return false;
   try {
     return request.postDataJSON().components.some(component =>
       Object.keys(component.updates ?? {}).some(key => key === field || key.endsWith('.' + field)));
   } catch {
     return false;
   }
+}
+
+/** Observe genuine AdminNotifier feedback from the mounted interaction. */
+export async function observeAdminNotifications(page) {
+  await page.evaluate(() => {
+    window.__adminTestNotifications = [];
+    window.addEventListener('admin-header-notification', event => {
+      window.__adminTestNotifications.push(event.detail.notification ?? event.detail);
+    });
+  });
+  return () => page.evaluate(() => window.__adminTestNotifications);
 }
