@@ -115,7 +115,7 @@ it('edits per-artwork ALT text and publishes an uploaded image without changing 
     galleryFixturePrimary($artwork, $image);
     $publication = app(ArtworkPublicationService::class);
 
-    expect($publication->mediaReady($image))->toBeFalse();
+    expect($publication->canPublish($artwork))->toBeFalse();
     expect(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
 
     $dialog = app(ArtworkEditDialog::class);
@@ -131,7 +131,7 @@ it('edits per-artwork ALT text and publishes an uploaded image without changing 
 
     $primary = $artwork->artworkMedia()->where('role', 'primary')->firstOrFail();
     expect($primary->alt_text_override)->toBe($form['primary_alt_text'])
-        ->and($publication->mediaReady($image, $primary->alt_text_override))->toBeTrue();
+        ->and($publication->canPublish($artwork))->toBeTrue();
 
     $published = $publication->publish($artwork);
     expect($published->state)->toBe('published')
@@ -236,7 +236,7 @@ it('rejects a published artwork move to an unpublished Gallery without changing 
     $source = galleryFixtureCategory('published');
     $destination = galleryFixtureCategory('hidden');
     $artwork = galleryFixtureArtwork($source);
-    $asset = galleryFixtureAsset('video/mp4');
+    $asset = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $asset);
     app(ArtworkPublicationService::class)->publish($artwork);
     $auditsBefore = AuditEvent::query()->count();
@@ -266,7 +266,7 @@ it('rolls back every selected Gallery move when a published artwork cannot enter
     $destination = galleryFixtureCategory('hidden');
     $draft = galleryFixtureArtwork($source, ['position' => 0]);
     $published = galleryFixtureArtwork($source, ['position' => 1]);
-    galleryFixturePrimary($published, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($published, galleryFixtureReadyVideo());
     app(ArtworkPublicationService::class)->publish($published);
     galleryFixtureUnavailableAnalytics();
 

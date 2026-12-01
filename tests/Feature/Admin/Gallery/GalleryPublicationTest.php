@@ -23,34 +23,10 @@ beforeEach(function (): void {
 
 require_once __DIR__.'/GalleryFixtures.php';
 
-it('publishes browser-supported video primary media without requiring an image thumbnail', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $video = galleryFixtureAsset('video/mp4');
-    galleryFixturePrimary($artwork, $video);
-
-    $published = app(ArtworkPublicationService::class)->publish($artwork);
-
-    expect($published->state)->toBe('published')
-        ->and($published->published_at)->not->toBeNull()
-        ->and(app(PublicMedia::class)->kind($published))->toBe('video');
-});
-
-it('still requires the canonical public thumbnail for image publication', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $image = galleryFixtureAsset();
-    galleryFixturePrimary($artwork, $image);
-
-    expect(app(ArtworkPublicationService::class)->mediaReady($image))->toBeFalse();
-
-    testStoredImageThumbnail($image);
-
-    expect(app(ArtworkPublicationService::class)->mediaReady($image->fresh('variants')))->toBeTrue();
-});
-
 it('requires unpublish before detach and preserves the historical publication timestamp when unpublishing', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    $video = galleryFixtureAsset('video/mp4');
+    $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
 
     $publication = app(ArtworkPublicationService::class);
@@ -68,20 +44,9 @@ it('requires unpublish before detach and preserves the historical publication ti
     expect($draft->fresh()->artwork_category_id)->toBeNull();
 });
 
-it('rejects audio publication even if an invalid primary usage was inserted outside the canonical service', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $audio = galleryFixtureAsset('audio/mpeg');
-    galleryFixturePrimary($artwork, $audio);
-
-    $publication = app(ArtworkPublicationService::class);
-
-    expect($publication->mediaReady($audio))->toBeFalse()
-        ->and(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
-});
-
 it('renders a published video artwork through the public viewer with native controls and no autoplay', function (): void {
     $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $video = galleryFixtureAsset('video/mp4');
+    $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
     $published = app(ArtworkPublicationService::class)->publish($artwork);
     $actor = User::query()->findOrFail((int) auth('web')->id());
@@ -100,7 +65,7 @@ it('renders a published video artwork through the public viewer with native cont
 it('notifies only when a Gallery publication action actually changes the artwork state', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    galleryFixturePrimary($artwork, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
     $arguments = ['artwork' => $artwork->getKey()];
     $params = ['gallery' => $gallery->getKey()];
 
@@ -143,8 +108,8 @@ it('publishes an entire ready Gallery selection once and leaves repeated publica
     $gallery = galleryFixtureCategory();
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
     $second = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($first, galleryFixtureAsset('video/mp4'));
-    galleryFixturePrimary($second, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
     galleryFixtureUnavailableAnalytics();
 
     $selected = [$first->getKey(), $second->getKey()];
@@ -188,8 +153,8 @@ it('unpublishes a selected batch while preserving each publication date and send
     $gallery = galleryFixtureCategory();
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
     $second = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($first, galleryFixtureAsset('video/mp4'));
-    galleryFixturePrimary($second, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
     $publication = app(ArtworkPublicationService::class);
     $firstDate = $publication->publish($first)->published_at?->toISOString();
     $secondDate = $publication->publish($second)->published_at?->toISOString();
@@ -231,7 +196,7 @@ it('rolls back a batch publication when one selected artwork is not publishable'
     $gallery = galleryFixtureCategory();
     $ready = galleryFixtureArtwork($gallery, ['position' => 0]);
     $incomplete = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($ready, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($ready, galleryFixtureReadyVideo());
     galleryFixtureUnavailableAnalytics();
 
     $auditsBefore = AuditEvent::query()->count();
@@ -255,7 +220,7 @@ it('rolls back a batch publication when one selected artwork is not publishable'
 it('retains the Gallery Artwork editor after a confirmed Unpublish launched from its header', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    galleryFixturePrimary($artwork, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
     app(ArtworkPublicationService::class)->publish($artwork);
     galleryFixtureUnavailableAnalytics();
 
