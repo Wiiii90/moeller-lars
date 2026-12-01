@@ -123,7 +123,7 @@ final class GalleryHeroWorkspace extends Page
     #[Session]
     public int $sourcePerPage = 10;
 
-    /** @var list<int|string> */
+    /** @var list<mixed> Client selection is validated when resolving its semantic targets. */
     public array $selectedSourceIds = [];
 
     /** @var list<int> */

@@ -264,7 +264,7 @@ final class GalleryHeroResolver
      * Bulk-load selected identities. Only canonical Artwork eligibility and
      * available Storage media with ALT/preview enter the public group.
      *
-     * @param  list<array<string,int>>  $members
+     * @param  list<array{artwork_id?:int,media_asset_id?:int,title?:?string,year?:?int,month?:?int,day?:?int}>  $members
      * @return Collection<int,GalleryHeroCandidate>
      */
     private function selectedCandidates(array $members, ?int $sourceId = null, ?string $sourceName = null, bool $editorial = false): Collection

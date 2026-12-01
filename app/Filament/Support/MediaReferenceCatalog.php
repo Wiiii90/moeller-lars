@@ -352,6 +352,7 @@ final class MediaReferenceCatalog
         return $this->heroReferencesBySectionId = $references;
     }
 
+    /** @return EloquentCollection<int, SiteSection> */
     private function journalNodes(): EloquentCollection
     {
         return $this->nodes()
@@ -531,6 +532,7 @@ final class MediaReferenceCatalog
                     'video' => 'Video component',
                     'image' => 'Image component',
                     'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
+                    default => throw new \LogicException('Unexpected media component type.'),
                 };
                 $row = [
                     'reference_key' => 'node:'.$node->getKey().':component:'.($component['id'] ?? $index),

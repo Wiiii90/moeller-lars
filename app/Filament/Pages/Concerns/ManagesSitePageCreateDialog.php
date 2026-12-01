@@ -130,7 +130,6 @@ trait ManagesSitePageCreateDialog
                 (string) ($data['template'] ?? JournalTemplate::Blog->value),
             ),
             SiteSectionType::Gallery => $this->createGallerySection($name, $slug, (string) ($data['template'] ?? '')),
-            default => throw ValidationException::withMessages(['type' => 'Choose a supported page type.']),
         };
 
         if ($parentId !== null || $position !== null) {

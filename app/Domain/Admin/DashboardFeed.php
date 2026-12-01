@@ -657,9 +657,9 @@ final class DashboardFeed
         $editKey = ! $actionSummary && $status === 'success' && is_string($action)
             ? AdminActivityPresentation::editGroupKey(
                 $action,
-                (string) ($audit?->getAttribute('entity_type') ?? ''),
-                (int) ($audit?->getAttribute('entity_id') ?? 0),
-                (int) ($audit?->getAttribute('admin_user_id') ?? 0),
+                (string) ($audit->getAttribute('entity_type') ?? ''),
+                (int) ($audit->getAttribute('entity_id') ?? 0),
+                (int) ($audit->getAttribute('admin_user_id') ?? 0),
             )
             : null;
         $groupKey = $editKey === null ? null : 'edit:'.$editKey;

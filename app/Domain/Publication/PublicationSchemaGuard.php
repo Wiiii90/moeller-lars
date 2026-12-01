@@ -16,9 +16,7 @@ final class PublicationSchemaGuard
         // Both copy and restore depend on the exact same tracked table set.
         // Fail closed rather than silently leaving a newly tracked table out
         // of a successful incremental Commit.
-        if (count(PublicationSnapshot::RESTORE_TABLES) !== count(PublicationSnapshot::TABLES)
-            || array_diff(PublicationSnapshot::TABLES, PublicationSnapshot::RESTORE_TABLES) !== []
-            || array_diff(PublicationSnapshot::RESTORE_TABLES, PublicationSnapshot::TABLES) !== []) {
+        if (array_count_values(PublicationSnapshot::RESTORE_TABLES) != array_count_values(PublicationSnapshot::TABLES)) {
             throw new RuntimeException('Publication copy order does not cover every tracked table.');
         }
 

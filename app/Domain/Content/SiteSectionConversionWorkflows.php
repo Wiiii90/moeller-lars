@@ -276,27 +276,23 @@ trait SiteSectionConversionWorkflows
             return [$slug, JournalTemplate::Blog->value, null];
         }
 
-        if ($target === SiteSectionType::Gallery) {
-            if ($section->isHome()) {
-                // The protected start page is a Hero presentation, not an
-                // empty Artwork collection. Keep it independent of Galleries.
-                return [null, GalleryTemplate::HeroArtworks->value, null];
-            }
-
-            $gallerySlug = $slug;
-            if (ArtworkCategory::query()->where('slug', $gallerySlug)->exists()) {
-                throw ValidationException::withMessages(['type' => 'A Gallery configuration already uses this page slug.']);
-            }
-
-            $gallery = ArtworkCategory::query()->create([
-                'slug' => $gallerySlug,
-                'name' => (string) $section->getAttribute('title'),
-            ]);
-
-            return [$slug, GalleryTemplate::Standard->value, (int) $gallery->getKey()];
+        if ($section->isHome()) {
+            // The protected start page is a Hero presentation, not an
+            // empty Artwork collection. Keep it independent of Galleries.
+            return [null, GalleryTemplate::HeroArtworks->value, null];
         }
 
-        throw ValidationException::withMessages(['type' => 'Choose a supported page type.']);
+        $gallerySlug = $slug;
+        if (ArtworkCategory::query()->where('slug', $gallerySlug)->exists()) {
+            throw ValidationException::withMessages(['type' => 'A Gallery configuration already uses this page slug.']);
+        }
+
+        $gallery = ArtworkCategory::query()->create([
+            'slug' => $gallerySlug,
+            'name' => (string) $section->getAttribute('title'),
+        ]);
+
+        return [$slug, GalleryTemplate::Standard->value, (int) $gallery->getKey()];
     }
 
     private function conversionSlug(SiteSection $section, bool $forGallery): string

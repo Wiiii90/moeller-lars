@@ -29,6 +29,7 @@ class ArtworkCategory extends Model
         ];
     }
 
+    /** @return HasOne<SiteSection, $this> */
     public function siteSection(): HasOne
     {
         return $this->hasOne(SiteSection::class, 'artwork_category_id');

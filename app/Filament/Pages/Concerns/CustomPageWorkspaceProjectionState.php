@@ -213,7 +213,7 @@ trait CustomPageWorkspaceProjectionState
         $validTargets = [];
         $activeTarget = null;
         foreach ($this->settings()->components() as $index => $block) {
-            if (is_array($block) && is_string($block['type'] ?? null)) {
+            if (is_string($block['type'] ?? null)) {
                 $target = $index.':'.$block['type'];
                 $validTargets[] = $target;
                 if (($block['id'] ?? null) === $this->selectedCustomComponentId) {
@@ -475,7 +475,7 @@ trait CustomPageWorkspaceProjectionState
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
                 'name' => trim((string) ($block['name'] ?? '')) ?: match ($type) {
                     'layout' => CustomPageSetting::layoutLabel($block, $blocks),
-                    'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: (self::COMPONENT_LABELS[$type] ?? 'Component'),
+                    'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: self::COMPONENT_LABELS[$type],
                     default => self::COMPONENT_LABELS[$type] ?? 'Component',
                 },
                 'content' => $content,

@@ -727,7 +727,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()->value ?? '';
     }
 
     public function changeJournalTemplate(int $sectionId, string $template): string
@@ -750,7 +750,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()->value ?? '';
     }
 
     private function loadSections(bool $navigationChanged = false): void
@@ -1004,7 +1004,7 @@ final class SitePages extends Page
             'id' => (int) $section->getKey(),
             'type' => $type->value,
             'is_home' => $section->isHome(),
-            'template' => $journalTemplate?->value ?? $galleryTemplate?->value,
+            'template' => $journalTemplate->value ?? $galleryTemplate?->value,
             'type_label' => $type->label(),
             'title' => (string) $section->getAttribute('title'),
             'navigation_label' => $navigationLabel,

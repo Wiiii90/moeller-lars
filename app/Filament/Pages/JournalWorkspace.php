@@ -334,7 +334,7 @@ final class JournalWorkspace extends Page
         }
     }
 
-    public function journalStagePreviewUrl(): ?string
+    public function journalStagePreviewUrl(): string
     {
         if ($this->journalStagePanel === 'new'
             || ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null)) {

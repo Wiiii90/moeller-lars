@@ -16,7 +16,11 @@ use Illuminate\Validation\ValidationException;
  */
 final class CustomPageComponentPageService
 {
-    /** @return array{string,string} */
+    /**
+     * @phpstan-assert 'gallery'|'hero_artworks'|'blog'|'exhibitions' $type
+     *
+     * @return array{string,string}
+     */
     public static function template(string $type): array
     {
         return match ($type) {
@@ -134,7 +138,7 @@ final class CustomPageComponentPageService
         $oldTitle = (string) $page->getAttribute('title');
         $page->setAttribute('title', $title);
         if ((string) $page->getAttribute('navigation_label') === $oldTitle) {
-            $page->setAttribute('navigation_label', $title);
+            $page->setAttribute('navigation_label', SiteSection::defaultNavigationLabel($title));
         }
         $page->save();
         app(AdminAuditService::class)->record(

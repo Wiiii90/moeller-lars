@@ -83,7 +83,7 @@ final class ArtistImageLayout extends Extension
             // Reserve the validated thumbnail's real intrinsic width before
             // decode; a long caption may never enlarge an unloaded image.
             $image = $rendered[0];
-            if (($metadata['width'] ?? 0) > 0 && ($metadata['height'] ?? 0) > 0) {
+            if (($metadata['width'] ?? 0) > 0 && $metadata['height'] > 0) {
                 // Match complete attributes, never text inside an ALT or URL.
                 $image = preg_replace_callback(
                     '/\s+([^\s=\/>]+)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?/',

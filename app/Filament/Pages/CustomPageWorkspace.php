@@ -97,7 +97,7 @@ final class CustomPageWorkspace extends Page
     /** @var list<array{label:string,value:string,description:string}> */
     public array $metrics = [];
 
-    /** @var list<array<string, mixed>> */
+    /** @var list<mixed> Client state validated before using the workspace projection. */
     public array $components = [];
 
     public int $unfilteredComponentCount = 0;

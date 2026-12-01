@@ -315,7 +315,7 @@ trait GalleryWorkspaceUploadSettings
             return;
         }
         $state = $this->galleryStageSettingsData;
-        if (! is_array($state) || ! array_key_exists('info_enabled', $state)) {
+        if (! array_key_exists('info_enabled', $state)) {
             return;
         }
 

@@ -288,9 +288,6 @@ final class CustomPageSetting extends Model
 
         $roots = [];
         foreach ($blocks as $index => $block) {
-            if (! is_array($block)) {
-                continue;
-            }
             $block['_root_index'] ??= $index;
             $areaId = $block['layout_area_id'] ?? null;
             if (is_string($areaId) && array_key_exists($areaId, $areas)) {
@@ -496,7 +493,7 @@ final class CustomPageSetting extends Model
      * A Layout cannot be removed while it still owns page components.
      * Supply the remaining component sequence for an exact deletion check.
      *
-     * @param  list<array<string, mixed>>  $remaining
+     * @param  list<mixed>  $remaining
      */
     public static function canDeleteComponent(array $component, array $remaining = []): bool
     {
@@ -939,9 +936,6 @@ final class CustomPageSetting extends Model
                     throw ValidationException::withMessages(['blocks' => 'A page can contain at most one Legal Disclaimer component.']);
                 }
             }
-        }
-        if ($legalDisclaimerCount > 1) {
-            throw ValidationException::withMessages(['blocks' => 'A page can contain at most one Legal Disclaimer component.']);
         }
     }
 

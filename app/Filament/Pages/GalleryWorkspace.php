@@ -111,7 +111,7 @@ final class GalleryWorkspace extends Page
     /** Successfully staged new assets in the active upload batch. */
     public int $directPrimaryBatchAddedCount = 0;
 
-    /** @var list<array{media_asset_id:int,title:string,filename:string,reused:bool,form:array<string,mixed>}> */
+    /** @var list<array{media_asset_id:int,title:string,filename:string,reused?:mixed,form?:mixed}> */
     public array $pendingBatchArtworkMedia = [];
 
     public string $search = '';
@@ -366,7 +366,7 @@ final class GalleryWorkspace extends Page
         };
     }
 
-    public function galleryStagePreviewUrl(): ?string
+    public function galleryStagePreviewUrl(): string
     {
         if (($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null)
             || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId !== null)) {

@@ -75,15 +75,15 @@ final class AdminActivityPresentation
         }
 
         $items = is_array($summary['items'] ?? null) ? $summary['items'] : [];
-        $count = is_array($summary) ? max(0, (int) ($summary['count'] ?? 0)) : 0;
+        $count = max(0, $summary['count'] ?? 0);
         if ($count === 1 && isset($items[0])) {
-            $field = trim((string) ($items[0]['label'] ?? 'Setting'));
+            $field = trim($items[0]['label']);
 
             return $subject.': '.$field.' updated';
         }
 
         if ($count > 1 && isset($items[0])) {
-            return $subject.': '.trim((string) ($items[0]['label'] ?? 'Setting'))
+            return $subject.': '.trim($items[0]['label'])
                 .' +'.($count - 1).' more change'.($count === 2 ? '' : 's');
         }
 

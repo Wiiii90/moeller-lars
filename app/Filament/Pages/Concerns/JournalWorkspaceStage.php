@@ -488,11 +488,9 @@ trait JournalWorkspaceStage
                 }
             });
         } catch (ValidationException $exception) {
-            if ($failedId !== null) {
-                $this->selectedJournalEntryId = $failedId;
-                $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
-                $this->publishJournalEditorPreview();
-            }
+            $this->selectedJournalEntryId = $failedId;
+            $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
+            $this->publishJournalEditorPreview();
             $this->notifyValidationFailure('Selected Journal changes were not submitted', $exception);
 
             return;
