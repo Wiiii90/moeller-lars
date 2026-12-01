@@ -1009,41 +1009,16 @@
 }
 
 
-/* A receiver with no stationary children has no resting height. During
- * an eligible native hierarchy drag, it gets a real landing slot BELOW
- * the parent. Derive emptiness from the current Sortable DOM: a source
- * that just lost its last child remains a valid receiver in this gesture.
- * Do not give the moving item's own receiver a landing slot. */
+/* A truly empty receiving list needs a hit box for native Sortable.
+ * Keep it inside the parent's bottom edge, away from the ordering rail.
+ * It remains invisible: the native insertion opening is the only preview. */
 body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
-    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) {
+    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item])) {
     position: relative;
-    min-width: 0;
+    z-index: 1;
+    min-height: 1.25rem;
+    margin-block-start: -1.25rem;
     margin-inline-start: calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column));
-}
-body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
-    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)))::before {
-    content: "Drop inside";
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
-    height: 1.65rem;
-    margin: 0 .25rem;
-    padding-inline: .5rem;
-    border: 1px dashed var(--admin-line-strong);
-    color: var(--admin-muted);
-    font-size: var(--admin-font-size-table-compact);
-    pointer-events: none;
-}
-body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
-    [data-drop-target]:has(> .sortable-ghost):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)))::before {
-    border-color: var(--admin-accent);
-    background: color-mix(in srgb, var(--admin-accent) 9%, var(--admin-surface));
-    color: var(--admin-accent-strong);
-}
-/* Keep the ghost's full row width; only the empty landing slot is inset. */
-body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
-    [data-drop-target]:not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) > .sortable-ghost {
-    margin-inline-start: calc(-1 * (var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column)));
 }
 
 /* The native ghost is hidden by Alpine; indicate root placement in BOTH
@@ -1072,10 +1047,6 @@ body.sorting .admin-pages__root-rows:has(> .sortable-ghost:first-child)::before 
     border-top: 1px solid var(--admin-line-strong);
     pointer-events: none;
 }
-body.sorting [data-drop-target]:has(> .sortable-ghost):has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)) {
-    box-shadow: inset 2px 0 var(--admin-accent);
-}
-
 /* Native Sortable owns both sibling and inter-level drag gestures. */
 .admin-hierarchy__group { position: relative; }
 .admin-hierarchy__header { position: relative; }
