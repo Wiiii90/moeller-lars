@@ -77,6 +77,8 @@ Exhibitions are intentionally different: `loadExhibitionMetrics()` still reads t
 
 **Current Journal media rendering work (source checked through `dev@47f1b084`):** [JournalMediaRenderer::render()](../../app/Domain/Content/JournalMediaRenderer.php) resolves visible caption credit and effective copyright only when `showCaption` is enabled. The existing independent copyright/inheritance flags still govern a visible caption; stored metadata and accessible alternative text are unchanged. Resolve the original media URL once when inline video playback or the viewer requires it, reusing the URL for both video source and viewer attributes. A plain image without the viewer needs only its existing preview variant URL. This is per-render avoidance of unnecessary resolution, not a new cache, a relaxation of media authorization or removal of other relation/variant queries. [JournalMediaCaptionTest](../../tests/Integration/Content/JournalMediaCaptionTest.php) adds hidden-caption accessibility assertions and a mocked single original-URL resolution for a viewer-enabled video. Source inspected; no test execution or latency measurement. The [Public Journal contract](../public/site.md#journals) remains the authority for visual composition.
 
+**Exhibition listing (source reviewed at `dev@76121aae`):** `JournalWorkspace::loadExhibitions()` applies Site Section, state and search predicates to a lightweight Exhibition projection. Timing filtering and chronology are evaluated in memory using one request-local date; `ExhibitionChronology::order()` computes each object's sort key once before comparison. The filtered collection is counted and paginated before loading Cover usages with their MediaAsset variants. This avoids loading Cover relationships for every matching Exhibition; it does not eliminate the full matching lightweight record set or separate unfiltered metrics query. The canonical [chronology](../content/exhibitions.md#automatic-exhibition-chronology) remains independent of Gallery-media order and Blog manual positions. No query-count, memory or browser latency benchmark has been run here.
+
 ## Filesystem and storage accounting
 
 - normal Dashboard/Storage navigation must not recursively walk the entire media filesystem;
@@ -115,10 +117,6 @@ Matomo remains canonical human analytics.
 - reporting has bounded timeouts/stale-unavailable behavior;
 - Matomo failure must not delay unrelated admin pages;
 - prefer bounded/bulk retrieval over many sequential external requests.
-
-## Exhibition list and chronology
-
-**Source reviewed at `dev@76121aae`:** `JournalWorkspace::loadExhibitions()` applies Site Section, state and search predicates to a lightweight Exhibition projection. Timing filtering and chronology are evaluated in memory using one request-local date; `ExhibitionChronology::order()` computes each object's sort key once before comparison. The filtered collection is counted and paginated before loading Cover usages with their MediaAsset variants. This avoids loading Cover relationships for every matching Exhibition; it does not eliminate the full matching lightweight record set or separate unfiltered metrics query. The canonical [chronology](../content/exhibitions.md#automatic-exhibition-chronology) remains independent of Gallery-media order and Blog manual positions. No query-count, memory or browser latency benchmark has been run here.
 
 ## Geocoding
 
