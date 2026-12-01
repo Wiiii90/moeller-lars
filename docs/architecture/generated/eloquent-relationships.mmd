@@ -11,66 +11,80 @@ flowchart LR
     M9["AuditEvent"]
     M10["BlogPost"]
     M11["ContactMessage"]
-    M12["CustomPageSetting"]
-    M13["CvEntry"]
-    M14["DailyMetric"]
-    M15["Exhibition"]
-    M16["HomePresentationSetting"]
-    M17["JournalEntryMedia"]
-    M18["JournalSetting"]
-    M19["MediaAsset"]
-    M20["MediaVariant"]
-    M21["PublicContentSetting"]
-    M22["PublicationCheckpoint"]
-    M23["PublicationCheckpointEvent"]
-    M24["Redirect"]
-    M25["SiteSection"]
-    M26["User"]
-    M1 -->|adminUser| M26
+    M12["CustomPageModule"]
+    M13["CustomPageSetting"]
+    M14["CvEntry"]
+    M15["DailyMetric"]
+    M16["Exhibition"]
+    M17["ExhibitionOrganizerPreset"]
+    M18["ExhibitionVenuePreset"]
+    M19["GalleryHeroSetting"]
+    M20["JournalEntryMedia"]
+    M21["JournalSetting"]
+    M22["MediaAsset"]
+    M23["MediaRightsArtifact"]
+    M24["MediaVariant"]
+    M25["PublicContentSetting"]
+    M26["PublicationCheckpoint"]
+    M27["PublicationCheckpointEvent"]
+    M28["Redirect"]
+    M29["SiteSection"]
+    M30["User"]
+    M1 -->|adminUser| M30
     M1 -->|auditEvent| M9
     M2 -->|auditEvent| M9
     M2 -->|projection| M3
     M4 -->|auditEvent| M9
-    M4 -->|publicationCheckpoint| M22
-    M4 -->|user| M26
+    M4 -->|publicationCheckpoint| M26
+    M4 -->|user| M30
     M5 -->|artworkMedia| M8
     M5 -->|category| M6
-    M5 -->|mediaAssets| M19
+    M5 -->|mediaAssets| M22
     M6 -->|artworks| M5
-    M6 -->|siteSection| M25
+    M6 -->|siteSection| M29
     M8 -->|artwork| M5
-    M8 -->|mediaAsset| M19
+    M8 -->|mediaAsset| M22
     M9 -->|activityOrderingEvent| M2
-    M9 -->|adminUser| M26
-    M9 -->|publicationCheckpointEvent| M23
-    M10 -->|mediaUsages| M17
-    M10 -->|siteSection| M25
-    M12 -->|siteSection| M25
-    M13 -->|imageMediaAsset| M19
-    M15 -->|mediaUsages| M17
-    M15 -->|siteSection| M25
-    M16 -->|siteSection| M25
-    M16 -->|skipTargetSection| M25
-    M17 -->|blogPost| M10
-    M17 -->|exhibition| M15
-    M17 -->|mediaAsset| M19
-    M18 -->|siteSection| M25
-    M19 -->|artworks| M5
-    M19 -->|cvEntries| M13
-    M19 -->|journalEntryMedia| M17
-    M19 -->|siteIdentitySettings| M21
-    M19 -->|variants| M20
-    M20 -->|mediaAsset| M19
-    M21 -->|faviconMediaAsset| M19
-    M22 -->|adminUser| M26
-    M22 -->|auditEventLinks| M23
-    M22 -->|parent| M22
-    M22 -->|source| M22
-    M23 -->|auditEvent| M9
-    M23 -->|checkpoint| M22
-    M25 -->|artworkCategory| M6
-    M25 -->|children| M25
-    M25 -->|customPageSetting| M12
-    M25 -->|journalSetting| M18
-    M25 -->|parent| M25
-    M26 -->|auditEvents| M9
+    M9 -->|adminUser| M30
+    M9 -->|publicationCheckpointEvent| M27
+    M10 -->|customPageModule| M12
+    M10 -->|mediaUsages| M20
+    M10 -->|siteSection| M29
+    M12 -->|artworkCategory| M6
+    M12 -->|customPageSetting| M13
+    M12 -->|exhibitions| M16
+    M12 -->|heroSetting| M19
+    M12 -->|journalSetting| M21
+    M12 -->|posts| M10
+    M13 -->|modules| M12
+    M13 -->|siteSection| M29
+    M14 -->|imageMediaAsset| M22
+    M16 -->|customPageModule| M12
+    M16 -->|mediaUsages| M20
+    M16 -->|siteSection| M29
+    M19 -->|customPageModule| M12
+    M19 -->|siteSection| M29
+    M20 -->|blogPost| M10
+    M20 -->|exhibition| M16
+    M20 -->|mediaAsset| M22
+    M21 -->|customPageModule| M12
+    M21 -->|siteSection| M29
+    M22 -->|artworks| M5
+    M22 -->|cvEntries| M14
+    M22 -->|journalEntryMedia| M20
+    M22 -->|siteIdentitySettings| M25
+    M22 -->|variants| M24
+    M24 -->|mediaAsset| M22
+    M25 -->|faviconMediaAsset| M22
+    M26 -->|adminUser| M30
+    M26 -->|auditEventLinks| M27
+    M26 -->|parent| M26
+    M26 -->|source| M26
+    M27 -->|auditEvent| M9
+    M27 -->|checkpoint| M26
+    M29 -->|artworkCategory| M6
+    M29 -->|children| M29
+    M29 -->|customPageSetting| M13
+    M29 -->|journalSetting| M21
+    M29 -->|parent| M29
+    M30 -->|auditEvents| M9
