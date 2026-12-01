@@ -5,29 +5,53 @@
 }
 
 /*
- * The document is the sole Public scroll container. Classic desktop
- * scrollbars otherwise change its content width as routes gain/lose vertical
- * overflow, moving the shared header, content and navigation hit targets.
- * Hide only the document scrollbar chrome: native wheel, keyboard, touch,
- * focus and anchor scrolling continue. No gutter, body-width compensation,
- * layout observer, nested scroller or replacement scrollbar is created.
- * This deliberately does not apply to the separate Admin document.
+ * The document remains the sole Public scroll container. Reserve equal
+ * native gutters on classic-scrollbar platforms so short/long routes
+ * and temporary modal locks share one centered content axis. Overlay
+ * scrollbar platforms retain their native zero-space behavior.
+ * The separate Admin document is deliberately unaffected.
  */
 html:has(> body.public-site) {
     width: 100%;
     max-width: 100%;
-    scrollbar-width: none;
+    scrollbar-gutter: stable both-edges;
+    scrollbar-width: thin;
+    scrollbar-color: #858585 transparent;
 }
 
-html:has(> body.public-site)::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+@media (forced-colors: active) {
+    html:has(> body.public-site) {
+        scrollbar-color: auto;
+        scrollbar-width: auto;
+    }
 }
 
-/* The document remains scrollable and sticky headers work on short and long
- * pages. Only an open native fullscreen viewer or exhibition map locks the
- * same root scrolling; neither reserves a scrollbar gutter when locked. */
+/* Older engines without standard scrollbar styling use a quiet, narrow
+ * native WebKit scrollbar instead. No extra scroll container or script. */
+@supports not (scrollbar-width: thin) {
+    html:has(> body.public-site)::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    html:has(> body.public-site)::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    html:has(> body.public-site)::-webkit-scrollbar-thumb {
+        border: 2px solid transparent;
+        border-radius: 8px;
+        background: #858585;
+        background-clip: padding-box;
+    }
+
+    html:has(> body.public-site)::-webkit-scrollbar-thumb:hover {
+        background-color: #626262;
+    }
+}
+
+/* Lock only native root scrolling while an Artwork Viewer or exhibition
+ * map is open. The stable native gutters also apply to this locked state. */
 html:has(> body.public-site :is(.exhibition-map-dialog:modal, .artwork-viewer[open])) {
     overflow: hidden;
 }
