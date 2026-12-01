@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Publication\PublicationService;
+use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\User;
@@ -47,7 +49,7 @@ it('denies public delivery of an unreferenced original even after publication, w
         ->assertNotFound();
 });
 
-it('serves a page image only while its reference is part of the committed public website', function (): void {
+it('serves a page image only while its complete reference is visible on the committed public website', function (bool $insideLayout): void {
     Storage::fake('public-media-publication-test');
     config(['media.disk' => 'public-media-publication-test']);
 
@@ -91,7 +93,11 @@ it('serves a page image only while its reference is part of the committed public
         'media_asset_id' => (int) $asset->getKey(),
         'image_decorative' => false,
     ];
-    $settings->update(['blocks' => [$publishedImage]]);
+    $layout = $insideLayout ? CustomPageSetting::layoutBlock(true) : null;
+    if ($layout !== null) {
+        $publishedImage['layout_area_id'] = $layout['areas'][0]['id'];
+    }
+    $settings->update(['blocks' => $layout === null ? [$publishedImage] : [$layout, $publishedImage]]);
     $editor->updatePlacement($page, 'published', null);
 
     $url = route('media.original', ['mediaAsset' => $asset->getKey()]);
@@ -135,7 +141,10 @@ it('serves a page image only while its reference is part of the committed public
     $this->actingAs($actor, 'web');
 
     // An editorial change must not leak before the next explicit Commit.
-    $settings->update(['blocks' => [[...$publishedImage, 'published' => false]]]);
+    // In a Layout, keep the image itself published; the parent owns visibility.
+    $settings->update(['blocks' => $layout === null
+        ? [[...$publishedImage, 'published' => false]]
+        : [[...$layout, 'published' => false], $publishedImage]]);
     $this->get($url)->assertOk();
     $this->get($variantUrl)->assertOk();
 
@@ -146,4 +155,9 @@ it('serves a page image only while its reference is part of the committed public
 
     // Removing the public reference does not delete the underlying stored file.
     Storage::disk(config('media.disk'))->assertExists($originalKey);
-});
+    Storage::disk(config('media.disk'))->assertExists($variantKey);
+    expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBeTrue();
+})->with([
+    'root image hidden directly' => [false],
+    'published image inside a hidden Layout' => [true],
+]);
