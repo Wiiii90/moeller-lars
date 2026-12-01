@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Content\HomePresentationResolver;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
@@ -84,11 +83,11 @@ it('autosaves every content heading control without submitting the Pages Edit ac
 });
 
 it('autosaves Home heading controls and preserves existing settings and public display', function (): void {
-    $section = app(HomePresentationResolver::class)->settings()->siteSection;
+    $section = SiteSection::query()->where('is_home', true)->sole();
     expect($section)->toBeInstanceOf(SiteSection::class);
 
     $dialog = Livewire::test(SitePages::class)
-        ->mountAction('editHome')
+        ->mountAction('editPage', ['section' => $section->id])
         ->assertSet('mountedActions.0.data.content_heading_enabled', false);
 
     $dialog->set('mountedActions.0.data.content_heading_enabled', true)
@@ -108,7 +107,7 @@ it('autosaves Home heading controls and preserves existing settings and public d
 
     $dialog->call('unmountAction');
     Livewire::test(SitePages::class)
-        ->mountAction('editHome')
+        ->mountAction('editPage', ['section' => $section->id])
         ->assertSet('mountedActions.0.data.content_heading_enabled', true)
         ->assertSet('mountedActions.0.data.content_heading_alignment', 'right')
         ->assertSet('mountedActions.0.data.content_heading_divider', 'thin')
@@ -125,7 +124,7 @@ it('autosaves Home heading controls and preserves existing settings and public d
         ->assertSee('Studio');
 });
 
-it('can hide and restore a Page heading without discarding the optional style or repeating audits', function (): void {
+it('can inherit and restore a Page heading without discarding the optional style or repeating audits', function (): void {
     $section = app(SiteSectionEditorialService::class)->createCustomPage('Studio Page', 'autosave-studio');
     $page = Livewire::test(SitePages::class)->mountAction('editPage', ['section' => $section->getKey()])
         ->set('mountedActions.0.data.content_heading_enabled', true)
@@ -139,6 +138,7 @@ it('can hide and restore a Page heading without discarding the optional style or
 
     $page->set('mountedActions.0.data.content_heading_enabled', false);
     expect($section->fresh()->content_heading_enabled)->toBeFalse()
+        ->and($section->fresh()->content_heading_mode)->toBe('inherit')
         ->and($section->fresh()->content_heading_override)->toBe('Override');
 
     $page->call('unmountAction');
@@ -191,11 +191,11 @@ it('creates a Custom Page with its heading authored through the shared Pages for
 });
 
 it('keeps Home identity and heading in Pages Edit without changing its root route', function (): void {
-    $home = app(HomePresentationResolver::class)->settings()->siteSection;
+    $home = SiteSection::query()->where('is_home', true)->sole();
     $page = Livewire::test(SitePages::class)
-        ->mountAction('editHome')
-        ->assertSet('mountedActions.0.data.public_path', '/')
-        ->assertSet('mountedActions.0.data.parent_page', 'Top level')
+        ->mountAction('editPage', ['section' => $home->id])
+        ->assertSet('mountedActions.0.data.slug', '/')
+        ->assertSet('mountedActions.0.data.home_parent_page', 'Top level')
         ->assertSet('mountedActions.0.data.position', 1);
 
     $page->set('mountedActions.0.data.name', 'Atelier')
@@ -213,9 +213,9 @@ it('keeps Home identity and heading in Pages Edit without changing its root rout
 });
 
 it('rejects stale Home identity edits without overwriting another editor or notifying', function (): void {
-    $home = app(HomePresentationResolver::class)->settings()->siteSection;
-    $first = Livewire::test(SitePages::class)->mountAction('editHome');
-    $stale = Livewire::test(SitePages::class)->mountAction('editHome');
+    $home = SiteSection::query()->where('is_home', true)->sole();
+    $first = Livewire::test(SitePages::class)->mountAction('editPage', ['section' => $home->id]);
+    $stale = Livewire::test(SitePages::class)->mountAction('editPage', ['section' => $home->id]);
     $first->fillForm(['name' => 'Current studio'])->callMountedAction()->assertHasNoFormErrors();
     $audits = AuditEvent::query()->count();
     $notifications = AdminNotification::query()->count();
