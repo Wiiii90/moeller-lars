@@ -87,8 +87,34 @@ it('re-anchors Automatic Sequential rotation when a ranking or candidate definit
     'group size' => [['group_size' => 5]],
     'ranking' => [['source_rule' => 'newest_media_added']],
     'per Gallery' => [['selection_mode' => 'per_gallery']],
-    'individual exclusion' => [['disabled_auto_artwork_ids' => [1]]],
 ]);
+
+it('re-anchors Automatic Sequential rotation when an actual selected Artwork is excluded', function (): void {
+    $category = heroDomainCategory();
+    $first = heroDomainArtwork($category, 'First');
+    $second = heroDomainArtwork($category, 'Second', 1);
+    $third = heroDomainArtwork($category, 'Third', 2);
+    $anchor = CarbonImmutable::parse('2026-08-01T00:00:00Z');
+    CarbonImmutable::setTestNow($anchor);
+    $settings = heroDomainSettings(['display_strategy' => 'sequential', 'group_size' => 3]);
+    $service = app(GalleryHeroConfigurationService::class);
+    $service->setRegularGalleriesEnabled($settings, [$category->id], true);
+    $resolver = app(GalleryHeroResolver::class);
+    expect($resolver->resolve($settings->fresh(), $anchor)['group']->map->key()->all())
+        ->toBe(heroArtworkKeys($first, $second, $third));
+
+    $changedAt = $anchor->addDays(2);
+    CarbonImmutable::setTestNow($changedAt);
+    expect($service->setAutomaticCandidateEnabled($settings, $first->id, false))->toBeTrue();
+    $configuration = $service->configuration($settings->fresh());
+    $resolution = $resolver->resolve($settings->fresh(), $changedAt);
+    expect($configuration['rotation_started_at'])->toBe($changedAt->toIso8601String())
+        ->and($resolution['group']->map->key()->all())->toBe(heroArtworkKeys($second, $third))
+        ->and($resolution['current']->key())->toBe('artwork:'.$second->id);
+    CarbonImmutable::setTestNow($changedAt->addHour());
+    expect($service->setAutomaticCandidateEnabled($settings, $first->id, false))->toBeFalse()
+        ->and($service->configuration($settings->fresh())['rotation_started_at'])->toBe($changedAt->toIso8601String());
+});
 
 it('keeps the existing Sequential anchor for semantically unchanged settings and display-only changes', function (): void {
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-01T00:00:00Z'));

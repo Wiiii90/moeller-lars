@@ -33,7 +33,7 @@ function heroSourcePaginationGallery(int $index): ArtworkCategory
 {
     $gallery = new ArtworkCategory;
     $gallery->fill([
-        'slug' => sprintf('home-source-pagination-%02d', $index),
+        'slug' => sprintf('hero-source-pagination-%02d', $index),
         'name' => sprintf('Gallery %02d', $index),
     ]);
     $gallery->save();
@@ -109,11 +109,19 @@ it('resets source pagination and visible selection when searching or changing th
     expect($component->instance()->sourceRows()->total())->toBe(0);
 });
 
-it('persists selected source changes with every audit and exactly one notification then stays silent on no-op', function (): void {
+it('persists selected source changes with one batched audit and exactly one notification then stays silent on no-op', function (): void {
     $settings = heroSourcePaginationSettings();
     $first = heroSourcePaginationGallery(2);
     $second = heroSourcePaginationGallery(4);
+    $hidden = heroSourcePaginationGallery(12);
+    $service = app(GalleryHeroConfigurationService::class);
+    $original = $settings->fresh()->configuration();
     $before = AuditEvent::query()->count();
+    // A mixed eligible/ineligible batch is atomic; never enable a subset.
+    expect(fn () => $service->setRegularGalleriesEnabled($settings, [$first->id, $hidden->id], true))
+        ->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($settings->fresh()->configuration())->toBe($original)
+        ->and(AuditEvent::query()->count())->toBe($before);
     $editor = Livewire::test(GalleryHeroWorkspace::class, ['section' => $settings->site_section_id])->set('selectedSourceIds', [$first->id, $second->id]);
     expect($editor->instance()->selectedSourceCapabilities())->toBe([
         'enable' => true,
