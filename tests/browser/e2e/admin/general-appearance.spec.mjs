@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
@@ -22,7 +22,7 @@ test('General keeps the same Preview frame through autosaves, tab switches and s
   const choose = async value => {
     await titleTab.click();
     if (await visibility.inputValue() === value) return;
-    const saved = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/livewire/update'));
+    const saved = page.waitForResponse(response => updatesLivewireField(response.request(), 'header_name_visible'));
     await visibility.selectOption(value);
     expect((await saved).ok()).toBe(true);
     await expect(visibility).toHaveValue(value);
@@ -65,15 +65,15 @@ test('General Site icon retains searchable Storage dropdown outside the clipped 
   await page.goto('/admin/general');
 
   const siteIcon = page.locator('.general-site-icon-control');
-  const trigger = siteIcon.locator('.fi-select-input-btn');
+  const trigger = siteIcon.getByRole('combobox');
   await expect(trigger).toBeVisible();
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
 
-  const dropdown = siteIcon.locator('.fi-dropdown-panel');
+  const dropdown = siteIcon.locator('.admin-media-picker__dropdown');
   await expect(dropdown).toBeVisible();
 
-  const search = dropdown.getByRole('combobox');
+  const search = dropdown.getByRole('searchbox', { name: 'Search Storage by filename or ALT text', exact: true });
   await expect(search).toBeVisible();
   await search.fill('no-browser-fixture-asset-matches-this-name');
   await expect(dropdown.getByText('No matching files in Storage')).toBeVisible();

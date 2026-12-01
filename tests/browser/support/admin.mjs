@@ -12,3 +12,35 @@ export async function signIn(page) {
   await page.getByRole('button', { name: /sign in/i }).click();
   await expect(page).toHaveURL(/\/admin\/dashboard(?:[/?#]|$)/, { timeout: 60_000 });
 }
+
+/** Create a real Custom Page through its owning dialog, not the Stage editor. */
+export async function createCustomPage(page, title, slug) {
+  await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add page', exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(title);
+  await dialog.getByRole('textbox', { name: 'Public slug', exact: true }).fill(slug);
+  await dialog.getByRole('button', { name: 'Create page', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  return findCustomPage(page, title);
+}
+
+/** A new Page may be on a later result page; prove the actual table row exists. */
+export async function findCustomPage(page, title) {
+  await page.getByPlaceholder('Search pages').fill(title);
+  const destination = page.getByRole('table', { name: 'Pages', exact: true })
+    .getByRole('link', { name: title, exact: true });
+  await expect(destination).toBeVisible();
+  return destination;
+}
+
+/** Match a Livewire update by its submitted field, not by an obsolete route. */
+export function updatesLivewireField(request, field) {
+  if (request.method() !== 'POST' || !/\/livewire(?:-[^/]+)?\/update$/.test(new URL(request.url()).pathname)) return false;
+  try {
+    return request.postDataJSON().components.some(component =>
+      Object.keys(component.updates ?? {}).some(key => key === field || key.endsWith('.' + field)));
+  } catch {
+    return false;
+  }
+}

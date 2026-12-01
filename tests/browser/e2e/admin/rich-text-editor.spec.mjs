@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { createCustomPage, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
@@ -18,18 +18,7 @@ async function openFreshEditor(page) {
     const title = 'Browser rich text ' + token;
     const slug = 'browser-rich-text-' + token;
 
-    await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
-    const pageDialog = page.getByRole('dialog', { name: 'Add page' });
-    await expect(pageDialog).toBeVisible();
-    await pageDialog.getByRole('textbox', { name: 'Name', exact: true }).fill(title);
-    await pageDialog.getByRole('textbox', { name: 'Public slug', exact: true }).fill(slug);
-    await pageDialog.getByRole('button', { name: 'Create page', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden({ timeout: 20_000 });
-    await page.getByPlaceholder('Search pages').fill(title);
-    const destination = page.getByRole('table', { name: 'Pages' })
-        .getByRole('link', { name: title, exact: true });
-    await expect(destination).toBeVisible();
+    const destination = await createCustomPage(page, title, slug);
     const editorUrl = await destination.getAttribute('href');
     expect(editorUrl).toMatch(/\/admin\/pages\/custom\/\d+(?:[/?#]|$)/);
     await page.goto(editorUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
