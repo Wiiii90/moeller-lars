@@ -508,11 +508,17 @@ Informative public images require canonical ALT; explicit Artwork usage override
 
 Gallery Artwork primary media may be a canonical image or supported video. Inline Gallery/Home/Artwork videos use a single page-scoped playback owner (`public-media-playback.js`): muted looping video plays only while intersecting, the document and slide are visible, and reduced-motion policy permits it. Browser autoplay rejection is handled without a retry timer. An artist-enabled sound toggle is scoped by the Gallery/Home sound policy; the separate Artwork Viewer owns its own full-size player and navigation. Video uses the canonical immutable `video-poster-v1` WebP poster and its recorded intrinsic dimensions rather than an inline sizing workaround.
 
-Artwork cards, Home Hero Artworks and Artwork detail pages use the shared unboxed `artwork-caption.blade.php`. The first line contains **Title, Year** (if present); the second contains **Dimensions, Material** (whichever is authored). Dimensions preserve saved cm/mm/in, while strict numeric legacy dimensions without unit use the existing editorial cm default and free-form text remains unmodified. Long lines wrap within the available artwork width without clipping or inventing missing fields. Optional MediaAsset file-rights attribution remains **separate from** authored Artwork information; the Gallery may align these as left/right regions under the media. Artwork descriptions stay separate on the detail page, but their full-width
-text and divider follow the available General Content width rather than
-the image-sized Artwork track or an additional 36rem limit. Actual Artwork
-media and its metadata keep their independent centered size; Museum
-description content follows below the two-column media/metadata composition.
+Artwork cards, Home Hero Artworks and Artwork detail pages use the shared unboxed `artwork-caption.blade.php`. The first line contains **Title, Year** (if present); the second contains **Dimensions, Material** (whichever is authored). Dimensions preserve saved cm/mm/in, while strict numeric legacy dimensions without unit use the existing editorial cm default and free-form text remains unmodified. Long lines wrap within the available artwork width without clipping or inventing missing fields. Optional MediaAsset file-rights attribution remains **separate from** authored Artwork information; the Gallery may align these as left/right regions under the media. Artwork descriptions stay separate on the detail page and follow the
+available General Content width rather than the image-sized Artwork track
+or an additional 36rem limit. Full Add and Edit Artwork use the same
+Description panel with a persisted `description_enabled` switch and a
+disclosure independent of that switch. Add starts enabled; the compact
+Upload and Selected Stage do not expose Description. Disabled descriptions
+remain stored but are omitted from the public narrative and
+description-derived page metadata. Existing descriptions default to enabled
+in Working and Committed. The narrative has no mandatory top divider.
+Actual Artwork media and its metadata keep their independent centered size;
+Museum description content follows below the two-column media/metadata composition.
 On Gallery/Home Artwork cards the caption remains a detail link regardless of media viewer activation.
 
 Individual Artwork detail pages preserve two **independent Gallery opt-ins**: **Expand landscape Artwork pages** and `portrait_detail_enabled` (portrait screen-height fitting), both OFF by default. Image orientation comes server-side from stored public thumbnail dimensions; video and nonmatching/square Artworks do not use either fitted image class. Gallery indexes, Home Hero and disabled Galleries retain General's ordinary paper/media sizing.

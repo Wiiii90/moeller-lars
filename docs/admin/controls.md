@@ -121,7 +121,13 @@ Filament's option/search/focus lifecycle and use the common
 hover/selection surface and scrollbar treatment; it retains its own free-text
 input and listbox lifecycle. Selecting a known entry or entering a new name
 uses the existing editorial save boundary (Stage Submit, Create Submit or
-ordinary Edit autosave), never a separate close-time write. The small page-size
+ordinary Edit autosave), never a separate close-time write. The option
+supplier is evaluated when the field renders, not when its schema is built.
+The client reuses unchanged serialized option data and filters locally.
+Organizer and Venue synchronize once on leaving their shared row; unchanged
+historical names do not recreate removed catalog entries during unrelated
+saves. The Material editor retains the stored spelling of legacy encoded
+names; public presentation continues to decode them. The small page-size
 chooser retains its existing listbox behavior in `resources/css/admin/data-workspace.css`.
 `MediaAssetSelect` is intentionally specialized. These are not
 interchangeable DOM renderers, but share one visual language; do not
