@@ -11,8 +11,8 @@ Own the shared Admin sidebar navigation presentation, interaction and responsive
 
 ## Current state
 
-New assignment; no concrete change requested yet. Initial source orientation is read-only. No application changes, tests, workflow runs or deployments authorized by registration.
+Read-only orientation at `fafee1049da62f5e57949f91448dcabe2ac027c5` completed. `app/Providers/Filament/AdminPanelProvider.php` assembles the top-level navigation and delegates the Pages tree to `app/Filament/Support/SiteNavigation.php`, which reads all SiteSections including drafts and builds the recursive hierarchy. `SiteNodePresentation.php` resolves editor URLs and icons. `resources/views/vendor/filament-panels/components/sidebar/item.blade.php` renders tree links and disclosure controls, storing expansion state in sessionStorage. `resources/css/admin/base.css` owns tree geometry and component-page dotted connectors; `resources/views/filament/partials/admin-sidebar-close.blade.php` uses the existing Filament sidebar state for closing. Preserve these responsibilities. No application changes, tests, workflow runs or deployments performed; rendered behavior has not been verified.
 
 ## Next
 
-Inspect the current sidebar entrypoint, navigation owner and direct consumers; await the user's concrete task.
+Await the user's concrete sidebar task.
