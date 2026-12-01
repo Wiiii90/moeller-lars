@@ -93,14 +93,17 @@ trait CustomPageWorkspaceComponentActions
 
     public function setComponentPublished(int $index, string $type, bool $published): void
     {
-        $block = $this->componentAt($index, $type);
-        $block['published'] = $published;
-        $changed = app(CustomPageEditorialService::class)->updateBlock($this->settings(), $index, $type, $block);
-        $this->loadComponentProjection();
+        try {
+            $block = $this->componentAt($index, $type);
+            $block['published'] = $published;
+            $changed = app(CustomPageEditorialService::class)->updateBlock($this->settings(), $index, $type, $block);
+        } catch (ValidationException $exception) {
+            $this->notifyComponentValidationFailure('Component publication unchanged', $exception);
+
+            return;
+        }
+        $this->reloadWorkspace(navigationChanged: $changed && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true));
         if ($changed) {
-            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                $this->dispatch('refresh-sidebar');
-            }
             app(AdminNotifier::class)->notification(
                 $published ? 'Component published' : 'Component unpublished',
                 status: 'success',
@@ -124,20 +127,27 @@ trait CustomPageWorkspaceComponentActions
         if ($targets === []) {
             return;
         }
-        $changed = DB::transaction(function () use ($targets, $published): bool {
-            $changed = false;
-            foreach ($targets as $target) {
-                $block = $this->componentAt($target['index'], $target['type']);
-                if (CustomPageSetting::componentPublished($block) === $published) {
-                    continue;
+        try {
+            $changed = DB::transaction(function () use ($targets, $published): bool {
+                $changed = false;
+                foreach ($targets as $target) {
+                    $block = $this->componentAt($target['index'], $target['type']);
+                    if (CustomPageSetting::componentPublished($block) === $published) {
+                        continue;
+                    }
+                    $block['published'] = $published;
+                    $changed = app(CustomPageEditorialService::class)->updateBlock(
+                        $this->settings(), $target['index'], $target['type'], $block,
+                    ) || $changed;
                 }
-                $block['published'] = $published;
-                $changed = app(CustomPageEditorialService::class)->updateBlock(
-                    $this->settings(), $target['index'], $target['type'], $block,
-                ) || $changed;            }
 
-            return $changed;
-        });
+                return $changed;
+            });
+        } catch (ValidationException $exception) {
+            $this->notifyComponentValidationFailure('Selection publication unchanged', $exception);
+
+            return;
+        }
         $this->clearSelections();
         $this->reloadWorkspace(navigationChanged: $changed);
         if ($changed) {
@@ -594,7 +604,16 @@ trait CustomPageWorkspaceComponentActions
             ->color('danger')
             ->action(function (array $arguments): void {
                 [$index, $type] = $this->actionComponentTarget($arguments);
-                app(CustomPageEditorialService::class)->deleteBlock($this->settings(), $index, $type);
+                try {
+                    $changed = app(CustomPageEditorialService::class)->deleteBlock($this->settings(), $index, $type);
+                } catch (ValidationException $exception) {
+                    $this->notifyComponentValidationFailure('Component not deleted', $exception);
+
+                    return;
+                }
+                if (! $changed) {
+                    return;
+                }
                 $this->clearSelections();
                 $this->reloadWorkspace(navigationChanged: true);
                 app(AdminNotifier::class)->notification(
@@ -622,7 +641,13 @@ trait CustomPageWorkspaceComponentActions
                 if ($parents === []) {
                     return;
                 }
-                $changed = app(CustomPageEditorialService::class)->deleteBlocks($this->settings(), $parents);
+                try {
+                    $changed = app(CustomPageEditorialService::class)->deleteBlocks($this->settings(), $parents);
+                } catch (ValidationException $exception) {
+                    $this->notifyComponentValidationFailure('Selection not deleted', $exception);
+
+                    return;
+                }
                 if (! $changed) {
                     return;
                 }
