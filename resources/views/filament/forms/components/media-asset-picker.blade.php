@@ -34,9 +34,22 @@
                 search: '',
                 error: false,
                 requestVersion: 0,
+                positionFrame: null,
                 // The native top layer, not a parent scrollport, owns
                 // the visual overlay. Anchors may live inside any Stage,
                 // table or Filament dialog without clipping the choices.
+                schedulePosition(event) {
+                    if (! this.isOpen || this.positionFrame !== null) return
+                    // Scrolling the contact sheet does not move its anchor.
+                    const target = event?.target
+                    if (target instanceof Node && this.$refs.dropdown?.contains(target)) return
+
+                    this.positionFrame = requestAnimationFrame(() => {
+                        this.positionFrame = null
+                        this.positionDropdown()
+                    })
+                },
+
                 positionDropdown() {
                     if (! this.isOpen) return
                     const trigger = this.$refs.trigger
@@ -57,16 +70,18 @@
 
                     const inset = 8
                     const gap = 4
+                    // One preferred width per picker layout, independent of
+                    // the trigger or the number of loaded media.
                     const width = Math.min(
-                        Math.max(bounds.width, this.$el.classList.contains('admin-media-picker--visual') ? 544 : 336),
-                        Math.max(0, window.innerWidth - inset * 2),
+                        this.$el.classList.contains('admin-media-picker--visual') ? 544 : 336,
+                        Math.max(0, document.documentElement.clientWidth - inset * 2),
                     )
                     const above = Math.max(0, bounds.top - inset - gap)
                     const below = Math.max(0, window.innerHeight - bounds.bottom - inset - gap)
                     const upwards = below < 260 && above > below
                     const space = Math.min(window.innerHeight - inset * 2, Math.max(64, upwards ? above : below))
 
-                    panel.style.left = Math.max(inset, Math.min(bounds.left, window.innerWidth - width - inset)) + 'px'
+                    panel.style.left = Math.max(inset, Math.min(bounds.left, document.documentElement.clientWidth - width - inset)) + 'px'
                     panel.style.width = width + 'px'
                     panel.style.maxHeight = space + 'px'
                     panel.style.setProperty('--admin-media-picker-list-max-height', Math.max(0, space - 72) + 'px')
@@ -99,6 +114,10 @@
                     if (! this.isOpen) return
 
                     this.isOpen = false
+                    if (this.positionFrame !== null) {
+                        cancelAnimationFrame(this.positionFrame)
+                        this.positionFrame = null
+                    }
                     this.requestVersion++
                     const panel = this.$refs.dropdown
                     if (panel?.matches(':popover-open')) panel.hidePopover()
@@ -110,6 +129,7 @@
                     if (normalized === this.search) return
 
                     this.search = normalized
+                    if (this.$refs.list) this.$refs.list.scrollTop = 0
                     this.options = []
                     this.offset = 0
                     this.hasMore = true
@@ -152,9 +172,8 @@
                         }
 
                         this.offset = nextOffset + incoming.length
-                        this.hasMore = Boolean(page?.hasMore)
+                        this.hasMore = incoming.length > 0 && Boolean(page?.hasMore)
                         this.hasLoaded = true
-                        this.$nextTick(() => this.positionDropdown())
                     } catch (error) {
                         if (version === this.requestVersion) {
                             this.error = true
@@ -166,7 +185,11 @@
                             if (this.isOpen) this.loadMore()
                         } else if (this.isOpen && this.hasMore && ! this.error) {
                             this.$nextTick(() => {
-                                if (this.isNearEnd()) this.loadMore()
+                                // Fill a short initial viewport, but never
+                                // eagerly fetch more merely because its last
+                                // row is close to the visible bottom.
+                                const list = this.$refs.list
+                                if (list && list.clientHeight > 0 && list.scrollHeight <= list.clientHeight) this.loadMore()
                             })
                         }
                     }
@@ -199,8 +222,8 @@
             x-effect="if (state === null || state === '') selectedLabel = null"
             x-on:keydown.escape="if (isOpen) { $event.stopPropagation(); closePicker(true) }"
             x-on:click.outside="closePicker()"
-            x-on:scroll.window.capture="if (isOpen) positionDropdown()"
-            x-on:resize.window="if (isOpen) positionDropdown()"
+            x-on:scroll.window.capture="schedulePosition($event)"
+            x-on:resize.window="schedulePosition($event)"
             {{
                 $attributes
                     ->merge($getExtraAlpineAttributes(), escape: false)
@@ -277,6 +300,7 @@
                     class="admin-media-picker__list"
                     role="listbox"
                     aria-label="{{ $getLabel() }}"
+                    x-bind:aria-busy="isLoading.toString()"
                     x-on:scroll.passive="if (isNearEnd()) loadMore()"
                 >
                     <template x-for="option in options" :key="option.value">
@@ -293,7 +317,7 @@
                     </template>
                 </div>
 
-                <div class="admin-media-picker__status" x-show="isLoading" x-cloak role="status">{{ $getSearchingMessage() }}</div>
+                <div class="admin-media-picker__status" x-show="isLoading && ! options.length" x-cloak role="status">{{ $getSearchingMessage() }}</div>
                 <div class="admin-media-picker__status" x-show="hasLoaded && ! isLoading && ! options.length && ! error" x-cloak>{{ $getNoSearchResultsMessage() }}</div>
                 <button
                     type="button"
