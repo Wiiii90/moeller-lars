@@ -46,7 +46,7 @@ it('deletes an empty draft Gallery slot without requiring primary media', functi
 it('rejects direct deletion of a published Gallery artwork without destroying its media', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    $asset = galleryFixtureAsset('video/mp4');
+    $asset = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $asset);
     app(ArtworkPublicationService::class)->publish($artwork);
     galleryFixtureUnavailableAnalytics();
@@ -289,7 +289,7 @@ it('rolls back selected Gallery deletion when one selected artwork is published'
     $gallery = galleryFixtureCategory();
     $draft = galleryFixtureArtwork($gallery, ['position' => 0]);
     $published = galleryFixtureArtwork($gallery, ['position' => 1]);
-    $shared = galleryFixtureAsset('video/mp4');
+    $shared = galleryFixtureReadyVideo();
     galleryFixturePrimary($draft, $shared);
     galleryFixturePrimary($published, $shared);
     app(ArtworkPublicationService::class)->publish($published);
