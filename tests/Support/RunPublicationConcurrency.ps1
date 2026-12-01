@@ -226,8 +226,8 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
                 Invoke-QualificationPhp artisan migrate:status
                 if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
-                # The existing Docs exporter is read-only. Reuse it for catalog
-                # counts; full catalog/ER publication remains Docs-owned.
+                # Run the Docs-owned exporter in the disposable runtime so the
+                # checkout stays read-only and the physical catalog is retained.
                 $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
                 $catalogValues = @{
                     ARCH_DOC_DB_DSN="pgsql:host=127.0.0.1;port=$catalogPort;dbname=$databaseName"
@@ -239,8 +239,13 @@ try {
                     [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
                     $values[$entry.Key] = $entry.Value
                 }
-                Invoke-QualificationPhp scripts/export-architecture-postgres.php --summary
-                if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog summary failed.' }
+                $exporter = Join-Path $runtimeRoot 'scripts/export-architecture-postgres.php'
+                New-Item -ItemType Directory -Path (Split-Path -Parent $exporter) | Out-Null
+                Copy-Item -LiteralPath 'scripts/export-architecture-postgres.php' -Destination $exporter
+                Invoke-QualificationPhp $exporter --write
+                if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog export failed.' }
+                $catalog = Join-Path $runtimeRoot 'docs/architecture/generated/postgresql-catalog.json'
+                Copy-Item -LiteralPath $catalog -Destination $reportDirectory
             } elseif ($QualificationSuite -eq 'Analyse') {
                 # Larastan boots the real application. The same verified, masked
                 # read-only checkout and disposable DB are used for that boot.
