@@ -1,132 +1,184 @@
-name: Browser behavior and interaction profiling
+name: Temporary targeted browser qualification
 
+# Existing workflow path on the default branch permits manual dispatch of
+# this testing-branch version. No push, pull_request, deployment or release.
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Exact 40-character testing commit to qualify
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: temporary-testing-qualification
+  cancel-in-progress: false
+
 jobs:
-  admin-interactions:
+  residual-browser:
+    if: github.ref == 'refs/heads/testing' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: moeller_lars_browser_testing
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_INITDB_ARGS: --auth-local=trust --auth-host=scram-sha-256
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d moeller_lars_browser_testing"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
+    timeout-minutes: 45
     env:
-      APP_ENV: testing
-      APP_URL: http://127.0.0.1:8000
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: moeller_lars_browser_testing
-      DB_USERNAME: postgres
-      DB_PASSWORD: postgres
-      MOELLER_LARS_DISPOSABLE_TEST_DATABASE: '1'
-      MOELLER_LARS_BROWSER_PROFILE: '1'
-      PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-      PLAYWRIGHT_ADMIN_EMAIL: playwright-admin@example.test
-      PLAYWRIGHT_ADMIN_PASSWORD: Playwright-Only-Password-2026!
-      MATOMO_TRACKING_ENABLED: false
-      MATOMO_REPORTING_ENABLED: false
-      DEBUGBAR_ENABLED: false
+      CANDIDATE: ${{ github.event.inputs.candidate }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
-          extensions: gd, intl, mbstring, pdo_pgsql, zip
-          coverage: none
+          ref: testing
+          persist-credentials: false
+
+      - name: Verify the exact candidate before provisioning
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          test "$CANDIDATE" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git branch --show-current)" = testing
+          test -z "$(git status --porcelain --untracked-files=no)"
+          test ! -e .env
+          test ! -e .env.testing
 
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
 
-      - name: Install PHP dependencies
-        run: composer install --no-interaction --no-progress --prefer-dist
-
-      - name: Prepare browser test environment
-        run: cp .env.example .env
-
-      - name: Generate browser test application key
-        run: echo "APP_KEY=$(php artisan key:generate --show)" >> "$GITHUB_ENV"
-
-      - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Build frontend
-        run: npm run build
-
-      - name: Prepare disposable browser database
+      - name: Build canonical Apache PHP base and install locked dependencies
+        shell: bash
         run: |
-          php artisan migrate:fresh --force
-          php artisan db:seed --class='Database\Seeders\BrowserProfilingSeeder' --force
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends acl
+          docker build --file Dockerfile --target php-base-build --tag moeller-lars-local-preview:latest .
+          docker run --rm --entrypoint cat composer:2 /usr/bin/composer > "$RUNNER_TEMP/moeller-composer"
+          docker run --rm --user "$(id -u):$(id -g)" --workdir /var/www/html \
+            --mount "type=bind,source=$PWD,target=/var/www/html" \
+            --mount "type=bind,source=$RUNNER_TEMP/moeller-composer,target=/tmp/composer.phar,readonly" \
+            --env COMPOSER_HOME=/tmp/composer-home \
+            --env APP_ENV=testing \
+            --env APP_KEY=base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= \
+            --env GITHUB_ACTIONS=false \
+            --env MOELLER_LARS_DISPOSABLE_TEST_DATABASE=0 \
+            --env MOELLER_LARS_PERSISTENT_PREVIEW=0 \
+            --entrypoint php moeller-lars-local-preview:latest \
+            /tmp/composer.phar install --no-interaction --no-progress --prefer-dist
+          npm ci --ignore-scripts
+          npm run build
+          npx playwright install --with-deps chromium webkit
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          test ! -e .env
+          test ! -e .env.testing
 
-      - name: Start profiling application
+      - name: Execute only the remaining browser scenarios
+        shell: bash
         run: |
-          php artisan serve --host=127.0.0.1 --port=8000 > storage/logs/playwright-server.log 2>&1 &
-          echo $! > /tmp/moeller-lars-playwright-server.pid
-          for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8000/up >/dev/null; then
-              exit 0
-            fi
-            sleep 1
-          done
-          cat storage/logs/playwright-server.log
-          exit 1
+          set -euo pipefail
+          root="$PWD/artifacts/qualification/campaign-$(openssl rand -hex 16)"
+          mkdir -p "$root"
+          printf '%s\n' "QUALIFICATION_ROOT=$root" >> "$GITHUB_ENV"
+          printf '%s\n' "$CANDIDATE" > "$root/candidate.txt"
+          sha256sum composer.lock package-lock.json > "$root/lock-sha256.txt"
+          desktop='General keeps the same Preview frame through autosaves, tab switches and shared device controls|Exhibitions: chronological rows remain stable across filtering and pagination without manual reorder controls|Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity|independent editors reject a genuinely stale Rich Text save|closed picker openings and forged selections cannot insert an image|each native Storage selection inserts exactly one image and the saved editor retains the caption|two Rich Text component editors keep independent Storage image selections across reopening'
+          webkit='independent editors reject a genuinely stale Rich Text save|each native Storage selection inserts exactly one image and the saved editor retains the caption|Rich Text toolbar edits a real table and persists colors, spacing and undo/redo after reopening'
+          mobile='Gallery native handle drag persists Working order with one feedback and silent boundaries'
+          failed=0
+          run_stage() {
+            local project="$1" filter="$2" expected="$3" code=0
+            test "$(git rev-parse HEAD)" = "$CANDIDATE"
+            test -z "$(git status --porcelain --untracked-files=no)"
+            local stage="$root/$project"
+            mkdir "$stage"
+            printf '%s\n' "$expected" > "$stage/expected-count.txt"
+            # Every project creates and verifies its own PostgreSQL 17 tmpfs
+            # cluster, isolated application runtime, seed and Apache server.
+            # Do not publish raw console output or Playwright traces.
+            MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" \
+              pwsh -NoLogo -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 \
+                -QualificationSuite Browser "--project=$project" "--grep=($filter)$" --retries=0 \
+                > "$stage/console.log" 2>&1 || code=$?
+            printf '%s\n' "$code" > "$stage/exit-code.txt"
+            if [[ "$code" != 0 ]]; then failed=1; fi
+            test "$(git rev-parse HEAD)" = "$CANDIDATE"
+            test -z "$(git status --porcelain --untracked-files=no)"
+          }
+          run_stage e2e-chromium "$desktop" 7
+          run_stage e2e-webkit-desktop "$webkit" 3
+          run_stage e2e-chromium-mobile "$mobile" 1
+          exit "$failed"
 
-      - name: Run browser component, E2E and profiling suites
-        run: npm run test:browser
-
-      - name: Summarize interaction metrics
-        if: always()
+      - name: Export minimal machine-readable results and precise failure messages
+        if: always() && env.QUALIFICATION_ROOT != ''
+        shell: bash
         run: |
-          if [[ ! -f artifacts/performance/admin-interactions.json ]]; then
-            echo 'No interaction metrics were produced.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          root = Path(os.environ["QUALIFICATION_ROOT"])
+          output = root / "review"
+          output.mkdir()
+          result = {"candidate": os.environ["CANDIDATE"],
+                    "locks": (root / "lock-sha256.txt").read_text().splitlines(),
+                    "stages": []}
+          def clean(value):
+              # Only synthetic fixtures exist. Never export raw request/response
+              # headers, session state, login data, snapshots or attachments.
+              lines = str(value or "").splitlines()
+              return "\n".join(line for line in lines
+                  if not re.search(r"(?i)cookie|authorization|csrf|xsrf|password|session[_ -]?(?:id|token)|bearer", line))[:12000]
+          def cases(suites):
+              for suite in suites:
+                  for spec in suite.get("specs", []):
+                      for test in spec.get("tests", []):
+                          yield {"title": spec["title"], "file": spec.get("file"),
+                                 "line": spec.get("line"), "status": test.get("status"),
+                                 "attempts": [{"status": attempt.get("status"),
+                                               "duration_ms": attempt.get("duration"),
+                                               "errors": [{"message": clean(err.get("message")),
+                                                           "stack": clean(err.get("stack"))}
+                                                          for err in attempt.get("errors", [])]}
+                                              for attempt in test.get("results", [])]}
+                  yield from cases(suite.get("suites", []))
+          ok = True
+          for project, expected in [("e2e-chromium", 7), ("e2e-webkit-desktop", 3), ("e2e-chromium-mobile", 1)]:
+              stage = root / project
+              code_file = stage / "exit-code.txt"
+              code = int(code_file.read_text()) if code_file.exists() else None
+              report = stage / "playwright-results.json"
+              data = json.loads(report.read_text(encoding="utf-8-sig")) if report.exists() and code is not None else {}
+              found = list(cases(data.get("suites", [])))
+              passed = code == 0 and len(found) == expected and all(
+                  case["status"] == "expected" and len(case["attempts"]) == 1
+                  and case["attempts"][0]["status"] == "passed" for case in found)
+              log = stage / "qualification.log"
+              diagnostics = []
+              if log.exists() and code is not None:
+                  diagnostics = [clean(line) for line in log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+                      if line.startswith(("Source:", "Verified PostgreSQL:", "Qualification aborted:", "Test exit code:"))]
+              result["stages"].append({"project": project, "exit_code": code, "expected": expected,
+                  "cases": found, "passed": passed, "diagnostics": diagnostics})
+              ok = ok and passed
+          (output / "results.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("### Targeted qualification\n\nCandidate: " + result["candidate"] + "\n\n")
+              for stage in result["stages"]:
+                  summary.write(f"- {stage['project']}: {len(stage['cases'])}/{stage['expected']} discovered; exit {stage['exit_code']}; {'passed' if stage['passed'] else 'not qualified'}\n")
+                  for case in stage["cases"]:
+                      if case["status"] != "expected":
+                          summary.write(f"  - {case['title']} ({case['status']})\n")
+          if not ok:
+              raise SystemExit(1)
+          PY
 
-          {
-            echo '### Admin interaction profiling'
-            echo
-            echo '| Flow | Full nav | Fetch/XHR | Request bytes | Response bytes | Duration ms |'
-            echo '| --- | ---: | ---: | ---: | ---: | ---: |'
-            jq -r '.flows[] | "| \(.name) | \(.full_navigation_count // "n/a") | \(.xhr_fetch_count // "n/a") | \(.request_bytes // "n/a") | \(.response_bytes // "n/a") | \(.duration_ms // "n/a") |"' artifacts/performance/admin-interactions.json
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload browser profiling evidence
-        if: always()
+      - name: Retain sanitized qualification evidence
+        if: always() && env.QUALIFICATION_ROOT != ''
         uses: actions/upload-artifact@v6
         with:
-          name: admin-interaction-profile-${{ github.sha }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            artifacts/performance/
-            playwright-report/
-            test-results/
-            storage/logs/playwright-server.log
-            storage/logs/laravel.log
-
-      - name: Stop profiling application
-        if: always()
-        run: |
-          if [[ -f /tmp/moeller-lars-playwright-server.pid ]]; then
-            kill "$(cat /tmp/moeller-lars-playwright-server.pid)" 2>/dev/null || true
-          fi
+          name: residual-browser-${{ github.sha }}
+          path: ${{ env.QUALIFICATION_ROOT }}/review/
+          if-no-files-found: error
+          retention-days: 7

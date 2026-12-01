@@ -39,9 +39,11 @@ if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
     throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
 }
 $repoPath = (Get-Location).Path
-if ((git branch --show-current) -notin @('dev', 'testing') -or (git rev-parse --show-toplevel).Replace('/', '\') -ne $repoPath) {
+$gitRoot = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or (git branch --show-current) -notin @('dev', 'testing') -or [IO.Path]::GetFullPath($gitRoot) -ne $repoPath) {
     throw 'Run from the root of the dev or testing checkout; only disposable PostgreSQL and isolated runtime paths are permitted.'
 }
+$ciQualification = $env:CI -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/testing'
 $rootEnvironmentFiles = @()
 if ($QualificationSuite) {
     $rootEnvironmentFiles = @(Get-ChildItem -LiteralPath $repoPath -Force | Where-Object { $_.Name -in @('.env', '.env.testing') })
@@ -193,6 +195,18 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $runtimeRoot $directory) | Out-Null
     }
     New-Item -ItemType File "$runtimeRoot/.env.testing" | Out-Null
+    if ($IsLinux -and $QualificationSuite -eq 'Browser') {
+        # Linux bind mounts retain real ownership and permissions.
+        # Grant only the isolated runtime, never the source checkout.
+        $hostUid = id -u
+        if ($LASTEXITCODE -ne 0 -or $hostUid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
+        $apacheUid = docker run --rm --entrypoint id moeller-lars-local-preview:latest -u www-data
+        if ($LASTEXITCODE -ne 0 -or $apacheUid -notmatch '^\d+$') { throw 'Cannot identify Apache runtime user.' }
+        foreach ($directory in @((Get-Item -LiteralPath $runtimeRoot)) + @(Get-ChildItem -LiteralPath $runtimeRoot -Directory -Recurse)) {
+            setfacl -m "u:${apacheUid}:rwx,d:u:${apacheUid}:rwx,d:u:${hostUid}:rwx" $directory.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to grant isolated runtime access to Apache and host cleanup.' }
+        }
+    }
     $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
         $response = Invoke-QualificationPhp tests/Support/PublicationConcurrencyWorker.php '{"operation":"verify-qualification"}'
@@ -338,7 +352,24 @@ try {
     }
     $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
+} catch {
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Qualification aborted: '+$_.Exception.Message)
+    throw
 } finally {
+    # Never expose this run's generated credentials in CI review evidence.
+    if ($ciQualification) {
+        $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
+        foreach ($name in @('qualification.log', 'playwright-results.json')) {
+            $file = Join-Path $reportDirectory $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                $content = Get-Content -LiteralPath $file -Raw
+                if ($null -ne $content) {
+                    foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
+                    Set-Content -LiteralPath $file -Encoding utf8 -Value $content
+                }
+            }
+        }
+    }
     $cleanupFailed = $false
     if ($browserServer) {
         docker rm -f $browserServer | Out-Null
@@ -351,8 +382,9 @@ try {
     }
     if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
     $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
-    $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + '\'
-    if (-not $resolvedRoot.StartsWith($allowedRoot, [StringComparison]::OrdinalIgnoreCase) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
+    $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + [IO.Path]::DirectorySeparatorChar
+    $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
+    if (-not $resolvedRoot.StartsWith($allowedRoot, $comparison) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
         throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
     }
     Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
