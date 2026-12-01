@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { createCustomPage, findCustomPage, signIn } from '../../support/admin.mjs';
 
-test('creating an unpublished Page persists across reload without publishing a public route', async ({ page }, testInfo) => {
+test('creating an unpublished Page persists across reload without publishing a public route', async ({ page, request }, testInfo) => {
   await signIn(page);
   await page.goto('/admin/pages');
   // Targeted reruns may reuse the same disposable database.
@@ -14,6 +14,7 @@ test('creating an unpublished Page persists across reload without publishing a p
 
   await page.reload();
   await findCustomPage(page, title);
-  const publicResponse = await page.request.get('/' + slug, { maxRedirects: 0 });
+  // The standalone API request fixture does not inherit the signed-in page cookies.
+  const publicResponse = await request.get('/' + slug, { maxRedirects: 0 });
   expect(publicResponse.status()).toBe(404);
 });

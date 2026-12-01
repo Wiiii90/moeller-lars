@@ -28,9 +28,15 @@ export async function createCustomPage(page, title, slug) {
 /** A new Page may be on a later result page; prove the actual table row exists. */
 export async function findCustomPage(page, title) {
   await page.getByPlaceholder('Search pages').fill(title);
-  const destination = page.getByRole('table', { name: 'Pages', exact: true })
-    .getByRole('link', { name: title, exact: true });
+  const table = page.getByRole('table', { name: 'Pages', exact: true });
+  const destination = table.getByRole('link', { name: title, exact: true });
   await expect(destination).toBeVisible();
+  await expect(destination).toHaveAttribute('href', /\/admin\/pages\/custom\/\d+(?:[/?#]|$)/);
+  // A 404 on Public alone only proves absence from Committed. The fixture
+  // must also remain unpublished in Working, before and after reload.
+  const row = table.getByRole('row').filter({ has: destination });
+  await expect(row.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Unpublish', exact: true })).toHaveCount(0);
   return destination;
 }
 
