@@ -575,9 +575,6 @@ trait CustomPageWorkspaceComponentActions
 
         $action = Action::make('changeComponentType')
             ->label('Change component type')
-            ->modalContent(fn (array $arguments): ?View => $this->componentDeleteImpactView([
-                $this->componentDeleteTarget($arguments),
-            ]))
             ->action(function (array $arguments): void {
                 [$index, $oldType] = $this->actionComponentTarget($arguments);
                 $targetType = $this->actionTargetComponentType($arguments);
@@ -601,6 +598,9 @@ trait CustomPageWorkspaceComponentActions
             condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments)
                 || ($this->actionComponentTarget($arguments)[1] !== $this->actionTargetComponentType($arguments)
                     && $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== []),
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -609,9 +609,6 @@ trait CustomPageWorkspaceComponentActions
         $action = Action::make('deleteComponent')
             ->label('Delete')
             ->color('danger')
-            ->modalContent(fn (array $arguments): ?View => $this->componentDeleteImpactView([
-                $this->componentDeleteTarget($arguments),
-            ]))
             ->action(function (array $arguments): void {
                 [$index, $type] = $this->actionComponentTarget($arguments);
                 try {
@@ -640,6 +637,9 @@ trait CustomPageWorkspaceComponentActions
             danger: true,
             condition: fn (array $arguments): bool => ! $this->customPageDeleteWithoutConfirmation()
                 || $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== [],
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -648,7 +648,6 @@ trait CustomPageWorkspaceComponentActions
         $action = Action::make('deleteSelected')
             ->label('Delete selected')
             ->color('danger')
-            ->modalContent(fn (): ?View => $this->componentDeleteImpactView($this->selectedComponentTargetData()))
             ->action(function (): void {
                 $parents = $this->selectedComponentTargetData();
                 if ($parents === []) {
@@ -682,6 +681,7 @@ trait CustomPageWorkspaceComponentActions
             danger: true,
             condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation()
                 || $this->componentDeleteImpactGroups($this->selectedComponentTargetData()) !== [],
+            content: fn (): ?View => $this->componentDeleteImpactView($this->selectedComponentTargetData()),
         );
     }
 

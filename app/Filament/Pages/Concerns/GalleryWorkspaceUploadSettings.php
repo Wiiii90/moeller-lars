@@ -383,10 +383,6 @@ trait GalleryWorkspaceUploadSettings
         };
 
         $action = Action::make('changeGallerySort')
-            ->modalContent(fn (array $arguments): View => view(
-                'filament.resources.artworks.partials.sort-change-confirmation',
-                ['changes' => $preview($arguments)['changes']],
-            ))
             ->action(function (array $arguments) use ($service): void {
                 /** @var ArtworkCategory $gallery */
                 $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
@@ -435,6 +431,10 @@ trait GalleryWorkspaceUploadSettings
             'Apply order',
             false,
             fn (array $arguments): bool => $preview($arguments)['changes'] !== [],
+            content: fn (array $arguments): View => view(
+                'filament.resources.artworks.partials.sort-change-confirmation',
+                ['changes' => $preview($arguments)['changes']],
+            ),
         );
     }
 

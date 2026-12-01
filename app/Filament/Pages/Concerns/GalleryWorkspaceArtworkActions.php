@@ -43,14 +43,6 @@ trait GalleryWorkspaceArtworkActions
                     ->disabled($this->availablePrimaryMediaAsset($arguments) === null),
                 Hidden::make('reference_snapshot'),
             ])
-            ->modalContent(function (array $arguments): View {
-                $asset = $this->availablePrimaryMediaAsset($arguments);
-
-                return view('filament.resources.artworks.partials.delete-dialog', [
-                    'asset' => $asset,
-                    'references' => $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [],
-                ]);
-            })
             ->action(function (array $data, array $arguments): void {
                 $artwork = $this->actionArtwork($arguments)->fresh();
                 // Skipping the Artwork confirmation never opts in to
@@ -116,6 +108,14 @@ trait GalleryWorkspaceArtworkActions
             'Delete artwork',
             danger: true,
             condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
+            content: function (array $arguments): View {
+                $asset = $this->availablePrimaryMediaAsset($arguments);
+
+                return view('filament.resources.artworks.partials.delete-dialog', [
+                    'asset' => $asset,
+                    'references' => $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [],
+                ]);
+            },
         );
     }
 
