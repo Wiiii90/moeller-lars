@@ -9,7 +9,7 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 | Question | Authoritative documentation |
 | --- | --- |
 | What does each entity represent, and who owns its data? | This Data Model |
-| What relationships does the application declare? | [Eloquent relationships](architecture/eloquent-relations.md) — selected source-reviewed Model relationships and explicitly dated generated evidence |
+| What relationships does the application declare? | [Eloquent relationships](architecture/eloquent-relations.md) — source-reviewed direct Model declarations and separately versioned generated evidence |
 | What does the migration chain intend to create, retain or retire? | [Schema evolution](architecture/schema-evolution.md) — physical-schema qualification, compatibility and migration provenance |
 | Which data are Working, LIVE or historical, and how do transitions occur? | [Publication](architecture/publication.md) — tracked-table semantics, transactions, recovery and media retention |
 | What must be preserved and independently verified before cutover? | [Migration plan](migration/plan.md) and [release verification](operations/release.md) |
@@ -157,6 +157,7 @@ erDiagram
     HISTORY_PAYLOAD ||..o{ PUBLICATION_VERSION_ROW_MANIFEST : "immutable content"
     HISTORY_PAYLOAD |o..o{ ADMIN_ACTION_RECEIPT : "optional Undo snapshot"
     USER ||..o{ ADMIN_ACTION_RECEIPT : "Undo actor"
+    AUDIT_EVENT ||..o| ADMIN_ACTION_RECEIPT : "Undo receipt"
     USER {
         integer id
     }
@@ -198,7 +199,108 @@ erDiagram
     }
 ```
 
-The manifest identity is the checkpoint/table/row key tuple. Checkpoint metadata may survive removal of its unprotected restore payload; shared payloads are referenced by multiple manifests/receipts. `publication_version_rows` is the SQL View projection, not a second base entity. Audit entity identifiers are domain references, not universal FKs to every editorial table. The chart intentionally focuses on checkpoint/receipt payload roots rather than claiming the full Activity grouping/notification schema. Actual retained payload and actor compatibility, trigger behavior and physical cardinality remain qualification requirements. See [Audit, Undo and editorial checkpoints](#audit-undo-and-editorial-checkpoints) and the [schema evolution trace](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
+The manifest identity is the checkpoint/table/row key tuple. Checkpoint metadata may survive removal of its unprotected restore payload; shared payloads are referenced by multiple manifests/receipts. `publication_version_rows` is the SQL View projection, not a second base entity. Audit entity identifiers are domain references, not universal FKs to every editorial table. Activity grouping and notification associations are shown separately below. Actual retained payload and actor compatibility, trigger behavior and physical cardinality remain qualification requirements. See [Audit, Undo and editorial checkpoints](#audit-undo-and-editorial-checkpoints) and the [schema evolution trace](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
+
+### Activity grouping and notifications
+
+```mermaid
+erDiagram
+    USER |o..o{ ADMIN_ACTIVITY_ORDERING_PROJECTION : "actor"
+    AUDIT_EVENT ||..o{ ADMIN_ACTIVITY_ORDERING_PROJECTION : "first event"
+    AUDIT_EVENT ||..o| ADMIN_ACTIVITY_ORDERING_PROJECTION : "last event"
+    ADMIN_ACTIVITY_ORDERING_PROJECTION ||..o{ ADMIN_ACTIVITY_ORDERING_EVENT : "group members"
+    AUDIT_EVENT ||..o| ADMIN_ACTIVITY_ORDERING_EVENT : "raw event"
+    USER ||..o{ ADMIN_NOTIFICATION : "recipient"
+    AUDIT_EVENT |o..o{ ADMIN_NOTIFICATION : "optional context"
+    PUBLICATION_CHECKPOINT |o..o{ ADMIN_NOTIFICATION : "optional context"
+    ADMIN_ACTIVITY_ORDERING_PROJECTION {
+        integer id
+        integer admin_user_id
+        integer first_audit_event_id
+        integer last_audit_event_id
+        json before_state
+        json after_state
+    }
+    ADMIN_ACTIVITY_ORDERING_EVENT {
+        integer audit_event_id
+        integer projection_id
+        integer sequence
+    }
+    ADMIN_NOTIFICATION {
+        integer id
+        integer user_id
+        string source_id
+        integer audit_event_id
+        integer publication_checkpoint_id
+        datetime read_at
+    }
+```
+
+The [ordering projection migration](../database/migrations/2026_09_29_191500_rebuild_admin_activity_ordering_projection.php) defines one membership per raw audit event and an ordered sequence unique within its projection. A populated projection records the first/last events and exact before/after state; its minimum membership is a domain invariant, not inferred from an FK. Notification identity is recipient/source, independent of the optional audit and checkpoint links defined in the [notification migration](../database/migrations/2026_09_14_230000_expand_admin_notifications.php). Notification retention does not remove audit/history; [Activity and Publication](admin/activity-publication.md) owns lifecycle semantics.
+
+### Retained editorial compatibility relationships
+
+```mermaid
+erDiagram
+    CUSTOM_PAGE_SETTING ||..o{ CUSTOM_PAGE_MODULE : "former module owner"
+    ARTWORK_CATEGORY |o..o| CUSTOM_PAGE_MODULE : "former collection"
+    CUSTOM_PAGE_MODULE |o..o{ BLOG_POST : "legacy owner"
+    CUSTOM_PAGE_MODULE |o..o{ EXHIBITION : "legacy owner"
+    CUSTOM_PAGE_MODULE |o..o| GALLERY_HERO_SETTING : "legacy owner"
+    CUSTOM_PAGE_MODULE |o..o| JOURNAL_SETTING : "legacy owner"
+    EXHIBITION ||..o{ EXHIBITION_MEDIA : "former media uses"
+    MEDIA_ASSET ||..o{ EXHIBITION_MEDIA : "original identity"
+    CUSTOM_PAGE_MODULE {
+        integer id
+        integer custom_page_setting_id
+        integer artwork_category_id
+        string type
+    }
+    EXHIBITION_MEDIA {
+        integer id
+        integer exhibition_id
+        integer media_asset_id
+        string role
+        integer position
+    }
+    REDIRECT {
+        integer id
+        string source_path
+        string target_path
+        integer status_code
+        boolean enabled
+    }
+```
+
+The [module migration](../database/migrations/2026_11_30_233000_add_custom_page_owned_modules.php) makes native `site_section_id` and historical `custom_page_module_id` mutually exclusive owner alternatives for four table families in Working. It adds only the corresponding nullable columns to the copied LIVE tables, not identical FK/CHECK objects; actual parity must account for such intentional schema differences. The [original Exhibition media migration](../database/migrations/2026_08_16_000003_add_public_content_features.php) created the older usage table; Journal migration copied historical uses into the active `journal_entry_media`. Neither retained table is permission to revive a superseded editor. Redirect is a separate active Publication-tracked entity: path-based source/target values are not a database relationship to a Page or Artwork. These two compatibility entities and standalone Redirect account for the remaining three of the 16 tracked tables.
+
+### Rights artifact and selection model
+
+```mermaid
+erDiagram
+    MEDIA_RIGHTS_ARTIFACT ||..o{ MEDIA_RIGHTS_ARTIFACT_SELECTION : "selected revision"
+    MEDIA_RIGHTS_ARTIFACT {
+        integer id
+        integer media_asset_id
+        string role
+        string revision
+        string storage_key
+        string source_sha256
+        string sha256
+    }
+    MEDIA_RIGHTS_ARTIFACT_SELECTION {
+        integer id
+        string scope_key
+        integer media_asset_id
+        string role
+        integer source_id
+        integer media_rights_artifact_id
+    }
+```
+
+The [rights artifact migration](../database/migrations/2026_10_17_020000_create_media_rights_artifacts.php) defines the selection-to-artifact FK, unique revision/storage key and selection identity `(scope_key, role, source_id)`. The other IDs are domain references, not declared asset or checkpoint FKs in that migration. [MediaRightsPublicationSelections](../app/Domain/Publication/MediaRightsPublicationSelections.php) validates the source and artifact identity, distinguishes mutable `working` and captured `checkpoint:<id>` scopes, and restores a selected checkpoint into Working. A historical identity need not imply a currently present Working MediaAsset. These two untracked infrastructure tables preserve independent revision selection, not another original or a seventeenth Publication-tracked editorial table.
+
+Together the logical views cover all 16 source-defined tracked editorial tables and the central History, Activity and rights objects. Supporting directory, Contact, authentication, queue, cache and telemetry entities remain described by their relevant owners; the exhaustive installed physical inventory remains the separate catalog gate.
 
 ## Conventions
 
