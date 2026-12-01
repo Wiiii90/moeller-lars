@@ -68,7 +68,7 @@ it('persists component additions, removals and ordering through the editorial se
     $service->addBlock($settings, ['type' => 'text', 'published' => false, 'title' => 'Statement', 'body' => 'Persistent text']);
     expect(array_column($settings->fresh()->components(), 'type'))->toBe(['image', 'layout', 'text']);
 
-    expect($service->placeLayoutComponent($settings, '2:text', 0, 'root'))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $settings->fresh()->components()[2]['id'], 0, 'root'))->toBeTrue();
     expect($service->deleteBlock($settings, 2, 'layout'))->toBeTrue();
     $blocks = $settings->fresh()->components();
     expect(array_column($blocks, 'type'))->toBe(['text', 'image'])
@@ -229,11 +229,11 @@ it('releases a component to the page without losing content or unrelated sibling
     ]]);
     $before = $settings->fresh()->components();
     $service = app(CustomPageEditorialService::class);
-    expect($service->placeLayoutComponent($settings, '2:text', 0, $area))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 0, $area))->toBeTrue();
     $nested = $settings->fresh()->components();
     expect($nested)->toEqual([$before[0], [...$before[2], 'layout_area_id' => $area], $before[1], $before[3]]);
 
-    expect($service->placeLayoutComponent($settings, '1:text', 2, 'root'))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 2, 'root'))->toBeTrue();
     expect($settings->fresh()->components())->toBe($before);
 });
 
@@ -249,7 +249,7 @@ it('sorts components within a Layout area while preserving publication and other
         ['type' => 'text', 'title' => 'Outside', 'body' => 'C', 'layout_area_id' => $right],
     ]]);
     $service = app(CustomPageEditorialService::class);
-    expect($service->placeLayoutComponent($settings, '2:text', 0, $left))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $settings->fresh()->components()[2]['id'], 0, $left))->toBeTrue();
 
     $areas = CustomPageSetting::layoutProjection($settings->fresh()->components())[0]['areas'];
     expect(array_column($areas[0]['blocks'], 'name'))->toBe(['Second', 'First'])
@@ -269,7 +269,7 @@ it('moves components between Layout areas without changing unrelated content', f
         ['type' => 'text', 'title' => 'Second column', 'body' => 'Existing', 'layout_area_id' => $right],
     ]]);
     $before = $settings->fresh()->components();
-    expect(app(CustomPageEditorialService::class)->placeLayoutComponent($settings, '1:text', 1, $right))->toBeTrue();
+    expect(app(CustomPageEditorialService::class)->placeLayoutComponent($settings, $before[1]['id'], 1, $right))->toBeTrue();
     $blocks = $settings->fresh()->components();
     expect($blocks)->toBe([$before[0], $before[2], $before[3], array_replace($before[1], ['layout_area_id' => $right])]);
 

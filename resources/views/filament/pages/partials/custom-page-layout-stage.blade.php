@@ -15,8 +15,7 @@
     @foreach ($stageItems as $component)
         @php
             $type = (string) ($component['type'] ?? '');
-            $index = (int) ($component['_root_index'] ?? -1);
-            $target = $index.':'.$type;
+            $componentId = (string) $component['id'];
             $isLayout = $type === 'layout';
             $typeLabel = \App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component';
             $name = $isLayout
@@ -27,8 +26,8 @@
                         : 'Untitled'));
         @endphp
         <div class="custom-page-layout-stage__item"
-            wire:key="custom-layout-component-{{ $index }}-{{ $type }}"
-            wire:sort:item="{{ $target }}"
+            wire:key="custom-layout-component-{{ $componentId }}"
+            wire:sort:item="{{ $componentId }}"
             data-layout-kind="{{ $type }}">
             @if ($isLayout)
                 <section class="custom-page-layout-stage__layout">

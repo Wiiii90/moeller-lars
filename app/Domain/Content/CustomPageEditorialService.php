@@ -255,9 +255,9 @@ final class CustomPageEditorialService
      * Native sortable groups place components at the root or inside Layout
      * areas in the same canonical document used by the Public renderer.
      */
-    public function placeLayoutComponent(CustomPageSetting $settings, string $locator, int $position, string $destination): bool
+    public function placeLayoutComponent(CustomPageSetting $settings, string $componentId, int $position, string $destination): bool
     {
-        if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
+        if (! preg_match('/^[a-z0-9-]{8,64}$/i', $componentId)
             || ($destination !== 'root'
                 && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination)
                 && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination)
@@ -265,11 +265,13 @@ final class CustomPageEditorialService
             throw ValidationException::withMessages(['component' => 'Choose a valid layout destination.']);
         }
 
-        return DB::transaction(function () use ($settings, $matches, $position, $destination): bool {
+        return DB::transaction(function () use ($settings, $componentId, $position, $destination): bool {
             $fresh = $this->locked($settings);
+            $index = $fresh->componentIndex($componentId);
+            if ($index === null) {
+                throw ValidationException::withMessages(['component' => 'This component changed. Reload the workspace and try again.']);
+            }
             $blocks = $fresh->components();
-            $index = (int) $matches[1];
-            $this->assertTarget($blocks, $index, $matches[2]);
             $component = $blocks[$index];
             $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
             if ($relative) {
