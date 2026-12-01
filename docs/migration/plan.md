@@ -20,7 +20,7 @@ The legacy `/workshop` application/database remains outside the artist-site cont
 Normalization:
 
 - legacy artwork categories → **Gallery** persistence + Gallery Site Nodes;
-- legacy Home → **Home** presentation state;
+- legacy Home → the protected **Home Page** (`is_home`) using the current typed SiteSection model;
 - application-owned Blog editorial model → **Journal / Blog**; this is target-schema evolution, not a legacy-source mapping;
 - legacy Exhibitions → **Journal / Exhibitions**;
 - legacy CV/Vita placement/content → **Custom Page/CV composition** + retained provenance;
@@ -49,11 +49,11 @@ Current protected-state evolution includes deliberate forward migrations beyond 
 
 ### Journal Rich Text media canonicalization
 
-Legacy Journal embedded-image/runtime usage was converted to the central Markdown `media:<id>` contract. The migration is forward-only and rejects unresolved/ambiguous/orphaned legacy evidence rather than silently dropping it.
+The historical Journal inline-role/token migration converted legacy embedded-image usage to source-era Markdown `media:<id>` references. It is forward-only and rejects unresolved/ambiguous/orphaned legacy evidence rather than silently dropping it. Current visual Rich Text stores image identity as numeric HTML `data-id`; retained Markdown remains readable. Both represent the same MediaAsset identity through `RichTextMediaReference`.
 
 After canonicalization:
 
-- Blog body and Exhibition description use central Markdown/Rich Text media references;
+- Blog body and Exhibition description use central Rich Text media references;
 - structured Journal media roles are Cover/Gallery only;
 - legacy inline role/token runtime is gone.
 
@@ -87,13 +87,13 @@ Runtime restore still validates current publication readiness and safely falls b
 
 ### Publication migration stabilization
 
-The Publication bootstrap migration freezes the tracked tables and audit entity types that existed when that migration was introduced. It does not import today's mutable `PublicationSnapshot` constants. Later changes to tracked schema/state are expressed by later forward migrations.
+The August Publication bootstrap migration freezes its original tracked tables and audit entity types. However, the subsequent September restorable-version backfill still imports the mutable runtime `PublicationSnapshot::TABLES`; the original and current sets each have 16 members with different identities. This remains a source-confirmed historical self-containment risk, not an observed migration failure. The [migration invariants](invariants.md#historical-migration-self-containment) own the replay requirement and evidence boundary. Later changes to tracked schema/state are expressed by later forward migrations.
 
 `blog_settings` was not legacy-site evidence. It was an application-owned table from the original dedicated Blog settings model. Its canonical Blog/Journal values were already normalized into `site_sections` / `journal_settings`, it was removed from runtime/Publication authority, and its obsolete `RESTRICT` foreign key was detached before a forward migration retired the table. Historical migrations still mention it only to reconstruct that schema evolution.
 
 Likewise, canonical Exhibition Cover/Gallery usage lives in `journal_entry_media`. The older `exhibition_media` table has no runtime model or writer and is retained only while the current Publication snapshot schema still needs that historical table shape. Its eventual physical drop is a Publication-schema cutover, not a normal runtime cleanup.
 
-The detailed rules are in [MIGRATION-INVARIANTS.md](invariants.md).
+The detailed rules are in [Migration invariants](invariants.md).
 
 ## 5. Journal template retention
 
@@ -167,7 +167,7 @@ A green validator/CI run is not browser/editorial acceptance.
 
 - Dashboard;
 - Pages typed tree/navigation;
-- Home presentation modes/editorial controls;
+- protected Home Page identity and native typed editorial controls;
 - Gallery/Artwork contact sheet/editing/ordering/dialog flows;
 - Journal Blog/Exhibitions including template switch, restore, ordering, Exhibition Gallery/Map/editor flow;
 - Custom/CV/Contact hierarchy and bulk/ordering flows;
