@@ -19,9 +19,11 @@ async function openFreshEditor(page) {
     const slug = 'browser-rich-text-' + token;
 
     await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
-    await page.locator('[data-admin-control="name"] input').fill(title);
-    await page.locator('[data-admin-control="slug"] input').fill(slug);
-    await page.getByRole('button', { name: 'Create page', exact: true }).click();
+    const pageDialog = page.getByRole('dialog', { name: 'Add page' });
+    await expect(pageDialog).toBeVisible();
+    await pageDialog.getByRole('textbox', { name: 'Name', exact: true }).fill(title);
+    await pageDialog.getByRole('textbox', { name: 'Public slug', exact: true }).fill(slug);
+    await pageDialog.getByRole('button', { name: 'Create page', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden({ timeout: 20_000 });
     await page.getByPlaceholder('Search pages').fill(title);
