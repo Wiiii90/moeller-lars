@@ -52,7 +52,9 @@ Die UI meldet danach `Commit revert staged`. Erst ein späterer `PublicationServ
 
 **Historisch offene konkurrierende Änderungsgrenze (vor der Korrektur):** In diesem alten Quellenstand erfolgte die Ermittlung von `currentLiveCheckpoint()` und `parent()` **vor** der Transaktion mit Advisory Lock. Eine mögliche Race-Bedingung mit parallelem Commit muss gesondert unter realen DB-Transaktionen geprüft werden; die bloße Existenz des Locks beweist keine vollständige Serialisierung dieses vorgelagerten Reads. Keine eigenmächtige Runtime-Reparatur auf dem Dokumentationsbranch.
 
-### Statische Race-Sequenz: Revert-Ziel vor dem Lock (historischer Pre-Fix-Beleg)
+### Statische Race-Sequenz: Revert-Ziel vor dem Lock
+
+*Historical pre-fix evidence; the source-level correction is described at the beginning of this document.*
 
 ```mermaid
 sequenceDiagram
