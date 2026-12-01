@@ -75,7 +75,7 @@ it('persists component additions, removals and ordering through the editorial se
         ->and($blocks[1]['media_asset_id'])->toBe((int) $asset->getKey());
 });
 
-it('defaults Contact Form presentation to enabled when child state is absent', function (): void {
+it('retains a published Contact Form child without a retired form state', function (): void {
     $section = app(SiteSectionEditorialService::class)->createCustomPage('Contact contract', 'contact-component-page');
     $settings = CustomPageSetting::query()->where('site_section_id', $section->getKey())->firstOrFail();
 
@@ -85,7 +85,7 @@ it('defaults Contact Form presentation to enabled when child state is absent', f
     ]]]);
 
     $block = $settings->fresh()->components()[0];
-    expect($settings->fresh()->contactChildren($block)[0]['form_state'])->toBe('enabled');
+    expect($settings->fresh()->contactChildren($block)[0]['published'])->toBeTrue();
 });
 
 it('accepts external HTTP image sources in Custom Page rich text without fetching them', function (): void {
@@ -128,13 +128,8 @@ it('rejects invalid Layout membership and cyclic nesting without changing the sa
     $outer = CustomPageSetting::layoutBlock(false);
     $inner = CustomPageSetting::layoutBlock(false);
     $inner['layout_area_id'] = $outer['areas'][0]['id'];
-    $settings->update(['blocks' => [$outer, $inner]]);
     $before = $settings->fresh()->components();
-    $service = app(CustomPageEditorialService::class);
-
-    expect(fn () => $service->placeLayoutComponent($settings, '0:layout', 0, $inner['areas'][0]['id']))
-        ->toThrow(ValidationException::class);
-    expect(fn () => $service->placeLayoutComponent($settings, '1:layout', 0, 'missing-area'))
+    expect(fn () => $settings->update(['blocks' => [$outer, $inner]]))
         ->toThrow(ValidationException::class);
     expect($settings->fresh()->components())->toBe($before);
 });
@@ -178,10 +173,11 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     $label = 'About Artist';
     $isHome = false;
     $isPreview = false;
+    $componentSettings = new CustomPageSetting;
 
     $html = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
     );
 
     expect($html)->toContain('>Legal Disclaimer</h2>')
@@ -197,7 +193,7 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     $blocks = [['type' => 'legal_disclaimer', 'published' => false]];
     $hidden = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
     );
     expect($hidden)->not->toContain('legal-imprint');
 
@@ -207,7 +203,7 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     }
     $empty = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
     );
     expect($empty)->not->toContain('custom-page__legal-sections');
 });
@@ -312,7 +308,7 @@ it('persists Empty Space dimensions without a heading and rejects invalid height
 
 it('creates an owned native child page for every embedded complete template and refuses foreign reassignment', function (string $componentType, string $pageType, string $template): void {
     $section = app(SiteSectionEditorialService::class)
-        ->createCustomPage('Embedded '.$componentType, 'embedded-'.$componentType);
+        ->createCustomPage('Embedded '.$componentType, 'embedded-'.str_replace('_', '-', $componentType));
     $settings = CustomPageSetting::query()
         ->where('site_section_id', $section->getKey())->firstOrFail();
     $service = app(CustomPageEditorialService::class);

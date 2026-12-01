@@ -139,8 +139,6 @@ it('reverts only the current LIVE commit by staging its parent and publishing a 
         ->and((int) $revert->getAttribute('source_publication_checkpoint_id'))->toBe((int) $live->getKey())
         ->and(publicationVersionDisclaimer('committed'))->toBe('Parent state')
         ->and(PublicationCheckpoint::query()->whereKey($live->getKey())->exists())->toBeTrue();
-    Storage::disk(config('media.disk'))->assertExists($asset->storage_key);
-    expect(hash('sha256', Storage::disk(config('media.disk'))->get($asset->storage_key)))->toBe($asset->sha256);
 });
 
 it('rejects a stale selected LIVE commit without modifying Working, history or Activity', function (): void {

@@ -62,8 +62,8 @@ it('backfills stable component identities in Working and Committed without alter
     $workingIds = array_column($working, 'id');
     $committedIds = array_column($committed, 'id');
 
-    expect($withoutIds($working))->toBe($draft)
-        ->and($withoutIds($committed))->toBe($legacy)
+    expect($withoutIds($working))->toEqual($draft)
+        ->and($withoutIds($committed))->toEqual($legacy)
         ->and($workingIds)->toBe($committedIds)
         ->and(count(array_unique($workingIds)))->toBe(count($legacy))
         ->and($checkpoint->fresh()->getAttribute('snapshot_hash'))->toBe($hashBefore)

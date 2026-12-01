@@ -109,7 +109,6 @@ if (PHP_SAPI === 'cli') {
             ]]]);
             $editor->updatePlacement($page, 'published', null);
         }
-        DB::table('home_presentation_settings')->update(['template' => 'custom', 'skip_home' => false]);
         app(PublicationService::class)->commit($actor);
         // The binding MUST ignore a divergent Working asset and page projection.
         $asset->update(['storage_key' => 'originals/working-only.png']);

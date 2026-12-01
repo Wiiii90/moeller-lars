@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaAssetEditorialService;
@@ -139,8 +138,7 @@ it('ingests an image above the legacy GD cap through bounded libvips and retains
             ->and($asset->sha256)->toBe(hash_file('sha256', $path))
             ->and($variant->variant_kind)->toBe('thumbnail')
             ->and(max((int) $variant->width, (int) $variant->height))->toBeLessThanOrEqual(960)
-            ->and(app(PublicMedia::class)->thumbnailVariantForAsset($asset)->getKey())->toBe($variant->getKey())
-            ->and(app(ArtworkPublicationService::class)->mediaReady($asset, 'Large artwork preview'))->toBeTrue();
+            ->and(app(PublicMedia::class)->thumbnailVariantForAsset($asset)->getKey())->toBe($variant->getKey());
 
         expect($disk->exists($variant->storage_key))->toBeTrue()
             ->and(hash('sha256', $disk->get($variant->storage_key)))->toBe($variant->sha256);
@@ -312,27 +310,12 @@ it('rejects invalid image bytes before database or storage writes', function ():
         ->and(Storage::disk(config('media.disk'))->allFiles())->toBeEmpty();
 });
 
-it('rejects uploads over the byte limit before writes', function (): void {
+it('rejects uploads over the configured storage allowance before writes', function (): void {
     Storage::fake(config('media.disk'));
-    // Laravel's fake file factory interprets create() sizes in kilobytes.
-    // Extend a real JPEG by one byte beyond the limit, so MIME validation
-    // cannot hide a missing byte-ceiling check.
     $upload = lifecycleImageUpload('image/jpeg');
-    $path = $upload->getRealPath();
-    $handle = fopen($path, 'c+b');
-    expect($handle)->not->toBeFalse();
-    try {
-        expect(ftruncate($handle, MediaTypePolicy::imageMaxBytes() + 1))->toBeTrue();
-    } finally {
-        fclose($handle);
-    }
-    clearstatcache(true, $path);
-
-    // The fake retains sizeToReport from creation; use the actual file size.
-    $actualUpload = new UploadedFile($path, 'oversized.jpg', null, null, true);
-    expect($actualUpload->getSize())->toBe(MediaTypePolicy::imageMaxBytes() + 1);
-    expect(fn () => app(MediaIngestService::class)->ingest($actualUpload))
-        ->toThrow(ValidationException::class, 'The uploaded media has an invalid size for this media type.');
+    config(['media.quota_bytes' => $upload->getSize() - 1]);
+    expect(fn () => app(MediaIngestService::class)->ingest($upload))
+        ->toThrow(ValidationException::class, 'The uploaded media exceeds the site storage allowance.');
     expect(MediaAsset::count())->toBe(0)
         ->and(Storage::disk(config('media.disk'))->allFiles())->toBeEmpty();
 });

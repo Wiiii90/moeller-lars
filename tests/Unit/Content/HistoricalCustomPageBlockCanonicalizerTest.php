@@ -39,9 +39,9 @@ it('canonicalizes historical list and contact payloads at the migration boundary
     ]);
 
     expect($blocks[0]['items'])->toBe([
-        ['title' => 'Visible', 'published' => true],
-        ['title' => 'Hidden', 'published' => false],
-        ['title' => 'Canonical wins', 'published' => false],
+        ['title' => 'Visible', 'visible' => true],
+        ['title' => 'Hidden', 'visible' => false],
+        ['title' => 'Canonical wins', 'published' => false, 'visible' => true],
     ]);
 
     expect($blocks[1])->toBe([
@@ -53,8 +53,6 @@ it('canonicalizes historical list and contact payloads at the migration boundary
             [
                 'type' => 'contact_form',
                 'published' => true,
-                'form_state' => 'under_construction',
-                'status_text' => 'Back soon',
             ],
         ],
     ]);
