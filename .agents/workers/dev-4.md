@@ -2,7 +2,7 @@
 
 **Lease:** 55  
 **Branch:** dev  
-**State:** Active — user confirmed dropdown works; source-level performance findings recorded for coordination; full browser coverage pending.
+**State:** Active — Add and Edit Description share one PanelControl; compact Stage unchanged; browser acceptance pending.
 
 
 ## Catalog acceptance and performance review (2026-12-01)
@@ -22,6 +22,12 @@
 - Nine focused isolated JavaScript assertions against the actual candidate x-data passed: popup missing at positioning time, case-insensitive filtering, keyboard highlight, selection/focus, duplicate suppression, typed new value, modal close, paired change batching, Create sync. No actual Alpine/Livewire application browser session; user retest required for all three fields, repeated native and quiet modal closure, filtering, fresh options, appearance and actual save.
 - Testing handoff: reuse existing Material and Exhibition tests for known/new names, Stage discard and explicit Submit, Edit autosave, no duplicate writes, clear, historical deletion and rollback. No CI, deployment, database migration or repository tests run.
 
+## Add Artwork Description panel parity (2026-12-01)
+
+- User requested that Add Artwork Description use the same proper PanelControl as Edit, and asked whether Upload Stage has a similar inconsistency. Source confirmed Add still used the plain Rich Text schema; compact Upload/Selected explicitly omit Description, including queue restoration and Submit safeguards. Interpreted the request as aligning existing Description fields, not restoring retired Stage fields. Compact Stage remains unchanged.
+- `ArtworkEditDialog::schema()` now uses one existing `AdminPanelControl::make('Description', 'description_enabled', ...)` for both full Add and Edit, with the same embedded Rich Text body, 10000-character limit, single column and disclosure. Create starts enabled (existing DB default true and previous visible editor), both in schema default and Add Action fill state. Edit continues to hydrate persisted visibility. No new state key, persistence path, migration, publication change, or editor autosave changes.
+- Create normalization retains the submitted visibility flag and the existing draft service validates/persists it; off/on behavior uses the shared panel. Testing handoff: verify Add defaults enabled, disable and submit saves false, toggle/reopen preserves authored text within the form, public description gated by the existing flag, and Edit/compact Stage unchanged. Source review only; no application runtime, browser, test suite, CI or deployment.
+ 
 ## Current task (2026-12-01) — Artwork Description visibility and Public narrative rule
 
 - User superseded the previous disclosure-only Artwork Description choice: Edit Artwork must use the **real enabled switch** like Exhibitions. Existing Artwork detail description was perceived as too narrow and had an undesired mandatory separator.

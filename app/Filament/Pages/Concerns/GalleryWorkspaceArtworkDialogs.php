@@ -32,6 +32,8 @@ trait GalleryWorkspaceArtworkDialogs
             ->fillForm(fn (): array => [
                 'primary_media_asset_id' => $this->pendingPrimaryMediaAssetId,
                 'artwork_date' => null,
+                // Match the existing Artwork visibility default on Create.
+                'description_enabled' => true,
                 // The automatic placement appears as a grey field hint.
                 'position' => null,
                 'position_explicit' => false,
