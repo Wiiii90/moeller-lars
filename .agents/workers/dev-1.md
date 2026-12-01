@@ -3,7 +3,7 @@
 - **Working branch:** `dev`
 - **Lease:** 52
 - **Ownership:** Journal (Exhibitions and Blog), Exhibition Stage and Public preview, independent organizer/venue catalogs. Coordinate shared controls with Dev Worker 8, Gallery with Dev Worker 4, Pages with Dev Worker 2 and Stage with Dev Worker 6.
-- **Current assignment:** Continue the date picker / AdminHelp regression review after chat replacement. Base: `d3044b7a17c211b292b62ff992217533a6595ef5`. No deployment or CI authorization.
+- **Current assignment:** Remove experimental Public Blog decorations while retaining the accepted list/article composition. Base: `88705e9b84d02a5119fcf533b494007559c30628`. No deployment or CI authorization.
 
 ## Current implementation and accepted product rules
 
@@ -131,4 +131,10 @@
 - User follow-up: the empty Vernissage field now displays only `Choose date`, matching every other partial-date field. Preserve the accepted date-free time functionality. Replaced the shared text Clear footer with the existing Filament circular X header action at the top right of the calendar (same `admin-dialog__header-action` as Rich Text popovers). X clears the value and closes the picker through its existing clear/commit path, disabled when empty; removed obsolete footer styles. No date-storage or event-lifecycle changes.
 - Five targeted state cases passed (empty date, empty Vernissage, exact date, time-only, complete timestamp): correct empty placeholder, clear and close behavior, exactly one change event for populated values and none for empty values. Actual rendered browser geometry is not verified.
 - User follow-up: shorten the four-mode date/time picker month tab to `M/Y` to avoid its reported two-line label. Date-only pickers retain `Month / year`; the accessible label and selection action remain unchanged in meaning. Source checked, actual line layout pending browser review.
-- Next: actual Preview acceptance of all three Exhibition dates in New, Selected and Edit, and Artwork date; verify selection and persistence. Pending durable consolidation: retained product invariants above belong to their existing Journal, Admin controls and Public presentation contracts; Testing owns durable regression coverage.
+- Remaining date picker acceptance: actual Preview of all three Exhibition dates in New, Selected and Edit, and Artwork date; verify selection and persistence. Pending durable consolidation: retained product invariants above belong to their existing Journal, Admin controls and Public presentation contracts; Testing owns durable regression coverage.
+
+## Public Blog ornament removal (2026-12-01)
+
+- Artist explicitly retired all experimental Blog decorations. Removed both cover frame/mat padding, artificial shadows, angled corner strokes and synthetic heading/gallery/footer rules from the existing `resources/css/public-presentation.css` owner, including the narrow-width corner fallback. No suppression override, new style system or Blade/JavaScript edits.
+- Preserved alternating illustrated entry floats, existing width/height limits, text-only indentation, 23rem stacking behavior, text hierarchy, article spacing, links/focus outlines, shared authored Rich Text semantics, gallery layout and General's Plain/Backing shell. Removing the frame padding exposes the bare cover in the existing track. Exhibition styles unchanged. Corrected only directly contradictory Blog ornament prescriptions in `docs/public/site.md`; Docs should preserve this accepted direction on its branch.
+- Nine focused source checks passed (no decorative Blog pseudo-elements or cover frame, preserved layout, focus, untouched other stylesheet sections and updated governing text). Next: live browser review of wide/narrow Blog index and detail. No CI, deployment or tests run.

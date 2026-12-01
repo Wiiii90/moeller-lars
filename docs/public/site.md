@@ -599,9 +599,9 @@ paper stacking is controlled solely by General's Plain/Backing choice at the
 shared owner in `public-presentation.css`, not by Journal selectors or copied
 feature-specific decoration. The Backing follows natural content dimensions,
 including narrow viewports, and never alters artist backgrounds, reading
-insets or media size. Only the Blog's actual artworks have
-small square-edged double-line mounts. The additional Gallery item corners have been rejected and entirely removed:
-artwork images and existing labels are separated by their natural white space.
+insets or media size. Blog index and article covers are unframed; the
+experimental double-line mounts, shadows and corner strokes have been retired.
+Gallery artwork images and existing labels likewise remain separated by natural white space.
 Collapsed Exhibition entries remain undecorated. Expanded entries use at most
 one subdued rule at a shared boundary, with no rule above the first or below
 the last item. No duplicated separator when adjacent entries are expanded.
@@ -610,11 +610,10 @@ repeated corner ornaments or new entry rules.
 No artwork is cropped or covered.
 The existing artist name and navigation retain their independent layout owners.
 
-When Backing is chosen, each real Menu/Page surface gets one lower sheet;
-the Blog's small angled corner strokes remain a separate editorial accent.
-These Blog
-strokes may enter the configured content padding but never displace text into
-it; they alternate to the left or right with the cover composition. The
+When Backing is chosen, each real Menu/Page surface gets one lower sheet.
+Blog index entries and full articles have no synthetic corner strokes or
+additional decorative rules around their headings, galleries or return links.
+The alternating cover composition and reading layout remain unchanged. The
 translucent headline washes, Exhibition date marks, heading backgrounds,
 open-body corner strokes and tinted fact panels were browser-rejected and
 removed. Do not restore them by accumulating overrides. Exhibition details
@@ -710,7 +709,7 @@ owns further source-to-document reconciliation when the accepted code is
 transferred; no automatic cross-branch integration is implied.
 
 Artwork images remain uncropped. The complete Blog detail remains an
-editorial folio with a framed cover, structured rich-text reading measure,
+editorial folio with an unframed cover, structured rich-text reading measure,
 optional gallery and return link; the accepted external sheet silhouette is
 retained.
 

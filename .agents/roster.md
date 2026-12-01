@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 1 | 52 | Active — shared calendar placeholder and clear header action updated; source and state checks passed; browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with the shared Stage owner when assigned | [dev-1.md](workers/dev-1.md) |
+| Dev Worker 1 | 52 | Active — Public Blog experimental ornaments removed; layout preserved; browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with the shared Stage owner when assigned | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 3 | 54 | Active — single-line header source corrected; message completeness and browser acceptance open | Admin Notifications inbox/header and Activity surfaces, audit-to-feedback presentation and dispatch contracts; coordinate shared mutation owners with active feature workers | [dev-3.md](workers/dev-3.md) |
 | Dev Worker 4 | 55 | Active — user confirmed dropdown works; performance findings recorded; full browser coverage pending | Gallery/Artwork editor and Public Preview; coordinate shared catalog changes with the Journal feature owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 53 | Active — catalog options deferred to field rendering; source review only | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
