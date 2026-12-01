@@ -64,3 +64,73 @@ test('appended Gallery batches enter the same image lifecycle', () => {
         else globalThis.document = previousDocument;
     }
 });
+
+function artworkDetailFixture({ complete = false, naturalWidth = 0, decode } = {}) {
+    const image = Object.assign(new EventTarget(), {
+        src: '/media/detail', complete, naturalWidth,
+        dataset: { artworkImageState: 'pending' },
+        matches: selector => selector === '.artwork-detail__image',
+        closest: () => null,
+        ...(decode ? { decode } : {}),
+    });
+    const root = {
+        querySelector: selector => selector === '.artwork-detail__media-stage :is(.artwork-detail__image, .artwork-detail__video)' ? image : null,
+        querySelectorAll: () => [],
+    };
+    return { image, root };
+}
+
+test('Artwork detail waits for decoding and ignores completion after disposal', async () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = { querySelectorAll: () => [] };
+    try {
+        let finish;
+        const { image, root } = artworkDetailFixture({
+            decode: () => new Promise(resolve => { finish = resolve; }),
+        });
+        const dispose = initializeGalleryImageLoading(root);
+        image.naturalWidth = 960;
+        image.dispatchEvent(new Event('load'));
+        assert.equal(image.dataset.artworkImageState, 'pending');
+        finish();
+        await Promise.resolve();
+        assert.equal(image.dataset.artworkImageState, 'ready');
+
+        image.dataset.artworkImageState = 'pending';
+        image.dispatchEvent(new Event('load'));
+        dispose();
+        finish();
+        await Promise.resolve();
+        image.dispatchEvent(new Event('error'));
+        assert.equal(image.dataset.artworkImageState, 'pending');
+    } finally {
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+    }
+});
+
+test('Artwork detail recognizes cached success and genuine failure', () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = { querySelectorAll: () => [] };
+    try {
+        const cached = artworkDetailFixture({ complete: true, naturalWidth: 960 });
+        const disposeCached = initializeGalleryImageLoading(cached.root);
+        assert.equal(cached.image.dataset.artworkImageState, 'ready');
+        disposeCached();
+
+        const broken = artworkDetailFixture({ complete: true });
+        const disposeBroken = initializeGalleryImageLoading(broken.root);
+        assert.equal(broken.image.dataset.artworkImageState, 'error');
+        disposeBroken();
+
+        const pending = artworkDetailFixture();
+        const disposePending = initializeGalleryImageLoading(pending.root);
+        assert.equal(pending.image.dataset.artworkImageState, 'pending');
+        pending.image.dispatchEvent(new Event('error'));
+        assert.equal(pending.image.dataset.artworkImageState, 'error');
+        disposePending();
+    } finally {
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+    }
+});
