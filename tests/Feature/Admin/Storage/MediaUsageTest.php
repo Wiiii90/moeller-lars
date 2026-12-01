@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Content\HomePresentationEditorialService;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaReferenceQuery;
@@ -11,7 +11,7 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
-use App\Models\HomePresentationSetting;
+use App\Models\CustomPageSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -221,45 +221,60 @@ it('keeps broad Gallery Usage as the union of specific Gallery destinations', fu
         ->and($idsFor('kind:'.SiteSectionType::Gallery->value))->toBe([$shared->id, $firstOnly->id, $secondOnly->id]);
 });
 
-it('discovers nested Custom Page and Home Rich Text references in saved content without inventing usages', function (): void {
+it('discovers Layout and Home Custom Page Rich Text references without inventing usages', function (): void {
     $customEmbedded = workspaceReferenceAsset('nested-custom-rich-text.jpg');
     $homeEmbedded = workspaceReferenceAsset('home-rich-text.jpg');
     $unassigned = workspaceReferenceAsset('unassigned-rich-text.jpg');
 
     $page = workspaceReferenceNode(SiteSectionType::CustomPage->value, 'Nested Rich Text');
+    $layout = CustomPageSetting::layoutBlock(false);
     $page->customPageSetting()->create([
-        'blocks' => [[
-            'type' => 'image',
-            'image_decorative' => true,
-            'media_asset_id' => null,
-            'children' => [[
+        'blocks' => [
+            $layout,
+            [
                 'type' => 'text',
-                'title' => null,
+                'published' => false,
+                'name' => 'Studio illustration',
                 'body' => 'Nested illustration ![Studio](media:'.$customEmbedded->id.')',
-            ]],
-        ]],
+                'layout_area_id' => $layout['areas'][0]['id'],
+            ],
+        ],
     ]);
 
-    $homeNode = SiteSection::query()->where('type', SiteSection::TYPE_HOME)->firstOrFail();
-    $home = HomePresentationSetting::query()
-        ->where('site_section_id', $homeNode->id)->firstOrFail();
-    $configuration = HomePresentationEditorialService::defaults();
-    $configuration['custom']['components'] = [[
+    $home = app(SiteSectionEditorialService::class)->convertType(
+        SiteSection::query()->where('is_home', true)->firstOrFail(),
+        SiteSectionType::CustomPage->value,
+    );
+    $homeSettings = $home->customPageSetting()->firstOrFail();
+    $homeSettings->update(['blocks' => [[
         'type' => 'text',
         'published' => false,
-        'title' => null,
         'body' => '<p><img data-id="'.$homeEmbedded->id.'" alt="Home image" src="media:'.$homeEmbedded->id.'"></p>',
-    ]];
-    $home->setAttribute('configuration', $configuration);
-    $home->save();
+    ]]]);
 
     $references = app(MediaReferenceQuery::class);
     expect($references->mediaIdsForCustomPage($page->customPageSetting()->firstOrFail()))
         ->toBe([$customEmbedded->id])
-        ->and($references->mediaIdsForHome($home->fresh()))->toContain($homeEmbedded->id)
+        ->and($references->mediaIdsForCustomPage($homeSettings->fresh()))->toBe([$homeEmbedded->id])
         ->and($references->isReferenced($customEmbedded))->toBeTrue()
         ->and($references->isReferenced($homeEmbedded))->toBeTrue()
         ->and($references->isReferenced($unassigned))->toBeFalse();
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $catalog->loadAssetReferences($customEmbedded);
+    expect($catalog->references($customEmbedded)[0]['label'])->toBe('Rich Text · Studio illustration');
+
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$page->id))->toBe([$customEmbedded->id])
+        ->and($idsFor('node:'.$home->id))->toBe([$homeEmbedded->id])
+        ->and($idsFor('home'))->toBe([$homeEmbedded->id])
+        ->and($idsFor('kind:'.SiteSectionType::CustomPage->value))->toBe([$customEmbedded->id, $homeEmbedded->id]);
 
     $unused = MediaAsset::query();
     $references->apply($unused, false);
@@ -300,35 +315,39 @@ it('counts available images videos and audio in the six library metrics', functi
     ]);
 });
 
-it('projects canonical Custom Page list media through Usage and removes it on asset deletion', function (): void {
-    $asset = workspaceReferenceAsset('list-reference.jpg');
+it('keeps distinct media components in one Layout visible to Usage and removes only those components on deletion', function (): void {
+    $asset = workspaceReferenceAsset('layout-reference.jpg');
     $custom = workspaceReferenceNode(SiteSectionType::CustomPage->value, 'Biography');
-    $custom->customPageSetting()->create([
-        'blocks' => [[
-            'type' => 'list',
-            'published' => true,
-            'title' => 'Biography',
-            'media_asset_id' => $asset->id,
-            'items' => [[
-                'published' => true,
-                'date' => '2026',
-                'title' => 'Current entry',
-                'meta' => null,
-                'location' => null,
-                'url' => null,
-                'body' => null,
-            ]],
-        ]],
+    $layout = CustomPageSetting::layoutBlock(false);
+    $area = $layout['areas'][0]['id'];
+    $image = [
+        'type' => 'image',
+        'published' => false,
+        'media_asset_id' => $asset->id,
+        'image_decorative' => true,
+        'layout_area_id' => $area,
+    ];
+    $settings = $custom->customPageSetting()->create([
+        'blocks' => [
+            $layout,
+            $image,
+            $image,
+            ['type' => 'text', 'published' => false, 'body' => 'Unrelated biography', 'layout_area_id' => $area],
+        ],
     ]);
+    $before = $settings->fresh()->components();
 
     $catalog = app(MediaReferenceCatalog::class);
     $catalog->loadAssetReferences($asset);
+    $rows = $catalog->references($asset);
 
-    expect($catalog->references($asset))->toBe([[
-        'type' => 'Custom Page: Biography',
-        'label' => 'List component image',
-        'url' => app(SiteNodePresentation::class)->workspaceUrl($custom->fresh('customPageSetting')),
-    ]]);
+    expect($rows)->toHaveCount(2)
+        ->and(array_column($rows, 'reference_key'))->toBe([
+            'node:'.$custom->id.':component:'.$before[1]['id'],
+            'node:'.$custom->id.':component:'.$before[2]['id'],
+        ])
+        ->and(array_unique(array_column($rows, 'target_key')))->toBe(['node:'.$custom->id])
+        ->and(array_column($rows, 'label'))->toBe(['Image component', 'Image component']);
 
     $specificCustomPage = MediaAsset::query();
     $catalog->applyUsageFilter($specificCustomPage, 'node:'.$custom->id);
@@ -342,13 +361,11 @@ it('projects canonical Custom Page list media through Usage and removes it on as
     expect(app(MediaAssetEditorialService::class)->delete($asset))->toBeTrue();
 
     $deletedAsset = $asset->fresh();
-    $settings = $custom->customPageSetting()->firstOrFail();
-    $component = $settings->components()[0];
     $afterDeleteCatalog = app(MediaReferenceCatalog::class);
     $afterDeleteCatalog->loadAssetReferences($deletedAsset);
 
     expect($deletedAsset->getAttribute('state'))->toBe('deleted')
-        ->and($component['media_asset_id'])->toBeNull()
+        ->and($settings->fresh()->components())->toBe([$before[0], $before[3]])
         ->and(app(MediaReferenceQuery::class)->isReferenced($deletedAsset))->toBeFalse()
         ->and($afterDeleteCatalog->references($deletedAsset))->toBe([]);
 });
