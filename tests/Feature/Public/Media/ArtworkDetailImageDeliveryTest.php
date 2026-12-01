@@ -26,9 +26,8 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
     $category = ArtworkCategory::query()->create([
         'slug' => 'thumbnail-rights-gallery',
         'name' => 'Thumbnail rights gallery',
-        'show_on_home' => false,
     ]);
-    testGallerySection($category);
+    $section = testGallerySection($category);
     $artwork = Artwork::query()->create([
         'artwork_category_id' => $category->getKey(),
         'slug' => 'thumbnail-rights-artwork',
@@ -183,7 +182,7 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
     // Having a selected artifact is not itself a public media reference.
     $this->actingAs($actor, 'web');
     app(SiteSectionEditorialService::class)->updatePlacement(
-        $category->siteSection()->firstOrFail(), 'hidden', null,
+        $section, 'hidden', null,
     );
     expect(app(PublicationService::class)->commit($actor, 'Hide rights-bearing artwork Gallery'))->not->toBeNull();
     Auth::guard('web')->logout();

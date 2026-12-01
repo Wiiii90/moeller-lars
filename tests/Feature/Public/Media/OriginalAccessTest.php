@@ -179,14 +179,18 @@ it('serves an image only while its complete reference is visible on the committe
         }
         $settings->update(['blocks' => $layout === null ? [$publishedImage] : [$layout, $publishedImage]]);
         $editor->updatePlacement($page, 'published', null);
-        $hideReference = function () use ($settings, $layout): void {
+        $hideReference = function () use ($settings, $layout, $asset): void {
             $blocks = $settings->fresh()->components();
             // The Layout owns effective visibility; its image remains published.
             $blocks[0]['published'] = false;
             $settings->update(['blocks' => $blocks]);
+            $stored = $settings->fresh()->components();
             if ($layout !== null) {
-                expect($settings->fresh()->components()[1]['published'])->toBeTrue();
+                expect($stored[1]['published'])->toBeTrue();
             }
+            $references = app(MediaReferenceQuery::class);
+            expect($references->componentMediaIds($stored))->toBe([(int) $asset->getKey()])
+                ->and($references->componentMediaIds($stored, publishedOnly: true))->toBe([]);
         };
     }
 
