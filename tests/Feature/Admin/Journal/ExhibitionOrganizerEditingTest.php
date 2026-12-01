@@ -9,6 +9,8 @@ use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\Exhibition;
+use App\Models\ExhibitionOrganizerPreset;
+use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
 use App\Models\User;
 use Carbon\Carbon;
@@ -65,6 +67,83 @@ it('persists independent organizer, physical venue and vernissage visibility via
         ->and($entry->fresh()->getAttribute('show_vernissage'))->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($initialAudits + 1)
         ->and(AdminNotification::query()->count())->toBe($initialNotifications + 1);
+});
+
+it('persists venue-first address snapshots with organizer fallback, independent website selection and explicit overrides', function (): void {
+    ExhibitionOrganizerPreset::query()->create([
+        'name' => 'Organizer with office',
+        'street' => 'Office Street 8',
+        'postal_code' => '20095',
+        'city' => 'Hamburg',
+        'country' => 'Germany',
+        'website' => 'https://organizer.example.org',
+    ]);
+    ExhibitionVenuePreset::query()->create([
+        'name' => 'Venue without address',
+        'website' => 'https://venue.example.org',
+    ]);
+    ExhibitionVenuePreset::query()->create([
+        'name' => 'Venue with partial address',
+        'city' => 'Bremen',
+    ]);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Directory details journal', 'directory-details-journal', JournalTemplate::Exhibitions->value,
+    );
+    $service = app(ExhibitionEditorialService::class);
+    $entry = $service->createDraft([
+        'site_section_id' => $section->getKey(),
+        'title' => 'Directory details exhibition',
+        'organizer' => 'Organizer with office',
+        'venue' => 'Venue without address',
+    ]);
+
+    // The address is one source, while the website independently prefers Venue.
+    expect([
+        $entry->location_text, $entry->postal_code, $entry->city, $entry->country, $entry->external_url,
+    ])->toBe([
+        'Office Street 8', '20095', 'Hamburg', 'Germany', 'https://venue.example.org',
+    ]);
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'venue' => 'Venue with partial address',
+    ]);
+    // Do not fill missing fields of a partial Venue address from Organizer.
+    expect([
+        $entry->location_text, $entry->postal_code, $entry->city, $entry->country, $entry->external_url,
+    ])->toBe([
+        null, null, 'Bremen', null, 'https://organizer.example.org',
+    ]);
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'override_details_enabled' => true,
+        'location_text' => 'Artist-specified location',
+        'city' => 'Berlin',
+        'external_url' => 'https://artist.example.org',
+        'show_city' => false,
+    ]);
+    expect($entry->override_details_enabled)->toBeTrue()
+        ->and($entry->location_text)->toBe('Artist-specified location')
+        ->and($entry->city)->toBe('Berlin')
+        ->and($entry->external_url)->toBe('https://artist.example.org')
+        ->and($entry->show_city)->toBeFalse();
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'override_details_enabled' => false,
+    ]);
+    expect($entry->override_details_enabled)->toBeFalse()
+        ->and($entry->location_text)->toBeNull()
+        ->and($entry->postal_code)->toBeNull()
+        ->and($entry->city)->toBe('Bremen')
+        ->and($entry->country)->toBeNull()
+        ->and($entry->external_url)->toBe('https://organizer.example.org')
+        ->and($entry->show_city)->toBeTrue();
+
+    $audits = AuditEvent::query()->count();
+    $service->update($entry, ['title' => $entry->title]);
+    expect(AuditEvent::query()->count())->toBe($audits);
 });
 
 it('round-trips formatted Exhibition descriptions through the actual mounted Journal editor', function (): void {

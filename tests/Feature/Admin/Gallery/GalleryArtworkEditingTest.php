@@ -288,6 +288,27 @@ it('keeps Artwork detail Rich Text formatting through the owning Edit dialog and
     )->plugins([RichTextEditorPlugin::make()])->toHtml();
     expect($rendered)->toContain('Painting notes', 'Canvas', '<table', 'data-artist-line-spacing="2.0"', 'data-color="#2468a0"');
     expect($dialog->save($draft->fresh(), $form))->toBeFalse();
+
+    // Turning off public presentation never destroys the authored Rich Text.
+    $auditCount = AuditEvent::query()->count();
+    $form['description_enabled'] = false;
+    expect($dialog->save($draft->fresh(), $form))->toBeTrue()
+        ->and($draft->fresh()->description_enabled)->toBeFalse()
+        ->and($draft->fresh()->description)->toBe($body)
+        ->and(AuditEvent::query()->count())->toBe($auditCount + 1);
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
+        ->mountAction('editArtwork', ['artwork' => $draft->getKey()])
+        ->assertSet('mountedActions.0.data.description_enabled', false)
+        ->assertSet('mountedActions.0.data.description', $body);
+
+    expect($dialog->save($draft->fresh(), $form))->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($auditCount + 1);
+
+    $form['description_enabled'] = true;
+    expect($dialog->save($draft->fresh(), $form))->toBeTrue()
+        ->and($draft->fresh()->description_enabled)->toBeTrue()
+        ->and($draft->fresh()->description)->toBe($body)
+        ->and(AuditEvent::query()->count())->toBe($auditCount + 2);
 });
 
 it('round-trips Artwork year/month precision and exact dates through the mounted Gallery editor', function (): void {
