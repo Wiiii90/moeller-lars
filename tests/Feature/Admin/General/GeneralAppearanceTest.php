@@ -561,7 +561,7 @@ it('round-trips each Solid paint and a multi-stop gradient through fresh General
         ->assertSet('data.menu_background_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
 });
 
-it('saves color table rows sorted by the chosen numeric position', function (): void {
+it('saves color stops sorted by the chosen numeric position', function (): void {
     Livewire::test(General::class)
         ->set('data.page_background_mode', 'gradient')
         ->set('data.page_background_gradient_stops', [
@@ -569,7 +569,7 @@ it('saves color table rows sorted by the chosen numeric position', function (): 
             ['color' => '#778899', 'position' => 75],
             ['color' => '#445566', 'position' => 50],
         ])
-        ->call('persistAppearanceTable', 'page_background')
+        ->call('persistAppearanceStops', 'page_background')
         ->assertHasNoErrors();
 
     expect(PublicAppearance::stops(PublicContentSetting::general(), 'page_background'))->toBe([
@@ -631,7 +631,7 @@ it('publishes a multistop title gradient through the existing Working and Commit
     generalAssertPublicStyleUsesNonce((string) $public->getContent(), generalPublicStyleNonce($public), '--public-title-paint: '.$css);
 });
 
-it('reuses the same title color-table persistence as Background, Menu and Page', function (): void {
+it('reuses the same title color-stop persistence as Background, Menu and Page', function (): void {
     Livewire::test(General::class)
         ->set('data.header_name_mode', 'gradient')
         ->set('data.header_name_gradient_stops', [
@@ -639,7 +639,7 @@ it('reuses the same title color-table persistence as Background, Menu and Page',
             ['color' => '#DDEEFF', 'position' => 50],
             ['color' => '#001122', 'position' => 100],
         ])
-        ->call('persistAppearanceTable', 'header_name')
+        ->call('persistAppearanceStops', 'header_name')
         ->assertHasNoErrors();
 
     expect(PublicAppearance::stops(PublicContentSetting::general(), 'header_name'))->toBe([
@@ -772,3 +772,49 @@ it('validates public header settings', function (): void {
     expect(fn () => PublicAppearance::normalizeTitleSize(65))->toThrow(ValidationException::class);
     expect(fn () => PublicAppearance::normalizeColor('red', 'header_name_color'))->toThrow(ValidationException::class);
 });
+
+it('disables and restores an authored paint without erasing its settings or changing LIVE before Commit', function (string $surface): void {
+    $actor = auth('web')->user();
+    $stops = [
+        ['color' => '#123456', 'position' => 0],
+        ['color' => '#654321', 'position' => 100],
+    ];
+    $mode = $surface.'_mode';
+    $stopsField = $surface.'_gradient_stops';
+    $colorField = PublicAppearance::solidColorField($surface);
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        $mode => 'gradient', $stopsField => $stops, $colorField => '#ABCDEF',
+    ]);
+    $publication = app(PublicationService::class);
+    expect($publication->commit($actor))->not->toBeNull();
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = generalSettingsAuditCount();
+    $notices = AdminNotification::query()->count();
+    $css = PublicAppearance::surfaceCss(PublicContentSetting::general(), $surface);
+    expect($css)->not->toBeNull();
+
+    $editor = Livewire::test(General::class)
+        ->assertSet('data.'.$surface.'_enabled', true)
+        ->assertSet('data.'.$mode, 'gradient')
+        ->set('data.'.$surface.'_enabled', false)->assertHasNoErrors();
+    $saved = PublicContentSetting::general();
+    expect(PublicAppearance::surfaceEnabled($saved, $surface))->toBeFalse()
+        ->and(PublicAppearance::surfaceCss($saved, $surface))->toBeNull()
+        ->and(PublicAppearance::solidColorOverride($saved, $surface))->toBeNull()
+        ->and($saved->getAttribute($colorField))->toBe('#ABCDEF')
+        ->and(PublicAppearance::stops($saved, $surface))->toBe($stops)
+        ->and(generalSettingsAuditCount())->toBe($before + 1)
+        ->and(AdminNotification::query()->count())->toBe($notices + 1)
+        ->and(\Illuminate\Support\Facades\DB::table('committed.public_content_settings')->where('scope', 'general')->value($mode))->toBe('gradient');
+
+    $editor = Livewire::test(General::class)
+        ->assertSet('data.'.$surface.'_enabled', false)
+        ->assertSet('data.'.$mode, 'gradient')
+        ->assertSet('data.'.$stopsField, static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
+    $editor->call('persistSurfaceEnabled', $surface, false)->assertNotDispatched('admin-header-notification');
+    expect(generalSettingsAuditCount())->toBe($before + 1);
+    $editor->set('data.'.$surface.'_enabled', true)->assertHasNoErrors();
+    expect(PublicAppearance::surfaceCss(PublicContentSetting::general(), $surface))->toBe($css)
+        ->and(PublicAppearance::stops(PublicContentSetting::general(), $surface))->toBe($stops)
+        ->and(generalSettingsAuditCount())->toBe($before + 2);
+})->with(PublicAppearance::SURFACE_PREFIXES);

@@ -25,11 +25,11 @@ it('persists and removes the site icon once per real change', function (): void 
     expect((int) PublicContentSetting::general()->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
-    $component->call('removeFavicon')->assertDispatched('general-appearance-updated');
+    $component->set('data.favicon_media_asset_id', null)->assertDispatched('general-appearance-updated');
     expect(PublicContentSetting::general()->favicon_media_asset_id)->toBeNull()
         ->and($image->fresh())->not->toBeNull()->and(generalSettingsAuditCount())->toBe($before + 2)
         ->and(AdminNotification::query()->count())->toBe(2);
-    $component->call('removeFavicon')->assertNotDispatched('admin-header-notification');
+    $component->set('data.favicon_media_asset_id', null)->assertNotDispatched('admin-header-notification');
     expect(AdminNotification::query()->count())->toBe(2);
 });
 

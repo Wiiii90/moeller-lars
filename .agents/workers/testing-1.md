@@ -42,6 +42,8 @@
 9. **Legacy ArtworkEditorialService source gap:** publish() still calls removed ArtworkPublicationService::mediaReady(), and duplicates canonical publication gate. Tests now exercise canonical owner, not a compatibility alias. Review legacy caller/retirement with Dev; no product edits.
 10. Publication concurrency/rollback and inserted/deleted row parity: recheck final Dev 7 source and dedicated multi-process runners at qualification.
 
+- Latest source reconciliation: existing General paint and Site Icon owners now use persistAppearanceStops and the field's own clear; five-surface disable/re-enable checks retain authored stops/colors, no-op/audit boundaries and unchanged Committed mode. Gallery creation placement matrix covers follow/manual, follow/date, fixed first/last and explicit Position handoff.
+
 ## Next finite slice
 
 - Reconcile pinned production changes after `1293750`, including materials catalog, shared picker, Activity grouping and obsolete component removal. Then resume Gallery ordering/add-placement coverage and historical migration projections. Preserve Testing-2's concurrent work and the existing test-only seeder.
