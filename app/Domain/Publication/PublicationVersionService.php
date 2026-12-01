@@ -386,7 +386,9 @@ SQL;
         if ($this->hasOldExhibitionDates($checkpoint)) {
             $this->projectRestoredExhibitionDates($checkpoint);
         }
-        $this->canonicalizeRestoredCustomPageSettings();
+        if (! hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            $this->canonicalizeRestoredCustomPageSettings();
+        }
     }
 
     private function canonicalizeRestoredCustomPageSettings(): void
@@ -487,12 +489,16 @@ SQL;
      */
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
+        if (hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            return 'version_row.payload';
+        }
+
         return match ($table) {
             // Historical snapshots have no individual Artwork override.
             // A missing override uses the Gallery's published defaults.
             'artworks' => '(('.($this->hasOldArtworkDates($checkpoint)
                 ? self::HISTORICAL_ARTWORK_DATE_PAYLOAD : 'version_row.payload')
-                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb)))",
+                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb), 'description_enabled', COALESCE(version_row.payload->'description_enabled', 'true'::jsonb)))",
             'artwork_categories' => <<<'SQL'
 ((CASE WHEN jsonb_exists(version_row.payload, 'artwork_page_layout')
     THEN version_row.payload
@@ -550,7 +556,7 @@ SQL,
 (version_row.payload || jsonb_build_object(
     'configuration',
     CASE
-        WHEN COALESCE(version_row.payload->'configuration', '{}'::jsonb) ? 'enabled_gallery_ids'
+        WHEN jsonb_exists(COALESCE(version_row.payload->'configuration', '{}'::jsonb), 'enabled_gallery_ids')
             THEN version_row.payload->'configuration'
         ELSE jsonb_set(
             COALESCE(version_row.payload->'configuration', '{}'::jsonb),
@@ -608,7 +614,7 @@ SQL,
                 ->where(static function ($query): void {
                     $query->where(static function ($rows): void {
                         $rows->where('table_name', 'artworks')
-                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override')");
+                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override') OR NOT jsonb_exists(payload, 'description_enabled')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'exhibitions')
                             ->whereRaw("jsonb_exists(payload, 'date_text')");

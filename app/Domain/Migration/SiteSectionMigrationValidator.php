@@ -2,6 +2,7 @@
 
 namespace App\Domain\Migration;
 
+use App\Domain\Content\GalleryTemplate;
 use App\Models\ArtworkCategory;
 use App\Models\SiteSection;
 use Illuminate\Support\Collection;
@@ -27,15 +28,14 @@ final class SiteSectionMigrationValidator
         /** @var Collection<int, SiteSection> $sections */
         $sections = SiteSection::query()->orderBy('id')->get();
 
-        foreach (SiteSection::UNIQUE_TYPES as $type) {
-            $count = $sections->where('type', $type)->count();
-            if ($count !== 1) {
-                $errors[] = "Expected exactly one {$type} SiteSection; found {$count}.";
-            }
+        $homeCount = $sections->where('is_home', true)->count();
+        if ($homeCount !== 1) {
+            $errors[] = "Expected exactly one protected Home SiteSection; found {$homeCount}.";
         }
 
         /** @var Collection<int, SiteSection> $gallerySections */
-        $gallerySections = $sections->where('type', SiteSection::TYPE_GALLERY)->values();
+        $gallerySections = $sections->where('type', SiteSection::TYPE_GALLERY)
+            ->where('template', GalleryTemplate::Standard->value)->values();
 
         foreach ($gallerySections as $section) {
             $categoryId = $this->nullableIntAttribute($section, 'artwork_category_id');
@@ -49,7 +49,7 @@ final class SiteSectionMigrationValidator
             }
 
             /** @var SiteSection|null $parent */
-            $parent = $gallerySections->firstWhere('id', $parentId);
+            $parent = $sections->firstWhere('id', $parentId);
             if ($parent === null) {
                 $errors[] = 'Gallery SiteSection '.(int) $section->getKey()." references missing parent SiteSection {$parentId}.";
 
@@ -76,7 +76,7 @@ final class SiteSectionMigrationValidator
             ],
             'target' => [
                 'site_sections' => $sections->count(),
-                'unique_sections' => $sections->whereIn('type', SiteSection::UNIQUE_TYPES)->count(),
+                'unique_sections' => $homeCount,
                 'gallery_sections' => $gallerySections->count(),
             ],
             'errors' => $errors,
