@@ -29,7 +29,7 @@ function workspaceReferenceNode(string $type, string $title, ?string $template =
 
     return SiteSection::query()->create([
         'type' => $type,
-        'template' => $template,
+        'template' => $template ?? ($type === 'gallery' ? 'standard' : null),
         'title' => $title,
         'navigation_label' => $title,
         'slug' => str($title)->slug()->append('-workspace-test-'.$sequence)->toString(),
