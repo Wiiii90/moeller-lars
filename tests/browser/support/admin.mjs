@@ -34,7 +34,9 @@ export async function findCustomPage(page, title) {
   await expect(destination).toHaveAttribute('href', /\/admin\/pages\/custom\/\d+(?:[/?#]|$)/);
   // A 404 on Public alone only proves absence from Committed. The fixture
   // must also remain unpublished in Working, before and after reload.
-  const row = table.getByRole('row').filter({ has: destination });
+  const row = table.getByRole('row').filter({
+    has: page.getByRole('link', { name: title, exact: true }),
+  });
   await expect(row.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Unpublish', exact: true })).toHaveCount(0);
   return destination;
