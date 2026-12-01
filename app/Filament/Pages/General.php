@@ -1504,7 +1504,9 @@ final class General extends Page
         } catch (ValidationException $exception) {
             // Inline Filament error rows are not the Admin error surface.
             // Retain the editor document, including on an attempted tab switch.
-            $message = collect($exception->errors())->flatten()->filter('is_string')->unique()->implode(' ');
+            $message = collect($exception->errors())->flatten()
+                ->filter(static fn (mixed $message): bool => is_string($message))
+                ->unique()->implode(' ');
             app(AdminNotifier::class)->notification(
                 count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
                 $message !== '' ? $message : 'This setting could not be saved. Your changes remain in the editor.',
