@@ -42,3 +42,15 @@ Read-only targeted inspection of `dev@bad5afbd0f5349384b887668eccbd652d0cfdaa7`;
 - **Handoff:** Added a bounded, non-disruptive observation to active `dev/.agents/workers/dev-5.md` at commit `c156813c3a430b96c640f96da263a930cd7fa7de`; verified Dev Worker 5 lease 53 and unchanged active Storage Next. Any future repair requires scoped source/consumer review and coordination with active feature owners. Validation timing and query counts remain unmeasured.
 
 - **Current Refactor state:** observations and handoff only; no source synchronization, refactor implementation, browser/test execution, merge, CI or deployment authorized.
+
+
+## Follow-up performance review — 2026-12-01
+
+Read-only review of `dev@b900ee5559b243f69f1f21795b5627a65191ee2f`; no local refactor/source synchronisation or test execution.
+
+- **Dev Worker 5's previously reported follow-up was substantiated by Git commits:** catalog view-data evaluation deferred to render `88705e9`, unchanged JSON name-list parsing eliminated `8ffcc2b`, Gallery name projection switched to DB-only pluck, Journal Exhibition list relation loading limited to visible page and sorting key recomputation removed `f416efb`. Still loads lightweight full sorted candidate list; no runtime/performance timing data. His active lease is 53.
+- **New confirmed redundant Gallery media file checks:** `GalleryWorkspaceDataProjection::loadGalleryDataset` calls `ArtworkPublicationService::readiness` plus `MediaPreviewVariant::preview` for the same eligible Artwork primary media. Each validated media-variant lookup in `MediaPreviewVariant::findUnique` performs Storage `exists` and `size`, potentially duplicating the pair per artwork during each full dataset projection. Preserve missing/truncated media protection and boundary freshness when considering reuse.
+- **New confirmed Pages row query fanout:** `SitePages::loadSections` projects all root/child rows before pagination; `SitePages::row` runs `Artwork::exists` (Gallery) or `BlogPost::exists`/`Exhibition::exists` (Journal) for deletion affordances. Bulk existence projection is a possible bounded correction; actual delete must keep its authoritative transactional guard.
+- **Unresolved earlier watchpoints:** `PublicNavigationService::items` materializes `CustomPageSetting.blocks` on public/preview renders; Live Preview might repeat full iframe navigations on changed editor events, requiring browser/network event count before editing.
+- **Dev handoff published and verified:** `dev@70b3f4ccbe7c5a81457bba9e1385008eb4e4bd1b` updates only `.agents/workers/dev-5.md`; his active Storage/next focus and roster lease unchanged. Coordinate Gallery with Dev Worker 4, Pages/sidebar with Dev Worker 6, public navigation with Dev Worker 7. Do not start a parallel repair on refactor without explicit scope.
+- **Evidence limit:** all findings from source and commit inspection. No runtime tests, query logs, filesystem timing or actual latency measurement. An architectural risk is not a measured release-blocking regression.
