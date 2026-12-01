@@ -1,67 +1,61 @@
-# Filament- und Livewire-Komposition
+# Filament and Livewire composition: source-pinned inventory and current boundaries
 
-**Historical source-only architecture inventory (19 October 2026):** The generated table and composition graph below describe the exact pinned checkout, **not current `dev`**. In particular, retired `HomePresentation` and Image-child component owners in the old inventory are not live UI components. For the current Page/embedded component hierarchy, use [Structured Components](structured-components.md), [Admin Tables](../admin/tables.md#component-sequences) and the [Public website](../public/site.md#home-presentation); the generated inventory requires a separate authorized native regeneration before being called current.
+This technical reference separates a **historically generated UI inventory** from source-checked current orchestration. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; an older generated graph is evidence of its **own checkout**, not a runtime model of today's `dev`.
 
-**Nativer Generator-Quellstand:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, ausgeführt am 19.10.2026 mit PHP 8.3.33: **9 Pages, 23 Concerns, 2 Livewire-Komponenten**, insgesamt 34 Einheiten. `--write` und `--check` bestätigen 23 interne Trait-Kanten und 73 literale Actions; dynamische Registrierungen bleiben außerhalb der Extraktion. Später auf `dev` gelesene fachliche Traces behalten ihre separat angegebenen SHAs.
+**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers **have not been regenerated at the current `dev` HEAD**; no browser, database or native generator was executed for the present reconciliation.
 
-## Pages und tatsächliche Slug-Deklarationen
+## Historical Page declarations and routes
 
-| Page | `$slug` aus der Klasse | Besonderheit |
+The table records **the former classes and their literal `$slug` declarations**, not a list of present editor entrypoints or complete URLs.
+
+| Historical Page | Former class slug | Interpretation at the pinned revision |
 | --- | --- | --- |
-| [Dashboard](../../app/Filament/Pages/Dashboard.php) | `''` | eigene Feed-, Auswahl- und Notification-Actions |
-| [General](../../app/Filament/Pages/General.php) | `general` | Form, Social Links, Appearance |
-| [SitePages](../../app/Filament/Pages/SitePages.php) | `pages` | besitzt Trait `ManagesSitePageDialogs` |
-| [HomePresentation](../../app/Filament/Pages/HomePresentation.php) | `pages/home` | nutzt `HomePresentationChildren`, zusätzlich `WithFileUploads` von Livewire |
-| [GalleryWorkspace](../../app/Filament/Pages/GalleryWorkspace.php) | `pages/gallery/{gallery}` | nutzt zehn interne `GalleryWorkspace*`-Concerns |
-| [CustomPageWorkspace](../../app/Filament/Pages/CustomPageWorkspace.php) | `pages/custom/{section}` | nutzt aktuell **sieben** interne `CustomPageWorkspace*`-Concerns (historischer Vorgängerkatalog: zehn) |
-| [JournalWorkspace](../../app/Filament/Pages/JournalWorkspace.php) | `pages/journal/{section}` | `getView()` wählt View dynamisch anhand des Journal-Templates |
-| [Activity](../../app/Filament/Pages/Activity.php) | kein explizites `$slug` | Undo, Restore und Revert im Workspace |
-| [Analytics](../../app/Filament/Pages/Analytics.php) | kein explizites `$slug` | eigene Reporting- und Filterlogik |
+| Dashboard | `''` | Feed, selection, notifications |
+| General | `general` | Appearance, account-facing General settings, social links |
+| SitePages | `pages` | Navigation and Page hierarchy |
+| HomePresentation | `pages/home` | **Retired standalone Home editor**, absent from current `dev` |
+| GalleryWorkspace | `pages/gallery/{gallery}` | Gallery and Artwork editor |
+| CustomPageWorkspace | `pages/custom/{section}` | Structured Custom Pages |
+| JournalWorkspace | `pages/journal/{section}` | Blog and Exhibition journals |
+| Activity | no explicit literal slug | Publication history, Undo and recovery |
+| Analytics | no explicit literal slug | Reporting and filters |
 
-Diese Slugs sind **Page-Eigenschaften**, keine behaupteten vollständigen URL-Pfade. `AdminPanelProvider` setzt zusätzlich den Panelpfad `admin`; Filament leitet daraus und seiner Discovery weitere Routen ab. Für die endgültige URL-/Middleware-Liste ist ein isoliertes `artisan route:list` nötig.
+The Admin panel's own route prefix is provided by its panel provider. Literal slug fields are not an exhaustive route inventory, and dynamic framework route generation requires its own safe, separately authorized runtime check. **Current Home** is the fixed protected root [`SiteSection`](../../app/Models/SiteSection.php) at `/` and uses the native Page editor matching its current template; the removed standalone Home entry must not be re-created from this inventory.
 
-## Composition statt scheinbarer Monolithen
+## Historical composition graph
 
 ```mermaid
 flowchart TD
-    Pages["Filament Admin Pages"] --> Gallery["GalleryWorkspace"]
+    Pages["Filament Admin Pages, October 2026"] --> Gallery["GalleryWorkspace"]
     Pages --> Custom["CustomPageWorkspace"]
     Pages --> Site["SitePages"]
-    Pages --> Home["HomePresentation"]
-    Gallery --> G["10 GalleryWorkspace Concerns"]
-    Custom --> C["7 aktuelle CustomPageWorkspace Concerns"]
-    Site --> S["ManagesSitePageDialogs"]
-    Home --> H["HomePresentationChildren"]
-    Site -. "weiter delegierte Traits im Concern" .-> Other["ManagesSitePage*"]
-    Livewire["Eigenständige Livewire Controls"] --> Publication["PublicationStateControl"]
+    Pages --> Home["HomePresentation — retired"]
+    Gallery --> G["Historical GalleryWorkspace concerns"]
+    Custom --> C["Historical CustomPageWorkspace concerns"]
+    Site --> S["Historical ManagesSitePageDialogs"]
+    Home --> H["Historical HomePresentationChildren — retired"]
+    Site -. "Delegated traits" .-> Other["Earlier ManagesSitePage concerns"]
+    Livewire["Separate Livewire controls"] --> Publication["PublicationStateControl"]
     Livewire --> Storage["SiteStorageReclaimControl"]
 ```
 
-Der nativ regenerierte Graph enthält **19 direkte Page-zu-Concern- und vier Concern-zu-Concern-Kanten**. Die vier Concern-Kanten stammen von `ManagesSitePageDialogs`. Trait-Use ist eine PHP-Strukturbeziehung, kein Runtime-Aufruf. Fachliche Methode ≠ Filament-Action ≠ HTML-/Livewire-Event.
+The historical extractor found **19 direct Page-to-Concern edges and 4 Concern-to-Concern edges**. A trait-use edge represents PHP composition, not a runtime callback, public route or permission boundary. Earlier deleted `CustomPageWorkspaceChildOrdering`, `CustomPageWorkspaceChildProjection` and `CustomPageWorkspaceListContactActions` are historical refactor evidence; likewise later Image-child-specific owners are not today's component model. The current [`CustomPageWorkspace`](../../app/Filament/Pages/CustomPageWorkspace.php) composes the active forms, lifecycle, projection, selected Stage and component action concerns around **one Layout-based ordered document**.
 
-### Entfallene Custom-Page-Child-Owner
+## Current Livewire ownership
 
-`CustomPageWorkspaceChildOrdering.php`,
-`CustomPageWorkspaceChildProjection.php` und
-`CustomPageWorkspaceListContactActions.php` wurden beim früheren Child-Cleanup gelöscht, ebenso ihre Trait-Nutzung und die damaligen separaten Child-Selection-/Action-Routen. Die damalige Parent-only-Tabelle und List-/Contact-Child-Konfiguration sind historische Refactor-Provenienz, keine Beschreibung des später wieder erweiterten dekorativen Image-Child-Modells. Dessen aktuelle, separat versionierte Pfade stehen weiter unten. Der [JSON-UI-Katalog](generated/ui-surfaces.json) und [Mermaid-Graph](generated/ui-composition.mmd) wurden nun nativ regeneriert; die drei entfernten Traits sind darin nicht mehr enthalten. Die spätere dekorative Image-Child-Fachentwicklung wird in den folgenden getrennt versionierten Source-Traces beschrieben.
+- [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php) owns the explicit user-triggered Commit UI. [Admin Activity and Publication](../admin/activity-publication.md) owns the response pending-header and Sidebar/Activity synchronization, not the generated Action count.
+- [`SiteStorageReclaimControl`](../../app/Livewire/Admin/SiteStorageReclaimControl.php) owns the Storage reclaim action. Its Filament Action name is not an independent HTTP route.
 
-## Eigenständige Livewire-Komponenten
+## Extractor contract and regeneration boundary
 
-- [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php) besitzt `commitPublication()` und `render()`. Der Commit-Aktionspfad muss mit `PublicationService`, Header-State und tatsächlich eingebundenem Blade-Hook betrachtet werden.
-- [`SiteStorageReclaimControl`](../../app/Livewire/Admin/SiteStorageReclaimControl.php) besitzt `freeStorageAction()` mit einer Filament-Action sowie `render()`. Der Action-Name ist keine eigenständige HTTP-Route.
-
-## Source-Extractor
-
-[generate-architecture-ui-surfaces.php](../../scripts/generate-architecture-ui-surfaces.php) erzeugt beim manuellen lokalen Aufruf:
+The manual, repository-owned [generator](../../scripts/generate-architecture-ui-surfaces.php) produces [`generated/ui-surfaces.json`](generated/ui-surfaces.json) (declared classes, direct trait-use, literal Actions and source lines) and the [Mermaid composition graph](generated/ui-composition.mmd). The pinned extraction is **syntactic**: computed Action names, inherited framework methods, dynamic closures, UI events and actual handler lifecycles are not fully represented.
 
 ```sh
 php scripts/generate-architecture-ui-surfaces.php --write
 php scripts/generate-architecture-ui-surfaces.php --check
 ```
 
-Ergebnis: `generated/ui-surfaces.json` mit Klassen, direktem Trait-Use, deklarierten öffentlichen Methoden, statisch benannten `Action::make('...')`-Actions sowie Quellzeilen; `generated/ui-composition.mmd` zeigt Page-zu-Concern-Traits. Der Extraktor ist **bewusst syntaktisch**, erkennt keine berechneten Action-Namen, vererbten Methoden, Dialog-Closures oder JavaScript-Interaktionen vollständig.
-
-**Eingecheckte Ergebnisse:** [JSON](generated/ui-surfaces.json) und [Mermaid](generated/ui-composition.mmd) sind auf dem oben genannten Checkout nativ regeneriert und geprüft: **34 Einheiten, 23 interne Trait-Kanten und 73 literale Actions**. Die obsolete 37/26/72-Version wurde ersetzt. Geprüfter Diff: drei entfernte Traits, veränderte Methoden-/Action-Fundstellen und Quellzeilen. Berechnete Header-Actions, vererbte Methoden, Eventpfade und Laufzeitverhalten werden dadurch weiterhin nicht vollständig erfasst. Kein Laravel-/Livewire-/Browserlauf.
+These commands are a **future authorized, isolated Docs verification procedure**; they were **not run in this review**. Any regenerated artifacts must use the exact reconciled frozen `dev` source during the separately authorized pre-transfer gate. The obsolete 37-unit/26-edge/72-Action catalog was superseded at its earlier revision; the retained 34-unit catalog is still dated, not current.
 
 ## Pages Edit: title, navigation label and true no-op
 
@@ -125,36 +119,33 @@ Current Home is the protected root [`SiteSection`](../../app/Models/SiteSection.
 
 The full source-level race investigation at earlier `dev@45ec3a0d` and historic `testing@636f4972` belongs to Git history, **not** a presently open Image-child/Home implementation defect. New concurrent tests must use the single current `dev` suite and disposable, isolated PostgreSQL sessions; they have **not** been run here. Canonical component editors must preserve identity and must not silently mutate another same-type record. Do not add a separate action executor or another component data store to implement the guard.
 
-## Abschlussaudit: neun Admin-Workspaces, Mutation bis Feedback
+## Historical nine-workspace source audit: mutations and feedback
 
-**Fachlicher Source-Abschluss auf `dev@25bc40144f315189d6768fa698a624f280c9f95f`.** Erfasst sind die neun redaktionellen Hauptoberflächen mit ihren durch die aktuelle PHP-Quelle erreichbaren Action-/Callback-Familien, **nicht** ein generierter Vollkatalog jeder dynamischen Filament-Action. Die [Notification-Norm](../admin/notifications.md#admin-mutation-feedback-integration), [Tabellen-/Dialog-Owner](../README.md#normative-ownership-and-conflict-resolution) und die bisher modellierten [Identity-Races](#identity-stale-edits-and-serialization) bleiben eigenständig. Die frühere Aufteilung `testing`/ `dev` ist **historisch**: Beide Referenzen stehen jetzt auf demselben Merge-HEAD; neue Tests werden ausschließlich unter diesem `dev`-SHA inspiziert, **hier nicht ausgeführt**.
+**Pinned historical audit: `dev@25bc40144f315189d6768fa698a624f280c9f95f`, source only.** This section records why the individual workspaces were investigated; **it is not a present-tense inventory of every current Filament Action or current defect**. The previously independent Testing assertions were later merged into the single `dev` test suite. No current implementation, browser run or database concurrency test is implied by that merge. Current product rules are in [Notifications](../admin/notifications.md#admin-mutation-feedback-integration), [Admin Dialogs](../admin/dialogs.md) and [Admin Tables](../admin/tables.md).
 
-| Workspace / aktuelle Einstiegspunkte | Mutations- und Persistenz-Owner | No-op / Fehlschlag, Audit und Erfolgsmeldung — Source-Grenze |
+| Investigated workspace | Canonical responsibility | Historical source-review questions and current boundary |
 | --- | --- | --- |
-| **Dashboard**: [`Dashboard`](../../app/Filament/Pages/Dashboard.php) Feed-Pin/Read/Unread/Delete, Selection, Settings | [`DashboardFeed`](../../app/Domain/Admin/DashboardFeed.php), `DashboardFeedPins`, Release-State, `ContactMessage`/`AdminNotification`; persönliche Settings direkt an `User` mit `isDirty()` + Retention-Prune | Inbox-/Read-/Pin-Aktionen sind **bewusst still**; sie erzeugen kein eigenes redaktionelles Audit/Notification. Settings meldet Erfolg nur bei `isDirty()`. **Feedback-Differenz:** Dialog-`deleteContactMessage()` meldet Erfolg, Tabellen-`deleteFeedEntry()`/Bulk-`bulkDelete()` löschen dieselbe Kontaktkategorie ohne Success-Notifier; Row-/Bulk-Feedbacknorm bewusst entscheiden, kein daraus abgeleiteter Datenverlust. Bulk verwendet eine gemeinsame DB-Transaktion. |
-| **General**: [`General::persistChangedFields()`/`saveSocialLinks()`](../../app/Filament/Pages/General.php), Social Edit/Move/Delete | [`AdminSettingsService::updatePublicContent()`](../../app/Domain/Admin/AdminSettingsService.php), inklusive Social-Profile-Cascade; `PublicContentSetting` | UI-Vergleich blockiert identische Werte; Service liest `lockForUpdate`, prüft bei Social die erwartete frühere `social_links`-Liste und auditiert nur `isDirty()`. Notification nur bei tatsächlicher Änderung; ValidationException führt bei Feld-Persistenz zu Danger, bei Social-Dialog zu Field-Error. **Früherer zweiparametriger Service-Snapshot ist nach dem Merge veraltet.** |
-| **Pages**: [`SitePages`](../../app/Filament/Pages/SitePages.php), [Edit-/Create-Concerns](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php), Sort/Move/Publish/Delete/Convert/Template | `SiteSectionEditorialService`, `SiteSectionOrderService`, Galerie- und Journal-Domain-Services | Sort/Move meldet nur bei `changed`; invalid/filtered → Warning/Danger. **Bulk-State/Delete iteriert einzelne Domainmutationen ohne gemeinsame äußere DB-Transaktion**: einige Elemente können gespeichert/auditiert sein, andere blocked; die Nachricht fasst `changed/blocked` zusammen. Frühere [Title-vs-Navigation-Identity-Grenze](#identity-stale-edits-and-serialization) bleibt eine gesonderte fachliche Source-Frage. |
-| **Home**: [`HomePresentation`](../../app/Filament/Pages/HomePresentation.php), Settings, Hero, Components inkl. Child-Selection, Source-Gallery | `HomeSettingsDialog`, `HomeHeroConfigurationService`, [`HomePresentationEditorialService`](../../app/Domain/Content/HomePresentationEditorialService.php), `GalleryEditorialService` | Settings/Child-Publish/Move/Sort und Gallery-Source-Bulk haben tatsächlichen `changed`-Guard; Domain-Komponentenmutationen laufen in Row-locked Transaktionen mit `bool`-Result. **`deleteSelectedComponentsAction()` ignoriert dagegen das `bool`-Result von `changeSelection(...,'delete')` und sendet für jede nichtleere Selektion Success**, selbst wenn eine künftige/vom Service als No-op beantwortete Operation keine Änderung auslöst. Ob der Negativfall bei gültigen heutigen Selektionen erreichbar ist, **nicht** ausgeführt. |
-| **Gallery**: [`GalleryWorkspace`](../../app/Filament/Pages/GalleryWorkspace.php) + [Artwork-/Batch-](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php), [Move-](../../app/Filament/Pages/Concerns/GalleryWorkspaceMoveActions.php) und [Settings-Concern](../../app/Filament/Pages/Concerns/GalleryWorkspaceUploadSettings.php) | `ArtworkDraftService`, `ArtworkPublicationService`, `ArtworkGalleryAssignmentService`, `GalleryEditorialService` | Selection validiert Zugehörigkeit und vollständige ID-Menge. Publish-/Unpublish-Batches zählen echte Statewechsel unter **einer äußeren DB-Transaktion**; 0 Änderungen → kein Success. Settings vergleicht `wasChanged()`/Slug. Remove/Delete/Reassign-Batches laufen ebenfalls transaktional, haben aber eigene Auswahl-/Validation-Fehler. Audits aus Domain-Service, Notification an Action-Grenze, keine behauptete Browserprüfung. |
-| **Journal**: [`JournalWorkspace`](../../app/Filament/Pages/JournalWorkspace.php) Schedule/Edit/Create, Entry Publish/Archive/Restore, Sort und Bulk | `BlogEditorialService`, `ExhibitionEditorialService`, `JournalSettingsService`, `JournalEntryOrderService` | Einzelaktionen vergleichen gespeicherten Mutation-State; Settings bewahren Originalwerte und melden nur Differenzen. **`runEntryBatch()` hat eine gemeinsame äußere DB-Transaktion**: bei Validation-/Throwable-Fehler werden `[0,1]` und Warning statt behaupteter partieller Erfolge zurückgegeben. Gleiches zukünftiges Schedule-Datum mit erneutem Audit ist bereits im [Journal-Owner](journal-content-lifecycle.md) source-traced, nicht hier erneut modelliert. |
-| **Custom Page**: [`CustomPageWorkspace`](../../app/Filament/Pages/CustomPageWorkspace.php), [ComponentActions-Concern](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php), Edit/Child/Sort/Bulk | [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php); gesperrte `CustomPageSetting`-Row und geordnete JSON-Komponenten | Publizieren/Sortieren/Verschieben prüft `bool changed`; gemischte Parent-/Child-Selektion in einer äußeren Bulk-Transaktion, Child-Löschung vor Parents. **Bulk Delete meldet die Anzahl ausgewählter Targets als „processed“ unabhängig vom Domain-`bool`**; Validation/Rollback-Kardinalität und Same-Type-Stale-Locators bleiben getrennte [Source-Negativfälle](#identity-stale-edits-and-serialization). |
-| **Storage**: [`ListMediaAssets`](../../app/Filament/Resources/MediaAssets/Pages/ListMediaAssets.php), Direct Upload, Metadata-Edit, Einzel-/Bulk-Delete, Reclaim | `MediaIngestService`, `MediaAssetEditorialService`, `SiteStorageReclaimService` über getrennten Livewire-Reclaim-Control; [Referenz-/Cleanup-Owner](media-reference-and-cleanup.md) | Metadata-Edit nur bei Changed Success; Direct Upload unterscheidet Added/Duplicates/Failures. **Bulk-Delete arbeitet bewusst pro Asset**: Fehler führen zu Restselektion und Warning; eine bereits `state=deleted` gespeicherte Datei mit fehlgeschlagener physischer Bereinigung wird als logisch gelöscht **und** Warnfall gezählt. Kein implizit atomarer Byte-Cleanup aller Dateien. |
-| **Activity**: [`Activity`](../../app/Filament/Pages/Activity.php), Einzel-/Selected Undo, Reset, Restore, Revert | `AdminUndoService`, `PublicationVersionService`, `PublicationService`, `AdminAuditService`; [Lock-/Context-Matrix](publication-working-operations.md#fachlicher-abschluss-bestätigtes-revert-ziel-locks-und-zweiphasiger-commit) | Selected Undo läuft **pro Receipt**, zählt `undone/skipped`, kein Gesamtrollback; Undo einzelner Fehler → Warning. Reset ohne Staging zeigt **Info**, keine vorgetäuschte Mutation. Restore/Revert auditiert Staging, nicht sofortigen LIVE-Wechsel; bestätigte Revert-Ziel-ID/Lock-Probleme bleiben eigene Domain-Befunde. |
+| **Dashboard** | `DashboardFeed`, pinned/read/unread entries, user preferences and contact notifications | Read/pin actions are intentionally silent; Contact Delete feedback differs between explicit dialog and row/bulk actions in the **historical** trace. Confirm policy in the current notification owner before changing anything. |
+| **General** | `AdminSettingsService` and `PublicContentSetting`; individual Social edit workflow | Source guards included row lock, expected former social list and dirty-field checks. An older missing expected-argument description was later obsolete; avoid rewriting the service from that trace. |
+| **Pages** | `SitePages`, `SiteSectionEditorialService` and `SiteSectionOrderService` | Individual row placement, state and delete actions have domain guards. Historical bulk operations had per-record results; review the current exact transaction before promising all-or-nothing. The former title/navigation-label conflation was corrected at current `dev@50998968` (see [identity](#identity-stale-edits-and-serialization)). |
+| **Home (historical)** | Former `HomePresentation`/`HomeSettingsDialog`/`HomePresentationEditorialService` | The former Home component selection/Delete notification issue and Home child hierarchy are **retired source evidence**. Current Home is a protected Site Section using the native Page editor; do not carry over removed Action/Component bugs as live. |
+| **Gallery** | `GalleryWorkspace`, `ArtworkDraftService`, `ArtworkPublicationService`, `GalleryEditorialService` | Artwork publish/unpublish batches and source-specific Remove/Delete/Reassign have distinct persistence and notification paths. The current Materials dialog is a per-change viewer, not the old batch Apply Repeater. |
+| **Journal** | `JournalWorkspace`, `BlogEditorialService`, `ExhibitionEditorialService` and entry order | Historic traces distinguished one-entry state changes and transactional batch behavior. The newer Exhibition Details/Hide and date-free Vernissage controls are documented in [Exhibition Editorial](../content/exhibitions.md), not in this dated matrix. |
+| **Custom Page** | `CustomPageWorkspace` and `CustomPageEditorialService` | The old Image-child parent/child bulk ordering is retired. Current Layout-root component actions now use the single component sequence; normal mounted Edit uses a full expected-block fingerprint but not every direct action shares that guard (see [identity](#identity-stale-edits-and-serialization)). |
+| **Storage** | `MediaIngestService`, `MediaAssetEditorialService`, `SiteStorageReclaimService` and reference-aware cleanup | Metadata changes, upload duplicates/errors and per-asset logical Delete differ from durable **physical file** cleanup. Never infer an all-files atomic cleanup from a bulk action label. |
+| **Activity** | `AdminUndoService`, `PublicationVersionService`, `PublicationService` and Audit | Undo, Reset, Restore and Revert differ in mutability and notification. The previous confirmed-Revert target race was fixed in current source; [Publication](publication.md) and its [historical operations trace](publication-working-operations.md) own that distinction. |
 
-### Konkrete, abgrenzbare Feedback-/Atomizitäts-Negativtests (nicht ausgeführt)
+### Focused acceptance questions — not executed here
 
-1. **Dashboard Kontaktlöschung, gleicher Datentyp, verschiedene Aktionen:** einen gespeicherten Contact zuerst über Dialog-Delete, separat über Tabellen-Delete und Bulk-Delete entfernen. Persistenz, Contact-Zählung, Fehlschlagsstatus und **ob eine Success-Notification fachlich beabsichtigt ist** getrennt prüfen. Header-/Inbox-Read/Pin-Silent-Policy nicht versehentlich auf redaktionelle Mutation verallgemeinern.
-2. **Home Bulk Delete No-op-Resultat:** eine gültige Root-/Child-Selektion, Parent-plus-Child-Selektion und eine durch frischen State effektiv unveränderte Aktion (nur soweit Domain akzeptiert) durch `changeSelection()` verfolgen. Erwartet: eine Erfolgsmeldung **nur nach tatsächlich persistiertem Change**, sonst keine neue Erfolgsnachricht/Audit. Source beweist derzeit nur, dass der Action-Callback das vorhandene `bool` nicht abfragt, **keine beobachtete No-op-Regression**.
-3. **Pages vs Journal vs Storage vs Activity Bulk:** einen absichtlich ungültigen Eintrag zwischen zwei gültigen platzieren; prüfen, dass Pages pro Element teilweise persistieren kann, Journal alle Entry-Writes zurückrollt, Storage einzelne logisch gelöschte Assets mit Cleanup-Warning zählt und Activity getrennte Undo-Receipts verarbeitet. **Nicht** aus gemeinsamem „Delete selected“-Label eine globale Transaktionsgarantie ableiten.
-4. **General-Social-Concurrency auf aktuellem `dev`:** zwei Editor-Sessions mit unterschiedlichen `social_links`-Vorversionen; die erwartete Liste muss beim Service-`lockForUpdate` abgeglichen werden. Der dritte `expected`-Parameter ist im **aktuellen** `AdminSettingsService` vorhanden. Nicht den früheren Legacy-Quellstand als aktuelle fehlende Funktion dokumentieren.
+1. **Dashboard Contact Delete feedback:** compare one explicit dialog Delete with equivalent row/bulk Delete, including persistence, count, failures and intended notification. Do not equate silent Read/Pin actions with an editorial Delete contract.
+2. **Bulk transaction differences:** place an invalid item between valid entries for Pages, Journal, Storage and Activity in a disposable database. Confirm whether each owner is intentionally per-record, all-or-nothing, independently recoverable, or a staged mutation; never infer global atomicity from a common “Delete selected” label.
+3. **General social concurrent update:** mount two editors with distinct expected `social_links` revisions; the canonical service must compare expected state under row lock and report an actual conflict without a false success.
+4. **Custom Page same-type stale identity:** distinguish full-snapshot guarded mounted Edit from positional Type Change, direct state, Table Placement and selection commands; assert target ID, domain rollback and Audit/Notification counts across two sessions. Do **not** retest the removed Image-child/Home component controllers as if current.
 
-**Source-Einordnung:** Diese neun Familien besitzen jetzt benannte Eintritte, Persistenz-Owner, Success-/No-op-Guards, domänenabhängige Transaktionsgrenzen und benannte spätere Negativfälle. Der **fachliche Breiten-Audit ist abgeschlossen**, keine neuen Backend-/CI-/Playwright-/DB-Läufe. Ein vollständiger dynamisch aufgelöster Filament-/Livewire-Action- und Callgraph mit allen möglichen Framework-Callback-Registrierungen ist **nicht** durch die neun Quell-Ausschnitte bewiesen und gehört, falls weiterhin gewünscht, in die spätere sichere Generator-/Runtime-Prüfung. Die ursprünglich auf getrennten Branches geschriebenen Tests sind jetzt **eine** aktuelle `dev`-Teststruktur; die selektive [Assertion-Matrix](completion-criteria.md#testabdeckung-eine-dev-testsuite-authored-assertions) hält die offenen Runtime-/Concurrency-Fälle ohne paralleles Testsuite-System fest.
+The completed historical nine-workspace breadth trace is not a completeness proof of the current application. Current Livewire and Filament registration involves dynamic framework code outside that source selection. A verified contemporary full inventory is a distinct, **user-authorized final Docs gate**, not an excuse to run unrestricted generators now.
 
-## Aktueller Admin-Änderungskorridor (selektiv bis dev@2ad31502ea4e)
+## Source-reviewed Admin composition after the pinned inventory
 
-**Neue gemeinsame Komposition (dev@74e629274ac2, nur Source):** `AdminRichText` verwendet jetzt den Native RichEditor mit `RichTextEditorPlugin`, `MediaRichTextAttachmentProvider` (kein direkter File-Upload), eingebetteter zentraler `MediaAssetSelect`-Selektion und gemeinsamer Inline-Link-/Bildkontext-Toolbar. Die Benutzer-Sprache gehört zum Account und zum persistenten `SetAdminLocale`-Middleware-Owner; `RegionalFormats` trennt Admin-/Public-Date-/Numbers. Filament-Journal-Einträge besitzen eigenes Viewer-Opt-in für Bildmedien und Exhibition-Feldsichtbarkeit, aber keine zweite Gallery, keine separaten Medien-IDs. Die [Cross-feature-Matrix](cross-feature-compositions.md#4-regression-risk-seams-and-evidence) führt **alle Konsumenten und Prüfungsebenen** auf. Pages/Custom Page Drag sowie Modal-Klickfläche müssen gegen die akzeptierten jeweiligen UI-Gesten geprüft werden, bevor Refactors gemeinsame Sort- oder Modal-Owner verändern. Die historischen UI-Katalogzahlen/Workspace-Matrizen wurden nicht auf neuestem `dev` neu generiert.
+Later source changes incorporated the shared [`AdminRichText`](../../app/Filament/Support/AdminRichText.php) and `RichTextEditorPlugin`, native Storage media selection, [Admin language/RegionalFormats](../admin/ui.md), unified Admin controls, native Stage and Live Preview, [Gallery/Artwork editing](../admin/dialogs.md#gallery-artwork-editcreate-and-materials) and [Exhibition field/date semantics](../content/exhibitions.md). The [cross-feature composition reference](cross-feature-compositions.md) records specific shared risks without becoming a second normative UI manual.
 
-Seit dem ursprünglichen neun-Workspace-Audit wurden die Gallery-Actions (eigener Upload, Artwork-Edit, direktes Unpublish, Draft-/Primärmedien-Detach, optionaler Delete), die General-Appearance-Stage und Dashboard-Release-Kommunikation weiterentwickelt. `PublicAppearance` zentralisiert drei Hintergrund-Surfaces, Artist-Title- und Menu-Divider-Paint mit Solid/Linear/Radial/Conic, 2–12 Stops und gemeinsamem Angle-/Color-Control; General stellt dafür dieselbe `AdminTableRepeater`-/`x-admin.table`-Komposition und Stage-Primitives bereit; nur der aktive Tab darf beim Expand die Höhe und Scroll-Grenze bestimmen. `DashboardFeedReleaseState` hält userbezogene Read-/Auto-Pin-Informationen zur versionierten Release-Kommunikation. Bei nicht-destruktiven Header-Actions bleibt der editierende Dialog offen, soweit der Action-Lifecycle das ausdrücklich vorsieht.
-
-Die alten fixen UI-Zählungen und das `generated/ui-surfaces.json` sind ein **historischer Checkout-Generatorstand** und beweisen keine Neun-Workspace-Vollinventur auf diesem aktuell gelesenen `dev`-SHA. Für eine neu aktuelle Gesamtzahl ist nach explizitem Import des passenden Quellstands der native Inventargenerator im vollständig synchronisierten `docs`-Worktree erneut zu prüfen; hier keine Browserabnahme oder Filament-Lifecycle-Ausführung.
-
+Current Gallery and Journal editing, General Appearance, Dashboard release communication and nested modal ownership have continued to evolve since that historical audit. Source-gated contracts must be followed at their owning documents; old generated UI counts and former Home component diagrams must **not** be presented as a fresh source inventory. This historical evidence does not establish a browser acceptance or a successful native generator/check run.
