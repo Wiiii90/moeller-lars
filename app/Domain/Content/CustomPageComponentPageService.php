@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Artwork\GalleryEditorialService;
-use App\Filament\Support\SiteNodePresentation;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Str;
@@ -166,11 +165,5 @@ final class CustomPageComponentPageService
             return;
         }
         $editorial->deleteConfigurableSection($page);
-    }
-
-    /** @param array<string,mixed> $block */
-    public function workspaceUrl(CustomPageSetting $owner, array $block): string
-    {
-        return app(SiteNodePresentation::class)->workspaceUrl($this->resolve($owner, $block));
     }
 }
