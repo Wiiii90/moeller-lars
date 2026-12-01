@@ -27,7 +27,7 @@ export default defineConfig({
     // WebKit approximates Safari; native macOS Safari still needs a real-device gate.
     { name: 'e2e-webkit-desktop', testMatch: [
       '**/e2e/admin/gallery-ordering.spec.mjs',
-      '**/e2e/public/artwork-viewer.spec.mjs',
+      '**/e2e/public/artwork-fit.spec.mjs',
       '**/e2e/public/public-media.spec.mjs',
       '**/e2e/public/public-spa-navigation.spec.mjs',
       '**/e2e/public/public-menu-touch.spec.mjs',
@@ -35,13 +35,13 @@ export default defineConfig({
     ], use: { ...devices['Desktop Safari'] } },
     { name: 'e2e-webkit-mobile', testMatch: [
       '**/e2e/admin/gallery-ordering.spec.mjs',
-      '**/e2e/public/artwork-viewer.spec.mjs',
+      '**/e2e/public/artwork-fit.spec.mjs',
       '**/e2e/public/public-media.spec.mjs',
       '**/e2e/public/public-menu-touch.spec.mjs',
     ], use: { ...devices['iPhone 13'] } },
     { name: 'e2e-chromium-mobile', testMatch: [
       '**/e2e/admin/gallery-ordering.spec.mjs',
-      '**/e2e/public/artwork-viewer.spec.mjs',
+      '**/e2e/public/artwork-fit.spec.mjs',
     ], use: { ...devices['Pixel 7'] } },
     { name: 'profiling-chromium', testMatch: '**/profiling/**/*.spec.mjs', use: { ...devices['Desktop Chrome'] } },
   ],
