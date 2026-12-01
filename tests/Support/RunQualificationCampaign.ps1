@@ -138,6 +138,7 @@ if ($Scope -eq 'FeatureRepair') {
         'tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php'
         'tests/Feature/Public/Contact/ContactWorkflowTest.php'
         'tests/Feature/Public/SitePageHeadingTest.php'
+        'tests/Feature/Public/Publication/CommittedPublicReadTest.php'
         'tests/Feature/Admin/Gallery'
         'tests/Feature/Admin/General'
         'tests/Feature/Admin/Pages'

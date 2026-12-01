@@ -9,7 +9,9 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\CustomPageWorkspace;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\General;
+use App\Livewire\Admin\PublicationStateControl;
 use App\Models\MediaVariant;
+use App\Models\PublicationCheckpoint;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -35,6 +37,7 @@ function committedPublicReadSetAppearance(string $end = '#C9C3C3'): void
         'background_gradient_start' => '#555555',
         'background_gradient_end' => $end,
         'background_gradient_angle' => 2,
+        'background_gradient_stops' => null,
     ];
 
     foreach (['public', 'committed'] as $schema) {
@@ -46,16 +49,19 @@ function committedPublicReadSetAppearance(string $end = '#C9C3C3'): void
     }
 }
 
-it('keeps public on Committed while Preview and admin use Working until Commit', function (): void {
+it('keeps anonymous Public on Committed through General autosaves and the Admin Commit action', function (): void {
     committedPublicReadSetAppearance();
 
     $committed = '#C9C3C3';
     $working = '#0F19FA';
     expect(app(PublicationService::class)->hasPendingChanges())->toBeFalse();
 
-    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
-        'background_gradient_end' => $working,
-    ]);
+    Livewire::test(General::class)
+        ->assertSet('data.background_secondary_color', $committed)
+        ->call('persistSurfaceColor', 'background', 'secondary', $working)
+        ->assertHasNoErrors()
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success')
+        ->assertSet('data.background_secondary_color', $working);
 
     expect((string) DB::table('public.public_content_settings')
         ->where('scope', PublicContentSetting::SCOPE_GENERAL)
@@ -71,6 +77,7 @@ it('keeps public on Committed while Preview and admin use Working until Commit',
         ->assertOk()
         ->assertSee($committed, false)
         ->assertDontSee($working, false);
+    $this->get('/preview')->assertNotFound();
 
     $this->actingAs($this->actor, 'web');
     $this->get('/preview')
@@ -80,23 +87,33 @@ it('keeps public on Committed while Preview and admin use Working until Commit',
         ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
     $nextWorking = '#123ABC';
-    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
-        'background_gradient_end' => $nextWorking,
-    ]);
-
     Livewire::test(General::class)
+        ->assertSet('data.background_secondary_color', $working)
+        ->call('persistSurfaceColor', 'background', 'secondary', $nextWorking)
+        ->assertHasNoErrors()
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success')
         ->assertSet('data.background_secondary_color', $nextWorking);
+
+    $this->get('/preview')->assertOk()
+        ->assertSee($nextWorking, false)
+        ->assertDontSee($working, false)
+        ->assertDontSee($committed, false);
 
     Auth::guard('web')->logout();
     $this->get('/')
         ->assertOk()
         ->assertSee($committed, false)
+        ->assertDontSee($working, false)
         ->assertDontSee($nextWorking, false);
 
     $this->actingAs($this->actor, 'web');
-    $checkpoint = app(PublicationService::class)->commit($this->actor);
+    $beforeCommit = PublicationCheckpoint::query()->count();
+    Livewire::test(PublicationStateControl::class)
+        ->call('commitPublication')
+        ->assertHasNoErrors()
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success');
 
-    expect($checkpoint)->not->toBeNull()
+    expect(PublicationCheckpoint::query()->count())->toBe($beforeCommit + 1)
         ->and(app(PublicationService::class)->hasPendingChanges())->toBeFalse()
         ->and((string) DB::table('committed.public_content_settings')
             ->where('scope', PublicContentSetting::SCOPE_GENERAL)
@@ -106,6 +123,7 @@ it('keeps public on Committed while Preview and admin use Working until Commit',
     $this->get('/')
         ->assertOk()
         ->assertSee($nextWorking, false)
+        ->assertDontSee($working, false)
         ->assertDontSee($committed, false);
 });
 
