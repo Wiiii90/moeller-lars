@@ -1,12 +1,26 @@
 # Data model
 
-This document describes durable application relationships. Database migrations remain the source of truth for exact columns, indexes and constraints.
+This document is the canonical **logical application data model**: domain entities, ownership, persisted editorial meaning and lifecycle boundaries. Forward migrations define intended schema evolution; only an inspected, fully migrated PostgreSQL catalog establishes the installed columns, indexes and constraints.
 
 PostgreSQL is authoritative for editorial state. Canonical uploaded originals are authoritative binary data.
 
+## Database documentation and evidence
+
+| Question | Authoritative documentation |
+| --- | --- |
+| What does each entity represent, and who owns its data? | This Data Model |
+| What relationships does the application declare? | [Eloquent relationships](architecture/eloquent-relations.md) — selected source-reviewed Model relationships and explicitly dated generated evidence |
+| What does the migration chain intend to create, retain or retire? | [Schema evolution](architecture/schema-evolution.md) — physical-schema qualification, compatibility and migration provenance |
+| Which data are Working, LIVE or historical, and how do transitions occur? | [Publication](architecture/publication.md) — tracked-table semantics, transactions, recovery and media retention |
+| What must be preserved and independently verified before cutover? | [Migration plan](migration/plan.md) and [release verification](operations/release.md) |
+
+**Physical ER model status (pre-freeze source review, `dev@ddb3f691`):** the 16 current tracked application tables exist as a source-defined Working/LIVE set, not as the total physical database inventory. The October generated Eloquent graph is historical and cannot establish SQL foreign-key cardinalities, nullability or installed schema parity. The current [catalog exporter](../scripts/export-architecture-postgres.php) is available for the approved isolated PostgreSQL 17 qualification, but the reviewed documentation does not yet contain a verified frozen-source catalog or physical ER diagram. These must be linked from the existing Schema Evolution owner after generation and review, not introduced as another competing data model.
+
+The physical catalog must be bound to the exact application source and successful migration evidence. JSON component IDs, Rich Text media references and service-managed relationships are distinct from SQL-enforced foreign keys; diagram labels must make this distinction. An inventory of historical tables/columns or unused-looking indexes is not proof of database bloat or permission to remove them. Source-era compatibility, actual constraints, retained checkpoints and representative read-only measurements must be evaluated before any schema cleanup.
+
 ## Conventions
 
-- ordered editorial records persist explicit non-negative `position`; insertion order is never a presentation fallback;
+- manually ranked editorial records persist explicit non-negative `position`; insertion order is never a presentation fallback. Automatically ordered Exhibition entries use [canonical partial-date chronology](content/exhibitions.md#automatic-exhibition-chronology), not a manually editable entry position;
 - admin may display a 1-based Position while persistence remains zero/sparse/internal;
 - published content must satisfy domain publication prerequisites;
 - foreign keys are restrictive where deletion could lose editorial meaning or reusable media relationships;
@@ -97,14 +111,14 @@ The persistent Blog states are `draft`, `scheduled`, `published`, `unpublished` 
 
 An Exhibition belongs to its owning native Journal Site Section or to retained legacy module context. The canonical stored dimensions are:
 
-- `title`, optional historical `slug`, `state` (`draft`, `published`, `archived`), `archived_from_state`, Gallery/Journal position, import provenance and publication time.
+- `title`, optional historical `slug`, `state` (`draft`, `published`, `archived`), `archived_from_state`, retained position, import provenance and publication time. The current Exhibition list derives its order from structured dates and saved IDs; retained `position` is not an active manual entry-order control.
 - `starts_on` and `ends_on` as **nullable partial date strings**: `YYYY`, `YYYY-MM` or exact `YYYY-MM-DD`. They are *not* full timestamps with a separate precision enum. [`ExhibitionDate`](../app/Domain/Content/ExhibitionDate.php) validates chronological bounds; a potentially current imprecise range derives **Unknown** rather than a guessed Current day.
 - One optional `vernissage_at` value, now a **text** timestamp or civil time-only `HH:mm` after [`2026_12_01_010000_allow_time_only_exhibition_vernissage.php`](../database/migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php). Historical `opening_text` is a fallback. The retired `show_vernissage` column was intentionally **dropped** by the 22 November forward migration, not replaced with a hidden new toggle.
 - Independent `organizer` and `venue` saved **strings**, with shared directory/preset records used to initialize a **snapshot**, not persistent live directory foreign keys. Address is made of `location_text` (street), `postal_code`, `city` and `country`; external website uses `external_url`, coordinates are separately geocoded.
 - Individual `show_organizer`, `show_venue`, `show_external_url`, `show_location_text`, `show_postal_code`, `show_city`, `show_country` fields, independent `map_enabled`, `gallery_enabled`, `description_enabled`, `override_details_enabled` and `override_defaults_enabled`. **Hiding preserves authored data.** The 22 November Description migration defaults empty/new Description to hidden but preserves prior nonempty authored content as visible on upgrade in both SQL schemas.
 - Entry-specific `gallery_presentation` (Grid/Mosaic/Slideshow/Carousel), `image_viewer_enabled` and the common `JournalEntryMedia` Cover/Gallery relations. Gallery hidden means saved Gallery rows remain but normal public readiness ignores those disabled Gallery usages.
 
-The historical `map_shape` column may remain physically in the Publication schema for compatibility but is **not** an active Map renderer option. Publishing requires actual valid exhibition date evidence and geocoded coordinates when the Map is enabled; Archived restoration may intentionally fall back to Draft when those conditions no longer hold. [Exhibition Editorial](content/exhibitions.md) owns the exact artist controls, calendar and directory precedence, not an extra direct-table editor.
+The historical `map_shape` column may remain physically in the Publication schema for compatibility but is **not** an active Map renderer option. Publishing requires a structured start date for nonlegacy entries, a displayable date for all entries, and geocoded coordinates when the Map is enabled; Archived restoration may intentionally fall back to Draft when those conditions no longer hold. [Exhibition Editorial](content/exhibitions.md) owns the exact artist controls, calendar and directory precedence, not an extra direct-table editor.
 
 ### `journal_entry_media`
 
