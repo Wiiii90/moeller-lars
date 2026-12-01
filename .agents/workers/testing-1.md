@@ -1,6 +1,6 @@
-# Testing Worker 1 — Dev snapshot reconciliation (2026-11-30)
+# Testing Worker 1 — resumed Dev snapshot reconciliation (2026-12-01)
 
-- **Ownership:** Testing Worker 1, active ChatGPT worker on `testing`, **lease 4**. Begin substantive user replies with **"Testing Worker 1"**. The local Codex executor only performs delegated local runs and scoped authorized fixes; this worker owns test architecture, authored code/test review, acceptance assessment and user reports.
+- **Ownership:** Testing Worker 1, active ChatGPT worker on `testing`, **lease 5**. Begin substantive user replies with **"Testing Worker 1"**. The local Codex executor only performs delegated local runs and scoped authorized fixes; this worker owns test architecture, authored code/test review, acceptance assessment and user reports.
 - **Last integrated/green baseline:** `f54041ee4b75140380b543bf1a37185cc5dbd2aa` on Dev, from the qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`. Prior full green suite applied to that **historical** code only.
 - **Pinned Dev source snapshot imported for active preparation:** `0b0b4a3638d0d65e8607da253e353d28a65ed3c6`. Application/config/frontend/migrations from this exact Dev commit are reconciled on Testing without altering branch-owned tests or roster; the Custom Page Feature suite is curated separately in this same commit. Dev continues to move.
 - **Cumulative scope from `f54041ee` to this Dev snapshot:** 465 changed files; app 205, migration 46, Blade 97, CSS 34, JavaScript 19, tests 25. Dev's changed test files remain on Dev and must be curated before adoption; do not blindly overwrite Testing's canonical suite.
