@@ -9,6 +9,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Filament\Pages\JournalWorkspace;
+use App\Filament\Pages\SitePages;
 use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
@@ -22,40 +23,6 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Livewire\Livewire;
 
-it('saves a Journal template change with one audit and notification, and stays silent on no-op', function (): void {
-    $this->actingAs(User::factory()->admin()->create(), 'web');
-    Filament::setCurrentPanel('admin');
-    Filament::bootCurrentPanel();
-
-    $section = app(SiteSectionEditorialService::class)->createJournal(
-        'Editorial Journal', 'editorial-journal', JournalTemplate::Blog->value,
-    );
-
-    $beforeAudits = AuditEvent::query()->count();
-    $beforeNotifications = AdminNotification::query()->count();
-    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
-        ->mountAction('journalSettings')
-        ->assertMountedActionModalSee('Template');
-
-    $editor->set('mountedActions.0.data.template', JournalTemplate::Exhibitions->value)
-        ->call('callMountedAction')
-        ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification');
-
-    expect($section->fresh()->getAttribute('template'))->toBe(JournalTemplate::Exhibitions->value)
-        ->and(AuditEvent::query()->count())->toBe($beforeAudits + 1)
-        ->and(AdminNotification::query()->count())->toBe($beforeNotifications + 1);
-
-    Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
-        ->mountAction('journalSettings')
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertNotDispatched('admin-header-notification');
-
-    expect(AuditEvent::query()->count())->toBe($beforeAudits + 1)
-        ->and(AdminNotification::query()->count())->toBe($beforeNotifications + 1);
-});
-
 function journalSettingsFixture(string $template = 'blog'): SiteSection
 {
     $thisActor = User::factory()->admin()->create();
@@ -66,26 +33,29 @@ function journalSettingsFixture(string $template = 'blog'): SiteSection
     return app(SiteSectionEditorialService::class)->createJournal('Journal before', 'journal-before', $template);
 }
 
-it('refreshes combined Journal settings immediately with complete audit and single feedback', function (string $template): void {
+it('refreshes combined Journal title and presentation defaults with complete audit and single feedback', function (string $template): void {
     $section = journalSettingsFixture($template);
+    JournalSetting::forSection($section)->update(['default_settings_enabled' => false, 'default_image_viewer_enabled' => false]);
     app(AdminActivityNotificationContext::class)->discard();
     $before = AuditEvent::query()->count();
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])->mountAction('journalSettings')
-        ->fillForm(['title' => 'Journal after', 'navigation_label' => 'Journal after', 'slug' => 'journal-after'])
+        ->fillForm(['title' => 'Journal after', 'default_settings_enabled' => true, 'default_image_viewer_enabled' => true])
         ->callMountedAction()->assertHasNoFormErrors()->assertSee('Journal after');
-    expect($section->fresh()->title)->toBe('Journal after')->and($section->fresh()->slug)->toBe('journal-after')
-        ->and(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1)
+    expect($section->fresh()->title)->toBe('Journal after')->and($section->fresh()->slug)->toBe('journal-before')
+        ->and(JournalSetting::forSection($section)->default_settings_enabled)->toBeTrue()
+        ->and(JournalSetting::forSection($section)->default_image_viewer_enabled)->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($before + 2)->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
     $editor->callMountedAction()->assertNotDispatched('admin-header-notification');
-    expect(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
+    expect(AuditEvent::query()->count())->toBe($before + 2)->and(AdminNotification::query()->count())->toBe(1);
 })->with(['blog', 'exhibitions']);
 
-it('keeps duplicate Journal slugs on the mounted field and permits correction after rollback', function (): void {
+it('keeps duplicate Journal slugs on the mounted Pages editor and permits correction after rollback', function (): void {
     $section = journalSettingsFixture();
     app(SiteSectionEditorialService::class)->createCustomPage('Reserved', 'journal-reserved');
     $before = AuditEvent::query()->count();
-    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])->mountAction('journalSettings')
-        ->fillForm(['title' => 'Rejected name', 'slug' => 'journal-reserved'])->callMountedAction()
+    $editor = Livewire::test(SitePages::class)->mountAction('editPage', ['section' => $section->id])
+        ->fillForm(['name' => 'Rejected name', 'slug' => 'journal-reserved'])->callMountedAction()
         ->assertHasFormErrors(['slug'])->assertNotDispatched('admin-header-notification');
     expect($section->fresh()->title)->toBe('Journal before')->and(AuditEvent::query()->count())->toBe($before)
         ->and(AdminNotification::query()->count())->toBe(0);
@@ -117,20 +87,21 @@ it('switches populated Journal templates while retaining entries and notifying o
     $before = AuditEvent::query()->count();
     $entryBefore = $entry->fresh()->attributesToArray();
     $target = $template === 'blog' ? 'exhibitions' : 'blog';
-    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])->mountAction('journalSettings')
-        ->fillForm(['template' => $target])
-        ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
+    $editor = Livewire::test(SitePages::class)
+        ->call('changeJournalTemplate', $section->id, $target)
+        ->assertHasNoErrors()->assertDispatched('admin-header-notification');
     expect($section->fresh()->template)->toBe($target)->and($section->fresh()->title)->toBe('Journal before')
         ->and($entry->fresh()->attributesToArray())->toBe($entryBefore)
         ->and(AuditEvent::query()->count())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
-    $editor->callMountedAction()->assertNotDispatched('admin-header-notification');
+    $editor->call('changeJournalTemplate', $section->id, $target)->assertNotDispatched('admin-header-notification');
     expect(AuditEvent::query()->count())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
 })->with(['blog', 'exhibitions']);
-it('rolls back combined Journal identity and template changes if the later audit fails', function (): void {
+it('rolls back combined Journal identity and display changes if the later audit fails', function (): void {
     $section = journalSettingsFixture();
+    JournalSetting::forSection($section)->update(['default_settings_enabled' => false]);
     $before = AuditEvent::query()->count();
     $realAudit = app(AdminAuditService::class);
     $calls = 0;
@@ -144,9 +115,10 @@ it('rolls back combined Journal identity and template changes if the later audit
     });
     app()->instance(AdminAuditService::class, $audit);
     expect(fn () => Livewire::test(JournalWorkspace::class, ['section' => $section->id])->mountAction('journalSettings')
-        ->fillForm(['template' => 'exhibitions', 'title' => 'Rejected identity'])->callMountedAction())
+        ->fillForm(['default_settings_enabled' => true, 'title' => 'Rejected identity'])->callMountedAction())
         ->toThrow(RuntimeException::class, 'Audit unavailable');
     expect($section->fresh()->template)->toBe('blog')->and($section->fresh()->title)->toBe('Journal before')
+        ->and(JournalSetting::forSection($section)->default_settings_enabled)->toBeFalse()
         ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
 });
 
@@ -246,7 +218,7 @@ it('notifies on a real Journal Settings edit but not on an unchanged native auto
     $component->set('mountedActions.0.data.title', 'Updated feedback title')
         ->call('callMountedAction')
         ->assertHasNoFormErrors()
-        ->assertActionDataSet(['navigation_label' => 'Updated feedback title'])
+        ->assertActionDataSet(['title' => 'Updated feedback title'])
         ->assertSet('mountedActions.0.name', 'journalSettings')
         ->assertDispatched('admin-header-notification');
 
@@ -260,18 +232,23 @@ it('notifies on a real Journal Settings edit but not on an unchanged native auto
 
 it('preserves an authored navigation label across consecutive Journal autosaves and reopening', function (): void {
     $section = journalSettingsFixture();
+    app(JournalSettingsService::class)->update($section, [
+        'title' => 'Journal before', 'navigation_label' => 'Curated menu',
+    ]);
+    JournalSetting::forSection($section)->update(['default_settings_enabled' => false]);
     app(AdminActivityNotificationContext::class)->discard();
     $before = AuditEvent::query()->count();
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('journalSettings')
-        ->set('mountedActions.0.data.navigation_label', 'Curated menu')
+        ->set('mountedActions.0.data.default_settings_enabled', true)
         ->call('callMountedAction')->assertHasNoFormErrors();
-    expect($section->fresh()->navigation_label)->toBe('Curated menu')
+    expect(JournalSetting::forSection($section)->default_settings_enabled)->toBeTrue()
+        ->and($section->fresh()->navigation_label)->toBe('Curated menu')
         ->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
     $editor->set('mountedActions.0.data.title', 'Updated Journal heading')
         ->call('callMountedAction')->assertHasNoFormErrors()
-        ->assertActionDataSet(['title' => 'Updated Journal heading', 'navigation_label' => 'Curated menu']);
+        ->assertActionDataSet(['title' => 'Updated Journal heading', 'default_settings_enabled' => true]);
     expect($section->fresh()->title)->toBe('Updated Journal heading')
         ->and($section->fresh()->navigation_label)->toBe('Curated menu')
         ->and(AuditEvent::query()->count())->toBe($before + 2)
@@ -282,7 +259,7 @@ it('preserves an authored navigation label across consecutive Journal autosaves 
         ->and(AdminNotification::query()->count())->toBe(2);
     Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('journalSettings')
-        ->assertActionDataSet(['title' => 'Updated Journal heading', 'navigation_label' => 'Curated menu']);
+        ->assertActionDataSet(['title' => 'Updated Journal heading', 'default_settings_enabled' => true]);
 });
 
 it('mounts Blog Create and Edit with the centralized editorial schema and header Actions', function (): void {
