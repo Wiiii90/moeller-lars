@@ -85,7 +85,7 @@ final class ExhibitionEditorialService
             }
 
             $payload = $this->projectDirectoryDefaults(
-                $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh)), $fresh,
+                $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh), $fresh), $fresh,
             );
             $location = [
                 'location_text' => array_key_exists('location_text', $payload) ? $payload['location_text'] : $fresh->getAttribute('location_text'),
@@ -281,13 +281,20 @@ final class ExhibitionEditorialService
      * Reuse the independent directory services; do not duplicate preset rows
      * or change historical Exhibition snapshots when catalog data later edits.
      */
-    private function resolveDirectoryNames(array $payload): array
+    private function resolveDirectoryNames(array $payload, ?Exhibition $entry = null): array
     {
         $directories = app(ExhibitionDirectoryService::class);
         foreach (['organizer' => 'resolveOrganizerName', 'venue' => 'resolveVenueName'] as $field => $method) {
-            if (is_string($payload[$field] ?? null) && trim($payload[$field]) !== '') {
-                $payload[$field] = $directories->{$method}($payload[$field]);
+            if (! is_string($payload[$field] ?? null) || trim($payload[$field]) === '') {
+                continue;
             }
+            if ($entry !== null && $payload[$field] === trim((string) $entry->getAttribute($field))) {
+                // An unchanged historical name is not a new catalog choice.
+                unset($payload[$field]);
+
+                continue;
+            }
+            $payload[$field] = $directories->{$method}($payload[$field]);
         }
 
         return $payload;

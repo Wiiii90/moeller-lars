@@ -7,6 +7,7 @@
         x-data="{
             value: $wire.entangle('{{ $getStatePath() }}'),
             options: [],
+            optionsSource: null,
             open: false,
             committedValue: null,
             init() {
@@ -19,7 +20,10 @@
                 });
             },
             readOptions() {
-                this.options = JSON.parse(this.$root.dataset.catalogOptions);
+                const source = this.$root.dataset.catalogOptions;
+                if (source === this.optionsSource) return;
+                this.options = JSON.parse(source);
+                this.optionsSource = source;
             },
             closeOptions() {
                 // A Filament Action dialog can be closed while a dropdown is
@@ -87,7 +91,7 @@
                 // Both directory fields belong to one coherent input row.
                 // Keep each text choice in its existing entangled state and
                 // synchronize once when leaving the row, not between Organizer
-                // and Venue. Creation still belongs only to domain Submit.
+                // and Venue. Creation belongs to the owning editorial save.
                 const batch = this.$root.closest('[data-admin-catalog-batch]');
                 if (batch) {
                     batch.dataset.catalogDirty = 'true';
@@ -107,7 +111,7 @@
         x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !containsOption($event.target)) open = false"
         x-on:keydown.escape.window="closeOptions()"
         x-on:close-modal.window="closeOptions()"
-        x-on:modal-closed.window="closeOptions()"
+        x-on:close-modal-quietly.window="if ($root.closest('.fi-modal')?.id === $event.detail.id) closeOptions()"
         x-on:resize.window="place()"
         x-on:scroll.window.capture="place()"
     >

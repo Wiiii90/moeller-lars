@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\DividerVariant;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\LayoutColumnWidths;
@@ -218,6 +219,32 @@ final class CustomPageSetting extends Model
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * Existing broken references may be retained or unpublished for cleanup.
+     * Never create a new broken reference or turn a hidden one back on.
+     *
+     * @param array<string,mixed> $block
+     */
+    public function canRetainUnavailableComponent(array $block): bool
+    {
+        $id = $block['id'] ?? null;
+        if (! $this->exists || ! is_string($id)) {
+            return false;
+        }
+        $original = $this->getOriginal('blocks');
+        foreach (is_array($original) ? $original : [] as $previous) {
+            if (is_array($previous)
+                && ($previous['id'] ?? null) === $id
+                && ($previous['type'] ?? null) === ($block['type'] ?? null)
+                && ($previous['page_id'] ?? null) === ($block['page_id'] ?? null)
+                && ($previous['module_id'] ?? null) === ($block['module_id'] ?? null)) {
+                return ! self::componentPublished($block) || self::componentPublished($previous);
+            }
+        }
+
+        return false;
     }
 
     /** Resolve a persistent component identity in the current ordered document. */
@@ -532,6 +559,17 @@ final class CustomPageSetting extends Model
             $type = $block['type'] ?? null;
             if (! is_string($type) || ! in_array($type, self::COMPONENT_TYPES, true)) {
                 $normalized[] = ['type' => $type];
+
+                continue;
+            }
+
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                && $this->canRetainUnavailableComponent($block)
+                && app(CustomPageComponentPageService::class)->resolve($this, $block, required: false) === null) {
+                // Keep the complete historical payload intact until the
+                // editor explicitly removes it. No implicit migration or
+                // loss of the old source/module identifiers.
+                $normalized[] = $block;
 
                 continue;
             }

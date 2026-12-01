@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
@@ -111,6 +112,9 @@ trait GalleryWorkspaceBatchActions
                     return;
                 }
 
+                if ($deleted === 0 && $failed === [] && $cleanupPending === 0) {
+                    return;
+                }
                 if ($deleted > 0) {
                     $this->clearSelection();
                     $this->refreshWorkspaceAfterMutation();
@@ -124,6 +128,9 @@ trait GalleryWorkspaceBatchActions
                     status: $failed !== []
                         ? ($deleted > 0 ? 'warning' : 'danger')
                         : ($cleanupPending > 0 ? 'warning' : 'success'),
+                    activity: $deleted > 0 && ($failed !== [] || $cleanupPending > 0)
+                        ? AdminNotificationActivity::ActionSummary
+                        : AdminNotificationActivity::Canonical,
                 );
             });
 

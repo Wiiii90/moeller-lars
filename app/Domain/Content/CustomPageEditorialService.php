@@ -76,15 +76,26 @@ final class CustomPageEditorialService
                         throw ValidationException::withMessages(['page_id' => 'A component cannot be reassigned to another Page.']);
                     }
                     $pages = app(CustomPageComponentPageService::class);
-                    $pages->resolve($fresh, $block);
-                    // An unrelated component edit must not overwrite direct
-                    // changes made in the complete child Page's own editor.
-                    if (($blocks[$index]['name'] ?? null) !== ($block['name'] ?? null)) {
-                        $pages->rename($fresh, $block);
-                    }
-                    if (CustomPageSetting::componentPublished($blocks[$index])
-                        !== CustomPageSetting::componentPublished($block)) {
-                        $pages->synchronize($fresh, $block);
+                    $page = $pages->resolve($fresh, $block, required: false);
+                    if ($page === null) {
+                        // Only the existing block's explicit unpublish is
+                        // permitted; do not reconstruct its legacy payload
+                        // from the modern editor or invent a child Page.
+                        if ($block !== [...$blocks[$index], 'published' => false]) {
+                            throw ValidationException::withMessages([
+                                'page_id' => 'The component page is unavailable. Unpublish and remove this component before replacing it.',
+                            ]);
+                        }
+                    } else {
+                        // Unrelated edits must not overwrite direct changes
+                        // made in the complete child Page's own editor.
+                        if (($blocks[$index]['name'] ?? null) !== ($block['name'] ?? null)) {
+                            $pages->rename($fresh, $block);
+                        }
+                        if (CustomPageSetting::componentPublished($blocks[$index])
+                            !== CustomPageSetting::componentPublished($block)) {
+                            $pages->synchronize($fresh, $block);
+                        }
                     }
                 }
                 $blocks[$index] = $block;

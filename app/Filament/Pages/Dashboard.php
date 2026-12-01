@@ -539,7 +539,7 @@ final class Dashboard extends Page
                     $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
                     abort_if($entries === [], 404);
 
-                    return (string) ($entries[0]['edit_group_title'] ?? $entries[0]['title']);
+                    return (string) ($entries[0]['notification_group_title'] ?? $entries[0]['title']);
                 })
                 ->modalContent(function (array $arguments): View {
                     $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
@@ -557,10 +557,14 @@ final class Dashboard extends Page
             Action::make('feedEntry')
                 ->label('Open')
                 ->modalHeading(fn (array $arguments): string => (string) $this->feedEntry($arguments)['title'])
-                ->modalContent(fn (array $arguments): View => view(
-                    'filament.pages.partials.dashboard-feed-dialog',
-                    ['entry' => $this->feedEntry($arguments)],
-                ))
+                ->modalContent(function (array $arguments): View {
+                    $entry = $this->feedEntry($arguments);
+                    if (is_int($entry['notification_id'] ?? null) && ($entry['activity_summary'] ?? false)) {
+                        $entry['activity_changes'] = app(DashboardFeed::class)->linkedActivityDetails($entry['notification_id']);
+                    }
+
+                    return view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $entry]);
+                })
                 ->extraModalFooterActions(fn (array $arguments): array => $this->feedEntryHeaderActions($arguments)),
             AdminDialogSize::Large,
         );
@@ -894,6 +898,7 @@ final class Dashboard extends Page
         return AdminDialog::confirm(
             $action,
             heading: $heading,
+            description: 'The affected messages will be removed from the Dashboard feed, including any pins.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation(),

@@ -83,16 +83,16 @@ final class CustomPageComponentPageService
     {
         [$type, $template] = self::template((string) ($block['type'] ?? ''));
         $id = $block['page_id'] ?? null;
-        if ($id === null && ! $required) {
-            return null;
-        }
         if (! is_int($id) || $id < 1) {
-            throw ValidationException::withMessages(['page_id' => 'Save the complete page component first.']);
+            if (! $required) {
+                return null;
+            }
+            throw ValidationException::withMessages(['page_id' => 'The component page is unavailable.']);
         }
         $page = SiteSection::query()
             ->whereKey($id)->where('parent_id', $owner->getAttribute('site_section_id'))
             ->where('type', $type)->where('template', $template)->first();
-        if (! $page instanceof SiteSection) {
+        if (! $page instanceof SiteSection && $required) {
             throw ValidationException::withMessages([
                 'page_id' => 'The component page is missing, has moved or does not match its template.',
             ]);
@@ -147,7 +147,13 @@ final class CustomPageComponentPageService
     /** Never silently delete a Gallery's Artworks or Journal's entries. */
     public function delete(CustomPageSetting $owner, array $block): void
     {
-        $page = $this->resolve($owner, $block);
+        $page = $this->resolve($owner, $block, required: false);
+        if ($page === null) {
+            // Removing an obsolete reference must not delete an unrelated
+            // Page or cascade through the historical local-module content.
+            // The caller removes the block from the owning document.
+            return;
+        }
         $editorial = app(SiteSectionEditorialService::class);
         if ((string) $page->getAttribute('state') !== 'hidden') {
             $page = $editorial->updatePlacement(

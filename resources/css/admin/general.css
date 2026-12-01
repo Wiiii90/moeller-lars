@@ -84,6 +84,29 @@
     gap: var(--admin-section-gap) !important;
 }
 
+/* Site icon uses the shared Storage picker, including its clear action.
+ * The selected thumbnail must fit inside the same field height as Frame style,
+ * rather than letting the framework's trigger padding determine the row. */
+.general-site-icon-control .fi-input-wrp {
+    height: var(--admin-control-height);
+    min-height: var(--admin-control-height);
+    align-items: center;
+}
+
+.general-site-icon-control .admin-media-picker__trigger {
+    box-sizing: border-box;
+    height: calc(var(--admin-control-height) - 1px);
+    min-height: 0;
+    padding-block: 0;
+    line-height: 1;
+    background-image: none;
+}
+
+.general-site-icon-control .admin-media-picker__value .admin-media-choice__preview {
+    width: min(1.5rem, calc(var(--admin-control-height) - 4px));
+    height: min(1.5rem, calc(var(--admin-control-height) - 4px));
+}
+
 /* General's Contact, Legal and Regional groups share the same metric-aligned
  * column anchors. Contact has one row; multi-row groups use the equivalent
  * gap with no first/last-only padding. */

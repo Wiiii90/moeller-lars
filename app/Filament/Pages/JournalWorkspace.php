@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Content\BlogEditorialService;
@@ -1342,6 +1343,9 @@ final class JournalWorkspace extends Page
             title: ucfirst($label),
             body: $changed.' changed'.($failed > 0 ? ' · '.$failed.' failed' : ''),
             status: $failed > 0 ? 'warning' : 'success',
+            activity: $changed > 0 && $failed > 0
+                ? AdminNotificationActivity::ActionSummary
+                : AdminNotificationActivity::Canonical,
         );
     }
 

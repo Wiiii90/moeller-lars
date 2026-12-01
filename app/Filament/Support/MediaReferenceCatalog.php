@@ -5,7 +5,6 @@ namespace App\Filament\Support;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\JournalEntryMediaService;
-use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
@@ -24,11 +23,22 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 
 final class MediaReferenceCatalog
 {
+    /** @var list<string> */
+    private const REFERENCE_RELATIONS = [
+        'artworks.category.siteSection',
+        'journalEntryMedia.blogPost.siteSection',
+        'journalEntryMedia.exhibition.siteSection',
+        'siteIdentitySettings',
+    ];
+
     /** @var EloquentCollection<int, SiteSection>|null */
     private ?EloquentCollection $nodes = null;
 
     /** @var array<int, list<array<string,mixed>>>|null */
     private ?array $contentReferenceRowsByMediaId = null;
+
+    /** @var array<int,array{setting_id:int,media_ids:list<int>}>|null */
+    private ?array $heroReferencesBySectionId = null;
 
     public function __construct(
         private readonly SiteNodePresentation $presentation,
@@ -147,45 +157,37 @@ final class MediaReferenceCatalog
         };
     }
 
-    /** @return array{files:int,images:int,videos:int,audio:int,unreferenced:int,bytes:int} */
+    /** @return array{files:int,images:int,unreferenced:int} */
     public function libraryMetrics(): array
     {
         $available = MediaAsset::query()
             ->where('state', 'available')
             ->whereIn('mime_type', MediaTypePolicy::acceptedMimeTypes());
+        $imageTypes = MediaTypePolicy::IMAGE_MIME_TYPES;
+        $placeholders = implode(', ', array_fill(0, count($imageTypes), '?'));
+        $counts = (clone $available)->toBase()
+            ->selectRaw("COUNT(*) AS files, COUNT(*) FILTER (WHERE mime_type IN ({$placeholders})) AS images", $imageTypes)
+            ->first();
+
         $unreferenced = clone $available;
         $this->referenceQuery->apply($unreferenced, false);
 
         return [
-            'files' => (clone $available)->count(),
-            'images' => (clone $available)->whereIn('mime_type', MediaTypePolicy::IMAGE_MIME_TYPES)->count(),
-            'videos' => (clone $available)->whereIn('mime_type', MediaTypePolicy::VIDEO_MIME_TYPES)->count(),
-            'audio' => (clone $available)->whereIn('mime_type', MediaTypePolicy::AUDIO_MIME_TYPES)->count(),
+            'files' => (int) $counts->files,
+            'images' => (int) $counts->images,
             'unreferenced' => $unreferenced->count(),
-            'bytes' => (int) (clone $available)->sum('byte_size'),
         ];
     }
 
     /** @param Builder<MediaAsset> $query */
     public function eagerLoad(Builder $query): void
     {
-        $query->with([
-            'variants',
-            'artworks.category.siteSection',
-            'journalEntryMedia.blogPost.siteSection',
-            'journalEntryMedia.exhibition.siteSection',
-            'siteIdentitySettings',
-        ]);
+        $query->with(self::REFERENCE_RELATIONS);
     }
 
     public function loadAssetReferences(MediaAsset $asset): void
     {
-        $asset->loadMissing([
-            'artworks.category.siteSection',
-            'journalEntryMedia.blogPost.siteSection',
-            'journalEntryMedia.exhibition.siteSection',
-            'siteIdentitySettings',
-        ]);
+        $asset->loadMissing(self::REFERENCE_RELATIONS);
     }
 
     /**
@@ -333,12 +335,31 @@ final class MediaReferenceCatalog
             || $node->galleryTemplate() !== GalleryTemplate::HeroArtworks) {
             return [];
         }
-        /** @var GalleryHeroSetting|null $settings */
-        $settings = GalleryHeroSetting::query()->where('site_section_id', $node->getKey())->first();
+        return $this->heroReferencesBySectionId()[(int) $node->getKey()]['media_ids'] ?? [];
+    }
 
-        return $settings instanceof GalleryHeroSetting
-            ? $this->referenceQuery->galleryHeroMediaIds($settings)
-            : [];
+    /**
+     * Catalog-local snapshot of page-owned Hero references. Include retained
+     * configurations even when their page no longer uses the Hero template;
+     * destination filtering and reference reporting have different scopes.
+     *
+     * @return array<int,array{setting_id:int,media_ids:list<int>}>
+     */
+    private function heroReferencesBySectionId(): array
+    {
+        if ($this->heroReferencesBySectionId !== null) {
+            return $this->heroReferencesBySectionId;
+        }
+
+        $references = [];
+        foreach (GalleryHeroSetting::query()->whereNotNull('site_section_id')->get(['id', 'site_section_id', 'configuration']) as $settings) {
+            $references[(int) $settings->getAttribute('site_section_id')] = [
+                'setting_id' => (int) $settings->getKey(),
+                'media_ids' => $this->referenceQuery->galleryHeroMediaIds($settings),
+            ];
+        }
+
+        return $this->heroReferencesBySectionId = $references;
     }
 
     private function journalNodes(): EloquentCollection
@@ -442,7 +463,7 @@ final class MediaReferenceCatalog
             return;
         }
 
-        $ids = $this->referenceQuery->mediaIdsForJournalSection($node);
+        $ids = $this->referenceQuery->mediaIdsForJournalSections([$node]);
         $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
     }
 
@@ -490,36 +511,22 @@ final class MediaReferenceCatalog
 
         $rows = [];
 
-        foreach (BlogPost::query()->with('siteSection')->whereNotNull('body')->get(['id', 'site_section_id', 'title', 'body']) as $post) {
-            $body = $post->getAttribute('body');
-            if (! is_string($body)) {
-                continue;
+        $nodes = $this->nodes()->keyBy('id');
+        foreach ($this->referenceQuery->journalRichTextReferences() as $reference) {
+            $entry = $reference['entry'];
+            $node = $nodes->get($entry->getAttribute('site_section_id'));
+            $blog = $entry instanceof BlogPost;
+            $row = [
+                ...$this->journalReferenceTarget($entry, 'rich-text'),
+                'type' => $blog ? 'Journal: Blog' : 'Journal: Exhibitions',
+                'label' => (string) $entry->getAttribute('title').' — Rich Text image',
+                'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
+            ];
+            if ($blog) {
+                $row['blog_post_id'] = (int) $entry->getKey();
             }
-            $node = $post->getRelationValue('siteSection');
-            foreach (RichTextMediaReference::ids($body) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    ...$this->journalReferenceTarget($post, 'rich-text'),
-                    'type' => 'Journal: Blog',
-                    'label' => (string) $post->getAttribute('title').' — Rich Text image',
-                    'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
-                    'blog_post_id' => (int) $post->getKey(),
-                ]);
-            }
-        }
-
-        foreach (Exhibition::query()->with('siteSection')->whereNotNull('description')->get(['id', 'site_section_id', 'title', 'description']) as $exhibition) {
-            $description = $exhibition->getAttribute('description');
-            if (! is_string($description)) {
-                continue;
-            }
-            $node = $exhibition->getRelationValue('siteSection');
-            foreach (RichTextMediaReference::ids($description) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    ...$this->journalReferenceTarget($exhibition, 'rich-text'),
-                    'type' => 'Journal: Exhibitions',
-                    'label' => (string) $exhibition->getAttribute('title').' — Rich Text image',
-                    'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
-                ]);
+            foreach ($reference['media_ids'] as $mediaId) {
+                $this->appendReferenceRow($rows, $mediaId, $row);
             }
         }
 
@@ -529,58 +536,50 @@ final class MediaReferenceCatalog
                 continue;
             }
 
-            foreach ($settings->components() as $index => $component) {
-                $target = [
+            $components = $settings->components();
+            foreach ($this->referenceQuery->componentMediaIdsByIndex($components) as $index => $mediaIds) {
+                $component = $components[$index];
+                $title = $component['type'] === 'text' ? $settings->componentHeadingText($component) : null;
+                $label = match ($component['type']) {
+                    'video' => 'Video component',
+                    'image' => 'Image component',
+                    'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
+                };
+                $row = [
                     'reference_key' => 'node:'.$node->getKey().':component:'.($component['id'] ?? $index),
                     'area' => 'custom-pages',
                     'target_key' => 'node:'.$node->getKey(),
                     'target_label' => $this->nodeLabel($node),
                     'usage_filter' => 'node:'.$node->getKey(),
+                    'type' => 'Custom Page: '.$this->nodeLabel($node),
+                    'label' => $label,
+                    'url' => $this->presentation->workspaceUrl($node),
                 ];
-                $type = $component['type'] ?? null;
-                $mediaId = $component['media_asset_id'] ?? null;
 
-                if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true) && is_numeric($mediaId) && (int) $mediaId > 0) {
-                    $this->appendReferenceRow($rows, (int) $mediaId, [
-                        ...$target,
-                        'type' => 'Custom Page: '.$this->nodeLabel($node),
-                        'label' => $type === 'video' ? 'Video component' : 'Image component',
-                        'url' => $this->presentation->workspaceUrl($node),
-                    ]);
+                foreach ($mediaIds as $mediaId) {
+                    $this->appendReferenceRow($rows, $mediaId, $row);
                 }
-
-                if ($type === 'text' && is_string($component['body'] ?? null)) {
-                    $title = $settings->componentHeadingText($component);
-                    foreach (RichTextMediaReference::ids($component['body']) as $richTextMediaId) {
-                        $this->appendReferenceRow($rows, $richTextMediaId, [
-                            ...$target,
-                            'type' => 'Custom Page: '.$this->nodeLabel($node),
-                            'label' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
-                            'url' => $this->presentation->workspaceUrl($node),
-                        ]);
-                    }
-                }
-
             }
         }
 
-        foreach (GalleryHeroSetting::query()->with('siteSection')->get(['id', 'site_section_id', 'configuration']) as $setting) {
-            $node = $setting->getRelationValue('siteSection');
-            if (! $node instanceof SiteSection) {
+        foreach ($this->heroReferencesBySectionId() as $sectionId => $reference) {
+            $node = $nodes->get($sectionId);
+            if (! $node instanceof SiteSection || $reference['media_ids'] === []) {
                 continue;
             }
 
-            foreach ($this->referenceQuery->galleryHeroMediaIds($setting) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    'reference_key' => 'hero:'.$setting->getKey(),
-                    'area' => $node->isHome() ? 'home' : 'galleries',
-                    'target_key' => 'hero:'.$setting->getKey(),
-                    'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
-                    'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
-                    'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
-                    'label' => 'Selected Storage Hero candidate',
-                    'url' => $this->presentation->workspaceUrl($node),
-                ]);
+            $row = [
+                'reference_key' => 'hero:'.$reference['setting_id'],
+                'area' => $node->isHome() ? 'home' : 'galleries',
+                'target_key' => 'hero:'.$reference['setting_id'],
+                'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
+                'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
+                'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
+                'label' => 'Selected Storage Hero candidate',
+                'url' => $this->presentation->workspaceUrl($node),
+            ];
+            foreach ($reference['media_ids'] as $mediaId) {
+                $this->appendReferenceRow($rows, $mediaId, $row);
             }
         }
 

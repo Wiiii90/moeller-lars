@@ -33,7 +33,10 @@ final class CustomPageEmbeddedContent
         if (! $owner instanceof CustomPageSetting) {
             throw ValidationException::withMessages(['page_id' => 'The owning Custom Page is required.']);
         }
-        $page = app(CustomPageComponentPageService::class)->resolve($owner, $block, $public);
+        // A stored obsolete reference is allowed during editorial cleanup,
+        // never as publicly visible content or a new broken component.
+        $required = $public || ! $owner->canRetainUnavailableComponent($block);
+        $page = app(CustomPageComponentPageService::class)->resolve($owner, $block, required: $required);
         if ($public && ($page === null || (string) $page->getAttribute('state') !== 'published')) {
             throw ValidationException::withMessages([
                 'page_id' => 'Publish the component and its child Page before making this content public.',

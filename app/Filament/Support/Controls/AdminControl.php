@@ -57,7 +57,7 @@ final class AdminControl
     /**
      * One editable text field, one real listbox and one caret.
      * Values are chosen without a native datalist or a creation dialog;
-     * the Exhibition domain creates unknown names at the save boundary.
+     * the editorial domain creates unknown names at the existing save boundary.
      *
      * @param list<string>|\Closure():list<string> $values
      */

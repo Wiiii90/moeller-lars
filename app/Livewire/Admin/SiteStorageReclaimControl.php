@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Storage\SiteStorageReclaimService;
 use App\Filament\Support\Dialogs\AdminDialog;
@@ -43,6 +44,9 @@ final class SiteStorageReclaimControl extends Component implements HasActions, H
                             : '',
                     ),
                     status: $result['cleanup_incomplete'] ? 'warning' : 'success',
+                    activity: $result['changed'] && $result['cleanup_incomplete']
+                        ? AdminNotificationActivity::ActionSummary
+                        : AdminNotificationActivity::Canonical,
                 );
 
                 if ($result['changed']) {

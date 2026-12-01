@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
@@ -585,6 +586,7 @@ final class SitePages extends Page
                     $this->deleteSection((int) ($arguments['section'] ?? 0));
                 }),
             heading: 'Delete page?',
+            description: 'The page and any child pages will be removed from Working. The LIVE site will not change until you commit.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (array $arguments): bool => ! $this->deleteWithoutConfirmation()
@@ -602,6 +604,7 @@ final class SitePages extends Page
                     $this->bulkDelete();
                 }),
             heading: 'Delete pages?',
+            description: 'The selected pages and their child pages will be removed from Working. The LIVE site will not change until you commit.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation()
@@ -1208,6 +1211,9 @@ final class SitePages extends Page
                 ? $changed.' changed, '.$blocked.' blocked by page safety rules'
                 : $changed.' changed',
             status: $blocked > 0 ? 'warning' : 'success',
+            activity: $changed > 0 && $blocked > 0
+                ? AdminNotificationActivity::ActionSummary
+                : AdminNotificationActivity::Canonical,
         );
     }
 }

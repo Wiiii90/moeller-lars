@@ -182,36 +182,25 @@
     margin-top: var(--admin-section-gap);
 }
 
-.admin-favicon-control .fi-input-wrp-suffix {
-    border: 0 !important;
+/* Directory rows use the same terminal icon slot as Materials; the two
+ * editable values divide the remaining width equally. */
+.admin-color-stop-entry > .fi-sc,
+.admin-directory-row.admin-color-stop-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content !important;
+    column-gap: .4rem !important;
+    align-items: center;
+    min-width: 0;
 }
 
-.admin-favicon-control .general-site-icon-remove {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
-    min-height: 1.75rem !important;
-    padding: 0 !important;
-    border: 1px solid transparent !important;
-    border-radius: 9999px !important;
-    background: transparent !important;
-    color: var(--admin-muted) !important;
-    box-shadow: none !important;
+.admin-color-stop-entry > .fi-sc > *,
+.admin-color-stop-row > * {
+    min-width: 0;
 }
 
-.admin-favicon-control .general-site-icon-remove:hover,
-.admin-favicon-control .general-site-icon-remove:focus-visible {
-    border-color: var(--admin-line) !important;
-    background: var(--admin-subtle) !important;
-    color: var(--admin-text) !important;
-}
-
-.admin-favicon-control .general-site-icon-remove:focus-visible {
-    outline: 1px solid var(--admin-text) !important;
-    outline-offset: 1px;
-}
-
-.admin-favicon-control__actions {
-    justify-content: flex-start;
+.admin-color-stop-add {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
 }
 
 .admin-color-control.fi-fo-color-picker {

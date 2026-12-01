@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, lease 5. Registered chat owns canonical test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; does not qualify subsequent commits.
-- **Latest imported production snapshot:** Dev `129375043760f4d93475192c81393639d0631d7e` (six source paths: canonical Custom Page Storage destination/heading, retired General expansion and compact site-icon control, embedded editor link styling). Dev active; source parity provisional; guarded BrowserProfilingSeeder is Testing-owned support.
+- **Latest imported production snapshot:** Dev `6a85476e0c792c15547911ec7ff0526cc6ea28c8` (52 source paths, 37 cumulative commits: shared paints, editable Material catalog, Storage batching, obsolete component cleanup, picker, Activity/notification grouping, confirmation and sidebar). Testing-only guarded BrowserProfilingSeeder preserved; all canonical Testing tests and worker records preserved. Testing-2 retired via `85dc459`; received public media qualification handoff. No freeze or execution authorization.
 - **Verification:** source review and authored tests only. No PHP, DB, JS, browser execution, CI, deployment, transfer or release approval.
 
 ## Canonical preparation coverage

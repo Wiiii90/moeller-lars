@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Filament\Support\Controls\AdminControl;
 use App\Models\MediaAsset;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
 final class MediaAssetSelect
 {
     public const PAGE_SIZE = 30;
+
+    private const INITIAL_PAGE_SIZE = 16;
 
     private const OPTION_LABEL_CACHE = 'admin.media_asset_select.option_labels';
 
@@ -154,20 +157,28 @@ final class MediaAssetSelect
         bool $visual = true,
     ): array {
         $query = self::optionQuery($search, $imagesOnly, $allowedMimeTypes, $modifyQueryUsing);
+        $offset = max(0, $offset);
+        $pageSize = $offset === 0 ? self::INITIAL_PAGE_SIZE : self::PAGE_SIZE;
         $assets = $query
-            ->offset(max(0, $offset))
-            ->limit(self::PAGE_SIZE + 1)
-            ->with('variants')
-            ->get();
+            ->offset($offset)
+            ->limit($pageSize + 1)
+            // Picker labels use only the canonical thumbnail/poster.
+            // Retain every matching row so preview uniqueness and byte
+            // integrity are still checked by MediaPreviewVariant.
+            ->with(['variants' => static fn ($variants) => $variants
+                ->whereIn('variant_kind', [MediaIngestService::THUMBNAIL_KIND, MediaIngestService::VIDEO_POSTER_KIND])
+                ->where('state', 'available')
+                ->where('mime_type', 'image/webp')])
+            ->get(['media_assets.id', 'media_assets.original_filename', 'media_assets.mime_type', 'media_assets.state', 'media_assets.alt_text', 'media_assets.width', 'media_assets.height']);
 
-        $hasMore = $assets->count() > self::PAGE_SIZE;
+        $hasMore = $assets->count() > $pageSize;
         $cache = request()->attributes->get(self::OPTION_LABEL_CACHE, []);
         if (! is_array($cache)) {
             $cache = [];
         }
 
         $options = [];
-        foreach ($assets->take(self::PAGE_SIZE) as $asset) {
+        foreach ($assets->take($pageSize) as $asset) {
             $id = (int) $asset->getKey();
             $label = self::optionLabel($asset, $includeDimensions, $visual);
             $options[] = ['value' => (string) $id, 'label' => $label];

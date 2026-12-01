@@ -4,6 +4,7 @@ namespace App\Domain\Admin;
 
 use App\Domain\Content\RegionalFormats;
 use App\Models\AdminNotification;
+use App\Models\AuditEvent;
 use App\Models\ContactMessage;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -200,7 +201,7 @@ final class DashboardFeed
         [$page, $pages, $offset] = $this->pageState($total, $page, $perPage);
 
         $items = $this->orderedNotifications($query)
-            ->with('auditEvent')
+            ->with('auditEvent.activityOrderingEvent')
             ->offset($offset)
             ->limit($perPage)
             ->get()
@@ -261,7 +262,7 @@ final class DashboardFeed
 
         $contacts = ContactMessage::query()->whereIn('id', $contactIds)->get()->keyBy('id');
         $notifications = AdminNotification::query()
-            ->with('auditEvent')
+            ->with('auditEvent.activityOrderingEvent')
             ->where('user_id', $this->userId() ?? 0)
             ->whereIn('id', $notificationIds)
             ->get()
@@ -610,27 +611,21 @@ final class DashboardFeed
      */
     public function groupConsecutiveNotifications(array $items): array
     {
-        return AdminActivityPresentation::adjacentEditGroups($items);
+        return AdminActivityPresentation::adjacentGroups($items, 'notification_group_key');
     }
 
     /** @return array<string, mixed> */
     private function projectNotification(AdminNotification $notification): array
     {
-        // The individual viewer resolves entries without pagination eager loads.
-        // Reuse the same Audit relationship in both paths.
-        $audit = $notification->auditEvent;
+        $auditIds = $this->notificationAuditIds($notification);
+        $notificationMetadata = $notification->getAttribute('metadata');
+        $notificationMetadata = is_array($notificationMetadata) ? $notificationMetadata : [];
+        $actionSummary = count($auditIds) > 1 || ($auditIds !== [] && is_array($notificationMetadata['audit_event_ids'] ?? null));
+        // A confirmed action summary owns its authored result, even if it
+        // affected only one object. Load its Activity details in the viewer.
+        $audit = $actionSummary ? null : $notification->auditEvent;
         $action = $audit?->getAttribute('action');
-        $auditMetadata = $audit?->getAttribute('metadata');
-        $auditMetadata = is_array($auditMetadata) ? $auditMetadata : [];
-        $summary = is_array($auditMetadata['change_summary'] ?? null) ? $auditMetadata['change_summary'] : null;
-        $target = is_string($auditMetadata['target_label'] ?? null) ? $auditMetadata['target_label'] : '';
-        $changes = is_array($summary['items'] ?? null)
-            ? array_values(array_filter($summary['items'], static fn (mixed $item): bool =>
-                is_array($item) && is_string($item['label'] ?? null)
-                && is_string($item['before'] ?? null) && is_string($item['after'] ?? null),
-            ))
-            : [];
-        $changeTotal = max(count($changes), (int) ($summary['count'] ?? 0));
+        [$auditMetadata, $summary, $target, $changes, $changeTotal] = $this->auditChanges($audit);
         $createdAt = $notification->getAttribute('created_at');
         $receivedAt = $createdAt instanceof CarbonInterface ? $createdAt : now();
         $body = trim((string) ($notification->getAttribute('body') ?? ''));
@@ -658,7 +653,8 @@ final class DashboardFeed
         $message = $activityDetails !== null && trim($body) === trim($activityDetails) ? '' : $body;
         $body = $body !== '' ? __($body) : '';
         $message = $message !== '' ? __($message) : '';
-        $groupKey = $status === 'success' && is_string($action)
+        // A submitted action summary is not an ordinary single-object edit.
+        $editKey = ! $actionSummary && $status === 'success' && is_string($action)
             ? AdminActivityPresentation::editGroupKey(
                 $action,
                 (string) ($audit?->getAttribute('entity_type') ?? ''),
@@ -666,9 +662,46 @@ final class DashboardFeed
                 (int) ($audit?->getAttribute('admin_user_id') ?? 0),
             )
             : null;
-        $groupTitle = $groupKey !== null
+        $groupKey = $editKey === null ? null : 'edit:'.$editKey;
+        $groupTitle = $editKey !== null
             ? app(AdminActivityPresentation::class)->notificationHeadline($action, $target)
             : null;
+        $groupUnit = 'changes';
+
+        // Ordering already has a state-continuous, actor- and publication-
+        // bounded canonical Activity projection. Reuse its real membership.
+        if ($groupKey === null && $status === 'success' && is_string($action)
+            && AdminActionCatalog::definition($action)['family'] === 'ordering') {
+            $projectionId = (int) ($audit?->activityOrderingEvent?->getAttribute('projection_id') ?? 0);
+            if ($projectionId > 0) {
+                $groupKey = 'ordering:'.$projectionId;
+                $orderingTarget = trim((string) ($auditMetadata['ordering']['target_label'] ?? $target));
+                $groupTitle = app(AdminActivityPresentation::class)->notificationHeadline($action, $orderingTarget);
+            }
+        }
+
+        // Repeated non-audit feedback may be grouped as identical messages,
+        // never as evidence of repeated edits of an inferred object. Use
+        // untranslated persisted copy and all available semantic context.
+        if ($groupKey === null && ! $actionSummary && $notification->getAttribute('audit_event_id') === null
+            && $auditIds === [] && in_array($status, ['warning', 'danger', 'info'], true)
+            && trim((string) $notification->getAttribute('body')) !== '') {
+            $groupKey = 'message:'.hash('sha256', serialize([
+                (int) $notification->getAttribute('user_id'),
+                $status,
+                $notification->getAttribute('type'),
+                $notification->getAttribute('title'),
+                $notification->getAttribute('body'),
+                $notification->getAttribute('entity_type'),
+                $notification->getAttribute('entity_id'),
+                $notification->getAttribute('publication_checkpoint_id'),
+                $notification->getAttribute('action_url'),
+                $notification->getAttribute('action_label'),
+                $notificationMetadata,
+            ]));
+            $groupTitle = $title;
+            $groupUnit = 'messages';
+        }
         $actionUrl = trim((string) ($notification->getAttribute('action_url') ?? ''));
         $actionLabel = trim((string) ($notification->getAttribute('action_label') ?? ''));
         if ($actionLabel !== '') {
@@ -682,8 +715,10 @@ final class DashboardFeed
             'notification_id' => (int) $notification->getKey(),
             'notification_status' => $status,
             'notification_type' => (string) $notification->getAttribute('type'),
-            'edit_group_key' => $groupKey,
-            'edit_group_title' => $groupTitle,
+            'notification_group_key' => $groupKey,
+            'notification_group_title' => $groupTitle,
+            'notification_group_unit' => $groupUnit,
+            'activity_summary' => $actionSummary,
             'change_target' => $target,
             'change_items' => $changes,
             'change_count' => $changeTotal,
@@ -712,6 +747,97 @@ final class DashboardFeed
             'link' => $actionUrl !== '' ? $actionUrl : null,
             'link_label' => $actionLabel !== '' ? $actionLabel : null,
         ];
+    }
+
+    /** @return list<int> */
+    private function notificationAuditIds(AdminNotification $notification): array
+    {
+        $metadata = $notification->getAttribute('metadata');
+        $ids = is_array($metadata['audit_event_ids'] ?? null) ? $metadata['audit_event_ids'] : [];
+        $ids[] = $notification->getAttribute('audit_event_id');
+
+        return array_values(array_unique(array_filter(
+            array_map(
+                static fn (mixed $id): int => is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0,
+                $ids,
+            ),
+            static fn (int $id): bool => $id > 0,
+        )));
+    }
+
+    /** @return array{0:array,1:?array,2:string,3:list<array>,4:int} */
+    private function auditChanges(?AuditEvent $audit): array
+    {
+        $auditMetadata = $audit?->getAttribute('metadata');
+        $auditMetadata = is_array($auditMetadata) ? $auditMetadata : [];
+        $summary = is_array($auditMetadata['change_summary'] ?? null) ? $auditMetadata['change_summary'] : null;
+        $target = is_string($auditMetadata['target_label'] ?? null) ? $auditMetadata['target_label'] : '';
+        $changes = is_array($summary['items'] ?? null)
+            ? array_values(array_filter($summary['items'], static fn (mixed $item): bool =>
+                is_array($item) && is_string($item['label'] ?? null)
+                && is_string($item['before'] ?? null) && is_string($item['after'] ?? null),
+            ))
+            : [];
+        $changeTotal = max(count($changes), (int) ($summary['count'] ?? 0));
+
+        return [$auditMetadata, $summary, $target, $changes, $changeTotal];
+    }
+
+    /**
+     * Load the complete surviving Activity evidence for one owned action summary
+     * only when its detail viewer is opened. Do not query each audit in the feed.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function linkedActivityDetails(int $notificationId): array
+    {
+        $notification = $this->notificationForUser($notificationId);
+        if (! $notification instanceof AdminNotification) {
+            return [];
+        }
+
+        $ids = $this->notificationAuditIds($notification);
+        if ($ids === []) {
+            return [];
+        }
+
+        $audits = AuditEvent::query()->whereKey($ids)->get()->keyBy('id');
+        $presentation = app(AdminActivityPresentation::class);
+        $details = [];
+        foreach ($ids as $id) {
+            $audit = $audits->get($id);
+            if (! $audit instanceof AuditEvent) {
+                $details[] = [
+                    'activity_title' => 'Activity #'.$id,
+                    'activity_details' => __('Activity details are no longer available.'),
+                ];
+
+                continue;
+            }
+
+            [$metadata, $summary, $target, $changes, $count] = $this->auditChanges($audit);
+            $action = (string) $audit->getAttribute('action');
+            $ordering = is_array($metadata['ordering'] ?? null) ? $metadata['ordering'] : null;
+            if ($ordering !== null) {
+                $target = trim((string) ($ordering['target_label'] ?? $target));
+                $ordering['event_count'] = 1;
+            }
+            if ($target === '') {
+                $target = str_replace('_', ' ', (string) $audit->getAttribute('entity_type')).' #'.$audit->getAttribute('entity_id');
+            }
+
+            $details[] = [
+                'activity_title' => $presentation->change($action),
+                'activity_details' => $ordering !== null
+                    ? $presentation->present($action, $target, null, $ordering)['details']
+                    : null,
+                'change_target' => $target,
+                'change_items' => $changes,
+                'change_count' => $count,
+            ];
+        }
+
+        return $details;
     }
 
     private function notificationForUser(int $notificationId, bool $fail = false): ?AdminNotification

@@ -32,7 +32,7 @@
                 <div class="admin-partial-date__header">
                     <div class="admin-partial-date__modes" aria-label="Date precision">
                         <button type="button" x-on:click="chooseMode('year')" x-bind:aria-pressed="mode === 'year'">Year</button>
-                        <button type="button" x-on:click="chooseMode('month')" x-bind:aria-pressed="mode === 'month'">Month / year</button>
+                        <button type="button" x-on:click="chooseMode('month')" x-bind:aria-pressed="mode === 'month'" aria-label="Month / year">{{ $timeOptions ? 'M/Y' : 'Month / year' }}</button>
                         <button type="button" x-on:click="chooseMode('day')" x-bind:aria-pressed="mode === 'day'">Exact date</button>
                         @if ($timeOptions)
                             <button type="button" x-on:click="chooseMode('time')" x-bind:aria-pressed="mode === 'time'">Time only</button>

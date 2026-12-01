@@ -7,9 +7,9 @@ use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
+use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Media\MediaTypePolicy;
-use App\Filament\Resources\Artworks\Support\ArtworkMaterialSelect;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Models\Artwork;
@@ -69,7 +69,12 @@ final class ArtworkEditDialog
             $slug->unique('artworks', 'slug');
         }
 
-        $material = ArtworkMaterialSelect::make();
+        $material = AdminControl::catalogCombo(
+            'medium',
+            'Material',
+            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
+            'Choose a saved material or enter a new name. New names are added when the Artwork is saved.',
+        );
         if ($positionCount === null) {
             $material->columnSpanFull();
         }
