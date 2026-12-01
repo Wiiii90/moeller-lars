@@ -101,9 +101,9 @@ Route::get('/media/variant/{mediaVariant}/{revision?}', [PublicMediaController::
 Route::middleware(EnforcePublicSiteGate::class)->group(function (): void {
     Route::get('/artworks/{slug}', [PublicArtworkController::class, 'show'])->name('artworks.show');
     Route::get('/journal-entries/{slug}', [PublicSiteSectionController::class, 'homeJournalEntry'])
-            ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
-            ->name('home.journal.show');
-        Route::get('/{section}/{slug}', [PublicSiteSectionController::class, 'journalEntry'])
+        ->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+        ->name('home.journal.show');
+    Route::get('/{section}/{slug}', [PublicSiteSectionController::class, 'journalEntry'])
         ->where(['section' => '[a-z0-9]+(?:-[a-z0-9]+)*', 'slug' => '[a-z0-9]+(?:-[a-z0-9]+)*'])
         ->name('journal.show');
     Route::get('/{section}', [PublicSiteSectionController::class, 'show'])
