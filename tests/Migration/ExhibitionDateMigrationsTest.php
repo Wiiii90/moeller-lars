@@ -39,10 +39,8 @@ function legacyExhibitionDraft(string $slug, ?string $authored, ?string $start =
     );
     $entry = Exhibition::query()->create([
         'site_section_id' => $section->getKey(),
-        'slug' => $slug,
         'title' => 'Historical '.$slug,
         'state' => 'draft',
-        'position' => 1,
         'starts_on' => $start,
     ]);
     DB::table('exhibitions')->where('id', $entry->getKey())->update(['date_text' => $authored]);
@@ -168,6 +166,7 @@ function exhibitionVernissageCutover(): Migration
 it('retains independent Working and Committed opening instants and immutable checkpoint payloads', function (): void {
     // All operations are inside the disposable PostgreSQL RefreshDatabase
     // transaction; never reconstruct the old schema on artist Preview data.
+    DB::statement("SET LOCAL TIME ZONE 'UTC'");
     foreach (['public', 'committed'] as $schema) {
         DB::statement("ALTER TABLE {$schema}.exhibitions DROP CONSTRAINT IF EXISTS exhibitions_vernissage_value_check");
         DB::statement("ALTER TABLE {$schema}.exhibitions ALTER COLUMN vernissage_at
@@ -181,9 +180,7 @@ it('retains independent Working and Committed opening instants and immutable che
     $entry = Exhibition::query()->create([
         'site_section_id' => $section->id,
         'title' => 'Recorded opening',
-        'slug' => 'recorded-opening',
         'state' => 'draft',
-        'position' => 1,
         'vernissage_at' => '2027-06-17T18:30:00+00:00',
     ]);
 
@@ -232,4 +229,18 @@ it('retains independent Working and Committed opening instants and immutable che
     expect(fn () => exhibitionVernissageCutover()->down())
         ->toThrow(\RuntimeException::class, 'cannot be converted');
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
+
+    // The migration explicitly preserves the historical JSON timestamp shape.
+    // The restore boundary must recognize the exact source-era column type
+    // change, not accept an arbitrary mismatching schema hash.
+    $versions = app(PublicationVersionService::class);
+    expect($checkpoint->fresh()->schema_hash)->not->toBe($versions->schemaHash())
+        ->and($versions->isRestorable($checkpoint->fresh()))->toBeTrue();
+    $versions->stageVersion($checkpoint->fresh(), auth()->user());
+    expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('2027-06-17T18:30:00+00:00')
+        ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('2027-06-17T18:30:00+00:00')
+        ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
+        ->and(DB::table('publication_version_rows')
+            ->where('publication_checkpoint_id', $checkpoint->id)
+            ->where('table_name', 'exhibitions')->where('row_key', (string) $entry->id)->value('payload'))->toBe($historyBefore);
 });

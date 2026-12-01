@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Publication\PublicationSchemaGuard;
+use App\Domain\Publication\PublicationService;
+use App\Domain\Publication\PublicationVersionService;
+use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -111,22 +114,31 @@ it('preserves existing Artwork descriptions as visible in both publication schem
         DB::statement("ALTER TABLE {$schema}.artworks DROP COLUMN description_enabled");
     }
 
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
     $id = (int) DB::table('public.artworks')->insertGetId([
         'artwork_category_id' => null,
         'slug' => 'legacy-artwork-description',
         'title' => 'Artwork with historical description',
-        'description' => '<p>Working editorial text</p>',
+        'description' => '<p>Previously published historical text</p>',
         'analytics_key' => (string) Str::uuid(),
         'state' => 'draft',
         'position' => 0,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
-    DB::table('committed.artworks')->insert(
-        (array) DB::table('public.artworks')->where('id', $id)->first(),
-    );
-    DB::table('committed.artworks')->where('id', $id)
-        ->update(['description' => '<p>Previously published historical text</p>']);
+    $publication = app(PublicationService::class);
+    $checkpoint = $publication->commit($actor, 'Before description visibility');
+    expect($checkpoint)->not->toBeNull();
+    $hashBefore = $checkpoint->snapshot_hash;
+    $historyRow = DB::table('publication_version_rows')
+        ->where('publication_checkpoint_id', $checkpoint->id)
+        ->where('table_name', 'artworks')->where('row_key', (string) $id);
+    $payloadBefore = $historyRow->value('payload');
+    expect(json_decode($payloadBefore, true, 512, JSON_THROW_ON_ERROR))->not->toHaveKey('description_enabled');
+
+    DB::table('public.artworks')->where('id', $id)
+        ->update(['description' => '<p>Working editorial text</p>']);
 
     $migration = artworkDescriptionVisibilityMigration();
     $migration->up();
@@ -150,4 +162,18 @@ it('preserves existing Artwork descriptions as visible in both publication schem
         ->and((bool) DB::table('committed.artworks')->where('id', $id)->value('description_enabled'))->toBeTrue()
         ->and(DB::table('public.artworks')->where('id', $id)->value('description'))->toBe('<p>Working editorial text</p>')
         ->and(DB::table('committed.artworks')->where('id', $id)->value('description'))->toBe('<p>Previously published historical text</p>');
+
+    // The old complete checkpoint can be projected losslessly: its absent
+    // visibility flag means true, not null or false. Never rewrite its payload.
+    $versions = app(PublicationVersionService::class);
+    expect($checkpoint->fresh()->schema_hash)->not->toBe($versions->schemaHash())
+        ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
+        ->and($historyRow->value('payload'))->toBe($payloadBefore)
+        ->and($versions->isRestorable($checkpoint->fresh()))->toBeTrue();
+    $versions->stageVersion($checkpoint->fresh(), $actor);
+    expect((bool) DB::table('public.artworks')->where('id', $id)->value('description_enabled'))->toBeTrue()
+        ->and(DB::table('public.artworks')->where('id', $id)->value('description'))->toBe('<p>Previously published historical text</p>')
+        ->and((bool) DB::table('committed.artworks')->where('id', $id)->value('description_enabled'))->toBeTrue()
+        ->and($historyRow->value('payload'))->toBe($payloadBefore)
+        ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore);
 });
