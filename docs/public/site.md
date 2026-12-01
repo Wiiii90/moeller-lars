@@ -18,6 +18,8 @@ These are **one public behavior contract** with cross-cutting owners linked in c
 
 ## Canonical route model
 
+Browser tab titles use the shared layout's `Page title - Lars Möller` format with one ASCII hyphen and surrounding spaces; empty or identical site-name titles use the site name alone. Authored title punctuation and the Admin title contract remain unchanged.
+
 Public routing is driven by persisted typed Site Nodes rather than hard-coded legacy page/category names.
 
 | Surface | Canonical path | Rule |
@@ -542,6 +544,8 @@ Gallery Settings still expose sequence-end navigation without extra helper parag
 The image viewer supports close/Escape, visible zoom, wheel/trackpad zoom, touch pinch/pan where supported, pointer pan when enlarged, previous/next with boundaries, viewport recalculation, loading/error state and correct accessibility/focus behavior. For video items, the same bottom Viewer toolbar replaces image-only zoom with event-synchronized Play/Pause, Mute/Unmute and an accessible volume range (0–100%). The native video UI retains seeking, playback speed and fullscreen, and both sets of controls operate on the same HTMLVideoElement. Video toolbar actions stay disabled until ready and after loading errors, and are removed from the accessible UI when returning to an image. The current volume and mute selection survive movement between videos in one Viewer session, resetting on a new opening; focused volume slider Left/Right keys adjust sound rather than navigating to another artwork. The top-right **Open artwork page** action uses the existing inline-SVG `arrow-right` from the shared public icon component, consistent across desktop and mobile. The distinct `external-link` icon remains only for links to external destinations such as exhibition sites and OpenStreetMap. Unused legacy double-chevron icon variants are removed rather than kept as alternative glyph implementations.
 
 ## Journals
+
+Visible gallery credits follow the actual painted media width, not the surrounding gallery track. Sequence, Grid and Mosaic reserve the constrained thumbnail/poster width before decode; Slideshow and Carousel retain their fixed outer stages and align the active caption to the media, with exceptionally long captions scrollable within the stage. Captions are left aligned. Direct Storage Hero media uses the same Artwork caption row component and independent rights-side/visibility settings as Hero Artworks without inventing Artwork metadata. No caption is added where the consumer has disabled it. Full application browser acceptance remains open.
 
 ### Template switching
 

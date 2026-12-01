@@ -111,7 +111,9 @@ committed.*    = current LIVE state
 
 `PublicationSnapshot::TABLES` is the closed current tracked-table set. Publication delta is the row-level semantic difference between those two states, ignoring framework-only `created_at`/`updated_at` differences.
 
-`PublicationService::pendingSummary()` is the source of truth for **Pending changes**, and `PublicationService::hasPendingChanges()` derives from that same Working-vs-LIVE comparison. Audit-event count is forensic context and must never be used as publication truth.
+`PublicationService::pendingSummary()` is the source of truth for **Pending changes**, and `PublicationService::hasPendingChanges()` derives from that same Working-vs-LIVE comparison with a short-circuit query. Audit-event count is forensic context and must never be used as publication truth.
+
+Commit copies full-row differences into Committed within the existing transaction, deleting changed/removed rows in reverse dependency order and inserting changed/new rows in forward order. It does not truncate Committed; complete historical snapshots and the semantic no-op rule are retained. The canonical mutation buffer and `AttachPublicationState` response header provide the final pending state for ordinary edits and Commit alike, with one browser event for Sidebar and Activity. A failed status read or post-transaction cleanup/notification must not misreport a successful publication as failed. These are current source contracts, not executed multi-session or browser acceptance.
 
 Historical migrations must not import `PublicationSnapshot::TABLES` or other mutable runtime publication constants to define their own past behavior. A migration freezes the publication tables/entity types that existed when that migration was introduced; later changes to the current publication contract are applied by later forward migrations. **Current compliance is not complete:** a known preexisting use of the mutable constant in the September 15 restorable-versions migration is documented under [migration invariants](../migration/invariants.md#historical-migration-self-containment). This is a source-verified outstanding issue, not a reason to rewrite historical migrations without a safe reconstruction.
 
@@ -210,7 +212,7 @@ Restore replaces all current staged work. The confirmation copy must say so expl
 
 `Revert commit` is intentionally available only for the current LIVE Commit and only when its parent is a compatible retained snapshot.
 
-It stages that parent snapshot as Working state. It does not delete the current Commit and it does not publish automatically.
+It stages that parent snapshot as Working state. It does not delete the current Commit and it does not publish automatically. Activity passes the confirmed LIVE checkpoint identifier to the domain service, which checks that identifier against current LIVE under the publication lock before replacing Working; a stale selection is rejected.
 
 Given:
 
