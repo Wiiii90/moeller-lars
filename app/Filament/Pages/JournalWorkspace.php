@@ -1014,17 +1014,20 @@ final class JournalWorkspace extends Page
         $this->total = (clone $query)->count();
         $this->setPagination($this->total);
 
-        $canonicalIds = BlogPost::query()->where('site_section_id', $this->sectionId)->orderBy('position')->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->values();
-        $ranks = $canonicalIds->flip();
+        // Rank the whole Section before applying the table's search/status filters.
+        $canonicalOrder = BlogPost::query()->where('site_section_id', $this->sectionId)
+            ->selectRaw('id as ranked_post_id, row_number() over (order by position, id) as canonical_rank, count(*) over () as canonical_count');
         $query->with(['mediaUsages' => function ($usages): void {
             $usages->where('role', JournalEntryMedia::ROLE_COVER)->with('mediaAsset.variants');
         }]);
         /** @var EloquentCollection<int, BlogPost> $records */
-        $records = $query->orderBy('position')->orderBy('id')->forPage($this->page, $this->pageSize)->get();
+        $records = $query->joinSub($canonicalOrder, 'canonical_order', 'canonical_order.ranked_post_id', '=', 'blog_posts.id')
+            ->orderBy('blog_posts.position')->orderBy('blog_posts.id')
+            ->forPage($this->page, $this->pageSize)
+            ->get(['blog_posts.*', 'canonical_order.canonical_rank', 'canonical_order.canonical_count']);
         $now = now();
-        $count = $canonicalIds->count();
         $isHome = $this->section()->isHome();
-        $this->posts = $records->map(function (BlogPost $post) use ($ranks, $count, $now, $isHome): array {
+        $this->posts = $records->map(function (BlogPost $post) use ($now, $isHome): array {
             $state = (string) $post->getAttribute('state');
             $published = $post->getAttribute('published_at');
             $scheduled = $post->getAttribute('scheduled_at');
@@ -1033,7 +1036,8 @@ final class JournalWorkspace extends Page
                 $published instanceof DateTimeInterface => RegionalFormats::adminDate($published),
                 default => null,
             };
-            $rank = ((int) ($ranks[(int) $post->getKey()] ?? 0)) + 1;
+            $rank = (int) $post->getAttribute('canonical_rank');
+            $count = (int) $post->getAttribute('canonical_count');
 
             return [
                 'id' => (int) $post->getKey(), 'rank' => $rank, 'title' => (string) $post->getAttribute('title'),
