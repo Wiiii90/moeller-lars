@@ -2,6 +2,7 @@
 
 use App\Domain\Artwork\ArtworkInformation;
 use App\Models\Artwork;
+use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
@@ -11,22 +12,22 @@ it('renders complete authored Artwork captions without inventing missing facts',
         [
             ['title' => 'Between Lines', 'medium' => 'Oil on linen', 'year' => 2025,
                 'dimensions' => '80 × 60 cm', 'description' => 'Narrative is shown separately.'],
-            'Between Lines, 2025 80 × 60 cm, Oil on linen',
+            'Between Lines 2025 80 × 60 cm Oil on linen',
         ],
         [['title' => 'Unframed'], 'Unframed'],
         [
             ['title' => 'Unframed', 'medium' => 'Bronze', 'dimensions' => '12 × 8 × 4 mm'],
-            'Unframed 12 × 8 × 4 mm, Bronze',
+            'Unframed 12 × 8 × 4 mm Bronze',
         ],
         [
             ['title' => 'Klaus Timm', 'medium' => 'drawing', 'year' => 2018,
                 'dimensions' => '33 x 24 x 0'],
-            'Klaus Timm, 2018 33 × 24 cm, drawing',
+            'Klaus Timm 2018 33 × 24 cm drawing',
         ],
         [
             ['title' => 'Klaus Timm', 'medium' => 'drawing', 'year' => 2018,
                 'dimensions' => '33 × 24 × 1.5 mm'],
-            'Klaus Timm, 2018 33 × 24 × 1.5 mm, drawing',
+            'Klaus Timm 2018 33 × 24 × 1.5 mm drawing',
         ],
         [
             ['title' => 'Göttliches Gewissen (Arachne und Athene) – ein ausführlicher Werktitel',
@@ -34,10 +35,12 @@ it('renders complete authored Artwork captions without inventing missing facts',
             'Göttliches Gewissen (Arachne und Athene) – ein ausführlicher Werktitel oil on canvas',
         ],
     ] as [$attributes, $expectedText]) {
-        $html = Blade::render('<x-artwork-caption :artwork="$artwork" />', [
-            'artwork' => new Artwork($attributes),
-        ]);
+        $artwork = new Artwork($attributes);
+        $artwork->setRelation('category', new ArtworkCategory);
+        $html = Blade::render('<x-artwork-caption :artwork="$artwork" />', ['artwork' => $artwork]);
+        // The current caption groups field text; punctuation belongs to CSS.
         expect(Str::squish(strip_tags($html)))->toBe($expectedText)
+            ->and($html)->toContain('artwork-caption__field--title')
             ->and($html)->not->toContain('Narrative is shown separately.');
     }
 });

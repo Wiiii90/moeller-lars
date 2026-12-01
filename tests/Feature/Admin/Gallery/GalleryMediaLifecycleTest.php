@@ -175,7 +175,7 @@ it('accepts existing image and video MediaAssets as primary and rejects audio', 
         ->and(fn () => $service->attachAsset($audioArtwork, $audio))->toThrow(ValidationException::class);
 });
 
-it('deletes the selected Artwork and detaches other Galleries when its shared primary file is explicitly deleted', function (): void {
+it('deletes the selected Artwork but preserves other draft Gallery slots when its shared primary file is explicitly deleted', function (): void {
     $source = galleryFixtureCategory();
     $otherGallery = galleryFixtureCategory();
     $asset = galleryFixtureAsset();
@@ -195,14 +195,16 @@ it('deletes the selected Artwork and detaches other Galleries when its shared pr
         ->callMountedAction();
 
     expect(Artwork::query()->whereKey($deletedFromSource->getKey())->exists())->toBeFalse()
-        ->and($alsoAffected->fresh()->getAttribute('artwork_category_id'))->toBeNull()
+        ->and($alsoAffected->fresh()->getAttribute('artwork_category_id'))->toBe($otherGallery->getKey())
+        ->and($alsoAffected->fresh()->state)->toBe('draft')
+        ->and((int) $alsoAffected->fresh()->position)->toBe(0)
         ->and((int) $remainingInSource->fresh()->position)->toBe(0)
         ->and(ArtworkMedia::query()->where('media_asset_id', $asset->getKey())->exists())->toBeFalse()
         ->and($asset->fresh()->getAttribute('state'))->toBe('deleted')
         ->and($disk->exists($asset->storage_key))->toBeFalse();
 });
 
-it('cleans Gallery membership when a shared primary file is deleted directly from Storage', function (): void {
+it('preserves Gallery membership and withdraws published Artworks when a shared primary file is deleted from Storage', function (): void {
     $firstGallery = galleryFixtureCategory();
     $secondGallery = galleryFixtureCategory();
     $shared = galleryFixtureAsset();
@@ -231,11 +233,13 @@ it('cleans Gallery membership when a shared primary file is deleted directly fro
     expect($shared->fresh()->state)->toBe('deleted')
         ->and($first->fresh()->state)->toBe('draft')
         ->and($second->fresh()->state)->toBe('draft')
-        ->and($first->fresh()->artwork_category_id)->toBeNull()
-        ->and($second->fresh()->artwork_category_id)->toBeNull()
+        ->and($first->fresh()->artwork_category_id)->toBe($firstGallery->getKey())
+        ->and($second->fresh()->artwork_category_id)->toBe($secondGallery->getKey())
+        ->and((int) $first->fresh()->position)->toBe(0)
+        ->and((int) $second->fresh()->position)->toBe(0)
         ->and(ArtworkMedia::query()->where('media_asset_id', $shared->getKey())->exists())->toBeFalse()
         ->and($kept->fresh()->artwork_category_id)->toBe($firstGallery->getKey())
-        ->and((int) $kept->fresh()->position)->toBe(0)
+        ->and((int) $kept->fresh()->position)->toBe(1)
         ->and($other->fresh()->state)->toBe('available')
         ->and($disk->exists($shared->storage_key))->toBeFalse()
         ->and($disk->exists($sharedThumbnail->storage_key))->toBeFalse()

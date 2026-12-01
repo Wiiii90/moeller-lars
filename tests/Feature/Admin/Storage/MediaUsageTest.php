@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\JournalTemplate;
@@ -20,6 +21,7 @@ use App\Models\MediaAsset;
 use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     Storage::fake(config('media.disk'));
@@ -353,6 +355,15 @@ it('projects distinct image references within one Layout and removes only those 
         ->and($rows->pluck('target_key')->unique()->values()->all())->toBe(['node:'.$custom->id])
         ->and($rows->pluck('usage_filter')->unique()->values()->all())->toBe(['node:'.$custom->id]);
     expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBeTrue();
+    // A hidden Layout does not authorize deleting a published child.
+    expect(fn () => app(MediaAssetEditorialService::class)->delete($asset))
+        ->toThrow(ValidationException::class, 'Unpublish the component before deleting it.');
+    expect($asset->fresh()->state)->toBe('available')
+        ->and($settings->fresh()->components())->toBe($original);
+
+    expect(app(CustomPageEditorialService::class)->updateBlock(
+        $settings->fresh(), 1, 'image', [...$original[1], 'published' => false], $original[1],
+    ))->toBeTrue();
     expect(app(MediaAssetEditorialService::class)->delete($asset))->toBeTrue();
     $deletedAsset = $asset->fresh();
     $afterDeleteCatalog = app(MediaReferenceCatalog::class);
