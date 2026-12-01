@@ -66,6 +66,19 @@ function Invoke-QualificationPhp {
 }
 
 $token = [guid]::NewGuid().ToString('N')
+# Keep diagnostics outside the disposable runtime and checkout. Capture the host
+# temp path before the runner replaces TMP/TEMP for application isolation.
+$reportPath = Join-Path ([IO.Path]::GetTempPath()) "moeller-qualification-$token.log"
+$sourceSha = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify qualification source.' }
+New-Item -ItemType File -Path $reportPath | Out-Null
+Set-Content -LiteralPath $reportPath -Encoding utf8 -Value @(
+    "Source: $sourceSha"
+    "Suite: $QualificationSuite"
+    "Arguments: $($args -join ' ')"
+)
+Write-Host "Qualification source: $sourceSha"
+Write-Host "Qualification log: $reportPath"
 $relativeRoot = "storage/framework/testing/concurrency-$token"
 $runtimeRoot = Join-Path $repoPath $relativeRoot
 $containerApp = '/var/www/html'
@@ -98,7 +111,9 @@ try {
     if ($LASTEXITCODE -ne 0 -or $identity -notmatch "^$databaseName\|$databaseName\|5432\|17[0-9]+\|0$") { throw 'Initial SQL identity/schema verification failed.' }
     $clusterIdentity = docker exec --env "PGPASSWORD=$passwordValue" $containerId psql -h 127.0.0.1 -U $databaseName -d $databaseName -Atc 'select system_identifier::text from pg_control_system();'
     if ($LASTEXITCODE -ne 0 -or $clusterIdentity -notmatch '^[0-9]+$') { throw 'Cluster identity verification failed.' }
-    Write-Output "Verified PostgreSQL: $identity; loopback port $($binding.HostPort); tmpfs; no persistent mounts."
+    $databaseEvidence = "Verified PostgreSQL: $identity; loopback port $($binding.HostPort); tmpfs; no persistent mounts."
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value $databaseEvidence
+    Write-Output $databaseEvidence
     $values = @{
         CONCURRENCY_CLUSTER=$clusterIdentity; CONCURRENCY_RUNTIME=$runtimeRoot; CONCURRENCY_DATABASE=$databaseName; CONCURRENCY_USER=$databaseName; CONCURRENCY_PORT=$binding.HostPort
         APP_ENV='testing'; CACHE_STORE='array'; SESSION_DRIVER='array'; APP_KEY='base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
@@ -142,14 +157,16 @@ try {
     $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
         $response = Invoke-QualificationPhp tests/Support/PublicationConcurrencyWorker.php '{"operation":"verify-qualification"}'
-        if ($LASTEXITCODE -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
+        $preflightExit = $LASTEXITCODE
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value $response
+        if ($preflightExit -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
         $evidence = @($response | ForEach-Object { ConvertFrom-Json -InputObject $_ })
         if ($evidence.Count -ne 2 -or $evidence[0].phase -ne 'verified' -or $evidence[1].phase -ne 'result' -or
             $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity -or
             $evidence[1].root_environment_isolated -ne $true) {
             throw 'Missing positive effective isolation evidence; Pest will not start.'
         }
-        Write-Output $response
+        Write-Host "Effective Laravel/cluster/runtime isolation verified. Full evidence: $reportPath"
         # Dedicated concurrency cases retain their own setup and isolation.
         foreach ($key in @('CONCURRENCY_CLUSTER', 'CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT')) {
             [Environment]::SetEnvironmentVariable($key, $null, 'Process')
@@ -213,15 +230,21 @@ try {
             if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
                 throw 'The isolated Admin login form did not become ready.'
             }
-            npm.cmd run test:browser -- @args
+            Write-Host "Running Browser checks; output is being written to $reportPath"
+            npm.cmd run test:browser -- @args 2>&1 | ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         } else {
-            Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args
+            Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
+            Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+                ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         }
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
-        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args
+        Write-Host "Running Publication concurrency checks; output is being written to $reportPath"
+        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
     $testExit = $LASTEXITCODE
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } finally {
     $cleanupFailed = $false
     if ($browserServer) {
@@ -241,4 +264,10 @@ try {
     }
     Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
 }
+# Never stream an entire failure report into the terminal scrollback.
+Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {
+    if ($_.Length -gt 500) { Write-Output ($_.Substring(0, 500) + ' ... (see log)') }
+    else { Write-Output $_ }
+}
+Write-Host "Qualification log: $reportPath"
 exit $testExit
