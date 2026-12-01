@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, lease 5. Registered chat owns canonical test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; does not qualify subsequent commits.
-- **Latest imported production snapshot:** Dev `4b11f9496660d3760f0eef6ed971572d739e658f` (Storage destination union, date-picker clear/placeholder, Help glyph). Reviewed directly affected Dev 5 union case and incorporated into existing MediaUsageTest. No unrestricted branch merge. Dev active; source parity provisional.
+- **Latest imported production snapshot:** Dev `d370bd4a34d3d98d17019ee8f37b0aac540f83f0` (paired Organizer/Venue catalog focus batching and teleported listbox pointer boundary, plus prior Storage/datepicker/Help changes). Reviewed directly affected Dev 5 union case and incorporated into existing MediaUsageTest. Dev active; source parity provisional.
 - **Verification:** source review and authored tests only. No PHP, DB, JS, browser execution, CI, deployment, transfer or release approval.
 
 ## Canonical preparation coverage

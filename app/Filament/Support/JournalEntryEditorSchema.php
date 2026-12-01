@@ -667,7 +667,20 @@ final class JournalEntryEditorSchema
                 self::directoryInput('organizer'),
                 self::directoryInput('venue'),
             ])
-            ->extraAttributes(['class' => 'journal-entry-directory-row'])
+            ->extraAttributes([
+                'class' => 'journal-entry-directory-row',
+                'data-admin-catalog-batch' => 'true',
+                // Ignore internal Organizer <-> Venue focus changes: a Livewire
+                // response between them can destroy the newly opened listbox.
+                // One ordinary change after leaving both fields preserves the
+                // existing Stage draft and Edit persistence callbacks.
+                'x-on:focusout' => <<<'JS'
+                    if ($el.contains($event.relatedTarget)) return
+                    if ($el.dataset.catalogDirty !== 'true') return
+                    $el.dataset.catalogDirty = 'false'
+                    $el.dispatchEvent(new Event('change', { bubbles: true }))
+                    JS,
+            ])
             ->columnSpanFull();
     }
 

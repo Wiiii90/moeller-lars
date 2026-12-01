@@ -21,6 +21,12 @@
             readOptions() {
                 this.options = JSON.parse(this.$root.dataset.catalogOptions);
             },
+            // The options are teleported to body. Alpine refs are not a
+            // reliable outside-click boundary across that teleport.
+            containsOption(target) {
+                const list = document.getElementById(this.$id('catalog-options'));
+                return target instanceof Node && !!list?.contains(target);
+            },
             showAll: false,
             highlighted: -1,
             position: {},
@@ -58,6 +64,9 @@
                     : (this.highlighted + delta + this.matches.length) % this.matches.length;
             },
             choose(name) {
+                // Keep one focused combobox while choosing from a teleported
+                // list; a subsequent move to Venue must not race a morph.
+                this.$refs.input.focus({ preventScroll: true });
                 this.value = name;
                 this.commit();
                 this.open = false;
@@ -66,10 +75,18 @@
                 const current = String(this.value ?? '');
                 if (current === this.committedValue) return;
                 this.committedValue = current;
-                // The native input change is stopped below. Reuse the
-                // existing Edit/Stage change owner so dependent field hooks
-                // finish before autosave or preview projection. Create only
-                // commits the pending form state; it does not persist a record.
+
+                // Both directory fields belong to one coherent input row.
+                // Keep each text choice in its existing entangled state and
+                // synchronize once when leaving the row, not between Organizer
+                // and Venue. Creation still belongs only to domain Submit.
+                const batch = this.$root.closest('[data-admin-catalog-batch]');
+                if (batch) {
+                    batch.dataset.catalogDirty = 'true';
+                    return;
+                }
+                // Independent catalog inputs continue using their existing
+                // owning form's change event without a second event source.
                 this.$nextTick(() => {
                     if (this.$root.closest('.admin-dialog--edit, .admin-visual-stage__field-scroll')) {
                         this.$root.dispatchEvent(new Event('change', { bubbles: true }));
@@ -79,7 +96,7 @@
                 });
             },
         }"
-        x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !$refs.listbox?.contains($event.target)) open = false"
+        x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !containsOption($event.target)) open = false"
         x-on:keydown.escape.window="open = false"
         x-on:resize.window="place()"
         x-on:scroll.window.capture="place()"
@@ -95,7 +112,7 @@
                 x-on:click="reveal(false)"
                 x-on:input="value = $event.target.value; reveal(false)"
                 x-on:change.stop
-                x-on:blur="commit(); if (!$refs.field.contains($event.relatedTarget) && !$refs.listbox?.contains($event.relatedTarget)) open = false"
+                x-on:blur="commit(); if (!$refs.field.contains($event.relatedTarget) && !containsOption($event.relatedTarget)) open = false"
                 x-on:keydown.arrow-down.prevent="shift(1)"
                 x-on:keydown.arrow-up.prevent="shift(-1)"
                 x-on:keydown.enter.prevent="if (open && highlighted >= 0 && matches[highlighted]) { choose(matches[highlighted]); } else { commit(); open = false; }"
@@ -121,7 +138,7 @@
             </button>
         </div>
         <template x-teleport="body">
-            <div class="admin-catalog-combo__options" x-ref="listbox" x-cloak x-show="open" x-bind:style="position"
+            <div class="admin-catalog-combo__options" x-cloak x-show="open" x-bind:style="position"
                 x-bind:id="$id('catalog-options')" role="listbox"
                 aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                 <template x-for="(item, index) in matches" :key="item">
