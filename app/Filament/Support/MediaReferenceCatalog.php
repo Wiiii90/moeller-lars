@@ -154,22 +154,25 @@ final class MediaReferenceCatalog
         };
     }
 
-    /** @return array{files:int,images:int,videos:int,audio:int,unreferenced:int,bytes:int} */
+    /** @return array{files:int,images:int,unreferenced:int} */
     public function libraryMetrics(): array
     {
         $available = MediaAsset::query()
             ->where('state', 'available')
             ->whereIn('mime_type', MediaTypePolicy::acceptedMimeTypes());
+        $imageTypes = MediaTypePolicy::IMAGE_MIME_TYPES;
+        $placeholders = implode(', ', array_fill(0, count($imageTypes), '?'));
+        $counts = (clone $available)->toBase()
+            ->selectRaw("COUNT(*) AS files, COUNT(*) FILTER (WHERE mime_type IN ({$placeholders})) AS images", $imageTypes)
+            ->first();
+
         $unreferenced = clone $available;
         $this->referenceQuery->apply($unreferenced, false);
 
         return [
-            'files' => (clone $available)->count(),
-            'images' => (clone $available)->whereIn('mime_type', MediaTypePolicy::IMAGE_MIME_TYPES)->count(),
-            'videos' => (clone $available)->whereIn('mime_type', MediaTypePolicy::VIDEO_MIME_TYPES)->count(),
-            'audio' => (clone $available)->whereIn('mime_type', MediaTypePolicy::AUDIO_MIME_TYPES)->count(),
+            'files' => (int) $counts->files,
+            'images' => (int) $counts->images,
             'unreferenced' => $unreferenced->count(),
-            'bytes' => (int) (clone $available)->sum('byte_size'),
         ];
     }
 

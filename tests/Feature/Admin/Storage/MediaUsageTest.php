@@ -293,12 +293,13 @@ it('discovers Layout and Home Custom Page Rich Text references without inventing
         ->not->toContain($customEmbedded->id, $homeEmbedded->id);
 });
 
-it('counts available images videos and audio in the six library metrics', function (): void {
+it('counts available files, images and unreferenced media for the library overview', function (): void {
     $referenced = workspaceReferenceAsset('metric-referenced.jpg', bytes: 4);
     workspaceReferenceAsset('metric-image.png', 'image/png', alt: null, bytes: 8);
     workspaceReferenceAsset('metric-video.mp4', 'video/mp4', alt: null, bytes: 12);
     workspaceReferenceAsset('metric-audio.mp3', 'audio/mpeg', alt: null, bytes: 20);
     workspaceReferenceAsset('metric-quarantined.jpg', state: 'quarantined', alt: null, bytes: 100);
+    workspaceReferenceAsset('metric-deleted.jpg', state: 'deleted', alt: null, bytes: 200);
 
     $category = ArtworkCategory::query()->create(['slug' => 'metric-gallery', 'name' => 'Metric gallery']);
     workspaceReferenceNode(SiteSectionType::Gallery->value, 'Metric gallery', categoryId: $category->id);
@@ -319,10 +320,15 @@ it('counts available images videos and audio in the six library metrics', functi
     expect(app(MediaReferenceCatalog::class)->libraryMetrics())->toBe([
         'files' => 4,
         'images' => 2,
-        'videos' => 1,
-        'audio' => 1,
         'unreferenced' => 3,
-        'bytes' => 44,
+    ]);
+
+    MediaAsset::query()->where('state', 'available')->update(['state' => 'quarantined']);
+
+    expect(app(MediaReferenceCatalog::class)->libraryMetrics())->toBe([
+        'files' => 0,
+        'images' => 0,
+        'unreferenced' => 0,
     ]);
 });
 
