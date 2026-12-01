@@ -723,7 +723,7 @@ final class Activity extends Page
         return [
             'viewMode' => $viewMode,
             'activity' => $activity,
-            'activityGroups' => AdminActivityPresentation::adjacentEditGroups($activity),
+            'activityGroups' => AdminActivityPresentation::adjacentGroups($activity, 'edit_group_key'),
             'paginator' => $paginator,
             'commits' => $commits,
             'commitPaginator' => $commitPaginator,

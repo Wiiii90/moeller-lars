@@ -105,20 +105,20 @@ final class AdminActivityPresentation
     }
 
     /**
-     * Adjacent editing operations are one reading group, irrespective of their
-     * fields or duration. A different item always breaks the sequence.
+     * Adjacent entries with the same projected identity form a reading group.
+     * An unrelated entry always breaks the sequence; time is not an identity.
      *
      * @param  list<array<string,mixed>>  $items
      * @return list<array{key:string,items:list<array<string,mixed>>}>
      */
-    public static function adjacentEditGroups(array $items): array
+    public static function adjacentGroups(array $items, string $identityField): array
     {
         $groups = [];
         foreach ($items as $item) {
-            $identity = $item['edit_group_key'] ?? null;
+            $identity = $item[$identityField] ?? null;
             $last = count($groups) - 1;
             if (is_string($identity) && $identity !== '' && $last >= 0
-                && ($groups[$last]['items'][count($groups[$last]['items']) - 1]['edit_group_key'] ?? null) === $identity) {
+                && ($groups[$last]['items'][count($groups[$last]['items']) - 1][$identityField] ?? null) === $identity) {
                 $groups[$last]['items'][] = $item;
 
                 continue;

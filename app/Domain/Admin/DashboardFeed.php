@@ -610,7 +610,7 @@ final class DashboardFeed
      */
     public function groupConsecutiveNotifications(array $items): array
     {
-        return AdminActivityPresentation::adjacentEditGroups($items);
+        return AdminActivityPresentation::adjacentGroups($items, 'notification_group_key');
     }
 
     /** @return array<string, mixed> */
@@ -658,7 +658,13 @@ final class DashboardFeed
         $message = $activityDetails !== null && trim($body) === trim($activityDetails) ? '' : $body;
         $body = $body !== '' ? __($body) : '';
         $message = $message !== '' ? __($message) : '';
-        $groupKey = $status === 'success' && is_string($action)
+        $notificationMetadata = $notification->getAttribute('metadata');
+        $notificationMetadata = is_array($notificationMetadata) ? $notificationMetadata : [];
+        $auditIds = $notificationMetadata['audit_event_ids'] ?? [];
+        $aggregate = is_array($auditIds) && count(array_unique($auditIds, SORT_REGULAR)) > 1;
+        // An action covering multiple audit targets is not an edit of its
+        // representative (last) target. Keep the action's own identity.
+        $editKey = ! $aggregate && $status === 'success' && is_string($action)
             ? AdminActivityPresentation::editGroupKey(
                 $action,
                 (string) ($audit?->getAttribute('entity_type') ?? ''),
@@ -666,9 +672,34 @@ final class DashboardFeed
                 (int) ($audit?->getAttribute('admin_user_id') ?? 0),
             )
             : null;
-        $groupTitle = $groupKey !== null
+        $groupKey = $editKey === null ? null : 'edit:'.$editKey;
+        $groupTitle = $editKey !== null
             ? app(AdminActivityPresentation::class)->notificationHeadline($action, $target)
             : null;
+        $groupUnit = 'changes';
+
+        // Repeated non-audit feedback may be grouped as identical messages,
+        // never as evidence of repeated edits of an inferred object. Use
+        // untranslated persisted copy and all available semantic context.
+        if ($groupKey === null && ! $aggregate && $notification->getAttribute('audit_event_id') === null
+            && $auditIds === [] && in_array($status, ['warning', 'danger', 'info'], true)
+            && trim((string) $notification->getAttribute('body')) !== '') {
+            $groupKey = 'message:'.hash('sha256', serialize([
+                (int) $notification->getAttribute('user_id'),
+                $status,
+                $notification->getAttribute('type'),
+                $notification->getAttribute('title'),
+                $notification->getAttribute('body'),
+                $notification->getAttribute('entity_type'),
+                $notification->getAttribute('entity_id'),
+                $notification->getAttribute('publication_checkpoint_id'),
+                $notification->getAttribute('action_url'),
+                $notification->getAttribute('action_label'),
+                $notificationMetadata,
+            ]));
+            $groupTitle = $title;
+            $groupUnit = 'messages';
+        }
         $actionUrl = trim((string) ($notification->getAttribute('action_url') ?? ''));
         $actionLabel = trim((string) ($notification->getAttribute('action_label') ?? ''));
         if ($actionLabel !== '') {
@@ -682,8 +713,9 @@ final class DashboardFeed
             'notification_id' => (int) $notification->getKey(),
             'notification_status' => $status,
             'notification_type' => (string) $notification->getAttribute('type'),
-            'edit_group_key' => $groupKey,
-            'edit_group_title' => $groupTitle,
+            'notification_group_key' => $groupKey,
+            'notification_group_title' => $groupTitle,
+            'notification_group_unit' => $groupUnit,
             'change_target' => $target,
             'change_items' => $changes,
             'change_count' => $changeTotal,

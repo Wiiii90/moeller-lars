@@ -539,7 +539,7 @@ final class Dashboard extends Page
                     $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
                     abort_if($entries === [], 404);
 
-                    return (string) ($entries[0]['edit_group_title'] ?? $entries[0]['title']);
+                    return (string) ($entries[0]['notification_group_title'] ?? $entries[0]['title']);
                 })
                 ->modalContent(function (array $arguments): View {
                     $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
