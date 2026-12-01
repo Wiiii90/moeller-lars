@@ -88,7 +88,9 @@ During preparatory Testing work, source and test code can be reconciled without 
 
 Canonical strategy: [docs/operations/testing.md](../docs/operations/testing.md).
 
-For local Windows qualification, use the existing PostgreSQL runner's explicit suite mode:
+For an explicitly approved candidate, from the existing clean `testing` worktree, use the one-command campaign coordinator (`RunQualificationCampaign.ps1`). Supply the exact approved 40-character local commit with `-Candidate` and `-Scope FeatureRepair` for the previous affected Feature group, or `-Scope Full` for the final full gate. The coordinator does not update branches, install dependencies, create a database itself, invoke CI, or deploy. It calls the existing isolated runners and records the exact SHA, lock-file hashes, per-stage exit codes, console and underlying runner logs, Playwright results and profiling evidence in a unique host temporary directory. Independent stages continue after failures; a failed build blocks browser stages. Review every result, warnings, skips and actual installed dependency/build parity before claiming acceptance.
+
+For individual authorized local Windows qualification stages, use the existing PostgreSQL runner's explicit suite mode:
 
 ```powershell
 & .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Unit -Linux --compact --fail-on-warning

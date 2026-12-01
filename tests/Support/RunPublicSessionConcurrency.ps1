@@ -89,15 +89,15 @@ try {
         docker rm -f $containerId | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
     }
-    # Preserve real HTTP worker diagnostics before removing the runtime.
-    Get-ChildItem -LiteralPath $runtimeRoot -Filter 'http-*.log' -File | ForEach-Object {
-        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "HTTP worker log: $($_.Name)"
-        Get-Content -LiteralPath $_.FullName | Out-File -LiteralPath $reportPath -Append -Encoding utf8
-    }
     $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
     $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + '\'
     if (-not $resolvedRoot.StartsWith($allowedRoot, [StringComparison]::OrdinalIgnoreCase) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
         throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
+    }
+    # Preserve real HTTP worker diagnostics before removing the runtime.
+    Get-ChildItem -LiteralPath $resolvedRoot -Filter 'http-*.log' -File | ForEach-Object {
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "HTTP worker log: $($_.Name)"
+        Get-Content -LiteralPath $_.FullName | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
     Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
 }
@@ -106,4 +106,5 @@ Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {
     else { Write-Output $_ }
 }
 Write-Host "Qualification log: $reportPath"
+Write-Host "Test exit code: $testExit"
 exit $testExit
