@@ -1,10 +1,10 @@
 # Docs workstream — shared coordination
 
-**Next lease token:** 6
+**Next lease token:** 7
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Docs Worker 1 | 4 | active | Source-verified documentation reconciliation, canonical ownership, worker-method upkeep | [docs-1](workers/docs-1.md) |
+| Docs Worker 1 | 6 | active | Source-verified documentation reconciliation, canonical ownership, worker-method upkeep | [docs-1](workers/docs-1.md) |
 | Docs Worker 2 | 5 | active | Admin navigation and hierarchy contract reconciliation (bounded; coordinate shared owners with Docs Worker 1) | [docs-2](workers/docs-2.md) |
 
 This roster owns **only registration, lease and claimed scope**. Each worker's linked record owns actual progress/next actions, and the reusable [documentation method](skills/docs/SKILL.md) owns how to work. Changes of owner, replacement, retirement and sign-out must follow the [single worker protocol](README.md) on this branch.
