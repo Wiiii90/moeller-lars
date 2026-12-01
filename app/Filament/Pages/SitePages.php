@@ -768,14 +768,26 @@ final class SitePages extends Page
             ->orderBy('id')
             ->get();
 
+        $childrenByParent = [];
+        $listedSections = $topLevel->all();
+        foreach ($topLevel as $section) {
+            $componentIds = $section->componentPageIds();
+            /** @var EloquentCollection<int, SiteSection> $children */
+            $children = $section->getRelation('children')
+                ->reject(static fn (SiteSection $child): bool => in_array((int) $child->getKey(), $componentIds, true))
+                ->values();
+            $childrenByParent[(int) $section->getKey()] = $children;
+            foreach ($children as $child) {
+                $listedSections[] = $child;
+            }
+        }
+        $contentBlockers = $this->contentDeletionBlockers($listedSections);
+
         $allGroups = [];
         $allRows = [];
         $topCount = $topLevel->count();
         foreach ($topLevel->values() as $topIndex => $section) {
-            /** @var EloquentCollection<int, SiteSection> $children */
-            $children = $section->getRelation('children')
-                ->reject(static fn (SiteSection $child): bool => in_array((int) $child->getKey(), $section->componentPageIds(), true))
-                ->values();
+            $children = $childrenByParent[(int) $section->getKey()];
             $label = $this->sectionLabel($section);
             $isHome = $section->isHome();
             $previous = $topIndex > 0 ? $topLevel->values()->get($topIndex - 1) : null;
@@ -788,6 +800,7 @@ final class SitePages extends Page
                 ! $isHome && $topIndex > 0 && ! $previousIsHome,
                 ! $isHome && $topIndex < $topCount - 1,
                 $children->isNotEmpty(),
+                isset($contentBlockers[(int) $section->getKey()]),
             );
 
             $childRows = [];
@@ -801,6 +814,7 @@ final class SitePages extends Page
                     $childIndex > 0,
                     $childIndex < $childCount - 1,
                     false,
+                    isset($contentBlockers[(int) $child->getKey()]),
                 );
             }
 
@@ -910,6 +924,56 @@ final class SitePages extends Page
         return $rows;
     }
 
+    /**
+     * Read only the owner identities that block deletion of listed pages.
+     * The actual delete services retain their independent locked checks.
+     *
+     * @param  list<SiteSection>  $sections
+     * @return array<int, true>
+     */
+    private function contentDeletionBlockers(array $sections): array
+    {
+        $galleryCategories = [];
+        $journalIds = [];
+        foreach ($sections as $section) {
+            $type = $section->nodeType();
+            if ($section->isHome() || ! $type->canDelete()) {
+                continue;
+            }
+
+            $id = (int) $section->getKey();
+            if ($type === SiteSectionType::Journal) {
+                $journalIds[] = $id;
+            } elseif ($type === SiteSectionType::Gallery && $section->getAttribute('state') === 'hidden'
+                && $section->getAttribute('artwork_category_id') !== null) {
+                $galleryCategories[$id] = (int) $section->getAttribute('artwork_category_id');
+            }
+        }
+
+        $blocked = [];
+        if ($galleryCategories !== []) {
+            $occupiedCategories = array_fill_keys(Artwork::query()
+                ->whereIn('artwork_category_id', array_values(array_unique($galleryCategories)))
+                ->distinct()->pluck('artwork_category_id')->all(), true);
+            foreach ($galleryCategories as $id => $categoryId) {
+                if (isset($occupiedCategories[$categoryId])) {
+                    $blocked[$id] = true;
+                }
+            }
+        }
+        if ($journalIds !== []) {
+            $posts = BlogPost::query()->whereIn('site_section_id', $journalIds)
+                ->distinct()->pluck('site_section_id');
+            $exhibitions = Exhibition::query()->whereIn('site_section_id', $journalIds)
+                ->distinct()->pluck('site_section_id');
+            foreach ($posts->concat($exhibitions) as $id) {
+                $blocked[(int) $id] = true;
+            }
+        }
+
+        return $blocked;
+    }
+
     /** @return array<string, mixed> */
     private function row(
         SiteSection $section,
@@ -919,24 +983,19 @@ final class SitePages extends Page
         bool $canMoveUp,
         bool $canMoveDown,
         bool $hasChildren,
+        bool $hasContentBlocker,
     ): array {
         $type = $section->nodeType();
         $journalTemplate = $section->journalTemplate();
         $galleryTemplate = $section->galleryTemplate();
         $navigationLabel = $section->getAttribute('navigation_label');
-        $sectionId = (int) $section->getKey();
-
         // Project the same deletion prerequisites enforced by the domain
         // services. Actual deletion must still revalidate locked records.
         $deleteHelp = match (true) {
             $section->isHome() || ! $type->canDelete() => null,
             $type !== SiteSectionType::Journal && (string) $section->getAttribute('state') !== 'hidden' => 'Unpublish the page before deleting',
-            $type === SiteSectionType::Gallery && $section->getAttribute('artwork_category_id') !== null && Artwork::query()
-                ->where('artwork_category_id', (int) $section->getAttribute('artwork_category_id'))->exists() => 'Remove the Gallery artworks before deleting',
-            $type === SiteSectionType::Journal && (
-                BlogPost::query()->where('site_section_id', $sectionId)->exists()
-                || Exhibition::query()->where('site_section_id', $sectionId)->exists()
-            ) => 'Remove the Journal entries before deleting',
+            $type === SiteSectionType::Gallery && $hasContentBlocker => 'Remove the Gallery artworks before deleting',
+            $type === SiteSectionType::Journal && $hasContentBlocker => 'Remove the Journal entries before deleting',
             default => null,
         };
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\HomePresentationResolver;
 use App\Domain\Content\HomeRoutingSettingsService;
 use App\Domain\Content\JournalTemplate;
@@ -9,9 +10,13 @@ use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
+use App\Models\BlogPost;
+use App\Models\Exhibition;
 use App\Models\AuditEvent;
 use App\Models\SiteSection;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -210,4 +215,68 @@ it('remembers Pages filters across visits without retaining row selections', fun
         ->assertSet('perPage', 50)
         ->assertSet('statusFilter', 'published')
         ->assertSet('selectedSectionIds', []);
+});
+
+
+it('batches page content deletion prerequisites across roots and ordinary children', function (): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    $pages = app(SiteSectionEditorialService::class);
+    $galleries = app(GalleryEditorialService::class);
+    $parent = $pages->createCustomPage('Deletion prerequisite parent', 'deletion-prerequisite-parent');
+    $occupied = $galleries->create(['name' => 'Occupied Gallery', 'slug' => 'occupied-deletion-gallery']);
+    $empty = $galleries->create(['name' => 'Empty Gallery', 'slug' => 'empty-deletion-gallery']);
+    $occupiedPage = SiteSection::query()->where('artwork_category_id', $occupied->getKey())->firstOrFail();
+    $emptyPage = SiteSection::query()->where('artwork_category_id', $empty->getKey())->firstOrFail();
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $occupied->getKey(),
+        'title' => 'Retained artwork',
+        'slug' => 'retained-deletion-artwork',
+        'state' => 'draft',
+        'position' => 1,
+    ]);
+    $blog = $pages->createJournal('Occupied Blog', 'occupied-deletion-blog', JournalTemplate::Blog->value);
+    $exhibition = $pages->createJournal('Occupied Exhibitions', 'occupied-deletion-exhibitions', JournalTemplate::Exhibitions->value);
+    $emptyJournal = $pages->createJournal('Empty Journal', 'empty-deletion-journal', JournalTemplate::Blog->value);
+    app(SiteSectionOrderService::class)->moveTo($blog, (int) $parent->getKey(), 0);
+
+    // Inactive-template entries still prevent deletion of a Journal.
+    $post = BlogPost::query()->create([
+        'site_section_id' => $exhibition->getKey(),
+        'title' => 'Retained post', 'slug' => 'retained-deletion-post',
+        'state' => 'draft', 'position' => 1,
+    ]);
+    $entry = Exhibition::query()->create([
+        'site_section_id' => $blog->getKey(),
+        'title' => 'Retained exhibition', 'slug' => 'retained-deletion-exhibition',
+        'state' => 'draft', 'position' => 1,
+    ]);
+
+    DB::enableQueryLog();
+    try {
+        $component = Livewire::test(SitePages::class);
+        $queries = collect(DB::getQueryLog())->pluck('query')->all();
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    foreach (['artworks' => 'artwork_category_id', 'blog_posts' => 'site_section_id', 'exhibitions' => 'site_section_id'] as $table => $column) {
+        $projectionQueries = array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'select distinct "'.$column.'" from "'.$table.'"'));
+        expect($projectionQueries)->toHaveCount(1);
+    }
+    $rows = collect($component->get('filteredRows'))->keyBy('id');
+    expect($rows[$occupiedPage->getKey()]['delete_help'])->toBe('Remove the Gallery artworks before deleting')
+        ->and($rows[$emptyPage->getKey()]['delete_available'])->toBeTrue()
+        ->and($rows[$blog->getKey()]['delete_help'])->toBe('Remove the Journal entries before deleting')
+        ->and($rows[$exhibition->getKey()]['delete_help'])->toBe('Remove the Journal entries before deleting')
+        ->and($rows[$emptyJournal->getKey()]['delete_available'])->toBeTrue();
+
+    $artwork->delete();
+    $post->delete();
+    $entry->delete();
+    $component->set('search', 'Occupied');
+    $rows = collect($component->get('filteredRows'))->keyBy('id');
+    foreach ([$occupiedPage, $blog, $exhibition] as $page) {
+        expect($rows[$page->getKey()]['delete_available'])->toBeTrue()
+            ->and($rows[$page->getKey()]['delete_help'])->toBeNull();
+    }
 });
