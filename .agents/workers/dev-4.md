@@ -2,8 +2,16 @@
 
 **Lease:** 55  
 **Branch:** dev  
-**State:** Active — dropdown interaction restored to prior working baseline; unified styling and Materials retained; actual browser regression retest pending.
+**State:** Active — user confirmed dropdown works; source-level performance findings recorded for coordination; full browser coverage pending.
 
+
+## Catalog acceptance and performance review (2026-12-01)
+
+- User confirms the dropdown works after `47f95934`. This is positive manual feedback, not a complete automated browser acceptance of all Stage/Modal combinations.
+- Source review at `c156813c3a43`: deferred entanglement and client-side filtering avoid a server search per keystroke. Organizer/Venue batch one semantic change after leaving their row. Unchanged historical names skip save-time catalog resolution. The directory-details projection already caches by name pair for one request.
+- Concrete avoidable work: `AdminControl::catalogCombo()` eagerly evaluates each list closure during schema construction; separate New/Selected/Edit schemas can fetch the same directory repeatedly. Material name projection hydrates complete preset models via `ordered()->pluck('name')` instead of a names-only query. The Gallery Stage can retain both Upload and Selected forms in the DOM using x-show. `reveal()` reparses the entire unchanged JSON dataset on focus, click and each keystroke; the matches getter filters on each evaluation, including keyboard movement and position calculation. Global scroll/resize invokes placement while open. Material resolution locks and loads the entire preset directory even for a known changed name; no-op updates skip it. No actual request/query counts or timings measured.
+- Dev Worker 5 has independently recorded the eager schema list and repeated JSON/filter work in their own current candidate list. User is also consulting Refactor Worker 1. Coordinate through this record, Dev Worker 5 and Journal owner Dev Worker 1; do not duplicate work or edit currently working interaction speculatively. Recommended first bounded improvement after coordination: names-only request-scoped catalog projection with explicit freshness after mutation; then avoid repeated client JSON parsing when dataset unchanged, preserving focus/close/batching semantics. Measure SQL count, response payload and browser interaction before/after. Do not introduce global caches, per-keystroke network requests, new picker or pagination without evidence. Full-directory lock optimization is a separate correctness/concurrency review, not a quick UI tweak.
+- No functional change, test execution, deployment or CI as part of this review.
 
 ## Current priority — catalog dropdown regression after Materials integration
 
