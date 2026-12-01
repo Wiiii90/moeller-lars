@@ -913,8 +913,8 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 }
 .admin-partial-date__footer > button { color: var(--admin-muted); padding: .2rem; }
 
-/* Date and date/time share one popover and calendar; time controls exist only
-   for exact timestamp fields and inherit the admin regional time preference. */
+/* Date and date/time share one popover and calendar; opening fields can
+   also store a date-free clock time and inherit the regional time preference. */
 .admin-partial-date__time {
     display: flex;
     align-items: center;
@@ -925,7 +925,14 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     border-top: 1px solid var(--admin-line);
 }
 .admin-partial-date__time-label { margin-inline-end: auto; color: var(--admin-muted); }
-.admin-partial-date__time-input { display: flex; min-width: 0; }
+.admin-partial-date__time-input {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+    line-height: 1.2;
+}
+.admin-partial-date__time-input > span { flex: none; }
 .admin-partial-date__time-input input {
     width: 3.2rem;
     min-width: 0;
@@ -941,14 +948,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     background: var(--admin-control-popover-surface);
     color: var(--admin-text);
 }
-.admin-partial-date__apply {
-    margin-inline-start: .4rem;
-    padding: .4rem .5rem;
-    background: var(--admin-subtle);
-    color: var(--admin-text);
-    font-weight: 600;
-}
-.admin-partial-date__apply:disabled { opacity: .4; cursor: default; }
 
 /* AdminPanelControl owns this frame and its internal rhythm. Panels use
  * the same flat square geometry in the Stage and Settings/Edit dialogs. */
