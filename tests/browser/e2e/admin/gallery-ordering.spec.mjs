@@ -95,6 +95,12 @@ test.beforeEach(async ({ page }) => {
     const state = snapshot();
     expect(state.working).toHaveLength(3);
     await page.goto(`/admin/pages/gallery/${state.gallery}`);
+    // List is the default; exercise actual grid drag handles, not hidden DOM.
+    const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true })
+        .getByRole('button', { name: 'Grid', exact: true });
+    await gridOption.click();
+    await expect(gridOption).toHaveAttribute('aria-pressed', 'true');
+    await expect(grid(page)).toBeVisible();
     await projection(page, state);
     const images = grid(page).locator('img');
     await expect(images).toHaveCount(3);
@@ -137,7 +143,7 @@ test('Gallery search, status and readiness block handles until Clear restores na
     for (const apply of [
         () => page.getByPlaceholder('Title, material, dimensions').fill('Browser Sort Artwork'),
         () => controls.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published'),
-        () => controls.getByRole('combobox', { name: 'Readiness', exact: true }).selectOption('ready'),
+        () => controls.getByRole('combobox', { name: 'Filter by publish readiness', exact: true }).selectOption('ready'),
     ]) {
         await apply();
         await projection(page, before);
