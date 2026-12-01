@@ -2,17 +2,30 @@
 
 - **Working branch:** `dev`
 - **Lease token:** 54
-- **State:** Active — registered and source-oriented; awaiting a specific feature/fix request
+- **State:** Active — shared single-line header source corrected; broader message completeness audit and browser acceptance remain open
 - **Activated:** 2026-12-01
-- **User assignment:** New Dev worker for Notifications/Activity.
-- **Claimed scope:** Admin Notifications mailbox/header and Activity surfaces; shared audit presentation and notification dispatch boundaries. Changes to another feature's mutation owner require coordination with its active Dev worker, particularly Publication with Dev Worker 7.
-- **Source orientation:** Inspected on the active `dev` branch after registration (initial registration commit `b66655598fb7829a9161cb026abaf759b0cecbb3`).
-  - `app/Domain/Admin/AdminNotifier.php`: canonical `notification()` API, mailbox `firstOrCreate` per user/source, immediate Livewire header event or bounded pending session delivery. Multiple eligible Activity entries are aggregated into one Notification.
-  - `app/Domain/Admin/AdminAuditService.php` and `AdminActivityNotificationContext.php`: append-only audit and request-scoped presentation, separately consumed by an explicit Notification call.
-  - `app/Models/AdminNotification.php`, `app/Domain/Admin/DashboardFeed.php`, `app/Filament/Pages/Dashboard.php`, `resources/views/filament/pages/partials/dashboard-feed.blade.php`: durable per-user mailbox/read models and editor grouping, filters, selection, read/unread, pin/delete actions.
-  - `app/Providers/Filament/AdminPanelProvider.php`, `resources/views/filament/partials/admin-header-notification.blade.php`, `resources/js/admin-notifications.js`: panel BODY_END header hook, persisted shell and event-driven bounded display queue.
-  - `app/Filament/Pages/Activity.php`, `app/Filament/Support/AdminActivityFeed.php`, `resources/views/filament/pages/activity.blade.php`: Activity/Commits read-model, filtered paginated Activity view and publication/Undo integrations.
-  - Governing contracts: `docs/admin/notifications.md` and `docs/admin/activity-publication.md`; `AGENTS.md`, `.agents/skills/dev/SKILL.md`, `.agents/README.md`, `.agents/roster.md`.
-- **Source-observed open boundary:** Stable `source_id` deduplicates persisted mailbox rows but does not itself prevent repeat header presentations because `recordAndSurface()` calls `surfaceNotification()` after `firstOrCreate()`. The notification contract explicitly marks this as a runtime-unverified behavior, not an accepted defect diagnosis.
-- **Implementation and verification:** No product code, tests, deploy, migration or Continuous Integration actions executed. Source paths and flow inspected only. Runtime, cardinality under actual Livewire actions, browser interaction and user acceptance remain **unverified**.
-- **Next:** Receive a bounded Notifications/Activity feature/fix requirement, inspect its exact current owner and direct consumers again at fresh `dev` HEAD, coordinate overlapping mutation/publication work, implement a complete scoped change and hand tests to Testing.
+- **Claimed scope:** Admin Notifications mailbox/header and Activity surfaces; shared audit presentation and notification dispatch boundaries. Coordinate feature mutations with their active owners, particularly Publication with Dev Worker 7.
+
+## Current user assignment
+
+Review Notification completeness, eliminate every multiline Header Notification regardless of status, and align its text with the status icon. The user did not request a second renderer or changes to mailbox retention/history.
+
+## Source evidence and implementation
+
+- Reviewed the canonical `AdminNotifier`, `AdminActivityNotificationContext`, `AdminAuditService`, `AdminActivityPresentation`, `DashboardFeed`, header Blade/JavaScript and active stylesheet. The header renderer receives both Livewire events and pending session messages.
+- Targeted inventory at `dev@e04553bb18581570c2ece43a97d4d7ba2686e816`: 53 production files in the principal Auth, Filament workspace/concern/resource/support, Livewire, upload, controller and job entrypoints; 132 textual `->notification(` call sites (94 classified success, 11 warning, 15 danger, 12 dynamic/positional by a bounded source scan). This is a call-site inventory, not an exhaustive semantic mutation-coverage or rendered-message count. The first oversized connector scan was rejected; the smaller completed scans had no read errors. Default code search targets main, not dev.
+- Root cause: `resources/css/admin/notifications.css` explicitly expanded danger notifications into a multiline column, with independent danger-only mobile body rendering. Other statuses used separately clipped flex children; narrow screens hid their bodies.
+- Replaced the rejected layout at that stylesheet's canonical owner with one ordinary inline text flow. Title, colon and body share the line baseline; the existing header grid centers the complete line and block-rendered status icon. Removed danger-specific layout and mobile body suppression. Fixed header height, status colors, queue/meta/dismiss, animations, anchor positioning and modal lifecycle remain.
+- The one existing Blade content element has a dedicated hook and adjacent title/colon; `resources/js/admin-notifications.js` attaches the full current title/body as its native hover title, clearing it with the existing lifecycle. On insufficient width the single text flow ellipsizes, without altering the underlying Notification or Activity. Full authenticated message remains in the Dashboard. Native hover is not a guaranteed touch/keyboard disclosure, particularly for unauthenticated messages; no new disclosure interaction is implied by this visual correction.
+- Checked source base at implementation: `1d10e30255014e7143c2125d40bcd3a744a77410`. No changes to notifier persistence, audit, translations, or other workers' mutation boundaries.
+
+## Open completeness findings and handoff
+
+- Some existing validation paths provide only the first error (e.g. `CustomPageWorkspaceComponentActions::notifyComponentValidationFailure()`). `AdminMediaUploadFeedback` limits the body to 500 characters before the central notifier, whose existing limit is 2000. Review these separately against full actionable error semantics and coordinate with feature owners; do not silently alter accepted persistence/data limits. Distinguish legitimately title-only messages from omitted error reasons.
+- Stable `source_id` deduplicates mailbox rows, but existing `recordAndSurface()` may still emit another header event for an existing row; this is a source-observed, runtime-unverified behavior, not a diagnosis of the reported layout issue.
+- Testing handoff: verify all four statuses, title-only and title/body, long dynamic values and line breaks, narrow/desktop widths, dark/light, alignment of line and icon centers, actual ellipsis and full tooltip/mailbox detail, header queue/dismiss and native modal backdrop interaction. Confirm all statuses use the same fixed height; verify no horizontal overflow and no hidden body on narrow widths. Test real mutation paths separately for missing/duplicate notifications, validation/no-op and aggregated audits. No tests added on dev.
+- Docs handoff: update the existing `docs/admin/notifications.md#header-shell` to state one fixed-height inline text line for every status, text ellipsis only in the transient surface, and full retained details; no separate danger layout. No general documentation edited by Dev.
+
+## Verification
+
+Source-level checks of the rejected selectors and shared inline path passed during the guarded edit. Runtime, application browser acceptance and exhaustive action coverage remain **unverified**. No deployment, database migration or Continuous Integration was performed.
