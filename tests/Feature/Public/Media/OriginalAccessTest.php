@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Content\ExhibitionEditorialService;
+use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Publication\PublicationService;
@@ -49,7 +51,7 @@ it('denies public delivery of an unreferenced original even after publication, w
         ->assertNotFound();
 });
 
-it('serves a page image only while its complete reference is visible on the committed public website', function (bool $insideLayout): void {
+it('serves an image only while its complete reference is visible on the committed public website', function (string $reference): void {
     Storage::fake('public-media-publication-test');
     config(['media.disk' => 'public-media-publication-test']);
 
@@ -85,20 +87,53 @@ it('serves a page image only while its complete reference is visible on the comm
     $this->actingAs($actor, 'web');
 
     $editor = app(SiteSectionEditorialService::class);
-    $page = $editor->createCustomPage('Image publication test', 'image-publication-test');
-    $settings = $page->customPageSetting()->firstOrFail();
-    $publishedImage = [
-        'type' => 'image',
-        'published' => true,
-        'media_asset_id' => (int) $asset->getKey(),
-        'image_decorative' => false,
-    ];
-    $layout = $insideLayout ? CustomPageSetting::layoutBlock(true) : null;
-    if ($layout !== null) {
-        $publishedImage['layout_area_id'] = $layout['areas'][0]['id'];
+    if ($reference === 'exhibition-description') {
+        $section = $editor->createJournal('Image publication test', 'image-publication-test', JournalTemplate::Exhibitions->value);
+        $editor->updatePlacement($section, 'published', null);
+        $exhibitions = app(ExhibitionEditorialService::class);
+        $description = '<p>Exhibition image</p><p><img data-id="'.$asset->getKey().'" alt="Published exhibition image"></p>';
+        $entry = $exhibitions->publish($exhibitions->createDraft([
+            'site_section_id' => $section->getKey(),
+            'title' => 'Exhibition with an embedded image',
+            'starts_on' => '2027-06-01',
+            'description' => $description,
+            'description_enabled' => true,
+            'map_enabled' => false,
+        ]));
+        $hideReference = function () use ($exhibitions, $entry): void {
+            $before = $entry->fresh()->description;
+            $exhibitions->update($entry, [
+                'title' => $entry->title,
+                'description_enabled' => false,
+            ]);
+            expect($entry->fresh()->description_enabled)->toBeFalse()
+                ->and($entry->fresh()->description)->toBe($before);
+        };
+    } else {
+        $page = $editor->createCustomPage('Image publication test', 'image-publication-test');
+        $settings = $page->customPageSetting()->firstOrFail();
+        $publishedImage = [
+            'type' => 'image',
+            'published' => true,
+            'media_asset_id' => (int) $asset->getKey(),
+            'image_decorative' => false,
+        ];
+        $layout = $reference === 'layout' ? CustomPageSetting::layoutBlock(true) : null;
+        if ($layout !== null) {
+            $publishedImage['layout_area_id'] = $layout['areas'][0]['id'];
+        }
+        $settings->update(['blocks' => $layout === null ? [$publishedImage] : [$layout, $publishedImage]]);
+        $editor->updatePlacement($page, 'published', null);
+        $hideReference = function () use ($settings, $layout): void {
+            $blocks = $settings->fresh()->components();
+            // The Layout owns effective visibility; its image remains published.
+            $blocks[0]['published'] = false;
+            $settings->update(['blocks' => $blocks]);
+            if ($layout !== null) {
+                expect($settings->fresh()->components()[1]['published'])->toBeTrue();
+            }
+        };
     }
-    $settings->update(['blocks' => $layout === null ? [$publishedImage] : [$layout, $publishedImage]]);
-    $editor->updatePlacement($page, 'published', null);
 
     $url = route('media.original', ['mediaAsset' => $asset->getKey()]);
     $variantUrl = route('media.variant', ['mediaVariant' => $variant->getKey()]);
@@ -141,10 +176,7 @@ it('serves a page image only while its complete reference is visible on the comm
     $this->actingAs($actor, 'web');
 
     // An editorial change must not leak before the next explicit Commit.
-    // In a Layout, keep the image itself published; the parent owns visibility.
-    $settings->update(['blocks' => $layout === null
-        ? [[...$publishedImage, 'published' => false]]
-        : [[...$layout, 'published' => false], $publishedImage]]);
+    $hideReference();
     $this->get($url)->assertOk();
     $this->get($variantUrl)->assertOk();
 
@@ -158,6 +190,7 @@ it('serves a page image only while its complete reference is visible on the comm
     Storage::disk(config('media.disk'))->assertExists($variantKey);
     expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBeTrue();
 })->with([
-    'root image hidden directly' => [false],
-    'published image inside a hidden Layout' => [true],
+    'root image hidden directly' => ['root'],
+    'published image inside a hidden Layout' => ['layout'],
+    'image in a disabled Exhibition description' => ['exhibition-description'],
 ]);
