@@ -1,6 +1,6 @@
 # Exhibition editorial contract
 
-**Source evidence:** Vernissage, date precision and the shared calendar were reconciled through `dev@c7625993401e585e7074844955685bb7573e4187` (30 November 2026); other editorial sections retain their earlier `dev@671d8214e060` source review. Neither review is a newly executed browser or application test.
+**Source evidence:** Venue/Organizer inheritance, override and Hide controls, date-free Vernissage values, Stage preview and the shared calendar were inspected against `dev@14a3713e402936a5f047c720e89a5852571db752` (1 December 2026); earlier historical migration and gallery-ordering sections retain their previously pinned source review. No database migration, browser, native test or public runtime operation was executed in this Docs workstream.
 
 The Exhibitions Journal uses the canonical `Exhibition` model,
 `ExhibitionEditorialService`, `JournalEntryEditorSchema` and public
@@ -26,6 +26,8 @@ street/postal locality/country fields; `organizer` and `venue` never
 become address text. Changes to address inputs invalidate stored
 coordinates via the editorial service.
 
+The Organizer and Venue choices use the one shared editable/searchable directory control and their own reusable catalog records. **Directory inheritance supplies independent, saved Exhibition details, not live public references**: choose the Venue's address as a *whole* when at least one of its address fields is present; only when the Venue has no address at all use the Organizer's full address. Never splice missing Venue address fields from a different Organizer location. The Website independently prefers Venue website over Organizer website. The editor's read-only reference fields display the selected Organizer and Venue names; they do not create second editable copies. Inherited Website/Street/Postal/City/Country are actual field values (muted when matching the directory), **not placeholders**. On a directory-name change or on disabling a prior details override, refresh those snapshots through `ExhibitionEditorialService::projectDirectoryDefaults()`; explicit clears must remain explicit while editing overrides. The private Stage preview uses that same projection, not a second fallback rule.
+
 The forward migration moves `venue` to `organizer` only for historical
 `legacy-public-vita` records, whose migration proves the source field
 was `organisation`. Other pre-existing `venue` values remain untouched:
@@ -42,56 +44,29 @@ duplicates the structured address; no geographic pin is invented.
 
 ## Vernissage and dates
 
-- `vernissage_at`: optional **exact date and time** of the opening event, independent of the exhibition duration; an unset value remains unset and is never persisted as today's date.
+- `vernissage_at`: one optional opening value containing either a **real date and time** (canonical UTC timestamp string) or **time only** (`HH:mm`, 00:00–23:59). Time-only is local civil clock time, not an instant; it must not be assigned today's date or converted using an invented timezone/DST offset. Unset remains null.
 - `opening_text`: preserved historical authored opening description, used for display only when the structured `vernissage_at` is absent.
 - The **current public Vernissage display does not expire** when the date passes: `Exhibition::shouldShowPublicVernissage()` follows whether `vernissageDisplay()` returns structured or legacy opening content. A separate `show_vernissage` editing switch is **not** a current model authority.
 - `starts_on` and `ends_on` are one **canonical partial-date format each**: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. `ExhibitionDate` validates calendar dates and the range without adding a separate precision flag. An empty Ends means a single date/period. Public display comes from those structured dates; legacy `date_text` is handled by strict historical conversion, not a current override of displayed or temporal dates.
 - Temporal state is evaluated against each partial date's earliest/latest possible day. A definitely future range is Upcoming, a definitely passed range is Past, and **Current requires exact day precision**; an imprecise range encompassing today is Unknown rather than a fabricated precise current day.
-- Admin uses the shared `AdminPartialDateControl` for Starts/Ends and its date-time variant for Vernissage, not a native Filament DatePicker. The single teleported shared calendar and existing mounted Edit persistence boundary are specified in [Admin Controls](../admin/controls.md#shared-partial-date-and-time-calendar). Region and timezone influence display/time conversion only. Real popup/focus/keyboard/browser acceptance remains outstanding.
+- Admin uses the shared `AdminPartialDateControl` for Starts/Ends and its date/time variant with a **Time only** mode for Vernissage, not a native Filament DatePicker. `ExhibitionVernissage` normalizes valid clock strings and real date/time values; regional 12/24-hour formatting applies to display, but a clock-only value never undergoes timezone conversion. The same normalizer and model display path feed the Admin Journal row, the Public text and protected Stage preview; historical `opening_text` is fallback content. There is **no Apply button**: valid time changes use the existing field change/commit path. The single teleported shared calendar and the mounted Edit persistence boundary are described in [Admin Controls](../admin/controls.md#shared-partial-date-and-time-calendar). The forward migration changes the `vernissage_at` type in both Working and Committed `exhibitions` to `text` without inventing a second field or rewriting immutable historical checkpoints; its execution and historical restore compatibility remain unverified in Docs. Real popup/focus/keyboard/browser acceptance remains outstanding.
 
 Changes use the existing transactional editorial/audit/notification path.
 Public preview may include drafts; normal Public is publication-filtered.
 
-## Per-field public visibility
+## Exhibition details override and public visibility
 
-The existing exhibition Editor exposes small Publish/Unpublish icon actions beside
-the labels for Organizer, Venue, Exhibition website, Street address, Postal code,
-City and Country. Each action controls only that field's public presentation;
-source values remain editable, retained and available for map geocoding.
-All seven fields default to visible for existing and new exhibitions. New
-drafts expose the visibility actions after their first save.
+One **Override Exhibition Details** `AdminPanelControl` owns the details section in New/Selected Stage and Create/Edit dialogs. It contains the read-only selected Organizer/Venue references and editable Website, Street address, Postal code, City and Country snapshot fields. The reusable `AdminPanelControl::trailingCheckboxRow()` places a **Hide** checkbox to the **right** of each named field, not before or above it. The checkbox has a distinct UI key `hide_<field>`, which maps to the persisted inverse `show_<field>` once in `JournalEntryEditorSchema::detailsPayload()`; this must not be inverted again on Livewire hydration or during Stage/Selected transitions.
 
-These actions use the normal audited exhibition domain and do not introduce
-a second geocoding or publication system. Their changes are Working changes
-subject to the usual site Commit; they are not instantly deployed to Public.
+When **Override Exhibition Details** is disabled, individually authored overrides must **not** overwrite the stored directory-derived snapshot: its transition rehydrates inherited values and resets the seven Hide flags. `detailsPayload()` discards disabled edit values and lets the single editorial service project the current directory defaults. When enabled, an explicitly cleared editable field stays cleared and an individual Hide flag controls only public presentation, not whether the data remain editable. This one payload projection is shared by Create, mounted Edit, Stage New and Stage Selected, including the private preview. The source now uses the normal Edit autosave event path or the existing Stage native-change owner; it does not install an additional toggle autosave system. **Browser toggling and actual save/reopen behavior have not been independently accepted here.**
 
-Public summary attribution, venue facts, website links, address composition and
-map-dialog text honor these settings. A hidden Organizer never silently falls
-back to Venue when an Organizer value exists: an independently visible Venue
-appears as the detail fact instead. Historical entries without an Organizer
-keep their Venue summary fallback without a duplicate Venue fact. The map's independently controlled
-`map_enabled` option is **not** silently changed by hiding an address label:
-an enabled map can still reveal coordinates through OpenStreetMap. Turn off
-the map separately if the location itself should be hidden.
+All seven `show_*` flags default visible when no override hides them. Public summary attribution, venue facts, website links, address composition and map-dialog text honor those persisted flags. A hidden Organizer never silently falls back to Venue when an Organizer exists; an independently visible Venue appears as its own detail fact. A historical entry without Organizer keeps its Venue byline fallback without duplicate Venue fact. Hiding an address label does **not** silently turn off `map_enabled`: enabled OpenStreetMap maps may expose coordinates. Disable the map separately to conceal the location itself.
 
-Admin labels are translated at render time through Laravel using the user's
-`admin_language`. The date pickers, admin table and public date strings use
-`RegionalFormats` with the respective independent admin/public region.
-Legacy opening text remains authored content; historical `date_text` can be normalized only at the explicit strict conversion boundary and is not an active free-text date display field.
-
-Visibility icons reconcile the optimistic `JournalWorkspace::entryEditorOriginal`
-snapshot for their own flag and record timestamp, retaining edit-dialog
-autosave and detection of unrelated concurrent changes. The historic rule
-that entries lacking a genuine street address do not render an Address fact
-is preserved; hiding an existing street can still show opted-in locality.
+Admin labels use Laravel's current `admin_language`; date and time rendering uses `RegionalFormats` with independently selected Admin and Public regions. The legacy `opening_text` is authored fallback content, and `date_text` is strict historical conversion input, **not** an active date display override. Address-only map geocoding remains one domain responsibility, independent from public Hide presentation.
 
 ## Exhibition editor layout and audit
 
-Exhibition Create and Edit use the same flat Filament schema with the shared
-admin dialog spacing. There are no Basics, Organizer & location, Text, Dates,
-Gallery or Map section wrappers. Organizer, Venue, Exhibition website and
-Street address each occupy a full row; City and Postal code share a row;
-Country occupies the next full row. Start/End partial-date and Vernissage date-time controls follow the cover field; no active free-text date override editor is added. Gallery presentation spans the full form width. Gallery media uses
+Exhibition Create/Edit and Stage use the shared `JournalEntryEditorSchema`, with ordinary fields plus the **Override Exhibition Details**, Description and Gallery `AdminPanelControl` sections; these are not a second page-editor architecture. Organizer/Venue directory selections stay in the shared input row; the Override panel then owns the linked detail snapshots and right-hand Hide checkboxes. Vernissage/Starts/Ends share one three-field date row; no active free-text date override editor is added. Gallery presentation spans the full form width. Gallery media uses
 one shared **ranked** `AdminTableRepeater` with visible one-based Position,
 its own Drag handle and canonical Storage picker/actions. For the Exhibition
 Edit action, the native `wire:sort` calls `JournalWorkspace::sortExhibitionGalleryMedia`
@@ -111,4 +86,4 @@ Blog retains its existing field order.
 Per-field visibility changes use the canonical `exhibition.updated` audit
 action and mutation snapshot, without unsupported audit metadata or a
 separate action catalog entry. No-op visibility changes do not create audit
-or notification records.
+or notification records. The current details panel's form/Stage wiring has source-reviewed corrections, but isolated assertions do not prove every browser save, toggling or catalog popover interaction.
