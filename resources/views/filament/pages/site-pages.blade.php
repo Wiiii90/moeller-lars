@@ -221,7 +221,7 @@
                 </x-slot:selection>
             </x-admin.controls>
 
-            <x-admin.table>
+            <x-admin.table :hierarchy-sort="$reorderEnabled">
                 <div
                     class="admin-hierarchy admin-hierarchy--pages"
                     role="table"
@@ -263,13 +263,19 @@
                             role="rowgroup"
                             @if ($reorderEnabled)
                                 wire:sort="sortSection"
-
+                                wire:sort:config="hierarchySortConfig"
                                 wire:sort:group="site-pages"
-                                    wire:sort:group-id="root"
+                                wire:sort:group-id="root"
                             @endif
                         >
                             @foreach ($sections as $section)
-                                <div class="admin-hierarchy__group" wire:key="site-page-root-{{ $section['id'] }}" @if ($reorderEnabled) wire:sort:item="{{ $section['id'] }}" @endif>
+                                <div class="admin-hierarchy__group" wire:key="site-page-root-{{ $section['id'] }}"
+                                    @if ($reorderEnabled)
+                                        data-hierarchy-sort-item
+                                        data-hierarchy-home="{{ $section['is_home'] ? 'true' : 'false' }}"
+                                        data-hierarchy-can-nest="{{ $section['can_nest'] ? 'true' : 'false' }}"
+                                        wire:sort:item="{{ $section['id'] }}"
+                                    @endif>
                                     @include('filament.pages.partials.site-section-row', [
                                         'section' => $section,
                                         'reorderEnabled' => $reorderEnabled,
@@ -278,23 +284,26 @@
                                     ])
 
                                     @if ($section['children'] !== [] || ($reorderEnabled && ! $section['is_home']))
-                                        <div class="admin-hierarchy__children{{ $section['children'] === [] && $reorderEnabled ? ' admin-pages__empty-child-parent' : '' }}">
+                                        <div class="admin-hierarchy__children">
                                             <div
-                                                class="admin-hierarchy__children-rows{{ $section['children'] === [] && $reorderEnabled ? ' admin-pages__empty-child-rows' : '' }}"
+                                                class="admin-hierarchy__children-rows{{ $section['children'] === [] && $reorderEnabled ? ' admin-hierarchy__empty-child-rows' : '' }}"
                                                 role="rowgroup"
                                                 aria-label="Child pages under {{ $section['title'] }}"
                                                 @if ($reorderEnabled && ! $section['is_home'])
                                                     data-drop-target="true"
                                                     wire:sort="sortSection"
-                                                    @if ($section['children'] === [])
-                                                        wire:sort:config="{ emptyInsertThreshold: 0 }"
-                                                    @endif
+                                                    wire:sort:config="hierarchySortConfig"
                                                     wire:sort:group="site-pages"
-                                                     wire:sort:group-id="{{ $section['id'] }}"
+                                                    wire:sort:group-id="{{ $section['id'] }}"
                                                 @endif
                                             >
                                                 @foreach ($section['children'] as $child)
-                                                    <div wire:key="site-page-child-{{ $child['id'] }}" @if ($reorderEnabled && ! $section['is_home']) wire:sort:item="{{ $child['id'] }}" @endif>
+                                                    <div wire:key="site-page-child-{{ $child['id'] }}"
+                                                        @if ($reorderEnabled && ! $section['is_home'])
+                                                            data-hierarchy-sort-item
+                                                            data-hierarchy-can-nest="{{ $child['can_nest'] ? 'true' : 'false' }}"
+                                                            wire:sort:item="{{ $child['id'] }}"
+                                                        @endif>
                                                         @include('filament.pages.partials.site-section-row', [
                                                             'section' => $child,
                                                             'reorderEnabled' => $reorderEnabled,

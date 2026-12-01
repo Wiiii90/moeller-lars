@@ -11,7 +11,7 @@
             {{ $row['position_label'] ?? str_pad((string) $row['position'], 2, '0', STR_PAD_LEFT) }}
         </span>
     </div>
-    <button class="admin-drag-handle custom-page-component__drag" type="button"
+    <button class="admin-drag-handle custom-page-component__drag" type="button" data-hierarchy-drag-handle="true"
         @if ($reorderEnabled) wire:sort:handle @endif
         @disabled(! $reorderEnabled)
         aria-label="Drag {{ $label }}" title="Drag to reorder"

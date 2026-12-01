@@ -957,6 +957,7 @@ final class SitePages extends Page
             'has_children' => $hasChildren,
             'depth' => $depth,
             'can_reorder' => ! $section->isHome(),
+            'can_nest' => ! $section->isHome() && $type !== SiteSectionType::NavigationNode && ! $hasChildren,
             'can_move_up' => $canMoveUp,
             'can_move_down' => $canMoveDown,
             'can_delete' => ! $section->isHome() && $type->canDelete(),
