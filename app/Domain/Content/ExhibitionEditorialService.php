@@ -425,10 +425,10 @@ final class ExhibitionEditorialService
         }
 
         // Explicit null clears a selection; an absent field retains it.
-        $venueName = trim((string) (array_key_exists('venue', $payload)
-            ? $payload['venue'] : $entry?->getAttribute('venue')));
-        $organizerName = trim((string) (array_key_exists('organizer', $payload)
-            ? $payload['organizer'] : $entry?->getAttribute('organizer')));
+        $venue = array_key_exists('venue', $payload) ? $payload['venue'] : $entry?->getAttribute('venue');
+        $organizer = array_key_exists('organizer', $payload) ? $payload['organizer'] : $entry?->getAttribute('organizer');
+        $venueName = is_string($venue) ? trim($venue) : '';
+        $organizerName = is_string($organizer) ? trim($organizer) : '';
         $previousVenue = trim((string) ($entry?->getAttribute('venue') ?? ''));
         $previousOrganizer = trim((string) ($entry?->getAttribute('organizer') ?? ''));
         $venueChanged = array_key_exists('venue', $payload)
@@ -436,8 +436,7 @@ final class ExhibitionEditorialService
         $organizerChanged = array_key_exists('organizer', $payload)
             && mb_strtolower($organizerName) !== mb_strtolower($previousOrganizer);
         $overrideDisabled = (bool) ($entry?->getAttribute('override_details_enabled') ?? false)
-            && array_key_exists('override_details_enabled', $payload)
-            && $payload['override_details_enabled'] === false;
+            && array_key_exists('override_details_enabled', $payload);
 
         if ($entry !== null && ! $venueChanged && ! $organizerChanged && ! $overrideDisabled) {
             return $payload;

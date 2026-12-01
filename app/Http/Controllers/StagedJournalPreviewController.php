@@ -102,6 +102,7 @@ final class StagedJournalPreviewController extends Controller
             'description' => $this->richSource($form['description'] ?? $existing?->getAttribute('description')),
             'description_enabled' => (bool) ($form['description_enabled'] ?? $existing?->getAttribute('description_enabled') ?? false),
             ...$details,
+            'override_details_enabled' => (bool) ($form['override_details_enabled'] ?? $existing?->getAttribute('override_details_enabled') ?? false),
             'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? false),
             'gallery_presentation' => $form['gallery_presentation'] ?? 'grid',
             'image_viewer_enabled' => (bool) ($form['image_viewer_enabled'] ?? $existing?->getAttribute('image_viewer_enabled') ?? false),

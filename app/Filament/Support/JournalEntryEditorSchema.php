@@ -691,9 +691,11 @@ final class JournalEntryEditorSchema
             // Keep the nonpersistent reference in sync with the real catalog
             // name. Both directory selections may change the website source.
             $set('detail_reference_'.$kind, is_string($state) ? trim($state) : null);
+            $previousVenue = $kind === 'venue' ? $old : $get('venue');
+            $previousOrganizer = $kind === 'organizer' ? $old : $get('organizer');
             $previous = app(ExhibitionDirectoryService::class)->inheritedDetails(
-                $kind === 'venue' ? (is_string($old) ? $old : null) : $get('venue'),
-                $kind === 'organizer' ? (is_string($old) ? $old : null) : $get('organizer'),
+                is_string($previousVenue) ? $previousVenue : null,
+                is_string($previousOrganizer) ? $previousOrganizer : null,
             );
             self::fillDirectorySnapshot($get, $set, $previous);
         });
