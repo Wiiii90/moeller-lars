@@ -115,10 +115,14 @@ final class AdminDialog
             ->modalCancelAction(false);
     }
 
+    /**
+     * Every confirmation must explain its consequence. Pass null explicitly
+     * only when the action supplies an always-visible explanatory body.
+     */
     public static function confirm(
         Action $action,
         string|Closure $heading,
-        string|Closure|null $description = null,
+        string|Closure|null $description,
         string $submitLabel = 'Confirm',
         bool $danger = false,
         bool|Closure $condition = true,

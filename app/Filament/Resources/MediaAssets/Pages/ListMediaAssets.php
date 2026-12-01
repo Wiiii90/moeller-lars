@@ -316,6 +316,7 @@ final class ListMediaAssets extends Page
         return AdminDialog::confirm(
             $action,
             'Delete file?',
+            description: null, // The schema always describes the affected file and references.
             submitLabel: 'Delete',
             danger: true,
         );
@@ -461,6 +462,7 @@ final class ListMediaAssets extends Page
         return AdminDialog::confirm(
             $action,
             'Delete files?',
+            description: null, // The schema always describes the selection and affected references.
             submitLabel: 'Delete',
             danger: true,
         );
@@ -949,6 +951,7 @@ final class ListMediaAssets extends Page
         return AdminDialog::confirm(
             $action,
             'Delete file?',
+            description: null, // The schema always describes the affected file and references.
             submitLabel: 'Delete',
             danger: true,
         );

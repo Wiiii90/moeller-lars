@@ -898,6 +898,7 @@ final class Dashboard extends Page
         return AdminDialog::confirm(
             $action,
             heading: $heading,
+            description: 'The affected messages will be removed from the Dashboard feed, including any pins.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation(),
