@@ -1,7 +1,7 @@
 <button
     type="button"
     class="admin-option-panel__disclosure"
-    x-on:click.stop="expanded = ! expanded"
+    x-on:click.stop="disclosureOverride = ! expanded; expanded = disclosureOverride"
     x-bind:aria-expanded="expanded.toString()"
     x-bind:aria-label="expanded ? 'Collapse options' : 'Expand options'"
     title="Expand or collapse options"

@@ -74,16 +74,16 @@ final class AdminPanelControl
 
         return Group::make([$header, $body])
             ->columns(1)
-            ->extraAttributes(fn (): array => $collapsible
+            ->extraAttributes(fn (Group $component, Get $get): array => $collapsible
                 ? [
                     'class' => $classes,
-                    // Until the artist explicitly uses the disclosure, follow
-                    // the actual hydrated switch state, including form resets.
-                    // An explicit disclosure choice is local presentation state,
-                    // independent of the switch and its persistence callback.
-                    'x-data' => '{ disclosureOverride: null, '
-                        .'get expanded() { return this.disclosureOverride ?? Boolean(this.$wire.$get('.Js::from($toggle->getStatePath()).')) }, '
-                        .'set expanded(value) { this.disclosureOverride = value } }',
+                    // Seed ordinary Alpine properties from the hydrated form.
+                    // Keep the absolute field path in data, not executable JS.
+                    // Access the Livewire magic in an Alpine expression rather
+                    // than through a getter/setter on a merged Alpine scope.
+                    'data-admin-panel-enabled-path' => $component->resolveRelativeStatePath($enabledField),
+                    'x-data' => '{ expanded: '.((bool) $get($enabledField) ? 'true' : 'false').', disclosureOverride: null }',
+                    'x-effect' => 'expanded = disclosureOverride ?? Boolean($wire.$get($el.dataset.adminPanelEnabledPath))',
                 ]
                 : ['class' => $classes])
             ->columnSpanFull();
@@ -111,7 +111,7 @@ final class AdminPanelControl
             ->columns(1)
             ->extraAttributes([
                 'class' => 'admin-option-panel admin-option-panel--dense admin-option-panel--collapsible',
-                'x-data' => '{ expanded: true }',
+                'x-data' => '{ expanded: true, disclosureOverride: null }',
             ])
             ->columnSpanFull();
     }
