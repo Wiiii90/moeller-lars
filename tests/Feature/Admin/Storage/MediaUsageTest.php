@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
@@ -13,6 +14,7 @@ use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -230,6 +232,81 @@ it('keeps broad Gallery Usage as the union of specific Gallery destinations', fu
     expect($idsFor('node:'.$galleries[0]->id))->toBe([$shared->id, $firstOnly->id])
         ->and($idsFor('node:'.$galleries[1]->id))->toBe([$shared->id, $secondOnly->id])
         ->and($idsFor('kind:'.SiteSectionType::Gallery->value))->toBe([$shared->id, $firstOnly->id, $secondOnly->id]);
+});
+
+it('combines Hero and standard Gallery destinations while retaining disabled Hero candidates', function (): void {
+    $shared = workspaceReferenceAsset('hero-shared.jpg');
+    $firstOnly = workspaceReferenceAsset('hero-first-disabled.jpg');
+    $secondOnly = workspaceReferenceAsset('hero-second.jpg');
+    $standardOnly = workspaceReferenceAsset('standard-only.jpg');
+    $unused = workspaceReferenceAsset('hero-unused.jpg');
+    $heroPages = [];
+    $settingsIds = [];
+    foreach (['First Hero' => [$shared, $firstOnly], 'Second Hero' => [$shared, $secondOnly]] as $name => $assets) {
+        $page = workspaceReferenceNode(
+            SiteSectionType::Gallery->value,
+            $name,
+            GalleryTemplate::HeroArtworks->value,
+        );
+        $settings = new GalleryHeroSetting([
+            'configuration' => [
+                'group_source' => 'automatic',
+                'dummy_galleries' => [[
+                    'id' => -1,
+                    'name' => 'Retained candidates',
+                    'enabled' => false,
+                    'members' => array_map(static fn (MediaAsset $asset): array => [
+                        'media_asset_id' => (int) $asset->getKey(),
+                        'enabled' => false,
+                    ], $assets),
+                ]],
+            ],
+        ]);
+        $settings->setAttribute('site_section_id', $page->getKey());
+        $settings->save();
+        $heroPages[] = $page;
+        $settingsIds[] = (int) $settings->getKey();
+    }
+    $category = ArtworkCategory::query()->create(['slug' => 'hero-standard-usage', 'name' => 'Standard source']);
+    $standard = workspaceReferenceNode(SiteSectionType::Gallery->value, 'Standard source', GalleryTemplate::Standard->value, $category->id);
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $category->id,
+        'slug' => 'standard-hero-usage',
+        'title' => 'Standard artwork',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+    ArtworkMedia::query()->create([
+        'artwork_id' => $artwork->id,
+        'media_asset_id' => $standardOnly->id,
+        'role' => 'primary',
+        'position' => 0,
+    ]);
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$heroPages[0]->id))->toBe([$shared->id, $firstOnly->id])
+        ->and($idsFor('node:'.$heroPages[1]->id))->toBe([$shared->id, $secondOnly->id])
+        ->and($idsFor('node:'.$standard->id))->toBe([$standardOnly->id])
+        ->and($idsFor('kind:'.SiteSectionType::Gallery->value))->toBe([$shared->id, $firstOnly->id, $secondOnly->id, $standardOnly->id]);
+
+    $catalog->loadAssetReferences($shared);
+    $keys = array_column($catalog->references($shared), 'reference_key');
+    sort($keys);
+    $expectedKeys = array_map(static fn (int $id): string => 'hero:'.$id, $settingsIds);
+    sort($expectedKeys);
+    expect($keys)->toBe($expectedKeys);
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->isReferenced($firstOnly))->toBeTrue()
+        ->and($references->isReferenced($secondOnly))->toBeTrue()
+        ->and($references->isReferenced($unused))->toBeFalse();
 });
 
 it('discovers Layout and Home Custom Page Rich Text references without inventing usages', function (): void {

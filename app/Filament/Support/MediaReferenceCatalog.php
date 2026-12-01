@@ -37,6 +37,9 @@ final class MediaReferenceCatalog
     /** @var array<int, list<array<string,mixed>>>|null */
     private ?array $contentReferenceRowsByMediaId = null;
 
+    /** @var array<int,array{setting_id:int,media_ids:list<int>}>|null */
+    private ?array $heroReferencesBySectionId = null;
+
     public function __construct(
         private readonly SiteNodePresentation $presentation,
         private readonly MediaReferenceQuery $referenceQuery,
@@ -332,12 +335,31 @@ final class MediaReferenceCatalog
             || $node->galleryTemplate() !== GalleryTemplate::HeroArtworks) {
             return [];
         }
-        /** @var GalleryHeroSetting|null $settings */
-        $settings = GalleryHeroSetting::query()->where('site_section_id', $node->getKey())->first();
+        return $this->heroReferencesBySectionId()[(int) $node->getKey()]['media_ids'] ?? [];
+    }
 
-        return $settings instanceof GalleryHeroSetting
-            ? $this->referenceQuery->galleryHeroMediaIds($settings)
-            : [];
+    /**
+     * Catalog-local snapshot of page-owned Hero references. Include retained
+     * configurations even when their page no longer uses the Hero template;
+     * destination filtering and reference reporting have different scopes.
+     *
+     * @return array<int,array{setting_id:int,media_ids:list<int>}>
+     */
+    private function heroReferencesBySectionId(): array
+    {
+        if ($this->heroReferencesBySectionId !== null) {
+            return $this->heroReferencesBySectionId;
+        }
+
+        $references = [];
+        foreach (GalleryHeroSetting::query()->whereNotNull('site_section_id')->get(['id', 'site_section_id', 'configuration']) as $settings) {
+            $references[(int) $settings->getAttribute('site_section_id')] = [
+                'setting_id' => (int) $settings->getKey(),
+                'media_ids' => $this->referenceQuery->galleryHeroMediaIds($settings),
+            ];
+        }
+
+        return $this->heroReferencesBySectionId = $references;
     }
 
     private function journalNodes(): EloquentCollection
@@ -540,23 +562,24 @@ final class MediaReferenceCatalog
             }
         }
 
-        foreach (GalleryHeroSetting::query()->with('siteSection')->get(['id', 'site_section_id', 'configuration']) as $setting) {
-            $node = $setting->getRelationValue('siteSection');
-            if (! $node instanceof SiteSection) {
+        foreach ($this->heroReferencesBySectionId() as $sectionId => $reference) {
+            $node = $nodes->get($sectionId);
+            if (! $node instanceof SiteSection || $reference['media_ids'] === []) {
                 continue;
             }
 
-            foreach ($this->referenceQuery->galleryHeroMediaIds($setting) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    'reference_key' => 'hero:'.$setting->getKey(),
-                    'area' => $node->isHome() ? 'home' : 'galleries',
-                    'target_key' => 'hero:'.$setting->getKey(),
-                    'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
-                    'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
-                    'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
-                    'label' => 'Selected Storage Hero candidate',
-                    'url' => $this->presentation->workspaceUrl($node),
-                ]);
+            $row = [
+                'reference_key' => 'hero:'.$reference['setting_id'],
+                'area' => $node->isHome() ? 'home' : 'galleries',
+                'target_key' => 'hero:'.$reference['setting_id'],
+                'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
+                'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
+                'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
+                'label' => 'Selected Storage Hero candidate',
+                'url' => $this->presentation->workspaceUrl($node),
+            ];
+            foreach ($reference['media_ids'] as $mediaId) {
+                $this->appendReferenceRow($rows, $mediaId, $row);
             }
         }
 

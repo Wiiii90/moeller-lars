@@ -113,39 +113,42 @@ final class MediaReferenceQuery
     public function componentMediaIdsByIndex(array $components, bool $publishedOnly = false): array
     {
         $references = [];
-        $ownerByArea = [];
-        $layouts = [];
-        foreach ($components as $component) {
-            if (! is_array($component) || ($component['type'] ?? null) !== 'layout') {
-                continue;
-            }
-            $layouts[$component['id']] = $component;
-            foreach ($component['areas'] ?? [] as $area) {
-                if (is_array($area) && is_string($area['id'] ?? null)) {
-                    $ownerByArea[$area['id']] = $component['id'];
+        $visibleArea = null;
+        if ($publishedOnly) {
+            $ownerByArea = [];
+            $layouts = [];
+            foreach ($components as $component) {
+                if (! is_array($component) || ($component['type'] ?? null) !== 'layout') {
+                    continue;
+                }
+                $layouts[$component['id']] = $component;
+                foreach ($component['areas'] ?? [] as $area) {
+                    if (is_array($area) && is_string($area['id'] ?? null)) {
+                        $ownerByArea[$area['id']] = $component['id'];
+                    }
                 }
             }
-        }
-        $visibleArea = static function (string $areaId) use ($ownerByArea, $layouts): bool {
-            $seen = [];
-            $ownerId = $ownerByArea[$areaId] ?? null;
-            while (is_string($ownerId) && isset($layouts[$ownerId])) {
-                if (isset($seen[$ownerId]) || ! CustomPageSetting::componentPublished($layouts[$ownerId])) {
-                    return false;
+            $visibleArea = static function (string $areaId) use ($ownerByArea, $layouts): bool {
+                $seen = [];
+                $ownerId = $ownerByArea[$areaId] ?? null;
+                while (is_string($ownerId) && isset($layouts[$ownerId])) {
+                    if (isset($seen[$ownerId]) || ! CustomPageSetting::componentPublished($layouts[$ownerId])) {
+                        return false;
+                    }
+                    $seen[$ownerId] = true;
+                    $parent = $layouts[$ownerId]['layout_area_id'] ?? null;
+                    $ownerId = is_string($parent) ? ($ownerByArea[$parent] ?? null) : null;
                 }
-                $seen[$ownerId] = true;
-                $parent = $layouts[$ownerId]['layout_area_id'] ?? null;
-                $ownerId = is_string($parent) ? ($ownerByArea[$parent] ?? null) : null;
-            }
 
-            return true;
-        };
+                return true;
+            };
+        }
         foreach ($components as $index => $component) {
             if (! is_array($component) || ($publishedOnly && ! CustomPageSetting::componentPublished($component))) {
                 continue;
             }
             $areaId = $component['layout_area_id'] ?? null;
-            if ($publishedOnly && is_string($areaId) && ! $visibleArea($areaId)) {
+            if ($visibleArea !== null && is_string($areaId) && ! $visibleArea($areaId)) {
                 continue;
             }
 
