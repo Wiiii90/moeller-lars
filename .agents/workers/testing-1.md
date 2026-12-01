@@ -66,7 +66,7 @@ Testing Worker 2 retired at the user's request; Testing Worker 1 owns subsequent
 ## Latest bounded Dev reconciliation
 
 - Integrated Dev-authored readiness, Exhibition pagination and Pages blocker cases into existing canonical owners (no resurrected ExhibitionOrganizerEditingTest, no obsolete raw preview or Exhibition position, no exact SQL-spelling assertion). Shared Add Description visibility and single-escaped ASCII hyphen title expectations added to existing owners; fixed retired Home navigation settings reference in Pages metrics. Direct Hero media caption row projection now checks independent rights/details and both side arrangements. No runtime or performance claims.
-- Remaining immediate visual-source reconciliation: Journal/Rich Text intrinsic dimension reservation and moving caption width on decode/navigation/resize; retain real browser/manual visual acceptance, no fixed scrollbar pixel assertion.
+- Journal/Rich Text intrinsic dimension reservation now checks validated preview dimensions, nonce-authorized deduplicated figure styles, and repeated rich-text images. Existing browser component owner checks both moving gallery modes against actual measured painted-media width on navigation and viewport changes, including disposal. Actual end-to-end rendering and scrollbar/manual visual acceptance remain qualification items; no fixed scrollbar pixel assertion. This bounded update does not reopen general test preparation. No tests run.
 
 ## Gate
 

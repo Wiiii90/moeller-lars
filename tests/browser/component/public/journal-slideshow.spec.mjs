@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Run the real journal presentation script in an isolated browser DOM.
-// CSS layout and image geometry are intentionally outside this contract.
+// Full page CSS layout is reviewed separately; the caption test below isolates
+// the shared script's actual measured-media behavior in a real browser.
 const source = readFileSync(new URL('../../../../resources/js/journal-presentation.js', import.meta.url), 'utf8');
 
 test('Blog slideshow cycles the real slides and maintains accessible state', async ({ page }) => {
@@ -120,3 +121,53 @@ test('unavailable optional Exhibition tiles remove only their map controls witho
   expect(await page.evaluate(() => window.__mapRemoved)).toBe(true);
   expect(applicationErrors).toEqual([]);
 });
+
+
+for (const mode of ['slideshow', 'carousel']) {
+  test(mode + ' tracks the active painted media width across navigation and resizing and disposes its measurements', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    const image = (w, h) => 'data:image/svg+xml,' + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><rect width="100%" height="100%" fill="gray"/></svg>'
+    );
+    await page.setContent(`<!doctype html><html><head><style>
+      .journal-entry-media > img { display:block; width:min(60vw,260px); height:min(35vw,120px); object-fit:contain; }
+      figcaption { width:var(--journal-caption-width,100%); }
+    </style></head><body>
+      <section data-journal-${mode} aria-label="Test gallery">
+        <button data-journal-slide-prev>Previous image</button>
+        <span data-journal-slide-status></span>
+        <button data-journal-slide-next>Next image</button>
+        <div data-journal-slide><figure class="journal-entry-media">
+          <img src="${image(320,160)}" alt="Landscape" width="320" height="160"><figcaption>Long landscape credit</figcaption>
+        </figure></div>
+        <div data-journal-slide hidden><figure class="journal-entry-media">
+          <img src="${image(80,160)}" alt="Portrait" width="80" height="160"><figcaption>Long portrait credit</figcaption>
+        </figure></div>
+      </section>
+    </body></html>`);
+    await page.addScriptTag({
+      content: source.replace(/^export /gm, '') + '\nwindow.disposeGallery = initializeJournalPresentation();',
+    });
+    const active = page.locator('[data-journal-slide][aria-hidden="false"]');
+    const captionDifference = () => active.evaluate(slide => {
+      const media = slide.querySelector('img');
+      const caption = slide.querySelector('figcaption');
+      if (!media.complete || !media.naturalWidth) return 10000;
+      const rect = media.getBoundingClientRect();
+      const painted = Math.min(rect.width, rect.height * media.naturalWidth / media.naturalHeight);
+      return Math.abs(caption.getBoundingClientRect().width - painted);
+    });
+    await expect.poll(captionDifference).toBeLessThan(1);
+    await page.getByRole('button', { name: 'Next image' }).click();
+    await expect(active.getByAltText('Portrait')).toBeVisible();
+    await expect.poll(captionDifference).toBeLessThan(1);
+    await page.setViewportSize({ width: 240, height: 700 });
+    await expect.poll(captionDifference).toBeLessThan(1);
+    await page.evaluate(() => window.disposeGallery());
+    expect(await page.locator('figcaption').evaluateAll(nodes =>
+      nodes.every(node => !node.style.getPropertyValue('--journal-caption-width'))
+    )).toBe(true);
+    await page.getByRole('button', { name: 'Previous image' }).click();
+    await expect(active.getByAltText('Portrait')).toBeVisible();
+  });
+}
