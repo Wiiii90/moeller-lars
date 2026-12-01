@@ -1,14 +1,17 @@
 <?php
 
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -267,4 +270,46 @@ it('moves components between Layout areas without changing unrelated content', f
     $areas = CustomPageSetting::layoutProjection($blocks)[0]['areas'];
     expect($areas[0]['blocks'])->toBe([])
         ->and(array_column($areas[1]['blocks'], 'title'))->toBe(['Second column', 'Biography']);
+});
+
+it('reuses the validated embedded Page in presentation without relaxing its ownership or publication checks', function (): void {
+    $sections = app(SiteSectionEditorialService::class);
+    $owner = $sections->createCustomPage('Embedded presentation owner', 'embedded-presentation-owner');
+    $other = $sections->createCustomPage('Other presentation owner', 'other-presentation-owner');
+    $settings = CustomPageSetting::query()->where('site_section_id', $owner->getKey())->firstOrFail();
+    $otherSettings = CustomPageSetting::query()->where('site_section_id', $other->getKey())->firstOrFail();
+    app(CustomPageEditorialService::class)->addBlock($settings, [
+        'type' => 'blog', 'published' => true, 'name' => 'Embedded Blog',
+    ]);
+    $settings = $settings->fresh();
+    $block = $settings->components()[0];
+    $renderer = app(CustomPageEmbeddedContent::class);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $presentation = $renderer->presentation($block, $settings);
+        $identityReads = collect(DB::getQueryLog())->filter(static function (array $query): bool {
+            return str_contains($query['query'], 'from "site_sections"')
+                && str_contains($query['query'], '"parent_id" =')
+                && str_contains($query['query'], '"template" =');
+        });
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($identityReads)->toHaveCount(1)
+        ->and($presentation['section']->getKey())->toBe($block['page_id'])
+        ->and($presentation['posts'])->toBeEmpty()
+        ->and($renderer->presentation($block, $otherSettings))->toBeNull()
+        ->and($renderer->presentation([...$block, 'type' => 'exhibitions'], $settings))->toBeNull()
+        ->and($renderer->presentation([...$block, 'page_id' => 0], $settings))->toBeNull();
+
+    $child = SiteSection::query()->findOrFail($block['page_id']);
+    $sections->updatePlacement($child, 'hidden', (int) $owner->getKey());
+
+    expect($renderer->assertValid($block, false, $settings)?->getKey())->toBe($child->getKey())
+        ->and($renderer->presentation($block, $settings))->toBeNull()
+        ->and(fn () => $renderer->assertValid($block, true, $settings))->toThrow(ValidationException::class);
 });
