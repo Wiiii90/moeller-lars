@@ -90,7 +90,7 @@ final class MediaReferenceQuery
 
     /**
      * One canonical reader for direct media and Rich Text references across
-     * Custom Page and Home components. Grid areas are layout ownership,
+     * Custom Page and Home components. Layout areas are content ownership,
      * not duplicate source content or separate publication records.
      *
      * @param  list<mixed>  $components
@@ -100,27 +100,27 @@ final class MediaReferenceQuery
     {
         $ids = [];
         $ownerByArea = [];
-        $grids = [];
+        $layouts = [];
         foreach ($components as $component) {
-            if (! is_array($component) || ($component['type'] ?? null) !== 'grid') {
+            if (! is_array($component) || ($component['type'] ?? null) !== 'layout') {
                 continue;
             }
-            $grids[$component['id']] = $component;
+            $layouts[$component['id']] = $component;
             foreach ($component['areas'] ?? [] as $area) {
                 if (is_array($area) && is_string($area['id'] ?? null)) {
                     $ownerByArea[$area['id']] = $component['id'];
                 }
             }
         }
-        $visibleArea = static function (string $areaId) use ($ownerByArea, $grids): bool {
+        $visibleArea = static function (string $areaId) use ($ownerByArea, $layouts): bool {
             $seen = [];
             $ownerId = $ownerByArea[$areaId] ?? null;
-            while (is_string($ownerId) && isset($grids[$ownerId])) {
-                if (isset($seen[$ownerId]) || ! CustomPageSetting::componentPublished($grids[$ownerId])) {
+            while (is_string($ownerId) && isset($layouts[$ownerId])) {
+                if (isset($seen[$ownerId]) || ! CustomPageSetting::componentPublished($layouts[$ownerId])) {
                     return false;
                 }
                 $seen[$ownerId] = true;
-                $parent = $grids[$ownerId]['layout_area_id'] ?? null;
+                $parent = $layouts[$ownerId]['layout_area_id'] ?? null;
                 $ownerId = is_string($parent) ? ($ownerByArea[$parent] ?? null) : null;
             }
 
