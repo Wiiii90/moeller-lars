@@ -48,6 +48,31 @@ it('restricts title alignment inside the frame and preserves center outside it',
         ->and(PublicContentSetting::general()->getAttribute('header_name_alignment'))->toBe('left');
 });
 
+it('reopens the native title selects with their saved off values and suppresses no-op feedback', function (): void {
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'header_name_visible' => true,
+        'header_name_auto_scale' => true,
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = generalSettingsAuditCount();
+
+    $general = Livewire::test(General::class);
+    foreach (['header_name_auto_scale', 'header_name_visible'] as $field) {
+        $general->assertSet("data.{$field}", '1')
+            ->set("data.{$field}", '0')
+            ->assertDispatched('general-appearance-updated')
+            ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success');
+        expect(PublicContentSetting::general()->fresh()->getAttribute($field))->toBeFalse();
+    }
+
+    $reopened = Livewire::test(General::class)
+        ->assertSet('data.header_name_visible', '0')
+        ->assertSet('data.header_name_auto_scale', '0');
+    $reopened->set('data.header_name_visible', '0')->assertNotDispatched('admin-header-notification');
+    expect(generalSettingsAuditCount())->toBe($before + 2)
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(2);
+});
+
 it('validates and persists the configured Menu type', function (): void {
     $page = Livewire::test(General::class)
         ->assertSet('data.menu_type', 'cyclic_inline')

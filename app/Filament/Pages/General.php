@@ -234,7 +234,7 @@ final class General extends Page
         $data['frame_style'] = PublicAppearance::frameStyle($data['frame_style'] ?? null, fromStorage: true);
         $data['menu_type'] = PublicAppearance::menuType($data['menu_type'] ?? null);
         $data['menu_alignment'] = PublicAppearance::menuAlignment($data['menu_alignment'] ?? null);
-        $data['header_name_visible'] = $data['header_name_visible'] === null ? true : (bool) $data['header_name_visible'];
+        $data['header_name_visible'] = ($data['header_name_visible'] ?? true) ? '1' : '0';
         $data['header_name_text'] = PublicAppearance::headerText($data['header_name_text'] ?? null);
         $data['header_name_alignment'] = PublicAppearance::presentedHeaderAlignment($data['header_name_alignment'] ?? null, $data['header_name_position'] ?? null);
         $data['header_name_mobile_alignment'] = PublicAppearance::headerAlignment($data['header_name_mobile_alignment'] ?? null, 'header_name_mobile_alignment');
@@ -245,7 +245,7 @@ final class General extends Page
         $data['header_name_min_size'] = PublicAppearance::normalizeTitleMinSize($data['header_name_min_size'] ?? null);
         $data['header_divider_mode'] = PublicAppearance::headerDivider($data['header_divider_mode'] ?? null);
         $data['header_divider_color'] = PublicAppearance::normalizeColor($data['header_divider_color'] ?? null, 'header_divider_color');
-        $data['header_name_auto_scale'] = $data['header_name_auto_scale'] === null ? true : (bool) $data['header_name_auto_scale'];
+        $data['header_name_auto_scale'] = ($data['header_name_auto_scale'] ?? true) ? '1' : '0';
         $data['public_page_width'] = PublicAppearance::normalizePageWidth($data['public_page_width'] ?? null);
         $data['public_content_padding'] = PublicAppearance::normalizeContentPadding($data['public_content_padding'] ?? null);
 
@@ -346,7 +346,6 @@ final class General extends Page
                                             ->native()
                                             ->required()
                                             ->live()
-                                            ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
                                             ->afterStateUpdated(self::persist('header_name_visible')),
                                         TextInput::make('header_name_text')
                                             ->label('Text')
@@ -432,7 +431,6 @@ final class General extends Page
                                             ->native()
                                             ->required()
                                             ->live()
-                                            ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
                                             ->afterStateUpdated(self::persist('header_name_auto_scale')),
                                         TextInput::make('header_name_min_size')
                                             ->label('Minimum size')
