@@ -8,7 +8,7 @@ test('General keeps the same Preview frame through autosaves, tab switches and s
   // The canonical Narrow workspace (<=64rem), not viewport width,
   // intentionally hides the parallel Preview. Exercise the wide stage.
   await page.setViewportSize({ width: 2200, height: 1000 });
-  await page.goto('/admin/general');
+  await page.goto('/admin/general', { waitUntil: 'domcontentloaded', timeout: 30_000 });
   const stage = page.locator('.general-appearance-stage');
   const preview = stage.locator('.admin-live-preview');
   const frame = preview.locator('iframe');
@@ -68,7 +68,7 @@ test('General keeps the same Preview frame through autosaves, tab switches and s
 test('General Site icon retains searchable Storage dropdown outside the clipped field pane', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1900, height: 1000 });
-  await page.goto('/admin/general');
+  await page.goto('/admin/general', { waitUntil: 'domcontentloaded', timeout: 30_000 });
 
   const siteIcon = page.locator('.general-site-icon-control');
   const trigger = siteIcon.getByRole('combobox');
