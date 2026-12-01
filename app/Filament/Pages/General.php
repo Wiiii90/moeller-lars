@@ -302,41 +302,43 @@ final class General extends Page
 
                             Group::make([
                                 Group::make([
-                                    MediaAssetSelect::make(
-                                        'favicon_media_asset_id',
-                                        'faviconMediaAsset',
-                                        'Site icon',
-                                        imagesOnly: true,
-                                        includeDimensions: false,
-                                    )
-                                        ->placeholder(__('Choose from Storage'))
-                                        ->selectablePlaceholder(false)
-                                        ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'], merge: true)
-                                        ->nullable()
-                                        ->live()
-                                        ->suffixAction(
-                                            Action::make('removeFavicon')
-                                                ->label('Remove site icon')
-                                                ->icon(AdminIcon::Remove->mini())
-                                                ->iconButton()
-                                                ->color('gray')
-                                                ->extraAttributes(['class' => 'general-site-icon-remove'])
-                                                ->visible(fn (callable $get): bool => filled($get('favicon_media_asset_id')))
-                                                ->action(function ($livewire): void {
-                                                    if ($livewire instanceof self) {
-                                                        $livewire->removeFavicon();
-                                                    }
-                                                }),
+                                    Group::make([
+                                        MediaAssetSelect::make(
+                                            'favicon_media_asset_id',
+                                            'faviconMediaAsset',
+                                            'Site icon',
+                                            imagesOnly: true,
+                                            includeDimensions: false,
                                         )
-                                        ->afterStateUpdated(self::persist('favicon_media_asset_id')),
-
-                                    Select::make('frame_style')
-                                        ->label('Frame style')
-                                        ->options(array_map('__', PublicAppearance::FRAME_STYLES))
-                                        ->native()
-                                        ->required()
-                                        ->live()
-                                        ->afterStateUpdated(self::persist('frame_style')),
+                                            ->placeholder(__('Choose from Storage'))
+                                            ->selectablePlaceholder(false)
+                                            ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'], merge: true)
+                                            ->nullable()
+                                            ->live()
+                                            ->suffixAction(
+                                                Action::make('removeFavicon')
+                                                    ->label('Remove site icon')
+                                                    ->icon(AdminIcon::Remove->mini())
+                                                    ->iconButton()
+                                                    ->color('gray')
+                                                    ->extraAttributes(['class' => 'general-site-icon-remove'])
+                                                    ->visible(fn (callable $get): bool => filled($get('favicon_media_asset_id')))
+                                                    ->action(function ($livewire): void {
+                                                        if ($livewire instanceof self) {
+                                                            $livewire->removeFavicon();
+                                                        }
+                                                    }),
+                                            )
+                                            ->afterStateUpdated(self::persist('favicon_media_asset_id')),
+    
+                                        Select::make('frame_style')
+                                            ->label('Frame style')
+                                            ->options(array_map('__', PublicAppearance::FRAME_STYLES))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('frame_style')),
+                                    ])->columns(['default' => 2])->columnSpanFull(),
                                     self::appearanceSurfaceControls('background', 'Background'),
                                 ])
                                     ->columns(1)
@@ -578,8 +580,7 @@ final class General extends Page
                         ->columns(3)
                         ->extraAttributes(fn ($livewire): array => [
                             'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview',
-                            'x-data' => "{ appearanceTab: 'global', moreSpace: false }",
-                            'x-bind:class' => "{ 'admin-visual-stage--expanded': moreSpace }",
+                            'x-data' => "{ appearanceTab: 'global' }",
                             'aria-label' => 'General settings and live public preview',
                         ])
                         ->columnSpanFull(),

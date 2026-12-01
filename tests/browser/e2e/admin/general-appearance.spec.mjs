@@ -60,12 +60,10 @@ test('General Preview stays mounted through Title saves and reloads with persist
   await chooseAndKeepFrame(divider, originalDivider === 'full' ? 'fine' : 'full');
   await chooseAndKeepFrame(divider, originalDivider);
 
-  // Local tabs and expanded Stage controls must not remount the iframe.
-  await stage.getByRole('button', { name: 'More space' }).click();
+  // Local tabs must not remount the iframe.
   for (const tab of ['Page', 'Global', 'Title']) {
     await stage.getByRole('button', { name: tab, exact: true }).click();
   }
-  await stage.getByRole('button', { name: 'Less space' }).click();
   await expect.poll(() => page.evaluate(() =>
     document.querySelector('.general-appearance-stage__preview iframe') === window.__generalBrowserFrame
   )).toBe(true);
@@ -245,49 +243,6 @@ test('Inside Menu swaps title and navigation sides and stacks above them on phon
     if (initialResponsive && responsive) await save(responsive, initialResponsive);
     await save(visibility, originalVisibility);
     await publicPage.close();
-  }
-});
-
-test('General More space keeps one height through conditional Title fields and tab changes', async ({ page }) => {
-  await signIn(page);
-  await page.setViewportSize({ width: 1900, height: 1000 });
-  await page.goto('/admin/general');
-
-  const stage = page.locator('.general-appearance-stage');
-  await stage.getByRole('button', { name: 'More space' }).click();
-  await stage.getByRole('button', { name: 'Title', exact: true }).click();
-  const visible = stage.locator('[data-appearance-panel="title"]')
-    .getByRole('combobox', { name: 'Title', exact: true });
-  const originalVisibility = await visible.inputValue();
-
-  const save = async value => {
-    if (await visible.inputValue() === value) return;
-    const response = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/livewire/update'));
-    await visible.selectOption(value);
-    expect((await response).ok()).toBe(true);
-  };
-  const height = () => stage.evaluate(el => el.getBoundingClientRect().height);
-  try {
-    await save('1');
-    const expandedHeight = await height();
-    const limits = await page.evaluate(() => ({
-      viewport: innerHeight,
-      fontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
-    }));
-    expect(expandedHeight).toBeLessThan(limits.viewport);
-    expect(expandedHeight).toBeLessThanOrEqual(54 * limits.fontSize + 1);
-
-    await save('0');
-    expect(Math.abs((await height()) - expandedHeight)).toBeLessThan(1);
-    await save('1');
-    expect(Math.abs((await height()) - expandedHeight)).toBeLessThan(1);
-
-    for (const tab of ['Global', 'Menu', 'Page', 'Title']) {
-      await stage.getByRole('button', { name: tab, exact: true }).click();
-      expect(Math.abs((await height()) - expandedHeight)).toBeLessThan(1);
-    }
-  } finally {
-    await save(originalVisibility);
   }
 });
 
