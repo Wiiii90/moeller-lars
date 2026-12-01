@@ -5,12 +5,18 @@ test.setTimeout(90_000);
 
 test('General keeps the same Preview frame through autosaves, tab switches and shared device controls', async ({ page }) => {
   await signIn(page);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // The canonical Narrow workspace (<=64rem), not viewport width,
+  // intentionally hides the parallel Preview. Exercise the wide stage.
+  await page.setViewportSize({ width: 2200, height: 1000 });
   await page.goto('/admin/general');
   const stage = page.locator('.general-appearance-stage');
   const preview = stage.locator('.admin-live-preview');
   const frame = preview.locator('iframe');
   await expect(frame).toHaveCount(1);
+  await expect.poll(() => stage.evaluate(node => {
+    const workspace = node.closest('.admin-workspace');
+    return workspace.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }), { message: 'General fixture must exceed the 64rem workspace preview breakpoint' }).toBeGreaterThan(64);
   await expect(frame).toBeVisible();
   await frame.evaluate(node => { window.generalFrameIdentity = node; });
   const retained = () => frame.evaluate(node => node === window.generalFrameIdentity && node.isConnected && node.clientWidth > 0);

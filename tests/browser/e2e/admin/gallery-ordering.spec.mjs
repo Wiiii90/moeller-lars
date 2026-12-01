@@ -150,11 +150,20 @@ test('Gallery native handle drag persists Working order with one feedback and si
 test('Gallery search, status and readiness block handles until Clear restores native sorting', async ({ page }) => {
     const before = snapshot();
     const controls = page.getByLabel('Gallery controls');
+    const trigger = controls.getByRole('button', { name: 'Filters', exact: true });
+    const openFilters = async () => {
+        if (await trigger.isVisible() && await trigger.getAttribute('aria-expanded') !== 'true') {
+            await trigger.click();
+            await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        }
+    };
     const clear = controls.getByRole('button', { name: 'Clear', exact: true });
+    const status = controls.getByRole('combobox', { name: 'Status', exact: true });
+    const readiness = controls.getByRole('combobox', { name: 'Filter by publish readiness', exact: true });
     for (const apply of [
         () => page.getByPlaceholder('Title, material, dimensions').fill('Browser Sort Artwork'),
-        () => controls.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published'),
-        () => controls.getByRole('combobox', { name: 'Filter by publish readiness', exact: true }).selectOption('ready'),
+        async () => { await openFilters(); await status.selectOption('published'); },
+        async () => { await openFilters(); await readiness.selectOption('ready'); },
     ]) {
         await apply();
         await projection(page, before);
@@ -164,8 +173,16 @@ test('Gallery search, status and readiness block handles until Clear restores na
         for (const control of await handles.all()) await expect(control).toBeDisabled();
         expect(snapshot()).toEqual(before);
         expect(await events(page)).toBe(0);
+        // Compact Gallery places Clear inside the filter popover; scrolling
+        // or a Livewire update can close that popover between actions.
+        await openFilters();
+        await expect(clear).toBeVisible();
         await clear.click();
         for (const artwork of before.working) await expect(handle(page, artwork)).toBeEnabled();
+    }
+    if (await trigger.isVisible() && await trigger.getAttribute('aria-expanded') === 'true') {
+        await trigger.click();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     }
     const [first, middle, last] = before.working;
     await dragBefore(page, last, first);

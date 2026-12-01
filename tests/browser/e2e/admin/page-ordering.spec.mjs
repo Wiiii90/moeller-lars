@@ -215,7 +215,7 @@ test('Custom Page native table drag enters empty Layouts, transfers the final ch
     await page.goto('/admin/pages/custom/' + section);
     const table = page.getByRole('region', { name: 'Page component sequence' });
     const component = name => table.locator('.custom-page-component__header').filter({
-        has: table.getByText(name, { exact: true }),
+        has: page.getByText(name, { exact: true }),
     });
     const destination = name => table.locator('[aria-label="Components inside ' + name + '"]');
     let audits = before.audits;

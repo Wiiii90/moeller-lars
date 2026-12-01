@@ -13,10 +13,19 @@ export async function signIn(page) {
   await expect(page).toHaveURL(/\/admin\/dashboard(?:[/?#]|$)/, { timeout: 60_000 });
 }
 
+/** Filament's semantic dialog wrapper can have zero height: its backdrop
+ * and window container are fixed-position children. Assert the real window,
+ * not the wrapper's bounding box (also when checking dismissal).
+ */
+export function adminDialogWindow(page, name) {
+  return page.getByRole('dialog', { name, exact: true })
+    .locator(':scope > .fi-modal-window-ctn > .fi-modal-window');
+}
+
 /** Create a real Custom Page through its owning dialog, not the Stage editor. */
 export async function createCustomPage(page, title, slug) {
   await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add page', exact: true });
+  const dialog = adminDialogWindow(page, 'Add page');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(title);
   await dialog.getByRole('textbox', { name: 'Public slug', exact: true }).fill(slug);

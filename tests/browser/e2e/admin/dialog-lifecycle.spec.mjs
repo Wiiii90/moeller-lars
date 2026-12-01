@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { adminDialogWindow, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
 test('admin create dialog closes with Escape and can be opened again', async ({ page }) => {
   await signIn(page);
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
 
   const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
   const heading = page.getByRole('heading', { name: 'Add page', exact: true });
@@ -162,7 +163,7 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
     ['Exhibition gallery', ['combobox', 'Presentation']],
   ]) {
     const panel = stage.locator('.admin-option-panel').filter({
-      has: stage.getByRole('switch', { name: label, exact: true }),
+      has: page.getByRole('switch', { name: label, exact: true }),
     });
     const toggle = panel.getByRole('switch', { name: label, exact: true });
     const body = panel.locator('.admin-option-panel__body');
@@ -179,7 +180,7 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
 
   // An enabled panel must remain enabled if its user collapses the fields.
   const details = stage.locator('.admin-option-panel').filter({
-    has: stage.getByRole('switch', { name: 'Override Exhibition Details', exact: true }),
+    has: page.getByRole('switch', { name: 'Override Exhibition Details', exact: true }),
   });
   const enableDetails = details.getByRole('switch', { name: 'Override Exhibition Details', exact: true });
   await details.getByRole('button', { name: 'Expand options', exact: true }).click();
@@ -204,7 +205,7 @@ test('closing a catalog Action leaves no detached listbox and the underlying Sta
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const open = page.getByLabel('Exhibition controls').getByRole('button', { name: 'Add exhibition', exact: true });
-  const dialog = page.getByRole('dialog', { name: 'Add exhibition', exact: true });
+  const dialog = adminDialogWindow(page, 'Add exhibition');
   const listboxes = page.locator('[role="listbox"][aria-label="Saved organizer entries"]');
 
   for (let attempt = 0; attempt < 2; attempt++) {
