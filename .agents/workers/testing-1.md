@@ -46,6 +46,8 @@
 
 - Dev-4 explicitly removed authoring of new per-Artwork ALT overrides (legacy persisted values retained). Gallery create/edit/batch/direct-upload/assignment tests now use Storage ALT and assert no new override, retain historic overrides through both editor surfaces, test repair via canonical MediaAssetEditorialService and exact metadata/no-op boundaries. No new compatibility control; preserve historical effective ALT readiness.
 
+- Storage batch/per-component/retained Hero and inactive Journal usage contracts reconciled into the existing owner; replaced superseded six metrics with displayed file/image/unreferenced counts including empty availability. Notification grouping tests verify adjacency and semantic context, independent system notice and full partial-action audit linkage exceeding prior nine-item cap, recipient isolation. No execution.
+
 ## Next finite slice
 
 - Reconcile pinned production changes after `1293750`, including materials catalog, shared picker, Activity grouping and obsolete component removal. Then resume Gallery ordering/add-placement coverage and historical migration projections. Preserve Testing-2's concurrent work and the existing test-only seeder.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
@@ -12,6 +13,8 @@ use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
+use App\Models\Exhibition;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -105,6 +108,16 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
     ]);
 
     $catalog = app(MediaReferenceCatalog::class);
+
+    $query = MediaAsset::query()->whereIn('id', [$galleryAsset->id, $journalAsset->id, $customAsset->id]);
+    $catalog->eagerLoad($query);
+    $loaded = $query->get()->keyBy('id');
+    foreach ([$galleryAsset, $journalAsset, $customAsset] as $asset) {
+        $batchAsset = $loaded->get($asset->id);
+        expect($batchAsset->relationLoaded('variants'))->toBeFalse();
+        $catalog->loadAssetReferences($asset);
+        expect($catalog->references($batchAsset))->toBe($catalog->references($asset));
+    }
 
     $catalog->loadAssetReferences($galleryAsset);
     expect($catalog->references($galleryAsset))->toBe([[
@@ -266,12 +279,13 @@ it('retains Layout-assigned and Home Rich Text references in Storage regardless 
         ->not->toContain($customEmbedded->id, $homeEmbedded->id);
 });
 
-it('counts available images videos and audio in the six library metrics', function (): void {
+it('counts available files, images and unreferenced media for the library overview', function (): void {
     $referenced = workspaceReferenceAsset('metric-referenced.jpg', bytes: 4);
     workspaceReferenceAsset('metric-image.png', 'image/png', alt: null, bytes: 8);
     workspaceReferenceAsset('metric-video.mp4', 'video/mp4', alt: null, bytes: 12);
     workspaceReferenceAsset('metric-audio.mp3', 'audio/mpeg', alt: null, bytes: 20);
     workspaceReferenceAsset('metric-quarantined.jpg', state: 'quarantined', alt: null, bytes: 100);
+    workspaceReferenceAsset('metric-deleted.jpg', state: 'deleted', alt: null, bytes: 200);
 
     $category = ArtworkCategory::query()->create(['slug' => 'metric-gallery', 'name' => 'Metric gallery']);
     workspaceReferenceNode(SiteSectionType::Gallery->value, 'Metric gallery', categoryId: $category->id);
@@ -292,10 +306,15 @@ it('counts available images videos and audio in the six library metrics', functi
     expect(app(MediaReferenceCatalog::class)->libraryMetrics())->toBe([
         'files' => 4,
         'images' => 2,
-        'videos' => 1,
-        'audio' => 1,
         'unreferenced' => 3,
-        'bytes' => 44,
+    ]);
+
+    MediaAsset::query()->where('state', 'available')->update(['state' => 'quarantined']);
+
+    expect(app(MediaReferenceCatalog::class)->libraryMetrics())->toBe([
+        'files' => 0,
+        'images' => 0,
+        'unreferenced' => 0,
     ]);
 });
 
@@ -305,6 +324,8 @@ it('projects distinct image references within one Layout and removes only those 
     $custom = workspaceReferenceNode(SiteSectionType::CustomPage->value, 'Biography');
     $layout = CustomPageSetting::layoutBlock(false);
     $area = $layout['areas'][0]['id'];
+    testStoredImageThumbnail($asset);
+    testStoredImageThumbnail($survivor);
     $settings = $custom->customPageSetting()->create(['blocks' => [
         $layout,
         ['type' => 'image', 'published' => true, 'media_asset_id' => $asset->id,
@@ -317,6 +338,10 @@ it('projects distinct image references within one Layout and removes only those 
             'body' => '<p>Unrelated biography</p>', 'layout_area_id' => $area],
     ]]);
     $original = $settings->components();
+    $references = app(MediaReferenceQuery::class);
+    expect($references->componentMediaIdsByIndex($original))->toBe([1 => [$asset->id], 2 => [$survivor->id], 3 => [$asset->id]])
+        ->and($references->componentMediaIds($original))->toBe([$asset->id, $survivor->id])
+        ->and($references->componentMediaIds($original, publishedOnly: true))->toBe([]);
     $catalog = app(MediaReferenceCatalog::class);
     $catalog->loadAssetReferences($asset);
     $rows = collect($catalog->references($asset));
@@ -337,4 +362,157 @@ it('projects distinct image references within one Layout and removes only those 
         ->and(app(MediaReferenceQuery::class)->isReferenced($deletedAsset))->toBeFalse()
         ->and(app(MediaReferenceQuery::class)->isReferenced($survivor))->toBeTrue()
         ->and($afterDeleteCatalog->references($deletedAsset))->toBe([]);
+});
+
+it('combines Hero and standard Gallery destinations while retaining disabled Hero candidates', function (): void {
+    $shared = workspaceReferenceAsset('hero-shared.jpg');
+    $firstOnly = workspaceReferenceAsset('hero-first-disabled.jpg');
+    $secondOnly = workspaceReferenceAsset('hero-second.jpg');
+    $standardOnly = workspaceReferenceAsset('standard-only.jpg');
+    $unused = workspaceReferenceAsset('hero-unused.jpg');
+    $heroPages = [];
+    $settingsIds = [];
+    foreach (['First Hero' => [$shared, $firstOnly], 'Second Hero' => [$shared, $secondOnly]] as $name => $assets) {
+        $page = workspaceReferenceNode(
+            SiteSectionType::Gallery->value,
+            $name,
+            GalleryTemplate::HeroArtworks->value,
+        );
+        $settings = new GalleryHeroSetting([
+            'configuration' => [
+                'group_source' => 'automatic',
+                'dummy_galleries' => [[
+                    'id' => -1,
+                    'name' => 'Retained candidates',
+                    'enabled' => false,
+                    'members' => array_map(static fn (MediaAsset $asset): array => [
+                        'media_asset_id' => (int) $asset->getKey(),
+                        'enabled' => false,
+                    ], $assets),
+                ]],
+            ],
+        ]);
+        $settings->setAttribute('site_section_id', $page->getKey());
+        $settings->save();
+        $heroPages[] = $page;
+        $settingsIds[] = (int) $settings->getKey();
+    }
+    $category = ArtworkCategory::query()->create(['slug' => 'hero-standard-usage', 'name' => 'Standard source']);
+    $standard = workspaceReferenceNode(SiteSectionType::Gallery->value, 'Standard source', GalleryTemplate::Standard->value, $category->id);
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $category->id,
+        'slug' => 'standard-hero-usage',
+        'title' => 'Standard artwork',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+    ArtworkMedia::query()->create([
+        'artwork_id' => $artwork->id,
+        'media_asset_id' => $standardOnly->id,
+        'role' => 'primary',
+        'position' => 0,
+    ]);
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$heroPages[0]->id))->toBe([$shared->id, $firstOnly->id])
+        ->and($idsFor('node:'.$heroPages[1]->id))->toBe([$shared->id, $secondOnly->id])
+        ->and($idsFor('node:'.$standard->id))->toBe([$standardOnly->id])
+        ->and($idsFor('kind:'.SiteSectionType::Gallery->value))->toBe([$shared->id, $firstOnly->id, $secondOnly->id, $standardOnly->id]);
+
+    $catalog->loadAssetReferences($shared);
+    $keys = array_column($catalog->references($shared), 'reference_key');
+    sort($keys);
+    $expectedKeys = array_map(static fn (int $id): string => 'hero:'.$id, $settingsIds);
+    sort($expectedKeys);
+    expect($keys)->toBe($expectedKeys);
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->isReferenced($firstOnly))->toBeTrue()
+        ->and($references->isReferenced($secondOnly))->toBeTrue()
+        ->and($references->isReferenced($unused))->toBeFalse();
+});
+
+it('preserves component identity while deduplicating media across direct and Rich Text references', function (): void {
+    $layout = CustomPageSetting::layoutBlock(false);
+    $components = [
+        $layout,
+        ['type' => 'image', 'published' => true, 'media_asset_id' => 101, 'layout_area_id' => $layout['areas'][0]['id']],
+        ['type' => 'text', 'published' => true, 'body' => '![First](media:101) ![Again](media:101) <img data-id="102" src="media:102">'],
+        ['type' => 'video', 'published' => false, 'media_asset_id' => 103],
+        ['type' => 'text', 'body' => 'No media'],
+        ['type' => 'image', 'media_asset_id' => null],
+    ];
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->componentMediaIdsByIndex($components))->toBe([
+        1 => [101],
+        2 => [101, 102],
+        3 => [103],
+    ])->and($references->componentMediaIds($components))->toBe([101, 102, 103])
+        ->and($references->componentMediaIdsByIndex($components, publishedOnly: true))->toBe([2 => [101, 102]])
+        ->and($references->componentMediaIds($components, publishedOnly: true))->toBe([101, 102])
+        ->and($references->componentMediaIds([]))->toBe([]);
+});
+
+it('combines Journal Usage across pages without losing inactive template references', function (): void {
+    $shared = workspaceReferenceAsset('journal-shared.jpg');
+    $blogOnly = workspaceReferenceAsset('journal-blog-only.jpg');
+    $exhibitionOnly = workspaceReferenceAsset('journal-exhibition-only.jpg');
+    $unused = workspaceReferenceAsset('journal-unused.jpg');
+    $blogPage = workspaceReferenceNode(SiteSectionType::Journal->value, 'Blog source', JournalTemplate::Exhibitions->value);
+    $exhibitionPage = workspaceReferenceNode(SiteSectionType::Journal->value, 'Exhibition source', JournalTemplate::Blog->value);
+
+    $post = BlogPost::query()->create([
+        'site_section_id' => $blogPage->id,
+        'slug' => 'retained-blog-post',
+        'title' => 'Retained Blog',
+        'body' => '![Blog](media:'.$blogOnly->id.')',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+    $exhibition = Exhibition::query()->create([
+        'site_section_id' => $exhibitionPage->id,
+        'slug' => 'retained-exhibition',
+        'title' => 'Retained Exhibition',
+        'description' => '<img data-id="'.$exhibitionOnly->id.'" src="media:'.$exhibitionOnly->id.'">',
+        'state' => 'draft',
+    ]);
+    foreach ([['blog_post_id' => $post->id], ['exhibition_id' => $exhibition->id]] as $owner) {
+        JournalEntryMedia::query()->create([
+            ...$owner,
+            'media_asset_id' => $shared->id,
+            'role' => JournalEntryMedia::ROLE_COVER,
+            'position' => 0,
+        ]);
+    }
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$blogPage->id))->toBe([$shared->id, $blogOnly->id])
+        ->and($idsFor('node:'.$exhibitionPage->id))->toBe([$shared->id, $exhibitionOnly->id])
+        ->and($idsFor('kind:'.SiteSectionType::Journal->value))->toBe([$shared->id, $blogOnly->id, $exhibitionOnly->id]);
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->mediaIdsForJournalSections([]))->toBe([])
+        ->and($references->isReferenced($blogOnly))->toBeTrue()
+        ->and($references->isReferenced($exhibitionOnly))->toBeTrue()
+        ->and($references->isReferenced($unused))->toBeFalse();
+
+    foreach ([[$blogOnly, 'blog:'.$post->id], [$exhibitionOnly, 'exhibition:'.$exhibition->id]] as [$asset, $target]) {
+        $catalog->loadAssetReferences($asset);
+        expect(array_column($catalog->references($asset), 'reference_key'))->toBe([$target.':rich-text']);
+    }
 });

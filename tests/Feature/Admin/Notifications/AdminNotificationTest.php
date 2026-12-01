@@ -2,6 +2,9 @@
 
 use App\Domain\Admin\AdminMediaUploadFeedback;
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\AdminNotificationActivity;
+use App\Domain\Admin\AdminAuditService;
+use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\DashboardFeed;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
@@ -211,4 +214,27 @@ it('keeps Dashboard Notification reads isolated to the authenticated user', func
     expect($page['total'])->toBe(1)
         ->and($page['items'][0]['notification_id'])->toBe($first->getKey())
         ->and(app(DashboardFeed::class)->entry('notification:'.$second->getKey()))->toBeNull();
+});
+
+it('retains the complete Activity evidence of a partial outcome despite an independent system notice', function (): void {
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $audit = app(AdminAuditService::class);
+    $notifier = app(AdminNotifier::class);
+    $ids = [];
+    foreach (range(1, 12) as $entityId) {
+        $event = $audit->record($actor, 'artwork.deleted', 'artwork', $entityId);
+        $ids[] = (int) $event->id;
+    }
+    $notifier->notification('Storage notice', 'Cleanup pending', 'info', activity: AdminNotificationActivity::Independent);
+    $notifier->notification('12 artworks deleted', 'One file could not be removed.', 'warning', activity: AdminNotificationActivity::ActionSummary);
+    $notice = AdminNotification::query()->where('status', 'warning')->sole();
+    expect($notice->title)->toBe('12 artworks deleted')
+        ->and($notice->metadata['audit_event_ids'])->toBe($ids)
+        ->and(app(DashboardFeed::class)->linkedActivityDetails($notice->id))->toHaveCount(12)
+        ->and(AdminNotification::query()->where('status', 'info')->sole()->audit_event_id)->toBeNull()
+        ->and(app(AdminActivityNotificationContext::class)->consumeRecorded())->toBe([]);
+
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    expect(app(DashboardFeed::class)->linkedActivityDetails($notice->id))->toBe([]);
 });
