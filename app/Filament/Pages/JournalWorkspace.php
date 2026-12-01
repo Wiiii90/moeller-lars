@@ -1100,10 +1100,7 @@ final class JournalWorkspace extends Page
                 $entry->getAttribute('ends_on'),
                 RegionalFormats::adminRegion(),
             ) ?? '';
-            $vernissageAt = $entry->getAttribute('vernissage_at');
-            $vernissage = $vernissageAt instanceof CarbonInterface
-                ? RegionalFormats::adminDateTime($vernissageAt)
-                : (filled($entry->getAttribute('opening_text')) ? trim((string) $entry->getAttribute('opening_text')) : null);
+            $vernissage = $entry->vernissageDisplay(admin: true);
 
             return [
                 'id' => (int) $entry->getKey(), 'title' => (string) $entry->getAttribute('title'), 'location' => $location,

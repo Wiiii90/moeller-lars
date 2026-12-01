@@ -311,7 +311,7 @@ final class ExhibitionEditorialService
             'description_enabled' => ['sometimes', 'boolean'],
             'starts_on' => ['nullable', 'string'],
             'ends_on' => ['nullable', 'string'],
-            'vernissage_at' => ['nullable', 'date'],
+            'vernissage_at' => ['nullable'],
             'organizer' => ['nullable', 'string', 'max:240'],
             'venue' => ['nullable', 'string', 'max:240'],
             'location_text' => ['nullable', 'string', 'max:500'],
@@ -361,6 +361,13 @@ final class ExhibitionEditorialService
                 } catch (InvalidArgumentException $exception) {
                     throw ValidationException::withMessages([$field => $exception->getMessage()]);
                 }
+            }
+        }
+        if (array_key_exists('vernissage_at', $payload)) {
+            try {
+                $payload['vernissage_at'] = ExhibitionVernissage::normalize($payload['vernissage_at']);
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['vernissage_at' => $exception->getMessage()]);
             }
         }
         $start = array_key_exists('starts_on', $payload)

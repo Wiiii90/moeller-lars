@@ -33,9 +33,12 @@
                     <button type="button" x-on:click="chooseMode('year')" x-bind:aria-pressed="mode === 'year'">Year</button>
                     <button type="button" x-on:click="chooseMode('month')" x-bind:aria-pressed="mode === 'month'">Month / year</button>
                     <button type="button" x-on:click="chooseMode('day')" x-bind:aria-pressed="mode === 'day'">Exact date</button>
+                    @if ($timeOptions)
+                        <button type="button" x-on:click="chooseMode('time')" x-bind:aria-pressed="mode === 'time'">Time only</button>
+                    @endif
                 </div>
 
-                <div class="admin-partial-date__navigation">
+                <div class="admin-partial-date__navigation" x-show="mode !== 'time'">
                     <button type="button" aria-label="Previous period" x-on:click="shift(-1)">‹</button>
                     <select x-show="mode === 'day'" x-model.number="month" aria-label="Month">
                         <template x-for="(name, index) in monthNames" :key="index">
@@ -73,27 +76,26 @@
                 <div class="admin-partial-date__time" x-show="withTime" aria-label="Time of day">
                     <span class="admin-partial-date__time-label">Time</span>
                     <label class="admin-partial-date__time-input">
-                        <span class="sr-only">Hour</span>
+                        <span>Hour</span>
                         <input type="number" x-show="!is12Hour" min="0" max="23" step="1"
-                            x-model.number="hour" aria-label="Hour (24-hour clock)" />
+                            x-model.number="hour" x-on:change="commitTime()" x-on:keydown.enter.prevent="$event.target.blur()" aria-label="Hour (24-hour clock)" />
                         <input type="number" x-show="is12Hour" min="1" max="12" step="1"
-                            x-model.number="hour12" aria-label="Hour (12-hour clock)" />
+                            x-model.number="hour12" x-on:change="commitTime()" x-on:keydown.enter.prevent="$event.target.blur()" aria-label="Hour (12-hour clock)" />
                     </label>
                     <span aria-hidden="true">:</span>
                     <label class="admin-partial-date__time-input">
-                        <span class="sr-only">Minute</span>
-                        <input type="number" min="0" max="59" step="1" x-model.number="minute" aria-label="Minute" />
+                        <span>Minute</span>
+                        <input type="number" min="0" max="59" step="1" x-model.number="minute" x-on:change="commitTime()" x-on:keydown.enter.prevent="$event.target.blur()" aria-label="Minute" />
                     </label>
-                    <select x-show="is12Hour" x-model="period" aria-label="AM or PM">
+                    <select x-show="is12Hour" x-model="period" x-on:change="commitTime()" aria-label="AM or PM">
                         <option value="AM">AM</option>
                         <option value="PM">PM</option>
                     </select>
-                    <button type="button" class="admin-partial-date__apply"
-                        x-bind:disabled="!canApplyDateTime" x-on:click="applyDateTime()">Apply</button>
                 </div>
+                <p class="admin-form-error" x-show="withTime && timeError" x-text="timeError" role="alert"></p>
 
                 <div class="admin-partial-date__footer">
-                    <button type="button" x-on:click="clear()" x-bind:disabled="!value">Clear date</button>
+                    <button type="button" x-on:click="clear()" x-bind:disabled="!value">{{ $timeOptions ? 'Clear' : 'Clear date' }}</button>
                 </div>
             </section>
         </template>

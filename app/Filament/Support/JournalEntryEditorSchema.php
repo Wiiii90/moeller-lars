@@ -338,7 +338,7 @@ final class JournalEntryEditorSchema
                 AdminPartialDateControl::makeDateTime(
                     'vernissage_at',
                     'Vernissage',
-                    'Vernissage is the opening event date and time, separate from the exhibition duration. Starts is the exhibition start; Ends is its last day. For a one-day exhibition, fill only Starts and leave Ends empty.',
+                    'Vernissage is the opening event date and time, or a time only if no date is needed. It is separate from the exhibition duration. Starts is the exhibition start; Ends is its last day. For a one-day exhibition, fill only Starts and leave Ends empty.',
                 ),
                 AdminPartialDateControl::make('starts_on', __('Starts'), region: RegionalFormats::adminRegion()),
                 AdminPartialDateControl::make('ends_on', __('Ends'), region: RegionalFormats::adminRegion()),
