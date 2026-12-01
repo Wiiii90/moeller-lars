@@ -97,3 +97,57 @@ it('fails atomically for an inconsistent old Committed Artwork date instead of i
     }
     expect(DB::table('committed.artworks')->where('id', $id)->value('work_date'))->toBe('2027-06-02');
 });
+
+/** This forward-only cutover retains authored text in both publication schemas. */
+function artworkDescriptionVisibilityMigration(): Migration
+{
+    return require database_path('migrations/2026_12_01_000040_add_artwork_description_visibility.php');
+}
+
+it('preserves existing Artwork descriptions as visible in both publication schemas at cutover', function (): void {
+    // Reconstruct only the missing legacy field inside the isolated database
+    // transaction; never run this against the persistent Preview database.
+    foreach (['public', 'committed'] as $schema) {
+        DB::statement("ALTER TABLE {$schema}.artworks DROP COLUMN description_enabled");
+    }
+
+    $id = (int) DB::table('public.artworks')->insertGetId([
+        'artwork_category_id' => null,
+        'slug' => 'legacy-artwork-description',
+        'title' => 'Artwork with historical description',
+        'description' => '<p>Working editorial text</p>',
+        'analytics_key' => (string) Str::uuid(),
+        'state' => 'draft',
+        'position' => 0,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('committed.artworks')->insert(
+        (array) DB::table('public.artworks')->where('id', $id)->first(),
+    );
+    DB::table('committed.artworks')->where('id', $id)
+        ->update(['description' => '<p>Previously published historical text</p>']);
+
+    $migration = artworkDescriptionVisibilityMigration();
+    $migration->up();
+
+    foreach ([
+        'public' => '<p>Working editorial text</p>',
+        'committed' => '<p>Previously published historical text</p>',
+    ] as $schema => $expectedBody) {
+        expect(Schema::hasColumn("{$schema}.artworks", 'description_enabled'))->toBeTrue();
+        $row = DB::table("{$schema}.artworks")->where('id', $id)->first();
+        expect((bool) $row->description_enabled)->toBeTrue()
+            ->and($row->description)->toBe($expectedBody);
+    }
+    app(PublicationSchemaGuard::class)->assertParity();
+
+    // Visibility is editorial state: a later Working change cannot silently
+    // update LIVE and rollback must not erase the stored choice or narrative.
+    DB::table('public.artworks')->where('id', $id)->update(['description_enabled' => false]);
+    $migration->down();
+    expect((bool) DB::table('public.artworks')->where('id', $id)->value('description_enabled'))->toBeFalse()
+        ->and((bool) DB::table('committed.artworks')->where('id', $id)->value('description_enabled'))->toBeTrue()
+        ->and(DB::table('public.artworks')->where('id', $id)->value('description'))->toBe('<p>Working editorial text</p>')
+        ->and(DB::table('committed.artworks')->where('id', $id)->value('description'))->toBe('<p>Previously published historical text</p>');
+});
