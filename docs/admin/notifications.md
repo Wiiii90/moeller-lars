@@ -29,7 +29,7 @@ Background jobs and other server-side processes use the same method with an expl
 
 Pre-authentication messages cannot have an admin mailbox recipient. They may use the same immediate session/header transport, but they do not fabricate an `AdminNotification` owner.
 
-**Architekturbelege und offene Runtime-Grenzen:** Der beschreibende [Notification-Transportgraph](../architecture/admin-notification-transport.md) verfolgt Audit-Context, `firstOrCreate`, Livewire-/Session-Header, JS-FIFO, benutzerspezifische Dashboard-Reads sowie den aus `pruneFor()` ableitbaren Pin/Retention-Grenzfall. Diese Quellprüfung ersetzt keine ausgeführte Akzeptanz des hier normativen Vertrags.
+**Source trace and open runtime boundaries:** The [Notification transport architecture](../architecture/admin-notification-transport.md) follows Audit context, `firstOrCreate`, Livewire/session delivery, JS FIFO, per-user Dashboard reads and the pin/retention boundary inferable from `pruneFor()`. Its source review does **not** replace executed acceptance of this normative contract.
 
 ## Source identity and idempotency
 
@@ -75,13 +75,21 @@ competing descriptions. Non-admin/background services may need a
 different recipient and should not be forced to emit an admin UI event.
 
 **Required proof:** for representative edit/selection/ordering flows
-including Pages/Home heading, Home List/Contact child, General, Journal,
+including Pages/Home heading, native Custom Page Contact, General, Journal,
 Custom Page, Gallery and Storage, exercise the **real** Livewire action/
 form-update path. Assert persisted data, Activity and **action-level Notification cardinality**: one for a single-Activity edit, **one aggregate message** for one submitted action with multiple eligible Activities, and full `metadata.audit_event_ids`. Assert the matching mailbox row and header event for the actor; separate user actions remain separate Notification calls. Repeat the same value and
 test invalid input: no success Notification and no duplicate audit.
 Close/reopen edits to confirm persisted state. A test merely asserting
 a Domain service updated a row does not prove Notification delivery.
 Source inspection and unexecuted tests are hypotheses, not runtime proof.
+
+## Header single-line message geometry
+
+**Current source through `dev@232ef1af` (1 December 2026):** The persistent [`admin-header-notification.blade.php`](../../resources/views/filament/partials/admin-header-notification.blade.php) contains one status-icon grid cell, **one** message-content cell and one timer/count/dismiss cell. The message content contains its title (`strong`), an optional colon, and an optional body (`span`) **in the same inline text flow**, rather than a stacked title/body row. [`notifications.css`](../../resources/css/admin/notifications.css) uses `grid-template-columns: auto minmax(0, 1fr) auto`, `align-items: center`, fixed native Header-control height and `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` on that middle cell. Title/body **never create a second header line**. The status icon is a fixed **1rem** grid and SVG, vertically centered on that line; it must not appear above its message baseline. Keep the existing clear leading icon rail and separate trailing control rail; do not make a wider inner box or adjust body font size until the real available width is exhausted.
+
+[`admin-notifications.js`](../../resources/js/admin-notifications.js) sets the title and body with `textContent` (not HTML injection), shows the colon only when the body exists, and sets the content element's native `title` tooltip to the **complete message** even when it is ellipsized. The timer, pending-count chip and X dismiss retain their own right-side positions and queue lifecycle, and reduced-motion behavior remains accepted by the same CSS owner. The source **does not truncate the durable mailbox fields to one line**; this is a Header-only presentation rule.
+
+**Validation boundary:** Inspect actual long canonical Activity headlines, explicit action Notifications, localization expansions and mobile Header with timer/count, and compare icon-to-text alignment and tooltip accessibility in real Filament/Livewire browsers. CSS and JS source alone establish the intended one-line geometry, **not** which long messages were seen by users, an executed Screenshot/browser result or a guarantee of screen-reader tooltip access. Fix accidental multi-line headings in the *single header presentation owner* where possible, without imposing one-line limits on Dashboard messages or replacing the canonical notifier.
 
 ## Header shell
 
