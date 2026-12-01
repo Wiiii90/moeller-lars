@@ -154,6 +154,55 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
     expect($unreferenced->pluck('id')->all())->toBe([$other->id]);
 });
 
+it('keeps broad Gallery Usage as the union of specific Gallery destinations', function (): void {
+    $shared = workspaceReferenceAsset('shared-gallery-usage.jpg');
+    $firstOnly = workspaceReferenceAsset('first-gallery-usage.jpg');
+    $secondOnly = workspaceReferenceAsset('second-gallery-usage.jpg');
+    workspaceReferenceAsset('outside-gallery-usage.jpg');
+
+    $galleries = [];
+    foreach (['First' => [$shared, $firstOnly], 'Second' => [$shared, $secondOnly]] as $name => $assets) {
+        $category = ArtworkCategory::query()->create([
+            'slug' => strtolower($name).'-gallery-usage',
+            'name' => $name,
+        ]);
+        $galleries[] = workspaceReferenceNode(
+            SiteSectionType::Gallery->value,
+            $name,
+            template: 'standard',
+            categoryId: $category->id,
+        );
+
+        foreach ($assets as $position => $asset) {
+            $artwork = Artwork::query()->create([
+                'artwork_category_id' => $category->id,
+                'slug' => strtolower($name).'-gallery-usage-'.$position,
+                'title' => $name.' Artwork '.$position,
+                'state' => 'draft',
+                'position' => $position,
+            ]);
+            ArtworkMedia::query()->create([
+                'artwork_id' => $artwork->id,
+                'media_asset_id' => $asset->id,
+                'role' => 'primary',
+                'position' => 0,
+            ]);
+        }
+    }
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$galleries[0]->id))->toBe([$shared->id, $firstOnly->id])
+        ->and($idsFor('node:'.$galleries[1]->id))->toBe([$shared->id, $secondOnly->id])
+        ->and($idsFor('kind:'.SiteSectionType::Gallery->value))->toBe([$shared->id, $firstOnly->id, $secondOnly->id]);
+});
+
 it('discovers nested Custom Page and Home Rich Text references in saved content without inventing usages', function (): void {
     $customEmbedded = workspaceReferenceAsset('nested-custom-rich-text.jpg');
     $homeEmbedded = workspaceReferenceAsset('home-rich-text.jpg');
