@@ -89,16 +89,30 @@ final class MediaReferenceQuery
     }
 
     /**
-     * One canonical reader for direct media and Rich Text references across
-     * Custom Page and Home components. Layout areas are content ownership,
-     * not duplicate source content or separate publication records.
+     * The unique media set for retention or public eligibility.
      *
      * @param  list<mixed>  $components
      * @return list<int>
      */
     public function componentMediaIds(array $components, bool $publishedOnly = false): array
     {
-        $ids = [];
+        return array_values(array_unique(array_merge(
+            ...array_values($this->componentMediaIdsByIndex($components, $publishedOnly)),
+        )));
+    }
+
+    /**
+     * One canonical reader for direct media and Rich Text references across
+     * Custom Page and Home components. Preserve the document index for each
+     * source component, even when several components share the same asset.
+     * Layout areas are ownership, not duplicate sources or publication records.
+     *
+     * @param  list<mixed>  $components
+     * @return array<int,list<int>>
+     */
+    public function componentMediaIdsByIndex(array $components, bool $publishedOnly = false): array
+    {
+        $references = [];
         $ownerByArea = [];
         $layouts = [];
         foreach ($components as $component) {
@@ -126,7 +140,7 @@ final class MediaReferenceQuery
 
             return true;
         };
-        foreach ($components as $component) {
+        foreach ($components as $index => $component) {
             if (! is_array($component) || ($publishedOnly && ! CustomPageSetting::componentPublished($component))) {
                 continue;
             }
@@ -139,17 +153,17 @@ final class MediaReferenceQuery
             if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
                 $mediaId = $component['media_asset_id'] ?? null;
                 if (is_numeric($mediaId) && (int) $mediaId > 0) {
-                    $ids[] = (int) $mediaId;
+                    $references[$index] = [(int) $mediaId];
+                }
+            } elseif ($type === 'text' && is_string($component['body'] ?? null)) {
+                $ids = RichTextMediaReference::ids($component['body']);
+                if ($ids !== []) {
+                    $references[$index] = $ids;
                 }
             }
-
-            if ($type === 'text' && is_string($component['body'] ?? null)) {
-                $ids = array_merge($ids, RichTextMediaReference::ids($component['body']));
-            }
-
         }
 
-        return array_values(array_unique($ids));
+        return $references;
     }
 
     /** Refresh content-derived references after an in-transaction content mutation. */

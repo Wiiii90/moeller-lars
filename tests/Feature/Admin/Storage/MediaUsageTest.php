@@ -336,6 +336,12 @@ it('keeps distinct media components in one Layout visible to Usage and removes o
         ],
     ]);
     $before = $settings->fresh()->components();
+    $references = app(MediaReferenceQuery::class);
+    expect($references->componentMediaIdsByIndex($before))->toBe([
+        1 => [(int) $asset->id],
+        2 => [(int) $asset->id],
+    ])->and($references->componentMediaIds($before))->toBe([(int) $asset->id])
+        ->and($references->componentMediaIdsByIndex($before, publishedOnly: true))->toBe([]);
 
     $catalog = app(MediaReferenceCatalog::class);
     $catalog->loadAssetReferences($asset);
@@ -368,4 +374,26 @@ it('keeps distinct media components in one Layout visible to Usage and removes o
         ->and($settings->fresh()->components())->toBe([$before[0], $before[3]])
         ->and(app(MediaReferenceQuery::class)->isReferenced($deletedAsset))->toBeFalse()
         ->and($afterDeleteCatalog->references($deletedAsset))->toBe([]);
+});
+
+it('preserves component identity while deduplicating media across direct and Rich Text references', function (): void {
+    $layout = CustomPageSetting::layoutBlock(false);
+    $components = [
+        $layout,
+        ['type' => 'image', 'published' => true, 'media_asset_id' => 101, 'layout_area_id' => $layout['areas'][0]['id']],
+        ['type' => 'text', 'published' => true, 'body' => '![First](media:101) ![Again](media:101) <img data-id="102" src="media:102">'],
+        ['type' => 'video', 'published' => false, 'media_asset_id' => 103],
+        ['type' => 'text', 'body' => 'No media'],
+        ['type' => 'image', 'media_asset_id' => null],
+    ];
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->componentMediaIdsByIndex($components))->toBe([
+        1 => [101],
+        2 => [101, 102],
+        3 => [103],
+    ])->and($references->componentMediaIds($components))->toBe([101, 102, 103])
+        ->and($references->componentMediaIdsByIndex($components, publishedOnly: true))->toBe([2 => [101, 102]])
+        ->and($references->componentMediaIds($components, publishedOnly: true))->toBe([101, 102])
+        ->and($references->componentMediaIds([]))->toBe([]);
 });

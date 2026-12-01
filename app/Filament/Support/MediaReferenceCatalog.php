@@ -529,38 +529,29 @@ final class MediaReferenceCatalog
                 continue;
             }
 
-            foreach ($settings->components() as $index => $component) {
-                $target = [
+            $components = $settings->components();
+            foreach ($this->referenceQuery->componentMediaIdsByIndex($components) as $index => $mediaIds) {
+                $component = $components[$index];
+                $title = $component['type'] === 'text' ? $settings->componentHeadingText($component) : null;
+                $label = match ($component['type']) {
+                    'video' => 'Video component',
+                    'image' => 'Image component',
+                    'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
+                };
+                $row = [
                     'reference_key' => 'node:'.$node->getKey().':component:'.($component['id'] ?? $index),
                     'area' => 'custom-pages',
                     'target_key' => 'node:'.$node->getKey(),
                     'target_label' => $this->nodeLabel($node),
                     'usage_filter' => 'node:'.$node->getKey(),
+                    'type' => 'Custom Page: '.$this->nodeLabel($node),
+                    'label' => $label,
+                    'url' => $this->presentation->workspaceUrl($node),
                 ];
-                $type = $component['type'] ?? null;
-                $mediaId = $component['media_asset_id'] ?? null;
 
-                if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true) && is_numeric($mediaId) && (int) $mediaId > 0) {
-                    $this->appendReferenceRow($rows, (int) $mediaId, [
-                        ...$target,
-                        'type' => 'Custom Page: '.$this->nodeLabel($node),
-                        'label' => $type === 'video' ? 'Video component' : 'Image component',
-                        'url' => $this->presentation->workspaceUrl($node),
-                    ]);
+                foreach ($mediaIds as $mediaId) {
+                    $this->appendReferenceRow($rows, $mediaId, $row);
                 }
-
-                if ($type === 'text' && is_string($component['body'] ?? null)) {
-                    $title = $settings->componentHeadingText($component);
-                    foreach (RichTextMediaReference::ids($component['body']) as $richTextMediaId) {
-                        $this->appendReferenceRow($rows, $richTextMediaId, [
-                            ...$target,
-                            'type' => 'Custom Page: '.$this->nodeLabel($node),
-                            'label' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
-                            'url' => $this->presentation->workspaceUrl($node),
-                        ]);
-                    }
-                }
-
             }
         }
 
