@@ -23,7 +23,7 @@ beforeEach(function (): void {
 
 require_once __DIR__.'/GalleryFixtures.php';
 
-it('creates an Artwork with existing Storage media without manufacturing an ALT override', function (): void {
+it('creates an Artwork with existing Storage media and retains authored Description visibility without manufacturing an ALT override', function (bool $visible): void {
     $gallery = galleryFixtureCategory();
     $asset = galleryFixtureAsset('image/jpeg', 'Painted landscape with bright green hills');
     testStoredImageThumbnail($asset);
@@ -31,23 +31,28 @@ it('creates an Artwork with existing Storage media without manufacturing an ALT 
 
     Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('addArtwork')
+        ->assertActionDataSet(['description_enabled' => true])
         ->fillForm([
             'title' => 'New publishable draft',
             'slug' => 'new-publishable-draft',
             'artwork_date' => null,
             'dimension_unit' => 'cm',
             'primary_media_asset_id' => $asset->getKey(),
+            'description_enabled' => $visible,
+            'description' => '<p>Authored creation notes</p>',
         ])
         ->callMountedAction()
         ->assertHasNoFormErrors();
 
     $artwork = Artwork::query()->where('slug', 'new-publishable-draft')->firstOrFail();
     expect($artwork->state)->toBe('draft')
+        ->and($artwork->description_enabled)->toBe($visible)
+        ->and($artwork->description)->toBe('<p>Authored creation notes</p>')
         ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
         ->and($asset->fresh()->alt_text)->toBe('Painted landscape with bright green hills');
 
     expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
-});
+})->with(['visible' => true, 'hidden but retained' => false]);
 
 it('clears a draft primary Media File from Edit without deleting the shared Storage original', function (): void {
     $gallery = galleryFixtureCategory();

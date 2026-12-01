@@ -35,14 +35,14 @@ it('lists only committed canonical numeric Journal entry routes, never drafts or
         DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
     $editor = app(SiteSectionEditorialService::class);
-    $published = $editor->createJournal('Open Journal', 'published-sitemap-journal', JournalTemplate::Blog->value);
+    $published = $editor->createJournal('Studio & archive', 'published-sitemap-journal', JournalTemplate::Blog->value);
     $editor->updatePlacement($published, 'published', null);
     $hidden = $editor->createJournal('Unpublished Journal', 'draft-sitemap-journal', JournalTemplate::Blog->value);
     $posts = app(BlogEditorialService::class);
     $create = static fn ($section, string $title) => $posts->createDraft([
         'site_section_id' => $section->id, 'title' => $title, 'body' => '<p>Editorial content</p>',
     ]);
-    $numeric = $create($published, 'New article');
+    $numeric = $create($published, 'New article & archive');
     $legacy = $create($published, 'Imported article');
     $legacy->forceFill(['slug' => 'imported-old-slug'])->save();
     $draft = $create($published, 'Draft article');
@@ -74,6 +74,9 @@ it('lists only committed canonical numeric Journal entry routes, never drafts or
             'https://artist.example.test/draft-sitemap-journal',
             'https://artist.example.test/draft-sitemap-journal/'.$hiddenEntry->id);
     expect(array_values(array_unique($listed)))->toBe($listed);
-    $this->get('/published-sitemap-journal/'.$numeric->id)->assertOk();
+    $this->get('/published-sitemap-journal')->assertOk()
+        ->assertSee('<title>Studio &amp; archive - Lars Möller</title>', false);
+    $this->get('/published-sitemap-journal/'.$numeric->id)->assertOk()
+        ->assertSee('<title>New article &amp; archive - Lars Möller</title>', false);
     $this->get('/published-sitemap-journal/'.$legacy->id)->assertOk();
 });

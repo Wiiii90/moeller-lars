@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Artwork\ArtworkInformation;
 use App\Models\Artwork;
+use App\Models\MediaAsset;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Str;
 
@@ -39,3 +41,22 @@ it('renders complete authored Artwork captions without inventing missing facts',
             ->and($html)->not->toContain('Narrative is shown separately.');
     }
 });
+
+it('renders direct Hero media through the same caption rows with independent details and rights', function (bool $rightsRight): void {
+    $asset = new MediaAsset([
+        'credit' => 'Studio & archive', 'copyright_notice_mode' => MediaAsset::COPYRIGHT_OVERRIDE,
+        'copyright_notice' => 'Artist copyright',
+    ]);
+    $rows = ArtworkInformation::mediaRows($asset, 'Direct media', true, true, true, $rightsRight);
+    $rightsSide = $rightsRight ? 'right' : 'left';
+    $detailsSide = $rightsRight ? 'left' : 'right';
+    expect($rows)->toHaveCount(1)
+        ->and(array_column($rows[0][$rightsSide], 'field'))->toBe(['credits', 'copyright'])
+        ->and($rows[0][$detailsSide])->toBe([['field' => 'title', 'text' => 'Direct media']]);
+    $html = Blade::render('<x-artwork-caption :rows="$rows" />', ['rows' => $rows]);
+    expect($html)->toContain('Studio &amp; archive', 'Artist copyright', 'Direct media');
+    $onlyRights = ArtworkInformation::mediaRows($asset, 'Direct media', false, true, false, $rightsRight);
+    expect($onlyRights[0][$detailsSide])->toBe([])
+        ->and(array_column($onlyRights[0][$rightsSide], 'field'))->toBe(['credits'])
+        ->and(ArtworkInformation::mediaRows($asset, 'Direct media', false, false, false, $rightsRight))->toBe([]);
+})->with(['rights left' => false, 'rights right' => true]);
