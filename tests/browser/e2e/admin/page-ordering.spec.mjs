@@ -1,28 +1,35 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
+test.use({ viewport: { width: 1800, height: 1200 } });
 
 // Read-only evidence from the independently verified disposable browser DB.
-function snapshot() {
+function readDatabase(query) {
     const container = process.env.PLAYWRIGHT_DATABASE_CONTAINER;
     const database = process.env.PLAYWRIGHT_DATABASE_NAME;
     const user = process.env.PLAYWRIGHT_DATABASE_USER;
     expect(container, 'Supply the verified disposable PostgreSQL container').toBeTruthy();
     expect(database).toBeTruthy();
     expect(user).toBeTruthy();
-    const query = `select json_build_object(
+    return JSON.parse(execFileSync('docker', ['exec', container, 'psql', '-XAt', '-U', user,
+        '-d', database, '-c', query], { encoding: 'utf8' }).trim());
+}
+
+function snapshot() {
+    return readDatabase(`select json_build_object(
         'pages', (select json_agg(p order by p.parent_id nulls first, p.position, p.id)
-            from (select id, parent_id, position, type, title from site_sections) p),
+            from (select id, parent_id, position, is_home, type, title from public.site_sections) p),
+        'committed', (select json_agg(p order by p.id) from
+            (select id, parent_id, position, is_home from committed.site_sections) p),
         'audits', (select count(*) from audit_events),
         'lastAudit', (select max(id) from audit_events),
         'notifications', coalesce((select json_agg(n order by n.id) from
             (select id, source_id, status from admin_notifications) n), '[]'::json),
         'reorders', (select count(*) from audit_events where action = 'site_section.reordered')
-    )`;
-    return JSON.parse(execFileSync('docker', ['exec', container, 'psql', '-XAt', '-U', user,
-        '-d', database, '-c', query], { encoding: 'utf8' }).trim());
+    )`);
 }
 
 const row = (page, id) => page.locator(`[data-section-id="${id}"]`);
@@ -30,7 +37,7 @@ const roots = state => state.pages.filter(p => p.parent_id === null).sort((a, b)
 
 async function expectProjection(page, state) {
     const ordered = roots(state);
-    expect(ordered[0].type).toBe('home');
+    expect(ordered[0].is_home).toBe(true);
     await expect.poll(() => page.locator('[data-depth="0"]').evaluateAll(nodes => nodes.map(n => Number(n.dataset.sectionId))))
         .toEqual(ordered.map(p => p.id));
     for (const [index, item] of ordered.entries()) {
@@ -39,28 +46,39 @@ async function expectProjection(page, state) {
     await expect(row(page, ordered[0].id).locator('[data-hierarchy-drag-handle]')).toHaveCount(0);
 }
 
-async function drag(page, handle, target, fraction = 0.35) {
+// Measure the native receiver after starting the pointer gesture. Empty child
+// groups deliberately occupy no resting height and become targets during drag.
+async function drag(page, handle, target, fraction = 0.35, parentRow = null) {
+    await (parentRow ?? target).scrollIntoViewIfNeeded();
     await handle.scrollIntoViewIfNeeded();
-    await target.scrollIntoViewIfNeeded();
     const from = await handle.boundingBox();
-    const to = await target.boundingBox();
     expect(from).not.toBeNull();
-    expect(to).not.toBeNull();
-    const position = await target.getAttribute('data-section-id')
-        ? await target.locator('.admin-position').boundingBox() : null;
-    // Root ordering uses the position rail, outside nested child drop zones.
-    const x = position ? position.x + position.width / 2 : to.x + to.width / 2;
-    if (await target.getAttribute('data-drop-target') === 'true') {
-        // The child seam receives pointer events only after sorting starts.
-        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, { steps: 5 });
+    const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    try {
+        await page.mouse.move(start.x + 12, start.y, { steps: 6 });
+        if (parentRow !== null) {
+            await expect.poll(async () => (await target.boundingBox())?.height ?? 0,
+                { message: 'Eligible empty child group must expose a native landing area during drag' }).toBeGreaterThan(0);
+        }
+        const to = await target.boundingBox();
+        expect(to).not.toBeNull();
+        const rail = parentRow === null ? await target.locator('.admin-position').boundingBox() : null;
+        const x = rail ? rail.x + rail.width / 2 : to.x + to.width / 2;
         const y = to.y + to.height * fraction;
-        await page.mouse.move(x, y, { steps: 20 });
-        await page.mouse.move(x, y);
+        await page.mouse.move(x, y, { steps: 18 });
+        // Sortable can move the placeholder while the pointer traverses the list.
+        // Re-evaluate the receiving group, not stale coordinates from idle DOM.
+        if (parentRow !== null) {
+            const receiver = await target.boundingBox();
+            expect(receiver).not.toBeNull();
+            await page.mouse.move(receiver.x + receiver.width / 2, receiver.y + receiver.height * fraction, { steps: 5 });
+        } else {
+            await page.mouse.move(x, y);
+        }
+    } finally {
         await page.mouse.up();
-    } else {
-        await handle.dragTo(target, { targetPosition: { x: x - to.x, y: to.height * fraction } });
     }
 }
 
@@ -70,6 +88,7 @@ async function expectChange(page, before, eventCount) {
     await expect.poll(() => added(snapshot()).length).toBe(1);
     const after = snapshot();
     expect(after.audits).toBe(before.audits + 1);
+    expect(after.committed).toEqual(before.committed);
     expect(added(after)).toEqual([{ id: added(after)[0].id, source_id: `activity:${after.lastAudit}`, status: 'success' }]);
     await expect.poll(() => page.evaluate(() => window.pageOrderFeedback.length)).toBe(eventCount + 1);
     expect(await page.evaluate(() => window.pageOrderFeedback.at(-1).notification))
@@ -123,7 +142,7 @@ test('Pages native cross-group drag persists hierarchy and filtered views disabl
     const child = before.pages.find(p => p.title === 'Browser fixture page 2');
     const children = page.getByRole('rowgroup', { name: `Child pages under ${parent.title}`, exact: true });
     await expect(children).toHaveAttribute('data-drop-target', 'true');
-    await drag(page, row(page, child.id).getByRole('button', { name: /^Drag / }), children, 0.5);
+    await drag(page, row(page, child.id).getByRole('button', { name: /^Drag / }), children, 0.5, row(page, parent.id));
     const nested = await expectChange(page, before, 0);
     expect(nested.pages.find(p => p.id === child.id)).toMatchObject({ parent_id: parent.id, position: 10 });
     await expect(children.locator(`[data-section-id="${child.id}"]`)).toHaveAttribute('data-depth', '1');
@@ -132,11 +151,23 @@ test('Pages native cross-group drag persists hierarchy and filtered views disabl
     await expectProjection(page, nested);
 
     await drag(page, row(page, child.id).getByRole('button', { name: /^Drag / }), row(page, parent.id));
-    const restored = await expectChange(page, nested, 0);
+    let restored = await expectChange(page, nested, 0);
     expect(restored.pages.find(p => p.id === child.id).parent_id).toBeNull();
     await page.reload();
     await expectProjection(page, restored);
     await expect(row(page, child.id)).toHaveAttribute('data-depth', '0');
+
+    // The now-empty destination must accept the child from the opposite side.
+    expect(roots(restored).findIndex(p => p.id === child.id))
+        .toBeLessThan(roots(restored).findIndex(p => p.id === parent.id));
+    await drag(page, row(page, child.id).getByRole('button', { name: /^Drag / }), children, 0.5, row(page, parent.id));
+    const nestedAgain = await expectChange(page, restored, 0);
+    expect(nestedAgain.pages.find(p => p.id === child.id).parent_id).toBe(parent.id);
+    await page.reload();
+    await drag(page, row(page, child.id).getByRole('button', { name: /^Drag / }), row(page, parent.id));
+    restored = await expectChange(page, nestedAgain, 0);
+    expect(restored.pages.find(p => p.id === child.id).parent_id).toBeNull();
+    await page.reload();
 
     await page.getByPlaceholder('Search pages').fill('Browser fixture page');
     const handles = page.locator('[data-hierarchy-drag-handle]');
@@ -150,4 +181,62 @@ test('Pages native cross-group drag persists hierarchy and filtered views disabl
     await page.getByPlaceholder('Search pages').fill('');
     await expect(row(page, child.id).getByRole('button', { name: /^Drag / })).toBeEnabled();
     await expectProjection(page, restored);
+});
+
+test('Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity', async ({ page }) => {
+    const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+    expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
+    const { componentOrdering } = JSON.parse(readFileSync(manifest, 'utf8'));
+    expect(componentOrdering?.id).toBeGreaterThan(0);
+    const section = Number(componentOrdering.id);
+    expect(Number.isSafeInteger(section)).toBe(true);
+
+    const state = () => readDatabase(`select json_build_object(
+        'working', (select blocks from public.custom_page_settings where site_section_id=${section}),
+        'committed', (select blocks from committed.custom_page_settings where site_section_id=${section}),
+        'audits', (select count(*) from audit_events where action='site_section.page_components_reordered')
+    )`);
+    const before = state();
+    const moving = before.working.find(block => block.name === 'Movable statement');
+    const first = before.working.find(block => block.name === 'First Layout');
+    const second = before.working.find(block => block.name === 'Second Layout');
+    expect(moving.layout_area_id ?? null).toBeNull();
+    expect(first.areas).toHaveLength(1);
+    expect(second.areas).toHaveLength(1);
+
+    await page.goto('/admin/pages/custom/' + section);
+    const table = page.getByRole('region', { name: 'Page component sequence' });
+    const component = name => table.locator('.custom-page-component__header').filter({
+        has: table.getByText(name, { exact: true }),
+    });
+    const destination = name => table.locator('[aria-label="Components inside ' + name + '"]');
+    let audits = before.audits;
+    const expectPlacement = async (layout) => {
+        await expect.poll(() => state().working.find(block => block.id === moving.id).layout_area_id)
+            .toBe(layout.areas[0].id);
+        audits += 1;
+        await expect.poll(() => state().audits).toBe(audits);
+        expect(state().working.find(block => block.id === moving.id).body).toBe(moving.body);
+        expect(state().committed).toEqual(before.committed);
+        await expect(destination(layout.name).locator('.custom-page-component__name')).toHaveText([moving.name]);
+    };
+
+    await drag(page, component(moving.name).getByRole('button', { name: /^Drag / }), destination(first.name), 0.5, component(first.name));
+    await expectPlacement(first);
+    await page.reload();
+    await expect(destination(first.name).locator('.custom-page-component__name')).toHaveText([moving.name]);
+
+    await drag(page, component(moving.name).getByRole('button', { name: /^Drag / }), destination(second.name), 0.5, component(second.name));
+    await expectPlacement(second);
+    await expect(destination(first.name).locator('.custom-page-component__name')).toHaveCount(0);
+    await drag(page, component(moving.name).getByRole('button', { name: /^Drag / }), destination(first.name), 0.5, component(first.name));
+    await expectPlacement(first);
+
+    await drag(page, component(moving.name).getByRole('button', { name: /^Drag / }), component(first.name));
+    await expect.poll(() => state().working.find(block => block.id === moving.id).layout_area_id ?? null).toBeNull();
+    await expect.poll(() => state().audits).toBe(audits + 1);
+    await page.reload();
+    await expect(destination(first.name).locator('.custom-page-component__name')).toHaveCount(0);
+    expect(state().working.find(block => block.id === moving.id).body).toBe(moving.body);
+    expect(state().committed).toEqual(before.committed);
 });

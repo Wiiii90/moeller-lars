@@ -17,6 +17,8 @@
 
 - Header notification queue now verifies full danger reason via the native tooltip and removal on advancement/dismissal; updated shortened Dashboard preference label in scroll-lock owner. No cosmetic geometry assertion added.
 
+- Native hierarchy browser owner now measures empty receiver only during a genuine pointer drag, asserts protected Home identity (`is_home`), committed immutability, opposite-side re-entry and Custom Page cross-Layout placement with stable content identity. Existing isolated seeder provides one independent ordering fixture; no second drag framework/runner. Not executed.
+
 ## Open Dev issues and next slices
 
 1. **Dev 2, potential historical data loss:** CustomPageSetting canonicalizer Contact Form drops legacy form_state/status_text despite retained historical-copy assertions. Confirm accepted compatibility before changing assertions.

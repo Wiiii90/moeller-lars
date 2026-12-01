@@ -9,6 +9,7 @@ use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\ContactMessage;
+use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
@@ -193,6 +194,20 @@ final class BrowserProfilingSeeder extends Seeder
                 ]);
             }
         }
+
+        // One independent unpublished page for the shared native hierarchy test.
+        $componentOrdering = SiteSection::query()->create([
+            'type' => SiteSection::TYPE_CUSTOM, 'template' => null,
+            'title' => 'Browser component ordering', 'navigation_label' => 'Browser component ordering',
+            'slug' => 'browser-component-ordering', 'state' => 'hidden',
+            'position' => 1250, 'parent_id' => null,
+        ]);
+        $componentOrdering->customPageSetting()->create(['blocks' => [
+            CustomPageSetting::layoutBlock(true, columns: 1, name: 'First Layout'),
+            ['type' => 'text', 'name' => 'Movable statement', 'published' => true, 'body' => '<p>Preserve this content</p>'],
+            CustomPageSetting::layoutBlock(true, columns: 1, name: 'Second Layout'),
+        ]]);
+        $media['componentOrdering'] = ['id' => $componentOrdering->id];
 
         // Separate editor fixtures keep the interaction test independent of ordering.
         $editor = SiteSection::query()->create([
