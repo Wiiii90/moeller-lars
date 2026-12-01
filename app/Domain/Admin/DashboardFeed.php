@@ -201,7 +201,7 @@ final class DashboardFeed
         [$page, $pages, $offset] = $this->pageState($total, $page, $perPage);
 
         $items = $this->orderedNotifications($query)
-            ->with('auditEvent')
+            ->with('auditEvent.activityOrderingEvent')
             ->offset($offset)
             ->limit($perPage)
             ->get()
@@ -262,7 +262,7 @@ final class DashboardFeed
 
         $contacts = ContactMessage::query()->whereIn('id', $contactIds)->get()->keyBy('id');
         $notifications = AdminNotification::query()
-            ->with('auditEvent')
+            ->with('auditEvent.activityOrderingEvent')
             ->where('user_id', $this->userId() ?? 0)
             ->whereIn('id', $notificationIds)
             ->get()
@@ -667,6 +667,18 @@ final class DashboardFeed
             ? app(AdminActivityPresentation::class)->notificationHeadline($action, $target)
             : null;
         $groupUnit = 'changes';
+
+        // Ordering already has a state-continuous, actor- and publication-
+        // bounded canonical Activity projection. Reuse its real membership.
+        if ($groupKey === null && $status === 'success' && is_string($action)
+            && AdminActionCatalog::definition($action)['family'] === 'ordering') {
+            $projectionId = (int) ($audit?->activityOrderingEvent?->getAttribute('projection_id') ?? 0);
+            if ($projectionId > 0) {
+                $groupKey = 'ordering:'.$projectionId;
+                $orderingTarget = trim((string) ($auditMetadata['ordering']['target_label'] ?? $target));
+                $groupTitle = app(AdminActivityPresentation::class)->notificationHeadline($action, $orderingTarget);
+            }
+        }
 
         // Repeated non-audit feedback may be grouped as identical messages,
         // never as evidence of repeated edits of an inferred object. Use
