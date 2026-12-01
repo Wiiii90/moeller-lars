@@ -25,6 +25,14 @@ final class PublicationVersionService
 ))
 SQL;
 
+    // The override migration activates both panels for existing Exhibitions
+    // so their historical authored settings continue to apply on restore.
+    private const HISTORICAL_EXHIBITION_OVERRIDES_MISSING = "NOT jsonb_exists_any(version_row.payload, ARRAY['override_details_enabled', 'override_defaults_enabled'])";
+
+    private const HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD = '(CASE WHEN '.self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING."
+        THEN version_row.payload || jsonb_build_object('override_details_enabled', true, 'override_defaults_enabled', true)
+        ELSE version_row.payload END)";
+
     /** @var array<int, bool> */
     private array $compatibleHistoricalCheckpoints = [];
 
@@ -591,8 +599,8 @@ SQL,
             // Admin confirmation is now a per-user preference, not published
             // site content. Preserve old immutable snapshots without the field.
             'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled')",
-            'exhibitions' => $this->hasOldExhibitionDates($checkpoint)
-                ? "(version_row.payload - 'date_text')" : 'version_row.payload',
+            'exhibitions' => self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD
+                .($this->hasOldExhibitionDates($checkpoint) ? " - 'date_text'" : ''),
             default => 'version_row.payload',
         };
     }
@@ -623,7 +631,7 @@ SQL,
             // A different schema hash alone is never sufficient: there
             // must be real evidence of at least one specifically supported
             // source-era transformation in this checkpoint's stored rows.
-            $knownCutover = DB::table('publication_version_rows')
+            $knownCutover = DB::table('publication_version_rows AS version_row')
                 ->where('publication_checkpoint_id', $id)
                 ->where(static function ($query): void {
                     $query->where(static function ($rows): void {
@@ -631,7 +639,7 @@ SQL,
                             ->whereRaw("(jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override') OR NOT jsonb_exists(payload, 'description_enabled'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'exhibitions')
-                            ->whereRaw("jsonb_exists(payload, 'date_text')");
+                            ->whereRaw("(jsonb_exists(payload, 'date_text') OR ".self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING.')');
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'artwork_categories')
                             ->whereRaw("(NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home'))");
@@ -760,11 +768,12 @@ SQL,
     /** @return list<array{row_key:string,payload:array<string,mixed>}> */
     private function historicalExhibitionRows(PublicationCheckpoint $checkpoint): array
     {
-        $rows = DB::table('publication_version_rows')
+        $rows = DB::table('publication_version_rows AS version_row')
             ->where('publication_checkpoint_id', $checkpoint->getKey())
             ->where('table_name', 'exhibitions')
             ->orderByRaw('row_key::bigint')
-            ->get(['row_key', 'payload']);
+            ->selectRaw('row_key, '.self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD.' AS payload')
+            ->get();
 
         $result = [];
         foreach ($rows as $row) {

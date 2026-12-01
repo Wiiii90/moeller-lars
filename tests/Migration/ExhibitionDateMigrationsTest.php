@@ -55,6 +55,9 @@ beforeEach(function (): void {
 
 it('converts both publication schemas without rewriting a real immutable historical checkpoint', function (): void {
     previousExhibitionDateSchema();
+    foreach (['public', 'committed'] as $schema) {
+        DB::statement("ALTER TABLE {$schema}.exhibitions DROP COLUMN override_details_enabled, DROP COLUMN override_defaults_enabled");
+    }
     $entry = legacyExhibitionDraft('month-event', 'June 2014');
     $actor = auth()->user();
     $checkpoint = app(PublicationService::class)->commit($actor, 'Old authored Exhibition');
@@ -65,9 +68,12 @@ it('converts both publication schemas without rewriting a real immutable histori
         ->where('table_name', 'exhibitions')->where('row_key', (string) $entry->id)
         ->value('payload');
     $historical = is_string($historical) ? json_decode($historical, true, 512, JSON_THROW_ON_ERROR) : (array) $historical;
-    expect($historical['date_text'])->toBe('June 2014');
+    expect($historical['date_text'])->toBe('June 2014')
+        ->and($historical)->not->toHaveKeys(['override_details_enabled', 'override_defaults_enabled']);
 
     exhibitionDateCutover()->up();
+    $overrides = require database_path('migrations/2026_12_01_000010_add_exhibition_override_panels.php');
+    $overrides->up();
 
     expect(Schema::hasColumn('exhibitions', 'date_text'))->toBeFalse()
         ->and(DB::table('information_schema.columns')
@@ -101,6 +107,9 @@ it('converts both publication schemas without rewriting a real immutable histori
     expect($entry->fresh()->starts_on)->toBe('2014-06')
         ->and($entry->fresh()->ends_on)->toBeNull()
         ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('starts_on'))->toBe('2014-06')
+        ->and($entry->fresh()->override_details_enabled)->toBeTrue()
+        ->and($entry->fresh()->override_defaults_enabled)->toBeTrue()
+        ->and($versions->verifyCheckpointReadOnly($checkpoint->fresh())['differences_from_working'])->toBe(0)
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($originalHash);
 });
 
