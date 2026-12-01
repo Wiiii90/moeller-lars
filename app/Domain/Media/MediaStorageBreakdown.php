@@ -11,7 +11,6 @@ final class MediaStorageBreakdown
     private const AREA_LABELS = [
         'galleries' => 'Galleries',
         'journal' => 'Journal',
-        'cv' => 'CV',
         'home' => 'Home',
         'custom-pages' => 'Custom pages',
         'site-identity' => 'Site identity',
@@ -39,12 +38,12 @@ final class MediaStorageBreakdown
      *
      * @param  array<string, int>  $authoritativeFiles
      * @param  EloquentCollection<int, MediaAsset>  $assets
-     * @param  array<int, list<array{area:string,area_label:string,target_key:string,target_label:string,type:string,label:string,url:?string}>>  $referencesByMediaId
+     * @param  array<int, list<array<string,mixed>>>  $referencesByMediaId
      * @param  list<int>  $referencedIds
      * @return array{
      *   breakdown:list<array{key:string,label:string,bytes:int,files:int,percent:float}>,
      *   file_rows:list<array<string,mixed>>,
-     *   target_breakdown:list<array{key:string,label:string,area:string,area_label:string,bytes:int,files:int}>,
+     *   target_breakdown:list<array{key:string,label:string,area:string,area_label:string,usage_filter:?string,bytes:int,files:int}>,
      *   attention:array<string,mixed>
      * }
      */
@@ -73,7 +72,7 @@ final class MediaStorageBreakdown
             $buckets[$key] = ['bytes' => 0, 'files' => 0];
         }
 
-        /** @var array<string, array{key:string,label:string,area:string,area_label:string,bytes:int,files:int}> $targets */
+        /** @var array<string, array{key:string,label:string,area:string,area_label:string,usage_filter:?string,bytes:int,files:int}> $targets */
         $targets = [];
         /** @var list<array<string, mixed>> $fileRows */
         $fileRows = [];
@@ -89,8 +88,7 @@ final class MediaStorageBreakdown
             $areas = [];
             foreach ($references as $reference) {
                 $area = $reference['area'];
-                $areaLabel = $reference['area_label'];
-                $areas[$area] = $areaLabel;
+                $areas[$area] = self::AREA_LABELS[$area];
             }
 
             $bucket = $this->bucketFor($asset, $referenced, array_keys($areas));
@@ -113,7 +111,8 @@ final class MediaStorageBreakdown
                     'key' => $targetKey,
                     'label' => $reference['target_label'],
                     'area' => $reference['area'],
-                    'area_label' => $reference['area_label'],
+                    'area_label' => self::AREA_LABELS[$reference['area']],
+                    'usage_filter' => $reference['usage_filter'],
                     'bytes' => 0,
                     'files' => 0,
                 ];

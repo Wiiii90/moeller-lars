@@ -170,7 +170,10 @@ final class StorageWorkspaceOverview
             $assets = $query->get();
         }
 
-        $referencesByAssetId = $this->referencesByAssetId($assets);
+        $referencesByAssetId = [];
+        foreach ($assets as $asset) {
+            $referencesByAssetId[(int) $asset->getKey()] = $this->catalog->references($asset);
+        }
         $referencedIds = $this->referenceQuery->referencedIds(
             $assets->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all(),
         );
@@ -181,103 +184,6 @@ final class StorageWorkspaceOverview
             $referencesByAssetId,
             $referencedIds,
         );
-    }
-
-    /**
-     * Add Storage-specific area/target metadata to the canonical concrete
-     * reference rows without changing the shared Files reference payload.
-     *
-     * @return list<array{area:string,area_label:string,target_key:string,target_label:string,type:string,label:string,url:?string}>
-     */
-    private function storageReferences(MediaAsset $asset): array
-    {
-        $rows = [];
-
-        foreach ($this->catalog->references($asset) as $reference) {
-            $type = trim($reference['type']);
-            $label = trim($reference['label']);
-            $url = $reference['url'];
-            [$area, $areaLabel, $targetLabel] = $this->context($type, $label);
-
-            $rows[] = [
-                'area' => $area,
-                'area_label' => $areaLabel,
-                'target_key' => 'reference:'.sha1(implode('|', [$area, $type, $targetLabel, $url ?? ''])),
-                'target_label' => $targetLabel,
-                'type' => $type,
-                'label' => $label,
-                'url' => $url,
-            ];
-        }
-
-        $unique = [];
-        foreach ($rows as $row) {
-            $unique[implode('|', [$row['target_key'], $row['type'], $row['label'], $row['url'] ?? ''])] = $row;
-        }
-
-        return array_values($unique);
-    }
-
-    /**
-     * @param  EloquentCollection<int, MediaAsset>  $assets
-     * @return array<int, list<array{area:string,area_label:string,target_key:string,target_label:string,type:string,label:string,url:?string}>>
-     */
-    private function referencesByAssetId(EloquentCollection $assets): array
-    {
-        $references = [];
-        foreach ($assets as $asset) {
-            $references[(int) $asset->getKey()] = $this->storageReferences($asset);
-        }
-
-        return $references;
-    }
-
-    /** @return array{0:string,1:string,2:string} */
-    private function context(string $type, string $label): array
-    {
-        if (str_starts_with($type, 'Gallery:')) {
-            $gallery = trim(substr($type, strlen('Gallery:')));
-
-            return ['galleries', 'Galleries', $gallery !== '' ? $gallery : 'Gallery'];
-        }
-
-        if (str_starts_with($type, 'Journal:')) {
-            $journalType = trim(substr($type, strlen('Journal:')));
-            $entry = $this->referenceSubject($label);
-            $prefix = $journalType === 'Exhibitions' ? 'Exhibition' : ($journalType === 'Blog' ? 'Blog post' : $journalType);
-
-            return ['journal', 'Journal', trim($prefix.' · '.$entry, ' ·')];
-        }
-
-        if (str_starts_with($type, 'Custom Page:')) {
-            $page = trim(substr($type, strlen('Custom Page:')));
-
-            return ['custom-pages', 'Custom pages', $page !== '' ? $page : 'Custom page'];
-        }
-
-        if ($type === 'CV') {
-            return ['cv', 'CV', $this->referenceSubject($label) ?: 'CV'];
-        }
-
-        if (str_starts_with($type, 'Home:')) {
-            $template = trim(substr($type, strlen('Home:')));
-
-            return ['home', 'Home', $template === '' ? 'Home' : 'Home · '.$template];
-        }
-
-        if ($type === 'Site identity') {
-            return ['site-identity', 'Site identity', 'Site identity'];
-        }
-
-        return ['referenced', $type !== '' ? $type : 'Referenced', $this->referenceSubject($label) ?: ($type !== '' ? $type : 'Referenced')];
-    }
-
-    private function referenceSubject(string $label): string
-    {
-        $parts = preg_split('/\s+—\s+/u', $label, 2);
-        $subject = is_array($parts) ? trim((string) ($parts[0] ?? '')) : trim($label);
-
-        return $subject;
     }
 
     /** @param array<string,mixed> $snapshot @return array<string,int> */
@@ -374,7 +280,6 @@ final class StorageWorkspaceOverview
             'journal' => 'kind:journal',
             'custom-pages' => 'kind:custom',
             'home' => 'home',
-            'cv' => 'cv',
             'site-identity' => 'site-identity',
             'unassigned' => 'unreferenced',
             default => null,

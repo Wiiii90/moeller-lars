@@ -107,25 +107,43 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
     $catalog = app(MediaReferenceCatalog::class);
 
     $catalog->loadAssetReferences($galleryAsset);
-    expect($catalog->references($galleryAsset))->toContainEqual([
+    expect($catalog->references($galleryAsset))->toBe([[
+        'reference_key' => 'artwork:'.$artwork->id.':primary',
+        'area' => 'galleries',
+        'target_key' => 'gallery:'.$category->id,
+        'target_label' => 'Paintings',
+        'usage_filter' => 'node:'.$gallery->id,
         'type' => 'Gallery: Paintings',
         'label' => 'The Red Painting — Primary image',
         'url' => app(SiteNodePresentation::class)->workspaceUrl($gallery),
-    ]);
+        'artwork_id' => $artwork->id,
+        'primary_artwork_id' => $artwork->id,
+    ]]);
 
     $catalog->loadAssetReferences($journalAsset);
-    expect($catalog->references($journalAsset))->toContainEqual([
+    expect($catalog->references($journalAsset))->toBe([[
+        'reference_key' => 'blog:'.$post->id.':cover',
+        'area' => 'journal',
+        'target_key' => 'blog:'.$post->id,
+        'target_label' => 'Blog post · Studio notes',
+        'usage_filter' => null,
         'type' => 'Journal: Blog',
         'label' => 'Studio notes — Cover image',
         'url' => app(SiteNodePresentation::class)->workspaceUrl($journal),
-    ]);
+    ]]);
 
     $catalog->loadAssetReferences($customAsset);
-    expect($catalog->references($customAsset))->toContainEqual([
+    $componentId = $custom->customPageSetting()->firstOrFail()->components()[0]['id'];
+    expect($catalog->references($customAsset))->toBe([[
+        'reference_key' => 'node:'.$custom->id.':component:'.$componentId,
+        'area' => 'custom-pages',
+        'target_key' => 'node:'.$custom->id,
+        'target_label' => 'CV',
+        'usage_filter' => 'node:'.$custom->id,
         'type' => 'Custom Page: CV',
         'label' => 'Image component',
         'url' => app(SiteNodePresentation::class)->workspaceUrl($custom->fresh('customPageSetting')),
-    ]);
+    ]]);
 
     $specificGallery = MediaAsset::query();
     $catalog->applyUsageFilter($specificGallery, 'node:'.$gallery->id);
