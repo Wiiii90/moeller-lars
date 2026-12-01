@@ -33,12 +33,11 @@ async function openFreshEditor(page) {
     return openExistingEditor(page);
 }
 
-async function openExistingEditor(page) {
-    const row = page.locator('.custom-page-component__header[data-component-type="text"]').first();
+async function openExistingEditor(page, row = page.locator('.custom-page-component__header[data-component-type="text"]').first()) {
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Edit', exact: true }).click();
     const modal = adminDialogWindow(page, 'Edit component');
-    await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeVisible({ timeout: 15_000 });
     const shell = modal.locator('.admin-rich-text-editor-shell').first();
     const editable = shell.locator('[contenteditable="true"]');
     await expect(editable).toBeVisible();
@@ -125,13 +124,13 @@ test('independent editors reject a genuinely stale Rich Text save', async ({ pag
 
     await first.editable.fill('First editor saved this');
     const firstSave = page.waitForResponse(savedAction);
-    await first.modal.getByRole('heading', { name: 'Edit component' }).click();
+    await first.modal.getByRole('textbox', { name: 'Name', exact: true }).click();
     expect((await firstSave).ok()).toBe(true);
     await expect.poll(async () => (await firstFeedback()).some(message => message.status === 'success')).toBe(true);
 
     await second.editable.fill('Second editor attempted this');
     const secondSave = otherPage.waitForResponse(savedAction);
-    await second.modal.getByRole('heading', { name: 'Edit component' }).click();
+    await second.modal.getByRole('textbox', { name: 'Name', exact: true }).click();
     expect((await secondSave).ok()).toBe(true);
     // Validation is surfaced by the canonical AdminNotifier, not solely
     // by a field-local error on the mounted dialog. HTTP 200 is not success.
@@ -376,15 +375,13 @@ test('two Rich Text component editors keep independent Storage image selections 
 
     await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
     const creation = adminDialogWindow(page, 'Add component');
+    await expect(creation.getByRole('heading', { name: 'Add component' })).toBeVisible({ timeout: 15_000 });
     await (await prepareNewRichTextEditor(page, creation)).fill('Second editor');
     await submitNewRichTextComponent(page, creation);
 
     const rows = page.locator('.custom-page-component__header[data-component-type="text"]');
     await expect(rows).toHaveCount(2);
-    await rows.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
-    modal = adminDialogWindow(page, 'Edit component');
-    shell = modal.locator('.admin-rich-text-editor-shell').first();
-    editable = shell.locator('[contenteditable="true"]');
+    ({ modal, shell, editable } = await openExistingEditor(page, rows.nth(1)));
     await expect(editable).toContainText('Second editor');
     await expect(editable.locator('img[data-id]')).toHaveCount(0);
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
@@ -396,10 +393,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
 
-    await rows.first().getByRole('button', { name: 'Edit', exact: true }).click();
-    modal = adminDialogWindow(page, 'Edit component');
-    shell = modal.locator('.admin-rich-text-editor-shell').first();
-    editable = shell.locator('[contenteditable="true"]');
+    ({ modal, shell, editable } = await openExistingEditor(page, rows.first()));
     await expect(editable).toContainText('Studio rich text');
     await expect(editable.locator('img[data-id]')).toHaveCount(0);
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
@@ -411,17 +405,13 @@ test('two Rich Text component editors keep independent Storage image selections 
     await page.reload();
 
     await expect(rows).toHaveCount(2);
-    await rows.nth(1).getByRole('button', { name: 'Edit', exact: true }).click();
-    modal = adminDialogWindow(page, 'Edit component');
-    editable = modal.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
+    ({ modal, shell, editable } = await openExistingEditor(page, rows.nth(1)));
     await expect(editable).toContainText('Second editor');
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
 
-    await rows.first().getByRole('button', { name: 'Edit', exact: true }).click();
-    modal = adminDialogWindow(page, 'Edit component');
-    editable = modal.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
+    ({ modal, shell, editable } = await openExistingEditor(page, rows.first()));
     await expect(editable).toContainText('Studio rich text');
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
 });
