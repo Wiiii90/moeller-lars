@@ -182,9 +182,9 @@ final class JournalEntryEditorSchema
     }
 
     /**
-     * Website and address are independent Exhibition snapshots. The selected
-     * Venue supplies inherited reference values but never creates a live
-     * link from a published Exhibition to a mutable directory entry.
+     * Website and address are independent Exhibition snapshots. Venue takes
+     * priority, with Organizer as fallback. Neither creates a live link
+     * from a published Exhibition to a mutable directory entry.
      */
     private static function exhibitionDetailsPanel(bool $stage = false, bool $autosaving = false): mixed
     {
@@ -683,8 +683,8 @@ final class JournalEntryEditorSchema
                 ? fn (): array => ExhibitionVenuePreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all()
                 : fn (): array => ExhibitionOrganizerPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all(),
             $isVenue
-                ? 'Choose a saved venue to copy its stored address into this exhibition, or type a new venue name. New names are added when the exhibition is saved.'
-                : 'Choose a saved organizer or type a new name. New organizers are added when the exhibition is saved. An organizer address does not replace the exhibition venue address.',
+                ? 'Choose a saved venue or enter a new name. The venue address and website take priority. If no venue address or website is stored, the corresponding organizer details are used. New names are added when the exhibition is saved.'
+                : 'Choose a saved organizer or enter a new name. The organizer address is used when the venue has no address; the organizer website is used when the venue has no website. New names are added when the exhibition is saved.',
         );
 
         $field->afterStateUpdated(static function (mixed $state, mixed $old, Get $get, Set $set) use ($kind): void {
@@ -702,7 +702,7 @@ final class JournalEntryEditorSchema
     }
 
     /**
-     * Refresh directory-derived values, including Venue-first Website.
+     * Refresh directory-derived values with Venue-first address and Website.
      * With override enabled, a value that differs from its previous inherited
      * value is authored content (including an explicitly cleared value).
      * Equal values continue to follow the selected directory.

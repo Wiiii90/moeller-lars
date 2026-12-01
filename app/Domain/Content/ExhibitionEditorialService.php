@@ -411,8 +411,8 @@ final class ExhibitionEditorialService
 
     /**
      * Directory values initialize independent Exhibition snapshots, not
-     * live references to mutable catalog records. The physical location
-     * comes from Venue; Website prefers Venue, then Organizer. Refresh only
+     * live references to mutable catalog records. Address and Website
+     * prefer Venue, then Organizer (the address is not mixed). Refresh only
      * when names change or a formerly enabled details override is disabled.
      * This read-only projection is also used by the private Stage preview.
      */
