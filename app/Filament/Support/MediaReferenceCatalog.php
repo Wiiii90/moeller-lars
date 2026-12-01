@@ -23,6 +23,14 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 
 final class MediaReferenceCatalog
 {
+    /** @var list<string> */
+    private const REFERENCE_RELATIONS = [
+        'artworks.category.siteSection',
+        'journalEntryMedia.blogPost.siteSection',
+        'journalEntryMedia.exhibition.siteSection',
+        'siteIdentitySettings',
+    ];
+
     /** @var EloquentCollection<int, SiteSection>|null */
     private ?EloquentCollection $nodes = null;
 
@@ -168,23 +176,12 @@ final class MediaReferenceCatalog
     /** @param Builder<MediaAsset> $query */
     public function eagerLoad(Builder $query): void
     {
-        $query->with([
-            'variants',
-            'artworks.category.siteSection',
-            'journalEntryMedia.blogPost.siteSection',
-            'journalEntryMedia.exhibition.siteSection',
-            'siteIdentitySettings',
-        ]);
+        $query->with(self::REFERENCE_RELATIONS);
     }
 
     public function loadAssetReferences(MediaAsset $asset): void
     {
-        $asset->loadMissing([
-            'artworks.category.siteSection',
-            'journalEntryMedia.blogPost.siteSection',
-            'journalEntryMedia.exhibition.siteSection',
-            'siteIdentitySettings',
-        ]);
+        $asset->loadMissing(self::REFERENCE_RELATIONS);
     }
 
     /**

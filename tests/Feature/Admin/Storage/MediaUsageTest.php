@@ -107,6 +107,16 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
 
     $catalog = app(MediaReferenceCatalog::class);
 
+    $query = MediaAsset::query()->whereIn('id', [$galleryAsset->id, $journalAsset->id, $customAsset->id]);
+    $catalog->eagerLoad($query);
+    $loaded = $query->get()->keyBy('id');
+    foreach ([$galleryAsset, $journalAsset, $customAsset] as $asset) {
+        $batchAsset = $loaded->get($asset->id);
+        expect($batchAsset->relationLoaded('variants'))->toBeFalse();
+        $catalog->loadAssetReferences($asset);
+        expect($catalog->references($batchAsset))->toBe($catalog->references($asset));
+    }
+
     $catalog->loadAssetReferences($galleryAsset);
     expect($catalog->references($galleryAsset))->toBe([[
         'reference_key' => 'artwork:'.$artwork->id.':primary',

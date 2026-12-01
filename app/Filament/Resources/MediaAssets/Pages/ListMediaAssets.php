@@ -304,7 +304,7 @@ final class ListMediaAssets extends Page
         $action = Action::make('delete')
             ->label('Delete')
             ->color('danger')
-            ->fillForm(fn (array $arguments): array => $this->deleteAssetFormData($this->actionAsset($arguments)))
+            ->fillForm(fn (array $arguments): array => $this->deleteAssetFormData($this->assetReferences($this->actionAsset($arguments))))
             ->schema(fn (array $arguments): array => $this->deleteAssetSchema($this->actionAsset($arguments)))
             ->action(function (Action $action, array $data, array $arguments): void {
                 if (! $this->deleteAsset($this->actionAsset($arguments), $data)) {
@@ -347,9 +347,8 @@ final class ListMediaAssets extends Page
                     return;
                 }
 
-                /** @var EloquentCollection<int, MediaAsset> $records */
-                $records = MediaAsset::query()->whereIn('id', $ids)->get();
-                $recordsById = $records->keyBy(static fn (MediaAsset $asset): int => (int) $asset->getKey());
+                $catalog = app(MediaReferenceCatalog::class);
+                $recordsById = $this->selectedReferenceRecords($ids, $catalog);
 
                 // Review every file BEFORE starting the batch. Deleting one
                 // selected Artwork can legitimately remove an additional
@@ -360,10 +359,10 @@ final class ListMediaAssets extends Page
                     if (! $asset instanceof MediaAsset) {
                         continue;
                     }
-                    $optionsById[$id] = $this->deletionOptionsFromConfirmedForm($asset, [
+                    $optionsById[$id] = $this->deletionOptionsFromConfirmedForm($catalog->references($asset, $ids), [
                         'reference_snapshot' => $data['reference_snapshots'][$id] ?? null,
                         'delete_artworks' => $data['delete_artworks'][$id] ?? [],
-                    ], $ids);
+                    ]);
                 }
 
                 $service = app(MediaAssetEditorialService::class);
@@ -542,6 +541,7 @@ final class ListMediaAssets extends Page
         $this->page = min($this->page, $this->pages);
 
         $catalog->eagerLoad($query);
+        $query->with('variants');
 
         /** @var EloquentCollection<int, MediaAsset> $records */
         $records = $this->orderResults($query)
@@ -928,7 +928,7 @@ final class ListMediaAssets extends Page
             ->iconButton()
             ->color('danger')
             ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
-            ->fillForm(fn (): array => $this->deleteAssetFormData($this->assetById($assetId)))
+            ->fillForm(fn (): array => $this->deleteAssetFormData($this->assetReferences($this->assetById($assetId))))
             ->schema(fn (): array => $this->deleteAssetSchema($this->assetById($assetId)))
             ->action(function (Action $action, array $data) use ($assetId): void {
                 if (! $this->deleteAsset($this->assetById($assetId), $data)) {
@@ -951,7 +951,7 @@ final class ListMediaAssets extends Page
         $assetId = (int) $asset->getKey();
 
         try {
-            $options = $this->deletionOptionsFromConfirmedForm($asset, $data);
+            $options = $this->deletionOptionsFromConfirmedForm($this->assetReferences($asset), $data);
             $changed = app(MediaAssetEditorialService::class)->delete($asset, $options);
             if ($changed && $options->reviewedPrimaryArtworkIds !== []) {
                 $this->rememberArtworkDeletionChoice($options);
@@ -1025,7 +1025,7 @@ final class ListMediaAssets extends Page
      */
     private function deleteAssetSchema(MediaAsset $asset): array
     {
-        $references = $this->assetReferences($asset, [(int) $asset->getKey()]);
+        $references = $this->assetReferences($asset);
         $schema = [
             Text::make($references === []
                 ? 'The file and generated variants will be removed.'
@@ -1082,7 +1082,8 @@ final class ListMediaAssets extends Page
     private function deleteSelectedSchema(): array
     {
         $ids = $this->normalizeSelectedAssets($this->selectedAssets);
-        $records = MediaAsset::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $catalog = app(MediaReferenceCatalog::class);
+        $records = $this->selectedReferenceRecords($ids, $catalog);
         $schema = [Text::make(count($ids).' selected files. Changes to referenced content are listed below.')];
 
         foreach ($ids as $id) {
@@ -1090,7 +1091,7 @@ final class ListMediaAssets extends Page
             if (! $asset instanceof MediaAsset) {
                 continue;
             }
-            $references = $this->assetReferences($asset, $ids);
+            $references = $catalog->references($asset, $ids);
             $row = [
                 Text::make(new HtmlString('<strong>'.e((string) $asset->getAttribute('original_filename')).'</strong>')),
             ];
@@ -1111,7 +1112,8 @@ final class ListMediaAssets extends Page
     private function deleteSelectedFormData(): array
     {
         $ids = $this->normalizeSelectedAssets($this->selectedAssets);
-        $records = MediaAsset::query()->whereIn('id', $ids)->get()->keyBy('id');
+        $catalog = app(MediaReferenceCatalog::class);
+        $records = $this->selectedReferenceRecords($ids, $catalog);
         $choices = [];
         $snapshots = [];
         foreach ($ids as $id) {
@@ -1119,7 +1121,7 @@ final class ListMediaAssets extends Page
             if (! $asset instanceof MediaAsset) {
                 continue;
             }
-            $form = $this->deleteAssetFormData($asset, $ids);
+            $form = $this->deleteAssetFormData($catalog->references($asset, $ids));
             $choices[$id] = $form['delete_artworks'];
             $snapshots[$id] = $form['reference_snapshot'];
         }
@@ -1139,10 +1141,12 @@ final class ListMediaAssets extends Page
         return hash('sha256', json_encode($ids, JSON_THROW_ON_ERROR));
     }
 
-    /** @return array<string, mixed> */
-    private function deleteAssetFormData(MediaAsset $asset, ?array $deletingAssetIds = null): array
+    /**
+     * @param  list<array<string,mixed>>  $references
+     * @return array<string,mixed>
+     */
+    private function deleteAssetFormData(array $references): array
     {
-        $references = $this->assetReferences($asset, $deletingAssetIds ?? [(int) $asset->getKey()]);
         $default = (bool) auth()->user()?->getAttribute('storage_delete_related_artworks');
         $checked = [];
         foreach ($references as $reference) {
@@ -1163,11 +1167,11 @@ final class ListMediaAssets extends Page
      * checkbox name. The media owner then rechecks primary Artwork IDs again
      * inside its locked deletion transaction.
      *
-     * @param array<string, mixed> $data
+     * @param  list<array<string,mixed>>  $references
+     * @param  array<string,mixed>  $data
      */
-    private function deletionOptionsFromConfirmedForm(MediaAsset $asset, array $data, ?array $deletingAssetIds = null): MediaDeletionOptions
+    private function deletionOptionsFromConfirmedForm(array $references, array $data): MediaDeletionOptions
     {
-        $references = $this->assetReferences($asset, $deletingAssetIds ?? [(int) $asset->getKey()]);
         $snapshot = $data['reference_snapshot'] ?? null;
         if (! is_string($snapshot)
             || ! hash_equals($this->referenceSnapshot($references), $snapshot)) {
@@ -1248,13 +1252,28 @@ final class ListMediaAssets extends Page
         }
     }
 
-    /** @return list<array{type:string,label:string,url:?string,primary_artwork_id?:?int}> */
-    private function assetReferences(MediaAsset $asset, ?array $deletingAssetIds = null): array
+    /**
+     * Each dialog phase uses a fresh Catalog and one batch of reference
+     * relations. Never reuse the preview snapshot during confirmation.
+     *
+     * @param  list<int>  $ids
+     * @return EloquentCollection<int, MediaAsset>
+     */
+    private function selectedReferenceRecords(array $ids, MediaReferenceCatalog $catalog): EloquentCollection
+    {
+        $query = MediaAsset::query()->whereIn('id', $ids);
+        $catalog->eagerLoad($query);
+
+        return $query->get()->keyBy('id');
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function assetReferences(MediaAsset $asset): array
     {
         $catalog = app(MediaReferenceCatalog::class);
         $catalog->loadAssetReferences($asset);
 
-        return $catalog->references($asset, $deletingAssetIds);
+        return $catalog->references($asset, [(int) $asset->getKey()]);
     }
 
     private function previewDialogData(array $arguments): array
