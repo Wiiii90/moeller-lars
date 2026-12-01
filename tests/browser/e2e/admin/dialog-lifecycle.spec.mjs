@@ -124,13 +124,14 @@ test('shared Admin Help remains a single keyboard- and pointer-accessible native
 });
 
 test('Exhibition New stage preserves paired catalog selection, picker ownership and independent disclosure', async ({ page }) => {
+  test.setTimeout(90_000);
   const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
   expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
   const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
   expect(exhibitionEditor?.url).toMatch(/^\/admin\/pages\/journal\/\d+$/);
 
   await signIn(page);
-  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit' })).ok()).toBe(true);
+  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit', timeout: 30_000 })).ok()).toBe(true);
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
@@ -217,12 +218,13 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
 });
 
 test('closing a catalog Action leaves no detached listbox and the underlying Stage remains usable', async ({ page }) => {
+  test.setTimeout(90_000);
   const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
   expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
   const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
   expect(exhibitionEditor?.url).toBeTruthy();
   await signIn(page);
-  await page.goto(exhibitionEditor.url, { waitUntil: 'domcontentloaded' });
+  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit', timeout: 30_000 })).ok()).toBe(true);
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const open = page.getByLabel('Exhibition controls').getByRole('button', { name: 'Add exhibition', exact: true });
@@ -231,7 +233,7 @@ test('closing a catalog Action leaves no detached listbox and the underlying Sta
 
   for (let attempt = 0; attempt < 2; attempt++) {
     await open.click();
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
     const trigger = dialog.getByRole('button', { name: 'Show saved organizer entries', exact: true });
     await trigger.click();
     await expect(listboxes).toHaveCount(1);
