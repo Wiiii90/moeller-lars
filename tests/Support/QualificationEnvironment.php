@@ -12,13 +12,23 @@ final class QualificationEnvironment
         $parent = realpath($app->basePath('storage/framework/testing'));
         $root = realpath($runtime);
 
-        if ($parent === false || $root === false || dirname($root) !== $parent
-            || ! preg_match('/\Aconcurrency-[0-9a-f]{32}\z/', basename($root))) {
-            throw new RuntimeException('An explicitly isolated qualification runtime is required.');
+        // Identify the exact failed predicate without printing environment
+        // values, credentials or arbitrary paths from the calling process.
+        if ($parent === false) {
+            throw new RuntimeException('Qualification runtime parent cannot be resolved.');
+        }
+        if ($root === false) {
+            throw new RuntimeException('Qualification runtime cannot be resolved.');
+        }
+        if (dirname($root) !== $parent) {
+            throw new RuntimeException('Qualification runtime is outside the canonical testing parent.');
+        }
+        if (! preg_match('/\Aconcurrency-[0-9a-f]{32}\z/', basename($root))) {
+            throw new RuntimeException('Qualification runtime token is invalid.');
         }
 
         $file = $root.DIRECTORY_SEPARATOR.'.env.testing';
-        if (! is_file($file) || ! is_readable($file) || realpath($file) !== $file || filesize($file) !== 0) {
+        if (is_link($file) || ! is_file($file) || ! is_readable($file) || realpath($file) !== $file || filesize($file) !== 0) {
             throw new RuntimeException('The isolated qualification environment file must be an empty regular file.');
         }
 

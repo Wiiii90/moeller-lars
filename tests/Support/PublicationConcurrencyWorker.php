@@ -81,8 +81,21 @@ try {
     }
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
     $qualificationRuntime = getenv('MOELLER_LARS_QUALIFICATION_RUNTIME');
-    QualificationEnvironment::configure($app, $qualificationRuntime === false ? $root : $qualificationRuntime);
+    if ($operation === 'verify-qualification' && (! is_string($qualificationRuntime)
+        || $qualificationRuntime === '' || realpath($qualificationRuntime) !== $root)) {
+        throw new RuntimeException('Qualification runtime marker is missing or differs from the verified concurrency runtime.');
+    }
+    QualificationEnvironment::configure($app, $root);
     $app->make(Kernel::class)->bootstrap();
+    // Container image ENV must never implicitly opt into persistent Preview
+    // or enable destructive privileges during this independent proof.
+    if (getenv('MOELLER_LARS_PERSISTENT_PREVIEW') !== '0'
+        || ($_SERVER['MOELLER_LARS_PERSISTENT_PREVIEW'] ?? null) !== '0'
+        || ($_ENV['MOELLER_LARS_PERSISTENT_PREVIEW'] ?? null) !== '0'
+        || getenv('GITHUB_ACTIONS') === 'true'
+        || getenv('MOELLER_LARS_DISPOSABLE_TEST_DATABASE') === '1') {
+        throw new RuntimeException('Qualification guard flags are not in the expected preflight state.');
+    }
     $identity = DB::selectOne('SELECT current_database() AS db, current_user AS usr, inet_server_port() AS port, pg_backend_pid() AS pid, current_setting(\'server_version_num\') AS version');
     if ($identity->db !== getenv('CONCURRENCY_DATABASE') || $identity->usr !== getenv('CONCURRENCY_USER')
         || ! str_starts_with($identity->db, 'concurrency_') || (int) $identity->version < 170000 || (int) $identity->version >= 180000
@@ -122,7 +135,7 @@ try {
             throw new RuntimeException('Qualification cluster, schema, cache, session, or media isolation mismatch.');
         }
 
-        emit(['phase' => 'result', 'ok' => true, 'cluster' => $cluster, 'root_environment_isolated' => true]);
+        emit(['phase' => 'result', 'ok' => true, 'cluster' => $cluster, 'root_environment_isolated' => true, 'preview_disabled' => true, 'destructive_flags_disabled' => true]);
         exit(0);
     }
 

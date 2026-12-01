@@ -16,6 +16,8 @@ if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
 $linux = $args.Count -gt 0 -and $args[0] -eq '-Linux'
 if ($linux) { $args = @($args | Select-Object -Skip 1) }
 $linux = $linux -or $QualificationSuite -in @('Browser', 'Analyse')
+$preflightOnly = $QualificationSuite -and $args.Count -eq 1 -and $args[0] -eq '-PreflightOnly'
+if ($preflightOnly) { $args = @() }
 if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
     throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
 }
@@ -49,6 +51,9 @@ function Get-IsolatedContainerArguments {
         if ($null -eq $value) { continue }
         $value = $value.Replace($runtimeRoot, $containerRoot)
         if ($entry.Key -in @('DB_PORT', 'CONCURRENCY_PORT')) { $value = '5432' }
+        if ($entry.Key -in @('CONCURRENCY_RUNTIME', 'MOELLER_LARS_QUALIFICATION_RUNTIME') -and $value -ne '') {
+            if ($value -ne $containerRoot) { throw 'Qualification runtime was not mapped to the exact container path.' }
+        }
         $options += @('--env', "$($entry.Key)=$value")
     }
     return $options
@@ -124,12 +129,16 @@ try {
         LARAVEL_STORAGE_PATH="$runtimeRoot/storage"; MEDIA_DISK='local'; FILESYSTEM_DISK='local'; MEDIA_STORAGE_QUOTA_BYTES='1000000000'
         APP_CONFIG_CACHE="$relativeRoot/bootstrap/cache/config.php"; APP_PACKAGES_CACHE="$relativeRoot/bootstrap/cache/packages.php"; APP_SERVICES_CACHE="$relativeRoot/bootstrap/cache/services.php"; APP_EVENTS_CACHE="$relativeRoot/bootstrap/cache/events.php"; APP_ROUTES_CACHE="$relativeRoot/bootstrap/cache/routes.php"
         VIEW_COMPILED_PATH="$runtimeRoot/storage/framework/views"; LOG_CHANNEL='stderr'; TMP="$runtimeRoot/php-temp"; TEMP="$runtimeRoot/php-temp"; TMPDIR="$runtimeRoot/php-temp"
-        GITHUB_ACTIONS=$null; MOELLER_LARS_DISPOSABLE_TEST_DATABASE=$null; MOELLER_LARS_PERSISTENT_PREVIEW=$null
+        # Explicit values override ENV inherited from the local-preview image.
+        # Destructive flags are enabled only after verified preflight (or by
+        # independently verified dedicated actor processes).
+        GITHUB_ACTIONS='false'; MOELLER_LARS_DISPOSABLE_TEST_DATABASE='0'; MOELLER_LARS_PERSISTENT_PREVIEW='0'
         MOELLER_LARS_QUALIFICATION_RUNTIME=$null
         PUBLIC_SESSION_RUNTIME=$null; PUBLIC_SESSION_DATABASE=$null; PUBLIC_SESSION_USER=$null; PUBLIC_SESSION_PORT=$null; PUBLIC_SESSION_CLUSTER=$null
     }
-    if ($QualificationSuite -in @('Unit', 'Migration', 'Integration', 'Feature')) {
-        # Share the exact verified dotenv path with every Laravel Pest bootstrap.
+    if ($QualificationSuite) {
+        # All qualification modes, including Browser's www-data preflight,
+        # must receive the same explicit verified runtime marker.
         $values.MOELLER_LARS_QUALIFICATION_RUNTIME = $runtimeRoot
     }
     if ($QualificationSuite -eq 'Browser') {
@@ -176,93 +185,99 @@ try {
         $evidence = @($response | ForEach-Object { ConvertFrom-Json -InputObject $_ })
         if ($evidence.Count -ne 2 -or $evidence[0].phase -ne 'verified' -or $evidence[1].phase -ne 'result' -or
             $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity -or
-            $evidence[1].root_environment_isolated -ne $true) {
+            $evidence[1].root_environment_isolated -ne $true -or
+            $evidence[1].preview_disabled -ne $true -or $evidence[1].destructive_flags_disabled -ne $true) {
             throw 'Missing positive effective isolation evidence; Pest will not start.'
         }
         Write-Host "Effective Laravel/cluster/runtime isolation verified. Full evidence: $reportPath"
-        # Dedicated concurrency cases retain their own setup and isolation.
-        foreach ($key in @('CONCURRENCY_CLUSTER', 'CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT')) {
-            [Environment]::SetEnvironmentVariable($key, $null, 'Process')
-        }
-        $env:GITHUB_ACTIONS = 'true'
-        $env:MOELLER_LARS_DISPOSABLE_TEST_DATABASE = '1'
-        if ($QualificationSuite -eq 'Schema') {
-            # Explicit clean forward chain on this proven empty cluster.
-            # Do not bypass historical migrations or seed over their failures.
-            Write-Output "Schema qualification source: $(git rev-parse HEAD)"
-            if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
-            Invoke-QualificationPhp artisan migrate --force
-            if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
-            Invoke-QualificationPhp artisan migrate:status
-            if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
-            # The existing Docs exporter is read-only. Reuse it for catalog
-            # counts; full catalog/ER publication remains Docs-owned.
-            $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
-            $catalogValues = @{
-                ARCH_DOC_DB_DSN="pgsql:host=127.0.0.1;port=$catalogPort;dbname=$databaseName"
-                ARCH_DOC_DB_USER=$databaseName; ARCH_DOC_DB_PASSWORD=$passwordValue
-                ARCH_DOC_DB_DISPOSABLE='1'
-            }
-            foreach ($entry in $catalogValues.GetEnumerator()) {
-                $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
-                [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
-                $values[$entry.Key] = $entry.Value
-            }
-            Invoke-QualificationPhp scripts/export-architecture-postgres.php --summary
-            if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog summary failed.' }
-        } elseif ($QualificationSuite -eq 'Analyse') {
-            # Larastan boots the real application. The same verified, masked
-            # read-only checkout and disposable DB are used for that boot.
-            # Include the canonical config, overriding only the cache path.
-            New-Item -ItemType Directory -Path "$runtimeRoot/phpstan-cache" | Out-Null
-            $analysisConfig = "$runtimeRoot/phpstan-qualification.neon"
-            Set-Content -LiteralPath $analysisConfig -Encoding ascii -Value @(
-                'includes:'
-                "    - $containerApp/phpstan.neon"
-                'parameters:'
-                "    tmpDir: $containerRoot/phpstan-cache"
-            )
-            Invoke-QualificationPhp vendor/bin/phpstan analyse --memory-limit=1G --configuration $analysisConfig 2>&1 |
-                ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
-        } elseif ($QualificationSuite -eq 'Browser') {
-            Invoke-QualificationPhp artisan migrate --force
-            if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
-            Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE)) {
-                throw 'Browser fixture preparation failed.'
-            }
-            $vhost = (Get-Content -LiteralPath 'docker/apache-vhost.conf' -Raw).Replace(
-                'XSendFilePath /var/www/html/storage/app/private',
-                "XSendFilePath $containerRoot/storage/app/private"
-            )
-            Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
-            $containerArgs = Get-IsolatedContainerArguments
-            $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
-                --mount "type=bind,source=$runtimeRoot/browser-vhost.conf,target=/etc/apache2/sites-available/000-default.conf,readonly" `
-                moeller-lars-local-preview:latest
-            if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated Apache.' }
-            $ready = $false
-            for ($attempt = 0; $attempt -lt 30; $attempt++) {
-
-                try {
-                    $ready = (Invoke-WebRequest "$browserUrl/up" -TimeoutSec 2).StatusCode -eq 200
-                    if ($ready) { break }
-                } catch { Start-Sleep -Seconds 1 }
-            }
-            if (-not $ready) {
-                docker logs --tail 15 $browserServer
-                throw 'The isolated browser server did not become ready.'
-            }
-            $login = Invoke-WebRequest "$browserUrl/admin/login" -TimeoutSec 60
-            if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
-                throw 'The isolated Admin login form did not become ready.'
-            }
-            Write-Host "Running Browser checks; output is being written to $reportPath"
-            npm.cmd run test:browser -- @args 2>&1 | ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        if ($preflightOnly) {
+            # No migrations, seeding or tests: short end-to-end safety proof.
+            Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Preflight-only: passed; no tests executed.'
         } else {
-            Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
-            Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
-                ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            # Dedicated concurrency cases retain their own setup and isolation.
+            foreach ($key in @('CONCURRENCY_CLUSTER', 'CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT')) {
+                [Environment]::SetEnvironmentVariable($key, $null, 'Process')
+            }
+            $env:GITHUB_ACTIONS = 'true'
+            $env:MOELLER_LARS_DISPOSABLE_TEST_DATABASE = '1'
+            if ($QualificationSuite -eq 'Schema') {
+                # Explicit clean forward chain on this proven empty cluster.
+                # Do not bypass historical migrations or seed over their failures.
+                Write-Output "Schema qualification source: $(git rev-parse HEAD)"
+                if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
+                Invoke-QualificationPhp artisan migrate --force
+                if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
+                Invoke-QualificationPhp artisan migrate:status
+                if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
+                # The existing Docs exporter is read-only. Reuse it for catalog
+                # counts; full catalog/ER publication remains Docs-owned.
+                $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
+                $catalogValues = @{
+                    ARCH_DOC_DB_DSN="pgsql:host=127.0.0.1;port=$catalogPort;dbname=$databaseName"
+                    ARCH_DOC_DB_USER=$databaseName; ARCH_DOC_DB_PASSWORD=$passwordValue
+                    ARCH_DOC_DB_DISPOSABLE='1'
+                }
+                foreach ($entry in $catalogValues.GetEnumerator()) {
+                    $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
+                    [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
+                    $values[$entry.Key] = $entry.Value
+                }
+                Invoke-QualificationPhp scripts/export-architecture-postgres.php --summary
+                if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog summary failed.' }
+            } elseif ($QualificationSuite -eq 'Analyse') {
+                # Larastan boots the real application. The same verified, masked
+                # read-only checkout and disposable DB are used for that boot.
+                # Include the canonical config, overriding only the cache path.
+                New-Item -ItemType Directory -Path "$runtimeRoot/phpstan-cache" | Out-Null
+                $analysisConfig = "$runtimeRoot/phpstan-qualification.neon"
+                Set-Content -LiteralPath $analysisConfig -Encoding ascii -Value @(
+                    'includes:'
+                    "    - $containerApp/phpstan.neon"
+                    'parameters:'
+                    "    tmpDir: $containerRoot/phpstan-cache"
+                )
+                Invoke-QualificationPhp vendor/bin/phpstan analyse --memory-limit=1G --configuration $analysisConfig 2>&1 |
+                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            } elseif ($QualificationSuite -eq 'Browser') {
+                Invoke-QualificationPhp artisan migrate --force
+                if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
+                Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE)) {
+                    throw 'Browser fixture preparation failed.'
+                }
+                $vhost = (Get-Content -LiteralPath 'docker/apache-vhost.conf' -Raw).Replace(
+                    'XSendFilePath /var/www/html/storage/app/private',
+                    "XSendFilePath $containerRoot/storage/app/private"
+                )
+                Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
+                $containerArgs = Get-IsolatedContainerArguments
+                $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
+                    --mount "type=bind,source=$runtimeRoot/browser-vhost.conf,target=/etc/apache2/sites-available/000-default.conf,readonly" `
+                    moeller-lars-local-preview:latest
+                if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated Apache.' }
+                $ready = $false
+                for ($attempt = 0; $attempt -lt 30; $attempt++) {
+
+                    try {
+                        $ready = (Invoke-WebRequest "$browserUrl/up" -TimeoutSec 2).StatusCode -eq 200
+                        if ($ready) { break }
+                    } catch { Start-Sleep -Seconds 1 }
+                }
+                if (-not $ready) {
+                    docker logs --tail 15 $browserServer
+                    throw 'The isolated browser server did not become ready.'
+                }
+                $login = Invoke-WebRequest "$browserUrl/admin/login" -TimeoutSec 60
+                if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
+                    throw 'The isolated Admin login form did not become ready.'
+                }
+                Write-Host "Running Browser checks; output is being written to $reportPath"
+                npm.cmd run test:browser -- @args 2>&1 | ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            } else {
+                Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
+                Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            }
         }
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
@@ -270,7 +285,7 @@ try {
         Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
             ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
-    $testExit = $LASTEXITCODE
+    $testExit = if ($preflightOnly) { 0 } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } finally {
     $cleanupFailed = $false
