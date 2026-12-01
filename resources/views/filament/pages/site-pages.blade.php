@@ -286,7 +286,7 @@
                                     @if ($section['children'] !== [] || ($reorderEnabled && ! $section['is_home']))
                                         <div class="admin-hierarchy__children">
                                             <div
-                                                class="admin-hierarchy__children-rows{{ $section['children'] === [] && $reorderEnabled ? ' admin-hierarchy__empty-child-rows' : '' }}"
+                                                class="admin-hierarchy__children-rows"
                                                 role="rowgroup"
                                                 aria-label="Child pages under {{ $section['title'] }}"
                                                 @if ($reorderEnabled && ! $section['is_home'])

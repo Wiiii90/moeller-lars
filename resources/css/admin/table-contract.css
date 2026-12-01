@@ -1009,21 +1009,19 @@
 }
 
 
-/* An empty receiver has no resting height. During a native sort it gets
- * a real, indented landing slot BELOW the parent, not an overlapping
- * negative-margin hit area. Keep that slot when the ghost enters: the
- * newly inserted ghost can grow the list, but cannot swallow its target.
- * Suppress only the moving item's own receiver to avoid self-nesting. */
-.admin-hierarchy__empty-child-rows {
+/* A receiver with no stationary children has no resting height. During
+ * an eligible native hierarchy drag, it gets a real landing slot BELOW
+ * the parent. Derive emptiness from the current Sortable DOM: a source
+ * that just lost its last child remains a valid receiver in this gesture.
+ * Do not give the moving item's own receiver a landing slot. */
+body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
+    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) {
     position: relative;
     min-width: 0;
     margin-inline-start: calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column));
-    pointer-events: none;
 }
-body.sorting .admin-hierarchy__empty-child-rows:not(.sortable-ghost *) {
-    pointer-events: auto;
-}
-body.sorting .admin-hierarchy__empty-child-rows:not(.sortable-ghost *)::before {
+body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
+    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)))::before {
     content: "Drop inside";
     display: flex;
     align-items: center;
@@ -1036,14 +1034,15 @@ body.sorting .admin-hierarchy__empty-child-rows:not(.sortable-ghost *)::before {
     font-size: var(--admin-font-size-table-compact);
     pointer-events: none;
 }
-body.sorting .admin-hierarchy__empty-child-rows:has(> .sortable-ghost)::before {
+body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
+    [data-drop-target]:has(> .sortable-ghost):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)))::before {
     border-color: var(--admin-accent);
     background: color-mix(in srgb, var(--admin-accent) 9%, var(--admin-surface));
     color: var(--admin-accent-strong);
 }
-/* Preserve full table alignment for the dragged row; only the landing
- * instruction is inset. Sortable owns the real receiving list. */
-body.sorting .admin-hierarchy__empty-child-rows > .sortable-ghost {
+/* Keep the ghost's full row width; only the empty landing slot is inset. */
+body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
+    [data-drop-target]:not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) > .sortable-ghost {
     margin-inline-start: calc(-1 * (var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column)));
 }
 
@@ -1073,7 +1072,7 @@ body.sorting .admin-pages__root-rows:has(> .sortable-ghost:first-child)::before 
     border-top: 1px solid var(--admin-line-strong);
     pointer-events: none;
 }
-body.sorting .admin-hierarchy__children-rows:not(.admin-hierarchy__empty-child-rows):has(> .sortable-ghost) {
+body.sorting [data-drop-target]:has(> .sortable-ghost):has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback)) {
     box-shadow: inset 2px 0 var(--admin-accent);
 }
 

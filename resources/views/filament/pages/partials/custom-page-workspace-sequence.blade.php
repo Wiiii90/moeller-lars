@@ -62,7 +62,7 @@
                             @if ($root['type'] === 'layout'
                                 && ($item['children'] !== [] || $reorderEnabled))
                                 <div class="admin-hierarchy__children custom-page-component__children">
-                                    <div class="admin-hierarchy__children-rows custom-page-component__children-rows{{ $item['children'] === [] && $reorderEnabled ? ' admin-hierarchy__empty-child-rows' : '' }}"
+                                    <div class="admin-hierarchy__children-rows custom-page-component__children-rows"
                                         aria-label="Components inside {{ $root['name'] }}"
                                         @if ($reorderEnabled)
                                             data-drop-target="true"
