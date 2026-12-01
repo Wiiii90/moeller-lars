@@ -44,6 +44,8 @@
 
 - Latest source reconciliation: existing General paint and Site Icon owners now use persistAppearanceStops and the field's own clear; five-surface disable/re-enable checks retain authored stops/colors, no-op/audit boundaries and unchanged Committed mode. Gallery creation placement matrix covers follow/manual, follow/date, fixed first/last and explicit Position handoff.
 
+- Dev-4 explicitly removed authoring of new per-Artwork ALT overrides (legacy persisted values retained). Gallery create/edit/batch/direct-upload/assignment tests now use Storage ALT and assert no new override, retain historic overrides through both editor surfaces, test repair via canonical MediaAssetEditorialService and exact metadata/no-op boundaries. No new compatibility control; preserve historical effective ALT readiness.
+
 ## Next finite slice
 
 - Reconcile pinned production changes after `1293750`, including materials catalog, shared picker, Activity grouping and obsolete component removal. Then resume Gallery ordering/add-placement coverage and historical migration projections. Preserve Testing-2's concurrent work and the existing test-only seeder.

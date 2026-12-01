@@ -2,6 +2,7 @@
 
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPublicationService;
+use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\ArtworkEditDialog;
@@ -107,42 +108,30 @@ it('moves a selected Gallery batch in source order while preserving media and em
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
 
-it('edits per-artwork ALT text and publishes an uploaded image without changing shared Storage metadata', function (): void {
+it('repairs missing ALT in canonical Storage metadata and publishes the linked Artwork', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $image = galleryFixtureAsset('image/jpeg', '');
     testStoredImageThumbnail($image);
     galleryFixturePrimary($artwork, $image);
     $publication = app(ArtworkPublicationService::class);
-
     expect($publication->canPublish($artwork))->toBeFalse();
     expect(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
 
-    $dialog = app(ArtworkEditDialog::class);
-    $form = $dialog->fill($artwork);
-    expect($form['primary_alt_text'])->toBeNull();
-    $form['primary_alt_text'] = 'Oil painting depicting figures under tangled branches';
-
-    expect($dialog->save($artwork, $form))->toBeTrue();
+    $description = 'Oil painting depicting figures under tangled branches';
+    app(MediaAssetEditorialService::class)->updateMetadata($image, ['alt_text' => $description]);
     $auditsAfterSave = AuditEvent::query()->count();
-    expect($dialog->save($artwork, $form))->toBeFalse()
-        ->and(AuditEvent::query()->count())->toBe($auditsAfterSave)
-        ->and($image->fresh()->alt_text)->toBe('');
-
-    $primary = $artwork->artworkMedia()->where('role', 'primary')->firstOrFail();
-    expect($primary->alt_text_override)->toBe($form['primary_alt_text'])
+    app(MediaAssetEditorialService::class)->updateMetadata($image, ['alt_text' => $description]);
+    expect(AuditEvent::query()->count())->toBe($auditsAfterSave)
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
         ->and($publication->canPublish($artwork))->toBeTrue();
-
     $published = $publication->publish($artwork);
     expect($published->state)->toBe('published')
-        ->and(app(PublicMedia::class)->altText($published))->toBe($form['primary_alt_text']);
-
-    $this->get(route('preview.site.section', ['section' => $gallery->slug]))
-        ->assertOk()
-        ->assertSee($artwork->title);
+        ->and(app(PublicMedia::class)->altText($published))->toBe($description);
+    $this->get(route('preview.site.section', ['section' => $gallery->slug]))->assertOk()->assertSee($artwork->title);
 });
 
-it('saves a combined Gallery artwork edit once and preserves no-op silence after reopening', function (): void {
+it('saves a combined Gallery artwork metadata edit once and preserves no-op silence after reopening', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $image = galleryFixtureAsset();
@@ -155,7 +144,7 @@ it('saves a combined Gallery artwork edit once and preserves no-op silence after
 
     $component = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('editArtwork', $arguments)
-        ->fillForm(['title' => 'Edited artwork', 'primary_alt_text' => 'An edited media description'])
+        ->fillForm(['title' => 'Edited artwork', 'description' => '<p>An edited artwork description</p>'])
         ->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertActionMounted('editArtwork')
@@ -165,26 +154,27 @@ it('saves a combined Gallery artwork edit once and preserves no-op silence after
 
     expect(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1)
         ->and($artwork->fresh()->title)->toBe('Edited artwork')
-        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBe('An edited media description')
+        ->and($artwork->fresh()->description)->toBe('<p>An edited artwork description</p>')
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
         ->and($image->fresh()->alt_text)->toBe('Artwork media')
-        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 2)
+        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 1)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 
     $component->callMountedAction()->assertNotDispatched('admin-header-notification');
     $component->unmountAction()->mountAction('editArtwork', $arguments)
-        ->assertActionDataSet(['title' => 'Edited artwork', 'primary_alt_text' => 'An edited media description'])
+        ->assertActionDataSet(['title' => 'Edited artwork', 'description' => '<p>An edited artwork description</p>'])
         ->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertNotDispatched('admin-header-notification');
 
-    expect(AuditEvent::query()->count())->toBe($auditsBefore + 2)
+    expect(AuditEvent::query()->count())->toBe($auditsBefore + 1)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
 
 it('edits an unassigned draft and reassigns it using the shared Artwork editor', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork(null);
-    $asset = galleryFixtureAsset('image/jpeg', '');
+    $asset = galleryFixtureAsset('image/jpeg', 'A bronze statue in profile');
     testStoredImageThumbnail($asset);
     galleryFixturePrimary($artwork, $asset);
     $dialog = app(ArtworkEditDialog::class);
@@ -192,12 +182,11 @@ it('edits an unassigned draft and reassigns it using the shared Artwork editor',
     $form = $dialog->fill($artwork);
     expect($form['artwork_category_id'])->toBeNull();
     $form['artwork_category_id'] = $gallery->getKey();
-    $form['primary_alt_text'] = 'A bronze statue in profile';
 
     expect($dialog->save($artwork, $form, allowGalleryAssignment: true))->toBeTrue()
         ->and((int) $artwork->fresh()->artwork_category_id)->toBe((int) $gallery->getKey())
-        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-        ->toBe('A bronze statue in profile')
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
+        ->and($asset->fresh()->alt_text)->toBe('A bronze statue in profile')
         ->and(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
 });
 

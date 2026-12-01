@@ -23,9 +23,9 @@ beforeEach(function (): void {
 
 require_once __DIR__.'/GalleryFixtures.php';
 
-it('offers per-artwork ALT text in the Gallery create and edit dialogs without changing the shared file', function (): void {
+it('creates an Artwork with existing Storage media without manufacturing an ALT override', function (): void {
     $gallery = galleryFixtureCategory();
-    $asset = galleryFixtureAsset('image/jpeg', '');
+    $asset = galleryFixtureAsset('image/jpeg', 'Painted landscape with bright green hills');
     testStoredImageThumbnail($asset);
     galleryFixtureUnavailableAnalytics();
 
@@ -37,15 +37,14 @@ it('offers per-artwork ALT text in the Gallery create and edit dialogs without c
             'artwork_date' => null,
             'dimension_unit' => 'cm',
             'primary_media_asset_id' => $asset->getKey(),
-            'primary_alt_text' => 'Painted landscape with bright green hills',
         ])
         ->callMountedAction()
         ->assertHasNoFormErrors();
 
     $artwork = Artwork::query()->where('slug', 'new-publishable-draft')->firstOrFail();
     expect($artwork->state)->toBe('draft')
-        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-        ->toBe('Painted landscape with bright green hills');
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
+        ->and($asset->fresh()->alt_text)->toBe('Painted landscape with bright green hills');
 
     expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
 });
@@ -82,7 +81,6 @@ it('refuses to clear primary media from a published Artwork without touching the
 
     $form = app(ArtworkEditDialog::class)->fill($draft);
     $form['primary_media_asset_id'] = null;
-    $form['primary_alt_text'] = null;
 
     expect(fn () => app(ArtworkEditDialog::class)->save($draft, $form))
         ->toThrow(ValidationException::class);
@@ -106,8 +104,7 @@ it('saves a changed existing Storage Media File through the Gallery field update
 
     $editor->set('mountedActions.0.data.primary_media_asset_id', $replacement->getKey())
         ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification')
-        ->assertSet('mountedActions.0.data.primary_alt_text', null);
+        ->assertDispatched('admin-header-notification');
 
     expect((int) ArtworkMedia::query()
         ->where('artwork_id', $artwork->getKey())
@@ -136,14 +133,13 @@ it('saves a changed existing Storage Media File through the Gallery field update
 it('repairs an existing media-less Gallery draft using the same Edit form and then publishes it', function (): void {
     $gallery = galleryFixtureCategory();
     $draft = galleryFixtureArtwork($gallery);
-    $asset = galleryFixtureAsset('image/jpeg', '');
+    $asset = galleryFixtureAsset('image/jpeg', 'Abstract oil painting in warm ochre and blue');
     testStoredImageThumbnail($asset);
     $dialog = app(ArtworkEditDialog::class);
 
     $form = $dialog->fill($draft);
     expect($form['primary_media_asset_id'])->toBeNull();
     $form['primary_media_asset_id'] = $asset->getKey();
-    $form['primary_alt_text'] = 'Abstract oil painting in warm ochre and blue';
 
     expect($dialog->save($draft, $form))->toBeTrue()
         ->and((int) $draft->artworkMedia()->where('role', 'primary')->value('media_asset_id'))
@@ -152,74 +148,58 @@ it('repairs an existing media-less Gallery draft using the same Edit form and th
     expect(app(ArtworkPublicationService::class)->publish($draft)->state)->toBe('published');
 });
 
-it('stores per-artwork ALT for all images in the existing batch direct-upload action', function (): void {
+it('creates multiple Artwork drafts from batch media without changing shared Storage metadata', function (): void {
     $gallery = galleryFixtureCategory();
-    $asset = galleryFixtureAsset('image/jpeg', '');
-    testStoredImageThumbnail($asset);
+    $first = galleryFixtureAsset('image/jpeg', 'Overlapping tree branches');
+    $second = galleryFixtureAsset('image/jpeg', 'Mountain landscape');
+    foreach ([$first, $second] as $asset) {
+        testStoredImageThumbnail($asset);
+    }
     galleryFixtureUnavailableAnalytics();
 
-    $row = ['media_asset_id' => (int) $asset->getKey(), 'title' => 'A Batch Artwork'];
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
-        ->set('pendingBatchArtworkMedia', [$row])
+    $rows = [
+        ['media_asset_id' => (int) $first->id, 'title' => 'First Batch Artwork'],
+        ['media_asset_id' => (int) $second->id, 'title' => 'Second Batch Artwork'],
+    ];
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->set('pendingBatchArtworkMedia', $rows)
         ->mountAction('batchAddArtworks')
-        ->fillForm([
-            'artworks' => [[
-                ...$row,
-                'primary_alt_text' => 'A painting with overlapping tree branches',
-            ]],
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->fillForm(['artworks' => $rows])
+        ->callMountedAction()->assertHasNoFormErrors();
 
-    $artwork = Artwork::query()->where('title', 'A Batch Artwork')->firstOrFail();
-    expect($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-        ->toBe('A painting with overlapping tree branches');
-    expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
+    foreach ($rows as $row) {
+        $artwork = Artwork::query()->where('title', $row['title'])->sole();
+        $usage = $artwork->artworkMedia()->where('role', 'primary')->sole();
+        expect((int) $usage->media_asset_id)->toBe($row['media_asset_id'])
+            ->and($usage->alt_text_override)->toBeNull();
+        expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
+    }
+    expect($first->fresh()->alt_text)->toBe('Overlapping tree branches')
+        ->and($second->fresh()->alt_text)->toBe('Mountain landscape');
 });
 
-it('edits the ALT description through the Gallery Edit action while retaining shared Storage ALT', function (): void {
+it('preserves historical Artwork ALT overrides and shared Storage ALT through both current Edit surfaces', function (bool $resource): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $asset = galleryFixtureAsset('image/jpeg', 'Storage-level description');
     testStoredImageThumbnail($asset);
-    galleryFixturePrimary($artwork, $asset);
+    galleryFixturePrimary($artwork, $asset)->update(['alt_text_override' => 'Historical occurrence description']);
     galleryFixtureUnavailableAnalytics();
+    $form = [...app(ArtworkEditDialog::class)->fill($artwork), 'title' => 'Revised artwork title'];
 
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
-        ->mountAction('editArtwork', ['artwork' => $artwork->getKey()])
-        ->fillForm([
-            ...app(ArtworkEditDialog::class)->fill($artwork),
-            'primary_alt_text' => 'A ceramic sculpture beside a dark wall',
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors();
+    if ($resource) {
+        Livewire::test(EditArtwork::class, ['record' => $artwork->id])
+            ->fillForm($form)->call('save')->assertHasNoFormErrors();
+    } else {
+        Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+            ->mountAction('editArtwork', ['artwork' => $artwork->id])
+            ->fillForm($form)->callMountedAction()->assertHasNoFormErrors();
+    }
 
-    expect($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-        ->toBe('A ceramic sculpture beside a dark wall')
-        ->and($asset->fresh()->alt_text)->toBe('Storage-level description')
-        ->and(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
-});
-
-it('routes the Artwork EditRecord page through the same ALT-aware editing service', function (): void {
-    $gallery = galleryFixtureCategory();
-    $artwork = galleryFixtureArtwork($gallery);
-    $asset = galleryFixtureAsset('image/jpeg', '');
-    testStoredImageThumbnail($asset);
-    galleryFixturePrimary($artwork, $asset);
-    galleryFixtureUnavailableAnalytics();
-
-    Livewire::test(EditArtwork::class, ['record' => $artwork->getKey()])
-        ->fillForm([
-            ...app(ArtworkEditDialog::class)->fill($artwork),
-            'primary_alt_text' => 'A landscape painting viewed from a rocky terrace',
-        ])
-        ->call('save')
-        ->assertHasNoFormErrors();
-
-    expect($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-        ->toBe('A landscape painting viewed from a rocky terrace')
-        ->and(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
-});
+    expect($artwork->fresh()->title)->toBe('Revised artwork title')
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBe('Historical occurrence description')
+        ->and($asset->fresh()->alt_text)->toBe('Storage-level description');
+})->with(['Gallery dialog' => false, 'Artwork resource' => true]);
 
 it('renames artwork through the Gallery inline editor with one audit and notification, but stays silent on no-op', function (): void {
     $gallery = galleryFixtureCategory();
