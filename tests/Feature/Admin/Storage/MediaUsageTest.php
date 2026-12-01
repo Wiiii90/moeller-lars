@@ -339,7 +339,7 @@ it('projects distinct image references within one Layout and removes only those 
         ['type' => 'text', 'name' => 'Biography text', 'published' => false,
             'body' => '<p>Unrelated biography</p>', 'layout_area_id' => $area],
     ]]);
-    $original = $settings->components();
+    $original = $settings->refresh()->components();
     $references = app(MediaReferenceQuery::class);
     expect($references->componentMediaIdsByIndex($original))->toBe([1 => [$asset->id], 2 => [$survivor->id], 3 => [$asset->id]])
         ->and($references->componentMediaIds($original))->toBe([$asset->id, $survivor->id])

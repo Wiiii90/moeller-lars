@@ -86,6 +86,7 @@ it('searches only the active report and resets search when the report view chang
 });
 
 it('projects behavior from reports already present in the Matomo bulk payload', function (): void {
+    $this->actingAs(User::factory()->admin()->create(['admin_number_format' => 'en-US']), 'web');
     $analytics = new Analytics;
     $analytics->detailReport = 'behavior';
     $analytics->matomo = [
