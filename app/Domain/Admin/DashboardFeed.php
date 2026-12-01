@@ -618,10 +618,12 @@ final class DashboardFeed
     private function projectNotification(AdminNotification $notification): array
     {
         $auditIds = $this->notificationAuditIds($notification);
-        $aggregate = count($auditIds) > 1;
-        // An aggregate has its own authored title/body. Its audit details
-        // are loaded only for the viewer, not from the last representative.
-        $audit = $aggregate ? null : $notification->auditEvent;
+        $notificationMetadata = $notification->getAttribute('metadata');
+        $notificationMetadata = is_array($notificationMetadata) ? $notificationMetadata : [];
+        $actionSummary = count($auditIds) > 1 || ($auditIds !== [] && is_array($notificationMetadata['audit_event_ids'] ?? null));
+        // A confirmed action summary owns its authored result, even if it
+        // affected only one object. Load its Activity details in the viewer.
+        $audit = $actionSummary ? null : $notification->auditEvent;
         $action = $audit?->getAttribute('action');
         [$auditMetadata, $summary, $target, $changes, $changeTotal] = $this->auditChanges($audit);
         $createdAt = $notification->getAttribute('created_at');
@@ -651,11 +653,8 @@ final class DashboardFeed
         $message = $activityDetails !== null && trim($body) === trim($activityDetails) ? '' : $body;
         $body = $body !== '' ? __($body) : '';
         $message = $message !== '' ? __($message) : '';
-        $notificationMetadata = $notification->getAttribute('metadata');
-        $notificationMetadata = is_array($notificationMetadata) ? $notificationMetadata : [];
-        // An action covering multiple audit targets is not an edit of its
-        // representative (last) target. Keep the action's own identity.
-        $editKey = ! $aggregate && $status === 'success' && is_string($action)
+        // A submitted action summary is not an ordinary single-object edit.
+        $editKey = ! $actionSummary && $status === 'success' && is_string($action)
             ? AdminActivityPresentation::editGroupKey(
                 $action,
                 (string) ($audit?->getAttribute('entity_type') ?? ''),
@@ -672,7 +671,7 @@ final class DashboardFeed
         // Repeated non-audit feedback may be grouped as identical messages,
         // never as evidence of repeated edits of an inferred object. Use
         // untranslated persisted copy and all available semantic context.
-        if ($groupKey === null && ! $aggregate && $notification->getAttribute('audit_event_id') === null
+        if ($groupKey === null && ! $actionSummary && $notification->getAttribute('audit_event_id') === null
             && $auditIds === [] && in_array($status, ['warning', 'danger', 'info'], true)
             && trim((string) $notification->getAttribute('body')) !== '') {
             $groupKey = 'message:'.hash('sha256', serialize([
@@ -707,7 +706,7 @@ final class DashboardFeed
             'notification_group_key' => $groupKey,
             'notification_group_title' => $groupTitle,
             'notification_group_unit' => $groupUnit,
-            'activity_count' => count($auditIds),
+            'activity_summary' => $actionSummary,
             'change_target' => $target,
             'change_items' => $changes,
             'change_count' => $changeTotal,
@@ -773,12 +772,12 @@ final class DashboardFeed
     }
 
     /**
-     * Load the complete surviving Activity evidence for one owned aggregate
+     * Load the complete surviving Activity evidence for one owned action summary
      * only when its detail viewer is opened. Do not query each audit in the feed.
      *
      * @return list<array<string,mixed>>
      */
-    public function aggregateActivityDetails(int $notificationId): array
+    public function linkedActivityDetails(int $notificationId): array
     {
         $notification = $this->notificationForUser($notificationId);
         if (! $notification instanceof AdminNotification) {
@@ -786,7 +785,7 @@ final class DashboardFeed
         }
 
         $ids = $this->notificationAuditIds($notification);
-        if (count($ids) < 2) {
+        if ($ids === []) {
             return [];
         }
 

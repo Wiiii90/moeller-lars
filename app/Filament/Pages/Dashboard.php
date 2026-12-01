@@ -559,8 +559,8 @@ final class Dashboard extends Page
                 ->modalHeading(fn (array $arguments): string => (string) $this->feedEntry($arguments)['title'])
                 ->modalContent(function (array $arguments): View {
                     $entry = $this->feedEntry($arguments);
-                    if (is_int($entry['notification_id'] ?? null) && ($entry['activity_count'] ?? 0) > 1) {
-                        $entry['activity_changes'] = app(DashboardFeed::class)->aggregateActivityDetails($entry['notification_id']);
+                    if (is_int($entry['notification_id'] ?? null) && ($entry['activity_summary'] ?? false)) {
+                        $entry['activity_changes'] = app(DashboardFeed::class)->linkedActivityDetails($entry['notification_id']);
                     }
 
                     return view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $entry]);
