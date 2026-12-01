@@ -1125,16 +1125,19 @@ final class JournalWorkspace extends Page
 
     private function loadPostMetrics(): void
     {
-        $records = BlogPost::query()->where('site_section_id', $this->sectionId)->get(['id', 'state', 'published_at', 'scheduled_at']);
-        $this->unfilteredEntryCount = $records->count();
+        $counts = BlogPost::query()->where('site_section_id', $this->sectionId)
+            ->selectRaw('state, count(*) as aggregate')
+            ->groupBy('state')
+            ->pluck('aggregate', 'state');
+        $this->unfilteredEntryCount = (int) $counts->sum();
         $analytics = app(ArtistReportingService::class)->blog(null, '30d');
         $this->metrics = [
             ['label' => 'Reads · 30d', 'value' => $this->analyticsValue($analytics['reads'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Posts opened')],
-            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Working state, commit to go live'],
-            ['label' => 'Scheduled', 'value' => $records->where('state', 'scheduled')->count(), 'description' => 'Queued posts'],
-            ['label' => 'Draft', 'value' => $records->where('state', 'draft')->count(), 'description' => 'Work in progress'],
-            ['label' => 'Unpublished', 'value' => $records->where('state', 'unpublished')->count(), 'description' => 'Offline posts'],
-            ['label' => 'Total', 'value' => $records->count(), 'description' => 'All posts'],
+            ['label' => 'Published', 'value' => (int) $counts->get('published', 0), 'description' => 'Working state, commit to go live'],
+            ['label' => 'Scheduled', 'value' => (int) $counts->get('scheduled', 0), 'description' => 'Queued posts'],
+            ['label' => 'Draft', 'value' => (int) $counts->get('draft', 0), 'description' => 'Work in progress'],
+            ['label' => 'Unpublished', 'value' => (int) $counts->get('unpublished', 0), 'description' => 'Offline posts'],
+            ['label' => 'Total', 'value' => $this->unfilteredEntryCount, 'description' => 'All posts'],
         ];
     }
 
