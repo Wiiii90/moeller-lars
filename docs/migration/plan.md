@@ -29,7 +29,7 @@ Normalization:
 
 Historical persistence names are not restored as runtime compatibility aliases.
 
-After the initial Legacy import, the **artist-curated, protected Validation database and matching canonical original media** form the intended future v0.5 Production *content candidate* once explicitly approved and frozen. A repeat Legacy import is not the required final content source; it remains provenance/rehearsal evidence. See [cutover issue #209](https://github.com/Wiiii90/moeller-lars/issues/209).
+After the initial Legacy import, the **artist-curated, protected Validation database and matching canonical original media** form the intended future v0.5 Production *content candidate* once explicitly approved and frozen. A repeat Legacy import is not the required final content source; compatible historical rehearsal remains useful provenance evidence. The existing [legacy commands have current-schema compatibility blockers](invariants.md#validation-output); do not assume a clean current-schema replay is runnable until those are reconciled. See [cutover issue #209](https://github.com/Wiiii90/moeller-lars/issues/209).
 
 ## 3. Vita/CV/Exhibitions source accounting
 
@@ -115,7 +115,7 @@ Protected Validation PostgreSQL and canonical `MediaAsset` originals are durable
 
 Validation remains strictly separate from Production writable infrastructure: PostgreSQL, original media, secrets, authenticated/non-public ingress and mail/analytics runtime. The **local development/test database** is not a cutover source. Read-only Matomo Reporting on Validation is a separate operational choice while browser tracking remains disabled.
 
-Legacy snapshots still establish provenance; later Legacy changes must be compared as reviewed deltas, not silently applied over deliberate artist changes. A clean Legacy replay stays useful for isolated migration rehearsals but is **not** mandatory for Production's final editorial presentation.
+Legacy snapshots still establish provenance; later Legacy changes must be compared as reviewed deltas, not silently applied over deliberate artist changes. A compatible isolated Legacy replay stays useful for migration rehearsal but is **not** mandatory for Production's final editorial presentation.
 
 **v0.5 data gate:** freeze the precise artist-approved Validation database and matching original-media corpus as one consistent, recoverable candidate. Reconstruct a **new isolated Production database and media set**, never repurpose the running Validation database. A reviewed content-versus-runtime transfer/sanitization matrix must exclude or transform environment-specific secrets, sessions, tokens, mail settings and test-only material while preserving intended Working/LIVE, Publication history, references, asset identity/checksums and required recovery evidence. Validate the complete resulting snapshot and rollback before any traffic cutover. The application-side obligation is described here; platform restore/backup mechanics belong to [server-platform](https://github.com/Wiiii90/server-platform). Neither schema compatibility nor curator approval is a claim of performed PostgreSQL recovery.
 

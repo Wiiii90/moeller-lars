@@ -56,7 +56,7 @@ Legacy Gallery display order is reconciled into explicit target positions. Equal
 
 When authoritative ordering cannot be established, migration records an explicit reviewed/editorial exception. After import, **artist-approved persisted Validation order** is the final target even when intentionally different from historical Legacy order.
 
-The Home candidate/winner for the reviewed snapshot reconciles with approved source behavior while current runtime uses explicit Gallery eligibility and Artwork date/tie-break semantics.
+The legacy Home winner is source-era accounting (`featured_on_home`), not a runtime selector. Current protected Home can render any allowed Page type; Hero Artworks uses the configured source/ranking/display strategy independently of that marker.
 
 ## Vita/CV and Exhibition source accounting
 
@@ -154,7 +154,7 @@ Missing required settings are not repaired at read time through silent fallback 
 
 ## Fresh import versus protected canonical data
 
-A clean-database Legacy import remains repeatable for source/provenance rehearsal; it is **not** the required Production-content source once the artist has curated Validation.
+A clean, isolated Legacy import is a useful historical source/provenance rehearsal only with compatible source-era schema/tooling or an explicitly corrected current importer. It is **not** the required Production-content source once the artist has curated Validation. The current legacy command compatibility blockers are listed under [Validation output](#validation-output).
 
 Once reviewed data exists in protected Validation/Production:
 
@@ -208,9 +208,17 @@ No standalone Contact route is required merely because legacy content had Contac
 
 ## Validation output
 
-`php artisan legacy:validate <manifest>` is read-only reconciliation for the reviewed source snapshot. It makes counts, checksum/provenance, ordering, Site Node projection, Vita/CV/Exhibition accounting, route checks, warnings and reviewed exceptions visible.
+The existing `php artisan legacy:validate <manifest>` command aggregates the historical manifest comparison, portrait comparison and SiteSection projection checks. Its intended scope includes source/target counts, field/order equality, same-date groups, original checksum/provenance and the legacy Home marker. Its JSON result contains source/target counts and errors, not an HTTP/browser crawl or a complete reconciliation of reviewed artist exceptions.
 
-No unexplained discrepancy is silently normalized; a deliberately approved Validation edit is a reviewed source-to-final difference rather than automatically a failed source import.
+**Current tooling compatibility blockers (source checked at `dev@a4c3d7742177f2aa24fd35300f864eda392b7855`; not executed):**
+
+- [CV retirement migration](../../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) drops `public.cv_entries` and `committed.cv_entries` after converting applicable historical CV lists. Yet [LegacyMigrationValidator](../../app/Domain/Migration/LegacyMigrationValidator.php) queries `cv_entries` directly; [LegacyProfileTargetResolver](../../app/Domain/Migration/LegacyProfileTargetResolver.php) resolves portrait ownership via the retained `CvEntry` model/table. [LegacyPublicCvImporter](../../app/Domain/Migration/LegacyPublicCvImporter.php) also requires that retired table and updates obsolete `vita`/`exhibitions` SiteSection types. On a schema with retirement applied, these paths cannot be treated as compatible current-schema import/validation.
+- [SiteSectionMigrationValidator](../../app/Domain/Migration/SiteSectionMigrationValidator.php) still reads the removed `SiteSection::UNIQUE_TYPES` constant twice. It also requires an ArtworkCategory for every Gallery and a Gallery-only parent with at most one hierarchy level, conflicting with Hero Artworks and the current typed hierarchy. The current [SiteSection model](../../app/Models/SiteSection.php) and [SiteSectionType](../../app/Domain/Content/SiteSectionType.php) own the actual structure.
+- The manifest validator compares each migrated Gallery's original `show_on_home` to **every** Hero configuration and enforces exact source-era fields, positions and batch counts. That is historical replay comparison, not approval of independent Hero choices or subsequent artist-curated changes. Its `home` output compares the historical marker, not the rendered root.
+
+Before depending on a current-schema Legacy replay/validator result for a cutover gate, the Dev/Testing owners must reconcile the obsolete commands against the actual schema and verify in an isolated compatible database. Do not revive removed tables, constants or parallel runtime stores simply to make the old command pass. No observed SQL/PHP error or repaired implementation is claimed here.
+
+For the approved Validation-derived target, retain source accounting and explicitly reviewed source-to-final deltas; no unexplained discrepancy is silently normalized. The source-era exact equality check is neither sufficient nor an appropriate automatic rejection of approved edits. The [migration plan](plan.md) and [#209](https://github.com/Wiiii90/moeller-lars/issues/209) own the independent target reconciliation gate.
 
 ## Acceptance boundary
 
