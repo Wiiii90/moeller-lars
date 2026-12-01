@@ -1,13 +1,13 @@
 # Dev workstream — branch-local coordination
 
-**Next lease token:** 53
+**Next lease token:** 54
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
 | Dev Worker 1 | 52 | Active — date picker self-closing event source-corrected; Alpine scope reproduction passed; live browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 2 | 50 | Active — shared catalog combobox and help-label corrections committed; focused JS and Chromium fixture pass, real app acceptance pending | Pages and Custom Pages editor; embedded Gallery/Hero/Journal full child pages, sidebar navigation, Name link and table; coordinate Journal Dev Worker 1, Gallery Dev Worker 4 and Stage Dev Worker 6 | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 4 | 46 | Active — Artwork Description visibility toggle persisted and Public narrative hardcoded divider removed; source verified, migration/browser acceptance pending | Gallery/Artwork editor and Public Preview; align shared panel with Exhibition owner | [dev-4.md](workers/dev-4.md) |
-| Dev Worker 5 | 44 | Active — code hygiene and dead-source elimination | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
+| Dev Worker 5 | 53 | Active — replacement chat registered; awaiting next scoped hygiene task | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
 | Dev Worker 6 | 45 | Active — shared Stage orientation and iterative redesign | Shared Admin Stage components, geometry, controls and interaction contracts across pages; coordinate feature-specific changes with existing feature owners and shared dialog/control owners | [dev-6.md](workers/dev-6.md) |
 | Dev Worker 7 | 51 | Active — replacement chat reviewing Publication Commit reliability; source/runtime acceptance open | General/Public Navigation and PublicationService, History and Admin Commit/Revert correctness and performance; coordinate Testing and other feature owners | [dev-7.md](workers/dev-7.md) |
 | Dev Worker 8 | 49 | Active — Exhibition Details panel across Stage/Edit source-corrected; isolated projections and checkbox geometry checked; browser acceptance pending | Shared Admin dialogs, action chrome, PanelControl, Exhibition Details and catalog selection (explicitly transferred from Dev Worker 1), Settings-only convenience preferences | [dev-8.md](workers/dev-8.md) |
