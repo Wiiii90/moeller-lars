@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SafeRichTextRenderer;
@@ -7,6 +8,7 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Validation\ValidationException;
@@ -304,3 +306,60 @@ it('persists Empty Space dimensions without a heading and rejects invalid height
         expect($settings->fresh()->components())->toBe($defaults);
     }
 });
+
+it('creates an owned native child page for every embedded complete template and refuses foreign reassignment', function (string $componentType, string $pageType, string $template): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Embedded '.$componentType, 'embedded-'.$componentType);
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
+    $service = app(CustomPageEditorialService::class);
+    $ownedPages = app(CustomPageComponentPageService::class);
+    $name = 'Original '.$componentType;
+
+    expect($service->addBlock($settings, [
+        'type' => $componentType, 'name' => $name, 'published' => false,
+    ]))->toBeTrue();
+
+    $block = $settings->fresh()->components()[0];
+    $pageId = $block['page_id'];
+    $child = SiteSection::query()->findOrFail($pageId);
+    $slug = $child->getAttribute('slug');
+
+    expect($block['type'])->toBe($componentType)
+        ->and($block['name'])->toBe($name)
+        ->and($child->getAttribute('type'))->toBe($pageType)
+        ->and($child->getAttribute('template'))->toBe($template)
+        ->and((int) $child->getAttribute('parent_id'))->toBe((int) $section->getKey())
+        ->and($child->getAttribute('state'))->toBe('hidden')
+        ->and($ownedPages->resolve($settings->fresh(), $block)->getKey())->toBe($child->getKey());
+
+    // Every template keeps its own canonical editor and immutable slug.
+    $renamed = [...$block, 'name' => 'Renamed '.$componentType, 'published' => true];
+    expect($service->updateBlock($settings, 0, $componentType, $renamed))->toBeTrue();
+    expect($child->refresh()->getAttribute('title'))->toBe('Renamed '.$componentType)
+        ->and($child->getAttribute('state'))->toBe('published')
+        ->and($child->getAttribute('slug'))->toBe($slug)
+        ->and($settings->fresh()->components()[0]['page_id'])->toBe($pageId);
+
+    // Repeating the exact same edit is a no-op, not another publication edit.
+    expect($service->updateBlock(
+        $settings, 0, $componentType, $settings->fresh()->components()[0],
+    ))->toBeFalse();
+
+    $before = $settings->fresh()->components();
+    expect(fn () => $service->updateBlock($settings, 0, $componentType, [
+        ...$before[0], 'page_id' => $pageId + 99999,
+    ]))->toThrow(ValidationException::class, 'A component cannot be reassigned to another Page.');
+    expect($settings->fresh()->components())->toBe($before)
+        ->and($child->refresh()->getAttribute('title'))->toBe('Renamed '.$componentType);
+
+    expect(fn () => $service->addBlock($settings, [
+        'type' => $componentType, 'name' => 'Borrowed page', 'page_id' => $pageId,
+    ]))->toThrow(ValidationException::class, 'A new component creates its own child Page.');
+    expect($settings->fresh()->components())->toBe($before);
+})->with([
+    'standard Gallery' => ['gallery', 'gallery', 'standard'],
+    'Hero Artworks' => ['hero_artworks', 'gallery', 'hero_artworks'],
+    'Blog' => ['blog', 'journal', 'blog'],
+    'Exhibitions' => ['exhibitions', 'journal', 'exhibitions'],
+]);
