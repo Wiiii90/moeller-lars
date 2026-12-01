@@ -76,7 +76,7 @@ function formatTimestamp(value, locale, timeFormat, zone) {
         return (clock.hour % 12 || 12) + ':' + pad(clock.minute) + (clock.hour < 12 ? ' AM' : ' PM');
     }
     const date = parsedTimestamp(value);
-    if (!date) return 'Choose date and time or time only';
+    if (!date) return 'Choose date';
 
     return new Intl.DateTimeFormat(locale, {
         timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',

@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 1 | 52 | Active — date picker self-closing event source-corrected; Alpine scope reproduction passed; live browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
+| Dev Worker 1 | 52 | Active — shared calendar placeholder and clear header action updated; source and state checks passed; browser acceptance pending | Journal Blog and Exhibitions editor, Blog table responsiveness; coordinate common tables with Stage owner Dev Worker 6 | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 2 | 50 | Active — Venue-first address fallback and time-only Vernissage implemented; 17 isolated JS and 24 isolated PHP checks passed; migration/browser acceptance pending | Pages and Custom Pages editor; embedded Gallery/Hero/Journal full child pages, sidebar navigation, Name link and table; coordinate Journal Dev Worker 1, Gallery Dev Worker 4 and Stage Dev Worker 6 | [dev-2.md](workers/dev-2.md) |
 | Dev Worker 4 | 46 | Active — Artwork Description visibility toggle persisted and Public narrative hardcoded divider removed; source verified, migration/browser acceptance pending | Gallery/Artwork editor and Public Preview; align shared panel with Exhibition owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 53 | Active — replacement chat registered; awaiting next scoped hygiene task | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
