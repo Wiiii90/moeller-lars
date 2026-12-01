@@ -14,7 +14,7 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 | Which data are Working, LIVE or historical, and how do transitions occur? | [Publication](architecture/publication.md) — tracked-table semantics, transactions, recovery and media retention |
 | What must be preserved and independently verified before cutover? | [Migration plan](migration/plan.md) and [release verification](operations/release.md) |
 
-**Physical ER model status (pre-freeze source review, `dev@ddb3f691`):** the 16 current tracked application tables exist as a source-defined Working/LIVE set, not as the total physical database inventory. The October generated Eloquent graph is historical and cannot establish SQL foreign-key cardinalities, nullability or installed schema parity. The current [catalog exporter](../scripts/export-architecture-postgres.php) is available for the approved isolated PostgreSQL 17 qualification, but the reviewed documentation does not yet contain a verified frozen-source catalog or physical ER diagram. These must be linked from the existing Schema Evolution owner after generation and review, not introduced as another competing data model.
+**Physical ER model status (frozen-source review, `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`):** the 16 current tracked application tables exist as a source-defined Working/LIVE set, not as the total physical database inventory. The October generated Eloquent graph is historical and cannot establish SQL foreign-key cardinalities, nullability or installed schema parity. The current [catalog exporter](../scripts/export-architecture-postgres.php) is available for the approved isolated PostgreSQL 17 qualification, but the reviewed documentation does not yet contain a verified frozen-source catalog or physical ER diagram. These must be linked from the existing Schema Evolution owner after generation and review, not introduced as another competing data model.
 
 The physical catalog must be bound to the exact application source and successful migration evidence. JSON component IDs, Rich Text media references and service-managed relationships are distinct from SQL-enforced foreign keys; diagram labels must make this distinction. An inventory of historical tables/columns or unused-looking indexes is not proof of database bloat or permission to remove them. Source-era compatibility, actual constraints, retained checkpoints and representative read-only measurements must be evaluated before any schema cleanup.
 
@@ -29,6 +29,32 @@ The physical catalog must be bound to the exact application source and successfu
 - application/product naming may differ from intentionally retained persistence names.
 
 ## Site structure
+
+### Page types, templates and content ownership
+
+The following conceptual diagram describes the **frozen application source** (`dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`), not installed SQL foreign keys or table cardinalities. The type and template choices come from [SiteSectionType](../app/Domain/Content/SiteSectionType.php), [GalleryTemplate](../app/Domain/Content/GalleryTemplate.php) and [JournalTemplate](../app/Domain/Content/JournalTemplate.php).
+
+```mermaid
+flowchart TD
+    P["SiteSection<br/>one native Page or Group Node"]
+    P --> G["Gallery (gallery)"]
+    P --> J["Journal (journal)"]
+    P --> C["Custom Page (custom)"]
+    P --> N["Group Node (navigation_group)<br/>navigation only"]
+    G --> S["Standard"]
+    G --> H["Hero Artworks"]
+    J --> B["Blog"]
+    J --> E["Exhibitions"]
+    S --> A["ArtworkCategory<br/>Artwork collection"]
+    H --> HS["GalleryHeroSetting<br/>configured sources and selection"]
+    B --> BP["BlogPost entries"]
+    E --> EX["Exhibition entries"]
+    J --> JS["JournalSetting<br/>shared defaults"]
+    C --> CS["CustomPageSetting<br/>ordered blocks"]
+    CS -. "embedded component page_id" .-> P
+```
+
+Arrows denote type/template selection and logical ownership, not a physical FK or required row count. The dotted relationship is a validated component reference to a real owned Gallery or Journal Page with the matching template, **not** unrestricted embedding of any node. Gallery Hero configuration selects existing artwork/media sources rather than creating duplicate Artwork records. Journal template switching retains the inactive entry family. Home is the protected `is_home` identity of a Gallery, Journal or Custom Page at `/`; it is not a fifth branch or a separate content table. The [physical schema qualification](architecture/schema-evolution.md#physical-schema-and-er-qualification) separately establishes the real SQL relationships.
 
 ### `site_sections`
 
