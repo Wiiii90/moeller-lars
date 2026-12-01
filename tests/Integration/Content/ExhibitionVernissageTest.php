@@ -2,7 +2,7 @@
 
 use App\Domain\Content\ExhibitionVernissage;
 use App\Models\Exhibition;
-use Illuminate\Validation\ValidationException;
+use App\Models\PublicContentSetting;
 
 it('keeps a recorded Vernissage visible independently of exhibition dates', function (): void {
     $exhibition = new Exhibition;
@@ -38,6 +38,7 @@ it('keeps a recorded Vernissage visible independently of exhibition dates', func
 });
 
 it('normalizes date-free Vernissage values without manufacturing a calendar date', function (): void {
+    PublicContentSetting::general()->update(['time_format' => '24', 'time_zone' => 'Europe/Berlin']);
     foreach (['00:00', '09:05', '18:30', '23:59'] as $clock) {
         expect(ExhibitionVernissage::normalize($clock))->toBe($clock)
             ->and(ExhibitionVernissage::display($clock))->toBe($clock);
@@ -45,9 +46,14 @@ it('normalizes date-free Vernissage values without manufacturing a calendar date
 
     $entry = new Exhibition;
     $entry->vernissage_at = '18:30';
-    expect($entry->getRawOriginal('vernissage_at'))->toBe('18:30')
+    expect($entry->getAttributes()['vernissage_at'])->toBe('18:30')
         ->and($entry->vernissageDisplay())->toBe('18:30')
         ->and($entry->shouldShowPublicVernissage())->toBeTrue();
+    PublicContentSetting::general()->update(['time_format' => '12', 'time_zone' => 'America/New_York']);
+    expect($entry->vernissageDisplay())->toBe('6:30 PM')
+        ->and(ExhibitionVernissage::display('00:00'))->toBe('12:00 AM')
+        ->and(ExhibitionVernissage::display('12:00'))->toBe('12:00 PM');
+
     $entry->vernissage_at = null;
     expect($entry->vernissageDisplay())->toBeNull()
         ->and($entry->shouldShowPublicVernissage())->toBeFalse();

@@ -45,6 +45,9 @@ it('keeps independently authored Exhibition venue details and recorded Vernissag
         'vernissage_at' => '2027-05-01 18:00:00',
     ]);
     app(AdminActivityNotificationContext::class)->discard();
+    // Select an existing directory entry: this case measures the Exhibition edit,
+    // not the separate audited creation of a reusable Organizer.
+    ExhibitionOrganizerPreset::query()->create(['name' => 'Galerie XY']);
     $initialAudits = AuditEvent::query()->count();
     $initialNotifications = AdminNotification::query()->count();
 
