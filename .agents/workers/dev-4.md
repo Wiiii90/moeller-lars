@@ -2,17 +2,17 @@
 
 **Lease:** 55  
 **Branch:** dev  
-**State:** Active — shared catalog appearance and Materials source implementation complete; ordinary Edit autosave retained, browser acceptance pending.
+**State:** Active — dropdown interaction restored to prior working baseline; unified styling and Materials retained; actual browser regression retest pending.
 
 
-## Current priority — shared editable catalog fields
+## Current priority — catalog dropdown regression after Materials integration
 
-- User reports that Organizer/Venue currently work and expressly withdrew catalog creation on dialog close. Keep the existing ordinary Edit autosave, Stage Submit and Create Submit. No new close guard or dialog persistence path.
-- Existing lifecycle fixes: `a4dbd85e`, `703729ce`, `1415bcbb`, `ab3d7f15` retain the shared teleport listbox, paired field change boundary, normal/quiet modal close handling, and historical name preservation. Browser acceptance is still required across repeated and nested dialogs.
-- Source cause of inconsistent dropdown appearance: the catalog listbox had its own shadow, surface, row spacing and hover colors. `controls.css` now groups its shell, option rows, empty state and scrollbar treatment with the established Filament Select presentation. The catalog retains only its own fixed positioning/scroll container and free-text interaction; placement measures the actual rendered listbox instead of assuming row heights.
-- Materials uses the same `AdminControl::catalogCombo()` through `ArtworkEditDialog::schema()` for Add, Edit, Upload Stage, Selected Stage and standalone Artwork Edit. Retired `ArtworkMaterialSelect`. Catalog options are evaluated at render time; the existing decoded legacy material labels remain presentation-only, preserving stored name identity. A typed new name is resolved only within the actual `ArtworkDraftService::create()/update()` transaction via the existing `ArtworkMaterialPresetService`. Existing names are reused case-insensitively; untouched historical names never recreate deleted presets, clear remains null, and creation reuses the same audited preset writer as the directory manager.
-- Existing Materials manager remains unchanged. No database migration or modal-close change. Directly superseded control-contract reference updated; Testing should extend the existing Gallery Material suite for Create/Upload/Selected/Edit, typing and selection, case-insensitive reuse, legacy labels, no duplicate writes, clear, historical deletion, discard and transaction rollback. Browser check all three catalog fields, including open/hover/selected appearance, light/dark, keyboard, rapid focus changes, fresh options after save and repeated modal/nested returns.
-- Verification: source comparison and guarded publication only; no running Laravel application, browser acceptance, repository test suite, deployment or CI. The earlier close-only coordination request is retired by explicit user decision.
+- User reported all dropdowns no longer work after `232ef1af`; previous normal/quiet close fixes were observed working before that commit. Materials and ordinary Edit autosave remain accepted, no catalog write on modal close.
+- `232ef1af` introduced unnecessary shared interaction changes alongside common CSS and Materials. In particular `place()` returned without setting position when the teleported element could not yet be resolved. Isolated reproduction using the actual prior JavaScript confirmed that branch leaves position empty. This is a demonstrated source-level failure path, not proof of the exact user browser cause.
+- Restored the prior user-observed working `ab3d7f15` catalog Blade interaction and AdminControl factory (ordinary x-model, no dependency on popup existence for position, previous option data shape). Retained the common Select CSS, Material field in shared Artwork schema, transactional Material resolution, historical-name protection, and normal/quiet modal close handling. No additional event handlers or persistence paths.
+- Trade-off: removed the newly added decoded-label adapter from the shared control; legacy entity-encoded material strings may display their stored spelling in this field. Raw stored values and existing public decoding remain unchanged; the domain resolver still reuses matching decoded names. Do not reintroduce a parallel state adapter before live browser acceptance.
+- Nine focused isolated JavaScript assertions against the actual candidate x-data passed: popup missing at positioning time, case-insensitive filtering, keyboard highlight, selection/focus, duplicate suppression, typed new value, modal close, paired change batching, Create sync. No actual Alpine/Livewire application browser session; user retest required for all three fields, repeated native and quiet modal closure, filtering, fresh options, appearance and actual save.
+- Testing handoff: reuse existing Material and Exhibition tests for known/new names, Stage discard and explicit Submit, Edit autosave, no duplicate writes, clear, historical deletion and rollback. No CI, deployment, database migration or repository tests run.
 
 ## Current task (2026-12-01) — Artwork Description visibility and Public narrative rule
 
@@ -140,7 +140,7 @@
 
 ## Next
 
-Current priority: verify unified dropdown appearance, Materials save boundaries and normal/nested modal return in the actual application.
+Current priority: verify actual dropdown opening, typing and selection for Materials, Organizer and Venue, including modal return, before any further changes.
 
 1. Verify Public Gallery, Artwork detail and Artwork-backed Hero captions display only the year when the underlying date has optional month/day; confirm empty dates remain absent and Admin editing/filters still retain the full date.
 2. Verify native player Download action is absent in supporting browsers for Gallery, detail, Journal, Custom Pages and fullscreen Viewer, including dynamically appended Gallery cards and public navigation; confirm playback controls remain usable. Unsupported browser menus cannot be suppressed by this hint.

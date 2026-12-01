@@ -74,7 +74,6 @@ final class ArtworkEditDialog
             'Material',
             fn (): array => app(ArtworkMaterialPresetService::class)->ordered()->pluck('name')->all(),
             'Choose a saved material or enter a new name. New names are added when the Artwork is saved.',
-            decodeLegacyEntities: true,
         );
         if ($positionCount === null) {
             $material->columnSpanFull();

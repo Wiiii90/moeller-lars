@@ -3,12 +3,10 @@
         class="admin-catalog-combo"
         wire:key="admin-catalog-combo-{{ $getStatePath() }}"
         data-catalog-options="{{ json_encode($options, JSON_THROW_ON_ERROR) }}"
-        data-catalog-labels="{{ json_encode($displayLabels, JSON_THROW_ON_ERROR) }}"
         x-id="['catalog-options']"
         x-data="{
             value: $wire.entangle('{{ $getStatePath() }}'),
             options: [],
-            labels: {},
             open: false,
             committedValue: null,
             init() {
@@ -22,11 +20,6 @@
             },
             readOptions() {
                 this.options = JSON.parse(this.$root.dataset.catalogOptions);
-                this.labels = JSON.parse(this.$root.dataset.catalogLabels);
-            },
-            labelFor(name) {
-                const value = String(name ?? '');
-                return Object.hasOwn(this.labels, value) ? this.labels[value] : value;
             },
             closeOptions() {
                 // A Filament Action dialog can be closed while a dropdown is
@@ -46,18 +39,16 @@
             highlighted: -1,
             position: {},
             get matches() {
-                const query = this.labelFor(this.value).toLocaleLowerCase().trim();
+                const query = String(this.value ?? '').toLocaleLowerCase().trim();
                 return this.showAll || !query
                     ? this.options
-                    : this.options.filter(name => this.labelFor(name).toLocaleLowerCase().includes(query));
+                    : this.options.filter(name => name.toLocaleLowerCase().includes(query));
             },
             place() {
                 if (!this.open) return;
                 const rect = this.$refs.field.getBoundingClientRect();
                 const width = Math.min(rect.width, window.innerWidth - 16);
-                const list = document.getElementById(this.$id('catalog-options'));
-                if (!list) return;
-                const height = list.getBoundingClientRect().height;
+                const height = Math.min(244, Math.max(50, this.matches.length * 36 + 8));
                 const below = window.innerHeight - rect.bottom;
                 const top = below < height && rect.top > below ? rect.top - height - 4 : rect.bottom + 4;
                 this.position = {
@@ -126,7 +117,7 @@
                 class="admin-catalog-combo__input"
                 type="text"
                 maxlength="240"
-                x-bind:value="labelFor(value)"
+                x-model="value"
                 x-on:focus="reveal(false)"
                 x-on:click="reveal(false)"
                 x-on:input="value = $event.target.value; reveal(false)"
@@ -165,13 +156,11 @@
                     aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                     <template x-for="(item, index) in matches" :key="item">
                         <button type="button" class="admin-catalog-combo__option" role="option"
-                            x-text="labelFor(item)" x-bind:title="labelFor(item)"
-                            x-bind:class="{ 'is-highlighted': highlighted === index }"
-                            x-bind:aria-selected="(item === String(value ?? '')).toString()"
+                            x-text="item" x-bind:aria-selected="(highlighted === index).toString()"
                             x-on:mousedown.prevent
                             x-on:click="choose(item)"></button>
                     </template>
-                    <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No matching saved entries</div>
+                    <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No saved entries</div>
                 </div>
             </template>
         </template>
