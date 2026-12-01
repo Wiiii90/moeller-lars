@@ -586,7 +586,7 @@ final class SitePages extends Page
                     $this->deleteSection((int) ($arguments['section'] ?? 0));
                 }),
             heading: 'Delete page?',
-            description: 'The page and any child pages will be removed from Working. The LIVE site will not change until you commit.',
+            description: 'The page will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (array $arguments): bool => ! $this->deleteWithoutConfirmation()
@@ -604,7 +604,7 @@ final class SitePages extends Page
                     $this->bulkDelete();
                 }),
             heading: 'Delete pages?',
-            description: 'The selected pages and their child pages will be removed from Working. The LIVE site will not change until you commit.',
+            description: 'The selected pages will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation()
