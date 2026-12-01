@@ -18,11 +18,18 @@ test('long admin pages retain their scrollbar and background position through a 
     await page.setViewportSize({ width: 1280, height: 360 });
     await page.goto('/admin/pages');
 
-    const before = await geometry(page);
-    expect(before.documentHeight, 'Fixture must have actual document overflow').toBeGreaterThan(before.viewportHeight);
-
     const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
     const dialogHeading = page.getByRole('heading', { name: 'Add page', exact: true });
+
+    // The trigger is below the Pages editor. Bring it into view before
+    // measuring so Playwright's click preparation is not counted as modal motion.
+    await open.scrollIntoViewIfNeeded();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    const before = await geometry(page);
+    expect(before.documentHeight, 'Fixture must have actual document overflow').toBeGreaterThan(before.viewportHeight);
+    const remainingBelow = before.documentHeight - before.viewportHeight - before.scrollY;
+    const wheelDelta = before.scrollY > remainingBelow ? -420 : 420;
+
     await open.click();
     await expect(dialogHeading).toBeVisible();
 
@@ -32,10 +39,19 @@ test('long admin pages retain their scrollbar and background position through a 
     expect(during.scrollY, 'Opening the modal must not move background content')
         .toBe(before.scrollY);
 
+    // Scroll toward the available document space, not an already reached
+    // boundary. Wheel dispatch does not wait for compositor scrolling.
+    await page.evaluate(() => {
+        window.__modalBackgroundScrollEvents = 0;
+        window.addEventListener('scroll', () => window.__modalBackgroundScrollEvents++, { passive: true, once: true });
+    });
     await page.mouse.move(15, 150);
-    await page.mouse.wheel(0, 420);
+    await page.mouse.wheel(0, wheelDelta);
+    await page.waitForTimeout(120);
     expect((await geometry(page)).scrollY, 'Background must remain locked while a dialog is open')
         .toBe(before.scrollY);
+    expect(await page.evaluate(() => window.__modalBackgroundScrollEvents),
+        'Backdrop wheel must not trigger background scrolling').toBe(0);
 
     await page.keyboard.press('Escape');
     await expect(dialogHeading).toBeHidden();
@@ -43,8 +59,11 @@ test('long admin pages retain their scrollbar and background position through a 
     expect(after.rootWidth).toBe(before.rootWidth);
     expect(after.scrollY).toBe(before.scrollY);
 
-    await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await page.evaluate((delta) => {
+        window.scrollTo(0, delta < 0 ? 0 : document.scrollingElement.scrollHeight);
+    }, wheelDelta);
+    await expect.poll(() => page.evaluate(() => window.scrollY),
+        { message: 'Document scrolling must work again after closing the modal' }).not.toBe(before.scrollY);
 });
 
 test('short admin pages do not invent a scrollbar or horizontal shift while a modal opens and closes', async ({ page }) => {
