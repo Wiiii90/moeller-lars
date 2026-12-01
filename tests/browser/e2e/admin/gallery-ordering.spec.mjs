@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 test.use({ viewport: { width: 1800, height: 1200 } });
@@ -39,6 +39,25 @@ const card = (page, artwork) => grid(page).getByRole('article').filter({
 });
 const handle = (page, artwork) => card(page, artwork).getByRole('button', { name: `Drag ${artwork.title} to reorder`, exact: true });
 const events = page => page.evaluate(() => window.galleryOrderFeedback.length);
+const gridOption = page => page.getByRole('group', { name: 'Artwork view', exact: true })
+    .getByRole('button', { name: 'Grid', exact: true });
+const resultSurface = page => page.locator('.gallery-workspace__result-surface');
+
+async function expectGridMode(page) {
+    await expect(gridOption(page), 'Gallery Grid preference must survive a completed update and reload')
+        .toHaveAttribute('aria-pressed', 'true');
+    await expect(resultSurface(page)).toHaveAttribute('data-admin-view-mode', 'grid');
+    await expect(grid(page)).toBeVisible();
+}
+
+async function reloadGrid(page, state) {
+    await test.step('Reload and verify persisted Grid mode and artwork order', async () => {
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+        await expectGridMode(page);
+        await projection(page, state);
+        expect(snapshot()).toEqual(state);
+    });
+}
 
 async function projection(page, state) {
     await expect(grid(page).getByRole('article')).toHaveCount(3);
@@ -96,12 +115,20 @@ test.beforeEach(async ({ page }) => {
     expect(state.working).toHaveLength(3);
     await page.goto(`/admin/pages/gallery/${state.gallery}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Browser Sort Gallery', exact: true })).toBeVisible();
-    // List is the default; exercise actual grid drag handles, not hidden DOM.
-    const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true })
-        .getByRole('button', { name: 'Grid', exact: true });
-    await gridOption.click();
-    await expect(gridOption).toHaveAttribute('aria-pressed', 'true');
-    await expect(grid(page)).toBeVisible();
+    // Alpine updates the button and result surface immediately. That alone
+    // does not prove Livewire's session-backed preference has been written.
+    await test.step('Select Grid and await the actual preference update', async () => {
+        const option = gridOption(page);
+        if (await option.getAttribute('aria-pressed') !== 'true') {
+            const [response] = await Promise.all([
+                page.waitForResponse(result => updatesLivewireField(result.request(), 'viewMode')),
+                option.click(),
+            ]);
+            expect(response.ok()).toBe(true);
+            expect(await response.finished()).toBeNull();
+        }
+        await expectGridMode(page);
+    });
     await projection(page, state);
     const images = grid(page).locator('img');
     await expect(images).toHaveCount(3);
@@ -118,9 +145,7 @@ test('Gallery native handle drag persists Working order with one feedback and si
     await dragBefore(page, last, first);
     const reordered = await changed(page, before, 0, [last.id, first.id, middle.id]);
     expect(reordered.working).not.toEqual(reordered.committed);
-    await page.reload();
-    await projection(page, reordered);
-    expect(snapshot()).toEqual(reordered);
+    await reloadGrid(page, reordered);
 
     await expect(card(page, last).getByRole('button', { name: `Move ${last.title} earlier`, exact: true })).toBeDisabled();
     await expect(card(page, middle).getByRole('button', { name: `Move ${middle.title} later`, exact: true })).toBeDisabled();
@@ -143,9 +168,7 @@ test('Gallery native handle drag persists Working order with one feedback and si
         await moveLater.click();
     }
     const moved = await changed(page, reordered, 0, [first.id, last.id, middle.id]);
-    await page.reload();
-    await projection(page, moved);
-    expect(snapshot()).toEqual(moved);
+    await reloadGrid(page, moved);
 });
 
 test('Gallery search, status and readiness block handles until Clear restores native sorting', async ({ page }) => {
@@ -188,7 +211,5 @@ test('Gallery search, status and readiness block handles until Clear restores na
     const [first, middle, last] = before.working;
     await dragBefore(page, last, first);
     const after = await changed(page, before, 0, [last.id, first.id, middle.id]);
-    await page.reload();
-    await projection(page, after);
-    expect(snapshot()).toEqual(after);
+    await reloadGrid(page, after);
 });

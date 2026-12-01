@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { callsLivewireMethod, signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1800, height: 1200 } });
@@ -145,8 +145,24 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
     expect(new Set(before.working.map(entry => entry.starts_on)).size).toBe(1);
     expect(new Set(before.working.map(entry => entry.ends_on)).size).toBe(1);
     const titles = before.working.map(entry => entry.title);
-    await page.goto(`/admin/pages/journal/${before.section}`);
+    await page.goto(`/admin/pages/journal/${before.section}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     const identity = rows(page).locator('td.journal-col--identity strong');
+    const size = page.getByRole('button', { name: 'Exhibitions per page', exact: true });
+    const setSize = async value => {
+        if ((await size.innerText()).trim() !== String(value)) {
+            await size.click();
+            const [response] = await Promise.all([
+                page.waitForResponse(result => updatesLivewireField(result.request(), 'pageSize')),
+                page.getByRole('listbox', { name: 'Exhibitions per page', exact: true })
+                    .getByRole('option', { name: String(value), exact: true }).click(),
+            ]);
+            expect(response.ok()).toBe(true);
+        }
+        await expect(size).toHaveText(String(value));
+    };
+    // pageSize is a session-backed preference shared by Journal workspaces.
+    // Establish the intended full-list baseline via its actual control.
+    await setSize(50);
     await expect(identity).toHaveText(titles);
     await expect(page.getByRole('columnheader', { name: 'Position', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Drag Browser exhibitions entry/ })).toHaveCount(0);
@@ -154,22 +170,44 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
 
     const search = page.getByPlaceholder('Title, venue, place or date');
     const clear = page.getByRole('button', { name: 'Clear', exact: true });
-    await search.fill(titles.at(-1));
+    const timing = page.getByRole('combobox', { name: 'Timing', exact: true });
+    const update = async (label, action, matches) => {
+        await test.step(label, async () => {
+            const [response] = await Promise.all([
+                page.waitForResponse(result => matches(result.request())),
+                action(),
+            ]);
+            expect(response.ok()).toBe(true);
+        });
+    };
+    const reset = async () => {
+        await update('Clear actual Journal filters', () => clear.click(),
+            request => callsLivewireMethod(request, 'resetFilters'));
+        await expect(search).toHaveValue('');
+        await expect(timing).toHaveValue('any');
+        await expect(clear).toBeDisabled();
+        await expect(identity).toHaveText(titles);
+    };
+    await update('Search for final Exhibition', () => search.fill(titles.at(-1)),
+        request => updatesLivewireField(request, 'search'));
     await expect(identity).toHaveText([titles.at(-1)]);
-    await clear.click();
-    await expect(identity).toHaveText(titles);
+    await reset();
 
-    await page.getByRole('combobox', { name: 'Timing', exact: true }).selectOption('past');
+    // All 26 fixture events are past. The rows alone would also match before
+    // the filter request finished, so explicitly prove the changed filter.
+    await update('Apply Past timing filter', () => timing.selectOption('past'),
+        request => updatesLivewireField(request, 'timingFilter'));
+    await expect(timing).toHaveValue('past');
+    await expect(clear).toBeEnabled();
     await expect(identity).toHaveText(titles);
-    await clear.click();
-    const size = page.getByRole('button', { name: 'Exhibitions per page', exact: true });
-    await size.click();
-    await page.getByRole('option', { name: '25', exact: true }).click();
+    await reset();
+    await setSize(25);
     await expect(identity).toHaveText(titles.slice(0, 25));
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await update('Navigate to second Exhibition page',
+        () => page.getByRole('button', { name: 'Next', exact: true }).click(),
+        request => callsLivewireMethod(request, 'nextPage'));
     await expect(identity).toHaveText(titles.slice(25));
-    await size.click();
-    await page.getByRole('option', { name: '50', exact: true }).click();
+    await setSize(50);
     await expect(identity).toHaveText(titles);
     expect(snapshot('exhibitions')).toEqual(before);
 });
