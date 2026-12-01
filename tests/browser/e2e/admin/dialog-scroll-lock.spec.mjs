@@ -88,7 +88,7 @@ test('Dashboard dialog stays positioned and background stays locked after checkb
     const before = await window.boundingBox();
     expect(before).not.toBeNull();
 
-    const checkbox = modal.getByRole('switch', { name: 'Delete messages without confirmation' });
+    const checkbox = modal.getByRole('switch', { name: 'Delete without confirmation' });
     const initial = (await checkbox.getAttribute('aria-checked')) === 'true';
 
     try {
