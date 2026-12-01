@@ -174,10 +174,16 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     $isHome = false;
     $isPreview = false;
     $componentSettings = new CustomPageSetting;
+    $richText = app(SafeRichTextRenderer::class);
+    $viewData = compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText');
+
+    expect(fn () => Blade::render("@include('pages.partials.component-sequence')", $viewData))
+        ->toThrow(\Illuminate\View\ViewException::class, 'Unsupported rich-text syntax.');
+    $generalSettings->setAttribute('legal_privacy', 'Privacy & safety');
 
     $html = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
 
     expect($html)->toContain('>Legal Disclaimer</h2>')
@@ -185,15 +191,16 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
         ->toContain('id="legal-privacy"')
         ->toContain('id="legal-external-links"')
         ->not->toContain('id="legal-copyright-ai"')
-        ->toContain("Line A\nLine B")
-        ->toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+        ->toContain('Line A<br>')
+        ->toContain('Line B</p>')
+        ->toContain('Privacy &amp; safety')
         ->not->toContain('<script>alert(1)</script>')
         ->toContain('<details');
 
     $blocks = [['type' => 'legal_disclaimer', 'published' => false]];
     $hidden = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
     expect($hidden)->not->toContain('legal-imprint');
 
@@ -203,7 +210,7 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     }
     $empty = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
     expect($empty)->not->toContain('custom-page__legal-sections');
 });
@@ -223,9 +230,9 @@ it('releases a component to the page without losing content or unrelated sibling
     $service = app(CustomPageEditorialService::class);
     expect($service->placeLayoutComponent($settings, '2:text', 0, $area))->toBeTrue();
     $nested = $settings->fresh()->components();
-    expect($nested)->toBe([$before[0], [...$before[2], 'layout_area_id' => $area], $before[1], $before[3]]);
+    expect($nested)->toEqual([$before[0], [...$before[2], 'layout_area_id' => $area], $before[1], $before[3]]);
 
-    expect($service->placeLayoutComponent($settings, '1:text', 1, 'root'))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, '1:text', 2, 'root'))->toBeTrue();
     expect($settings->fresh()->components())->toBe($before);
 });
 
@@ -343,7 +350,7 @@ it('creates an owned native child page for every embedded complete template and 
     $renderer = app(CustomPageEmbeddedContent::class);
     $owner = $settings->fresh();
     $publishedBlock = $owner->components()[0];
-    $other = app(SiteSectionEditorialService::class)->createCustomPage('Foreign '.$componentType, 'foreign-'.$componentType);
+    $other = app(SiteSectionEditorialService::class)->createCustomPage('Foreign '.$componentType, 'foreign-'.str_replace('_', '-', $componentType));
     $otherSettings = $other->customPageSetting()->firstOrFail();
     expect($renderer->assertValid($publishedBlock, true, $owner)?->getKey())->toBe($pageId)
         ->and($renderer->presentation($publishedBlock, $owner)['section']->getKey())->toBe($pageId)

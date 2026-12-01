@@ -49,7 +49,7 @@ function publicationImageFixture(): array
     ]);
     $gallery = ArtworkCategory::query()->create(['name' => 'Recovery gallery', 'slug' => 'recovery-gallery']);
     SiteSection::query()->create([
-        'type' => SiteSection::TYPE_GALLERY, 'title' => 'Recovery gallery', 'slug' => 'recovery-gallery',
+        'type' => SiteSection::TYPE_GALLERY, 'template' => 'standard', 'title' => 'Recovery gallery', 'slug' => 'recovery-gallery',
         'navigation_label' => 'Recovery gallery', 'state' => 'published', 'position' => 100,
         'artwork_category_id' => $gallery->id,
     ]);
@@ -114,7 +114,7 @@ it('preserves original image bytes and shared references across deletion, histor
     expect(AdminNotification::query()->count())->toBe($notifications + 1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1)
         ->and(ArtworkMedia::query()->where('media_asset_id', $fixture['asset']->id)->count())->toBe(0)
-        ->and(Artwork::query()->whereIn('id', $fixture['artworks']->pluck('id'))->whereNull('artwork_category_id')->where('state', 'draft')->count())->toBe(2)
+        ->and(Artwork::query()->whereIn('id', $fixture['artworks']->pluck('id'))->where('artwork_category_id', $fixture['gallery']->id)->where('state', 'draft')->count())->toBe(2)
         ->and($fixture['asset']->fresh()->state)->toBe('deleted')
         ->and($fixture['variant']->fresh()->state)->toBe('deleted');
     assertPublicationImageReferences($fixture, 'committed');

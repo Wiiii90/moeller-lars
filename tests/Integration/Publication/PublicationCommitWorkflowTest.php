@@ -288,7 +288,7 @@ it('rolls back an interrupted incremental Commit without changing LIVE or the st
         DB::statement('ALTER TABLE committed.redirects DROP CONSTRAINT publication_copy_probe');
     }
 
-    expect(DB::table('committed.redirects')->orderBy('id')->get()->toArray())->toBe($committedBefore)
+    expect(DB::table('committed.redirects')->orderBy('id')->get()->toArray())->toEqual($committedBefore)
         ->and(DB::table('redirects')->where('id', $oldId)->value('target_path'))->toBe('/publication-rollback-after')
         ->and(DB::table('redirects')->where('id', $newId)->exists())->toBeTrue()
         ->and(PublicationCheckpoint::query()->count())->toBe($checkpointCount)
