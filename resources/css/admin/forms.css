@@ -334,9 +334,10 @@
 .admin-form-label-with-help {
     display: inline-flex;
     gap: .2rem;
-    align-items: center;
+    align-items: flex-start;
     line-height: inherit;
     vertical-align: baseline;
+    min-width: 0;
     max-width: 100%;
 }
 
@@ -345,10 +346,11 @@
     line-height: inherit;
 }
 
-/* Keep the label's line box unchanged while using the same fixed glyph
- * everywhere. The label-specific hit area does not enlarge the field row. */
+/* Center Help in the first actual label line, including multiline labels.
+ * The glyph is allowed to exceed the line box without increasing its height. */
 .admin-form-label-with-help .admin-help {
-    --admin-help-hit-height: var(--admin-help-icon-size);
+    --admin-help-hit-height: 1lh;
+    line-height: inherit;
 }
 
 .admin-form-controls .fi-input,
@@ -385,7 +387,7 @@
 }
 
 .admin-help {
-    --admin-help-icon-size: .78rem;
+    --admin-help-icon-size: 1rem;
     --admin-help-hit-width: 1rem;
     --admin-help-hit-height: 1rem;
     position: relative;
@@ -414,7 +416,9 @@
     min-height: 0;
     padding: 0;
     margin: 0;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
+    overflow: visible;
     border: 0;
     border-radius: .2rem;
     background: transparent;
@@ -427,11 +431,13 @@
     display: block;
     width: var(--admin-help-icon-size);
     height: var(--admin-help-icon-size);
+    max-width: none;
+    max-height: none;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 1.7;
+    stroke-width: 1.6;
 }
 
 .admin-help__trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {

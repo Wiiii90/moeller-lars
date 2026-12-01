@@ -140,7 +140,7 @@ final class MediaReferenceCatalog
         }
 
         match ($node->nodeType()) {
-            SiteSectionType::Gallery => $this->applyGalleryDestination($query, $node),
+            SiteSectionType::Gallery => $this->applyGalleryDestination($query, [$node]),
             SiteSectionType::Journal => $this->applyJournalDestination($query, $node),
             SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, $node),
             default => $query->whereRaw('1 = 0'),
@@ -330,16 +330,6 @@ final class MediaReferenceCatalog
             ->filter(fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::CustomPage);
     }
 
-    /** @return EloquentCollection<int, SiteSection> */
-    /** @return EloquentCollection<int, SiteSection> */
-    private function heroNodes(): EloquentCollection
-    {
-        return $this->nodes()->filter(
-            fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::Gallery
-                && $node->galleryTemplate() === GalleryTemplate::HeroArtworks,
-        );
-    }
-
     /** @return list<int> */
     private function heroMediaIds(SiteSection $node): array
     {
@@ -387,32 +377,10 @@ final class MediaReferenceCatalog
     private function applyKindDestination(Builder $query, SiteSectionType $type): void
     {
         if ($type === SiteSectionType::Gallery) {
-            $categoryIds = $this->nodes()
-                ->filter(fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::Gallery)
-                ->pluck('artwork_category_id')
-                ->filter(static fn (mixed $id): bool => is_numeric($id))
-                ->map(static fn (mixed $id): int => (int) $id)
-                ->values()->all();
-            $heroIds = [];
-            foreach ($this->heroNodes() as $node) {
-                $heroIds = array_merge($heroIds, $this->heroMediaIds($node));
-            }
-            $heroIds = array_values(array_unique($heroIds));
-
-            if ($categoryIds === [] && $heroIds === []) {
-                $query->whereRaw('1 = 0');
-            } else {
-                $query->where(function (Builder $assets) use ($categoryIds, $heroIds): void {
-                    if ($categoryIds !== []) {
-                        $assets->whereHas('artworks', fn (Builder $artwork) => $artwork->whereIn('artwork_category_id', $categoryIds));
-                    }
-                    if ($heroIds !== []) {
-                        $categoryIds !== []
-                            ? $assets->orWhereIn('media_assets.id', $heroIds)
-                            : $assets->whereIn('media_assets.id', $heroIds);
-                    }
-                });
-            }
+            $this->applyGalleryDestination(
+                $query,
+                $this->nodes()->filter(fn (SiteSection $node): bool => $node->nodeType() === SiteSectionType::Gallery),
+            );
 
             return;
         }
@@ -441,25 +409,36 @@ final class MediaReferenceCatalog
         $query->whereRaw('1 = 0');
     }
 
-    /** @param Builder<MediaAsset> $query */
-    private function applyGalleryDestination(Builder $query, SiteSection $node): void
+    /**
+     * @param  Builder<MediaAsset>  $query
+     * @param  iterable<SiteSection>  $nodes
+     */
+    private function applyGalleryDestination(Builder $query, iterable $nodes): void
     {
-        $galleryId = $node->getAttribute('artwork_category_id');
-        $heroIds = $this->heroMediaIds($node);
+        $categoryIds = [];
+        $heroIds = [];
+        foreach ($nodes as $node) {
+            $categoryId = $node->getAttribute('artwork_category_id');
+            if (is_numeric($categoryId)) {
+                $categoryIds[] = (int) $categoryId;
+            }
+            $heroIds = array_merge($heroIds, $this->heroMediaIds($node));
+        }
+        $categoryIds = array_values(array_unique($categoryIds));
+        $heroIds = array_values(array_unique($heroIds));
 
-        if (! is_numeric($galleryId) && $heroIds === []) {
+        if ($categoryIds === [] && $heroIds === []) {
             $query->whereRaw('1 = 0');
 
             return;
         }
 
-        $query->where(function (Builder $assets) use ($galleryId, $heroIds): void {
-            if (is_numeric($galleryId)) {
-                $assets->whereHas('artworks',
-                    fn (Builder $artwork) => $artwork->where('artwork_category_id', (int) $galleryId));
+        $query->where(function (Builder $assets) use ($categoryIds, $heroIds): void {
+            if ($categoryIds !== []) {
+                $assets->whereHas('artworks', fn (Builder $artwork) => $artwork->whereIn('artwork_category_id', $categoryIds));
             }
             if ($heroIds !== []) {
-                is_numeric($galleryId)
+                $categoryIds !== []
                     ? $assets->orWhereIn('media_assets.id', $heroIds)
                     : $assets->whereIn('media_assets.id', $heroIds);
             }
@@ -504,7 +483,7 @@ final class MediaReferenceCatalog
         }
 
         match ($home->nodeType()) {
-            SiteSectionType::Gallery => $this->applyGalleryDestination($query, $home),
+            SiteSectionType::Gallery => $this->applyGalleryDestination($query, [$home]),
             SiteSectionType::Journal => $this->applyJournalDestination($query, $home),
             SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, $home),
             default => $query->whereRaw('1 = 0'),

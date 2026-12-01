@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, **lease 5**. Only this registered chat owns test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; those green runs do **not** qualify later commits.
-- **Latest imported production snapshot:** Dev `50998968a1aeca3eeea8bdff64c4b33d91028960`, advanced from `14a3713e402936a5f047c720e89a5852571db752` (1 commit / 7 source paths: unified Admin Help/tooltip interactions and shared labels). Earlier Vernissage and Custom Page snapshots also reconciled. Dev tests/worker data excluded. Dev active; source parity provisional.
+- **Latest imported production snapshot:** Dev `4b11f9496660d3760f0eef6ed971572d739e658f` (6 source paths: canonical Storage Gallery destination filtering, shared date-picker clear/placeholder and Help glyph). Dev active; source parity provisional. Reviewed Dev 5's directly affected union test and incorporated that case into the existing Testing-owned MediaUsageTest, not the whole Dev test tree.
 - **Execution:** No database, PHP, JavaScript or browser tests have been run in the current preparation phase. Never imply success from source review. No new freeze, selective transfer, continuous integration, deployment or release approval.
 
 ## Curated canonical tests (source-authored, not executed)

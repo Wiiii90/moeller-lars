@@ -843,14 +843,15 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     color: var(--admin-text);
     font-size: .77rem;
 }
+.admin-partial-date__header,
 .admin-partial-date__modes,
-.admin-partial-date__navigation,
-.admin-partial-date__footer {
+.admin-partial-date__navigation {
     display: flex;
     align-items: center;
     gap: .3rem;
 }
-.admin-partial-date__modes { margin-bottom: .6rem; }
+.admin-partial-date__header { margin-bottom: .6rem; }
+.admin-partial-date__modes { flex: 1; min-width: 0; }
 .admin-partial-date__modes > button {
     flex: 1;
     padding: .4rem .15rem;
@@ -905,13 +906,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 }
 .admin-partial-date__weekday { color: var(--admin-muted); text-align: center; font-size: .66rem; }
 .admin-partial-date__calendar > button:disabled { cursor: default; }
-.admin-partial-date__footer {
-    justify-content: flex-end;
-    margin-top: .55rem;
-    padding-top: .4rem;
-    border-top: 1px solid var(--admin-line);
-}
-.admin-partial-date__footer > button { color: var(--admin-muted); padding: .2rem; }
 
 /* Date and date/time share one popover and calendar; opening fields can
    also store a date-free clock time and inherit the regional time preference. */

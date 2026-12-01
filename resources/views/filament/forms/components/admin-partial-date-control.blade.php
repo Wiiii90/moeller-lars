@@ -29,13 +29,18 @@
                 aria-label="{{ $accessibleLabel }} {{ $timeOptions ? 'date and time picker' : 'date picker' }}"
                 x-on:click.outside="if (!$refs.trigger.contains($event.target)) close()"
             >
-                <div class="admin-partial-date__modes" aria-label="Date precision">
-                    <button type="button" x-on:click="chooseMode('year')" x-bind:aria-pressed="mode === 'year'">Year</button>
-                    <button type="button" x-on:click="chooseMode('month')" x-bind:aria-pressed="mode === 'month'">Month / year</button>
-                    <button type="button" x-on:click="chooseMode('day')" x-bind:aria-pressed="mode === 'day'">Exact date</button>
-                    @if ($timeOptions)
-                        <button type="button" x-on:click="chooseMode('time')" x-bind:aria-pressed="mode === 'time'">Time only</button>
-                    @endif
+                <div class="admin-partial-date__header">
+                    <div class="admin-partial-date__modes" aria-label="Date precision">
+                        <button type="button" x-on:click="chooseMode('year')" x-bind:aria-pressed="mode === 'year'">Year</button>
+                        <button type="button" x-on:click="chooseMode('month')" x-bind:aria-pressed="mode === 'month'">Month / year</button>
+                        <button type="button" x-on:click="chooseMode('day')" x-bind:aria-pressed="mode === 'day'">Exact date</button>
+                        @if ($timeOptions)
+                            <button type="button" x-on:click="chooseMode('time')" x-bind:aria-pressed="mode === 'time'">Time only</button>
+                        @endif
+                    </div>
+                    <x-filament::icon-button icon="heroicon-o-x-mark" size="sm" color="gray"
+                        class="admin-dialog__header-action" :label="$timeOptions ? __('Clear date and time') : __('Clear date')"
+                        x-bind:disabled="!value" x-on:click.stop="clear()" />
                 </div>
 
                 <div class="admin-partial-date__navigation" x-show="mode !== 'time'">
@@ -94,9 +99,6 @@
                 </div>
                 <p class="admin-form-error" x-show="withTime && timeError" x-text="timeError" role="alert"></p>
 
-                <div class="admin-partial-date__footer">
-                    <button type="button" x-on:click="clear()" x-bind:disabled="!value">{{ $timeOptions ? 'Clear' : 'Clear date' }}</button>
-                </div>
             </section>
         </template>
     </div>
