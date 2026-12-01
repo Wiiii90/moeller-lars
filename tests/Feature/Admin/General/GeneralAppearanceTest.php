@@ -23,7 +23,9 @@ it('restricts title alignment inside the frame and preserves center outside it',
         'left' => 'Left',
         'right' => 'Right',
     ])->and(PublicAppearance::presentedHeaderAlignment('center', 'inside'))->toBe('left');
-    foreach (['outside', 'above', 'below'] as $position) {
+    expect(PublicAppearance::headerPosition('outside'))->toBe('inside')
+        ->and(PublicAppearance::presentedHeaderAlignment('center', 'outside'))->toBe('left');
+    foreach (['above', 'below'] as $position) {
         expect(PublicAppearance::headerAlignmentOptions($position))->toHaveKey('center')
             ->and(PublicAppearance::presentedHeaderAlignment('center', $position))->toBe('center');
     }
@@ -35,7 +37,7 @@ it('restricts title alignment inside the frame and preserves center outside it',
 
     Livewire::test(General::class)
         ->assertSet('data.header_name_alignment', 'center')
-        ->set('data.header_name_position', 'outside')
+        ->set('data.header_name_position', 'below')
         ->assertSet('data.header_name_alignment', 'center')
         ->set('data.header_name_position', 'inside')
         ->assertSet('data.header_name_alignment', 'left')

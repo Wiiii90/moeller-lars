@@ -65,7 +65,7 @@ it('notifies once for each Material change and remains silent for no-ops', funct
     $before = AdminNotification::query()->count();
     $workspace = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('materialPresets')
-        ->assertMountedActionModalSee('Material presets')
+        ->assertMountedActionModalSee('Materials')
         ->call('addMaterialPreset', 'Bronze')
         ->assertDispatched('admin-header-notification');
 

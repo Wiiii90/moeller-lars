@@ -275,6 +275,7 @@ it('keeps Artwork detail Rich Text formatting through the owning Edit dialog and
 
     $dialog = app(ArtworkEditDialog::class);
     $form = $dialog->fill($draft);
+    $form['description_enabled'] = true;
     $form['description'] = $body;
     expect($dialog->save($draft, $form))->toBeTrue()
         ->and($draft->fresh()->description)->toBe($body);
@@ -296,8 +297,8 @@ it('keeps Artwork detail Rich Text formatting through the owning Edit dialog and
         ->and(AuditEvent::query()->count())->toBe($auditCount + 1);
     Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('editArtwork', ['artwork' => $draft->getKey()])
-        ->assertSet('mountedActions.0.data.description_enabled', false)
-        ->assertSet('mountedActions.0.data.description', $body);
+        ->assertSet('mountedActions.0.data.description_enabled', false);
+    expect($draft->fresh()->description)->toBe($body);
 
     expect($dialog->save($draft->fresh(), $form))->toBeFalse()
         ->and(AuditEvent::query()->count())->toBe($auditCount + 1);

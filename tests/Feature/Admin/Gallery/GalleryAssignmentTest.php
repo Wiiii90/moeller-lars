@@ -6,6 +6,7 @@ use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\ArtworkEditDialog;
+use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
@@ -13,6 +14,7 @@ use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -162,8 +164,10 @@ it('saves a combined Gallery artwork metadata edit once and preserves no-op sile
 
     $component->callMountedAction()->assertNotDispatched('admin-header-notification');
     $component->unmountAction()->mountAction('editArtwork', $arguments)
-        ->assertActionDataSet(['title' => 'Edited artwork', 'description' => '<p>An edited artwork description</p>'])
-        ->callMountedAction()
+        ->assertActionDataSet(['title' => 'Edited artwork']);
+    expect(RichContentRenderer::make($component->get('mountedActions.0.data.description'))
+        ->plugins([RichTextEditorPlugin::make()])->toHtml())->toBe('<p>An edited artwork description</p>');
+    $component->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertNotDispatched('admin-header-notification');
 

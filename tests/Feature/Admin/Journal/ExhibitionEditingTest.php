@@ -165,6 +165,7 @@ it('round-trips formatted Exhibition descriptions through the actual mounted Jou
 
     Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->set('mountedActions.0.data.description_enabled', true)
         ->set('mountedActions.0.data.description', $body)
         ->callMountedAction()->assertHasNoFormErrors();
 

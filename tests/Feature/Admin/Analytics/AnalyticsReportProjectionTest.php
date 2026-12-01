@@ -25,6 +25,7 @@ it('projects disabled empty and missing analytics values without inventing zeroe
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 0],
+        'report_availability' => ['countries' => true],
         'countries' => [],
         'warnings' => [],
     ];
@@ -40,6 +41,7 @@ it('projects disabled empty and missing analytics values without inventing zeroe
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 1],
+        'report_availability' => ['content' => true],
         'content' => [[
             'label' => '/gallery',
             'nb_hits' => null,
@@ -52,6 +54,12 @@ it('projects disabled empty and missing analytics values without inventing zeroe
 
     expect($analytics->detailTable()['rows'][0])
         ->toBe(['/gallery', '—', '1', '—', '—']);
+
+    // The presence of an empty or stale payload is not proof of availability.
+    $analytics->matomo['report_availability']['content'] = false;
+    expect($analytics->detailTable())->toMatchArray([
+        'state' => 'unavailable', 'rows' => [], 'total' => 0,
+    ]);
 });
 
 it('searches only the active report and resets search when the report view changes', function (): void {
@@ -59,6 +67,7 @@ it('searches only the active report and resets search when the report view chang
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 3],
+        'report_availability' => ['content' => true],
         'content' => [
             ['label' => '/gallery/blue', 'nb_hits' => 2, 'nb_visits' => 2],
             ['label' => '/journal/red', 'nb_hits' => 1, 'nb_visits' => 1],
@@ -82,6 +91,7 @@ it('projects behavior from reports already present in the Matomo bulk payload', 
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 10],
+        'report_availability' => array_fill_keys(['returning', 'visit_duration', 'pages_per_visit', 'local_time', 'day_of_week'], true),
         'returning' => ['nb_visits_returning' => 4],
         'visit_duration' => [[
             'label' => '0-10s',
