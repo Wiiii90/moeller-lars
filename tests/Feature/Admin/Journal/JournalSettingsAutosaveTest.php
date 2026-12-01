@@ -110,7 +110,10 @@ it('rejects stale Journal settings instead of replacing a concurrent identity ch
 it('switches populated Journal templates while retaining entries and notifying once', function (string $template): void {
     $section = journalSettingsFixture($template);
     $model = $template === 'blog' ? new BlogPost : new Exhibition;
-    $entry = $model->newQuery()->create(['site_section_id' => $section->id, 'title' => 'Existing entry', 'slug' => 'existing-entry', 'position' => 1, 'state' => 'draft']);
+    $entry = $model->newQuery()->create([
+        'site_section_id' => $section->id, 'title' => 'Existing entry', 'state' => 'draft',
+        ...($template === 'blog' ? ['position' => 1] : []),
+    ]);
     $before = AuditEvent::query()->count();
     $entryBefore = $entry->fresh()->attributesToArray();
     $target = $template === 'blog' ? 'exhibitions' : 'blog';
@@ -319,7 +322,6 @@ it('mounts Exhibition Create and Edit with the centralized editorial schema and 
     $entry = app(ExhibitionEditorialService::class)->createDraft([
         'site_section_id' => $section->getKey(),
         'title' => 'Existing exhibition',
-        'slug' => 'existing-exhibition',
     ]);
 
     Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])

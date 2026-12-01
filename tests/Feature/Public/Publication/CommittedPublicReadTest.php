@@ -40,9 +40,7 @@ function committedPublicReadSetAppearance(string $end = '#C9C3C3'): void
             ->where('scope', PublicContentSetting::SCOPE_GENERAL)
             ->update($appearance);
 
-        DB::table($schema.'.home_presentation_settings')->update([
-            'template' => 'custom',
-        ]);
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
 }
 
@@ -204,7 +202,7 @@ it('keeps hidden Artwork descriptions out of Public and Preview until explicitly
     Storage::fake('publication-artwork-description');
     config(['media.disk' => 'publication-artwork-description']);
     foreach (['public', 'committed'] as $schema) {
-        DB::table($schema.'.home_presentation_settings')->update(['template' => 'custom']);
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
 
     $body = '<p>Private authored description about a studio work.</p>';
@@ -264,7 +262,7 @@ it('publishes Artwork surface overrides only for their own Gallery detail pages'
     $actor = $this->actor;
 
     foreach (['public', 'committed'] as $schema) {
-        DB::table($schema.'.home_presentation_settings')->update(['template' => 'custom']);
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
 
     $first = galleryFixtureCategory();
