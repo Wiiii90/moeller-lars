@@ -23,7 +23,7 @@ final class AdminPanelControl
      *  presentation variants. The original Filament fields keep their own
      *  state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = true, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
     {
         $toggle = ($toggleControl ?? AdminControl::toggle($enabledField, $title))
             ->inline()
@@ -49,19 +49,19 @@ final class AdminPanelControl
             ])->columns(['default' => 2])->extraAttributes(['class' => 'admin-option-panel__header'])
             : $toggle->columnSpanFull();
 
-        // Hide the schema grid item rather than its inner Group element.
-        // Client visibility retains mounted form state without an empty row.
-        $bodyVisibility = [];
-        if ($collapsible) {
-            $bodyVisibility[] = 'expanded';
+        // A collapsible configuration panel can always be inspected, even
+        // while its master option is off. Only non-disclosure display-only
+        // surfaces (such as a map preview) may disappear when disabled.
+        if ($collapsible && $hideWhenDisabled) {
+            throw new \InvalidArgumentException('A collapsible configuration panel must remain inspectable when disabled.');
         }
-        if ($hideWhenDisabled) {
-            $bodyVisibility[] = '$get('.Js::from($enabledField).')';
-        }
+        $bodyVisibility = $collapsible
+            ? 'expanded'
+            : ($hideWhenDisabled ? '$get('.Js::from($enabledField).')' : null);
 
         $body = Group::make($fields)
             ->disabled(fn (Get $get): bool => ! (bool) $get($enabledField))
-            ->visibleJs($bodyVisibility === [] ? null : implode(' && ', $bodyVisibility))
+            ->visibleJs($bodyVisibility)
             ->extraAttributes(['class' => 'admin-option-panel__body'])
             ->columns($bodyColumns)
             ->columnSpanFull();
@@ -74,8 +74,17 @@ final class AdminPanelControl
 
         return Group::make([$header, $body])
             ->columns(1)
-            ->extraAttributes($collapsible
-                ? ['class' => $classes, 'x-data' => '{ expanded: true }']
+            ->extraAttributes(fn (Group $component, Get $get): array => $collapsible
+                ? [
+                    'class' => $classes,
+                    // Seed ordinary Alpine properties from the hydrated form.
+                    // Keep the absolute field path in data, not executable JS.
+                    // Access the Livewire magic in an Alpine expression rather
+                    // than through a getter/setter on a merged Alpine scope.
+                    'data-admin-panel-enabled-path' => $component->resolveRelativeStatePath($enabledField),
+                    'x-data' => '{ expanded: '.((bool) $get($enabledField) ? 'true' : 'false').', disclosureOverride: null }',
+                    'x-effect' => 'expanded = disclosureOverride ?? Boolean($wire.$get($el.dataset.adminPanelEnabledPath))',
+                ]
                 : ['class' => $classes])
             ->columnSpanFull();
     }
@@ -102,7 +111,7 @@ final class AdminPanelControl
             ->columns(1)
             ->extraAttributes([
                 'class' => 'admin-option-panel admin-option-panel--dense admin-option-panel--collapsible',
-                'x-data' => '{ expanded: true }',
+                'x-data' => '{ expanded: true, disclosureOverride: null }',
             ])
             ->columnSpanFull();
     }

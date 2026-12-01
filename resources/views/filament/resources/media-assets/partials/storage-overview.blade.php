@@ -2,27 +2,9 @@
     $storageTargets = is_array($storageAttention['targets'] ?? null) ? $storageAttention['targets'] : [];
     $storageSegments = is_array($storageAttention['capacity_segments'] ?? null) ? $storageAttention['capacity_segments'] : [];
 
-    $usageByLabel = [];
-    foreach ($usageGroups ?? [] as $usageGroup) {
-        foreach (($usageGroup['options'] ?? []) as $option) {
-            $label = trim((string) ($option['label'] ?? ''));
-            $value = trim((string) ($option['value'] ?? ''));
-            if ($label !== '' && $value !== '') {
-                $usageByLabel[mb_strtolower($label)] = $value;
-            }
-        }
-    }
-
-    $storageTargets = array_map(static function (array $target) use ($usageByLabel): array {
+    $storageTargets = array_map(static function (array $target): array {
         $area = (string) ($target['area'] ?? 'referenced');
         $label = trim((string) ($target['label'] ?? 'Reference'));
-        $exactUsage = $usageByLabel[mb_strtolower($label)] ?? null;
-        $usageFilter = is_string($exactUsage) ? $exactUsage : match ($area) {
-            'home' => 'home',
-            'cv' => 'cv',
-            'site-identity' => 'site-identity',
-            default => null,
-        };
 
         $target['display_label'] = $area === 'site-identity' ? 'Site icon' : $label;
         $target['display_area'] = match ($area) {
@@ -34,7 +16,6 @@
             'uncatalogued' => 'Uncatalogued',
             default => (string) ($target['area_label'] ?? ucfirst(str_replace('-', ' ', $area))),
         };
-        $target['usage_filter'] = $usageFilter;
 
         return $target;
     }, $storageTargets);
@@ -70,7 +51,6 @@
             if (normalized === 'kind:custom') return 'custom-pages'
             if (normalized === 'site-identity') return 'site-identity'
             if (normalized === 'home') return 'home'
-            if (normalized === 'cv') return 'cv'
             return null
         },
         syncUsage(value) {

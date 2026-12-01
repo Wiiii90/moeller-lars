@@ -259,7 +259,8 @@
 .journal-entry-directory-row { min-width: 0; }
 .journal-entry-heading-row :is(.admin-control-field, .fi-fo-field),
 .journal-entry-directory-row :is(.admin-control-field, .fi-fo-field) { min-width: 0; }
-.journal-entry-directory-row .fi-fo-field-label-content,
+.journal-entry-directory-row .fi-fo-field-label-content:not(:has(> .admin-form-label-with-help)),
+.journal-entry-directory-row .admin-form-label-with-help__text,
 .journal-entry-directory-row .fi-input {
     min-width: 0;
     overflow: hidden;
