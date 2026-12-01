@@ -59,3 +59,36 @@ test('admin modal closes from sidebar, topbar and outer page background', async 
     await expect(heading, `clicking ${region} must close the dialog`).toBeHidden();
   }
 });
+
+test('shared Admin Help remains a single keyboard- and pointer-accessible native popover', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/general');
+  const triggers = page.locator('.admin-help__trigger:visible');
+  expect(await triggers.count(), 'The General editor must expose shared help labels')
+    .toBeGreaterThanOrEqual(2);
+  const first = triggers.nth(0);
+  const second = triggers.nth(1);
+  const firstPopover = first.locator('xpath=..').locator('.admin-help__popover');
+  const secondPopover = second.locator('xpath=..').locator('.admin-help__popover');
+
+  await first.hover();
+  await expect(firstPopover).toBeVisible();
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await first.click();
+  await expect(firstPopover).toBeVisible();
+
+  await second.hover();
+  await expect(secondPopover).toBeVisible();
+  await expect(firstPopover).toBeHidden();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(secondPopover).toBeHidden();
+
+  // Keyboard activation must use the same accessible trigger, not a separate
+  // tooltip implementation. Escape dismisses without navigating the editor.
+  await first.focus();
+  await expect(firstPopover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(firstPopover).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
+});
