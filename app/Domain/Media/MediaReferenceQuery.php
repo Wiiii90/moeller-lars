@@ -49,6 +49,30 @@ final class MediaReferenceQuery
         });
     }
 
+    /**
+     * Resolve the referenced subset of the supplied asset IDs in one query.
+     *
+     * @param  list<int>  $assetIds
+     * @return list<int>
+     */
+    public function referencedIds(array $assetIds): array
+    {
+        $assetIds = array_values(array_unique(array_filter(
+            array_map('intval', $assetIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($assetIds === []) {
+            return [];
+        }
+
+        /** @var Builder<MediaAsset> $query */
+        $query = MediaAsset::query()->whereIn('id', $assetIds);
+        $this->apply($query, true);
+
+        return $query->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+    }
+
     public function isReferenced(MediaAsset $asset): bool
     {
         /** @var Builder<MediaAsset> $query */

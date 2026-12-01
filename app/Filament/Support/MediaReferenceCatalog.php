@@ -167,12 +167,6 @@ final class MediaReferenceCatalog
     }
 
     /** @param Builder<MediaAsset> $query */
-    public function applyReferenceFilter(Builder $query, bool $referenced): void
-    {
-        $this->referenceQuery->apply($query, $referenced);
-    }
-
-    /** @param Builder<MediaAsset> $query */
     public function eagerLoad(Builder $query): void
     {
         $query->with([
