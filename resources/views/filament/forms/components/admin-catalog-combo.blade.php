@@ -138,7 +138,7 @@
             </button>
         </div>
         <template x-teleport="body">
-            <div class="admin-catalog-combo__options" x-ref="listbox" x-cloak x-show="open" x-bind:style="position"
+            <div class="admin-catalog-combo__options" x-cloak x-show="open" x-bind:style="position"
                 x-bind:id="$id('catalog-options')" role="listbox"
                 aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                 <template x-for="(item, index) in matches" :key="item">
