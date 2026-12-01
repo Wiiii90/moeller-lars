@@ -5,7 +5,6 @@ namespace App\Filament\Support;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\JournalEntryMediaService;
-use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
@@ -442,7 +441,7 @@ final class MediaReferenceCatalog
             return;
         }
 
-        $ids = $this->referenceQuery->mediaIdsForJournalSection($node);
+        $ids = $this->referenceQuery->mediaIdsForJournalSections([$node]);
         $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
     }
 
@@ -490,36 +489,22 @@ final class MediaReferenceCatalog
 
         $rows = [];
 
-        foreach (BlogPost::query()->with('siteSection')->whereNotNull('body')->get(['id', 'site_section_id', 'title', 'body']) as $post) {
-            $body = $post->getAttribute('body');
-            if (! is_string($body)) {
-                continue;
+        $nodes = $this->nodes()->keyBy('id');
+        foreach ($this->referenceQuery->journalRichTextReferences() as $reference) {
+            $entry = $reference['entry'];
+            $node = $nodes->get($entry->getAttribute('site_section_id'));
+            $blog = $entry instanceof BlogPost;
+            $row = [
+                ...$this->journalReferenceTarget($entry, 'rich-text'),
+                'type' => $blog ? 'Journal: Blog' : 'Journal: Exhibitions',
+                'label' => (string) $entry->getAttribute('title').' — Rich Text image',
+                'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
+            ];
+            if ($blog) {
+                $row['blog_post_id'] = (int) $entry->getKey();
             }
-            $node = $post->getRelationValue('siteSection');
-            foreach (RichTextMediaReference::ids($body) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    ...$this->journalReferenceTarget($post, 'rich-text'),
-                    'type' => 'Journal: Blog',
-                    'label' => (string) $post->getAttribute('title').' — Rich Text image',
-                    'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
-                    'blog_post_id' => (int) $post->getKey(),
-                ]);
-            }
-        }
-
-        foreach (Exhibition::query()->with('siteSection')->whereNotNull('description')->get(['id', 'site_section_id', 'title', 'description']) as $exhibition) {
-            $description = $exhibition->getAttribute('description');
-            if (! is_string($description)) {
-                continue;
-            }
-            $node = $exhibition->getRelationValue('siteSection');
-            foreach (RichTextMediaReference::ids($description) as $mediaId) {
-                $this->appendReferenceRow($rows, $mediaId, [
-                    ...$this->journalReferenceTarget($exhibition, 'rich-text'),
-                    'type' => 'Journal: Exhibitions',
-                    'label' => (string) $exhibition->getAttribute('title').' — Rich Text image',
-                    'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
-                ]);
+            foreach ($reference['media_ids'] as $mediaId) {
+                $this->appendReferenceRow($rows, $mediaId, $row);
             }
         }
 

@@ -177,58 +177,69 @@ final class MediaReferenceQuery
         return in_array($mediaAssetId, $this->mediaIdsForCustomPage($settings), true);
     }
 
-    /** @return list<int> */
-    public function mediaIdsForJournalSection(SiteSection $section): array
-    {
-        if ($section->nodeType() !== SiteSectionType::Journal) {
-            return [];
-        }
-
-        $sectionId = (int) $section->getKey();
-
-        $blogEntries = BlogPost::query()->where('site_section_id', $sectionId);
-        $blogEntryIds = (clone $blogEntries)->pluck('id')->all();
-        $blogStructured = JournalEntryMedia::query()
-            ->whereIn('blog_post_id', $blogEntryIds)
-            ->pluck('media_asset_id')
-            ->filter(static fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-        $blogRichText = $this->richTextIds(
-            (clone $blogEntries)->whereNotNull('body')->pluck('body'),
-        );
-
-        $exhibitionEntries = Exhibition::query()->where('site_section_id', $sectionId);
-        $exhibitionEntryIds = (clone $exhibitionEntries)->pluck('id')->all();
-        $exhibitionStructured = JournalEntryMedia::query()
-            ->whereIn('exhibition_id', $exhibitionEntryIds)
-            ->pluck('media_asset_id')
-            ->filter(static fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->all();
-        $exhibitionRichText = $this->richTextIds(
-            (clone $exhibitionEntries)->whereNotNull('description')->pluck('description'),
-        );
-
-        return array_values(array_unique(array_merge(
-            $blogStructured,
-            $blogRichText,
-            $exhibitionStructured,
-            $exhibitionRichText,
-        )));
-    }
-
-    /** @param iterable<SiteSection> $sections
+    /**
+     * Retain both entry types, regardless of the currently selected template.
+     *
+     * @param  iterable<SiteSection>  $sections
      * @return list<int>
      */
     public function mediaIdsForJournalSections(iterable $sections): array
     {
-        $ids = [];
+        $sectionIds = [];
         foreach ($sections as $section) {
-            $ids = array_merge($ids, $this->mediaIdsForJournalSection($section));
+            if ($section->nodeType() === SiteSectionType::Journal) {
+                $sectionIds[] = (int) $section->getKey();
+            }
+        }
+        $sectionIds = array_values(array_unique($sectionIds));
+        if ($sectionIds === []) {
+            return [];
+        }
+
+        $ids = JournalEntryMedia::query()
+            ->whereIn('blog_post_id', BlogPost::query()->whereIn('site_section_id', $sectionIds)->select('id'))
+            ->orWhereIn('exhibition_id', Exhibition::query()->whereIn('site_section_id', $sectionIds)->select('id'))
+            ->pluck('media_asset_id')
+            ->filter(static fn (mixed $id): bool => is_numeric($id) && (int) $id > 0)
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        foreach ($this->journalRichTextReferences($sectionIds) as $reference) {
+            foreach ($reference['media_ids'] as $mediaId) {
+                $ids[] = $mediaId;
+            }
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * All stored Journal rich-text sources, including retained inactive and
+     * module-owned entries. A supplied section set restricts only ownership.
+     *
+     * @param  list<int>|null  $sectionIds
+     * @return iterable<array{entry:BlogPost|Exhibition,media_ids:list<int>}>
+     */
+    public function journalRichTextReferences(?array $sectionIds = null): iterable
+    {
+        if ($sectionIds === []) {
+            return;
+        }
+
+        foreach ([BlogPost::class => 'body', Exhibition::class => 'description'] as $model => $field) {
+            $entries = $model::query()->whereNotNull($field);
+            if ($sectionIds !== null) {
+                $entries->whereIn('site_section_id', $sectionIds);
+            }
+
+            foreach ($entries->select(['id', 'site_section_id', 'title', $field])->cursor() as $entry) {
+                $source = $entry->getAttribute($field);
+                $mediaIds = is_string($source) ? RichTextMediaReference::ids($source) : [];
+                if ($mediaIds !== []) {
+                    yield ['entry' => $entry, 'media_ids' => $mediaIds];
+                }
+            }
+        }
     }
 
     /**
@@ -283,28 +294,16 @@ final class MediaReferenceQuery
             $ids = array_merge($ids, $this->mediaIdsForCustomPage($settings));
         }
 
-        $ids = array_merge($ids, $this->richTextIds(BlogPost::query()->whereNotNull('body')->pluck('body')));
-        $ids = array_merge($ids, $this->richTextIds(Exhibition::query()->whereNotNull('description')->pluck('description')));
+        foreach ($this->journalRichTextReferences() as $reference) {
+            foreach ($reference['media_ids'] as $mediaId) {
+                $ids[] = $mediaId;
+            }
+        }
 
         foreach (GalleryHeroSetting::query()->get(['id', 'configuration']) as $settings) {
             $ids = array_merge($ids, $this->galleryHeroMediaIds($settings));
         }
 
         return $this->directContentMediaIds = array_values(array_unique($ids));
-    }
-
-    /** @param iterable<mixed> $values
-     * @return list<int>
-     */
-    private function richTextIds(iterable $values): array
-    {
-        $ids = [];
-        foreach ($values as $value) {
-            if (is_string($value)) {
-                $ids = array_merge($ids, RichTextMediaReference::ids($value));
-            }
-        }
-
-        return array_values(array_unique($ids));
     }
 }

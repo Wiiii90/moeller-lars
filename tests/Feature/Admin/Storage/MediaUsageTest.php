@@ -12,6 +12,7 @@ use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
+use App\Models\Exhibition;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
@@ -396,4 +397,60 @@ it('preserves component identity while deduplicating media across direct and Ric
         ->and($references->componentMediaIdsByIndex($components, publishedOnly: true))->toBe([2 => [101, 102]])
         ->and($references->componentMediaIds($components, publishedOnly: true))->toBe([101, 102])
         ->and($references->componentMediaIds([]))->toBe([]);
+});
+
+it('combines Journal Usage across pages without losing inactive template references', function (): void {
+    $shared = workspaceReferenceAsset('journal-shared.jpg');
+    $blogOnly = workspaceReferenceAsset('journal-blog-only.jpg');
+    $exhibitionOnly = workspaceReferenceAsset('journal-exhibition-only.jpg');
+    $unused = workspaceReferenceAsset('journal-unused.jpg');
+    $blogPage = workspaceReferenceNode(SiteSectionType::Journal->value, 'Blog source', JournalTemplate::Exhibitions->value);
+    $exhibitionPage = workspaceReferenceNode(SiteSectionType::Journal->value, 'Exhibition source', JournalTemplate::Blog->value);
+
+    $post = BlogPost::query()->create([
+        'site_section_id' => $blogPage->id,
+        'slug' => 'retained-blog-post',
+        'title' => 'Retained Blog',
+        'body' => '![Blog](media:'.$blogOnly->id.')',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+    $exhibition = Exhibition::query()->create([
+        'site_section_id' => $exhibitionPage->id,
+        'slug' => 'retained-exhibition',
+        'title' => 'Retained Exhibition',
+        'description' => '<img data-id="'.$exhibitionOnly->id.'" src="media:'.$exhibitionOnly->id.'">',
+        'state' => 'draft',
+    ]);
+    foreach ([['blog_post_id' => $post->id], ['exhibition_id' => $exhibition->id]] as $owner) {
+        JournalEntryMedia::query()->create([
+            ...$owner,
+            'media_asset_id' => $shared->id,
+            'role' => JournalEntryMedia::ROLE_COVER,
+            'position' => 0,
+        ]);
+    }
+
+    $catalog = app(MediaReferenceCatalog::class);
+    $idsFor = static function (string $usage) use ($catalog): array {
+        $query = MediaAsset::query();
+        $catalog->applyUsageFilter($query, $usage);
+
+        return $query->orderBy('id')->pluck('id')->all();
+    };
+
+    expect($idsFor('node:'.$blogPage->id))->toBe([$shared->id, $blogOnly->id])
+        ->and($idsFor('node:'.$exhibitionPage->id))->toBe([$shared->id, $exhibitionOnly->id])
+        ->and($idsFor('kind:'.SiteSectionType::Journal->value))->toBe([$shared->id, $blogOnly->id, $exhibitionOnly->id]);
+
+    $references = app(MediaReferenceQuery::class);
+    expect($references->mediaIdsForJournalSections([]))->toBe([])
+        ->and($references->isReferenced($blogOnly))->toBeTrue()
+        ->and($references->isReferenced($exhibitionOnly))->toBeTrue()
+        ->and($references->isReferenced($unused))->toBeFalse();
+
+    foreach ([[$blogOnly, 'blog:'.$post->id], [$exhibitionOnly, 'exhibition:'.$exhibition->id]] as [$asset, $target]) {
+        $catalog->loadAssetReferences($asset);
+        expect(array_column($catalog->references($asset), 'reference_key'))->toBe([$target.':rich-text']);
+    }
 });
