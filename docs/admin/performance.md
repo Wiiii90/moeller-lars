@@ -38,6 +38,9 @@ A fix should be source-justified. Do not introduce arbitrary caching before iden
 - presentation helpers should not hide DB I/O where callers expect pure projection;
 - repeated expensive aggregates on one render path should be consolidated or cached when freshness permits;
 - performance tests protect fanout/query invariants rather than fragile wall-clock numbers.
+- defer catalog option reads until their fields actually render; reuse unchanged client option data without introducing a second picker or stale cross-mutation cache;
+- where canonical ordering/filtering requires a complete dataset, project only required columns and load page-local media relations after pagination when the full dataset does not need them; consolidate row-level eligibility reads without replacing authoritative mutation checks;
+- reuse a validated media variant or resolved component within the same presentation; retain physical preview integrity, ownership, publication and alternative-text requirements. Source-level reduction in repeated work does not establish a measured latency improvement.
 
 ## Home
 
