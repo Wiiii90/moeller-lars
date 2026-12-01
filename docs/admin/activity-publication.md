@@ -23,6 +23,16 @@ The publication boundary defines where an Activity is shown:
 - only current, uncommitted Activities may expose individual Undo;
 - committed Activities never expose individual Undo; historical reversal happens only through whole-Commit Restore/Revert.
 
+### Editorial edit display groups (current source)
+
+**Current source through `dev@8ffcc2b1` (1 December 2026):** The existing [`AdminActivityFeed`](../../app/Filament/Support/AdminActivityFeed.php) still projects **one logical Activity row for each eligible non-ordering Audit**, including its own ID, canonical Change/Details and optional safe Undo receipt. [`AdminActivityPresentation::editGroupKey()`](../../app/Domain/Admin/AdminActivityPresentation.php) provides **presentation-only** grouping for `*.updated`/`*.slug_changed` actions with an actual actor, entity type and entity ID. [`Activity::getViewData()`](../../app/Filament/Pages/Activity.php) calls `adjacentGroups(activity, 'edit_group_key')` on the **already filtered and paginated** current Activity rows. **Only consecutive** edits of the same actor/object form one visible collapsed group; an unrelated action, different object or actor, and a page/filter boundary interrupt the group. Grouping does **not** infer a fixed time window and does **not** rewrite or delete the underlying `audit_events`.
+
+[`activity.blade.php`](../../resources/views/filament/pages/activity.blade.php) renders a group header with one canonical short target title and **count of actual member Activities**. Header Details expands/collapses the members; **header Undo is disabled** because there is no one invented group inverse. Each expanded member retains its **own** Details, valid Undo eligibility, actor/time and Publication state. The header checkbox toggles **the individual visible Audit IDs** with mixed/fully-selected state; selection-based Undo remains the existing per-receipt action rather than one fabricated atomic group rollback. Showing a group does not make an otherwise ineligible receipt valid.
+
+**This is different from the persisted Ordering projection immediately below.** Repeated Drag/Move commands use their real contiguous Ordering scope/actor/Before→After chain, with one stored representative and sometimes one net Undo receipt; a series of field edits merely shares one on-screen summary. Activity calendar/timeline and Commit linkage count the genuine underlying events **after canonical Ordering folding**, not one extra event per collapsed edit group. The [Notification contract](notifications.md#dashboard-notification-grouping-adjacent-identity-not-a-time-window-guess) owns a separately rendered, similarly adjacent mailbox grouping policy; it is **not** the Activity database or an automatic Notification write.
+
+**Acceptance not executed:** adjacent versus interrupted edits, same label on different objects, mixed actors, filtered/page boundaries, zero/one/many Undo receipts, group-select indeterminate state and affected member detail/undo after a Commit. Browser/DB checks remain Testing-owned.
+
 ### Ordering Activity grouping
 
 Ordering can generate many persisted mutations during one editing sequence. To avoid hundreds of rows for routine reordering, ordering events are structurally grouped by actor, action and stable ordering scope.
@@ -67,7 +77,7 @@ Calendar and clock are not decorative secondary controls.
 - Clicking a calendar day applies the actual Activity/Commit date filter for the active view.
 - Clicking an hour applies that hour in addition to the selected date.
 - Date/Time are reflected in the normal filter toolbar and can be cleared there.
-- The Activity timeline counts the same logical current Activities shown by the table, including grouped ordering Activities rather than raw reorder-event volume.
+- The Activity timeline counts **real logical current Audit Activities**, including one representative per stored Ordering projection rather than raw reorder-event volume; collapsing several ordinary editorial edits into one **display group** does not change that underlying count.
 - Calendar density retains year context so selecting one day does not collapse the visualization itself.
 
 The top visualization and publication stage is shared context for the active Activity/Commits view. Switching views must not create a second Activity page or a parallel publication surface.
