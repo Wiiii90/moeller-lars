@@ -3,11 +3,13 @@
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\ExhibitionEditorialService;
+use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Publication\PublicationService;
 use App\Models\CustomPageSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
@@ -90,7 +92,23 @@ it('serves an image only while its complete reference is visible on the committe
     $this->actingAs($actor, 'web');
 
     $editor = app(SiteSectionEditorialService::class);
-    if ($reference === 'exhibition-description') {
+    $hideLastReference = null;
+    if (in_array($reference, ['hero-member', 'shared-hero'], true)) {
+        $hero = $editor->createHeroGallery('Hero media publication test', 'hero-media-publication-test');
+        $heroSettings = GalleryHeroSetting::forSection($hero);
+        $sources = app(GalleryHeroConfigurationService::class);
+        $sources->updateArtworkSettings($heroSettings, ['group_source' => 'manual']);
+        $dummy = $sources->createDummyGallery($heroSettings, 'Stored image selection');
+        expect($dummy)->toBeInt();
+        expect($sources->addDummyMedia($heroSettings, $dummy, (int) $asset->getKey()))->toBeTrue();
+        $editor->updatePlacement($hero, 'published', null);
+    }
+
+    if ($reference === 'hero-member') {
+        $hideReference = function () use ($sources, $heroSettings, $dummy, $asset): void {
+            expect($sources->setDummyMemberEnabled($heroSettings, $dummy, 'media:'.$asset->getKey(), false))->toBeTrue();
+        };
+    } elseif ($reference === 'exhibition-description') {
         $section = $editor->createJournal('Image publication test', 'image-publication-test', JournalTemplate::Exhibitions->value);
         $editor->updatePlacement($section, 'published', null);
         $exhibitions = app(ExhibitionEditorialService::class);
@@ -172,6 +190,18 @@ it('serves an image only while its complete reference is visible on the committe
         };
     }
 
+    if ($reference === 'shared-hero') {
+        $hideLastReference = function () use ($sources, $heroSettings, $asset): void {
+            $before = $sources->configuration($heroSettings->fresh())['dummy_galleries'];
+            expect($sources->updateArtworkSettings($heroSettings, ['group_source' => 'automatic']))->toBeTrue();
+            $configuration = $sources->configuration($heroSettings->fresh());
+            expect($configuration['group_source'])->toBe('automatic')
+                ->and($configuration['dummy_galleries'])->toBe($before)
+                ->and(collect($configuration['dummy_galleries'])->flatMap(fn (array $gallery): array => $gallery['members'])
+                    ->pluck('media_asset_id')->all())->toContain((int) $asset->getKey());
+        };
+    }
+
     $url = route('media.original', ['mediaAsset' => $asset->getKey()]);
     $variantUrl = route('media.variant', ['mediaVariant' => $variant->getKey()]);
 
@@ -219,6 +249,20 @@ it('serves an image only while its complete reference is visible on the committe
 
     expect($publication->commit($actor))->not->toBeNull();
     Auth::guard('web')->logout();
+
+    if ($hideLastReference !== null) {
+        // The Custom Page reference is hidden, but the selected Hero still
+        // authorizes the same image independently.
+        $this->get($url)->assertOk();
+        $this->get($variantUrl)->assertOk();
+        $this->actingAs($actor, 'web');
+        $hideLastReference();
+        $this->get($url)->assertOk();
+        $this->get($variantUrl)->assertOk();
+        expect($publication->commit($actor))->not->toBeNull();
+        Auth::guard('web')->logout();
+    }
+
     $this->get($url)->assertNotFound();
     $this->get($variantUrl)->assertNotFound();
 
@@ -231,4 +275,6 @@ it('serves an image only while its complete reference is visible on the committe
     'published image inside a hidden Layout' => ['layout'],
     'cover of a published entry in an unpublished embedded Blog' => ['embedded-blog'],
     'image in a disabled Exhibition description' => ['exhibition-description'],
+    'disabled direct Hero media member' => ['hero-member'],
+    'shared page and Hero image until the last active source is removed' => ['shared-hero'],
 ]);
