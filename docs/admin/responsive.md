@@ -108,8 +108,8 @@ Shared desktop stage geometry does not imply shared narrow composition.
 - Analytics/Storage/Activity burger/sidebar collapse is monotonic as well: it must not reintroduce Geography, the Storage triptych, Activity Clock, wider table columns or denser Storage cards.
 - General keeps the parallel Live Preview in Wide/Compact. Narrow/Minimal omit it and expand the single Appearance controls pane across the full stage. Page width and Content padding are ordinary General Appearance fields in that same parent form/persistence path; they must not live in a nested Livewire bridge or a detached pseudo-footer. The bounded Appearance pane scrolls when necessary but keeps its scrollbar chrome hidden. General has one container-owned Narrow composition (up to 64rem workspace) rather than a second viewport/Burger copy; the preview therefore cannot reappear or partially revert when the sidebar collapses. Live Preview fitting responds immediately to its ResizeObserver and must not animate width/height between observer ticks.
 - General status metrics and the Appearance Stage share the same schema-backed stage block so only the canonical stage margin separates them; Filament schema gaps must not add a second vertical offset.
-- General Appearance reuses the shared Stage switcher and has one active-tab-only expansion behavior; the fixed controls, Preview lifecycle and details are defined in [General Appearance Stage and Live Preview](#general-appearance-stage-and-live-preview).
-- General Site icon reserves a stable field footprint whether empty or selected; media thumbnail appearance must not move the controls below it.
+- General Appearance reuses the shared Stage switcher and fixed shared Stage height, independent of active-panel content or disabled paint fields; the Preview lifecycle and pane grammar are defined in [General Appearance Stage and Live Preview](#general-appearance-stage-and-live-preview).
+- General Site icon and Frame style share the first Global row. The compact Storage icon selector has the same field height whether empty or selected; the thumbnail must not move the following Background panel.
 - General → Appearance → Global exposes one Frame style selector, and Menu exposes the five Menu-to-page options. Their rendered paper/contour semantics are owned by [Public navigation and frame](../public/site.md#site-navigation) and [global public appearance](../public/site.md#global-public-appearance-surfaces), not by an Admin responsive breakpoint.
 - Analytics preserves its desktop Map (2 cells) + Geography (1 cell) composition through Narrow. Only Minimal removes Geography and lets Map occupy the full shared stage.
 - Storage preserves Upload + Capacity + Distribution as three equal stage cells through Narrow. Only Minimal becomes the compact full-width Upload + Used/Remaining/Allowance + Refresh/Reclaim composition; donut and Distribution disappear there.
@@ -132,53 +132,19 @@ Pages, Custom Pages, Blog/Exhibitions Journal, Gallery and Hero Artwork now shar
 
 ### General Appearance Stage and Live Preview
 
-General → Appearance reuses the established **admin-stage-tabs** and
-**admin-action** grammar from responsive Dashboard/Storage via the canonical
-`x-admin.stage-switcher`, never Filament Tabs/chips. Its toolbar and
-icon-only More/Less space action are a **fixed first row** above the
-**only scrolling field pane**; scrolling Appearance fields never moves the
-tabs. The General controls pane owns three explicitly sized rows: Appearance
-heading, fixed tabbar and one bounded scrolling field pane. This prevents
-the tabbar from absorbing the scrolling grid row.
+General → Appearance uses the shared `admin-stage-tabs` and `x-admin.stage-switcher`, not Filament Tabs or chips. The **fixed** heading/tab toolbar stays above the **one** bounded Appearance field scroller. The four Global/Title/Menu/Page schema groups remain mounted, but the Alpine active-tab projection selects only one without a Livewire tab write. A single scoped CSS Grid layout flattens only relevant Filament Group wrappers; the four panels share `grid-area: 1 / 1` and inactive panels are inert, aria-hidden and out of layout flow. The current `--admin-visual-stage-height` is **fixed regardless of content**: switching tabs, disabling paint panels, changing stop counts and Livewire morphs must not expand the Stage or move the tab bar. The removed More/Less Space icon/action, session-storage preference and dynamic expanded Stage are **not current controls**.
 
-All four Appearance panels remain mounted as single Filament Groups and
-are selected locally via Alpine (no Livewire tab writes). The **Appearance
-scroll container itself** is the one CSS Grid owner. Because Filament inserts
-nested Group wrappers, only the wrapper ancestors of these panels are flattened
-with a scoped `:has(.general-appearance-stage__panel)` rule. The real panels
-therefore occupy the **same grid-area: 1 / 1**, instead of four sequential
-rows. Inactive panels remain visually hidden, inert, aria-hidden **and out of the layout flow** in both regular and expanded modes. Only the selected panel contributes to the active grid track and vertical scroll range; changing tabs can expand **and contract** the Stage. The fixed header/toolbar and responsive layout remain independent of inactive tab heights.
-No duplicated measurement DOM, ResizeObserver, JavaScript pixel height,
-animation, or timer is involved.
+**Global** shows Site icon and Frame style in two equal first-row tracks, then the Background PanelControl. **Title** shows ordinary title text/placement/alignment/size and its Title color panel. **Menu** shows the independent navigation/Menu-to-page controls, followed by Menu background and Divider color panels. **Page** shows Content width and Content padding, followed by Page background. Each paint PanelControl starts collapsed when disabled, can still open to inspect unavailable fields, and saves through the existing field owner when enabled. [Admin Controls](controls.md#public-appearance-controls) owns the five shared paint editors and their compact native Repeater; no independent gradient table or per-tab save API.
 
-The existing Stage divider follows the expanded Stage. Live Preview may
-stretch within that new space with a viewport-relative upper bound and its
-existing frame-fit/aspect-ratio logic; it is never remounted or given a new
-iframe URL for this purely local More/Less space action. The iframe refresh
-remains owned only by persisted Appearance-change events. The arrow is
-icon-only, with More/Less space in its tooltip and accessible name.
+The Appearance Stage is parallel with Live Preview only at Wide/Compact. Narrow/Minimal give the Appearance pane full width and omit the iframe. General and Gallery share the **same `x-admin.live-preview`** component and `admin-live-preview.js` state. Local tab changes do not remount its iframe or change its URL; a saved Appearance change triggers the existing `general-appearance-updated` refresh. The Preview viewport uses the current Admin window's logical desktop width/height scaled into the actual device frame; Phone uses a fixed **390 × 844** logical viewport. A standalone `/preview` tab in the *same* browser window should make the same responsive layout decisions, but different browser dimensions and a randomized Hero candidate can legitimately produce different pixels.
 
-**Global** owns Site icon/Background. **Title** uses paired rows for
-Title/visible Text, Position/Lettering, Alignment/Responsive alignment,
-Color/Size and Responsive size/Minimum size. **Menu** places Menu to page and
-Divider color in one row; its background selector reads **Menu background**.
-**Page** owns Content width, Content padding and **Page background**.
-The heading of Live Preview occupies its own Stage heading row; below it,
-the `x-admin.stage-tool-row` shared primitive places all controls flush
-right with the same underlining and full-control-height separator strokes as
-the Appearance tabs and the inline unit fields. Device icons (Desktop/Phone),
-the existing special Zoom Out/percentage/Zoom In group, Pan and Open preview
-retain their original behavior, disabled/selected states, tooltips and
-accessible labels. The redundant device-dimensions text is removed from
-the toolbar, not from the preview's internal device width/height dataset.
-The old General-specific icon and separator styling has been deleted;
-`primitives.css` and `stage.css` own the common look. Preview content
-begins after the same toolbar-to-content spacing as the Appearance pane.
+The common one-line Preview toolbar uses device-icon Select and Rotate on the left, fitted zoom percentage with Zoom Out/In in the center, and contextual actions/Open Preview/shared Help on the right. Gallery adds its own optional Focus action; no new General-specific toolbar renderer, extra separator or decorative iframe frame is allowed. A native device Select popup must remain readable and interactive and preserve the selected Desktop/Tablet/Phone icon. Direct navigation, viewport profiles and zoom/pan are shared—not reimplemented for General.
 
-No duplicate forms, special responsive tabs, or independent CSS buttons are
-introduced. All actual Appearance changes still use the existing autosave
-methods and explicit `general-appearance-updated` iframe refresh event.
-Local tab switches and Stage expansion do not reload the preview.
+**Current shared gestures:** plain wheel or two-finger scroll browses Public document; **Shift + wheel/trackpad** zooms around the Preview pointer. Control/Command + wheel keeps native browser behavior. Held middle mouse pans the Preview, continuing into embedded Public scroll at limits. **Option/Alt + drag** offers the Mac trackpad equivalent; a short Option-click remains native. Touch browsing retains one-finger Public movement and two-finger magnified interaction. Space+drag and an always-on Pan/Zoom mode were rejected. Focus rings remain native; no mouse-only fake blur behavior.
 
-Browser review must continuously resize through transition regions, not only check named device presets.
+The controller may mark only the embedded same-origin iframe with `public-preview--embedded` so its root inherits the configured Page backing while scaled; standalone Public is unchanged. The earlier white-gap/gradient continuity report still needs a real browser check. General's suggested *automatic region-focused zoom* on a tab switch was not implemented, so source documentation must not promise it.
+
+**Gallery-specific Focus remains separate:** exactly one selected and previewable Artwork can follow in the shared iframe; zero/multiple/nonpreviewable selections fall back to Gallery, unless a staged New/Selected candidate has priority or Focus is intentionally pinned. Its event is `gallery-preview-updated`. Earlier work corrected a View Options Alpine syntax error, but a user-reported selection-following failure still needs real List/Grid/Dense and multi-selection browser testing. No second Gallery iframe or old Previous/Next stepping should be restored.
+
+Browser verification remains open for Mac/Safari and touch, long gradient lists, collapsing/disabled fields, toolbar alignment, narrow layout, cross-tab Frame Style and Page Transparent values, iframe background, Gallery focus and a standalone Preview. Source review and authored tests do **not** constitute interactive acceptance.
 
