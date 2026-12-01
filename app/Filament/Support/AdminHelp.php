@@ -16,10 +16,17 @@ final class AdminHelp
 
     public static function label(string $text, string $helpLabel, string $description): HtmlString
     {
+        // Keep only the final word and Help together. The preceding text
+        // wraps normally instead of reserving an icon slot at the far edge.
+        $parts = preg_split('/\s+(?=\S+$)/u', trim($text), 2) ?: [$text];
+        $lastWord = array_pop($parts);
+        $prefix = $parts === [] ? '' : e($parts[0]).' ';
+
         return new HtmlString(
-            '<span class="admin-form-label-with-help"><span class="admin-form-label-with-help__text">'.e($text).'</span>'
+            '<span class="admin-form-label-with-help">'.$prefix
+            .'<span class="admin-form-label-with-help__tail"><span class="admin-form-label-with-help__text">'.e($lastWord).'</span>'
             .self::make($helpLabel, $description)->toHtml()
-            .'</span>',
+            .'</span></span>',
         );
     }
 }

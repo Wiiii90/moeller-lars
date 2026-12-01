@@ -475,7 +475,7 @@ final class Dashboard extends Page
                         ->options(DashboardNotificationRetention::options())
                         ->required(),
                     AdminPanelControl::settings('Convenience Settings', [
-                        AdminControl::checkbox('delete_without_confirmation', 'Delete messages without confirmation')
+                        AdminControl::checkbox('delete_without_confirmation', 'Delete without confirmation')
                             ->live()
                             ->afterStateUpdated(static function (Get $get) use ($persist): void {
                                 $persist([
@@ -900,7 +900,7 @@ final class Dashboard extends Page
         )
             ->fillForm(fn (): array => ['delete_without_confirmation' => $this->deleteWithoutConfirmation()])
             ->schema([
-                AdminControl::checkbox('delete_without_confirmation', 'Delete messages without confirmation'),
+                AdminControl::checkbox('delete_without_confirmation', 'Delete without confirmation'),
             ])
             ->after(function (array $data): void {
                 // Like "don't ask again": persist only after a confirmed delete,

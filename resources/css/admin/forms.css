@@ -329,9 +329,14 @@
     gap: .28rem;
 }
 
-/* A label with Help occupies exactly the same line box as a plain label.
- * The icon remains an independently operable control within that line. */
+/* Let the label wrap like ordinary text, not like a pair of columns.
+ * Only the last word and its independently operable Help share a line. */
 .admin-form-label-with-help {
+    display: inline;
+    line-height: inherit;
+}
+
+.admin-form-label-with-help__tail {
     display: inline-flex;
     gap: .2rem;
     align-items: flex-start;
@@ -343,11 +348,12 @@
 
 .admin-form-label-with-help__text {
     min-width: 0;
+    overflow-wrap: anywhere;
     line-height: inherit;
 }
 
-/* Center Help in the first actual label line, including multiline labels.
- * The glyph is allowed to exceed the line box without increasing its height. */
+/* Center Help within the adjacent label line without changing the icon size
+ * or increasing the line box. The toolbar keeps its own existing hit slot. */
 .admin-form-label-with-help .admin-help {
     --admin-help-hit-height: 1lh;
     /* Uppercase label ink sits slightly above its line-box center. */
