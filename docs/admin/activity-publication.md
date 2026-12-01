@@ -39,6 +39,8 @@ Ordering can generate many persisted mutations during one editing sequence. To a
 
 The grouping is state-continuous and publication-bounded, never timer-, debounce- or burst-based:
 
+**Frozen-source precision:** the projector locks the latest projection for the same scope and action, then requires matching actor, exact Before→After continuity and an uncommitted last Audit event. Unlike display grouping, unrelated Activity rows outside that scope/action do not automatically interrupt this chain.
+
 - the projection stores the canonical starting and latest ordering sequences plus the number of raw reorder operations;
 - the latest event in the projection represents that whole ordering Activity in the current Activity view and later inside Commit details;
 - publication freezes the projection because its representative event becomes part of the Commit;

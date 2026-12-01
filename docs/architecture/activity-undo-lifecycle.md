@@ -2,13 +2,15 @@
 
 **Current source cross-check:** `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), including [`AdminUndoService`](../../app/Domain/Admin/AdminUndoService.php), [`AdminActionReceiptService`](../../app/Domain/Admin/AdminActionReceiptService.php), [`AdminSnapshotReceiptService`](../../app/Domain/Admin/AdminSnapshotReceiptService.php), [`AdminActivityOrderingProjector`](../../app/Domain/Admin/AdminActivityOrderingProjector.php) and [`Activity`](../../app/Filament/Pages/Activity.php). This is an **architecture trace of individual Working-state Undo**, not the normative Publication contract or a successful runtime test. Follow [Activity and Publication](../admin/activity-publication.md) for product semantics, [Notifications](../admin/notifications.md) for user feedback and [Restore/Reset/Revert](publication-working-operations.md) for whole-version staging. Earlier source-pinned tests were **read, not executed**.
 
+**Frozen review:** `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. Compared the prior source pin with the frozen source: Undo/receipt/ordering owners unchanged; checked current Undo, ordering projector, Activity selection and Notification calls directly. The diagram represents separate inverse-family checks rather than one interchangeable restore algorithm.
+
 ## Three data layers and three active inverse paths
 
 **AuditEvent:** Immutable forensic evidence of an actual administrative mutation. [`AdminAuditService::record()`](../../app/Domain/Admin/AdminAuditService.php) can produce an eligible transient Undo receipt; the Audit event itself is not a notification, and [`recordOrdering()`](../../app/Domain/Admin/AdminAuditService.php) suppresses a no-op ordering change. Audit remains visible historically even after an individual receipt expires, is consumed or is removed.
 
 **AdminActionReceipt:** A personal, **time- and count-bounded** license to attempt one inverse of an uncommitted Audit event. The current [`AdminActionReceiptService`](../../app/Domain/Admin/AdminActionReceiptService.php) uses receipt version **1**, a retention period of **365 days** and a maximum budget of **5,000 receipts per user** (subject to pruning and earlier eligibility loss). A receipt tracks actor, Audit event, original and inverse actions, expiration, `undone_at` and (when needed) an atomic set of Before/After row snapshots. Receipt availability ends immediately when its Audit event is linked to a Publication checkpoint, regardless of expiry. It is not a promise that a later conflicting edit can still be reversed.
 
-**Ordering projection:** [`AdminActivityOrderingProjector`](../../app/Domain/Admin/AdminActivityOrderingProjector.php) folds contiguous changes in the **same scope, action and actor** only when the previous `after_state` equals the new `before_state` and its latest Audit event has not been committed. It appends `AdminActivityOrderingEvent` edges, retains a contiguous net sequence, and can become an **identity** if later moves restore the starting order. [`AdminActionReceiptService::recordOrderingProjection()`](../../app/Domain/Admin/AdminActionReceiptService.php) removes older receipts belonging to the sequence and creates at most one current receipt for a non-identity net change whose saved order still matches the projection. No timer- or burst-based grouping model is authorized.
+**Ordering projection:** [`AdminActivityOrderingProjector`](../../app/Domain/Admin/AdminActivityOrderingProjector.php) locks the latest projection for the **same scope and action**, and extends it only when its actor matches, the previous `after_state` equals the new `before_state`, and its last Audit event has not been committed. This continuity is scoped to the projection candidate, not global adjacency of all Audit rows: unrelated actions or other scopes do not automatically interrupt it. It appends `AdminActivityOrderingEvent` edges, retains a contiguous net sequence, and can become an **identity** if later moves restore the starting order. [`AdminActionReceiptService::recordOrderingProjection()`](../../app/Domain/Admin/AdminActionReceiptService.php) removes older receipts belonging to the sequence and creates at most one current receipt for a non-identity net change whose saved order still matches the projection. No timer- or burst-based grouping model is authorized.
 
 | Active inverse family | Conflict test before mutation | Canonical inverse owner |
 | --- | --- | --- |
@@ -17,6 +19,8 @@
 | **Artwork/Exhibition lifecycle** | A supported target still exists and its persisted state equals the receipt's `after_state` | [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) calls the established Artwork/Exhibition publish/unpublish domain service and checks that the result equals `before_state` |
 
 **Removed media-undo variant:** The older four-family trace described a dedicated Artwork additional-media attach/detach inverse. The current `AdminUndoService` has **no such separate branch** and explicitly rejects legacy `artwork.additional_media_*` receipts as unsupported. These old action keys may remain in the Audit catalog for historical visibility; that does not make their old media Undo flow live. Current supported editorial media changes may be eligible for a **row-snapshot** receipt when the canonical snapshot service recorded them, but the retired specific feature must not be reconstructed.
+
+**Frozen-source caveat:** the Lifecycle inverse branch is an actual call path, not proof of readiness parity. `AdminLifecycleRegistry` can call `ArtworkEditorialService::publish()` for an inverse publish; that method invokes removed `ArtworkPublicationService::mediaReady()`. At `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`, the latter service exposes `readiness()` and `mediaReadinessProblem()`, not `mediaReady()`. A reached missing-method call can throw rather than returning an ordinary validation warning. See [Artwork publication](artwork-gallery-publication.md); no successful or failed Undo execution is asserted here.
 
 ## Read-time editorial groups have no group Undo receipt
 
@@ -28,9 +32,9 @@ This **UI grouping is not** `AdminActivityOrderingProjection`, not another `Audi
 
 `AdminUndoService::undo(receiptId)` resolves the authorized actor and performs each inverse inside **one `DB::transaction`**. Its lock order is deliberate: first acquire `pg_advisory_xact_lock(PublicationSnapshot::LOCK_KEY)`, **then** lock the selected `AdminActionReceipt` row with `lockForUpdate`. Commit and Storage reclaim use that same Publication lock before modifying receipts; reversing this order would create a possible lock-order inversion.
 
-Before any inverse it checks all of the following:
+Before any inverse it checks all of the following (the retired additional-media action keys are rejected before actor/version/expiry checks):
 
-- the receipt exists, belongs to the current Admin and uses the supported receipt version;
+- the receipt exists, does not identify a retired additional-media action, belongs to the current Admin and uses the supported receipt version;
 - the source Audit event has **not** been linked to a `PublicationCheckpointEvent`;
 - the receipt has not been used (`undone_at IS NULL`) and has not expired;
 - the active inverse family validates its own **current** row/order/state preconditions.
@@ -39,30 +43,35 @@ The actual inverse runs inside `AdminUndoContext::withoutReceipts()` so undoing 
 
 ```mermaid
 flowchart TD
-    A["Activity: choose eligible receipt"] --> B["Begin transaction; Publication advisory lock"]
+    A["Activity resolves receipt; require authorized actor"] --> B["Begin transaction; Publication advisory lock"]
     B --> C["Lock receipt row"]
-    C --> D{"Actor, committed link, version, expiry, undone state valid?"}
-    D -->|No| X["Reject: no inverse"]
-    D -->|Yes| E{"Active receipt family?"}
-    E -->|Ordering| F["Check projection identity, last event and current order"]
-    E -->|Snapshot| G["Lock/compare current rows against After snapshot"]
-    E -->|Lifecycle| H["Lock target; require expected After state"]
-    F --> I{"Current state matches receipt?"}
-    G --> I
-    H --> I
-    I -->|No| X
-    I -->|Yes| J["Canonical domain inverse under withoutReceipts"]
-    J --> K{"Expected Before state restored?"}
-    K -->|No| R["Rollback transaction"]
-    K -->|Yes| L["Mark undone_at; commit"]
+    C --> D{"Exists, supported action/version, matching actor, uncommitted, unused and unexpired?"}
+    D -->|No| R["Throw; roll back individual transaction"]
+    D -->|Yes| E["Enter withoutReceipts context"]
+    E --> F{"Receipt family"}
+    F -->|Ordering| O["Check projection, last event, non-identity and current order"]
+    F -->|Snapshot| S["Lock/compare current rows against After snapshot"]
+    F -->|Lifecycle| H["Lock target; require expected After state"]
+    O --> I["Apply inverse order; record ordering and undo Audit"]
+    S --> J["Restore row set; verify Before snapshot; record undo Audit"]
+    H --> K["Call lifecycle domain inverse; verify Before state"]
+    O -. "Conflict" .-> R
+    S -. "Conflict" .-> R
+    H -. "Conflict" .-> R
+    I -. "Failure" .-> R
+    J -. "Failure" .-> R
+    K -. "Failure" .-> R
+    I --> L["Exit withoutReceipts; save undone_at; commit"]
+    J --> L
+    K --> L
     L --> M["Refresh Activity; owner reports feedback"]
 ```
 
 ## Single Activity Undo versus selected batch
 
-[`Activity::performUndo()`](../../app/Filament/Pages/Activity.php) calls `AdminUndoService::undo(receiptId)` once, then refreshes the Activity projection and reports **Change undone**. A caught `ValidationException` yields **Undo unavailable** with warning status. An Authorization failure or unexpected technical exception is not implicitly a validation warning.
+[`Activity::performUndo()`](../../app/Filament/Pages/Activity.php) calls `AdminUndoService::undo(receiptId)` once, then refreshes the Activity projection and submits a success Notification with authored title **Change undone**. The default Canonical policy may replace that text with the factual presentation when exactly one Audit is recorded. A caught `ValidationException` yields **Undo unavailable** with warning status. An Authorization failure or unexpected technical exception is not implicitly a validation warning.
 
-[`Activity::performUndoSelectedActivity()`](../../app/Filament/Pages/Activity.php) orders selected **Audit event IDs descending**, resolves each event's current receipt and executes **a separate `undo()` transaction per eligible item**. Missing receipts and caught `ValidationException` count as `skipped`. The final message contains `undone` and `skipped` counts. A later skipped receipt **does not roll back** an earlier successful undo in that selection. Other unexpected exceptions are not silently classified as skipped. This is intentionally not an all-or-nothing multi-receipt transaction.
+[`Activity::performUndoSelectedActivity()`](../../app/Filament/Pages/Activity.php) orders selected **Audit event IDs descending**, resolves each event's current receipt and executes **a separate `undo()` transaction per eligible item**. Missing receipts and caught `ValidationException` count as `skipped`. The caller submits `undone` and `skipped` counts, with success if at least one receipt succeeded and warning otherwise. It currently uses the default Canonical policy, not `ActionSummary`. Multiple recorded Audits retain the authored counts and full Audit IDs; with exactly one recorded Audit the factual headline/details may replace the counts. Thus the intended batch result is not guaranteed to be the displayed copy; this is a frozen-source discrepancy, not an executed UI failure. A later skipped receipt **does not roll back** an earlier successful undo in that selection. Other unexpected exceptions are not silently classified as skipped. This is intentionally not an all-or-nothing multi-receipt transaction.
 
 ## Why Restore, Revert and Commit are different
 
