@@ -7,6 +7,7 @@
         x-data="{
             value: $wire.entangle('{{ $getStatePath() }}'),
             options: [],
+            optionsSource: null,
             open: false,
             committedValue: null,
             init() {
@@ -19,7 +20,10 @@
                 });
             },
             readOptions() {
-                this.options = JSON.parse(this.$root.dataset.catalogOptions);
+                const source = this.$root.dataset.catalogOptions;
+                if (source === this.optionsSource) return;
+                this.options = JSON.parse(source);
+                this.optionsSource = source;
             },
             closeOptions() {
                 // A Filament Action dialog can be closed while a dropdown is

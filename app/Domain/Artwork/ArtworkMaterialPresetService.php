@@ -5,6 +5,7 @@ namespace App\Domain\Artwork;
 use App\Domain\Admin\AdminAuditService;
 use App\Models\ArtworkMaterialPreset;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +17,19 @@ final class ArtworkMaterialPresetService
     /** @return EloquentCollection<int, ArtworkMaterialPreset> */
     public function ordered(): EloquentCollection
     {
-        return ArtworkMaterialPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->orderBy('id')->get();
+        return $this->orderedQuery()->get();
+    }
+
+    /** @return list<string> */
+    public function orderedNames(): array
+    {
+        return $this->orderedQuery()->pluck('name')->all();
+    }
+
+    /** @return Builder<ArtworkMaterialPreset> */
+    private function orderedQuery(): Builder
+    {
+        return ArtworkMaterialPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->orderBy('id');
     }
 
     public function add(string $name): bool

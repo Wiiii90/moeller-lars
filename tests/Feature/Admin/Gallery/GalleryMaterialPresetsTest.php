@@ -25,13 +25,15 @@ it('manages Material presets without rewriting historical Artwork material text'
     $before = AuditEvent::query()->count();
 
     expect($service->add('Oil on linen'))->toBeTrue()
-        ->and($service->add('Graphite'))->toBeTrue();
+        ->and($service->add('Graphite'))->toBeTrue()
+        ->and($service->orderedNames())->toBe(['Graphite', 'Oil on linen']);
     $oil = ArtworkMaterialPreset::query()->where('name', 'Oil on linen')->firstOrFail();
     $created = AuditEvent::query()->where('action', 'artwork_material_preset.created')
         ->where('entity_id', $oil->getKey())->firstOrFail();
     expect($created->metadata['target_label'] ?? null)->toBe('Oil on linen');
     expect($service->rename((int) $oil->getKey(), 'Tempera'))->toBeTrue()
-        ->and($service->rename((int) $oil->getKey(), 'Tempera'))->toBeFalse();
+        ->and($service->rename((int) $oil->getKey(), 'Tempera'))->toBeFalse()
+        ->and($service->orderedNames())->toBe(['Graphite', 'Tempera']);
     $renamed = AuditEvent::query()->where('action', 'artwork_material_preset.renamed')->firstOrFail();
     $renamedActivity = app(AdminActivityFeed::class)->event((int) $renamed->getKey(), auth('web')->user());
     expect($renamed->metadata['target_label'] ?? null)->toBe('Tempera')
@@ -46,6 +48,7 @@ it('manages Material presets without rewriting historical Artwork material text'
         ->and($deletedActivity['url'] ?? null)->toBeNull();
 
     expect($service->ordered()->pluck('name')->all())->toBe(['Graphite'])
+        ->and($service->orderedNames())->toBe(['Graphite'])
         ->and($artwork->fresh()->medium)->toBe('Oil on linen')
         ->and(AuditEvent::query()->count())->toBe($before + 4)
         ->and(AuditEvent::query()->where('action', 'artwork_material_preset.created')->count())->toBe(2)

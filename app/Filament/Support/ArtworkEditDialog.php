@@ -72,7 +72,7 @@ final class ArtworkEditDialog
         $material = AdminControl::catalogCombo(
             'medium',
             'Material',
-            fn (): array => app(ArtworkMaterialPresetService::class)->ordered()->pluck('name')->all(),
+            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
             'Choose a saved material or enter a new name. New names are added when the Artwork is saved.',
         );
         if ($positionCount === null) {
