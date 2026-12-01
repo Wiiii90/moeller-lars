@@ -2,6 +2,7 @@
 
 use App\Domain\Media\PublicMedia;
 use App\Http\Middleware\SecurityHeaders;
+use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\User;
@@ -123,6 +124,7 @@ it('renders 50 percent Custom Page image size as CSP-authorized rules in Blade',
         'image_scale_percent' => 50,
     ]];
     $assets = collect([140 => $asset]);
+    $componentSettings = new CustomPageSetting;
     $label = 'Image scaling test';
     $isHome = false;
     $isPreview = false;
@@ -130,7 +132,7 @@ it('renders 50 percent Custom Page image size as CSP-authorized rules in Blade',
 
     $rendered = Blade::render(
         "@include('pages.partials.component-sequence') @stack('public-component-styles')",
-        compact('blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('blocks', 'assets', 'media', 'componentSettings', 'label', 'isHome', 'isPreview'),
     );
 
     expect($rendered)->toContain('id="custom-page-image-0"')

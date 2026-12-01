@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Resources\Artworks\Pages\EditArtwork;
@@ -28,6 +29,7 @@ it('creates an Artwork with existing Storage media and retains authored Descript
     $asset = galleryFixtureAsset('image/jpeg', 'Painted landscape with bright green hills');
     testStoredImageThumbnail($asset);
     galleryFixtureUnavailableAnalytics();
+    app(AdminAutoPublishPreferences::class)->update(AdminAutoPublishPreferences::GALLERY, false);
 
     Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('addArtwork')
@@ -166,16 +168,27 @@ it('creates multiple Artwork drafts from batch media without changing shared Sto
         ['media_asset_id' => (int) $first->id, 'title' => 'First Batch Artwork'],
         ['media_asset_id' => (int) $second->id, 'title' => 'Second Batch Artwork'],
     ];
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
-        ->set('pendingBatchArtworkMedia', $rows)
-        ->mountAction('batchAddArtworks')
-        ->fillForm(['artworks' => $rows])
-        ->callMountedAction()->assertHasNoFormErrors();
+    app(AdminAutoPublishPreferences::class)->update(AdminAutoPublishPreferences::GALLERY, false);
+    $stage = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->call('beginDirectPrimaryMediaBatch')
+        ->call('queueResumablePrimaryMediaAsset', $first->id, true)
+        ->call('queueResumablePrimaryMediaAsset', $second->id, true)
+        ->call('finishDirectPrimaryMediaBatch');
+    expect($stage->get('pendingBatchArtworkMedia'))->toHaveCount(2)
+        ->and(Artwork::query()->where('artwork_category_id', $gallery->id)->count())->toBe(0);
+    foreach ($rows as $row) {
+        $stage->call('selectStagedArtwork', $row['media_asset_id'])
+            ->set('stagedArtworkData.title', $row['title']);
+    }
+    $stage->call('createAllStagedArtworks')->assertHasNoErrors()
+        ->assertSet('pendingBatchArtworkMedia', []);
+    expect(Artwork::query()->where('artwork_category_id', $gallery->id)->count())->toBe(2);
 
     foreach ($rows as $row) {
         $artwork = Artwork::query()->where('title', $row['title'])->sole();
         $usage = $artwork->artworkMedia()->where('role', 'primary')->sole();
-        expect((int) $usage->media_asset_id)->toBe($row['media_asset_id'])
+        expect($artwork->state)->toBe('draft')
+            ->and((int) $usage->media_asset_id)->toBe($row['media_asset_id'])
             ->and($usage->alt_text_override)->toBeNull();
         expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
     }

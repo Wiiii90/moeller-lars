@@ -68,9 +68,14 @@ try {
     New-Item -ItemType File "$runtimeRoot/.env.testing" | Out-Null
     # Each worker independently checks Laravel/PDO, PHPUnit and paths before
     # enabling disposable flags. The controller itself never boots Laravel.
-    php -d variables_order=EGPCS -d "sys_temp_dir=$runtimeRoot/php-temp" -d "upload_tmp_dir=$runtimeRoot/php-upload" tests/Support/PublicSessionHttpWorker.php prepare | Set-Content "$runtimeRoot/verified.json"
+    $prepareErrors = Join-Path $runtimeRoot 'prepare-stderr.log'
+    php -d variables_order=EGPCS -d "sys_temp_dir=$runtimeRoot/php-temp" -d "upload_tmp_dir=$runtimeRoot/php-upload" tests/Support/PublicSessionHttpWorker.php prepare 2> $prepareErrors | Set-Content "$runtimeRoot/verified.json"
     $prepareExit = $LASTEXITCODE
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value (Get-Content -LiteralPath "$runtimeRoot/verified.json")
+    if (Test-Path -LiteralPath $prepareErrors -PathType Leaf) {
+        Get-Content -LiteralPath $prepareErrors | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+    }
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Prepare exit code: $prepareExit"
     if ($prepareExit -ne 0) { throw 'Positive Laravel/PDO/path verification or fixture preparation failed.' }
     if (-not (Test-Path "$runtimeRoot/fixture.json")) {
         Get-Content "$runtimeRoot/verified.json" -Tail 12

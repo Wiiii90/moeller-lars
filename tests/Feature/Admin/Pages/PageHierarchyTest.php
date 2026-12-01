@@ -28,8 +28,8 @@ it('keeps root reorder and child reorder canonical', function (): void {
     $order = app(SiteSectionOrderService::class);
     $rootA = $service->createCustomPage('Root A', 'root-a-order');
     $rootB = $service->createCustomPage('Root B', 'root-b-order');
-    $childA = $service->createNavigationGroup('Child A');
-    $childB = $service->createNavigationGroup('Child B');
+    $childA = $service->createCustomPage('Child A', 'child-a-order');
+    $childB = $service->createCustomPage('Child B', 'child-b-order');
 
     $order->moveTo($childA, (int) $rootA->getKey(), 0);
     $order->moveTo($childB, (int) $rootA->getKey(), 1);
@@ -48,7 +48,7 @@ it('allows normal cross-parent moves child to top and top to child with normaliz
 
     $parentA = $service->createCustomPage('Parent A', 'parent-a-repair');
     $parentB = $service->createJournal('Parent B', 'parent-b-repair', JournalTemplate::Blog->value);
-    $page = $service->createNavigationGroup('Movable Group');
+    $page = $service->createCustomPage('Movable Page', 'movable-page-repair');
 
     expect($order->moveTo($page, (int) $parentA->getKey(), 0))->toBeTrue();
     expect($page->refresh()->parent_id)->toBe((int) $parentA->getKey())
@@ -78,18 +78,24 @@ it('rejects self parenting level three and nesting a page that already has child
     $order = app(SiteSectionOrderService::class);
 
     $parent = $service->createCustomPage('Parent', 'parent-depth-repair');
-    $child = $service->createNavigationGroup('Child');
+    $child = $service->createCustomPage('Child', 'child-depth-repair');
     $leaf = $service->createJournal('Leaf', 'leaf-depth-repair', JournalTemplate::Blog->value);
     $otherParent = $service->createCustomPage('Other Parent', 'other-parent-repair');
 
     $order->moveTo($child, (int) $parent->getKey(), 0);
+    $group = $service->createNavigationGroup('Top-level Group');
 
-    expect(fn () => $order->moveTo($leaf, (int) $child->getKey(), 0))
+    expect(fn () => $order->moveTo($group, (int) $parent->getKey(), 0))
+        ->toThrow(ValidationException::class, 'A Group Node must remain a top-level page.')
+        ->and(fn () => $order->moveTo($leaf, (int) $child->getKey(), 0))
         ->toThrow(ValidationException::class, 'The parent must be a top-level page.')
         ->and(fn () => $order->moveTo($leaf, (int) $leaf->getKey(), 0))
         ->toThrow(ValidationException::class, 'A page cannot be its own parent.')
         ->and(fn () => $order->moveTo($parent, (int) $otherParent->getKey(), 0))
         ->toThrow(ValidationException::class, 'A page that already has child pages cannot itself become a child page.');
+    expect($group->fresh()->parent_id)->toBeNull()
+        ->and($child->fresh()->parent_id)->toBe($parent->getKey())
+        ->and($leaf->fresh()->parent_id)->toBeNull();
 });
 
 it('keeps Home fixed at the top level and preserves its publication delete and conversion guards', function (): void {

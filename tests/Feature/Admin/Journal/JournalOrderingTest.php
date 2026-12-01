@@ -365,6 +365,7 @@ it('keeps canonical Blog ranks and unfiltered state metrics across filtered page
         $ids[] = (int) BlogPost::query()->create([
             'site_section_id' => $section->id,
             'title' => sprintf('Ranked entry %02d', $rank),
+            'body' => in_array($state, ['published', 'scheduled', 'unpublished'], true) ? '<p>Ranked entry content</p>' : null,
             'position' => $rank * 10,
             'state' => $state,
             'published_at' => $state === 'published' ? now()->subDay() : null,
