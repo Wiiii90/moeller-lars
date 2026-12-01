@@ -305,6 +305,11 @@ SQL;
 
     public function schemaHash(): string
     {
+        return $this->schemaHashForExhibitionColumn(false);
+    }
+
+    private function schemaHashForExhibitionColumn(bool $historicalTimestamp): string
+    {
         $rows = DB::table('information_schema.columns')
             ->where('table_schema', 'public')
             ->whereIn('table_name', PublicationSnapshot::TABLES)
@@ -327,7 +332,16 @@ SQL;
             ]);
 
         return hash('sha256', json_encode(
-            $rows->map(static fn (object $row): array => (array) $row)->all(),
+            $rows->map(static function (object $row) use ($historicalTimestamp): array {
+                $column = (array) $row;
+                if ($historicalTimestamp && $row->table_name === 'exhibitions' && $row->column_name === 'vernissage_at') {
+                    $column['data_type'] = 'timestamp with time zone';
+                    $column['udt_name'] = 'timestamptz';
+                    $column['datetime_precision'] = 6;
+                }
+
+                return $column;
+            })->all(),
             JSON_THROW_ON_ERROR,
         ));
     }
@@ -633,6 +647,14 @@ SQL,
                     });
                 })
                 ->exists();
+
+            // The final Vernissage migration changed only this column's
+            // PostgreSQL type. Its JSON payload and all other columns remain
+            // identical, so verify that exact predecessor schema fingerprint.
+            $knownCutover = $knownCutover || hash_equals(
+                (string) $checkpoint->getAttribute('schema_hash'),
+                $this->schemaHashForExhibitionColumn(true),
+            );
 
             if (! $knownCutover) {
                 return $this->compatibleHistoricalCheckpoints[$id] = false;

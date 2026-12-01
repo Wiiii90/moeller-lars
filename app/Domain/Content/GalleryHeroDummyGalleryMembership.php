@@ -46,12 +46,12 @@ trait GalleryHeroDummyGalleryMembership
         if ($members === []) {
             return [];
         }
-        return [[
+        return $this->normalizeDummyGalleries([[
             'id' => -1,
             'name' => 'Imported Artworks',
             'enabled' => true,
             'members' => $members,
-        ]];
+        ]], false);
     }
 
     /** @return list<array<string,mixed>> */

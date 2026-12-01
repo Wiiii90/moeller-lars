@@ -418,6 +418,10 @@ final class GalleryHeroConfigurationService
                 $artwork['artwork_page_surface_mode'], $artwork['artwork_menu_surface_wide'],
             );
 
+            if ($this->configurationWithSortedKeys($artwork) === $this->configurationWithSortedKeys($artworkBefore)) {
+                return false;
+            }
+
             $fresh->setAttribute('configuration', $artwork);
 
             if (! $fresh->isDirty('configuration')) {
@@ -451,6 +455,19 @@ final class GalleryHeroConfigurationService
 
             return true;
         });
+    }
+
+    private function configurationWithSortedKeys(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map($this->configurationWithSortedKeys(...), $value);
     }
 
     /** @return list<int> */
