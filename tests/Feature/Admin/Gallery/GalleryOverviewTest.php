@@ -64,7 +64,8 @@ it('shows real Gallery totals and per-artwork analytics in the workspace', funct
         ->assertSeeText('Artwork opens')
         ->assertSeeText('Attention')
         ->assertSeeText($artwork->title)
-        ->assertSeeText('30d · 4 views · 3 opens · 2 zooms · 3m 15s attention');
+        ->assertSeeText('4 views, 3 opens')
+        ->assertSeeText('2 zooms, 3m 15s attention');
 });
 
 it('renders previews with incomplete drafts and invalid legacy primary rows without a 500', function (): void {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaAssetEditorialService;
@@ -27,28 +28,29 @@ it('keeps Livewire temporary upload admission aligned to the canonical media pol
         ->and(config('livewire.temporary_file_upload.max_upload_time'))->toBe(10);
 });
 
-it('creates a draft from a completed Gallery upload and becomes publishable after Storage ALT is authored', function (): void {
+it('queues an uploaded asset once and submits a draft with Storage-owned ALT when auto-publish is disabled', function (): void {
     Storage::fake(config('media.disk'));
     $gallery = galleryFixtureCategory();
     galleryFixtureUnavailableAnalytics();
+    app(AdminAutoPublishPreferences::class)->update(AdminAutoPublishPreferences::GALLERY, false);
 
     $upload = UploadedFile::fake()->image('new-artwork.jpg', 48, 32);
     $asset = app(MediaIngestService::class)->ingest($upload);
 
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
+    $stage = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->call('beginDirectPrimaryMediaBatch')
         ->call('queueResumablePrimaryMediaAsset', $asset->getKey())
         ->call('queueResumablePrimaryMediaAsset', $asset->getKey())
         ->call('finishDirectPrimaryMediaBatch')
-        ->assertSet('mountedActions.0.name', 'addArtwork')
-        ->fillForm([
-            'title' => 'Uploaded Artwork',
-            'slug' => 'uploaded-artwork',
-            'artwork_date' => null,
-            'dimension_unit' => 'cm',
-        ])
-        ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertSet('selectedStagedMediaAssetId', $asset->getKey());
+    expect($stage->get('pendingBatchArtworkMedia'))->toHaveCount(1)
+        ->and(Artwork::query()->where('artwork_category_id', $gallery->getKey())->count())->toBe(0);
+
+    $stage->set('stagedArtworkData.title', 'Uploaded Artwork')
+        ->call('createSelectedStagedArtwork')
+        ->assertHasNoErrors()
+        ->assertSet('pendingBatchArtworkMedia', [])
+        ->assertSet('selectedStagedMediaAssetId', null);
 
     $artwork = Artwork::query()->where('slug', 'uploaded-artwork')->firstOrFail();
     $usage = $artwork->artworkMedia()->where('role', 'primary')->sole();
@@ -58,12 +60,12 @@ it('creates a draft from a completed Gallery upload and becomes publishable afte
     expect($artwork->state)->toBe('draft')
         ->and($usage->alt_text_override)->toBeNull()
         ->and($asset->state)->toBe('available')
-        ->and($asset->alt_text)->toBeNull()
+        ->and($asset->fresh()->alt_text)->toBe('new artwork')
         ->and($thumbnail->state)->toBe('available');
 
     Storage::disk(config('media.disk'))->assertExists([$asset->storage_key, $thumbnail->storage_key]);
 
-    expect(app(ArtworkPublicationService::class)->canPublish($artwork))->toBeFalse();
+    expect(app(ArtworkPublicationService::class)->canPublish($artwork))->toBeTrue();
     app(MediaAssetEditorialService::class)->updateMetadata($asset, ['alt_text' => 'A painting with red and blue geometric shapes']);
     expect(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published')
         ->and(app(PublicMedia::class)->altText($artwork->fresh(['artworkMedia.mediaAsset.variants'])))

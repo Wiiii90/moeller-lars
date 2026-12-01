@@ -152,14 +152,14 @@ it('does not add a Sidebar entry or fire refresh when Add page validation fails'
         ->mountAction('addPage')
         ->fillForm([
             'type' => SiteSectionType::CustomPage->value,
-            'name' => '',
-            'slug' => 'invalid-empty-name',
+            'name' => 'Invalid slug page',
+            'slug' => 'invalid slug!',
         ])
         ->callMountedAction()
-        ->assertHasFormErrors(['name' => 'required'])
+        ->assertHasFormErrors(['slug' => 'regex'])
         ->assertNotDispatched('refresh-sidebar');
 
-    expect(SiteSection::query()->where('slug', 'invalid-empty-name')->exists())->toBeFalse();
+    expect(SiteSection::query()->where('title', 'Invalid slug page')->exists())->toBeFalse();
 });
 
 it('removes a deleted draft from the Sidebar through the same native refresh', function (): void {

@@ -43,10 +43,12 @@ it('preserves the selected icon when a replacement is unavailable or not an imag
         'sha256' => hash('sha256', 'rejected-icon'), 'state' => $kind === 'unavailable' ? 'quarantined' : 'available',
     ])->id;
     $before = generalSettingsAuditCount();
-    Livewire::test(General::class)->set('data.favicon_media_asset_id', $id)->assertHasErrors(['data.favicon_media_asset_id']);
+    Livewire::test(General::class)->set('data.favicon_media_asset_id', $id)
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect((int) PublicContentSetting::query()->findOrFail(1)->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before)
-        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0);
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
 })->with(['missing', 'video', 'unavailable']);
 
 require_once __DIR__.'/GeneralFixtures.php';

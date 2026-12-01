@@ -39,9 +39,11 @@ it('keeps a changed component safe from a stale mounted editor', function (): vo
     app(AdminActivityNotificationContext::class)->discard();
     $before = AuditEvent::query()->count();
     $component->fillForm(['name' => 'Stale title', 'body' => 'Stale body'])->callMountedAction()
-        ->assertHasFormErrors(['type'])->assertNotDispatched('admin-header-notification');
+        ->assertHasFormErrors(['type'])->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect($settings->fresh()->components()[0]['body'])->toBe('Concurrent body')
-        ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
+        ->and(AuditEvent::query()->count())->toBe($before)
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
 });
 
 it('saves a component once refreshes its projection and repeats without audit or feedback', function (): void {
@@ -233,8 +235,9 @@ it('edits Contact name and toggles using the current three child settings', func
         ->and($children['contact_form'])->toBe(['type' => 'contact_form', 'published' => true]);
 
     $preview = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()]);
+    expect($preview->get('components')[0]['name'])->toBe('Get in touch');
     expect($preview->get('components')[0]['content'])->toMatchArray([
-        'primary' => 'Get in touch',
+        'primary' => 'Contact',
         'secondary' => 'Social Media Links, Contact Form',
         'meta' => '',
     ]);
@@ -344,8 +347,9 @@ it('creates Contact with all three options enabled by default and an editable he
         ->and(array_column($contact['children'], 'published'))->toBe([true, true, true]);
 
     $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
+    expect($workspace->get('components')[0]['name'])->toBe('Contact Lars');
     expect($workspace->get('components')[0]['content'])->toMatchArray([
-        'primary' => 'Contact Lars',
+        'primary' => 'Contact',
         'secondary' => 'Public Email, Social Media Links, Contact Form',
         'meta' => '',
     ]);
@@ -509,6 +513,7 @@ it('edits a Rich Text component and its Layout assignment through the owning dia
         ['type' => 'text', 'name' => 'Curriculum Vitae', 'body' => '<p>Lives and works in Hamburg</p>'],
     ]]);
 
+    $storedLayout = $settings->fresh()->components()[0];
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('editComponent', ['componentIndex' => 1, 'componentType' => 'text'])
         ->assertMountedActionModalSee('Placement')
@@ -517,7 +522,7 @@ it('edits a Rich Text component and its Layout assignment through the owning dia
 
     $blocks = $settings->fresh()->components();
     expect($blocks)->toHaveCount(2)
-        ->and($blocks[0])->toBe($layout)
+        ->and($blocks[0])->toBe($storedLayout)
         ->and($blocks[1]['layout_area_id'])->toBe($areaId)
         ->and($blocks[1]['body'])->toBe('<p>Updated biography</p>');
 
@@ -553,10 +558,11 @@ it('protects stale media and Layout edits through the mounted validation owner',
         $editor->fillForm($operation === 'layout' ? ['layout_area_id' => $layout['areas'][0]['id']] : ['image_scale_percent' => 50])
             ->callMountedAction();
     }
-    $editor->assertHasFormErrors(['type'])->assertNotDispatched('admin-header-notification');
+    $editor->assertHasFormErrors(['type'])->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect($settings->fresh()->components())->toBe($before)
         ->and(AuditEvent::query()->count())->toBe($audits)
-        ->and(AdminNotification::query()->count())->toBe(0);
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
 })->with(['autosave', 'save', 'layout']);
 
 it('rolls back content and Layout assignment together when auditing fails', function (): void {
@@ -603,7 +609,7 @@ it('rolls back content and Layout assignment together when auditing fails', func
         ->and(AdminNotification::query()->count())->toBe($notifications + 1);
 });
 
-it('rejects an invalid image replacement at the mounted field without mutation or feedback', function (): void {
+it('rejects an invalid image replacement at the mounted field without mutation or false success', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Invalid replacement', 'invalid-replacement');
     $asset = customPageWorkspaceImage('invalid-replacement');
     $settings->update(['blocks' => [['type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true]]]);
@@ -612,10 +618,11 @@ it('rejects an invalid image replacement at the mounted field without mutation o
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'image'])
         ->set('mountedActions.0.data.media_asset_id', '0')
-        ->assertHasFormErrors(['media_asset_id'])->assertNotDispatched('admin-header-notification');
+        ->assertHasFormErrors(['media_asset_id'])->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect($settings->fresh()->components())->toBe($before)
         ->and(AuditEvent::query()->count())->toBe($audits)
-        ->and(AdminNotification::query()->count())->toBe(0);
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
 });
 
 it('reorders and publishes Custom Page components in the editor', function (): void {
@@ -714,6 +721,9 @@ it('allows explicit cleanup of a stored obsolete component without deleting a bo
     DB::table('custom_page_settings')->where('id', $settings->id)
         ->update(['blocks' => json_encode([$obsolete], JSON_THROW_ON_ERROR)]);
     $settings->refresh();
+    // PostgreSQL JSONB reorders object keys; compare against the actual stored snapshot.
+    expect($settings->components())->toEqual([$obsolete]);
+    $obsolete = $settings->components()[0];
     app(AdminActivityNotificationContext::class)->discard();
     $before = AuditEvent::query()->count();
     expect(fn () => $service->deleteBlock($settings, 0, 'hero_artworks'))->toThrow(ValidationException::class);

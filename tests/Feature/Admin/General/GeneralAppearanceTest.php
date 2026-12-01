@@ -18,16 +18,15 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('limits integrated desktop title alignment to Left and Right', function (): void {
-    foreach (['inside', 'outside'] as $position) {
-        expect(PublicAppearance::headerAlignmentOptions($position))->toBe([
-            'left' => 'Left',
-            'right' => 'Right',
-        ]);
-        expect(PublicAppearance::presentedHeaderAlignment('center', $position))->toBe('left');
+it('restricts title alignment inside the frame and preserves center outside it', function (): void {
+    expect(PublicAppearance::headerAlignmentOptions('inside'))->toBe([
+        'left' => 'Left',
+        'right' => 'Right',
+    ])->and(PublicAppearance::presentedHeaderAlignment('center', 'inside'))->toBe('left');
+    foreach (['outside', 'above', 'below'] as $position) {
+        expect(PublicAppearance::headerAlignmentOptions($position))->toHaveKey('center')
+            ->and(PublicAppearance::presentedHeaderAlignment('center', $position))->toBe('center');
     }
-    expect(PublicAppearance::headerAlignmentOptions('above'))->toHaveKey('center')
-        ->and(PublicAppearance::headerAlignmentOptions('below'))->toHaveKey('center');
 
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
         'header_name_position' => 'above',
@@ -37,10 +36,12 @@ it('limits integrated desktop title alignment to Left and Right', function (): v
     Livewire::test(General::class)
         ->assertSet('data.header_name_alignment', 'center')
         ->set('data.header_name_position', 'outside')
+        ->assertSet('data.header_name_alignment', 'center')
+        ->set('data.header_name_position', 'inside')
         ->assertSet('data.header_name_alignment', 'left')
         ->assertHasNoErrors();
 
-    expect(PublicContentSetting::general()->getAttribute('header_name_position'))->toBe('outside')
+    expect(PublicContentSetting::general()->getAttribute('header_name_position'))->toBe('inside')
         ->and(PublicContentSetting::general()->getAttribute('header_name_alignment'))->toBe('left');
 });
 
@@ -80,7 +81,7 @@ it('rolls back the complete first color action when its color is invalid', funct
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
     $component = Livewire::test(General::class)->call('persistAppearanceColor', 'primary', 'invalid')
-        ->assertHasErrors(['data.background_primary_color']);
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     $saved = PublicContentSetting::query()->findOrFail(1);
     expect($saved->background_mode)->toBeNull()->and($saved->background_color)->toBe('#123456')
         ->and(generalSettingsAuditCount())->toBe($before)
