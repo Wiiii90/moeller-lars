@@ -313,6 +313,7 @@ class PublicMedia
 
         $descriptions = Exhibition::query()
             ->where('state', 'published')
+            ->where('description_enabled', true)
             ->whereNotNull('description')
             ->whereHas('siteSection', fn ($section) => $section
                 ->where('type', SiteSectionType::Journal->value)
