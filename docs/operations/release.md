@@ -167,6 +167,8 @@ The [migration plan](../migration/plan.md#forward-migration-qualification) owns 
 - migration execution is a deliberate deployment/preview step, not an implicit app-container startup side effect;
 - migration failure blocks activation of that candidate.
 
+The 1 December frozen candidate's clean-chain failure at the historical Publication backfill has been reported by Testing. See the [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) for the exact revision and evidence boundary. No release approval, schema export or protected-environment migration follows from that failed run; require an explicitly repaired and requalified candidate.
+
 Data migrations may be intentionally forward-only. Rollback can require restoring the matching recoverable database/media state rather than `migrate:rollback`.
 
 Current pre-cutover reconciliation includes forward canonicalization of Journal Rich Text media and Exhibition presentation/restore state. Admin authentication also requires the forward user-table migration that provides Filament app-authentication secret/recovery-code storage. See [MIGRATION-INVARIANTS.md](../migration/invariants.md) for migration/reconciliation rules and [Admin authentication](../admin/authentication.md) for the auth contract.

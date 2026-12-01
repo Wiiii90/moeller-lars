@@ -182,12 +182,7 @@ This rule keeps clean-database reconstruction deterministic without treating old
 imports `App\Domain\Publication\PublicationSnapshot` and uses the
 mutable current `PublicationSnapshot::TABLES` in `up()`-time snapshot
 backfill, `schemaHash()` and `snapshotHash()`. The original Publication migration froze **16** tracked tables, including `cv_entries` and `home_presentation_settings`. The current runtime constant also has **16**, but includes `custom_page_modules` and `gallery_hero_settings` instead of those retired tables. Equal counts do not establish equal schema membership. Thus this historical step still does **not** satisfy the self-containment invariant. The PostgreSQL backfill returns early only for an empty checkpoint set (or a non-PostgreSQL connection); the original bootstrap creates an initial checkpoint.
-This is a source-confirmed **migration-evolution risk**, not evidence
-that a particular `migrate:fresh` run failed. Do not patch historical
-tables on the `docs` workstream or change snapshot/hash values by
-guessing; a separately authorized and isolated migrated PostgreSQL
-reconstruction must establish the correct historical behavior first.
-See [schema evolution](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
+The frozen candidate's clean-chain failure has since been reported by Testing Worker 1 at the missing `committed.custom_page_modules` relation. The [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) owns the exact candidate and evidence boundary. Do not patch historical tables on the `docs` workstream or change snapshot/hash values by guessing. The corrected application must replay the full chain in isolation while preserving source-era checkpoint semantics before a final catalog or release is accepted.
 
 
 ## Legacy evidence and internal schema retirement
@@ -202,7 +197,7 @@ Historical migrations continue to mention `blog_settings` because they must reco
 
 Legacy PHP/query URLs are evidence, not blanket compatibility surface.
 
-Current typed routes include Home `/`, Gallery/Journal/Custom `/{section-slug}`, Journal entry `/{section-slug}/{entry-slug}`, Home Journal entry `/journal-entries/{entry-slug}` and Artwork `/artworks/{slug}`; Navigation Nodes have no public URL. Current routing and public eligibility remain owned by the [Public website contract](../public/site.md), not by the legacy route inventory.
+Current typed routes include Home `/`, Gallery/Journal/Custom `/{section-slug}`, Blog entry `/{section-slug}/{entry-id}`, Home Blog entry `/journal-entries/{entry-id}` and Artwork `/artworks/{slug}`; Group Nodes have no public Page URL. `PublicSiteSectionController` resolves numeric Blog IDs first, falls back to retained historical slugs within the selected Blog Journal, and redirects successful noncanonical requests to the numeric identity. Exhibitions use their Journal Page rather than this Blog detail route. Current routing and public eligibility remain owned by the [Public website contract](../public/site.md), not by the legacy route inventory.
 
 No standalone Contact route is required merely because legacy content had Contact semantics.
 
