@@ -557,10 +557,14 @@ final class Dashboard extends Page
             Action::make('feedEntry')
                 ->label('Open')
                 ->modalHeading(fn (array $arguments): string => (string) $this->feedEntry($arguments)['title'])
-                ->modalContent(fn (array $arguments): View => view(
-                    'filament.pages.partials.dashboard-feed-dialog',
-                    ['entry' => $this->feedEntry($arguments)],
-                ))
+                ->modalContent(function (array $arguments): View {
+                    $entry = $this->feedEntry($arguments);
+                    if (is_int($entry['notification_id'] ?? null) && ($entry['activity_count'] ?? 0) > 1) {
+                        $entry['activity_changes'] = app(DashboardFeed::class)->aggregateActivityDetails($entry['notification_id']);
+                    }
+
+                    return view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $entry]);
+                })
                 ->extraModalFooterActions(fn (array $arguments): array => $this->feedEntryHeaderActions($arguments)),
             AdminDialogSize::Large,
         );

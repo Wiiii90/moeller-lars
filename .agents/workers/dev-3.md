@@ -53,6 +53,13 @@ Review Notification completeness, eliminate every multiline Header Notification 
 - Docs handoff: describe new non-audit exact-message grouping (not deduplication) in the existing Dashboard grouping contract and remove the obsolete context limit from description if present. No general docs or test files changed.
 - Verification: guarded source replacements, owner/lease and direct caller checks only; application runtime remains unverified. No CI, deploy, migration or history edits.
 
+## Implementation slice 2 — aggregate Activity detail viewer
+
+- Fresh source base `2d214459b1d96aff0a8eb9883f9b501617311c10`, lease 54 checked. Aggregate Notification rows preserve their authored title/body and no longer borrow the final audit's target, field changes or historical headline. Audit ID normalization combines stored metadata and the representative ID without duplicates, in stored action order.
+- Opening a single aggregate viewer performs one user-scoped Notification lookup and one bulk Audit query for its referenced IDs. It renders every surviving Activity with canonical action label, recorded target (or factual entity ID), available Before/After fields, and raw ordering detail where applicable. Missing historical references explicitly say details are unavailable; neither a target nor missing audit is fabricated. List pages do not load all audit details per row. The same existing dashboard field-detail partial renders the audit sets and ordinary single-audit fields; no second viewer or history write.
+- Testing handoff: aggregate two different targets and >9 persisted audit IDs; all available entries render in order under one notification, authored action title/summary remains, no final-target masquerade, missing referenced audit visible as unavailable, unauthorized notification ID returns no detail, ordinary single/grouped edit and non-audit viewers remain unchanged. Actual Laravel runtime/browser checks pending.
+- No changes to feature-owner mutations, tests, general docs or deployment. Partial outcomes and semantic ordering remain next slices.
+
 ## Verification
 
 Source-level checks of the rejected selectors and shared inline path passed during guarded edits. Isolated Chromium typography geometry was executed as documented above. Full application runtime, application browser acceptance and exhaustive action coverage remain **unverified**. No deployment, database migration or Continuous Integration was performed.
