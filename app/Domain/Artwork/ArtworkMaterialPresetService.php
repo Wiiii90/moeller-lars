@@ -4,6 +4,7 @@ namespace App\Domain\Artwork;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\ArtworkMaterialPreset;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -27,13 +28,53 @@ final class ArtworkMaterialPresetService
             $presets = $this->lockedPresets();
             $this->assertUniqueName($presets, $value);
 
-            // The former manual Position is historical schema only: Material
-            // presets are a name directory, like Exhibition directories.
-            $created = ArtworkMaterialPreset::query()->create(['name' => $value]);
-            $this->audit->record($actor, 'artwork_material_preset.created', 'artwork_material_preset', (int) $created->getKey());
+            $this->createPreset($value, $actor);
 
             return true;
         });
+    }
+
+    /**
+     * Resolve an actual editorial write, never a draft/Preview input change.
+     * Preserve the identity of previously encoded historical material names.
+     */
+    public function resolveName(string $name): string
+    {
+        $value = $this->validName($name);
+        $actor = $this->audit->requireActor();
+
+        return DB::transaction(function () use ($value, $actor): string {
+            $presets = $this->lockedPresets();
+            $key = mb_strtolower($value);
+            $existing = $presets->first(static fn (ArtworkMaterialPreset $preset): bool =>
+                mb_strtolower(trim((string) $preset->getAttribute('name'))) === $key
+            );
+            if ($existing instanceof ArtworkMaterialPreset) {
+                return (string) $existing->getAttribute('name');
+            }
+
+            // The original Select showed decoded legacy labels, but persisted
+            // their raw names. Typed displayed labels reuse the same presets.
+            $displayMatches = $presets->filter(static fn (ArtworkMaterialPreset $preset): bool =>
+                mb_strtolower(trim(html_entity_decode((string) $preset->getAttribute('name'), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) === $key
+            );
+            if ($displayMatches->count() === 1) {
+                return (string) $displayMatches->first()->getAttribute('name');
+            }
+            if ($displayMatches->count() > 1) {
+                throw ValidationException::withMessages(['medium' => 'Several saved materials have this label. Choose a saved entry or enter a distinct name.']);
+            }
+
+            $this->createPreset($value, $actor);
+
+            return $value;
+        });
+    }
+
+    private function createPreset(string $value, User $actor): void
+    {
+        $created = ArtworkMaterialPreset::query()->create(['name' => $value]);
+        $this->audit->record($actor, 'artwork_material_preset.created', 'artwork_material_preset', (int) $created->getKey());
     }
 
     public function rename(int $id, string $name): bool

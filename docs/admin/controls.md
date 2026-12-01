@@ -43,7 +43,7 @@ The canonical Boolean switch is the compact two-chamber `admin-split-toggle`, at
 These are intentionally specialized and remain canonical:
 
 - `MediaAssetSelect` for reusable Storage media selection;
-- `ArtworkMaterialSelect` for material presets and creation;
+- `AdminControl::catalogCombo()` for editable Materials, Organizer and Venue directories;
 - `AdminRichText` for rich text plus canonical Storage media insertion;
 - `AdminColorControl` for the General appearance color workflow.
 
@@ -103,8 +103,12 @@ progressive enhancement; unsupported browsers keep their operating-system
 picker, not a custom replacement. Searchable Filament Selects retain
 Filament's option/search/focus lifecycle and use the common
 `.fi-select-input-dropdown` appearance in
-`resources/css/admin/controls.css`. The small page-size chooser retains
-its existing listbox behavior in `resources/css/admin/data-workspace.css`.
+`resources/css/admin/controls.css`. The editable catalog combobox shares the same popup shell, option geometry,
+hover/selection surface and scrollbar treatment; it retains its own free-text
+input and listbox lifecycle. Selecting a known entry or entering a new name
+uses the existing editorial save boundary (Stage Submit, Create Submit or
+ordinary Edit autosave), never a separate close-time write. The small page-size
+chooser retains its existing listbox behavior in `resources/css/admin/data-workspace.css`.
 `MediaAssetSelect` is intentionally specialized. These are not
 interchangeable DOM renderers, but share one visual language; do not
 introduce another dropdown abstraction or replace a native field with an

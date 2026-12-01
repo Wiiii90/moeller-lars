@@ -71,7 +71,7 @@ final class ArtworkDraftService
                 throw ValidationException::withMessages(['artwork_category_id' => 'The Gallery is invalid.']);
             }
 
-            $payload = $data;
+            $payload = $this->resolveMaterialName($data);
             $maxPosition = $gallery->artworks()->max('position');
             $payload['position'] = $maxPosition === null ? 0 : ((int) $maxPosition) + 1;
 
@@ -160,7 +160,7 @@ final class ArtworkDraftService
                 ]);
             }
 
-            $fresh->fill($payload);
+            $fresh->fill($this->resolveMaterialName($payload, $fresh));
 
             if ($fresh->isDirty()) {
                 $fresh->save();
@@ -198,6 +198,31 @@ final class ArtworkDraftService
             }
             $this->audit->record($actor, 'artwork.deleted', 'artwork', $artworkId);
         });
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function resolveMaterialName(array $payload, ?Artwork $artwork = null): array
+    {
+        if (! array_key_exists('medium', $payload)) {
+            return $payload;
+        }
+
+        $name = trim((string) ($payload['medium'] ?? ''));
+        if ($name === '') {
+            $payload['medium'] = null;
+
+            return $payload;
+        }
+        if ($artwork !== null && $name === trim((string) $artwork->getAttribute('medium'))) {
+            // An unchanged historical value must not restore a removed preset.
+            unset($payload['medium']);
+
+            return $payload;
+        }
+
+        $payload['medium'] = app(ArtworkMaterialPresetService::class)->resolveName($name);
+
+        return $payload;
     }
 
     /**

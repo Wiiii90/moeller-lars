@@ -57,22 +57,39 @@ final class AdminControl
     /**
      * One editable text field, one real listbox and one caret.
      * Values are chosen without a native datalist or a creation dialog;
-     * the Exhibition domain creates unknown names at the save boundary.
+     * the editorial domain creates unknown names at the existing save boundary.
      *
      * @param list<string>|\Closure():list<string> $values
      */
-    public static function catalogCombo(string $name, string $label, array|\Closure $values, string $help): ViewField
+    public static function catalogCombo(string $name, string $label, array|\Closure $values, string $help, bool $decodeLegacyEntities = false): ViewField
     {
-        $items = $values instanceof \Closure ? $values() : $values;
-
         return self::decorate(ViewField::make($name))
             ->label(AdminHelp::label($label, $label.' directory help', $help))
             ->view('filament.forms.components.admin-catalog-combo')
-            ->viewData([
-                'options' => array_values(array_unique(array_filter($items, 'is_string'))),
-                'accessibleLabel' => $label,
-                'placeholder' => 'Enter or choose '.strtolower($label),
-            ]);
+            ->viewData(static function (ViewField $component) use ($values, $label, $decodeLegacyEntities): array {
+                $items = $values instanceof \Closure ? $values() : $values;
+                $options = array_values(array_unique(array_filter($items, 'is_string')));
+                $labels = [];
+                if ($decodeLegacyEntities) {
+                    // Legacy Artwork material strings retain their stored identity,
+                    // while the editor displays the same decoded text as before.
+                    foreach ([...$options, $component->getState()] as $item) {
+                        if (is_string($item)) {
+                            $decoded = html_entity_decode($item, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            if ($decoded !== $item) {
+                                $labels[$item] = $decoded;
+                            }
+                        }
+                    }
+                }
+
+                return [
+                    'options' => $options,
+                    'displayLabels' => (object) $labels,
+                    'accessibleLabel' => $label,
+                    'placeholder' => 'Enter or choose '.strtolower($label),
+                ];
+            });
     }
 
     public static function email(string $name, ?string $label = null): TextInput
