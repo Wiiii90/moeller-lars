@@ -158,3 +158,75 @@ it('rejects an unconvertible immutable checkpoint even when Working and Committe
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($hash)
         ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('date_text'))->toBe('June 2027');
 });
+
+/** A forward-only PostgreSQL schema cutover: timestamp instant -> timestamp or date-free clock text. */
+function exhibitionVernissageCutover(): Migration
+{
+    return require database_path('migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php');
+}
+
+it('retains independent Working and Committed opening instants and immutable checkpoint payloads', function (): void {
+    // All operations are inside the disposable PostgreSQL RefreshDatabase
+    // transaction; never reconstruct the old schema on artist Preview data.
+    foreach (['public', 'committed'] as $schema) {
+        DB::statement("ALTER TABLE {$schema}.exhibitions DROP CONSTRAINT IF EXISTS exhibitions_vernissage_value_check");
+        DB::statement("ALTER TABLE {$schema}.exhibitions ALTER COLUMN vernissage_at
+            TYPE timestamp with time zone USING vernissage_at::timestamp with time zone");
+    }
+    app(PublicationSchemaGuard::class)->assertParity(['exhibitions']);
+
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Historical opening', 'historical-opening', JournalTemplate::Exhibitions->value,
+    );
+    $entry = Exhibition::query()->create([
+        'site_section_id' => $section->id,
+        'title' => 'Recorded opening',
+        'slug' => 'recorded-opening',
+        'state' => 'draft',
+        'position' => 1,
+        'vernissage_at' => '2027-06-17T18:30:00+00:00',
+    ]);
+
+    $checkpoint = app(PublicationService::class)->commit(auth()->user(), 'Recorded opening timestamp');
+    expect($checkpoint)->not->toBeNull();
+    $hashBefore = $checkpoint->snapshot_hash;
+    $historyBefore = DB::table('publication_version_rows')
+        ->where('publication_checkpoint_id', $checkpoint->id)
+        ->where('table_name', 'exhibitions')->where('row_key', (string) $entry->id)->value('payload');
+
+    DB::table('public.exhibitions')->where('id', $entry->id)->update([
+        'vernissage_at' => '2027-06-18T19:45:00+00:00',
+    ]);
+
+    exhibitionVernissageCutover()->up();
+
+    foreach ([
+        'public' => '2027-06-18T19:45:00+00:00',
+        'committed' => '2027-06-17T18:30:00+00:00',
+    ] as $schema => $expected) {
+        $type = DB::table('information_schema.columns')
+            ->where('table_schema', $schema)->where('table_name', 'exhibitions')
+            ->where('column_name', 'vernissage_at')->value('data_type');
+        expect($type)->toBe('text')
+            ->and(DB::table("{$schema}.exhibitions")->where('id', $entry->id)->value('vernissage_at'))
+            ->toBe($expected);
+    }
+    expect($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
+        ->and(DB::table('publication_version_rows')
+            ->where('publication_checkpoint_id', $checkpoint->id)
+            ->where('table_name', 'exhibitions')->where('row_key', (string) $entry->id)->value('payload'))
+        ->toBe($historyBefore);
+    app(PublicationSchemaGuard::class)->assertParity();
+
+    DB::table('public.exhibitions')->where('id', $entry->id)->update(['vernissage_at' => '18:30']);
+    expect($entry->fresh()->getAttribute('vernissage_at'))->toBe('18:30')
+        ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('vernissage_at'))
+        ->toBe('2027-06-17T18:30:00+00:00');
+
+    expect(fn () => DB::table('public.exhibitions')->where('id', $entry->id)
+        ->update(['vernissage_at' => '25:60']))->toThrow(\Illuminate\Database\QueryException::class);
+    expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
+    expect(fn () => exhibitionVernissageCutover()->down())
+        ->toThrow(\RuntimeException::class, 'cannot be converted');
+    expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
+});

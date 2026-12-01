@@ -219,6 +219,42 @@ it('shows Exhibition Gallery video controls only when the selected Storage media
     }
 });
 
+it('round-trips an independent time-only Vernissage in the mounted editor with no-op and invalid-input protection', function (): void {
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Clock opening journal', 'clock-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    $entry = app(ExhibitionEditorialService::class)->createDraft([
+        'site_section_id' => $section->getKey(),
+        'title' => 'Opening without date',
+        'starts_on' => '2027-06',
+        'vernissage_at' => '18:30',
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->assertSet('mountedActions.0.data.vernissage_at', '18:30')
+        ->assertSet('mountedActions.0.data.starts_on', '2027-06');
+    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
+    expect($entry->fresh()->vernissage_at)->toBe('18:30')
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->set('mountedActions.0.data.vernissage_at', '09:15')
+        ->callMountedAction()->assertHasNoFormErrors();
+    expect($entry->fresh()->vernissage_at)->toBe('09:15')
+        ->and($entry->fresh()->starts_on)->toBe('2027-06')
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+
+    $reopened = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->assertSet('mountedActions.0.data.vernissage_at', '09:15');
+    $reopened->set('mountedActions.0.data.vernissage_at', '24:00')
+        ->callMountedAction()->assertHasFormErrors(['vernissage_at']);
+    expect($entry->fresh()->vernissage_at)->toBe('09:15')
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+});
+
 it('autosaves precise and partial Exhibition dates in the shared editor without manufacturing day values', function (): void {
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Date precision journal', 'date-precision-journal', JournalTemplate::Exhibitions->value,
