@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Content\GalleryTemplate;
+use App\Domain\Media\MediaIngestService;
 use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
@@ -15,7 +16,6 @@ pest()->group('unit')->in('Unit');
 // These cases use Laravel services and model casts without persisting records.
 pest()->extend(Illuminate\Foundation\Testing\TestCase::class)->in(
     'Unit/Artwork/ArtworkDateTest.php',
-    'Unit/Artwork/GalleryDividerPresentationTest.php',
     'Unit/Artwork/GalleryPresentationTest.php',
     'Unit/Content/RegionalFormatsTest.php',
     'Unit/Content/SafeRichTextRendererTest.php',
@@ -64,15 +64,25 @@ function testGallerySection(ArtworkCategory $category, array $overrides = []): S
 
 function testStoredImageThumbnail(MediaAsset $asset): MediaVariant
 {
+    return testStoredWebpPreview($asset, MediaIngestService::THUMBNAIL_KIND);
+}
+
+function testStoredVideoPoster(MediaAsset $asset): MediaVariant
+{
+    return testStoredWebpPreview($asset, MediaIngestService::VIDEO_POSTER_KIND);
+}
+
+function testStoredWebpPreview(MediaAsset $asset, string $kind): MediaVariant
+{
     $key = 'variants/test-'.fake()->uuid().'.webp';
     $image = imagecreatetruecolor(2, 2);
     if ($image === false) {
-        throw new RuntimeException('Unable to create the test thumbnail.');
+        throw new RuntimeException('Unable to create the test preview.');
     }
     ob_start();
     try {
         if (! imagewebp($image)) {
-            throw new RuntimeException('Unable to encode the test thumbnail.');
+            throw new RuntimeException('Unable to encode the test preview.');
         }
         $bytes = ob_get_contents();
     } finally {
@@ -80,12 +90,12 @@ function testStoredImageThumbnail(MediaAsset $asset): MediaVariant
         imagedestroy($image);
     }
     if (! is_string($bytes) || $bytes === '' || ! Storage::disk(config('media.disk'))->put($key, $bytes)) {
-        throw new RuntimeException('Unable to store the test thumbnail.');
+        throw new RuntimeException('Unable to store the test preview.');
     }
 
     return MediaVariant::query()->create([
         'media_asset_id' => $asset->getKey(),
-        'variant_kind' => 'thumbnail',
+        'variant_kind' => $kind,
         'storage_key' => $key,
         'mime_type' => 'image/webp',
         'byte_size' => strlen($bytes),

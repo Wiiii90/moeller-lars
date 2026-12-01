@@ -6,7 +6,6 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
-use App\Models\MediaVariant;
 
 function heroDomainSettings(array $configuration = []): GalleryHeroSetting
 {
@@ -47,7 +46,7 @@ function heroDomainArtwork(ArtworkCategory $category, string $title, int $positi
     $artwork->save();
 
     // Hero candidates need one renderable primary image, including ALT and
-    // the canonical thumbnail. These domain tests only read media metadata.
+    // the canonical thumbnail, including its actual stored preview bytes.
     $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/hero-domain-'.$artwork->getKey().'.jpg',
         'original_filename' => 'hero-domain.jpg',
@@ -59,17 +58,7 @@ function heroDomainArtwork(ArtworkCategory $category, string $title, int $positi
         'width' => 2,
         'height' => 2,
     ]);
-    MediaVariant::query()->create([
-        'media_asset_id' => $asset->getKey(),
-        'variant_kind' => 'thumbnail',
-        'storage_key' => 'variants/hero-domain-'.$artwork->getKey().'.webp',
-        'mime_type' => 'image/webp',
-        'byte_size' => 4,
-        'sha256' => hash('sha256', 'hero-thumbnail-'.$artwork->getKey()),
-        'state' => 'available',
-        'width' => 2,
-        'height' => 2,
-    ]);
+    testStoredImageThumbnail($asset);
     $artwork->artworkMedia()->create([
         'media_asset_id' => $asset->getKey(),
         'role' => 'primary',

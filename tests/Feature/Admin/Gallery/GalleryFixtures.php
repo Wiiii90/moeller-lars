@@ -52,6 +52,17 @@ function galleryFixtureAsset(string $mime = 'image/jpeg', string $alt = 'Artwork
     ]);
 }
 
+/** Publication-ready video metadata and a genuine stored WebP poster.
+ * The original video bytes are not needed for these domain/HTTP-markup tests.
+ */
+function galleryFixtureReadyVideo(string $alt = 'Artwork media'): MediaAsset
+{
+    $asset = galleryFixtureAsset('video/mp4', $alt);
+    testStoredVideoPoster($asset);
+
+    return $asset;
+}
+
 function galleryFixturePrimary(Artwork $artwork, MediaAsset $asset): ArtworkMedia
 {
     return ArtworkMedia::query()->create([

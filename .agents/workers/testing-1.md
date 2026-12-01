@@ -27,6 +27,8 @@
 
 - Publication/validator second pass: retained active legacy validator contract with current Standard Gallery, category-less Hero, protected Home and mixed parent topology. Current restore test now stages Hero settings, time-only Exhibition plus description visibility and stable named Custom Page content; compares full snapshot hashes before/after restore and reset and retains previous checkpoint hashes. Replaced legacy raw category rank/state fixture with native Gallery and valid draft Artwork; verifies original source bytes survive media-parent restoration. Existing history permanence test checks immutable shared payload trigger without poisoning outer test transaction. Not executed.
 
+- Gallery/Artwork readiness preparation: shared existing WebP test helper retains its image API and adds a poster wrapper; Gallery ready-video helper creates stored poster bytes, Hero thumbnails now have actual stored bytes, retired GalleryDividerPresentationTest discovery removed. Testing-2's public media tests remain independent and the existing helper API is unchanged. Next immediate slice: use ready fixtures in Gallery action tests and consolidate canonical Artwork publication prerequisites.
+
 ## Open Dev issues and next slices
 
 1. **Dev 2, potential historical data loss:** CustomPageSetting canonicalizer Contact Form drops legacy form_state/status_text despite retained historical-copy assertions. Confirm accepted compatibility before changing assertions.
