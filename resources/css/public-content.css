@@ -79,7 +79,6 @@
 }
 
 .rich-text img:not(.rich-text__media) {
-    width: auto;
     max-width: min(100%, 34rem);
 }
 
@@ -218,18 +217,21 @@
 .rich-text__image {
     display: block;
     width: fit-content;
-    max-width: 100%;
+    max-width: min(100%, 34rem);
     margin-block: .75rem;
 }
 .rich-text__image img {
     display: block;
     max-width: 100%;
-    width: auto;
     height: auto;
     margin: 0;
 }
 .rich-text__image-caption {
     display: block;
+    contain: inline-size;
+    width: 100%;
+    min-width: 0;
+    text-align: start;
     margin-top: .35rem;
     color: var(--public-muted);
     font-size: .8em;
@@ -297,7 +299,7 @@
     .rich-text__image--float-left,
     .rich-text__image--float-right {
         float: none;
-        max-width: 100%;
+        max-width: min(100%, 34rem);
         margin-inline: auto;
     }
     .rich-text table { display: block; max-width: 100%; overflow-x: auto; }

@@ -182,21 +182,20 @@ final class ArtworkEditDialog
                     AdminDimensionsControl::make(),
                     ...($compact ? [$primaryMedia] : []),
 
-                    // Share Exhibition's persisted visibility and collapsible
-                    // description panel; hiding preserves the authored text.
-                    ...($compact ? [] : ($creating
-                        ? AdminRichText::schema('description', 'Description', 10000)
-                        : [AdminPanelControl::make(
-                            'Description',
-                            'description_enabled',
-                            AdminRichText::schema(
-                                'description', 'Description', 10000,
-                                hideLabel: true,
-                                panelEmbedded: true,
-                            ),
-                            collapsible: true,
-                            bodyColumns: ['default' => 1],
-                        )])),
+                    // Add and Edit share the same persisted visibility and
+                    // collapsible description panel. Stage remains compact.
+                    ...($compact ? [] : [AdminPanelControl::make(
+                        'Description',
+                        'description_enabled',
+                        AdminRichText::schema(
+                            'description', 'Description', 10000,
+                            hideLabel: true,
+                            panelEmbedded: true,
+                        ),
+                        collapsible: true,
+                        bodyColumns: ['default' => 1],
+                        defaultEnabled: $creating ? true : null,
+                    )]),
 
                     ...(! $creating ? [$this->individualInformationPanel()] : []),
                 ]),

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $post->title.' · Lars Möller')
+@section('title', $post->title)
 @section('meta_description', \App\Domain\Content\RichTextDocument::plainText((string) ($post->excerpt ?: $post->title)))
 @section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath(($section->isHome() ? '/journal-entries' : $siteNodeRoute->path($section)).'/'.$post->getKey()))
 

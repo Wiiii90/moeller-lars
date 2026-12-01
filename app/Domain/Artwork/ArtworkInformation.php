@@ -231,12 +231,32 @@ final class ArtworkInformation
             'copyright' => $asset instanceof MediaAsset ? trim((string) ($asset->effectiveCopyrightNotice() ?? '')) : '',
         ];
 
-        $rows = [];
         // Gallery/Artwork visibility settings cannot change layout. Only
         // Home Hero may explicitly supply its independent arrangement.
-        foreach (($configuration['arrangement'] ?? self::defaultArrangement()) as $slot) {
+        return self::arrangedRows($values, $configuration['visible'], $configuration['arrangement'] ?? self::defaultArrangement());
+    }
+
+    /** Direct Storage media has no Artwork record or invented Artwork fields. */
+    public static function mediaRows(MediaAsset $asset, string $label, bool $showDetails, bool $showCredits, bool $showCopyright, bool $rightsRight): array
+    {
+        return self::arrangedRows([
+            'title' => trim($label),
+            'credits' => $showCredits ? trim((string) ($asset->getAttribute('credit') ?? '')) : '',
+            'copyright' => $showCopyright ? trim((string) ($asset->effectiveCopyrightNotice() ?? '')) : '',
+        ], [
+            'title' => $showDetails,
+            'credits' => $showCredits,
+            'copyright' => $showCopyright,
+        ], self::defaultArrangement($rightsRight));
+    }
+
+    /** @return list<array{left:list<array{field:string,text:string}>,center:list<array{field:string,text:string}>,right:list<array{field:string,text:string}>}> */
+    private static function arrangedRows(array $values, array $visible, array $arrangement): array
+    {
+        $rows = [];
+        foreach ($arrangement as $slot) {
             $field = $slot['field'];
-            if (! $configuration['visible'][$field] || $values[$field] === '') {
+            if (! ($visible[$field] ?? false) || ($values[$field] ?? '') === '') {
                 continue;
             }
             $index = $slot['row'];

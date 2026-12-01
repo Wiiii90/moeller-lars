@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, lease 5. Registered chat owns canonical test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; does not qualify subsequent commits.
-- **Latest imported production snapshot:** Dev `fdd07599213f021342d037eeb92b03bdadabd0a4` (cumulative source through new confirmation body/cascade projection, render-time catalog options and Blog CSS). Existing Testing-only BrowserProfilingSeeder preserved. Testing-2 retired; inherited public media qualification retained. No freeze or execution authorization.
+- **Latest imported production snapshot:** Dev `f93688ced0ee8145f29c3e4a7819151883c875dd` (25 production paths since `fdd0759`: shared Artwork Description on Add/Edit, Gallery lean readiness/preview, Exhibition paginated cover projection, batched Pages deletion blockers, canonical browser titles, native scrollbar, aligned captions and pre-decode tracks). Preserved Testing-only guarded BrowserProfilingSeeder and worker state.
 - **Verification:** source review and authored tests only. No PHP, DB, JS, browser execution, CI, deployment, transfer or release approval.
 
 ## Canonical preparation coverage
