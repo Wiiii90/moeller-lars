@@ -199,7 +199,7 @@ it('opens and saves the third Rich Text component from its absolute row target',
         ->and($components[2]['body'])->toBe('<p>Updated third text</p>');
 });
 
-it('edits Contact heading and toggles without discarding authored legacy form copy', function (): void {
+it('edits Contact name and toggles using the current three child settings', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Contact editing', 'contact-editing');
     $settings->update(['blocks' => [[
         'type' => 'contact',
@@ -207,7 +207,7 @@ it('edits Contact heading and toggles without discarding authored legacy form co
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
-            ['type' => 'contact_form', 'published' => true, 'form_state' => 'under_construction', 'status_text' => 'Coming soon'],
+            ['type' => 'contact_form', 'published' => true],
         ],
     ]]]);
 
@@ -230,9 +230,7 @@ it('edits Contact heading and toggles without discarding authored legacy form co
     expect($contact['name'])->toBe('Get in touch')
         ->and($children['public_email']['published'])->toBeFalse()
         ->and($children['social_links']['published'])->toBeTrue()
-        ->and($children['contact_form']['published'])->toBeTrue()
-        ->and($children['contact_form']['form_state'])->toBe('under_construction')
-        ->and($children['contact_form']['status_text'])->toBe('Coming soon');
+        ->and($children['contact_form'])->toBe(['type' => 'contact_form', 'published' => true]);
 
     $preview = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()]);
     expect($preview->get('components')[0]['content'])->toMatchArray([
@@ -261,7 +259,7 @@ it('offers every configured General social profile without a global visibility s
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram', 'facebook']],
-            ['type' => 'contact_form', 'published' => true, 'form_state' => 'enabled'],
+            ['type' => 'contact_form', 'published' => true],
         ],
     ]]]);
 
@@ -302,7 +300,7 @@ it('retains disabled Contact settings for later re-enabling', function (): void 
         'children' => [
             ['type' => 'public_email', 'published' => true],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram']],
-            ['type' => 'contact_form', 'published' => true, 'form_state' => 'under_construction', 'status_text' => 'Soon'],
+            ['type' => 'contact_form', 'published' => true],
         ],
     ]]]);
     // A hidden form field must not reset previously authored child settings.
@@ -321,9 +319,7 @@ it('retains disabled Contact settings for later re-enabling', function (): void 
     $children = collect($settings->fresh()->components()[0]['children'])->keyBy('type');
     expect($children['social_links']['published'])->toBeFalse()
         ->and($children['social_links']['social_platforms'])->toBe(['instagram'])
-        ->and($children['contact_form']['published'])->toBeFalse()
-        ->and($children['contact_form']['form_state'])->toBe('under_construction')
-        ->and($children['contact_form']['status_text'])->toBe('Soon');
+        ->and($children['contact_form'])->toBe(['type' => 'contact_form', 'published' => false]);
 });
 
 it('creates Contact with all three options enabled by default and an editable heading', function (): void {

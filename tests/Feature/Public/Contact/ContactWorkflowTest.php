@@ -24,7 +24,7 @@ function contactComponentBlocks(bool $formPublished = true, bool $emailPublished
         'children' => [
             ['type' => 'public_email', 'published' => $emailPublished],
             ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
-            ['type' => 'contact_form', 'published' => $formPublished, 'form_state' => 'enabled', 'status_text' => null],
+            ['type' => 'contact_form', 'published' => $formPublished],
         ],
     ]];
 }
