@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Content\BlogEditorialService;
+use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
@@ -8,6 +10,7 @@ use App\Domain\Publication\PublicationService;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
+use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -109,6 +112,40 @@ it('serves an image only while its complete reference is visible on the committe
             expect($entry->fresh()->description_enabled)->toBeFalse()
                 ->and($entry->fresh()->description)->toBe($before);
         };
+    } elseif ($reference === 'embedded-blog') {
+        $page = $editor->createCustomPage('Image publication test', 'image-publication-test');
+        $settings = $page->customPageSetting()->firstOrFail();
+        $components = app(CustomPageEditorialService::class);
+        expect($components->addBlock($settings, [
+            'type' => 'blog',
+            'name' => 'Embedded Blog',
+            'published' => false,
+        ]))->toBeTrue();
+        $block = $settings->fresh()->components()[0];
+        $child = SiteSection::query()->findOrFail($block['page_id']);
+
+        $blog = app(BlogEditorialService::class);
+        $entry = $blog->publish($blog->createDraft([
+            'site_section_id' => $child->getKey(),
+            'title' => 'Embedded Blog with a cover',
+            'body' => 'A retained article.',
+            'cover_media_asset_id' => $asset->getKey(),
+        ]));
+        expect($entry->mediaUsages()->where('media_asset_id', $asset->getKey())->exists())->toBeTrue();
+        expect($components->updateBlock($settings, 0, 'blog', [
+            ...$block, 'published' => true,
+        ]))->toBeTrue();
+        expect($child->fresh()->state)->toBe('published');
+        $editor->updatePlacement($page, 'published', null);
+
+        $hideReference = function () use ($components, $settings, $child, $entry, $asset): void {
+            expect($components->updateBlock($settings, 0, 'blog', [
+                ...$settings->fresh()->components()[0], 'published' => false,
+            ]))->toBeTrue();
+            expect($child->fresh()->state)->toBe('hidden')
+                ->and($entry->fresh()->state)->toBe('published')
+                ->and($entry->mediaUsages()->where('media_asset_id', $asset->getKey())->exists())->toBeTrue();
+        };
     } else {
         $page = $editor->createCustomPage('Image publication test', 'image-publication-test');
         $settings = $page->customPageSetting()->firstOrFail();
@@ -192,5 +229,6 @@ it('serves an image only while its complete reference is visible on the committe
 })->with([
     'root image hidden directly' => ['root'],
     'published image inside a hidden Layout' => ['layout'],
+    'cover of a published entry in an unpublished embedded Blog' => ['embedded-blog'],
     'image in a disabled Exhibition description' => ['exhibition-description'],
 ]);
