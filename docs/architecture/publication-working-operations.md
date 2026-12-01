@@ -2,7 +2,7 @@
 
 **Current source cross-check:** `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), read-only: [`Activity`](../../app/Filament/Pages/Activity.php), [`AdminPublicationHistory`](../../app/Filament/Support/AdminPublicationHistory.php), [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php), [`PublicationService`](../../app/Domain/Publication/PublicationService.php), [`PublicationSnapshot`](../../app/Domain/Publication/PublicationSnapshot.php), and [`PublicationMediaCleanupService`](../../app/Domain/Publication/PublicationMediaCleanupService.php). **Neither a two-session PostgreSQL test nor a Livewire/browser action was executed here.** The current normative [Activity and Publication contract](../admin/activity-publication.md) owns eligibility, terminology and user-facing behavior; this document explains the SQL, version lineage, historical race and verification boundaries.
 
-**Historical source evidence:** The retained [operation manifest](publication-working-operations.json) and [three generated diagrams](generated/working-operations) represent the former implementation at `dev@337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7`. Their line anchors and execution history are **not current source verification** and have deliberately **not** been regenerated under a different label. Historical examples below are marked as such. Git history retains the original German source investigation.
+**Current sequence evidence:** The [operation manifest](publication-working-operations.json) and [three sequence diagrams](generated/working-operations) now describe the frozen `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` source. All manifest anchors were resolved against that exact source and the diagrams are byte-for-byte copies of their curated manifest arrays; no native PHP generator, Mermaid rendering or runtime test has been executed by Docs. The former implementation and diagrams remain available at [the historical revision](https://github.com/Wiiii90/moeller-lars/blob/5e2e8ac3da2438f00b998674f2e21817582623ab/docs/architecture/publication-working-operations.json).
 
 ## Operation ownership and eligibility
 
@@ -22,7 +22,7 @@ Each operation opens a `DB::transaction` and acquires `pg_advisory_xact_lock(Pub
 
 **Working replacement still uses `TRUNCATE public.<tracked_tables>`, followed by ordered INSERTs** into the Working schema. The current [`PublicationVersionService::replaceWorkingFromCheckpoint()`](../../app/Domain/Publication/PublicationVersionService.php) reads `publication_version_rows`, constructs typed rows in `PublicationSnapshot::RESTORE_TABLES` order and projects historical custom component documents (including the legacy `grid`/Image-child model) to today's canonical Layout model using `HistoricalCustomPageBlockCanonicalizer`. The historical Artwork/Exhibition date projection also uses its explicit version-era conversion path rather than inventing fields. `replaceWorkingFromSchema('committed')` performs the equivalent Working rebuild from LIVE.
 
-This is **different** from current [`PublicationService::commit()`](../../app/Domain/Publication/PublicationService.php): the Working-to-LIVE operation no longer uses wholesale `TRUNCATE committed.*`. It computes a semantic pending diff under lock, deletes only changed/absent committed records in reverse FK order, then inserts missing Working records in forward order. The current tracked set has **16 tables**; the old manifest's 15-table claim belongs to its pinned version. The distinct SQL strategies must not be conflated. The [Publication architecture](publication.md#explicit-commit) owns the current Commit sequence.
+This is **different** from current [`PublicationService::commit()`](../../app/Domain/Publication/PublicationService.php): the Working-to-LIVE operation no longer uses wholesale `TRUNCATE committed.*`. It computes a semantic pending diff under lock, deletes only changed/absent committed records in reverse FK order, then inserts missing Working records in forward order. The current tracked set has **16 tables**. The distinct SQL strategies must not be conflated. The [Publication architecture](publication.md#explicit-commit) owns the current Commit sequence.
 
 | Domain operation | Under the shared Publication lock | After the SQL transaction |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ This is **different** from current [`PublicationService::commit()`](../../app/Do
 
 ## Restore: historical checkpoint to Working
 
-[Historical generated Restore sequence](generated/working-operations/restore.mmd) — source-pinned at `dev@337da15`.
+[Current Restore sequence](generated/working-operations/restore.mmd).
 
 1. The selected checkpoint ID is rechecked in the Activity action; the Domain refreshes the checkpoint model under the Publication lock and verifies `snapshot_available`/schema compatibility.
 2. The service measures differences from the existing Working state, queues media that the replacement would abandon, rebuilds Working using the historical row payloads and applies the explicit historical component/date projection where needed.
@@ -46,7 +46,7 @@ This is **different** from current [`PublicationService::commit()`](../../app/Do
 
 ## Revert: confirmed LIVE to its restorable parent
 
-[Historical generated Revert sequence](generated/working-operations/revert.mmd) — its pre-lock target selection is **obsolete**.
+[Current Revert sequence](generated/working-operations/revert.mmd) — confirmed LIVE identity is rechecked under lock.
 
 Current `Activity::performRevertSelectedCommit()` and the single-commit Revert action recheck the selected checkpoint, then call `performRevertCurrentCommit(confirmedCheckpointId)`. The latter explicitly passes the ID to `PublicationVersionService::stageRevertOfCurrent(actor, expectedLiveCheckpointId)`.
 
@@ -76,11 +76,11 @@ sequenceDiagram
     R->>DB: COMMIT; release lock
 ```
 
-This was a **hypothetical** concurrency failure from dated source inspection, not proof it occurred in Production, Preview or a real two-session test. The required correction—select LIVE/parent and compare the confirmed target ID **under the same lock**—is now present at `dev@50998968`. The pinned historical JSON/source lines and [old generated Mermaid](generated/working-operations/revert.mmd) remain unchanged for provenance, not as instructions to revive an old issue.
+This was a **hypothetical** concurrency failure from dated source inspection, not proof it occurred in Production, Preview or a real two-session test. The required correction—select LIVE/parent and compare the confirmed target ID **under the same lock**—is now present at `dev@50998968`. The [old generated Mermaid](https://github.com/Wiiii90/moeller-lars/blob/5e2e8ac3da2438f00b998674f2e21817582623ab/docs/architecture/generated/working-operations/revert.mmd) remains available in Git history, not as a current implementation diagram.
 
 ## Reset: Working to current LIVE
 
-[Historical generated Reset sequence](generated/working-operations/reset.mmd).
+[Current Reset sequence](generated/working-operations/reset.mmd).
 
 After **Reset changes?**, the service computes current Pending under advisory lock. If Pending is zero, it restores the rights Working selection to the current LIVE reference, clears any staged working context and returns **0** without creating a `publication.stage_reset` Audit event or draining media cleanup. Activity shows **Nothing staged**.
 
@@ -99,6 +99,6 @@ A staged Restore/Revert is a **shared global Working state**, not an actor-priva
 - Stage a Revert, then let another permitted actor Commit it. Verify the intended notification/review behavior, parent/source version and subsequent zero-diff Commit.
 - Exercise cleanup queue, protected historical media and retry after SQL commit; do not treat a file-cleanup error as proof the Publication transaction rolled back.
 
-**Evidence classification:** Historic [`PublicationVersioningTest.php`](https://github.com/Wiiii90/moeller-lars/blob/337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7/tests/Integration/Publication/PublicationVersioningTest.php) and later source-pinned `testing@14af6804` Restore/Commit/VersionHistory assertions describe sequential paths, history/source relationships and some no-op behavior. They **do not** execute or prove the concurrent interleavings above in this Docs review. The old manifest's generated line anchors were produced and checked against its **original** checkout (19 October 2026; PHP 8.3.33), not current `dev`. Native regeneration/checking is a separate authorized, frozen-source Docs gate.
+**Evidence classification:** Historic [`PublicationVersioningTest.php`](https://github.com/Wiiii90/moeller-lars/blob/337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7/tests/Integration/Publication/PublicationVersioningTest.php) and later source-pinned `testing@14af6804` Restore/Commit/VersionHistory assertions describe sequential paths, history/source relationships and some no-op behavior. They **do not** execute or prove the concurrent interleavings above in this Docs review. The current curated manifest's anchors were checked by remote source inspection against the frozen Dev SHA; its native generator and Mermaid renderer remain separate final verification gates.
 
 The single normative [Activity and Publication contract](../admin/activity-publication.md#transactions-and-locks) remains the owner of the actual product requirements. No parallel publication system, extra session-local Revert queue or duplicate Pending channel is authorized.
