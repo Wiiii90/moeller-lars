@@ -125,22 +125,11 @@ For Visual Stages, reuse the shared stage height, pane/divider geometry and sema
 
 A screenshot-specific span, page-local Selection offset, page-local standard-toolbar grid or duplicate shared-stage geometry is a contract violation unless the shared primitive demonstrably cannot represent the task.
 
-### General Appearance: compact controls, dialogs for additions
+### General Appearance: one control family, fixed Stage height
 
-The global Background/Menu/Page and Title controls retain a concise two-column
-line-based grammar with the shared ColorPicker and numeric field. Do not
-surface a Filament Repeater's card chrome, default rounded Add button,
-red per-row trash icons or explanatory helper paragraphs inside the Stage.
-Solid paints use one inline shared ColorPicker beside their mode Select.
-Gradients use the **actual shared** x-admin.table, never Filament's separately
-styled table repeater. The shared AdminTableRepeater adapts Filament's
-field/action lifecycle to that canonical table, with 2–12 Color/Position rows.
-Use the existing AdminColorControl in the cells and x-admin.add-row below.
-Never recreate the table with local radius/border/row chrome, native browser
-color inputs, card repeaters, edit dialogs, helper prose or red trash actions.
-The global angle control has an inline editable degree value and opens
-the shared rotary picker on interaction; it does not show a persistent
-dial beside the number. Do not duplicate this component within General.
+The five optional General paints — Global Background, Title color, Menu background, Divider color and Page background — reuse the **same** `AdminPanelControl` disclosure/enable boundary with the existing `AdminColorControl` and Filament fields. Solid shows one inline ColorPicker. Linear/Radial/Conic use the shared **native non-table Filament Repeater**, whose compact rows hold Color and numeric Position, built-in removal and Add color. Two to twelve stops are validated by the single `PublicAppearance` Domain owner; typed degrees/angle picker, optional repeat span and Radial/Conic center/shape are part of that same field family. **Do not restore the retired `x-admin.table` color-stop interface, hidden duplicate inputs, a second palette/dialog or an extra AdminTableRepeater implementation.**
+
+The General Appearance Stage uses one **fixed shared outer height** and a bounded internal scroller for Global/Title/Menu/Page tabs. Disabling a paint, adding/removing stops, switching a tab or changing the Preview device must not expand the Stage or move its toolbar. The former More/Less Space button and dynamic expanded Stage are retired; a legitimate design-wide height change belongs to the single shared Stage token. The [Admin paint-control owner](controls.md#public-appearance-controls) defines persistence, disable/`off:<mode>` semantics and default inheritance; the [responsive General Stage owner](responsive.md#general-appearance-stage-and-live-preview) defines the fixed frame, toolbar/scrollport and common Preview lifecycle. **No independent General-specific table, expanded-height preference or second preview implementation is authorized.** Browser performance and field interaction remain a separate verification step.
 
 
 
@@ -331,7 +320,7 @@ The shared `AdminRichText` uses one editor and the existing Edit mutation bounda
 
 ## 18. Media picker behavior
 
-Use the shared `MediaAssetSelect` for media selection across Admin consumers. The accepted Storage contact-sheet presentation, bounded default/search results and native Filament keyboard/selection lifecycle are owned by [Controls](controls.md#rich-text-and-reusable-media-selection). For an editor popup, [Rich Text](../content/rich-text.md#image-media-and-layout) specifies panel close/escape/click-away and the single underlying asset reference. Never preload an unbounded media catalog or introduce a second picker solely for one page.
+Use the shared `MediaAssetSelect` for media selection across Admin consumers. The Storage contact-sheet presentation, **16-first/30-next incremental option pages without a total-results cap**, stable top-layer width and Filament keyboard/selection lifecycle are owned by [Controls](controls.md#rich-text-and-reusable-media-selection). For an editor popup, [Rich Text](../content/rich-text.md#image-media-and-layout) specifies panel close/escape/click-away and the single underlying asset reference. Never preload an unbounded media catalog or introduce a second picker solely for one page.
 
 ## 19. Performance as UI quality
 
@@ -451,9 +440,9 @@ Shared admin navigation/action semantics use `App\Filament\Support\AdminIcon`. P
 
 See [Admin browser workflow](browser-review.md) for the direct/worker browser-reconciliation loop around these contracts.
 
-### Gradient tables and dynamic Appearance Stage height
+### General Appearance composition ownership
 
-The [Admin control contract](controls.md#public-appearance-controls-source-to-dev2ad31502ea4e) owns the shared ColorPicker, gradient-stop validation and table adapter; the [table contract](tables.md#general-appearance-color-stop-table) owns Add/Delete row presentation. [General Appearance Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) owns active-tab-only More Space height and Preview sizing/lifecycle. These rules apply equally to Background, Title, Menu, Page and Divider color; no local alternate table, state or measurement system is introduced.
+[General paint controls](controls.md#public-appearance-controls) own the five enableable colors, compact native non-table Repeater and persisted mode/parameter validation. [General Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) own one fixed outer height and a bounded tab-specific field scrollport; switching paint modes does not turn the Stage into a resizable page section. [Public Appearance](../public/site.md#global-public-appearance-surfaces) owns the same normalized values in protected Preview and committed public CSS. This index does not duplicate their table or sizing rules.
 
 ## 27. Administration language and regional display
 
