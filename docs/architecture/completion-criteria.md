@@ -47,11 +47,11 @@ Older gap matrices are preserved in Git history, **not** retained as a permanent
 
 Keep exactly one normative owner for each durable concern. The [project documentation index](../README.md) is the authority map; architecture traces explain **how** multiple owners compose without redefining their contracts.
 
-The original source review classified nine explanatory A diagrams and 34 source-inventory B artifacts; these counts apply only to their historical generator baseline. The [architecture index](README.md#generated-and-historical-material) is the reader entry. These are intentionally source-pinned, **not** today's regenerated diagrams. A later rerun must report its source commit and reproducibility separately.
+The original source review classified nine explanatory A diagrams and 34 source-inventory B artifacts; these counts apply only to their historical generator baseline. The [architecture index](README.md#generated-and-historical-material) is the reader entry. The existing older outputs are an outstanding maintenance obligation, not a finished current inventory. For each completed cycle, account for every maintained diagram and reference: verify current semantics and source identity, update/regenerate useful outputs, remove obsolete duplicates and correct inbound links. Preserve needed historical evidence with exact Git provenance, not as a substitute for current architecture. The [Docs maintenance method](../../.agents/skills/docs/SKILL.md#complete-maintenance-cycles-and-current-diagrams) owns the cycle and separate execution gates.
 
 ## Criteria for completing architectural explanations
 
-An architecture explanation is ready when a reader can:
+An architecture explanation is ready when its maintained diagrams match the selected source baseline and a reader can:
 - identify real upstream caller, canonical service/state and downstream consumers without guessing from a class name;
 - follow persisted Working/Committed/history state, No-op, validation, publication, failure and recovery paths;
 - distinguish public, editor Preview and authenticated Admin trust and media boundaries;
