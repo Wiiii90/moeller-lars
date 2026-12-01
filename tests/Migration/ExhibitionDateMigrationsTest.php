@@ -223,8 +223,11 @@ it('retains independent Working and Committed opening instants and immutable che
         ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('vernissage_at'))
         ->toBe('2027-06-17T18:30:00+00:00');
 
-    expect(fn () => DB::table('public.exhibitions')->where('id', $entry->id)
-        ->update(['vernissage_at' => '25:60']))->toThrow(\Illuminate\Database\QueryException::class);
+    // A PostgreSQL constraint violation aborts its transaction unless the
+    // invalid statement is contained by a nested transaction/savepoint.
+    expect(fn () => DB::transaction(static fn () => DB::table('public.exhibitions')
+        ->where('id', $entry->id)->update(['vernissage_at' => '25:60'])))
+        ->toThrow(\Illuminate\Database\QueryException::class);
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
     expect(fn () => exhibitionVernissageCutover()->down())
         ->toThrow(\RuntimeException::class, 'cannot be converted');

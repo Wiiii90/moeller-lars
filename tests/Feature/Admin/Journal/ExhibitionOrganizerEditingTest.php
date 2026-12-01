@@ -25,7 +25,7 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('persists independent organizer, physical venue and vernissage visibility via the shared editor', function (): void {
+it('keeps independently authored Exhibition venue details and recorded Vernissage through the shared editor', function (): void {
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Exhibition editorial Journal', 'exhibition-editorial-journal', JournalTemplate::Exhibitions->value,
     );
@@ -35,6 +35,7 @@ it('persists independent organizer, physical venue and vernissage visibility via
         'slug' => 'johannes-der-taeufer',
         'organizer' => 'Barfuss Galerie & Freundeskreis',
         'venue' => 'Simon-Petrus-Kirche',
+        'override_details_enabled' => true,
         'location_text' => 'Harksheider Straße 12',
         'postal_code' => '22844',
         'city' => 'Norderstedt',
@@ -42,7 +43,6 @@ it('persists independent organizer, physical venue and vernissage visibility via
         'starts_on' => '2027-05-01',
         'ends_on' => '2027-06-01',
         'vernissage_at' => '2027-05-01 18:00:00',
-        'show_vernissage' => false,
     ]);
     app(AdminActivityNotificationContext::class)->discard();
     $initialAudits = AuditEvent::query()->count();
@@ -57,14 +57,13 @@ it('persists independent organizer, physical venue and vernissage visibility via
         ->assertSet('mountedActions.0.data.organizer', 'Barfuss Galerie & Freundeskreis')
         ->assertSet('mountedActions.0.data.venue', 'Simon-Petrus-Kirche')
         ->set('mountedActions.0.data.organizer', 'Galerie XY')
-        ->set('mountedActions.0.data.show_vernissage', true)
         ->call('callMountedAction')
         ->assertHasNoFormErrors()
         ->assertDispatched('admin-header-notification');
 
     expect($entry->fresh()->getAttribute('organizer'))->toBe('Galerie XY')
         ->and($entry->fresh()->getAttribute('venue'))->toBe('Simon-Petrus-Kirche')
-        ->and($entry->fresh()->getAttribute('show_vernissage'))->toBeTrue()
+        ->and($entry->fresh()->shouldShowPublicVernissage())->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($initialAudits + 1)
         ->and(AdminNotification::query()->count())->toBe($initialNotifications + 1);
 });
