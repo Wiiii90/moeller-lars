@@ -1536,11 +1536,7 @@ final class General extends Page
 
     private static function helpLabel(string $label, string $title, string $body): HtmlString
     {
-        return new HtmlString(
-            '<span class="admin-form-label-with-help">'.e(__($label)).
-            AdminHelp::make(__($title), __($body))->toHtml().
-            '</span>',
-        );
+        return AdminHelp::label(__($label), __($title), __($body));
     }
 
     private function persistenceFeedbackLabel(string $field): string

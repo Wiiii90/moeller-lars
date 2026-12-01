@@ -345,32 +345,10 @@
     line-height: inherit;
 }
 
-/* The label's own font size owns the icon rail, not a toolbar's rem-sized
- * button or a taller field wrapper. Both items share the same centerline. */
+/* Keep the label's line box unchanged while using the same fixed glyph
+ * everywhere. The label-specific hit area does not enlarge the field row. */
 .admin-form-label-with-help .admin-help {
-    width: 1em;
-    height: 1em;
-    flex: 0 0 1em;
-    align-self: center;
-    line-height: 1;
-}
-
-.admin-form-label-with-help .admin-help__trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    line-height: 1;
-    margin: 0;
-}
-
-.admin-form-label-with-help .admin-help__trigger svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    flex: none;
+    --admin-help-hit-height: var(--admin-help-icon-size);
 }
 
 .admin-form-controls .fi-input,
@@ -407,39 +385,48 @@
 }
 
 .admin-help {
+    --admin-help-icon-size: .78rem;
+    --admin-help-hit-width: 1rem;
+    --admin-help-hit-height: 1rem;
     position: relative;
-    /* Stay above ordinary workspace chrome but below Filament modal overlay/window (z-40). */
-    z-index: 20;
     display: inline-flex;
-    width: 1rem;
-    height: 1rem;
-    margin-inline-start: 0;
+    width: var(--admin-help-hit-width);
+    height: var(--admin-help-hit-height);
+    flex: 0 0 var(--admin-help-hit-width);
     align-items: center;
+    vertical-align: middle;
+    line-height: 1;
 }
 
-/* Reuse the exact Help popover in action toolbars without inheriting
- * field-label-sized trigger geometry. Toolbar actions own their slot size. */
+/* The toolbar retains its responsive action slot without inheriting a
+ * different glyph, color, outline or hover box from the other tools. */
 .admin-help--toolbar {
-    width: auto;
-    height: auto;
+    --admin-help-hit-width: var(--admin-live-preview-tool-size, var(--admin-header-control-size));
+    --admin-help-hit-height: var(--admin-help-hit-width);
 }
 
 .admin-help__trigger {
-    display: inline-grid;
-    width: 1rem;
-    height: 1rem;
+    box-sizing: border-box;
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
     padding: 0;
+    margin: 0;
     place-items: center;
     border: 0;
-    border-radius: 50%;
+    border-radius: .2rem;
     background: transparent;
     color: var(--admin-muted);
+    line-height: 1;
     cursor: pointer;
 }
 
 .admin-help__trigger svg {
-    width: .78rem;
-    height: .78rem;
+    display: block;
+    width: var(--admin-help-icon-size);
+    height: var(--admin-help-icon-size);
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
@@ -447,15 +434,13 @@
     stroke-width: 1.7;
 }
 
-.admin-help__trigger:hover,
-.admin-help__trigger:focus-visible,
-.admin-help:focus-within .admin-help__trigger {
+.admin-help__trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
     color: var(--admin-text);
 }
 
 .admin-help__trigger:focus-visible {
     outline: 1px solid var(--admin-text);
-    outline-offset: 2px;
+    outline-offset: 1px;
 }
 
 .admin-help__popover {

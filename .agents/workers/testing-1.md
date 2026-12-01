@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, **lease 5**. Only this registered chat owns test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; those green runs do **not** qualify later commits.
-- **Latest imported production snapshot:** Dev `14a3713e402936a5f047c720e89a5852571db752`, advanced from `40a4f4b54dbc575034ef5e54fa8c3c8d489ac542` (3 commits / 10 source paths: Vernissage time-only representation, date picker, migration). Earlier baseline `869f534062c36bb60c3a678711a86a10a867787b` also reconciled. This excludes Dev tests/worker data. Dev remains active; source parity is provisional.
+- **Latest imported production snapshot:** Dev `50998968a1aeca3eeea8bdff64c4b33d91028960`, advanced from `14a3713e402936a5f047c720e89a5852571db752` (1 commit / 7 source paths: unified Admin Help/tooltip interactions and shared labels). Earlier Vernissage and Custom Page snapshots also reconciled. Dev tests/worker data excluded. Dev active; source parity provisional.
 - **Execution:** No database, PHP, JavaScript or browser tests have been run in the current preparation phase. Never imply success from source review. No new freeze, selective transfer, continuous integration, deployment or release approval.
 
 ## Curated canonical tests (source-authored, not executed)
@@ -19,7 +19,7 @@
 ## Open test-design/Dev issues
 
 1. **Potential historical data loss, Dev Worker 2:** `CustomPageSetting` canonicalizer's Contact Form handling drops legacy `form_state` / `status_text` values, although migration/restore tests require retention. Do not weaken assertions before confirming historical compatibility and explicit user acceptance.
-2. **Next bounded contracts:** review staged/public Vernissage display and incremental Dev source changes; preserve authored tests pending isolated qualification; keep source snapshots fresh; inspect actual owners and consolidate instead of adding independent incident files.
+2. **Next bounded contracts:** review shared Admin Help tooltip browser/component behavior and staged/public Vernissage; preserve authored tests pending isolated qualification; keep source snapshots fresh; inspect actual owners and consolidate instead of adding independent incident files.
 3. **Publication:** after Dev Worker 7 finishes active revisions, review rollback, inserted/deleted row parity and true concurrent Public reads against final source and canonical runners.
 4. **Other outstanding areas:** Gallery/media state, Stage/date-picker/dialog interactions, Journal/Public flows and new shared frontend behavior. Dev workers own application defects.
 
