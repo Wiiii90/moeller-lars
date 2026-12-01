@@ -4,6 +4,7 @@ use App\Domain\Admin\AdminAuditService;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\AdminActivityFeed;
+use App\Filament\Support\Controls\AdminControl;
 use App\Models\AdminNotification;
 use App\Models\ArtworkMaterialPreset;
 use App\Models\AuditEvent;
@@ -17,6 +18,31 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
+});
+
+it('reads catalog options at view-data evaluation rather than schema construction', function (): void {
+    $reads = 0;
+    $names = ['Graphite', 'Graphite', 'Ink'];
+    $field = AdminControl::catalogCombo('medium', 'Material', function () use (&$reads, &$names): array {
+        $reads++;
+
+        return $names;
+    }, 'Choose a saved material or enter a new name.');
+
+    expect($reads)->toBe(0);
+    $names[] = 'Tempera';
+    expect($field->getViewData())->toBe([
+        'options' => ['Graphite', 'Ink', 'Tempera'],
+        'accessibleLabel' => 'Material',
+        'placeholder' => 'Enter or choose material',
+    ])->and($reads)->toBe(1);
+
+    $names = ['Bronze'];
+    expect($field->getViewData()['options'])->toBe(['Bronze'])
+        ->and($reads)->toBe(2);
+
+    $staticField = AdminControl::catalogCombo('venue', 'Venue', ['Studio', 'Studio'], 'Choose a saved venue.');
+    expect($staticField->getViewData()['options'])->toBe(['Studio']);
 });
 
 it('manages Material presets without rewriting historical Artwork material text', function (): void {
