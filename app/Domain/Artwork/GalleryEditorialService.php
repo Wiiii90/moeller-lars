@@ -3,8 +3,8 @@
 namespace App\Domain\Artwork;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\GalleryHeroConfigurationService;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Content\SiteSectionType;
 use App\Models\Artwork;
@@ -352,9 +352,9 @@ final class GalleryEditorialService
     }
 
     /**
-     * @param list<int> $orderedIds
-     * @param list<int> $beforeOrder
-     * @param Collection<int, Artwork>|null $lockedArtworks
+     * @param  list<int>  $orderedIds
+     * @param  list<int>  $beforeOrder
+     * @param  Collection<int, Artwork>|null  $lockedArtworks
      */
     private function writePositions(ArtworkCategory $gallery, array $orderedIds, array $beforeOrder, $actor, ?Collection $lockedArtworks = null): void
     {

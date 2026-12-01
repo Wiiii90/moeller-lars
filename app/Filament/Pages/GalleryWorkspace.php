@@ -10,8 +10,8 @@ use App\Filament\Pages\Concerns\GalleryWorkspaceBatchActions;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDataProjection;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDirectUpload;
 use App\Filament\Pages\Concerns\GalleryWorkspaceMoveActions;
-use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceSelectedStage;
+use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceUploadSettings;
 use App\Models\Artwork;
 use App\Models\User;
@@ -19,14 +19,14 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Session;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Session;
 use Livewire\WithFileUploads;
 
 /**
- * @property-read \Filament\Schemas\Schema $galleryStageSettingsForm
- * @property-read \Filament\Schemas\Schema $selectedGalleryArtworkForm
- * @property-read \Filament\Schemas\Schema $stagedArtworkForm
+ * @property-read Schema $galleryStageSettingsForm
+ * @property-read Schema $selectedGalleryArtworkForm
+ * @property-read Schema $stagedArtworkForm
  */
 final class GalleryWorkspace extends Page
 {
@@ -43,8 +43,8 @@ final class GalleryWorkspace extends Page
     use GalleryWorkspaceDataProjection;
     use GalleryWorkspaceDirectUpload;
     use GalleryWorkspaceMoveActions;
-    use GalleryWorkspaceSelectionSupport;
     use GalleryWorkspaceSelectedStage;
+    use GalleryWorkspaceSelectionSupport;
     use GalleryWorkspaceUploadSettings;
     use WithFileUploads;
 

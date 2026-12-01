@@ -3,8 +3,8 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Models\Exhibition;
 use App\Models\CustomPageModule;
+use App\Models\Exhibition;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -456,8 +456,7 @@ final class ExhibitionEditorialService
             return $payload;
         }
 
-        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails($venueName, $organizerName)
-            as $target => $inheritedValue) {
+        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails($venueName, $organizerName) as $target => $inheritedValue) {
             $payload[$target] = $inheritedValue;
         }
         foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {

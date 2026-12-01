@@ -3,7 +3,6 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPublicationService;
-use App\Domain\Media\PublicMedia;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\AdminNotification;

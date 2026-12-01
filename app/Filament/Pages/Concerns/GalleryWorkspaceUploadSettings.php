@@ -2,16 +2,16 @@
 
 namespace App\Filament\Pages\Concerns;
 
-use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Artwork\GalleryPresentation;
+use App\Filament\Support\AdminHelp;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
-use App\Filament\Support\AdminHelp;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\ArtworkCategory;
@@ -20,6 +20,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
@@ -155,6 +156,7 @@ trait GalleryWorkspaceUploadSettings
                 }
                 if ($stage) {
                     $this->changeGalleryStageSort($state);
+
                     return;
                 }
                 $preview = app(GalleryEditorialService::class)->previewSortChange($gallery, $state);
@@ -192,11 +194,12 @@ trait GalleryWorkspaceUploadSettings
             ]);
         $fields[] = Grid::make(['default' => 1])
             ->schema([$this->galleryInformationPanel($stage)]);
+
         return Grid::make(['default' => 1, 'sm' => 2])->schema($fields);
     }
 
     /** Gallery information checkboxes share the Stage and Edit domain owner. */
-    private function galleryInformationPanel(bool $stage): \Filament\Schemas\Components\Group
+    private function galleryInformationPanel(bool $stage): Group
     {
         $update = fn () => $this->updateGalleryInformationFromActiveForm($stage);
         $fields = [];
@@ -216,7 +219,7 @@ trait GalleryWorkspaceUploadSettings
         );
     }
 
-    private function galleryViewerPanel(bool $stage): \Filament\Schemas\Components\Group
+    private function galleryViewerPanel(bool $stage): Group
     {
         $navigation = AdminControl::checkbox('viewer_navigation_enabled', 'Navigation')
             ->live()
@@ -245,7 +248,7 @@ trait GalleryWorkspaceUploadSettings
         ], $stage ? fn (mixed $state) => $this->updateGalleryStageSetting('media_viewer_enabled', $state) : null, collapsible: true, dense: $stage);
     }
 
-    private function galleryDetailPagesPanel(bool $stage): \Filament\Schemas\Components\Group
+    private function galleryDetailPagesPanel(bool $stage): Group
     {
         $navigation = AdminControl::checkbox('edge_navigation_enabled', 'Navigation')->live();
         $cyclic = AdminControl::checkbox('edge_navigation_cyclic', 'Cyclic')
@@ -298,8 +301,10 @@ trait GalleryWorkspaceUploadSettings
             // presentation must never discard its configured arrangement.
             $configured = ArtworkInformation::gallery($gallery);
             $configured['enabled'] = false;
+
             return $configured;
         }
+
         return ArtworkInformation::fromForm($data);
     }
 
@@ -467,6 +472,7 @@ trait GalleryWorkspaceUploadSettings
         } catch (ValidationException $exception) {
             $this->notifyValidationFailure('Gallery setting was not saved', $exception);
             $this->refreshGalleryStageSettings();
+
             return;
         }
 
@@ -491,6 +497,7 @@ trait GalleryWorkspaceUploadSettings
             $preview = app(GalleryEditorialService::class)->previewSortChange($gallery, $mode);
         } catch (ValidationException $exception) {
             $this->notifyValidationFailure('Gallery order was not updated', $exception);
+
             return;
         }
 

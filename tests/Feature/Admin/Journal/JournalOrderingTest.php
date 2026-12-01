@@ -317,6 +317,7 @@ it('orders Exhibitions by authored chronology and updates that order after a dat
             ['Uncertain month', '2027-06', null],
         ])->mapWithKeys(function (array $date) use ($service, $section): array {
             [$title, $start, $end] = $date;
+
             return [$title => $service->createDraft([
                 'site_section_id' => $section->id, 'title' => $title,
                 'starts_on' => $start, 'ends_on' => $end,

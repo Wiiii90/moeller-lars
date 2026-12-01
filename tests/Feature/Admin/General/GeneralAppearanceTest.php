@@ -9,6 +9,7 @@ use App\Models\AdminNotification;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -808,7 +809,7 @@ it('disables and restores an authored paint without erasing its settings or chan
         ->and(PublicAppearance::stops($saved, $surface))->toBe($stops)
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe($notices + 1)
-        ->and(\Illuminate\Support\Facades\DB::table('committed.public_content_settings')->where('scope', 'general')->value($mode))->toBe('gradient');
+        ->and(DB::table('committed.public_content_settings')->where('scope', 'general')->value($mode))->toBe('gradient');
 
     $editor = Livewire::test(General::class)
         ->assertSet('data.'.$surface.'_enabled', false)

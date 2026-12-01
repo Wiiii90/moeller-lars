@@ -185,7 +185,7 @@ final class PublicationService
         try {
             $this->schemaGuard->assertParity();
             $this->rightsSelections->assertWorkingReady();
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             return [
                 'status' => 'blocked',
                 'label' => 'Publication blocked',

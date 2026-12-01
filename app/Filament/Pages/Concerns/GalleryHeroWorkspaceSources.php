@@ -9,9 +9,7 @@ use App\Filament\Support\Dialogs\AdminDialog;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
-use App\Models\SiteSection;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +109,6 @@ trait GalleryHeroWorkspaceSources
             app(AdminNotifier::class)->notification('Hero candidate percentage updated', status: 'success');
         }
     }
-
 
     public function toggleGalleryEligibility(int $galleryId): void
     {
@@ -228,6 +225,7 @@ trait GalleryHeroWorkspaceSources
     private static function selectedSourceMember(string $selection): array
     {
         [$sourceId, $candidateKey] = explode('|', $selection, 2);
+
         return [(int) $sourceId, $candidateKey];
     }
 
@@ -239,11 +237,9 @@ trait GalleryHeroWorkspaceSources
         $regular = ArtworkCategory::query()->whereKey($regularIds)->with('siteSection')->get();
         $dummy = collect($this->dummyGalleries)->keyBy('id');
 
-        $enable = $regular->contains(fn (ArtworkCategory $gallery): bool =>
-            ! in_array((int) $gallery->getKey(), $this->enabledGalleryIds, true)
+        $enable = $regular->contains(fn (ArtworkCategory $gallery): bool => ! in_array((int) $gallery->getKey(), $this->enabledGalleryIds, true)
             && $gallery->getRelationValue('siteSection')?->getAttribute('state') === 'published');
-        $disable = $regular->contains(fn (ArtworkCategory $gallery): bool =>
-            in_array((int) $gallery->getKey(), $this->enabledGalleryIds, true));
+        $disable = $regular->contains(fn (ArtworkCategory $gallery): bool => in_array((int) $gallery->getKey(), $this->enabledGalleryIds, true));
         $remove = false;
         foreach ($groups as $id) {
             if ($id >= 0 || ! $dummy->has($id)) {
@@ -257,8 +253,7 @@ trait GalleryHeroWorkspaceSources
 
         $activeRegular = collect([...$this->heroRailRows, ...$this->excludedHeroRows])
             ->filter(static fn (array $row): bool => $row['is_automatic'] ?? false)
-            ->keyBy(static fn (array $row): string =>
-                self::sourceCandidateSelectionId((int) ($row['gallery_id'] ?? 0), $row['id']));
+            ->keyBy(static fn (array $row): string => self::sourceCandidateSelectionId((int) ($row['gallery_id'] ?? 0), $row['id']));
 
         foreach ($keys as $selection) {
             [$sourceId, $candidateKey] = self::selectedSourceMember($selection);
@@ -269,6 +264,7 @@ trait GalleryHeroWorkspaceSources
                 }
                 $enable = $enable || ($candidate['disabled'] ?? false);
                 $disable = $disable || ! ($candidate['disabled'] ?? false);
+
                 continue;
             }
             $gallery = $dummy->get($sourceId);
@@ -364,6 +360,7 @@ trait GalleryHeroWorkspaceSources
                             }
                             $count += (int) $service->removeDummyMember($this->settings(), $sourceId, $key);
                         }
+
                         return $count;
                     });
                     $this->clearSourceSelection();
@@ -435,8 +432,7 @@ trait GalleryHeroWorkspaceSources
         }
 
         $savedOrder = array_flip($config['source_order']);
-        usort($rows, static fn (array $a, array $b): int =>
-            (($savedOrder[$a['id']] ?? PHP_INT_MAX) <=> ($savedOrder[$b['id']] ?? PHP_INT_MAX))
+        usort($rows, static fn (array $a, array $b): int => (($savedOrder[$a['id']] ?? PHP_INT_MAX) <=> ($savedOrder[$b['id']] ?? PHP_INT_MAX))
             ?: strcmp(mb_strtolower($a['name']), mb_strtolower($b['name']))
             ?: ($a['id'] <=> $b['id']));
 
@@ -474,8 +470,7 @@ trait GalleryHeroWorkspaceSources
                 $id = (int) $row['id'];
                 if ($id > 0) {
                     return $regularCandidates->get($id, collect())->contains(
-                        static fn (array $candidate): bool =>
-                            str_contains(mb_strtolower($candidate['title']), $needle),
+                        static fn (array $candidate): bool => str_contains(mb_strtolower($candidate['title']), $needle),
                     );
                 }
                 foreach ($dummyById[$id]['members'] as $member) {
@@ -493,6 +488,7 @@ trait GalleryHeroWorkspaceSources
                         return true;
                     }
                 }
+
                 return false;
             }));
         }
@@ -506,12 +502,12 @@ trait GalleryHeroWorkspaceSources
         if (! $all) {
             $activeDummy = collect($this->heroRailRows)
                 ->filter(static fn (array $candidate): bool => $candidate['is_manual'] ?? false)
-                ->keyBy(static fn (array $candidate): string =>
-                    (int) $candidate['dummy_gallery_id'].'|'.$candidate['id']);
+                ->keyBy(static fn (array $candidate): string => (int) $candidate['dummy_gallery_id'].'|'.$candidate['id']);
             foreach ($visible as &$row) {
                 $id = (int) $row['id'];
                 if (! $row['standalone']) {
                     $row['candidates'] = $regularCandidates->get($id, collect())->values()->all();
+
                     continue;
                 }
                 $candidates = $this->dummyEditorMembers($id, false);

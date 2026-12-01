@@ -3,8 +3,8 @@
 namespace App\Filament\Support;
 
 use App\Domain\Content\GalleryTemplate;
-use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\JournalEntryMediaService;
+use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
@@ -194,7 +194,7 @@ final class MediaReferenceCatalog
      * A deletion preview supplies its complete selected asset IDs. Normal
      * Storage listings omit them and do not compute deletion consequences.
      *
-     * @param list<int>|null $deletingAssetIds
+     * @param  list<int>|null  $deletingAssetIds
      * @return list<array<string,mixed>>
      */
     public function references(MediaAsset $asset, ?array $deletingAssetIds = null): array
@@ -324,6 +324,7 @@ final class MediaReferenceCatalog
             || $node->galleryTemplate() !== GalleryTemplate::HeroArtworks) {
             return [];
         }
+
         return $this->heroReferencesBySectionId()[(int) $node->getKey()]['media_ids'] ?? [];
     }
 

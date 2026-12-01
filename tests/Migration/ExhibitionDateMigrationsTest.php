@@ -8,6 +8,7 @@ use App\Domain\Publication\PublicationVersionService;
 use App\Models\Exhibition;
 use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -224,10 +225,10 @@ it('retains independent Working and Committed opening instants and immutable che
     // invalid statement is contained by a nested transaction/savepoint.
     expect(fn () => DB::transaction(static fn () => DB::table('public.exhibitions')
         ->where('id', $entry->id)->update(['vernissage_at' => '25:60'])))
-        ->toThrow(\Illuminate\Database\QueryException::class);
+        ->toThrow(QueryException::class);
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
     expect(fn () => exhibitionVernissageCutover()->down())
-        ->toThrow(\RuntimeException::class, 'cannot be converted');
+        ->toThrow(RuntimeException::class, 'cannot be converted');
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
 
     // The migration explicitly preserves the historical JSON timestamp shape.

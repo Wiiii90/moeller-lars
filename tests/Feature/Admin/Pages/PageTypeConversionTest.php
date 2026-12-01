@@ -9,6 +9,7 @@ use App\Models\AdminNotification;
 use App\Models\ArtworkCategory;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
+use App\Models\GalleryHeroSetting;
 use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -64,7 +65,7 @@ it('initializes target configuration for safe type conversions transactionally',
     expect($journal->type)->toBe(SiteSectionType::Journal->value)
         ->and($journal->template)->toBe(JournalTemplate::Blog->value)
         ->and($journal->journalSetting()->exists())->toBeTrue()
-        ->and(\App\Models\GalleryHeroSetting::query()->where('site_section_id', $hero->id)->exists())->toBeFalse();
+        ->and(GalleryHeroSetting::query()->where('site_section_id', $hero->id)->exists())->toBeFalse();
 
     $group = $service->convertType($journal, SiteSectionType::NavigationNode->value);
     expect($group->type)->toBe(SiteSectionType::NavigationNode->value)

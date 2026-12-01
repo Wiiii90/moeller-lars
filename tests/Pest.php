@@ -9,12 +9,13 @@ use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\QualifiedLaravelTestCase;
 use Tests\TestCase;
 
 pest()->group('unit')->in('Unit');
 
 // These cases use Laravel services and model casts without persisting records.
-pest()->extend(Tests\Support\QualifiedLaravelTestCase::class)->in(
+pest()->extend(QualifiedLaravelTestCase::class)->in(
     'Unit/Artwork/ArtworkDateTest.php',
     'Unit/Artwork/GalleryPresentationTest.php',
     'Unit/Content/RegionalFormatsTest.php',

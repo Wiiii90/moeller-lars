@@ -175,8 +175,7 @@ trait CustomPageWorkspaceSelectedStage
         $active = $this->selectedCustomComponentId;
         $this->rememberCustomSelectedEdit(false);
         $selected = $this->customStageSelectedIds();
-        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool =>
-            $id !== null && in_array($id, $selected, true) && $this->customSelectedDraftIsDirty($id)));
+        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool => $id !== null && in_array($id, $selected, true) && $this->customSelectedDraftIsDirty($id)));
         if ($ids === []) {
             return;
         }

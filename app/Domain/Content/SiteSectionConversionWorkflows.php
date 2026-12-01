@@ -2,12 +2,11 @@
 
 namespace App\Domain\Content;
 
-use App\Domain\Content\GalleryTemplate;
-use App\Models\GalleryHeroSetting;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Collection;
@@ -72,7 +71,6 @@ trait SiteSectionConversionWorkflows
         });
     }
 
-
     public function updateGalleryTemplate(SiteSection $section, string $template): SiteSection
     {
         $target = GalleryTemplate::tryFrom($template);
@@ -103,7 +101,7 @@ trait SiteSectionConversionWorkflows
                 $category = ArtworkCategory::query()->create([
                     'slug' => $slug,
                     'name' => (string) $fresh->getAttribute('title'),
-                    ]);
+                ]);
                 $fresh->setAttribute('artwork_category_id', $category->getKey());
             }
             $fresh->setAttribute('template', $target->value);

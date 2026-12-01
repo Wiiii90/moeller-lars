@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Domain\Content\PublicAppearance;
-use App\Domain\Content\SafeLinkPolicy;
-use App\Domain\Content\RichTextDocument;
-use App\Domain\Content\SafeRichTextRenderer;
-use App\Domain\Content\UnsafeRichTextException;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\RichTextDocument;
+use App\Domain\Content\SafeLinkPolicy;
+use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SocialLinks;
+use App\Domain\Content\UnsafeRichTextException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
@@ -307,11 +308,11 @@ class PublicContentSetting extends Model
         $setting->setAttribute('public_page_width', PublicAppearance::normalizePageWidth($setting->getAttribute('public_page_width')));
         $setting->setAttribute('public_content_padding', PublicAppearance::normalizeContentPadding($setting->getAttribute('public_content_padding')));
         $alignment = $setting->getAttribute('page_heading_alignment');
-        if (! is_string($alignment) || ! array_key_exists($alignment, \App\Domain\Content\SitePageHeading::ALIGNMENTS)) {
+        if (! is_string($alignment) || ! array_key_exists($alignment, SitePageHeading::ALIGNMENTS)) {
             throw ValidationException::withMessages(['page_heading_alignment' => 'Choose a supported default heading alignment.']);
         }
         $divider = $setting->getAttribute('page_heading_divider');
-        if (! is_string($divider) || ! array_key_exists($divider, \App\Domain\Content\SitePageHeading::DIVIDERS)) {
+        if (! is_string($divider) || ! array_key_exists($divider, SitePageHeading::DIVIDERS)) {
             throw ValidationException::withMessages(['page_heading_divider' => 'Choose a supported default heading divider.']);
         }
 

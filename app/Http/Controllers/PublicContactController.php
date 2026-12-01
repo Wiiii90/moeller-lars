@@ -114,5 +114,4 @@ class PublicContactController extends Controller
                 return false;
             });
     }
-
 }

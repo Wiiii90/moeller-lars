@@ -3,7 +3,6 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Content\GalleryTemplate;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
@@ -560,6 +559,4 @@ final class SiteSectionEditorialService
 
         return $settings;
     }
-
-
 }

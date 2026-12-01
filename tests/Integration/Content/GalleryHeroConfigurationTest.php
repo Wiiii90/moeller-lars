@@ -2,12 +2,12 @@
 
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
-use App\Models\User;
-use Carbon\CarbonImmutable;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Models\Artwork;
 use App\Models\AuditEvent;
 use App\Models\SiteSection;
+use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {

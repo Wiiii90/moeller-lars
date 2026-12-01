@@ -9,8 +9,8 @@ use App\Filament\Pages\Activity;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 use Livewire\Component;
+use Throwable;
 
 final class PublicationStateControl extends Component
 {

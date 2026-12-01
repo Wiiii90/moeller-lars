@@ -72,7 +72,7 @@ final class JournalEntryMediaService
      * after media removal. A bulk Storage deletion supplies all selected
      * asset IDs, so its confirmation shows the combined impact.
      *
-     * @param list<int> $removedAssetIds
+     * @param  list<int>  $removedAssetIds
      * @return array{before:int,after:int}|null
      */
     public function carouselFallbackAfterRemoving(BlogPost|Exhibition $entry, array $removedAssetIds): ?array

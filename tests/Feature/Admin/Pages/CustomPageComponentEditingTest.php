@@ -3,6 +3,7 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Filament\Pages\CustomPageWorkspace;
 use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
@@ -11,12 +12,11 @@ use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
-use App\Domain\Content\SiteSectionEditorialService;
-use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -137,7 +137,7 @@ it('persists consecutive component edits without closing the autosaving dialog',
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
         ->fillForm([
-                        'name' => 'Revised heading',
+            'name' => 'Revised heading',
             'body' => 'Revised content',
         ])
         ->callMountedAction()
@@ -152,7 +152,7 @@ it('persists consecutive component edits without closing the autosaving dialog',
 
     $formatted = '<p data-artist-line-spacing="2.0"><span class="color" data-color="#1457a4">Painted light</span> <a href="https://example.org/studio">Studio notes</a></p><table><tbody><tr><th>Year</th></tr><tr><td>2026</td></tr></tbody></table>';
     $editor->fillForm([
-                'name' => 'Revised heading',
+        'name' => 'Revised heading',
         'body' => $formatted,
     ])
         ->callMountedAction()
@@ -185,7 +185,7 @@ it('opens and saves the third Rich Text component from its absolute row target',
         ->assertMountedActionModalSee('Edit component')
         ->fillForm([
             'type' => 'text',
-                        'name' => 'Third heading',
+            'name' => 'Third heading',
             'body' => 'Updated third text',
         ])
         ->callMountedAction()
@@ -218,7 +218,7 @@ it('edits Contact name and toggles using the current three child settings', func
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact'])
         ->fillForm([
             'type' => 'contact',
-                        'name' => 'Get in touch',
+            'name' => 'Get in touch',
             'contact_email_enabled' => false,
             'contact_social_enabled' => true,
             'contact_social_platforms' => [],
@@ -311,7 +311,7 @@ it('retains disabled Contact settings for later re-enabling', function (): void 
         ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact'])
         ->fillForm([
             'type' => 'contact',
-                        'name' => 'Reach us',
+            'name' => 'Reach us',
             'contact_email_enabled' => true,
             'contact_social_enabled' => false,
             'contact_form_enabled' => false,
@@ -332,7 +332,7 @@ it('creates Contact with all three options enabled by default and an editable he
         ->mountAction('addComponent')
         ->fillForm([
             'type' => 'contact',
-                        'name' => 'Contact Lars',
+            'name' => 'Contact Lars',
             'contact_email_enabled' => true,
             'contact_social_enabled' => true,
             'contact_social_platforms' => [],

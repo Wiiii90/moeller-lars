@@ -3,8 +3,8 @@
 namespace App\Domain\Content;
 
 use App\Domain\Media\PublicMedia;
-use App\Models\GalleryHeroSetting;
 use App\Models\CustomPageModule;
+use App\Models\GalleryHeroSetting;
 use App\Models\SiteSection;
 
 final class GalleryHeroPresentationResolver

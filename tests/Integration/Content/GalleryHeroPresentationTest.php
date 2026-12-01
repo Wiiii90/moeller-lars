@@ -1,10 +1,10 @@
 <?php
 
 use App\Domain\Content\GalleryHeroConfigurationService;
+use App\Domain\Content\GalleryHeroPresentationResolver;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use App\Domain\Content\GalleryHeroPresentationResolver;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');

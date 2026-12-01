@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Domain\Admin\AdminAuditService;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Filament\Pages\GalleryHeroWorkspace;
@@ -11,6 +11,7 @@ use App\Models\AuditEvent;
 use App\Models\GalleryHeroSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -119,7 +120,7 @@ it('persists selected source changes with one batched audit and exactly one noti
     $before = AuditEvent::query()->count();
     // A mixed eligible/ineligible batch is atomic; never enable a subset.
     expect(fn () => $service->setRegularGalleriesEnabled($settings, [$first->id, $hidden->id], true))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
     expect($settings->fresh()->configuration())->toBe($original)
         ->and(AuditEvent::query()->count())->toBe($before);
     $editor = Livewire::test(GalleryHeroWorkspace::class, ['section' => $settings->site_section_id])->set('selectedSourceIds', [$first->id, $second->id]);

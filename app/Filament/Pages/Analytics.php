@@ -2,11 +2,10 @@
 
 namespace App\Filament\Pages;
 
-use App\Domain\Content\RegionalFormats;
-
 use App\Domain\Analytics\AnalyticsReportAvailability;
 use App\Domain\Analytics\ArtworkAttentionReport;
 use App\Domain\Analytics\MatomoReportingClient;
+use App\Domain\Content\RegionalFormats;
 use App\Filament\Support\AdminIcon;
 use App\Models\User;
 use BackedEnum;

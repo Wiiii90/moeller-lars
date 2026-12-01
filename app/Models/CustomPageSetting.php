@@ -3,10 +3,11 @@
 namespace App\Models;
 
 use App\Domain\Content\CustomPageComponentPageService;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\DividerVariant;
-use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
@@ -15,8 +16,8 @@ use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable(['blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
 #[Guarded(['id', 'site_section_id'])]
@@ -130,7 +131,7 @@ final class CustomPageSetting extends Model
     /** Per-component heading style inherits its Custom Page defaults until
      * an explicit block-level override exists.
      *
-     * @param array<string,mixed> $block
+     * @param  array<string,mixed>  $block
      */
     public function componentHeadingAlignmentFor(array $block): string
     {
@@ -225,7 +226,7 @@ final class CustomPageSetting extends Model
      * Existing broken references may be retained or unpublished for cleanup.
      * Never create a new broken reference or turn a hidden one back on.
      *
-     * @param array<string,mixed> $block
+     * @param  array<string,mixed>  $block
      */
     public function canRetainUnavailableComponent(array $block): bool
     {
@@ -263,7 +264,7 @@ final class CustomPageSetting extends Model
      * Project stored content into layout areas without duplicating data ownership.
      * Each projected block retains its root index for the existing Preview anchors.
      *
-     * @param list<array<string, mixed>> $blocks
+     * @param  list<array<string, mixed>>  $blocks
      * @return list<array<string, mixed>>
      */
     public static function layoutProjection(array $blocks): array
@@ -319,7 +320,7 @@ final class CustomPageSetting extends Model
      * reuses every surviving stable cell ID; deleting a referenced cell is
      * rejected by document validation.
      *
-     * @param array<string, mixed>|null $existing
+     * @param  array<string, mixed>|null  $existing
      * @return array<string, mixed>
      */
     public static function layoutBlock(bool $published, int $columns = 2, int $rows = 1, string $gap = 'medium', ?array $existing = null, string $columnLayout = 'equal', string $layoutMode = 'rows', ?array $columnWidths = null, ?string $name = null): array
@@ -454,7 +455,7 @@ final class CustomPageSetting extends Model
      * Only the protected Stage editor may expose its unsaved target and an
      * enclosing Layout, without changing stored publication state.
      *
-     * @param array<string,mixed> $block Projected component
+     * @param  array<string,mixed>  $block  Projected component
      */
     public static function componentVisibleInPresentation(array $block, ?int $editorDraftIndex = null): bool
     {
@@ -495,7 +496,7 @@ final class CustomPageSetting extends Model
      * A Layout cannot be removed while it still owns page components.
      * Supply the remaining component sequence for an exact deletion check.
      *
-     * @param list<array<string, mixed>> $remaining
+     * @param  list<array<string, mixed>>  $remaining
      */
     public static function canDeleteComponent(array $component, array $remaining = []): bool
     {
@@ -908,7 +909,8 @@ final class CustomPageSetting extends Model
                 continue;
             }
             if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)) {
-                app(\App\Domain\Content\CustomPageEmbeddedContent::class)->assertValid($block, $public, $this);
+                app(CustomPageEmbeddedContent::class)->assertValid($block, $public, $this);
+
                 continue;
             }
             if (in_array($type, self::MEDIA_COMPONENT_TYPES, true)) {

@@ -288,7 +288,7 @@ trait JournalWorkspaceStage
      * not the persisted BlogPost schema. Use the same projection for Public
      * Preview and Submit without discarding still-authored Stage draft values.
      *
-     * @param array<string, mixed> $form
+     * @param  array<string, mixed>  $form
      * @return array<string, mixed>
      */
     private function blogStagePayload(array $form): array

@@ -2,8 +2,8 @@
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkPublicationService;
-use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\Artwork;

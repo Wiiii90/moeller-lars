@@ -41,8 +41,7 @@ final readonly class GalleryHeroCandidate
         ?int $year = null,
         ?int $month = null,
         ?int $day = null,
-    ): ?self
-    {
+    ): ?self {
         if (! self::mediaIsEligible($asset)) {
             return null;
         }

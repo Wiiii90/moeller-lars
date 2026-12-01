@@ -2,6 +2,9 @@
 
 namespace App\Domain\Media;
 
+use App\Domain\Content\GalleryHeroCandidate;
+use App\Domain\Content\GalleryHeroConfigurationService;
+use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
 use App\Models\BlogPost;
@@ -258,15 +261,15 @@ final class MediaReferenceQuery
             // Only the resolver knows the current eligible, size-limited Hero
             // group. Do not authorize disabled Manual candidates or items
             // beyond Semi-Automatic's configured source size.
-            $group = app(\App\Domain\Content\GalleryHeroResolver::class)->resolve($settings)['group'];
+            $group = app(GalleryHeroResolver::class)->resolve($settings)['group'];
 
             return $group
-                ->filter(static fn (\App\Domain\Content\GalleryHeroCandidate $candidate): bool => $candidate->kind === 'media')
-                ->map(static fn (\App\Domain\Content\GalleryHeroCandidate $candidate): int => (int) $candidate->record->getKey())
+                ->filter(static fn (GalleryHeroCandidate $candidate): bool => $candidate->kind === 'media')
+                ->map(static fn (GalleryHeroCandidate $candidate): int => (int) $candidate->record->getKey())
                 ->unique()->values()->all();
         }
 
-        $galleries = app(\App\Domain\Content\GalleryHeroConfigurationService::class)
+        $galleries = app(GalleryHeroConfigurationService::class)
             ->configuration($settings)['dummy_galleries'];
         $ids = [];
         foreach ($galleries as $gallery) {

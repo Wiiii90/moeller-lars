@@ -15,6 +15,7 @@ use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/PublicationVersionFixtures.php';
 
@@ -163,7 +164,7 @@ it('rejects a stale selected LIVE commit without modifying Working, history or A
     $checkpointCount = PublicationCheckpoint::query()->count();
 
     expect(fn () => $versions->stageRevertOfCurrent($actor, (int) $selected->getKey()))
-        ->toThrow(\Illuminate\Validation\ValidationException::class);
+        ->toThrow(ValidationException::class);
 
     expect(publicationVersionDisclaimer())->toBe($workingBefore)
         ->and(publicationVersionDisclaimer('committed'))->toBe($committedBefore)

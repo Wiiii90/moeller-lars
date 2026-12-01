@@ -2,6 +2,8 @@
 
 namespace App\Domain\Content;
 
+use App\Domain\Artwork\PublicArtworkQuery;
+use App\Models\Artwork;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use Closure;
@@ -46,6 +48,7 @@ trait GalleryHeroDummyGalleryMembership
         if ($members === []) {
             return [];
         }
+
         return $this->normalizeDummyGalleries([[
             'id' => -1,
             'name' => 'Imported Artworks',
@@ -61,6 +64,7 @@ trait GalleryHeroDummyGalleryMembership
             if ($strict) {
                 throw ValidationException::withMessages(['dummy_galleries' => 'Choose a valid list of Dummy Galleries.']);
             }
+
             return [];
         }
         $galleries = [];
@@ -70,6 +74,7 @@ trait GalleryHeroDummyGalleryMembership
                 if ($strict) {
                     throw ValidationException::withMessages(['dummy_galleries' => 'Invalid Dummy Gallery.']);
                 }
+
                 continue;
             }
             $id = filter_var($group['id'] ?? null, FILTER_VALIDATE_INT);
@@ -82,6 +87,7 @@ trait GalleryHeroDummyGalleryMembership
                 if ($strict) {
                     throw ValidationException::withMessages(['dummy_galleries' => 'Invalid Dummy Gallery name, ID or members.']);
                 }
+
                 continue;
             }
             $seenIds[$id] = true;
@@ -113,6 +119,7 @@ trait GalleryHeroDummyGalleryMembership
                     if ($strict) {
                         throw ValidationException::withMessages(['dummy_galleries' => 'Duplicate or invalid Dummy Gallery candidate.']);
                     }
+
                     continue;
                 }
                 $seenMembers[$key] = true;
@@ -127,6 +134,7 @@ trait GalleryHeroDummyGalleryMembership
             }
             $galleries[] = ['id' => $id, 'name' => $name, 'enabled' => $enabled, 'members' => $normalizedMembers];
         }
+
         return $galleries;
     }
 
@@ -136,6 +144,7 @@ trait GalleryHeroDummyGalleryMembership
             return null;
         }
         $part = filter_var($value, FILTER_VALIDATE_INT);
+
         return $part === false || $part < $min || $part > $max ? null : $part;
     }
 
@@ -190,7 +199,7 @@ trait GalleryHeroDummyGalleryMembership
      * mutation. Never calculate a replacement membership list from a stale
      * Livewire model before acquiring this row lock.
      *
-     * @param Closure(array<int,array<string,mixed>>&):bool $mutate
+     * @param  Closure(array<int,array<string,mixed>>&):bool  $mutate
      */
     private function mutateDummyGalleries(GalleryHeroSetting $settings, Closure $mutate): bool
     {
@@ -224,6 +233,7 @@ trait GalleryHeroDummyGalleryMembership
                 }
                 $changed = $before !== $gallery;
                 unset($gallery);
+
                 return $changed;
             }
             throw ValidationException::withMessages(['dummy_galleries' => 'Dummy Gallery no longer exists.']);
@@ -237,6 +247,7 @@ trait GalleryHeroDummyGalleryMembership
             $galleries = array_values(array_filter(
                 $galleries, static fn (array $gallery): bool => $gallery['id'] !== $id,
             ));
+
             return count($galleries) !== $count;
         });
     }
@@ -264,6 +275,7 @@ trait GalleryHeroDummyGalleryMembership
                     'day' => null,
                 ];
                 unset($gallery);
+
                 return true;
             }
             throw ValidationException::withMessages(['dummy_galleries' => 'Dummy Gallery no longer exists.']);
@@ -284,6 +296,7 @@ trait GalleryHeroDummyGalleryMembership
                     $changed = $member['enabled'] !== $enabled;
                     $member['enabled'] = $enabled;
                     unset($member, $gallery);
+
                     return $changed;
                 }
                 unset($gallery);
@@ -302,6 +315,7 @@ trait GalleryHeroDummyGalleryMembership
                 throw ValidationException::withMessages(['candidate' => 'Unknown Dummy Gallery field.']);
             }
         }
+
         return $this->mutateDummyGalleries($settings, static function (array &$galleries) use ($galleryId, $key, $changes): bool {
             foreach ($galleries as &$gallery) {
                 if ($gallery['id'] !== $galleryId) {
@@ -322,6 +336,7 @@ trait GalleryHeroDummyGalleryMembership
                     }
                     $changed = $before !== $member;
                     unset($member, $gallery);
+
                     return $changed;
                 }
                 unset($gallery);
@@ -333,11 +348,12 @@ trait GalleryHeroDummyGalleryMembership
 
     public function addDummyArtwork(GalleryHeroSetting $settings, int $galleryId, int $artworkId): bool
     {
-        $artwork = app(\App\Domain\Artwork\PublicArtworkQuery::class)
+        $artwork = app(PublicArtworkQuery::class)
             ->editorialHeroCandidatesByIds([$artworkId])->first();
-        if (! $artwork instanceof \App\Models\Artwork) {
+        if (! $artwork instanceof Artwork) {
             throw ValidationException::withMessages(['pending_candidate' => 'Choose an eligible Artwork.']);
         }
+
         return $this->mutateDummyGalleries($settings, static function (array &$galleries) use ($galleryId, $artworkId): bool {
             foreach ($galleries as &$gallery) {
                 if ($gallery['id'] !== $galleryId) {
@@ -345,6 +361,7 @@ trait GalleryHeroDummyGalleryMembership
                 }
                 $gallery['members'][] = ['artwork_id' => $artworkId, 'enabled' => true];
                 unset($gallery);
+
                 return true;
             }
             throw ValidationException::withMessages(['dummy_galleries' => 'Dummy Gallery no longer exists.']);
@@ -365,6 +382,7 @@ trait GalleryHeroDummyGalleryMembership
                 ));
                 $changed = count($gallery['members']) !== $before;
                 unset($gallery);
+
                 return $changed;
             }
             throw ValidationException::withMessages(['dummy_galleries' => 'Dummy Gallery no longer exists.']);

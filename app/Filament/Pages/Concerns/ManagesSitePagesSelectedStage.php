@@ -11,7 +11,6 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\PageHeadingFields;
 use App\Models\SiteSection;
-use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -225,8 +224,7 @@ trait ManagesSitePagesSelectedStage
         $active = $this->pagesStageSelectedSectionId;
         $this->rememberPagesSelectedEdit();
         $selected = $this->pagesStageSelectedIds();
-        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool =>
-            $id !== null && in_array($id, $selected, true)
+        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool => $id !== null && in_array($id, $selected, true)
             && isset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id])));
         if ($ids === []) {
             return;

@@ -60,7 +60,7 @@ final class LayoutColumnWidths
         return $columns === 1 || array_sum($widths) === 100;
     }
 
-    /** @param mixed $widths
+    /**
      * @return list<int>
      */
     public static function validated(mixed $widths, int $columns): array
@@ -78,7 +78,7 @@ final class LayoutColumnWidths
      * Reweight surviving columns when a layout grows or shrinks.
      * Newly added columns receive the old average proportion.
      *
-     * @param list<int> $previous
+     * @param  list<int>  $previous
      * @return list<int>
      */
     public static function resize(array $previous, int $columns): array
@@ -104,7 +104,7 @@ final class LayoutColumnWidths
      * A changed value is authoritative. Other columns share the remaining
      * percentage proportionally, without dropping below the 5% minimum.
      *
-     * @param list<int> $current
+     * @param  list<int>  $current
      * @return list<int>
      */
     public static function rebalance(array $current, int $editedIndex, int $requested): array
@@ -137,7 +137,7 @@ final class LayoutColumnWidths
     /**
      * Distribute exact integer percentages using largest remainders.
      *
-     * @param list<int> $weights
+     * @param  list<int>  $weights
      * @return list<int>
      */
     private static function distribute(array $weights, int $total, int $minimum): array

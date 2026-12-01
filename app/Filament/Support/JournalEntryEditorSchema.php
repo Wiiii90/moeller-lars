@@ -14,12 +14,13 @@ use App\Filament\Support\Controls\AdminPanelControl;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
+use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ViewField;
@@ -150,12 +151,12 @@ final class JournalEntryEditorSchema
             })
             ->dehydrateStateUsing(static function (mixed $state) use ($exhibition): string {
                 $saved = $exhibition?->mediaUsages()
-                    ->where('role', \App\Models\JournalEntryMedia::ROLE_COVER)
+                    ->where('role', JournalEntryMedia::ROLE_COVER)
                     ->first();
                 $setting = $exhibition?->siteSection?->journalSetting;
                 $journalDefault = $setting === null || ! (bool) $setting->getAttribute('default_settings_enabled')
                     || (bool) $setting->getAttribute('default_video_controls_enabled');
-                if ($saved instanceof \App\Models\JournalEntryMedia
+                if ($saved instanceof JournalEntryMedia
                     && $saved->videoControlsChoice() === 'inherit'
                     && (bool) $state === $journalDefault) {
                     return 'inherit';
@@ -271,7 +272,7 @@ final class JournalEntryEditorSchema
         );
     }
 
-    private static function hideDetailFlag(string $name, string $label): \Filament\Forms\Components\Checkbox
+    private static function hideDetailFlag(string $name, string $label): Checkbox
     {
         // A distinct UI state avoids inverting the same persisted Show value
         // again when a Stage draft is rehydrated or navigation switches forms.
@@ -735,5 +736,4 @@ final class JournalEntryEditorSchema
             }
         }
     }
-
 }

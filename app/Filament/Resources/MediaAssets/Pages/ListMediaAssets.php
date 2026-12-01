@@ -2,14 +2,13 @@
 
 namespace App\Filament\Resources\MediaAssets\Pages;
 
-use App\Domain\Content\RegionalFormats;
-
 use App\Domain\Admin\AdminMediaUploadFeedback;
 use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Media\MediaAssetEditorialService;
-use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaCapacityService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Publication\MediaRightsPublicationSelections;
@@ -37,8 +36,8 @@ use Filament\Schemas\Components\Text;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Session;
 use Throwable;
@@ -1060,7 +1059,7 @@ final class ListMediaAssets extends Page
     /**
      * One reference/checkbox layout for single and bulk Storage deletion.
      *
-     * @param list<array<string,mixed>> $references
+     * @param  list<array<string,mixed>>  $references
      * @return list<mixed>
      */
     private function deletionReferenceFields(array $references, string $checkboxPath): array

@@ -18,10 +18,10 @@ use Illuminate\Support\Js;
 final class AdminPanelControl
 {
     /** @param list<mixed> $fields
-     *  @param array<string, int> $bodyColumns
-     *  The optional unlined surface and compact field-row layout are panel
-     *  presentation variants. The original Filament fields keep their own
-     *  state, labels, validation, and event handling.
+     * @param  array<string, int>  $bodyColumns
+     *                                           The optional unlined surface and compact field-row layout are panel
+     *                                           presentation variants. The original Filament fields keep their own
+     *                                           state, labels, validation, and event handling.
      */
     public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = true, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
     {
@@ -94,7 +94,7 @@ final class AdminPanelControl
      * panel. A disclosure is not a master enable switch: each existing
      * toggle keeps its own persistence, state and effect.
      *
-     * @param list<mixed> $fields
+     * @param  list<mixed>  $fields
      */
     public static function settings(string $title, array $fields, int $columns = 2): Group
     {
@@ -134,7 +134,7 @@ final class AdminPanelControl
      * Heading Text (half) + Alignment and Divider (quarters).
      * State and semantics remain owned by the original Filament fields.
      *
-     * @param list<mixed> $fields
+     * @param  list<mixed>  $fields
      */
     public static function inlineFields(array $fields, bool $leadingHalf = false): Group
     {
@@ -156,8 +156,8 @@ final class AdminPanelControl
      * Dependent checkboxes stay to the right, beginning on the same row.
      * Each original field owns its disabled state and persistence behavior.
      *
-     * @param list<Checkbox|Group> $dependents
-     * @param list<mixed> $independent
+     * @param  list<Checkbox|Group>  $dependents
+     * @param  list<mixed>  $independent
      */
     public static function dependencyColumns(Checkbox $required, array $dependents, array $independent = []): Group
     {
@@ -188,5 +188,4 @@ final class AdminPanelControl
             ->extraAttributes(['class' => 'admin-option-panel__dependency-columns'])
             ->columnSpanFull();
     }
-
 }

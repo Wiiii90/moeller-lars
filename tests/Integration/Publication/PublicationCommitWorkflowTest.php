@@ -6,6 +6,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationSnapshot;
+use App\Domain\Publication\PublicationVersionService;
 use App\Filament\Support\AdminActivityFeed;
 use App\Livewire\Admin\PublicationStateControl;
 use App\Models\AdminNotification;
@@ -193,7 +194,7 @@ it('promotes a complete committed row snapshot including timestamps when a real 
         ->where('scope', $scope)->value('updated_at');
     expect((string) $workingTimestamp)->toBe((string) $committedTimestamp)
         ->and((string) $committedTimestamp)->not->toBe((string) $beforeCommittedTimestamp)
-        ->and(app(\App\Domain\Publication\PublicationVersionService::class)->isRestorable($checkpoint))->toBeTrue();
+        ->and(app(PublicationVersionService::class)->isRestorable($checkpoint))->toBeTrue();
 });
 
 it('persists redirect insert edit and delete as one immutable publication snapshot', function (): void {
@@ -297,7 +298,7 @@ it('rolls back an interrupted incremental Commit without changing LIVE or the st
         ->and(DB::table('redirects')->where('id', $newId)->exists())->toBeTrue()
         ->and(PublicationCheckpoint::query()->count())->toBe($checkpointCount)
         ->and(PublicationCheckpointEvent::query()->count())->toBe($linkCount)
-        ->and((int) app(\App\Domain\Publication\PublicationVersionService::class)
+        ->and((int) app(PublicationVersionService::class)
             ->currentLiveCheckpoint()?->getKey())->toBe((int) $live->getKey())
         ->and($publication->hasPendingChanges())->toBeTrue();
 });

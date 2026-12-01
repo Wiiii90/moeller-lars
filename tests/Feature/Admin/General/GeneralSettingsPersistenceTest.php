@@ -11,6 +11,7 @@ use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -297,7 +298,7 @@ it('retains existing legal copy when disallowed embedded media reaches the persi
 
     expect(fn () => app(AdminSettingsService::class)->updatePublicContent($settings, [
         'legal_privacy' => '<p>Privacy</p><img data-id="1" alt="Not allowed">',
-    ]))->toThrow(\Illuminate\Validation\ValidationException::class);
+    ]))->toThrow(ValidationException::class);
 
     expect($settings->fresh()->getAttribute('legal_privacy'))->toBe('Existing privacy text')
         ->and(generalSettingsAuditCount())->toBe($before);

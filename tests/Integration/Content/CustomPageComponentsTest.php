@@ -15,6 +15,7 @@ use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\ViewException;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -178,7 +179,7 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     $viewData = compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText');
 
     expect(fn () => Blade::render("@include('pages.partials.component-sequence')", $viewData))
-        ->toThrow(\Illuminate\View\ViewException::class, 'Unsupported rich-text syntax.');
+        ->toThrow(ViewException::class, 'Unsupported rich-text syntax.');
     $generalSettings->setAttribute('legal_privacy', 'Privacy & safety');
 
     $html = Blade::render(

@@ -78,6 +78,7 @@ final class AdminActivityPresentation
         $count = is_array($summary) ? max(0, (int) ($summary['count'] ?? 0)) : 0;
         if ($count === 1 && isset($items[0])) {
             $field = trim((string) ($items[0]['label'] ?? 'Setting'));
+
             return $subject.': '.$field.' updated';
         }
 

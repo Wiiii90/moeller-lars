@@ -2,8 +2,8 @@
 
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\GalleryTemplate;
-use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaReferenceQuery;

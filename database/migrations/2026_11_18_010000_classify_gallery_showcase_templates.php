@@ -29,7 +29,7 @@ return new class extends Migration
         foreach (['public', 'committed'] as $schema) {
             if (DB::table("{$schema}.site_sections")
                 ->where('type', 'gallery')->where('template', 'hero_artworks')->exists()) {
-                throw new \RuntimeException("Cannot roll back {$schema} Gallery templates while Hero Artworks pages exist.");
+                throw new RuntimeException("Cannot roll back {$schema} Gallery templates while Hero Artworks pages exist.");
             }
         }
 

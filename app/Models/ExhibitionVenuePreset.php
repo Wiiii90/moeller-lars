@@ -8,6 +8,4 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable(['name', 'street', 'postal_code', 'city', 'country', 'website'])]
 #[Guarded(['id'])]
-final class ExhibitionVenuePreset extends Model
-{
-}
+final class ExhibitionVenuePreset extends Model {}

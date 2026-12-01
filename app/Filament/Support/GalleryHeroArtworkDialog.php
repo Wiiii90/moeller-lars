@@ -17,7 +17,7 @@ use Filament\Schemas\Components\Grid;
 final class GalleryHeroArtworkDialog
 {
     /** @param array<string,mixed> $overrides
-     *  @return array<string,mixed>
+     * @return array<string,mixed>
      */
     public function fill(Artwork $artwork, array $overrides): array
     {

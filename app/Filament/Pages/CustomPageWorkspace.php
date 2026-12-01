@@ -8,17 +8,19 @@ use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
+use App\Filament\Support\ComponentEditorTypes;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Schemas\Schema;
 use Livewire\Attributes\Session;
 
 /**
- * @property-read \Filament\Schemas\Schema $customStageNewForm
- * @property-read \Filament\Schemas\Schema $customStageSelectedForm
- * @property-read \Filament\Schemas\Schema $customStageSettingsForm
+ * @property-read Schema $customStageNewForm
+ * @property-read Schema $customStageSelectedForm
+ * @property-read Schema $customStageSettingsForm
  */
 final class CustomPageWorkspace extends Page
 {
@@ -40,7 +42,7 @@ final class CustomPageWorkspace extends Page
     private const DEFAULT_PAGE_SIZE = 25;
 
     /** @var array<string, string> */
-    private const COMPONENT_LABELS = \App\Filament\Support\ComponentEditorTypes::LABELS;
+    private const COMPONENT_LABELS = ComponentEditorTypes::LABELS;
 
     /** @var array<string, string> */
     private const CONTACT_CHILD_LABELS = [
@@ -50,7 +52,7 @@ final class CustomPageWorkspace extends Page
     ];
 
     /** @var array<string, string> */
-    private const DIVIDER_LABELS = \App\Filament\Support\ComponentEditorTypes::DIVIDER_LABELS;
+    private const DIVIDER_LABELS = ComponentEditorTypes::DIVIDER_LABELS;
 
     protected static bool $shouldRegisterNavigation = false;
 

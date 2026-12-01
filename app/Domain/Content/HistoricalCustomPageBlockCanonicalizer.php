@@ -2,6 +2,8 @@
 
 namespace App\Domain\Content;
 
+use Ramsey\Uuid\Uuid;
+
 /**
  * Converts historical component payloads at database migration and checkpoint
  * restore boundaries. Live application code only consumes the current shape.
@@ -128,8 +130,8 @@ final class HistoricalCustomPageBlockCanonicalizer
             if (! is_array($block)) {
                 throw new \RuntimeException("Invalid component {$index} in Custom Page settings {$settingsId}.");
             }
-            $id = $block['id'] ?? (string) \Ramsey\Uuid\Uuid::uuid5(
-                \Ramsey\Uuid\Uuid::NAMESPACE_URL,
+            $id = $block['id'] ?? (string) Uuid::uuid5(
+                Uuid::NAMESPACE_URL,
                 'moeller-lars/custom-page-settings/'.$settingsId.'/legacy-component/'.$index.'/'.($block['type'] ?? ''),
             );
             if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id) || isset($seen[$id])) {

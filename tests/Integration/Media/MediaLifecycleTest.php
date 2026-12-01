@@ -7,7 +7,6 @@ use App\Domain\Media\MediaCapacityService;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Media\MediaPreviewVariant;
-use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
 use App\Domain\Storage\SiteStorageDatabaseUsageService;
 use App\Models\Artwork;

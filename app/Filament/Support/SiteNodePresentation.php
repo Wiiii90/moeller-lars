@@ -2,8 +2,10 @@
 
 namespace App\Filament\Support;
 
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\CustomPageWorkspace;
+use App\Filament\Pages\GalleryHeroWorkspace;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Pages\JournalWorkspace;
 use App\Models\SiteSection;
@@ -24,8 +26,8 @@ final class SiteNodePresentation
     public function workspaceUrl(SiteSection $section): ?string
     {
         return match ($section->nodeType()) {
-            SiteSectionType::Gallery => $section->galleryTemplate() === \App\Domain\Content\GalleryTemplate::HeroArtworks
-                ? \App\Filament\Pages\GalleryHeroWorkspace::getUrl(['section' => $section->getKey()])
+            SiteSectionType::Gallery => $section->galleryTemplate() === GalleryTemplate::HeroArtworks
+                ? GalleryHeroWorkspace::getUrl(['section' => $section->getKey()])
                 : GalleryWorkspace::getUrl(['gallery' => $this->galleryId($section)]),
             SiteSectionType::Journal => $this->journalWorkspaceUrl($section),
             SiteSectionType::CustomPage => CustomPageWorkspace::getUrl([

@@ -6,8 +6,8 @@ use App\Domain\Admin\AdminAuditService;
 use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 final class JournalSettingsService
 {

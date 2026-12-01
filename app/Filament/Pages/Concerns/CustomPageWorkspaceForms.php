@@ -4,8 +4,8 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\LayoutColumnWidths;
-use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\PublicLegalContent;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminHelp;
@@ -21,6 +21,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -55,8 +56,7 @@ trait CustomPageWorkspaceForms
                 ->suffix('%')
                 ->live(onBlur: true)
                 ->visible(fn (Get $get): bool => $number <= (int) $get('columns'))
-                ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
-                    $this->rebalanceLayoutWidthInput($index, $state, $get, $set));
+                ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) => $this->rebalanceLayoutWidthInput($index, $state, $get, $set));
         }
 
         return $inputs;
@@ -92,7 +92,7 @@ trait CustomPageWorkspaceForms
     }
 
     /** @param array<string,mixed> $data
-     * @param array<string,mixed>|null $existing
+     * @param  array<string,mixed>|null  $existing
      * @return list<int>
      */
     private function editorColumnWidths(array $data, ?array $existing, int $columns): array
@@ -180,8 +180,7 @@ trait CustomPageWorkspaceForms
         // Publication is controlled by the existing row/modal Action.
         $nameField = AdminControl::text('name', 'Name')
             ->maxLength(160)
-            ->placeholder(fn (Get $get): string =>
-                self::COMPONENT_LABELS[(string) ($get('type') ?? '')] ?? 'Component');
+            ->placeholder(fn (Get $get): string => self::COMPONENT_LABELS[(string) ($get('type') ?? '')] ?? 'Component');
         if ($stage) {
             $nameField->live(debounce: 300);
         }
@@ -287,8 +286,7 @@ trait CustomPageWorkspaceForms
                 Select::make('columns')->label('Columns')->options([
                     1 => '1', 2 => '2', 3 => '3', 4 => '4',
                 ])->default(2)->live()
-                    ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) =>
-                        $this->onLayoutColumnsChanged($state, $get, $set)),
+                    ->afterStateUpdated(fn (mixed $state, Get $get, Set $set) => $this->onLayoutColumnsChanged($state, $get, $set)),
                 Grid::make()->columns(fn (Get $get): int => max(1, min(4, (int) $get('columns'))))
                     ->schema($this->layoutWidthInputs())
                     ->columnSpanFull(),
@@ -362,7 +360,7 @@ trait CustomPageWorkspaceForms
      * Name supplies the heading text. Alignment and Divider use the same
      * responsive two-field panel row as the Page heading settings.
      */
-    private function componentHeadingPanel(?Closure $onContactChange = null): \Filament\Schemas\Components\Group
+    private function componentHeadingPanel(?Closure $onContactChange = null): Group
     {
         $alignment = AdminControl::select('heading_alignment', 'Alignment')
             ->options(SitePageHeading::ALIGNMENTS)
@@ -385,8 +383,7 @@ trait CustomPageWorkspaceForms
         return AdminPanelControl::make(
             'Override heading', 'heading_enabled',
             [AdminPanelControl::inlineFields([$alignment, $divider])],
-            $onContactChange === null ? null : fn (mixed $state) =>
-                $onContactChange('heading_enabled', (bool) $state),
+            $onContactChange === null ? null : fn (mixed $state) => $onContactChange('heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
@@ -415,7 +412,7 @@ trait CustomPageWorkspaceForms
     }
 
     /** @param array<string,mixed> $data
-     * @param array<string,mixed>|null $existing
+     * @param  array<string,mixed>|null  $existing
      * @return array<string,string>
      */
     private function componentHeadingAppearancePayload(array $data, ?array $existing): array
@@ -563,6 +560,7 @@ trait CustomPageWorkspaceForms
                     $platform => in_array($platform, $data['contact_social_platforms'], true),
                 ])->all();
         }
+
         return $data;
     }
 
@@ -729,6 +727,7 @@ trait CustomPageWorkspaceForms
             ? array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true))
             : ($data['contact_social_platforms'] ?? ($existing !== null
                 ? $previousPlatforms : array_keys($this->availableSocialPlatforms)));
+
         return [
             'type' => 'contact',
             'published' => $published,
@@ -751,6 +750,7 @@ trait CustomPageWorkspaceForms
             ],
         ];
     }
+
     /**
      * Validate against currently configured General profiles, not the
      * editor's potentially stale list of available platforms.

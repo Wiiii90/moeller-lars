@@ -2,9 +2,9 @@
 
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Migration\SiteSectionMigrationValidator;
+use App\Models\ArtworkCategory;
 use App\Models\SiteSection;
 use App\Models\User;
-use App\Models\ArtworkCategory;
 use Illuminate\Support\Facades\DB;
 
 it('accepts a protected Home and mixed page types while requiring one native Standard Gallery owner per imported collection', function (): void {

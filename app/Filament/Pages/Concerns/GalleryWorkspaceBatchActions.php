@@ -72,6 +72,7 @@ trait GalleryWorkspaceBatchActions
                             $artwork = Artwork::query()->find($id);
                             if (! $artwork instanceof Artwork) {
                                 $failed[] = (string) $row->getAttribute('title').': no longer available.';
+
                                 continue;
                             }
                             $usage = $artwork->artworkMedia()->where('role', 'primary')->with('mediaAsset')->first();
@@ -92,6 +93,7 @@ trait GalleryWorkspaceBatchActions
                                     report($exception);
                                     $deleted++;
                                     $cleanupPending++;
+
                                     continue;
                                 }
                                 if (! $exception instanceof ValidationException) {

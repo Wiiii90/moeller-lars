@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminOrderingState;
-use App\Domain\Content\LayoutColumnWidths;
 use App\Models\CustomPageSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -115,7 +114,7 @@ final class CustomPageEditorialService
      * canonical ordered blocks document. This pure operation is also used
      * for the authenticated, non-persisted Stage preview.
      *
-     * @param list<array<string,mixed>> $blocks
+     * @param  list<array<string,mixed>>  $blocks
      * @return list<array<string,mixed>>
      */
     public static function placeRelativeToLayout(array $blocks, int $index, string $placement): array
@@ -166,8 +165,8 @@ final class CustomPageEditorialService
      * their flat indices when a layout is resized. Every content reference
      * remains valid, including when several former cells merge.
      *
-     * @param list<array<string,mixed>> $blocks
-     * @param array<string,mixed> $requested
+     * @param  list<array<string,mixed>>  $blocks
+     * @param  array<string,mixed>  $requested
      * @return list<array<string,mixed>>
      */
     private function reshapeLayout(array $blocks, int $index, array $requested): array
@@ -579,7 +578,7 @@ final class CustomPageEditorialService
             'component_heading_divider' => SitePageHeading::DIVIDERS,
         ];
         if (! array_key_exists($field, $allowed)) {
-            throw new \InvalidArgumentException('Unsupported component heading setting.');
+            throw new InvalidArgumentException('Unsupported component heading setting.');
         }
         if ($field === 'component_heading_enabled') {
             if (! is_bool($value)) {

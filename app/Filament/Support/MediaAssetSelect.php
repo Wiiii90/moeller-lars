@@ -144,7 +144,7 @@ final class MediaAssetSelect
      * Fetch one bounded page for the shared Storage picker. This is invoked
      * only when the user opens its list, searches, or scrolls near the end.
      *
-     * @param list<string>|null $allowedMimeTypes
+     * @param  list<string>|null  $allowedMimeTypes
      * @return array{options:list<array{value:string,label:string}>,hasMore:bool}
      */
     public static function pageOptions(
@@ -191,7 +191,7 @@ final class MediaAssetSelect
     }
 
     /**
-     * @param list<string>|null $allowedMimeTypes
+     * @param  list<string>|null  $allowedMimeTypes
      * @return Builder<MediaAsset>
      */
     private static function optionQuery(

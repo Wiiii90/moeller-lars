@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationSchemaGuard;
 use App\Domain\Publication\PublicationSnapshot;
 use App\Models\Artwork;

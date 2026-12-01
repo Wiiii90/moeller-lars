@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Domain\Content\JournalMediaRenderer;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\ExhibitionChronology;
+use App\Domain\Content\GalleryHeroPresentationResolver;
+use App\Domain\Content\GalleryTemplate;
+use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePreviewContext;
@@ -22,8 +25,8 @@ use App\Models\Redirect;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -67,8 +70,8 @@ final class PublicSiteSectionController extends Controller
     public function renderSection(SiteSection $section): View|RedirectResponse|JsonResponse
     {
         return match ($section->nodeType()) {
-            SiteSectionType::Gallery => $section->galleryTemplate() === \App\Domain\Content\GalleryTemplate::HeroArtworks
-                ? view('pages.gallery.hero', app(\App\Domain\Content\GalleryHeroPresentationResolver::class)->presentation($section))
+            SiteSectionType::Gallery => $section->galleryTemplate() === GalleryTemplate::HeroArtworks
+                ? view('pages.gallery.hero', app(GalleryHeroPresentationResolver::class)->presentation($section))
                 : $this->artworks->categoryForSection($section),
             SiteSectionType::CustomPage => $this->customPage($section),
             SiteSectionType::Journal => $this->journal($section),
@@ -222,7 +225,7 @@ final class PublicSiteSectionController extends Controller
 
         return view('pages.custom', [
             'section' => $section, 'settings' => $settings, 'blocks' => $blocks, 'assets' => $assets,
-            'embedded' => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex, $settings),
+            'embedded' => app(CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex, $settings),
             'editorDraftBlockIndex' => $editorDraftBlockIndex,
             'generalSettings' => PublicContentSetting::general(), 'richText' => $this->richText, 'media' => $this->media, 'siteNodeRoute' => $this->siteNodeRoute,
         ]);

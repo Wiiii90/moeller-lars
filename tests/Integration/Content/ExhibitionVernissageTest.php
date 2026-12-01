@@ -73,6 +73,6 @@ it('preserves the same authored opening instant across offsets and rejects fabri
 
     foreach (['24:00', '18:60', '9:30', '2027-02-30T18:30:00Z', 'Monday 18:30'] as $invalid) {
         expect(fn () => ExhibitionVernissage::normalize($invalid))
-            ->toThrow(\InvalidArgumentException::class);
+            ->toThrow(InvalidArgumentException::class);
     }
 });

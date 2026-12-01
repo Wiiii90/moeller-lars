@@ -13,16 +13,17 @@ use App\Domain\Content\JournalEntryOrderService;
 use App\Domain\Content\JournalSettingsService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaPreviewVariant;
+use App\Filament\Pages\Concerns\JournalWorkspaceDirectories;
+use App\Filament\Pages\Concerns\JournalWorkspaceStage;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Pages\Concerns\JournalWorkspaceStage;
-use App\Filament\Pages\Concerns\JournalWorkspaceDirectories;
 use App\Filament\Support\JournalEntryEditorSchema;
 use App\Filament\Support\JournalEntryEditorState;
 use App\Models\BlogPost;
@@ -38,7 +39,6 @@ use DateTimeInterface;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
@@ -52,14 +52,14 @@ use Livewire\Attributes\Session;
 use Throwable;
 
 /**
- * @property-read \Filament\Schemas\Schema $journalNewForm
- * @property-read \Filament\Schemas\Schema $journalSelectedForm
- * @property-read \Filament\Schemas\Schema $journalStageSettingsForm
+ * @property-read Schema $journalNewForm
+ * @property-read Schema $journalSelectedForm
+ * @property-read Schema $journalStageSettingsForm
  */
 final class JournalWorkspace extends Page
 {
-    use JournalWorkspaceStage;
     use JournalWorkspaceDirectories;
+    use JournalWorkspaceStage;
 
     #[Locked]
     public array $journalSettingsOriginal = [];
@@ -1065,7 +1065,7 @@ final class JournalWorkspace extends Page
     {
         $excerpt = trim((string) ($post->getAttribute('excerpt') ?? ''));
         $body = trim((string) ($post->getAttribute('body') ?? ''));
-        $source = \App\Domain\Content\RichTextDocument::plainText($excerpt !== '' ? $excerpt : $body);
+        $source = RichTextDocument::plainText($excerpt !== '' ? $excerpt : $body);
 
         return $source !== '' ? Str::limit($source, 140) : null;
     }

@@ -6,11 +6,11 @@ use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
-use App\Filament\Pages\CustomPageWorkspace;
 use App\Domain\Publication\PublicationService;
+use App\Filament\Pages\CustomPageWorkspace;
 use App\Filament\Pages\General;
+use App\Filament\Support\ArtworkEditDialog;
 use App\Livewire\Admin\PublicationStateControl;
-use App\Models\MediaVariant;
 use App\Models\PublicationCheckpoint;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
@@ -246,7 +246,7 @@ it('keeps hidden Artwork descriptions out of Public and Preview until explicitly
 
     // An editor can hide a narrative without erasing its authored Rich Text.
     $this->actingAs($this->actor, 'web');
-    $dialog = app(\App\Filament\Support\ArtworkEditDialog::class);
+    $dialog = app(ArtworkEditDialog::class);
     $form = $dialog->fill($artwork->fresh());
     $form['description_enabled'] = false;
     expect($dialog->save($artwork->fresh(), $form))->toBeTrue()

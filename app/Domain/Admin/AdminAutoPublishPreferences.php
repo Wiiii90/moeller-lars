@@ -11,9 +11,13 @@ use RuntimeException;
 final class AdminAutoPublishPreferences
 {
     public const PAGES = 'pages';
+
     public const CUSTOM_PAGE = 'custom_page';
+
     public const HOME = 'home';
+
     public const JOURNAL = 'journal';
+
     public const GALLERY = 'gallery';
 
     /** Preserve existing new-content defaults for the supported scopes. */

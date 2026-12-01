@@ -2,11 +2,10 @@
 
 namespace App\Filament\Support;
 
-use App\Domain\Content\RegionalFormats;
-
 use App\Domain\Analytics\AnalyticsReportAvailability;
 use App\Domain\Analytics\AnalyticsWorldMap;
 use App\Domain\Analytics\MatomoReportingClient;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Activity;
 use App\Filament\Pages\Analytics;

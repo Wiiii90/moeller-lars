@@ -579,6 +579,7 @@ final class Dashboard extends Page
         $this->feedPage = $pagination['page'];
         $this->feedPageSize = $pagination['per_page'];
         $items = $this->feedViewItems($pagination);
+
         return [
             ...$overview,
             'feed' => $items,

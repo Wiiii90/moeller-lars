@@ -10,8 +10,8 @@ namespace App\Domain\Media;
 final readonly class MediaDeletionOptions
 {
     /**
-     * @param list<int> $deleteArtworkIds
-     * @param list<int>|null $reviewedPrimaryArtworkIds
+     * @param  list<int>  $deleteArtworkIds
+     * @param  list<int>|null  $reviewedPrimaryArtworkIds
      */
     public function __construct(
         public array $deleteArtworkIds = [],
