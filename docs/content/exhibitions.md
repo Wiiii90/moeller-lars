@@ -52,7 +52,19 @@ duplicates the structured address; no geographic pin is invented.
 - Admin uses the shared `AdminPartialDateControl` for Starts/Ends and its date/time variant with a **Time only** mode for Vernissage, not a native Filament DatePicker. `ExhibitionVernissage` normalizes valid clock strings and real date/time values; regional 12/24-hour formatting applies to display, but a clock-only value never undergoes timezone conversion. The same normalizer and model display path feed the Admin Journal row, the Public text and protected Stage preview; historical `opening_text` is fallback content. There is **no Apply button**: valid time changes use the existing field change/commit path. The single teleported shared calendar and the mounted Edit persistence boundary are described in [Admin Controls](../admin/controls.md#shared-partial-date-and-time-calendar). The forward migration changes the `vernissage_at` type in both Working and Committed `exhibitions` to `text` without inventing a second field or rewriting immutable historical checkpoints; its execution and historical restore compatibility remain unverified in Docs. Real popup/focus/keyboard/browser acceptance remains outstanding.
 
 Changes use the existing transactional editorial/audit/notification path.
-Public preview may include drafts; normal Public is publication-filtered.
+Ordinary protected Preview renders eligible published Working entries, while Public renders published Committed entries; an authenticated Stage-only draft overlay may show an unsaved target without publishing it.
+
+### Automatic exhibition chronology
+
+**Source reviewed at `dev@76121aae`:** `ExhibitionChronology::order()` is the shared date-order owner for the Admin Journal, its selected entries, and the standalone and embedded Public Exhibition lists. There is no manual Exhibition entry ordering. In order, the groups are:
+
+1. Current: earliest closing boundary first.
+2. Unknown with a start date: earliest latest-possible closing boundary first; this is an imprecise date range spanning today, not an undated entry.
+3. Upcoming: earliest possible start first.
+4. Past: latest closing boundary first.
+5. Undated (no start): last, including an end-only legacy value.
+
+An absent End uses the Start as the closing period. Equal dates are sorted by ascending saved positive record ID; unsaved drafts with temporary nonpositive IDs sort after saved ties. Sort keys are computed once per object before sorting, including distinct unsaved Preview objects. The timing filter `unknown` can include both imprecise and undated records even though they have different sort groups. Date changes can reorder an entry without a separate ordering mutation. The Blog retains independent manual ordering, and Exhibition Gallery media retain their own manual media order. Browser and runtime ordering checks remain unexecuted.
 
 ## Exhibition details override and public visibility
 

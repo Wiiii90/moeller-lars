@@ -206,7 +206,7 @@ Responsive behavior is content-driven across **Wide**, **Compact**, **Narrow** a
 - keep artwork media and authored metadata legible without horizontal page overflow;
 - prefer progressive composition changes over shrinking typography or reproducing legacy breakpoint mechanics;
 - feature-specific Journal, Custom Page, Contact and Exhibition content follows the same responsive system while preserving its own semantics;
-- Public pages use native document scrolling and a `position: sticky` header. The visible native scrollbar is intentionally restored: `resources/css/app.css` scopes a thin neutral-gray thumb and transparent track to `html:has(> body.public-site)`, with forced-colors defaults and a narrow WebKit fallback. Classic scrollbars reserve equal native gutters through `scrollbar-gutter: stable both-edges`; overlay scrollbars retain their platform behavior. Artwork Viewer and native exhibition map lock only root overflow while open; the same gutter rule remains in effect. There is no independently scrolling `.site-scroll-region`, scripted width compensation or change to the separate Admin scrollbar. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` sets equal, positive margins above and below the content at every viewport width. Public presentation CSS alone owns responsive public padding. **Browser acceptance remains open:** verify that both reserved gutters are painted consistently with the configured page background and that short/long navigation and modal locks retain a stable centered axis. A transparent track and stable gutters alone do not prove this visual outcome.
+- Public pages use native document scrolling and a `position: sticky` header. Current `resources/css/app.css` (`dev@76121aae`) reserves **one** real root scrollbar through `overflow-y: scroll` and `scrollbar-gutter: stable`; the painted `.public-paper-frame` balances the occupied width on the opposite side using `padding-inline-start: max(0px, calc(100vw - 100%))`. Overlay scrollbars contribute zero. The former `stable both-edges` approach is retired because native reserved gutters need not paint the authored gradient. The standard thin gray scrollbar uses a neutral gray track/backing; where WebKit scrollbar selectors are supported outside forced-colors mode, the native 8px track uses the authored `--public-page` paint at full viewport size and right-top alignment, with a quiet rounded gray thumb. Forced-colors mode retains system scrollbar styling. Artwork Viewer and native exhibition map lock only root overflow while open; the stable native gutter remains. There is no independently scrolling `.site-scroll-region`, scripted width compensation or change to the separate Admin scrollbar. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` sets equal, positive margins above and below the content at every viewport width. **Browser acceptance remains open:** verify solid/gradient track continuity, both edges, classic/overlay scrollbars, short/long navigation and modal locks. The source change is not proof that the reported white strips have disappeared in every browser.
 - Artwork metadata and its adjacent category/detail navigation remain on one horizontal footer row at Narrow and Minimal widths; text may reflow within a control, but the controls themselves do not stack simply because of a viewport breakpoint.
 - The configured Public artwork maximum and shell width jointly determine a single fluid `--public-content-inset`: it never falls below the mobile minimum or exceeds the authored padding, and reduces continuously as the shell approaches the artwork width. Navigation rails and content padding consume that same value. Narrowing the viewport must not make an existing rail or artwork area wider, increase the number of visible pages through a geometry reset, or remove necessary overflow arrows. The 46rem threshold belongs only to feature content whose actual composition changes there; it must not independently resize the shared navigation controls, header title or shell padding.
 - The Public shell and its responsive navigation rail continue to derive horizontal geometry from General's `Page width` and `Content padding` settings. This cleanup does not silently change those saved values, add responsive controls, or introduce another breakpoint-specific geometry owner.
@@ -420,10 +420,13 @@ snapshot is forged by this maintenance command.
 
 ### Exhibition chronology and detail disclosure
 
-The public Exhibitions Journal is an exhibition chronology, not an unbounded
-list of expanded media. Its entries preserve the artist's manual
-`position` order, including historical authored dates strictly converted to structured partial precision;
-temporal state labels (Current / Upcoming) do not reorder that editorial list.
+The public Exhibitions Journal is an automatic exhibition chronology, not an unbounded
+list of expanded media or a manually positioned list. Standalone and embedded
+Exhibition lists share `ExhibitionChronology::order()` with Admin. Current,
+dated Unknown, Upcoming, Past and undated entries are grouped and ordered by
+their partial-date boundaries, with deterministic saved-ID ties; see the
+[canonical chronology rules](../content/exhibitions.md#automatic-exhibition-chronology).
+Historical partial dates retain their precision; Vernissage does not control order.
 
 The closed entry presents the authored date, exhibition title and venue/place
 as an open **exhibition catalogue**, not a timeline or a set of rectangular
@@ -493,7 +496,7 @@ available viewport, and gives access to OpenStreetMap/Directions.
 The map dialog has equal inset margins and a bounded inner three-row layout
 (header, map, footer) on phone and desktop, with no nested scrollbar. The public
 document is scroll-locked only while that modal is open, retaining the shared
-stable native gutter rule; unchanged geometry remains a browser acceptance check. The map sizes its canvas from the
+single stable native gutter and painted-frame balancing rule; unchanged geometry remains a browser acceptance check. The map sizes its canvas from the
 real available viewport, with
 touch-sized zoom controls and container resizing handled through
 `ResizeObserver` (no timers or polling); device rotation must not leave tiles

@@ -112,6 +112,10 @@ Matomo remains canonical human analytics.
 - Matomo failure must not delay unrelated admin pages;
 - prefer bounded/bulk retrieval over many sequential external requests.
 
+## Exhibition list and chronology
+
+**Source reviewed at `dev@76121aae`:** `JournalWorkspace::loadExhibitions()` applies Site Section, state and search predicates to a lightweight Exhibition projection. Timing filtering and chronology are evaluated in memory using one request-local date; `ExhibitionChronology::order()` computes each object's sort key once before comparison. The filtered collection is counted and paginated before loading Cover usages with their MediaAsset variants. This avoids loading Cover relationships for every matching Exhibition; it does not eliminate the full matching lightweight record set or separate unfiltered metrics query. The canonical [chronology](../content/exhibitions.md#automatic-exhibition-chronology) remains independent of Gallery-media order and Blog manual positions. No query-count, memory or browser latency benchmark has been run here.
+
 ## Geocoding
 
 Exhibition geocoding is only required when the explicit Map feature needs valid coordinates. Ordinary address editing with Map disabled must not make a geocoding network operation part of every save/open path.
