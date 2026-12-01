@@ -123,6 +123,35 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
     $this->get($bareUrl)->assertNotFound();
     $this->get($publicUrl)->assertOk()->assertHeader('Content-Type', 'image/webp');
 
+    // Offline preparation and public delivery are independent. Disabling
+    // delivery must keep the original public source paths working even
+    // when the checkpoint already contains a complete prepared pair.
+    config()->set('media.rights_delivery_enabled', false);
+    $this->get(route('artworks.show', ['slug' => $artwork->slug]))
+        ->assertOk()
+        ->assertSee('src="'.$bareUrl.'"', false)
+        ->assertDontSee('src="'.$publicUrl.'"', false);
+
+    foreach ([
+        ['original', 'media.original', 'mediaAsset', $asset, $originalKey],
+        ['thumbnail', 'media.variant', 'mediaVariant', $variant, $thumbnailKey],
+    ] as [$role, $route, $parameter, $source, $sourceKey]) {
+        $parameters = [$parameter => $source];
+        $this->get(route($route, $parameters))
+            ->assertOk()
+            ->assertHeader('X-Sendfile', $disk->path($sourceKey))
+            ->assertHeader('ETag', '"'.$source->sha256.'"');
+        $this->get(route($route, [
+            ...$parameters, 'revision' => $initial[$role]->revision,
+        ]))->assertNotFound();
+    }
+
+    $this->actingAs($actor, 'web');
+    $this->get($previewUrl)
+        ->assertOk()
+        ->assertHeader('X-Sendfile', $disk->path($initial['thumbnail']->storage_key));
+    config()->set('media.rights_delivery_enabled', true);
+
     // Prepare a second immutable pair without running the external writer.
     // The existing writer/integrity tests own actual image metadata.
     $this->actingAs($actor, 'web');
