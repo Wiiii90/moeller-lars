@@ -244,8 +244,8 @@ long-page views and all divider configurations.
 
 General is the authoritative global editor for three public background
 surfaces — **Background** (outer viewport), **Menu** (both navigation
-levels) and **Page** (content backing) — plus a fourth, independent
-**Title** text paint. All four share PublicAppearance's validated
+levels) and **Page** (content backing) — plus independent **Title** text
+and **Divider** paints. All five share PublicAppearance's validated
 Solid/Linear/Radial/Conic configuration, each optionally repeating with
 2–12 positioned color stops. Linear uses the shared numeric/rotary popover control; Conic has a start angle and
 center; Radial has a center and circle/ellipse shape. Repeating uses an
@@ -255,7 +255,7 @@ The existing Page width and Content padding remain separate layout parameters.
 Frame style is a separate validated presentation option; gradients remain
 independent of that exterior edge treatment.
 
-The `PublicAppearance` domain validates and projects all four paint definitions.
+The `PublicAppearance` domain validates and projects all five paint definitions. Each can be independently disabled to inherit the existing public defaults without deleting its configured type or colors. The existing mode column stores an inactive `off:<mode>` variant; no new persisted flag is needed. Historical null modes retain their prior meaning, including legacy title/divider solid colors. Page-only Transparent remains a distinct active choice.
 `PublicSiteContext` uses the existing committed-versus-preview content read
 context; the public layout injects only normalized CSS custom properties into
 the nonce-protected style block. Absent Menu/Page settings keep the original
@@ -270,14 +270,12 @@ part of the global General editor. Menu remains globally owned by General.
 
 ## Appearance editor control presentation
 
-General's editor controls follow the [shared Admin control and table grammar](../admin/controls.md#public-appearance-controls-source-to-dev2ad31502ea4e); the public rendering and committed/Preview boundaries remain specified here.
+General's editor controls follow the [shared Admin paint-panel grammar](../admin/controls.md#public-appearance-controls-source-to-dev2ad31502ea4e); the public rendering and committed/Preview boundaries remain specified here.
 
 ## Public artist title gradient
 
 Title is a **text paint**, not another panel background. Its previously
-supported `header_name_color` remains authoritative for Solid. Null mode
-continues to use the existing CSS `--public-title-default` inherited color
-in each title-placement context. Only an explicitly selected gradient emits
+supported `header_name_color` remains authoritative for Solid. An unset color or explicitly disabled paint uses the existing CSS `--public-title-default` inherited color in each title-placement context. Historical null mode with a stored solid color retains that color. Only an explicitly selected gradient emits
 `--public-title-paint` into the same nonce-protected public layout style and
 activates `site-header--gradient-title`; the artist-name anchor clips that
 validated CSS gradient to glyphs. No gradient-specific layout, polling, or
@@ -291,13 +289,13 @@ The existing `header_divider_mode` selects **whether** and **where** the
 separator is drawn (none, Menu-width, full-width, separate backing, etc.).
 In General → Appearance → Menu, **Divider color** is listed below Menu
 background and uses the **same** Solid/Linear/Radial/Conic + Repeating editor
-and canonical color-stop table as the other global appearance paints.
+and compact color-stop list as the other global appearance paints.
 
 The existing `header_divider_color` column is the **sole Solid color**.
 The independent `header_divider_paint_mode` and validated
 `header_divider_paint_gradient_*` fields describe optional gradient
 painting without introducing a second solid-color record.
-Unconfigured gradient mode retains the previous public divider color.
+Unconfigured gradient mode retains the previous public divider color; explicitly disabling Divider color restores the inherited default without changing whether or where the divider is drawn.
 For gradients, `PublicSiteContext` emits only validated CSS variables
 within the existing nonce-protected public style. Menu-width dividers
 paint the existing navigation border; full-width dividers use their

@@ -110,8 +110,8 @@ Shared desktop stage geometry does not imply shared narrow composition.
 - Analytics/Storage/Activity burger/sidebar collapse is monotonic as well: it must not reintroduce Geography, the Storage triptych, Activity Clock, wider table columns or denser Storage cards.
 - General keeps the parallel Live Preview in Wide/Compact. Narrow/Minimal omit it and expand the single Appearance controls pane across the full stage. Page width and Content padding are ordinary General Appearance fields in that same parent form/persistence path; they must not live in a nested Livewire bridge or a detached pseudo-footer. The bounded Appearance pane scrolls when necessary but keeps its scrollbar chrome hidden. General has one container-owned Narrow composition (up to 64rem workspace) rather than a second viewport/Burger copy; the preview therefore cannot reappear or partially revert when the sidebar collapses. Live Preview fitting responds immediately to its ResizeObserver and must not animate width/height between observer ticks.
 - General status metrics and the Appearance Stage share the same schema-backed stage block so only the canonical stage margin separates them; Filament schema gaps must not add a second vertical offset.
-- General Appearance reuses the shared Stage switcher and has one fixed-height More space expansion independent of field visibility; the fixed controls, Preview lifecycle and details are defined in [General Appearance Stage and Live Preview](#general-appearance-stage-and-live-preview).
-- General Site icon reserves a stable field footprint whether empty or selected; media thumbnail appearance must not move the controls below it.
+- General Appearance reuses the shared Stage switcher and one fixed shared Stage height independent of field visibility; the fixed controls, Preview lifecycle and details are defined in [General Appearance Stage and Live Preview](#general-appearance-stage-and-live-preview).
+- General Site icon and Frame style share the first Global row. Site icon uses the shared compact media selector height whether empty or selected; its thumbnail must not move the controls below it.
 - General → Appearance → Global exposes one Frame style selector, and Menu exposes the five Menu-to-page options. Their rendered paper/contour semantics are owned by [Public navigation and frame](../public/site.md#site-navigation) and [global public appearance](../public/site.md#global-public-appearance-surfaces), not by an Admin responsive breakpoint.
 - Analytics preserves its desktop Map (2 cells) + Geography (1 cell) composition through Narrow. Only Minimal removes Geography and lets Map occupy the full shared stage.
 - Storage preserves Upload + Capacity + Distribution as three equal stage cells through Narrow. Only Minimal becomes the compact full-width Upload + Used/Remaining/Allowance + Refresh/Reclaim composition; donut and Distribution disappear there.
@@ -124,8 +124,7 @@ Shared desktop stage geometry does not imply shared narrow composition.
 
 General → Appearance reuses the established **admin-stage-tabs** and
 **admin-action** grammar from responsive Dashboard/Storage via the canonical
-`x-admin.stage-switcher`, never Filament Tabs/chips. Its toolbar and
-icon-only More/Less space action are a **fixed first row** above the
+`x-admin.stage-switcher`, never Filament Tabs/chips. Its toolbar is a **fixed first row** above the
 **only scrolling field pane**; scrolling Appearance fields never moves the
 tabs. The General controls pane owns three explicitly sized rows: Appearance
 heading, fixed tabbar and one bounded scrolling field pane. This prevents
@@ -138,20 +137,11 @@ Group wrappers, so only wrapper ancestors of these panels are flattened with
 a scoped `:has(.general-appearance-stage__panel)` rule. The panels occupy
 **the same grid-area: 1 / 1**, not four sequential rows. Inactive panels
 are inert, aria-hidden and out of layout flow; the active pane alone scrolls.
-The Stage's default height always uses the shared
-`--admin-visual-stage-height` token. **More space** deliberately switches
-to a bounded, stable Stage height: at most 54rem, at least the shared Stage
-height and no more than the available viewport height minus the Admin
-workspace reserve where that minimum permits. It never expands to the
-entire browser viewport or a content-derived maximum height. Show/Hide,
-dynamic gradient inputs, selection of another tab and
-asynchronous field morphs must not change the Stage height in either mode.
-Overflow stays in the ONE field scroller; no hidden-field duplicates, timers,
-observers or separately persisted size state are needed.
-
-The shared Stage divider follows the fixed expanded geometry. Live Preview
-keeps its one `/preview` iframe, is not remounted when toggling More/Less
-space and only refreshes after a successfully persisted Appearance change.
+The Stage uses the shared `--admin-visual-stage-height` token. Show/Hide,
+dynamic gradient inputs, tab switches and asynchronous field morphs must not
+change its height. Overflow stays in the one field scroller. Live Preview
+keeps one `/preview` iframe mounted across local tab switches and refreshes
+only after a successfully persisted Appearance change.
 The desktop iframe adopts the current Admin browser window's logical width
 and height, with its rendered pixels scaled to fit the smaller device frame.
 Opening `/preview` in a **new tab of the same browser window** must produce
@@ -162,14 +152,14 @@ fractional preview scaling. Phone preview intentionally uses a 390 × 844
 logical viewport. Home's Random Hero strategy selects artwork separately on
 each real HTTP request, so two valid `/preview` requests may show different
 artworks even with equal geometry; General does not silently override that
-Home-owned selection strategy to fake content identity. The More/Less arrow
-remains icon-only with its accessible tooltip/name.
+Home-owned selection strategy to fake content identity.
 
-**Global** owns Site icon/Background. **Title** uses paired rows for
-Title/visible Text, Position/Lettering, Alignment/Responsive alignment,
-Color/Size and Responsive size/Minimum size. **Menu** places Menu to page and
-Divider color in one row; its background selector reads **Menu background**.
-**Page** owns Content width, Content padding and **Page background**.
+**Global** places Site icon and Frame style in the first row, followed by
+the Background panel. **Title** retains its ordinary title/position/alignment/
+size fields followed by the Title color panel. **Menu** retains its navigation
+and Menu-to-page selectors followed by Menu background and Divider color
+panels. **Page** retains Content width and Content padding followed by the Page
+background panel. All five paint panels use the shared control grammar.
 The Gallery and General editors use **one** `x-admin.live-preview` component
 and `admin-live-preview.js` state owner; only its outer Stage composition
 differs. Its toolbar stays on one line: a compact device-icon Select and

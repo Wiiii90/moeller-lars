@@ -332,7 +332,7 @@ final class General extends Page
                                                     }),
                                             )
                                             ->afterStateUpdated(self::persist('favicon_media_asset_id')),
-    
+
                                         Select::make('frame_style')
                                             ->label('Frame style')
                                             ->options(array_map('__', PublicAppearance::FRAME_STYLES))

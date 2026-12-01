@@ -48,36 +48,36 @@
         </x-filament::input.wrapper>
 
         @unless ($isDisabled())
-        <template x-teleport="body">
-            <div
-                class="admin-angle-control__popover"
-                x-show="open"
-                x-cloak
-                x-bind:style="'left: ' + position.left + 'px; top: ' + position.top + 'px'"
-                x-on:click.outside="if (!$event.target.closest('.admin-angle-control__value')) open = false"
-            >
-                <button
-                    type="button"
-                    class="admin-angle-control__dial"
-                    role="slider"
-                    aria-label="Adjust gradient angle"
-                    aria-valuemin="0"
-                    aria-valuemax="360"
-                    x-bind:aria-valuenow="angle"
-                    x-ref="dial"
-                    x-on:pointerdown="dragging = true; $el.setPointerCapture($event.pointerId); pick($event)"
-                    x-on:pointermove="if (dragging) pick($event)"
-                    x-on:pointerup="if (dragging) { pick($event); dragging = false; commit() }"
-                    x-on:pointercancel="dragging = false"
-                    x-on:keydown.left.prevent="value = Math.max(0, angle - 1); commit()"
-                    x-on:keydown.right.prevent="value = Math.min(360, angle + 1); commit()"
-                    x-on:keydown.up.prevent="value = Math.min(360, angle + 1); commit()"
-                    x-on:keydown.down.prevent="value = Math.max(0, angle - 1); commit()"
+            <template x-teleport="body">
+                <div
+                    class="admin-angle-control__popover"
+                    x-show="open"
+                    x-cloak
+                    x-bind:style="'left: ' + position.left + 'px; top: ' + position.top + 'px'"
+                    x-on:click.outside="if (!$event.target.closest('.admin-angle-control__value')) open = false"
                 >
-                    <span class="admin-angle-control__needle" x-bind:style="'transform: rotate(' + angle + 'deg)'"></span>
-                </button>
-            </div>
-        </template>
+                    <button
+                        type="button"
+                        class="admin-angle-control__dial"
+                        role="slider"
+                        aria-label="Adjust gradient angle"
+                        aria-valuemin="0"
+                        aria-valuemax="360"
+                        x-bind:aria-valuenow="angle"
+                        x-ref="dial"
+                        x-on:pointerdown="dragging = true; $el.setPointerCapture($event.pointerId); pick($event)"
+                        x-on:pointermove="if (dragging) pick($event)"
+                        x-on:pointerup="if (dragging) { pick($event); dragging = false; commit() }"
+                        x-on:pointercancel="dragging = false"
+                        x-on:keydown.left.prevent="value = Math.max(0, angle - 1); commit()"
+                        x-on:keydown.right.prevent="value = Math.min(360, angle + 1); commit()"
+                        x-on:keydown.up.prevent="value = Math.min(360, angle + 1); commit()"
+                        x-on:keydown.down.prevent="value = Math.max(0, angle - 1); commit()"
+                    >
+                        <span class="admin-angle-control__needle" x-bind:style="'transform: rotate(' + angle + 'deg)'"></span>
+                    </button>
+                </div>
+            </template>
         @endunless
     </div>
 </x-dynamic-component>

@@ -702,7 +702,7 @@ it('publishes a multistop title gradient through the existing Working and Commit
     generalAssertPublicStyleUsesNonce((string) $public->getContent(), generalPublicStyleNonce($public), '--public-title-paint: '.$css);
 });
 
-it('reuses the same title color-table persistence as Background, Menu and Page', function (): void {
+it('reuses the same title color-stop persistence as Background, Menu and Page', function (): void {
     Livewire::test(General::class)
         ->set('data.header_name_mode', 'gradient')
         ->set('data.header_name_gradient_stops', [
@@ -710,7 +710,7 @@ it('reuses the same title color-table persistence as Background, Menu and Page',
             ['color' => '#DDEEFF', 'position' => 50],
             ['color' => '#001122', 'position' => 100],
         ])
-        ->call('persistAppearanceTable', 'header_name')
+        ->call('persistAppearanceStops', 'header_name')
         ->assertHasNoErrors();
 
     expect(PublicAppearance::stops(PublicContentSetting::general(), 'header_name'))->toBe([
