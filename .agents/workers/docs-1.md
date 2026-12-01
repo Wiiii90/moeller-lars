@@ -16,7 +16,7 @@ Continue bounded source-first reconciliation of current `dev` behavior into exis
 ## Outstanding source findings and gates
 
 Recheck before treating any earlier finding as still open:
-- Artwork Unpublish Undo inverse reportedly invokes removed `ArtworkPublicationService::mediaReady()` in `ArtworkEditorialService::publish` (architecture/artwork-gallery-publication and lifecycles owners).
+- Artwork Unpublish Undo inverse still invokes removed `ArtworkPublicationService::mediaReady()` in `ArtworkEditorialService::publish` (reconfirmed at `dev@750f5154`; also called directly by existing Integration tests; architecture/artwork-gallery-publication and lifecycles owners).
 - Hidden Exhibition Description Rich Text media eligibility/readiness discrepancy in PublicMedia and JournalEntryMediaService (Media and Public Security owners). The former Custom Page Layout ancestry mismatch was fixed on Dev; isolated negative/positive public media regression not executed.
 - Runtime source concerns: `/app-release.json` outside Apache DocumentRoot and Matomo entrypoint's legacy-only enable variable (architecture/application-runtime-boundaries owner).
 - September 15 version backfill historically depends on mutable Publication snapshot table list (schema-evolution/Data Model owners).
@@ -24,4 +24,4 @@ Recheck before treating any earlier finding as still open:
 
 ## Next
 
-Continue the finite recent Dev delta `6a85476e..280b3e4b` (Public scrollbar/title/Blog decoration completed). Next inspect Artwork readiness batching and the existing Undo inverse finding, then Exhibition chronology and shared control changes; leave navigation/hierarchy to Docs-2. Recheck the relevant existing canonical owner and actual source, commit coherent English-only corrections with verified lease/head, and keep this checkpoint compact. Final full source/links/generated-artifact reconciliation and selective publication require the distinct user-approved freeze and transfer gate. No CI, deployment, protected environment access or native execution authorized.
+Continue the finite recent Dev delta `6a85476e..280b3e4b` (Public scrollbar/title/Blog decoration completed). Artwork readiness projection now reconciled in architecture/artwork-gallery-publication at `dev@750f5154`, including preview reuse and retained Undo defect. Next inspect Exhibition chronology and shared control changes; leave navigation/hierarchy to Docs-2. Recheck the relevant existing canonical owner and actual source, commit coherent English-only corrections with verified lease/head, and keep this checkpoint compact. Final full source/links/generated-artifact reconciliation and selective publication require the distinct user-approved freeze and transfer gate. No CI, deployment, protected environment access or native execution authorized.
