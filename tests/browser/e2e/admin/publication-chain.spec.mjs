@@ -1,0 +1,246 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import {
+    adminDialogWindow, callsLivewireMethod, createCustomPage, findCustomPage,
+    observeAdminNotifications, signIn, updatesLivewireField,
+} from '../../support/admin.mjs';
+
+// Real Commit promotes the entire snapshot, including the seeder's deliberate
+// privacy-fixture divergence. Run ONLY as the separate disposable project.
+test.setTimeout(180_000);
+test.use({ viewport: { width: 2200, height: 1000 } });
+
+function requireIsolatedPublicationProject(testInfo) {
+    expect(testInfo.project.name).toBe('e2e-chromium-publication');
+    expect(process.env.MOELLER_LARS_PERSISTENT_PREVIEW).toBe('0');
+    expect(process.env.MOELLER_LARS_DISPOSABLE_TEST_DATABASE).toBe('1');
+    expect(process.env.PLAYWRIGHT_DATABASE_CONTAINER).toMatch(/^[a-f0-9]{64}$/);
+    const database = process.env.PLAYWRIGHT_DATABASE_NAME;
+    expect(database).toMatch(/^concurrency_[a-f0-9]{32}$/);
+    expect(process.env.PLAYWRIGHT_DATABASE_USER).toBe(database);
+    const origin = new URL(process.env.PLAYWRIGHT_BASE_URL);
+    expect(origin.protocol).toBe('http:');
+    expect(origin.hostname).toBe('127.0.0.1');
+    expect(origin.port).not.toBe('');
+    expect(testInfo.project.use.baseURL).toBe(origin.origin);
+    const runtime = process.env.MOELLER_LARS_QUALIFICATION_RUNTIME;
+    expect(runtime, 'Use the verified disposable Browser runner').toBeTruthy();
+    expect(path.basename(runtime)).toBe('concurrency-' + database.slice('concurrency_'.length));
+    const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+    expect(path.resolve(manifest)).toBe(path.resolve(runtime, 'storage/app/private/browser-public-media.json'));
+    expect(JSON.parse(readFileSync(manifest, 'utf8')).gallery?.url).toBe('/browser-gallery');
+}
+
+const commitState = page => page.locator('[data-publication-commit]');
+
+async function commitThroughSidebar(page) {
+    const state = commitState(page);
+    await expect(state).toHaveCount(1);
+    await expect(state).toHaveAttribute('data-publication-commit', 'enabled');
+    const feedback = await observeAdminNotifications(page);
+    const result = page.waitForResponse(response => callsLivewireMethod(response.request(), 'commitPublication'));
+    await state.getByRole('link', { name: 'Commit', exact: true }).click();
+    expect((await result).ok()).toBe(true);
+    await expect(state).toHaveAttribute('data-publication-commit', 'disabled', { timeout: 30_000 });
+    await expect.poll(async () => (await feedback()).some(message => message.status === 'success')).toBe(true);
+    expect((await feedback()).filter(message => message.status === 'danger')).toEqual([]);
+}
+
+test.beforeEach(async ({ page }, testInfo) => {
+    requireIsolatedPublicationProject(testInfo);
+    await signIn(page);
+    // Clear the dedicated seed's pending changes through the real UI. The
+    // normal Admin/Public projects have their own untouched database.
+    const state = commitState(page);
+    await expect(state).toHaveCount(1);
+    if (await state.getAttribute('data-publication-commit') === 'enabled') {
+        await commitThroughSidebar(page);
+    }
+    await expect(state).toHaveAttribute('data-publication-commit', 'disabled');
+});
+
+// Use an entirely fresh anonymous browser context for every Public observation.
+// No admin cookies, session, preview path or SPA cache may mask Committed.
+async function anonymousPage(browser, url, status, verify = async () => {}) {
+    const context = await browser.newContext({
+        baseURL: process.env.PLAYWRIGHT_BASE_URL,
+        viewport: { width: 2400, height: 1000 },
+    });
+    try {
+        expect(await context.cookies()).toEqual([]);
+        const publicPage = await context.newPage();
+        const response = await publicPage.goto(url, { waitUntil: 'domcontentloaded' });
+        expect(response?.status()).toBe(status);
+        await expect(publicPage).toHaveURL(new URL(url, process.env.PLAYWRIGHT_BASE_URL).href);
+        await expect(publicPage.getByRole('status', { name: 'Artist preview mode' })).toHaveCount(0);
+        await verify(publicPage);
+    } finally {
+        await context.close();
+    }
+}
+
+async function authenticatedPreview(admin, url, status, verify = async () => {}) {
+    const preview = await admin.context().newPage();
+    try {
+        const response = await preview.goto(url, { waitUntil: 'domcontentloaded' });
+        expect(response?.status()).toBe(status);
+        await expect(preview).toHaveURL(new URL(url, process.env.PLAYWRIGHT_BASE_URL).href);
+        if (status === 200) {
+            await expect(preview.getByRole('status', { name: 'Artist preview mode' })).toBeVisible();
+        }
+        await verify(preview);
+    } finally {
+        await preview.close();
+    }
+}
+
+test('General Content width reaches rendered Preview first and anonymous Public only after sidebar Commit', async ({ page, browser }) => {
+    await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
+    const stage = page.locator('.general-appearance-stage');
+    await stage.getByRole('button', { name: 'Page', exact: true }).click();
+    const width = stage.locator('[data-appearance-panel="page"]').getByRole('spinbutton', { name: 'Content width', exact: true });
+    const old = Number(await width.inputValue());
+    expect(old).toBeGreaterThanOrEqual(560);
+    expect(old).toBeLessThanOrEqual(1920);
+    const next = old === 960 ? 880 : 960;
+    const frame = stage.locator('.admin-live-preview iframe');
+    const device = stage.getByRole('combobox', { name: /^Device and viewport resolution:/ });
+    await device.selectOption('current-window');
+    await expect(frame).toBeVisible();
+    const previewContent = stage.frameLocator('.admin-live-preview iframe').locator('#content');
+    const assertWidth = (document, value) => expect(document.locator('#content')).toHaveCSS('width', value + 'px');
+
+    await expect(previewContent).toHaveCSS('width', old + 'px');
+    await anonymousPage(browser, '/', 200, publicPage => assertWidth(publicPage, old));
+
+    const saved = page.waitForResponse(response => updatesLivewireField(response.request(), 'public_page_width'));
+    await width.fill(String(next));
+    await width.press('Tab');
+    expect((await saved).ok()).toBe(true);
+    await expect(width).toHaveValue(String(next));
+    await expect(previewContent).toHaveCSS('width', next + 'px', { timeout: 30_000 });
+    await authenticatedPreview(page, '/preview', 200, preview => assertWidth(preview, next));
+    await anonymousPage(browser, '/', 200, publicPage => assertWidth(publicPage, old));
+
+    await commitThroughSidebar(page);
+    await anonymousPage(browser, '/', 200, publicPage => assertWidth(publicPage, next));
+});
+
+test('Custom Page and published Rich Text become Public only after sidebar Commit; private text never leaks', async ({ page, browser }) => {
+    const token = randomUUID();
+    const title = 'Publication page ' + token;
+    const slug = 'publication-page-' + token;
+    const visibleText = 'Published browser statement ' + token;
+    const privateText = 'Unpublished private statement ' + token;
+    const publicPath = '/' + slug;
+    const previewPath = '/preview' + publicPath;
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+    const link = await createCustomPage(page, title, slug);
+    const editorUrl = await link.getAttribute('href');
+    expect(editorUrl).toMatch(/\/admin\/pages\/custom\/\d+(?:[/?#]|$)/);
+    await page.goto(editorUrl, { waitUntil: 'domcontentloaded' });
+
+    const sequence = page.getByRole('region', { name: 'Page component sequence' });
+    const addText = async (name, body) => {
+        await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
+        const dialog = adminDialogWindow(page, 'Add component');
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+        const editable = dialog.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
+        await editable.fill(body);
+        await dialog.getByRole('button', { name: 'Add component', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        const row = sequence.locator('.custom-page-component__header[data-component-type="text"]').filter({
+            has: page.getByText(name, { exact: true }),
+        });
+        await expect(row).toBeVisible();
+        await expect(row.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+        return row;
+    };
+    const published = await addText('Visible publication text', visibleText);
+    await published.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(published.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+    const draft = await addText('Private publication text', privateText);
+    await expect(draft.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
+    // A hidden Page is not a routable Preview or Public page yet.
+    await authenticatedPreview(page, previewPath, 404);
+    await anonymousPage(browser, publicPath, 404);
+
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+    await findCustomPage(page, title);
+    const row = page.getByRole('table', { name: 'Pages', exact: true }).getByRole('row').filter({
+        has: page.getByRole('link', { name: title, exact: true }),
+    });
+    await row.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(row.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+
+    const assertText = async document => {
+        const content = document.locator('#content');
+        await expect(content.getByText(visibleText, { exact: true })).toBeVisible();
+        await expect(content).not.toContainText(privateText);
+        await expect(document.locator('body')).not.toContainText(privateText);
+    };
+    await authenticatedPreview(page, previewPath, 200, assertText);
+    await anonymousPage(browser, previewPath, 404);
+    await anonymousPage(browser, publicPath, 404, async publicPage => {
+        await expect(publicPage.locator('body')).not.toContainText(visibleText);
+        await expect(publicPage.locator('body')).not.toContainText(privateText);
+    });
+
+    await commitThroughSidebar(page);
+    await anonymousPage(browser, publicPath, 200, assertText);
+    await anonymousPage(browser, previewPath, 404);
+});
+
+test('Gallery Working reorder reaches Preview first and anonymous Public card order only after sidebar Commit', async ({ page, browser }) => {
+    const galleryPath = '/browser-sort-gallery';
+    const previewPath = '/preview' + galleryPath;
+    const original = [1, 2, 3].map(number => 'Browser Sort Artwork ' + number);
+    const reordered = [original[1], original[0], original[2]];
+    const assertCards = async (document, order) => {
+        const cards = document.locator('.artwork-list > .artwork-card');
+        await expect(cards).toHaveCount(3);
+        const titles = cards.locator('[data-artwork-viewer-trigger][data-viewer-title]');
+        await expect(titles).toHaveCount(3);
+        await expect.poll(() => titles.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-viewer-title')))).toEqual(order);
+        for (const card of await cards.all()) {
+            await expect(card).toBeVisible();
+            const image = card.locator('img.artwork-image');
+            await image.scrollIntoViewIfNeeded();
+            await expect.poll(() => image.evaluate(node => node.complete && node.naturalWidth > 0)).toBe(true);
+        }
+        // Confirm the real visual sequence, not only an array of titles.
+        const tops = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+        expect(tops[1]).toBeGreaterThan(tops[0]);
+        expect(tops[2]).toBeGreaterThan(tops[1]);
+    };
+
+    await authenticatedPreview(page, previewPath, 200, preview => assertCards(preview, original));
+    await anonymousPage(browser, galleryPath, 200, publicPage => assertCards(publicPage, original));
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+    await page.getByPlaceholder('Search pages').fill('Browser Sort Gallery');
+    const galleryLink = page.getByRole('table', { name: 'Pages', exact: true }).getByRole('link', { name: 'Browser Sort Gallery', exact: true });
+    await expect(galleryLink).toHaveAttribute('href', /\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/);
+    await galleryLink.click();
+    await expect(page).toHaveURL(/\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/);
+    const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true }).getByRole('button', { name: 'Grid', exact: true });
+    await gridOption.click();
+    await expect(gridOption).toHaveAttribute('aria-pressed', 'true');
+    const grid = page.getByRole('region', { name: 'Artwork sequence for Browser Sort Gallery' });
+    const gridOrder = () => grid.getByRole('button', { name: /^Preview Browser Sort Artwork/ }).evaluateAll(
+        nodes => nodes.map(node => node.getAttribute('aria-label').replace(/^Preview /, ''))
+    );
+    await expect.poll(gridOrder).toEqual(original);
+    await grid.getByRole('button', { name: 'Move ' + original[1] + ' earlier', exact: true }).click();
+    await expect.poll(gridOrder).toEqual(reordered);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect.poll(gridOrder).toEqual(reordered);
+
+    await authenticatedPreview(page, previewPath, 200, preview => assertCards(preview, reordered));
+    await anonymousPage(browser, galleryPath, 200, publicPage => assertCards(publicPage, original));
+
+    await commitThroughSidebar(page);
+    await anonymousPage(browser, galleryPath, 200, publicPage => assertCards(publicPage, reordered));
+});
