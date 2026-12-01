@@ -30,6 +30,8 @@ Public routing is driven by persisted typed Site Nodes rather than hard-coded le
 | Artwork detail | `/artworks/{slug}` | Stable shareable Artwork view. |
 | Navigation Node | none | Structural navigation only. |
 
+The shared Public Blade layout owns the browser-tab title. Gallery, Artwork, Blog, Exhibition and Custom Page templates provide their authored page or entry title; the layout adds ` - ` followed by `PublicAppearance::DEFAULT_HEADER_TEXT` (the site title). If the page title is empty or equals the escaped site title, only the site title is rendered. The title section is already escaped by Blade; the layout does not escape it a second time. This browser-title contract does not change the separately authored visible Page heading or metadata description.
+
 Protected preview equivalents live below `/preview` and do not make draft/private content publicly discoverable.
 
 Protected media equivalents live below `/preview/media/...`; authenticated preview may render unavailable-to-public assets without changing ordinary public-media eligibility.
@@ -204,7 +206,7 @@ Responsive behavior is content-driven across **Wide**, **Compact**, **Narrow** a
 - keep artwork media and authored metadata legible without horizontal page overflow;
 - prefer progressive composition changes over shrinking typography or reproducing legacy breakpoint mechanics;
 - feature-specific Journal, Custom Page, Contact and Exhibition content follows the same responsive system while preserving its own semantics;
-- Public pages use native document scrolling and a `position: sticky` header; the root document owns the single full-viewport scrollbar with no mirrored gutter reservation, so the header and content share the same centered shell axis. The fullscreen Artwork Viewer reserves only the original scrollbar side while root scrolling is locked to avoid layout jumps. There is no independently scrolling `.site-scroll-region`. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` sets equal, positive margins above and below the content at every viewport width. Artwork Viewer root scroll-lock retains the reserved gutter to prevent horizontal layout shifts. Public presentation CSS alone owns responsive public padding.
+- Public pages use native document scrolling and a `position: sticky` header. The visible native scrollbar is intentionally restored: `resources/css/app.css` scopes a thin neutral-gray thumb and transparent track to `html:has(> body.public-site)`, with forced-colors defaults and a narrow WebKit fallback. Classic scrollbars reserve equal native gutters through `scrollbar-gutter: stable both-edges`; overlay scrollbars retain their platform behavior. Artwork Viewer and native exhibition map lock only root overflow while open; the same gutter rule remains in effect. There is no independently scrolling `.site-scroll-region`, scripted width compensation or change to the separate Admin scrollbar. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` sets equal, positive margins above and below the content at every viewport width. Public presentation CSS alone owns responsive public padding. **Browser acceptance remains open:** verify that both reserved gutters are painted consistently with the configured page background and that short/long navigation and modal locks retain a stable centered axis. A transparent track and stable gutters alone do not prove this visual outcome.
 - Artwork metadata and its adjacent category/detail navigation remain on one horizontal footer row at Narrow and Minimal widths; text may reflow within a control, but the controls themselves do not stack simply because of a viewport breakpoint.
 - The configured Public artwork maximum and shell width jointly determine a single fluid `--public-content-inset`: it never falls below the mobile minimum or exceeds the authored padding, and reduces continuously as the shell approaches the artwork width. Navigation rails and content padding consume that same value. Narrowing the viewport must not make an existing rail or artwork area wider, increase the number of visible pages through a geometry reset, or remove necessary overflow arrows. The 46rem threshold belongs only to feature content whose actual composition changes there; it must not independently resize the shared navigation controls, header title or shell padding.
 - The Public shell and its responsive navigation rail continue to derive horizontal geometry from General's `Page width` and `Content padding` settings. This cleanup does not silently change those saved values, add responsive controls, or introduce another breakpoint-specific geometry owner.
@@ -347,36 +349,27 @@ Illustrated entries alternate image side by illustrated-entry order; prose
 flows beside and beneath an uncropped work. Text-only entries create no empty
 cover slots. A content-fit threshold stacks the layout without changing fonts.
 
-Every public page, including Home, Gallery, Blog, Exhibitions, artwork detail
-and Custom Page, shares the intentionally asymmetric *Atelier sheet* on its
-existing neutral-white, artist-configured `#content` shell. The common hard-
-edged external contours belong to the shell owner in `public-presentation.css`,
-not to a Journal content selector or copied page-specific CSS. They consume no
-Content width, disappear on narrow viewports, and never change artist-configured
-background, reading insets or media size. Only the Blog's actual artworks have
-small square-edged double-line mounts. The additional Gallery item corners have been rejected and entirely removed:
-artwork images and existing labels are separated by their natural white space.
-Collapsed Exhibition entries remain undecorated. Expanded entries use at most
-one subdued rule at a shared boundary, with no rule above the first or below
-the last item. No duplicated separator when adjacent entries are expanded.
-Neither surface gets framed records, date-axis timelines, decorative stickers,
-repeated corner ornaments or new entry rules.
-No artwork is cropped or covered.
-The existing artist name and navigation retain their independent layout owners.
+The common Public frame style is independent of the Journal composition.
+Only the configured **Plain** or **Backing** treatment of the shared Menu and
+Page surfaces belongs to the outer shell in `public-presentation.css`.
+Blog index and detail covers are unframed; the experimental double-line mounts,
+shadows, corner strokes and additional decorative rules around entries,
+headings, galleries and return links are removed. Alternating illustrated
+entries, text-only entries, natural spacing, typography, and the article
+reading layout remain intact. Existing semantic link styling and keyboard focus
+outlines are not decorative frames. Gallery artwork images and labels remain
+separated by natural white space. Collapsed Exhibition entries remain
+undecorated; expanded entries retain at most one subdued shared-boundary rule,
+without a rule above the first or below the last item or doubled separators
+between expanded entries.
 
-The layered outer-sheet silhouette and the Blog's small angled corner strokes
-on individual entries are the only accepted new interior accents. These Blog
-strokes may enter the configured content padding but never displace text into
-it; they alternate to the left or right with the cover composition. The
-translucent headline washes, Exhibition date marks, heading backgrounds,
-open-body corner strokes and tinted fact panels were browser-rejected and
-removed. Do not restore them by accumulating overrides. Exhibition details
-retain their existing artwork/visit/prose composition pending a separate
-design pass. Do not revive numbering, date-axis nodes, graphical stickers,
-clipped/castle corners, rounded corners, chips, repeated bordered entries,
-fake old-paper textures, decorative bars, duplicated underlines or extra
-Admin controls. Neither Journal view renders a timeline. The presentation is
-reversible without changing Journal storage, publication or media contracts.
+Do not restore rejected headline washes, Exhibition date marks, heading
+backgrounds, open-body corner strokes, tinted fact panels, numbering,
+date-axis nodes, graphical stickers, clipped corners, rounded card frames,
+repeated borders, fake old-paper textures or extra Admin controls. Neither
+Journal view renders a timeline. No artwork is cropped or covered. The artist
+name and navigation retain their independent layout owners. These presentation
+choices do not alter Journal storage, publication or media contracts.
 
 The Blog index and full Blog article temporarily suppress all visual
 copyright **notices** on structured Cover/Gallery images (both inherited
@@ -399,8 +392,8 @@ exposed through the common Journal Editor, and stored in both tracked
 Publication schemas. `JournalMosaicColumns`, the shared `journal-gallery`
 Blade component and the existing slideshow JS own all gallery arrangements.
 Artwork images remain uncropped. The complete Blog detail is now an editorial
-folio with a framed cover, structured rich-text reading measure, optional
-gallery and return link; the accepted external sheet silhouette is retained.
+folio with an unframed cover, structured rich-text reading measure, optional
+gallery and return link; the independently selected shared frame style remains intact.
 
 No second Blog model, route, content source, publication path, editorial
 action or settings control is introduced. Share only the outer-sheet identity
@@ -499,8 +492,8 @@ are retired. The dialog presents the exhibition identity, automatically adapts t
 available viewport, and gives access to OpenStreetMap/Directions.
 The map dialog has equal inset margins and a bounded inner three-row layout
 (header, map, footer) on phone and desktop, with no nested scrollbar. The public
-document is scroll-locked only while that modal is open, retaining its scrollbar
-geometry so the main content does not jump. The map sizes its canvas from the
+document is scroll-locked only while that modal is open, retaining the shared
+stable native gutter rule; unchanged geometry remains a browser acceptance check. The map sizes its canvas from the
 real available viewport, with
 touch-sized zoom controls and container resizing handled through
 `ResizeObserver` (no timers or polling); device rotation must not leave tiles
