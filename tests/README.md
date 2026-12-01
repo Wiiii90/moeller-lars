@@ -117,8 +117,11 @@ nonregular or unreadable root environment file before Laravel boots; native
 qualification still requires both root files to be absent. A terminating runner
 error exits nonzero; do not interpret a prior native command's exit code as success.
 The runner automatically writes Pest/Browser output and isolation evidence to a unique
-host temporary log, printed before execution and kept after cleanup. The terminal
-shows only the last 16 log lines (bounded line length). Preserve and review that
+host temporary log, printed before execution and kept after cleanup. Browser
+runs using the line reporter mirror test numbers/names, failure headings and the
+summary live; detailed failure output remains in the log. The campaign forwards
+this same progress. At completion the runner shows the last 16 log lines
+(bounded line length). Preserve and review that
 log, not terminal scrollback; delete it after evidence is accepted. No additional
 one-off logging wrapper or per-test output command is required.
 Pass multiple explicit test files or affected directories in one invocation to reuse

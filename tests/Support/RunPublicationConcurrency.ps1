@@ -272,7 +272,16 @@ try {
                     throw 'The isolated Admin login form did not become ready.'
                 }
                 Write-Host "Running Browser checks; output is being written to $reportPath"
-                npm.cmd run test:browser -- @args 2>&1 | ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                npm.cmd run test:browser -- @args 2>&1 | ForEach-Object {
+                    $line = [string]$_
+                    $line
+                    # Keep full failure diagnostics in the file; mirror only
+                    # the line reporter's progress and failure headings.
+                    $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                    if ($plain -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+                        Write-Host $plain.Trim()
+                    }
+                } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
                 Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |

@@ -75,7 +75,15 @@ function Invoke-Stage {
             [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
         }
         Write-Host "Running $Name; evidence: $stageRoot"
-        & $Executable @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-File -LiteralPath $log -Encoding utf8
+        & $Executable @Arguments 2>&1 | ForEach-Object {
+            $line = [string]$_
+            $line
+            # The child runner already limits its visible Browser progress.
+            # Forward those lines instead of hiding them in the stage log.
+            if ($BrowserProject -and $line -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+                Write-Host "[$Name] $line"
+            }
+        } | Out-File -LiteralPath $log -Encoding utf8
         $code = $LASTEXITCODE
     } catch {
         Add-Content -LiteralPath $log -Encoding utf8 -Value ($_ | Out-String)
