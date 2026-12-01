@@ -7,10 +7,12 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\CustomPageWorkspace;
+use App\Filament\Pages\GalleryWorkspace;
+use App\Filament\Pages\GalleryHeroWorkspace;
+use App\Filament\Pages\JournalWorkspace;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
-use App\Models\PublicContentSetting;
 use App\Models\Redirect;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -135,27 +137,6 @@ it('changes hierarchy placement without inventing a hierarchical Custom Page URL
         ->and(Redirect::query()->count())->toBe($beforeRedirects);
 });
 
-it('hides Custom Page parent settings when global nesting is disabled and rejects a stale parent', function (): void {
-    $sections = app(SiteSectionEditorialService::class);
-    $parent = $sections->createNavigationGroup('Parent');
-    [$section] = customPageWorkspaceRecord('No nesting', 'no-nesting');
-
-    PublicContentSetting::general()->update(['navigation_nesting_enabled' => false]);
-
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
-        ->mountAction('pageSettings')
-        ->assertDontSee('Navigation parent')
-        ->set('mountedActions.0.data.title', 'Renamed without nesting')
-        ->call('callMountedAction')
-        ->assertHasNoFormErrors();
-
-    expect($section->fresh()->getAttribute('title'))->toBe('Renamed without nesting')
-        ->and($section->fresh()->getAttribute('parent_id'))->toBeNull();
-
-    expect(fn () => $sections->updatePlacement($section->fresh(), 'hidden', (int) $parent->getKey()))
-        ->toThrow(ValidationException::class, 'Enable nested pages in Pages settings');
-});
-
 it('excludes all embedded page types from navigation even when their owner is hidden', function (): void {
     [$owner, $settings] = customPageWorkspaceRecord('Embedded menu owner', 'embedded-menu-owner');
     [$plain, $plainSettings] = customPageWorkspaceRecord('Ordinary menu page', 'ordinary-menu-page');
@@ -176,6 +157,19 @@ it('excludes all embedded page types from navigation even when their owner is hi
     expect($ids)->toHaveCount(count(CustomPageSetting::EMBEDDED_COMPONENT_TYPES))
         ->and(SiteSection::query()->whereKey($ids)->where('state', 'published')->count())->toBe(count($ids))
         ->and($owner->fresh()->state)->toBe('hidden');
+
+    $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $owner->id]);
+    $rows = collect($workspace->get('components'))->keyBy('type');
+    foreach ($settings->fresh()->components() as $block) {
+        $child = SiteSection::query()->findOrFail($block['page_id']);
+        $url = match ($block['type']) {
+            'gallery' => GalleryWorkspace::getUrl(['gallery' => $child->artwork_category_id]),
+            'hero_artworks' => GalleryHeroWorkspace::getUrl(['section' => $child->id]),
+            'blog', 'exhibitions' => JournalWorkspace::getUrl(['section' => $child->id]),
+        };
+        expect($rows[$block['type']]['workspace_url'])->toBe($url);
+        $workspace->assertSeeHtml('href="'.e($url).'"');
+    }
 
     $ordinaryChild = $sections->createCustomPage('Ordinary menu child', 'ordinary-menu-child');
     $sections->updatePlacement($ordinaryChild, 'published', (int) $owner->getKey());

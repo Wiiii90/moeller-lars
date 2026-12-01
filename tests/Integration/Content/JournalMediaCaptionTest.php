@@ -41,6 +41,11 @@ it('keeps authored image credits visible when Blog copyright captions are suppre
     expect($blogCaption)->toContain('Photograph by Studio')
         ->not->toContain('Inherited studio copyright');
 
+    $hiddenCaption = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($hiddenCaption)->not->toContain('<figcaption>', 'Photograph by Studio', 'Inherited studio copyright')
+        ->toContain('alt="An authored image"', 'data-viewer-alt="An authored image"');
+    expect($asset->fresh()->credit)->toBe('Photograph by Studio');
+
     $regularCaption = $renderer->render($usage)->toHtml();
     expect($regularCaption)->toContain('Photograph by Studio')
         ->toContain('Inherited studio copyright');
@@ -118,6 +123,10 @@ it('respects per-media video playback controls while keeping the existing defaul
 
     $usage->setAttribute('video_controls_enabled', true);
     expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    $address = e(route('media.original', ['mediaAsset' => $asset]));
+    $html = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($html)->toContain('src="'.$address.'"', 'data-viewer-src="'.$address.'"', 'aria-label="Studio motion"')
+        ->not->toContain('<figcaption>');
 });
 
 it('renders one public caption below the correct repeated Rich Text image without losing placement', function (): void {
