@@ -2,7 +2,7 @@
 
 **Lease:** 55  
 **Branch:** dev  
-**State:** Active — Add and Edit Description share one PanelControl; compact Stage unchanged; browser acceptance pending.
+**State:** Active — Public scrollbar edge correction at artist request; isolated Chromium fixture passed; application acceptance pending.
 
 
 ## Catalog acceptance and performance review (2026-12-01)
@@ -21,6 +21,13 @@
 - Trade-off: removed the newly added decoded-label adapter from the shared control; legacy entity-encoded material strings may display their stored spelling in this field. Raw stored values and existing public decoding remain unchanged; the domain resolver still reuses matching decoded names. Do not reintroduce a parallel state adapter before live browser acceptance.
 - Nine focused isolated JavaScript assertions against the actual candidate x-data passed: popup missing at positioning time, case-insensitive filtering, keyboard highlight, selection/focus, duplicate suppression, typed new value, modal close, paired change batching, Create sync. No actual Alpine/Livewire application browser session; user retest required for all three fields, repeated native and quiet modal closure, filtering, fresh options, appearance and actual save.
 - Testing handoff: reuse existing Material and Exhibition tests for known/new names, Stage discard and explicit Submit, Edit autosave, no duplicate writes, clear, historical deletion and rollback. No CI, deployment, database migration or repository tests run.
+
+## Public scrollbar edge correction (2026-12-01)
+
+- Artist explicitly assigned this narrow shared Public correction to Dev Worker 4 after observing white vertical strips at both screen edges in the Gallery Preview. Dev Worker 7 owns the wider Public shell and is currently reviewing Publication Commit reliability. Coordinate this change through this record; no other General/Navigation work taken over.
+- Reproduced the white gutters in an isolated Chromium page with the previous root `scrollbar-gutter: stable both-edges`, configured fixed gradient and classic scrollbars. Applying only the gradient to the root does not fix them: Chromium paints native reserved gutter pixels with the root canvas color rather than the gradient.
+- `resources/css/app.css` now reserves one stable real native scrollbar, with a matching measured-by-CSS inline-start padding on the existing paper frame (`max(0px, calc(100vw - 100%))`); no new wrapper, JavaScript, custom scroll container or saved setting. Classic short and long routes keep the same width and centered axis. Chromium/WebKit draw the narrow native track with the same viewport-sized authored paint and the existing gray thumb. Native color-only scrollbar engines and a temporarily locked gutter have neutral gray backing instead of white; forced-colors restores system styling. Browser-specific native scrollbar behavior may differ (WebKit styling may cause a classic scrollbar where an overlay was previously used). Admin CSS untouched.
+- Isolated headless Chromium with visible classic scrollbars: 12 combinations (1000px and 430px, solid, vertical/angled linear, radial, conic, repeating linear). Each passed edge pixel checks on short and long pages, centered bounds, no horizontal overflow, stable bounds/scroll position through native map modal lock/unlock. Previous both-edge gutter defect reproduced separately. This fixture is not the deployed application or Windows/Firefox/Safari acceptance. Testing should cover the real Public/Preview routes, short/long navigation, map/Viewer lock, overlay/macOS, Firefox neutral track, mobile and forced-colors. Directly superseded public-site docs updated. No CI, deployment or application suite run.
 
 ## Add Artwork Description panel parity (2026-12-01)
 
