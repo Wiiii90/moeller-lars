@@ -1072,7 +1072,6 @@ final class JournalWorkspace extends Page
         } elseif ($this->statusFilter === 'unpublished') {
             $query->where('state', '!=', 'published');
         }
-        $this->applyTimingFilter($query);
         $term = trim($this->search);
         if ($term !== '') {
             $query->where(function (Builder $search) use ($term): void {
@@ -1081,15 +1080,23 @@ final class JournalWorkspace extends Page
                     ->orWhere('country', 'ilike', '%'.$term.'%')->orWhere('starts_on', 'like', '%'.$term.'%')->orWhere('ends_on', 'like', '%'.$term.'%');
             });
         }
-        $this->total = (clone $query)->count();
-        $this->setPagination($this->total);
-        $query->with(['mediaUsages' => function ($usages): void {
+        // Sort and filter the lightweight list projection using the same
+        // partial-date rules as Public and Preview. Load covers only after
+        // pagination, not for every matching Exhibition.
+        /** @var EloquentCollection<int, Exhibition> $records */
+        $records = $query->get([
+            'id', 'state', 'title', 'organizer', 'venue', 'show_organizer', 'show_venue',
+            'starts_on', 'ends_on', 'vernissage_at', 'opening_text',
+        ]);
+        $now = now();
+        if (in_array($this->timingFilter, ['upcoming', 'current', 'past', 'unknown'], true)) {
+            $records = $records->filter(fn (Exhibition $entry): bool => $entry->temporalState($now) === $this->timingFilter);
+        }
+        $this->setPagination($records->count());
+        $records = ExhibitionChronology::order($records, $now)->forPage($this->page, $this->pageSize);
+        $records->load(['mediaUsages' => function ($usages): void {
             $usages->where('role', JournalEntryMedia::ROLE_COVER)->with('mediaAsset.variants');
         }]);
-        /** @var EloquentCollection<int, Exhibition> $records */
-        $now = now();
-        $records = ExhibitionChronology::order($query->get(), $now)
-            ->forPage($this->page, $this->pageSize);
         $this->exhibitions = $records->map(function (Exhibition $entry) use ($now): array {
             $internalState = (string) $entry->getAttribute('state');
             $state = $internalState === 'published' ? 'published' : 'unpublished';
@@ -1177,23 +1184,6 @@ final class JournalWorkspace extends Page
             'unavailable' => $base.' · unavailable',
             default => $base,
         };
-    }
-
-    /** @param Builder<Exhibition> $query */
-    private function applyTimingFilter(Builder $query): void
-    {
-        if (! in_array($this->timingFilter, ['upcoming', 'current', 'past', 'unknown'], true)) {
-            return;
-        }
-
-        // Temporal certainty is owned by the Exhibition model, not a second
-        // SQL-only interpretation of imprecise months and years.
-        $now = now();
-        $ids = (clone $query)
-            ->get(['id', 'starts_on', 'ends_on'])
-            ->filter(fn (Exhibition $entry): bool => $entry->temporalState($now) === $this->timingFilter)
-            ->modelKeys();
-        $query->whereIn('id', $ids);
     }
 
     private function coverThumbnailUrl(BlogPost|Exhibition $entry): ?string
