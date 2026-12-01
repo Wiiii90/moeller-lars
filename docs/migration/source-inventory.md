@@ -24,12 +24,12 @@ The reviewed Vita textual source contains exactly **31 source rows**.
 
 Approved migration accounting remains:
 
-- **2 Biography/CV source rows** retained as canonical structured migration/editorial data;
+- **2 Biography/CV source rows** reconciled into the current Custom Page composition;
 - **29 Exhibition rows** in the Exhibition domain;
 - no duplication of Exhibition rows as public CV entries;
 - the portrait relationship/provenance remains reconciled by source identity, byte size and SHA-256.
 
-The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type.
+The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type. The former `cv_entries` table was retired by a forward migration; the retained source row definitions and compatibility model are not an active store. See [legacy tooling limitations](invariants.md#validation-output) before attempting replay or validation.
 
 ## Legacy workshop
 
@@ -58,7 +58,7 @@ This repository is the canonical target application:
 - Docker/release contract;
 - CI and immutable GHCR image publication.
 
-Current site placement is modeled through typed Site Nodes: Home, Gallery, Journal, Custom Page and Navigation Node.
+Current site placement is modeled through the four types Gallery, Journal, Custom Page and Navigation Node; Home is a protected identity of a Page, not a fifth type. See [migration invariants](invariants.md#canonical-site-node-projection) and the [Public website contract](../public/site.md).
 
 No legacy source tree, production database dump, authoritative production media corpus, Matomo token, mail credential or production secret belongs here.
 

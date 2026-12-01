@@ -20,6 +20,8 @@ Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified do
 
 - **Open Dev/Testing handoff (source `dev@a4c3d7742177f2aa24fd35300f864eda392b7855`):** CV retirement drops both cv_entries tables, yet LegacyMigrationValidator, LegacyProfileTargetResolver and LegacyPublicCvImporter still depend on that table; importer also updates retired vita/exhibitions types. SiteSectionMigrationValidator references missing UNIQUE_TYPES and assumes every Gallery has a category and Gallery-only parent. Manifest Hero membership and exact counts are source-era comparisons, not current artist approval. Exact source evidence and the qualification boundary live in `docs/migration/invariants.md#validation-output`. No command executed or observed failure asserted; do not restore obsolete stores merely for validation.
 
+- Reconciled historical Legacy inventory/public evidence through the same Dev baseline, preserving original source observations and 2/29 accounting while correcting fixed Home/Vita/Contact/SEO assumptions and recovery-critical media wording. Removed unnecessary private workstation-path reference.
+
 ## Next
 
-Finish the historical Legacy inventory/public evidence correction, retaining source counts and observations but removing obsolete current-runtime claims. Route the confirmed code incompatibilities to Dev/Testing through existing coordination rather than changing application source. Final native docs/source and migration/recovery qualification remain the distinct user-approved freeze/transfer gate.
+Review the remaining narrow legacy import assumptions against canonical Custom Page/Journal migration provenance and #209, including recovery evidence and retained source-only data; route confirmed code defects to Dev/Testing through existing coordination rather than changing application source. Final native docs/source and migration/recovery qualification remain the distinct user-approved freeze/transfer gate.
