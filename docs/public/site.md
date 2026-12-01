@@ -272,7 +272,7 @@ Informative public images require canonical ALT; explicit Artwork usage override
 
 Gallery Artwork primary media may be a canonical image or supported video. Inline Gallery/Home/Artwork videos use a single page-scoped playback owner (`public-media-playback.js`): muted looping video plays only while intersecting, the document and slide are visible, and reduced-motion policy permits it. Browser autoplay rejection is handled without a retry timer. An artist-enabled sound toggle is scoped by the Gallery/Home sound policy; the separate Artwork Viewer owns its own full-size player and navigation. Video uses the canonical immutable `video-poster-v1` WebP poster and its recorded intrinsic dimensions rather than an inline sizing workaround.
 
-Artwork cards, Home Hero Artworks and Artwork detail pages use the shared unboxed `artwork-caption.blade.php`. The first line contains **Title, Year** (if present); the second contains **Dimensions, Material** (whichever is authored). Dimensions preserve saved cm/mm/in, while strict numeric legacy dimensions without unit use the existing editorial cm default and free-form text remains unmodified. Long lines wrap within the available artwork width without clipping or inventing missing fields. Optional MediaAsset file-rights attribution remains **separate from** authored Artwork information; the Gallery may align these as left/right regions under the media. Artwork descriptions stay separate on the detail page. **Source reviewed through `dev@50998968`:** the saved `Artwork.description_enabled` switch is independent of the description's authored Rich Text, defaults **on** for existing content, and is edited in the shared collapsible Artwork Edit Description panel. On a Public Artwork detail, disabled descriptions are omitted from both the narrative and the page's description-derived meta tag; an empty/whitespace-only enabled description also renders no narrative. The public narrative no longer has a hardcoded top border or divider, even when enabled. Hiding a description never deletes its saved text; the change follows the normal Working/Committed publication boundary. This is source inspection, not browser acceptance. On Gallery/Home Artwork cards the caption remains a detail link regardless of media viewer activation.
+Artwork cards, Home Hero Artworks and Artwork detail pages use the shared unboxed `artwork-caption.blade.php`. The first line contains **Title, Year** (if present); the second contains **Dimensions, Material** (whichever is authored). Dimensions preserve saved cm/mm/in, while strict numeric legacy dimensions without unit use the existing editorial cm default and free-form text remains unmodified. Long lines wrap within the available artwork width without clipping or inventing missing fields. Optional MediaAsset file-rights attribution remains **separate from** authored Artwork information. The standard Gallery and individual Artwork caption use the fixed `ArtworkInformation::defaultArrangement()` (credits/copyright left, Artwork information right); only Hero explicitly supplies the independent rights-side arrangement. The caption component appends commas to the preceding field, with no trailing template whitespace before punctuation. Artwork descriptions stay separate on the detail page. **Source reviewed through `dev@50998968`:** the saved `Artwork.description_enabled` switch is independent of the description's authored Rich Text, defaults **on** for existing content, and is edited in the shared collapsible Artwork Edit Description panel. On a Public Artwork detail, disabled descriptions are omitted from both the narrative and the page's description-derived meta tag; an empty/whitespace-only enabled description also renders no narrative. The public narrative no longer has a hardcoded top border or divider, even when enabled. Hiding a description never deletes its saved text; the change follows the normal Working/Committed publication boundary. This is source inspection, not browser acceptance. On Gallery/Home Artwork cards the caption remains a detail link regardless of media viewer activation.
 
 Individual Artwork detail pages preserve two **independent Gallery opt-ins**: **Expand landscape Artwork pages** and `portrait_detail_enabled` (portrait screen-height fitting), both OFF by default. Image orientation comes server-side from stored public thumbnail dimensions; video and nonmatching/square Artworks do not use either fitted image class. Gallery indexes, Home Hero and disabled Galleries retain General's ordinary paper/media sizing.
 
@@ -282,7 +282,7 @@ For **landscape**, the available page/content width follows the viewport's publi
 
 The shared `artwork-navigation.blade.php` keeps the Gallery name centered and both Artwork arrow targets on General's normal artwork-width track, even when a larger landscape image is displayed. Per-Gallery sequence-end choices remain **Disabled** (default), **Hidden**, or **Cyclic**; the latter wraps between first/last only when two or more Artworks exist. The original Artwork Viewer navigation is a separate interaction and remains unchanged. The responsive **main menu and submenu** arrows are distinct from Artwork arrows: on overflow their CSS grid reserves at least 44px for each arrow hit rail, preventing the buttons from being squeezed beyond the clickable area on smartphones. Whole-item cyclic stack behavior and no-overflow alignment remain owned by existing `public-navigation.js`.
 
-Gallery Settings also control the shared Artwork caption/footer display: Artwork information (default on), Media File credits (default off), and effective copyright notice (default off) are independent visibility decisions. If rights are displayed, they appear on the opposite side from Artwork information; the Gallery can swap the sides. Values come exclusively from the canonical MediaAsset metadata and its configured copyright inheritance, never duplicated on Artwork; the existing public Artwork detail credit policy is not changed. Persist these Gallery settings in Working/Committed, with explicit public publication. Browser and migration acceptance pending.
+Gallery Settings control the shared Artwork caption/footer through `ArtworkInformation`'s enabled flag and six individual field visibility choices (Title, Year, Dimensions and Material default on; Media credits and Copyright default off). Per-Artwork deviations inherit the remaining Gallery choices. Gallery and individual Artwork retain the fixed layout; only Hero has an independent caption layout choice. Hero's direct Storage image/video candidates also use `ArtworkInformation::mediaRows()` and the shared caption component, with the selected media label and independently enabled credits/copyright, but no invented Artwork year, dimensions or material. Rights values come from canonical MediaAsset metadata and effective copyright inheritance, never duplicated on Artwork. These are source-reviewed presentation contracts at `dev@f19ebc7f`, not new rights or publication policies; Working/Committed separation remains authoritative.
 
 Gallery Settings provide an Artwork ordering mode persisted in both Working and Committed: Manual (default, newly created Artworks placed first through the canonical audited Gallery reorder service) or newest Work date (year/date descending with deterministic tie breakers and missing dates last). The Admin and Public galleries use the same `GalleryPresentation::orderArtworks` query; drag/move actions require Manual. Existing manual order is retained when switching modes. Browser and migration acceptance remain pending.
 
@@ -384,9 +384,9 @@ presentation is otherwise unchanged. Rich Text keeps its existing authored
 content and embedded media rules. The long-term site-wide copyright/footer
 policy remains open for a separate explicit design pass.
 
-Blog gallery presentation is now an authored per-post setting with four options:
+Blog gallery presentation is an authored per-post setting with five options:
 `sequence` (the existing uncropped, vertical image sequence, preserved as the
-default for old posts), `grid`, `mosaic`, and `slideshow`. This persisted
+default for old posts), `grid`, `mosaic`, `slideshow`, and `carousel`. This persisted
 setting is validated and updated through the canonical BlogEditorialService,
 exposed through the common Journal Editor, and stored in both tracked
 Publication schemas. `JournalMosaicColumns`, the shared `journal-gallery`
@@ -445,7 +445,7 @@ gallery modes, map dialog, media credits and external links. Their layout may
 stack at content-fit thresholds, but fonts do not shrink.
 
 Expanded content reuses the canonical cover, rich description, ordered
-Gallery presentations (grid, mosaic or slideshow), vernissage, address and
+Gallery presentations (Grid, Mosaic, Slideshow or Carousel), vernissage, address and
 external link contracts. Opened Exhibition folios compose their available
 content rather than alternate images by row parity:
 
@@ -469,12 +469,18 @@ content rather than alternate images by row parity:
   uncropped and are not moved by client-side JavaScript. Within each lane
   authored order is retained, but the visual composition is not a strict
   left-to-right reading of the global image sequence.
-- Slideshow retains the authored sequence, has compact arrow navigation and
-  the position centered above the image, consistent with the site's Artwork
-  folio controls. Displayed images have a bounded, uncropped height.
-  No large browser-default buttons, navigation row below the work, or
-  new editorial presentation settings are introduced.
-  The authored `position` values and editorial workflows remain unchanged.
+- Slideshow and Carousel retain distinct authored choices and share the
+  stepped-gallery navigation and caption machinery described below. Media
+  retain their authored `position` values; the shared viewer and playback
+  owners remain independent.
+
+### Shared Journal gallery media sizing and stepped presentations
+
+**Source reviewed at `dev@f19ebc7f`:** `JournalMediaRenderer::render()` emits the canonical thumbnail or video poster dimensions. For a visible nonempty caption and positive dimensions it adds a numeric `data-journal-media-size` key and a deduplicated, nonce-authorized rule to the existing `public-component-styles` stack. Without valid dimensions or a style nonce it omits that sizing rule. Sequence, Grid and Mosaic use the constrained media width (intrinsic dimensions, available width and height cap); captions use inline-size containment and wrapping, not intrinsic sizing of the figure. No new asset, rights record or unconditional caption is created.
+
+Slideshow and Carousel share `journal-presentation.js` but not their outer geometry. Both have a fixed-height stage (`min(32rem, 67dvh)`) and centered contained media. Slideshow reserves external arrow rails and a counter above the stage (no counter/header for a single slide); at narrow container widths arrows join the counter above the media. Its stable width is calculated from the widest aspect ratio of the **whole set**, the stage height, reserved caption space and rails, bounded by the 42rem maximum and available space. Unknown legacy dimensions retain the safe CSS fallback. Switching slides does not derive a new stage width from the active item. Carousel instead keeps its distinct center and side tracks, with three positions for three/four items and near/far neighbors for five or more. Fewer than three items render as Slideshow; authored choice and editor/media-service reconciliation remain separate.
+
+The shared navigation observes only active captioned media for caption fitting, coalesces updates with `requestAnimationFrame`, and computes painted width from its box and actual aspect ratio (including letterboxing). Slideshow also observes its parent width. The left-aligned caption wraps within that width; exceptionally long text may scroll within its 40% stage-height cap. Only active slides are interactive; hidden/peeked videos pause. Neighbor image preparation is bounded to current/adjacent positions (two on either side for five-position Carousel), not an unconditional eager preload of every item. The disposer removes listeners/observers, cancels pending frame work and clears temporary sizing properties. Browser checks remain open for initial hidden Exhibition disclosures, legacy video dimensions, long rights text, viewport changes, 3/5 positions, keyboard navigation, and lifecycle cleanup on page swaps. No browser timing or layout acceptance is asserted.
 
 No new Administration customization, Exhibition detail route or duplicate
 media source of truth is introduced.
