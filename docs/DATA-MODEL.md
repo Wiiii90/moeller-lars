@@ -115,13 +115,15 @@ This is the **one** structured Cover/Gallery usage table for both Blog and Exhib
 The older `exhibition_media` table remains an **inert Publication-tracked compatibility artifact**; the live Cover/Gallery model is `journal_entry_media`. Rich Text embedded images use the canonical body/description MediaAsset ID references, not this structured Cover/Gallery table. The current [`JournalEntryMediaService`](../app/Domain/Content/JournalEntryMediaService.php) owns actual sync, Carousel-to-Slideshow fallbacks and reference removal. Removing the last embedded body image **does not silently Unpublish/deschedule a Blog**; its body can remain empty. A disabled Gallery or inactive Journal template retains editorial media relationships but does not automatically grant Public eligibility.
 
 
-## Custom Page / CV / Contact
+## CV/Vita and Contact in the native Custom Page model
 
-CV/Vita and Contact are not fixed runtime SiteSection types.
+CV/Vita and Contact are **not dedicated Site Section types** and do not have a second data store. Existing CV content uses the canonical `custom_page_settings.blocks` JSON document with its currently supported Text/Image/Layout/etc. components and real child Page links. The old `CvEntry` PHP model may remain for import compatibility, but [`2026_09_16_235901_finalize_legacy_cv_retirement.php`](../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) dropped `cv_entries` from Working and Committed. An old `CvEntry::imageMediaAsset()` PHP relation is not evidence that a CV SQL table is usable now.
 
-Current CV/Vita composition is built from **Custom Page structured components** (including List and Rich Text), not active `CvEntry` rows. The `CvEntry` PHP model survives as a historical import/compatibility artifact; forward migration `2026_09_16_235901_finalize_legacy_cv_retirement.php` removed `cv_entries` from both `public` and `committed`. Its historical `imageMediaAsset()` relation must not be misread as a current SQL foreign key or an active CV editor. See [structured components](architecture/structured-components.md) and [schema evolution](architecture/schema-evolution.md).
+**Contact is one component** of type `contact` with independently enabled Public Email, Social Media and Contact Form sections, plus canonical heading/presentation data. The old Contact child rows, direct per-child sorting and separate Contact editor are **retired**. General owns site-wide public email, authenticated/private form recipient and general Social profiles; the saved Contact component selects which authored sections appear. ContactMessage submissions are recorded independently of Publication-tracked public page content. This contract does not invent an extra Contact Page identity, public recipient or independent media storage.
 
-Contact is a reusable structured component with bounded child kinds such as public email, social links and Contact form. Global identity/recipient values remain owned by General/runtime contracts rather than duplicated per child row.
+The Legal Disclaimer component is likewise one existing Custom Page component referencing the current General-authored Legal sections. It does not create four or five separate public Pages or a required Footer. Actual public visibility still depends on the containing Page, component and LIVE state.
+
+
 
 ## General settings
 
@@ -131,29 +133,29 @@ SMTP/DKIM/TLS/runtime secrets are not stored here.
 
 ## Media
 
-### `media_assets`
+### `media_assets` and immutable originals
 
-Canonical original uploaded or migrated asset.
+[`MediaAsset`](../app/Models/MediaAsset.php) owns the authoritative uploaded/migrated **original** with canonical private storage key, source MIME, byte length, SHA-256, availability state and editable ALT/credit/copyright metadata. An original can be reused by Artwork, Gallery Hero, Journal Cover/Gallery, Custom Page Image/Video, Rich Text and site identity. Such reuse is **not** copying the file or a guarantee of public delivery. The optional `file_creator`, `file_rights_holder`, `rights_usage_terms` and `license_inquiry_url` fields are editorial rights metadata, not proof of actual legal ownership.
 
-Durable technical identity includes generated storage key, content-derived MIME type, bytes, SHA-256, lifecycle state and media metadata including canonical asset-level ALT.
-
-Available originals are reusable across consumers. A referenced asset is **not** automatically immune to deletion: an explicitly authorized `MediaAssetEditorialService::delete()` transaction removes supported canonical usages and dependent editorial references before marking the asset deleted. Its physical bytes remain governed by Working/LIVE/retained-history cleanup eligibility. See [MEDIA.md](media.md#deletion-and-cleanup).
+The canonical [`MediaAssetEditorialService::delete()`](../app/Domain/Media/MediaAssetEditorialService.php) verifies allowed Working relationship detachments, locks/marks the Asset and variants as `deleted`, Audits a genuine mutation, and **queues every original/variant key in `publication_media_cleanups` inside that SQL transaction**. After commit, [`PublicationMediaCleanupService`](../app/Domain/Publication/PublicationMediaCleanupService.php) may delete physical bytes only if LIVE, retained historical snapshots and Working references no longer protect them, and only when key ownership is unambiguous. A file deletion failure does **not** erase the durable cleanup intent; a second no-op Delete does not create another success/Audit.
 
 ### `media_variants`
 
-Generated derivative of one canonical original. Variants are rebuildable and never authoritative.
+Variants are **immutable derivatives** of the original but can be required for public readiness: images use a canonical libvips **`public-v2`** WebP thumbnail; videos use an immutable FFmpeg **`video-poster-v1`** poster. [`MediaPreviewVariant`](../app/Domain/Media/MediaPreviewVariant.php) selects exactly one variant with the correct kind/MIME and an available private file of the recorded byte length. The prior regeneration middleware/on-request variant builder were **removed**. A missing required preview is an integrity or eligibility failure, **not** an invitation to regenerate it on public GET. The ordinary **Free storage** reclaim preserves registered originals and mandatory preview files while it releases eligible old recovery payloads and orphans.
 
-### Canonical reference model
+### Canonical usage versus public entitlement
 
-Current structured references include Artwork, Journal Cover/Gallery, Custom/Home Image and List components, and site identity. The former CV direct-image relationship is a historical `CvEntry` artifact only, not a current active SQL reference.
+[`MediaReferenceQuery`](../app/Domain/Media/MediaReferenceQuery.php) is the central Working/retained-reference reader, covering Artwork primary/secondary, Journal Cover/Gallery, Rich Text, Gallery Hero, native Custom Page Image/Video and Layout descendants, favicon and other canonical consumers. Current `componentMediaIds(..., publishedOnly:true)` respects the **actual `layout` ancestor visibility**; the retired `grid` check was fixed in source. The same reader can deliberately include inactive Journal-template records or unpublished Working component references when evaluating **retention**, because those records still have meaningful saved media usage.
 
-Rich Text references use Markdown `media:<id>` and are discovered by `RichTextMediaReference`/`MediaReferenceQuery`.
+[`PublicMedia`](../app/Domain/Media/PublicMedia.php) is a **separate** eligibility owner; it checks real published LIVE consumers and media state before original/variant routes can deliver private bytes. Independent legitimate public references can authorize the same asset. One **source-only unresolved mismatch** remains: published Exhibition Description media IDs are scanned even when `description_enabled=false` suppresses the narrative in Public rendering. Whether that grants an anonymous URL requires a real sole-reference HTTP regression; neither old Layout issue nor any successful retrieval is asserted here. [Media reference and cleanup](architecture/media-reference-and-cleanup.md) owns the detailed negative/positive cases.
 
-`MediaReferenceQuery` answers whether an asset is referenced anywhere. It intentionally includes retained inactive Blog/Exhibition rows for a Journal after a template switch.
+### Optional immutable rights artifacts
 
-`PublicMedia` is a separate policy layer deciding whether a reference is currently public.
+`media_rights_artifacts` and `media_rights_artifact_selections` are separate **opt-in** immutable rights-bearing file registry/selection records, not extra canonical originals or ordinary thumbnail variants. Preparation can stage a new validated copy through the one offline ExifTool writer; public delivery requires a **different enabled flag**, a corresponding Working/Checkpoint revision choice and matching Public media eligibility. They are **not included by changing `PublicationSnapshot::TABLES` into a 17th application table**; selection revisions have their own Publication semantics. Neither mere ExifTool installation nor generated metadata guarantees a platform-enforced training/scraping ban.
 
-See [MEDIA.md](media.md).
+See the normative [Media](media.md), [Rights and Privacy](public/rights-privacy.md), [Publication](architecture/publication.md), and [Public Security](architecture/public-security-privacy-boundaries.md) contracts. SQL catalog shape, physical-byte integrity and deployed feature flags were **not** inspected in this Docs review.
+
+
 
 ## Admin notifications
 
