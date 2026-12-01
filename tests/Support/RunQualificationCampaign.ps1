@@ -158,7 +158,7 @@ if ($Scope -eq 'FeatureRepair') {
     $null = Invoke-Stage -Name 'public-session-concurrency' -Executable $pwsh -Arguments @('-NoProfile', '-File', $sessionRunner, '--compact', '--fail-on-warning')
     $null = Invoke-IsolatedSuite -Name 'phpstan' -Suite Analyse
     $null = Invoke-Stage -Name 'pint' -Executable 'php' -Arguments @('vendor/bin/pint', '--test')
-    foreach ($project in @('component-chromium', 'e2e-chromium', 'e2e-webkit-desktop', 'e2e-webkit-mobile', 'e2e-chromium-mobile', 'profiling-chromium')) {
+    foreach ($project in @('component-chromium', 'e2e-chromium', 'e2e-webkit-desktop', 'e2e-webkit-mobile', 'e2e-chromium-mobile', 'profiling-chromium', 'e2e-chromium-publication')) {
         if ($build -ne 0) {
             $results.Add([pscustomobject]@{ stage = $project; exit_code = $null; status = 'blocked'; reason = 'Build failed' })
             Save-Manifest
