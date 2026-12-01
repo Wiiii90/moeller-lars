@@ -126,14 +126,19 @@ it('does not create Activity for an unchanged page placement', function (): void
             ->count())->toBe($before);
 });
 
-it('rejects level three trees without introducing type pairing rules', function (): void {
+it('allows mixed page types but rejects nested Group Nodes and level three trees', function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
     $service = app(SiteSectionEditorialService::class);
 
     $parent = $service->createCustomPage('Parent', 'parent-architecture');
-    $child = $service->createNavigationGroup('Child Group');
+    $group = $service->createNavigationGroup('Root Group');
+    $child = $service->createHeroGallery('Child Gallery Hero', 'child-gallery-hero-architecture');
     $journal = $service->createJournal('Journal', 'journal-architecture', JournalTemplate::Blog->value);
 
+    $before = AuditEvent::query()->count();
+    expect(fn () => $service->updatePlacement($group, 'hidden', (int) $parent->getKey()))
+        ->toThrow(ValidationException::class, 'A Group Node must remain a top-level page.');
+    expect($group->fresh()->parent_id)->toBeNull()->and(AuditEvent::query()->count())->toBe($before);
     $service->updatePlacement($child, 'hidden', (int) $parent->getKey());
 
     expect(fn () => $service->updatePlacement($journal, 'hidden', (int) $child->getKey()))
@@ -145,6 +150,14 @@ it('keeps the protected root page identity independent of its reusable content t
     $service = app(SiteSectionEditorialService::class);
     $home = SiteSection::query()->where('is_home', true)->firstOrFail();
     $label = (string) ($home->navigation_label ?: $home->title);
+    $parent = $service->createCustomPage('Home parent attempt', 'home-parent-attempt');
+    $before = AuditEvent::query()->count();
+    expect(fn () => $home->delete())->toThrow(ValidationException::class, 'Home cannot be deleted.');
+    expect(fn () => $service->updatePlacement($home, 'hidden', null))->toThrow(ValidationException::class);
+    expect(fn () => $service->updatePlacement($home, 'published', $parent->id))->toThrow(ValidationException::class);
+    expect($home->fresh()->isHome())->toBeTrue()
+        ->and($home->fresh()->state)->toBe('published')->and($home->fresh()->parent_id)->toBeNull()
+        ->and(AuditEvent::query()->count())->toBe($before);
     expect(fn () => $service->convertType($home, SiteSectionType::NavigationNode->value))->toThrow(ValidationException::class);
     expect(fn () => $service->updateHomePublicSiteGate($home, true))->toThrow(ValidationException::class);
     $home = $service->convertType($home, SiteSectionType::CustomPage->value);
