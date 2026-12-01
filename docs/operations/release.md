@@ -146,14 +146,7 @@ uses narrow static checks and browser review instead.
 
 ## Media/runtime envelope
 
-Current application media ceilings:
-
-- `MEDIA_IMAGE_MAX_BYTES` — default **64 MiB**;
-- `MEDIA_VIDEO_MAX_BYTES` — default **150 MiB**;
-- `MEDIA_AUDIO_MAX_BYTES` — default 100 MiB;
-- `MEDIA_STORAGE_QUOTA_BYTES` — operator/platform-injected whole-site logical allowance when configured; admission accounts for canonical originals, generated variants and logical persistent application/database data rather than raw PostgreSQL physical-file size.
-
-The canonical media policy supports validated image/video/audio content. Consumer support remains narrower where appropriate.
+The [Media upload and capacity contract](../media.md#upload-limits-and-capacity) owns the current admission rules and supported formats. Protected runtime must supply a valid measurable `MEDIA_STORAGE_QUOTA_BYTES` allowance for new resumable transfers and sufficient private staging/physical space. The resumable request body is bounded to 16 MiB per chunk; the separate Livewire temporary-file path has a 512 MiB per-file rule. Do not treat either transport constraint as the former per-type original-byte configuration or as a guarantee that a large file can be finalized. Verify the actual ingress request limits, processing envelope, canonical derivative generation and authoritative whole-site admission on the exact candidate. Consumer support may be narrower than the Storage format policy.
 
 **Rights delivery is a separately authorized rollout**, not an automatic consequence of an application build. `MEDIA_RIGHTS_PREPARATION_ENABLED` and `MEDIA_RIGHTS_DELIVERY_ENABLED` default to false. Before enabling delivery, verify the optional schema migration, queued/offline preparation and worker isolation, the single current `public-v2` libvips thumbnail contract, with verified explicit legacy conversion where required, full-quality rights artifact integrity, and `MediaRightsPublicationSelections` readiness for **every** publicly eligible Working image under the existing Publication preflight. Review history/Undo retention, operator backups, image rights/metadata and public HTTP/cache behavior with isolated execution before Validation or Production. This is a release gate, not a new second media or publication subsystem. See [canonical rights implementation](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo).
 
@@ -163,9 +156,9 @@ The [root Changelog index](../../CHANGELOG.md) links technical release-note Mark
 
 Before **approving** a candidate, review the release version/date/SHA, manifest entry, actual notes and artist-facing Announcement, then verify the in-Dashboard link. Current source tests for manifest/file consistency are **authored, not executed here**, and a code-owned note becoming visible on Validation is not itself a Production release. No CI/cron release-note generator is specified by this document.
 
-## Current media/appearance schema qualification for cutover
+## Forward schema qualification for cutover
 
-The current `dev@434975e1bd09` sources introduce optional rights artifact registry/selections, Gallery sorting/captions/video sound and Public Appearance surface/header/frame migrations. They need explicit **forward-only compatibility review** against Working, Committed, historical checkpoints, originals, video posters and rights artifacts on an isolated restored copy before any separately approved protected Validation deployment. The artist is actively preparing cutover-relevant data on Validation; it must not be treated as disposable despite synthetic data in local development. This source-only docs update did not run migration, preview, CI, database export, application test or deployment. See [Migration invariants](../migration/invariants.md) and [schema evolution](../architecture/schema-evolution.md).
+The [migration plan](../migration/plan.md#forward-migration-qualification) owns the exact-candidate forward compatibility gate and protected editorial data boundary. Review the [schema evolution trace](../architecture/schema-evolution.md) for historical/source evidence, including optional rights artifacts and Gallery/Appearance changes. No source-only review establishes deployed migration state or authorizes a rehearsal on protected Validation.
 
 ## Database migrations
 
@@ -225,9 +218,16 @@ Password input remains interactive/hidden and is not accepted as a command-line 
 
 ## Workers and scheduling
 
-Core application operation currently requires no permanent queue worker/application scheduler. Contact delivery and administrator password-reset mail are synchronous; scheduled Blog visibility derives from persisted timestamps.
+**Source checked at `dev@f93688ced0ee8145f29c3e4a7819151883c875dd` (not a deployed-runtime check).** Contact delivery and administrator password-reset mail are synchronous; scheduled Blog visibility derives from persisted timestamps and does not require a separate publish job.
 
-If a future feature requires workers/scheduler, update this document and `server-platform` integration together.
+**Optional media-rights queue.** Rights preparation is disabled by default. When authorized and enabled, `PrepareMediaRightsImage` and `PrepareMediaRightsBatch` explicitly use the Laravel database connection and `media-rights` queue. Image preparation runs after successful ingest/commit or relevant rights changes; batch preparation is bounded to 20 image IDs per pass. The local Preview helper starts the existing dedicated worker using the same application image and its matching database/private media volume. Its configured retry interval is 240 seconds, beyond the image job's 180-second timeout (three attempts). Do not equate starting the worker with enabling preparation, enabling public delivery or confirming a prepared revision. The [rights contract](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo) owns artifact/Publication semantics. Before any authorized enabled rollout, verify platform worker supervision, isolation, compatible timeout/retry behavior, failed-job recovery and actual queue completion.
+
+**Daily maintenance.** [Console declarations](../../routes/console.php) register two daily tasks with overlap prevention and single-server execution:
+
+- `media:uploads:prune` reclaims private upload sessions expired after 48 hours, not canonical media originals.
+- `contact:purge --apply` deletes database Contact messages older than 180 days through `ContactMessageRetentionService`; the manual command without `--apply` only previews eligibility. Mailboxes and off-site backups are separate retention boundaries.
+
+These declarations do not start an application scheduler by themselves. Actual periodic execution depends on the platform invoking Laravel's scheduler; verify it and its lock/cache prerequisites in the authorized target environment. Do not run these destructive maintenance commands against protected data as a Docs or test check. Confirm retention behavior independently for database messages, mail and backups before claiming the privacy policy is operational.
 
 ## Validation checks
 
