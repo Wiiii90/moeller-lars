@@ -1,4 +1,9 @@
 # Dedicated disposable PostgreSQL runner; never uses the persistent preview.
+$ErrorActionPreference = 'Stop'
+trap {
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+    exit 1
+}
 $QualificationSuite = $null
 if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
     if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Migration', 'Integration', 'Feature', 'Browser')) {
@@ -11,15 +16,31 @@ if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
 $linux = $args.Count -gt 0 -and $args[0] -eq '-Linux'
 if ($linux) { $args = @($args | Select-Object -Skip 1) }
 $linux = $linux -or $QualificationSuite -eq 'Browser'
-$ErrorActionPreference = 'Stop'
 $repoPath = (Get-Location).Path
 if ((git branch --show-current) -notin @('dev', 'testing') -or (git rev-parse --show-toplevel).Replace('/', '\') -ne $repoPath) {
     throw 'Run from the root of the dev or testing checkout; only disposable PostgreSQL and isolated runtime paths are permitted.'
+}
+$rootEnvironmentFiles = @()
+if ($QualificationSuite) {
+    $rootEnvironmentFiles = @(Get-ChildItem -LiteralPath $repoPath -Force | Where-Object { $_.Name -in @('.env', '.env.testing') })
+    if ($rootEnvironmentFiles.Count -gt 0 -and -not $linux) {
+        throw 'Native qualification requires a checkout without application environment files. Use the isolated Linux mode; do not move or delete the files.'
+    }
+    foreach ($file in $rootEnvironmentFiles) {
+        if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Qualification cannot safely mask a non-regular application environment file.'
+        }
+    }
 }
 function Get-IsolatedContainerArguments {
     $options = @('--network', "container:$containerId", '--workdir', $containerApp,
         '--mount', "type=bind,source=$repoPath,target=$containerApp,readonly",
         '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
+    # Hide existing application environment files inside the disposable Linux
+    # container only. The checkout and its original files remain untouched.
+    foreach ($file in $rootEnvironmentFiles) {
+        $options += @('--mount', "type=bind,source=$runtimeRoot/.env.testing,target=$containerApp/$($file.Name),readonly")
+    }
     foreach ($entry in $values.GetEnumerator()) {
         $value = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
         if ($null -eq $value) { continue }
@@ -120,14 +141,12 @@ try {
     New-Item -ItemType File "$runtimeRoot/.env.testing" | Out-Null
     $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
-        if ((Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing')) {
-            throw 'Qualification requires a checkout without application environment files.'
-        }
         $response = Invoke-QualificationPhp tests/Support/PublicationConcurrencyWorker.php '{"operation":"verify-qualification"}'
         if ($LASTEXITCODE -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
         $evidence = @($response | ForEach-Object { ConvertFrom-Json -InputObject $_ })
         if ($evidence.Count -ne 2 -or $evidence[0].phase -ne 'verified' -or $evidence[1].phase -ne 'result' -or
-            $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity) {
+            $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity -or
+            $evidence[1].root_environment_isolated -ne $true) {
             throw 'Missing positive effective isolation evidence; Pest will not start.'
         }
         Write-Output $response
@@ -204,9 +223,17 @@ try {
     }
     $testExit = $LASTEXITCODE
 } finally {
-    if ($browserServer) { docker rm -f $browserServer | Out-Null }
+    $cleanupFailed = $false
+    if ($browserServer) {
+        docker rm -f $browserServer | Out-Null
+        if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+    }
     foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
-    if ($createdContainer) { docker rm -f $containerId | Out-Null }
+    if ($createdContainer) {
+        docker rm -f $containerId | Out-Null
+        if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+    }
+    if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
     $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
     $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + '\'
     if (-not $resolvedRoot.StartsWith($allowedRoot, [StringComparison]::OrdinalIgnoreCase) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {

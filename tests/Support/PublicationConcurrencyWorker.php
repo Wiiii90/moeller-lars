@@ -66,6 +66,19 @@ try {
             $_ENV[$name] = $_SERVER[$name] = (string) $entry['value'];
         }
     }
+    $request = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
+    $operation = $request['operation'];
+    if ($operation === 'verify-qualification') {
+        // Native qualification still requires absent root files. Linux may see
+        // only empty regular placeholders mounted over existing root files.
+        foreach (['.env', '.env.testing'] as $name) {
+            $path = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.$name;
+            if (is_link($path) || (file_exists($path) && (PHP_OS_FAMILY !== 'Linux'
+                || ! is_file($path) || ! is_readable($path) || filesize($path) !== 0))) {
+                throw new RuntimeException('Application-root environment isolation failed: '.$name);
+            }
+        }
+    }
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
     $qualificationRuntime = getenv('MOELLER_LARS_QUALIFICATION_RUNTIME');
     if ($qualificationRuntime === false) {
@@ -98,8 +111,6 @@ try {
         }
     }
     emit(['phase' => 'verified', 'identity' => (array) $identity, 'paths' => $paths, 'environment_file' => $app->environmentFilePath()]);
-    $request = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
-    $operation = $request['operation'];
     if ($operation === 'verify-qualification') {
         $cluster = DB::selectOne('SELECT system_identifier::text AS id FROM pg_control_system()')->id;
         $tables = DB::selectOne("SELECT count(*) AS total FROM information_schema.tables WHERE table_schema = 'public'")->total;
@@ -109,7 +120,7 @@ try {
             throw new RuntimeException('Qualification cluster, schema, cache, session, or media isolation mismatch.');
         }
 
-        emit(['phase' => 'result', 'ok' => true, 'cluster' => $cluster]);
+        emit(['phase' => 'result', 'ok' => true, 'cluster' => $cluster, 'root_environment_isolated' => true]);
         exit(0);
     }
 

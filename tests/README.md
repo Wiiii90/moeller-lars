@@ -104,6 +104,12 @@ database guard flags and launching Pest. For Pest qualification modes, the runne
 `MOELLER_LARS_QUALIFICATION_RUNTIME`; all settings come from the process environment.
 An absent, non-empty or out-of-runtime placeholder fails closed. Never create a
 project-root `.env` or `.env.testing` for this runner or suppress bootstrap warnings.
+Existing root environment files are never moved or deleted. Linux qualification masks
+regular root `.env` / `.env.testing` files with the disposable empty file using
+read-only container bind mounts. The effective preflight rejects any nonempty,
+nonregular or unreadable root environment file before Laravel boots; native
+qualification still requires both root files to be absent. A terminating runner
+error exits nonzero; do not interpret a prior native command's exit code as success.
 Pass multiple explicit test files or affected directories in one invocation to reuse
 the positively isolated cluster; add `--fail-on-warning` for warning-free qualification.
 

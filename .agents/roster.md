@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Testing Worker 1 | 8 | active | Bootstrap warning correction and grouped Feature verification handoff; awaiting local results | [.agents/workers/testing-1.md](workers/testing-1.md) |
+| Testing Worker 1 | 8 | active | Bootstrap and root-environment isolation/exit status correction; grouped Feature runtime pending | [.agents/workers/testing-1.md](workers/testing-1.md) |
 | Testing Worker 2 | 9 | active | Full Admin browser/component/E2E qualification; Admin fixtures/selectors and Playwright config; coordinate isolated run with Testing-1 | [.agents/workers/testing-2.md](workers/testing-2.md) |
 | Testing Worker 3 | 10 | active | JS, Unit, Integration, Migration, Public browser, concurrency and static quality; cutover integrity; coordinate execution with Testing-1 | [.agents/workers/testing-3.md](workers/testing-3.md) |
 
