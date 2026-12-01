@@ -61,6 +61,18 @@ async function openExistingEditor(page) {
 const panel = (modal, label) => modal.getByRole('group', { name: label, exact: true });
 const visiblePanels = modal => modal.locator('.admin-rich-text-popover:visible');
 
+// Storage now loads bounded option pages. Search for the seeded file instead
+// of assuming it is among the first entries ordered by upload time.
+async function storageImageOption(modal) {
+    const picker = panel(modal, 'Image from Storage');
+    const search = picker.getByRole('searchbox', { name: 'Search Storage by filename or ALT text' });
+    await expect(search).toBeVisible();
+    await search.fill('browser-viewer-1.jpg');
+    const item = picker.getByRole('option', { name: /browser-viewer-1\.jpg/ });
+    await expect(item).toBeVisible();
+    return item;
+}
+
 test('a delayed Storage options response cannot revert an editor save', async ({ page }) => {
     let { modal, shell, editable } = await openFreshEditor(page);
     let releaseResponse;
@@ -80,7 +92,7 @@ test('a delayed Storage options response cannot revert an editor save', async ({
         }
     };
     const intercept = async route => {
-        if (captured || !containsCall(route.request(), 'callSchemaComponentMethod', 'getOptionsForJs')) {
+        if (captured || !containsCall(route.request(), 'callSchemaComponentMethod', 'loadMediaPage')) {
             return route.continue();
         }
         captured = true;
@@ -156,6 +168,8 @@ test('closed picker openings and forged selections cannot insert an image', asyn
     const picker = () => panel(modal, 'Image from Storage');
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
     await expect(picker()).toBeVisible();
+    // The opening token is registered before the option list is opened.
+    await expect(picker().getByRole('combobox')).toHaveAttribute('aria-expanded', 'true');
 
     const validation = page.waitForResponse(response => {
         try {
@@ -196,7 +210,7 @@ test('closed picker openings and forged selections cannot insert an image', asyn
     };
     await page.route('**/livewire-*/update', routeSelection);
     try {
-        await page.getByRole('option', { name: /browser-viewer-1\.jpg/ }).first().click();
+        await (await storageImageOption(modal)).click();
         await received;
         await page.keyboard.press('Escape');
         await expect(picker()).toBeHidden();
@@ -207,7 +221,7 @@ test('closed picker openings and forged selections cannot insert an image', asyn
         await page.unroute('**/livewire-*/update', routeSelection);
         await page.waitForLoadState('networkidle');
         await expect(editable.locator('img[data-id]')).toHaveCount(0);
-        await page.getByRole('option', { name: /browser-viewer-1\.jpg/ }).first().click();
+        await (await storageImageOption(modal)).click();
         await expect(editable.locator('img[data-id]')).toHaveCount(1);
     } finally {
         release();
@@ -272,7 +286,7 @@ test('each native Storage selection inserts exactly one image and the saved edit
     for (let count = 1; count <= 2; count++) {
         await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
         await expect(panel(modal, 'Image from Storage')).toBeVisible();
-        const item = page.getByRole('option', { name: /browser-viewer-1\.jpg/ }).first();
+        const item = (await storageImageOption(modal));
         await expect(item).toBeVisible();
         await item.click();
         await expect(editable.locator('img[data-id]')).toHaveCount(count);
@@ -399,7 +413,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await expect(editable).toContainText('Second editor');
     await expect(editable.locator('img[data-id]')).toHaveCount(0);
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
-    await page.getByRole('option', { name: /browser-viewer-1\.jpg/ }).first().click();
+    await (await storageImageOption(modal)).click();
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeVisible();
 
@@ -414,7 +428,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await expect(editable).toContainText('Studio rich text');
     await expect(editable.locator('img[data-id]')).toHaveCount(0);
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
-    await page.getByRole('option', { name: /browser-viewer-1\.jpg/ }).first().click();
+    await (await storageImageOption(modal)).click();
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
     await modal.getByRole('heading', { name: 'Edit component' }).click();
     await page.keyboard.press('Escape');
