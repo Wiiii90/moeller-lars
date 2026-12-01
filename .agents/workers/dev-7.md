@@ -2,7 +2,7 @@
 
 - **Branch:** `dev`
 - **Lease:** 51
-- **Status:** Artist requested one ASCII hyphen separator in Public browser tab titles. Central layout owns the suffix; source implemented, browser acceptance pending.
+- **Status:** Artist requested one ASCII hyphen separator in Public browser tab titles. Central layout owns the suffix and retains Blade's existing single escaping boundary; source implemented, browser acceptance pending.
 - **Claimed scope:** General Admin and Public Navigation; artist-authorized audit and direct correction of canonical PublicationService, PublicationVersionService, Admin PublicationStateControl, Activity Revert entrypoints and immediate Working/Committed consumers. Coordinate overlapping page owners and Testing.
 - **Current source baseline:** `4d09b7c236380d660184195d34eadc19fef60f01` (source change; current verification head).
 - **Accepted publication invariant:** Publish/Unpublish only changes Working and the one Preview; Commit alone changes the public Committed snapshot. The complete historical snapshot, content-addressed shared payloads, audit history, media-retention protection and transactional rollback must remain intact.
