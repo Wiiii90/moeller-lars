@@ -192,6 +192,8 @@ it('retains independent Working and Committed opening instants and immutable che
         'title' => 'Recorded opening',
         'state' => 'draft',
         'vernissage_at' => '2027-06-17T18:30:00+00:00',
+        'override_details_enabled' => false,
+        'override_defaults_enabled' => true,
     ]);
 
     $checkpoint = app(PublicationService::class)->commit(auth()->user(), 'Recorded opening timestamp');
@@ -203,6 +205,8 @@ it('retains independent Working and Committed opening instants and immutable che
 
     DB::table('public.exhibitions')->where('id', $entry->id)->update([
         'vernissage_at' => '2027-06-18T19:45:00+00:00',
+        'override_details_enabled' => true,
+        'override_defaults_enabled' => false,
     ]);
 
     exhibitionVernissageCutover()->up();
@@ -249,6 +253,9 @@ it('retains independent Working and Committed opening instants and immutable che
     $versions->stageVersion($checkpoint->fresh(), auth()->user());
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('2027-06-17T18:30:00+00:00')
         ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('2027-06-17T18:30:00+00:00')
+        ->and($entry->fresh()->override_details_enabled)->toBeFalse()
+        ->and($entry->fresh()->override_defaults_enabled)->toBeTrue()
+        ->and($versions->verifyCheckpointReadOnly($checkpoint->fresh())['differences_from_working'])->toBe(0)
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
         ->and(DB::table('publication_version_rows')
             ->where('publication_checkpoint_id', $checkpoint->id)

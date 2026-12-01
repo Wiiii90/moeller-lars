@@ -84,6 +84,8 @@ it('preserves independent authored exhibition overrides during forward migration
         ->and($restored->image_viewer_enabled)->toBeTrue()
         ->and($restored->override_details_enabled)->toBeTrue()
         ->and($restored->override_defaults_enabled)->toBeTrue()
+        ->and($versions->verifyCheckpointReadOnly($checkpoint->fresh())['differences_from_working'])->toBe(0)
+        ->and(Exhibition::query()->whereKey($new->id)->exists())->toBeFalse()
         ->and($checkpoint->fresh()->hash)->toBe($checkpointHash)
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
         ->and($history->value('payload'))->toBe($payloadBefore);

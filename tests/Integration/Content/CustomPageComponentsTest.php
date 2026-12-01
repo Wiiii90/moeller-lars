@@ -235,6 +235,15 @@ it('releases a component to the page without losing content or unrelated sibling
 
     expect($service->placeLayoutComponent($settings, $before[2]['id'], 2, 'root'))->toBeTrue();
     expect($settings->fresh()->components())->toBe($before);
+
+    // Replayed or stale drag payloads identify the saved component, never
+    // whichever component happens to occupy its former numeric index.
+    $auditCount = AuditEvent::query()->count();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 2, 'root'))->toBeFalse();
+    expect(fn () => $service->placeLayoutComponent($settings, 'missing-component-id', 0, 'root'))
+        ->toThrow(ValidationException::class, 'This component changed.');
+    expect($settings->fresh()->components())->toBe($before)
+        ->and(AuditEvent::query()->count())->toBe($auditCount);
 });
 
 it('sorts components within a Layout area while preserving publication and other areas', function (): void {
