@@ -1,14 +1,14 @@
-# Klassen-Importdiagramme nach Modulen
+# Class import diagrams by module
 
-Die **20** [Mermaid-Detaildiagramme](generated/class-imports) umfassen insgesamt alle **248** unter `app/` deklarierten Klassen, Traits und Enums als Ausgangsobjekte sowie die **900** intern aufgelösten PHP-Importdeklarationen. Ein Modul zeigt alle eigenen Typen und zusätzlich die durch `use App\\...` importierten Typen anderer Module.
+The **20** [detailed Mermaid diagrams](generated/class-imports) cover all **248** classes, traits and enums declared under `app/` in the historical input, together with **900** internally resolved PHP import declarations. Each module view shows its own types and the types imported from other modules through `use App\...`.
 
-**Eindeutige Semantik:** Ein Pfeil `A -->|import| B` bedeutet nur, dass die Quell-PHP-Datei A einen Import von B **deklariert**. Er beweist nicht, dass A B instanziiert, eine Methode aufruft, die Container-Bindung auflöst oder die Klassendatei zur Laufzeit lädt. [Der Gesamtmodulgraph](generated/app-module-imports.mmd) fasst dieselben Kanten zusammen; [Call-Sites](admin-publication-calls.md) und [UI-Traits](ui-surfaces.md) besitzen separate, stärkere Evidenz.
+**Edge semantics:** An arrow `A -->|import| B` means only that PHP source file A **declares** an import of B. It does not prove that A instantiates B, invokes a method, resolves a container binding or loads the class file at runtime. The [aggregate module graph](generated/app-module-imports.mmd) summarizes the same edges; [call sites](admin-publication-calls.md) and [UI traits](ui-surfaces.md) have separate, stronger evidence.
 
-**Historische Standgrenze:** Die 20 Diagramme geben weiterhin `app-source-audit.json@ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027` (248 Typen, 900 Imports / 717 modulübergreifend) wieder. Frühere geprüfte Importdeltas sind im [PHP-Audit](php-source-audit.md) als historische Zwischenstände beschrieben. Die native Extraktion auf `docs@8c9bd0a0` zählt 249 Typen und 896 interne Imports; sie ersetzt weder den historischen Input noch dessen Diagramme. Es gibt keine aktuelle 901/718-Vollsumme.
+**Historical evidence boundary:** The 20 diagrams still represent `app-source-audit.json@ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027` (248 types, 900 imports / 717 cross-module). Previously reviewed import deltas are recorded as historical intermediate states in the [PHP audit](php-source-audit.md). Native extraction at `docs@8c9bd0a0` counted 249 types and 896 internal imports; it did not replace the historical input or its diagrams. There is no verified current aggregate of 901/718. These artifacts are not an inventory of the frozen December candidate.
 
-## Modulansichten
+## Module views
 
-| Modul | Eigene Typen | App-Imports | Diagramm |
+| Module | Own types | App imports | Diagram |
 | --- | ---: | ---: | --- |
 | `Database` | 1 | 2 | [Mermaid](generated/class-imports/database.mmd) |
 | `Domain/Admin` | 21 | 55 | [Mermaid](generated/class-imports/domain-admin.mmd) |
@@ -31,15 +31,15 @@ Die **20** [Mermaid-Detaildiagramme](generated/class-imports) umfassen insgesamt
 | `Routing` | 1 | 2 | [Mermaid](generated/class-imports/routing.mmd) |
 | `Support` | 3 | 0 | [Mermaid](generated/class-imports/support.mmd) |
 
-## Reproduzierbarkeit
+## Reproducibility
 
-Das manuelle lokale Script [`scripts/generate-architecture-import-diagrams.php`](../../scripts/generate-architecture-import-diagrams.php) liest das eingecheckte [`app-source-audit.json`](generated/app-source-audit.json). Es ermittelt aus dessen Quellpfaden genau die 20 Module, erzeugt deterministisch pro Modul eine Liste eigener Klassen plus referenzierter Importziele und überprüft im `--check`-Modus auch unerwartete überzählige Diagramme.
+The manual local script [`scripts/generate-architecture-import-diagrams.php`](../../scripts/generate-architecture-import-diagrams.php) reads the versioned [`app-source-audit.json`](generated/app-source-audit.json). It derives exactly 20 modules from the source paths in that input, deterministically generates each module's own classes and referenced import targets, and also detects unexpected extra diagrams in `--check` mode.
 
 ```sh
 php scripts/generate-architecture-import-diagrams.php --write
 php scripts/generate-architecture-import-diagrams.php --check
 ```
 
-**Verifikation am 19.10.2026:** Der native `--check` auf dem vollständigen `docs@8c9bd0a0`-Worktree besteht mit PHP 8.3.33: 248 historische Quelldateien, 900 Importkanten, genau 20 Diagramme; keine Ausgaben geändert. Die [20 Modulansichten oben](#modulansichten) verlinken jede Datei und geben ihr den Nutzen eines historischen Importnachschlagewerks. Entscheidung **B – versioniertes Referenzinventar**: beibehalten, keine Löschung. Der historische aggregierte Modulgraph wurde zusätzlich lesend gegen dasselbe JSON geprüft (20 Module, 71 Cross-Module-Paare, 717 Referenzen). Diese Reproduzierbarkeit bestätigt ausschließlich den eingefrorenen Input, keine aktuellen Laravel-Aufrufe.
+**Recorded verification on 19 October 2026:** Native `--check` in the complete `docs@8c9bd0a0` worktree passed with PHP 8.3.33: 248 historical source files, 900 import edges and exactly 20 diagrams, with no output changes. The [20 module views above](#module-views) link every file as a historical import reference. The recorded decision was to retain the versioned reference inventory. The historical aggregate graph was also checked read-only against the same JSON (20 modules, 71 cross-module pairs, 717 references). This verifies reproducibility of the pinned input only, not current Laravel calls. No generator or native checker was run during the December freeze review.
 
-Der konkrete [Importgrenzen-Befund](import-boundaries.md) zeigt zudem, dass selbst eine geschlossene Modul-Importkomponente noch kein belegter Laufzeitzyklus ist.
+The [import boundary analysis](import-boundaries.md) also demonstrates that even a strongly connected module import component is not proof of a runtime dependency cycle.

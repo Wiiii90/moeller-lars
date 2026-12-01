@@ -14,7 +14,7 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 | Which data are Working, LIVE or historical, and how do transitions occur? | [Publication](architecture/publication.md) — tracked-table semantics, transactions, recovery and media retention |
 | What must be preserved and independently verified before cutover? | [Migration plan](migration/plan.md) and [release verification](operations/release.md) |
 
-**Physical ER model status (frozen-source review, `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`):** the 16 current tracked application tables exist as a source-defined Working/LIVE set, not as the total physical database inventory. The October generated Eloquent graph is historical and cannot establish SQL foreign-key cardinalities, nullability or installed schema parity. The current [catalog exporter](../scripts/export-architecture-postgres.php) is available for the approved isolated PostgreSQL 17 qualification, but the reviewed documentation does not yet contain a verified frozen-source catalog or physical ER diagram. These must be linked from the existing Schema Evolution owner after generation and review, not introduced as another competing data model.
+**Physical ER model status (frozen-source review, `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`):** the 16 current tracked application tables exist as a source-defined Working/LIVE set, not as the total physical database inventory. The October generated Eloquent graph is historical and cannot establish SQL foreign-key cardinalities, nullability or installed schema parity. The current [catalog exporter](../scripts/export-architecture-postgres.php) is available for the approved isolated PostgreSQL 17 qualification, but the reviewed documentation does not yet contain a verified frozen-source catalog or physical ER diagram. The [physical schema and ER qualification](architecture/schema-evolution.md#physical-schema-and-er-qualification) defines the required catalog, parity, provenance and cardinality evidence. Link the actual artifacts there only after generation and review; do not introduce a competing data model.
 
 The physical catalog must be bound to the exact application source and successful migration evidence. JSON component IDs, Rich Text media references and service-managed relationships are distinct from SQL-enforced foreign keys; diagram labels must make this distinction. An inventory of historical tables/columns or unused-looking indexes is not proof of database bloat or permission to remove them. Source-era compatibility, actual constraints, retained checkpoints and representative read-only measurements must be evaluated before any schema cleanup.
 
@@ -54,7 +54,7 @@ flowchart TD
     CS -. "embedded component page_id" .-> P
 ```
 
-Arrows denote type/template selection and logical ownership, not a physical FK or required row count. The dotted relationship is a validated component reference to a real owned Gallery or Journal Page with the matching template, **not** unrestricted embedding of any node. Gallery Hero configuration selects existing artwork/media sources rather than creating duplicate Artwork records. Journal template switching retains the inactive entry family. Home is the protected `is_home` identity of a Gallery, Journal or Custom Page at `/`; it is not a fifth branch or a separate content table. The [physical schema qualification](architecture/schema-evolution.md#physical-schema-and-er-qualification) separately establishes the real SQL relationships.
+Arrows denote type/template selection and logical ownership, not a physical FK or required row count. The dotted relationship is a validated component reference to a real owned Gallery or Journal Page with the matching template, **not** unrestricted embedding of any node. [CustomPageComponentPageService](../app/Domain/Content/CustomPageComponentPageService.php) verifies the referenced ID, parent, type and template; JSON `page_id` is not a second physical FK. Gallery Hero configuration selects existing artwork/media sources rather than creating duplicate Artwork records. Journal template switching retains the inactive entry family. Home is the protected `is_home` identity of a Gallery, Journal or Custom Page at `/`; it is not a fifth branch or a separate content table. The [physical schema qualification](architecture/schema-evolution.md#physical-schema-and-er-qualification) separately establishes the real SQL relationships.
 
 ### `site_sections`
 
@@ -103,9 +103,9 @@ The [Structured Components contract](architecture/structured-components.md) owns
 
 ### `artwork_categories`
 
-Persistence model: `ArtworkCategory`; application concept: **Gallery**.
+Persistence model: `ArtworkCategory`; application concept: **Standard Gallery collection**.
 
-A Gallery has one matching Gallery SiteSection, which owns placement, hierarchy, publication state and site order.
+A Standard Gallery has one matching Gallery SiteSection, which owns placement, hierarchy, publication state and site order. Hero Artworks is a native Gallery template with its own settings and does not imply a matching ArtworkCategory. This domain ownership statement is not proof of installed SQL uniqueness.
 
 ### `artworks`
 
@@ -137,7 +137,7 @@ The persistent Blog states are `draft`, `scheduled`, `published`, `unpublished` 
 
 An Exhibition belongs to its owning native Journal Site Section or to retained legacy module context. The canonical stored dimensions are:
 
-- `title`, optional historical `slug`, `state` (`draft`, `published`, `archived`), `archived_from_state`, retained position, import provenance and publication time. The current Exhibition list derives its order from structured dates and saved IDs; retained `position` is not an active manual entry-order control.
+- `title`, optional historical `slug`, `state` (`draft`, `published`, `archived`), `archived_from_state`, import provenance and publication time. The current Exhibition model and list derive order from structured dates and saved IDs rather than an editable entry `position`. Ordered Gallery media retain their own independent usage positions.
 - `starts_on` and `ends_on` as **nullable partial date strings**: `YYYY`, `YYYY-MM` or exact `YYYY-MM-DD`. They are *not* full timestamps with a separate precision enum. [`ExhibitionDate`](../app/Domain/Content/ExhibitionDate.php) validates chronological bounds; a potentially current imprecise range derives **Unknown** rather than a guessed Current day.
 - One optional `vernissage_at` value, now a **text** timestamp or civil time-only `HH:mm` after [`2026_12_01_010000_allow_time_only_exhibition_vernissage.php`](../database/migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php). Historical `opening_text` is a fallback. The retired `show_vernissage` column was intentionally **dropped** by the 22 November forward migration, not replaced with a hidden new toggle.
 - Independent `organizer` and `venue` saved **strings**, with shared directory/preset records used to initialize a **snapshot**, not persistent live directory foreign keys. Address is made of `location_text` (street), `postal_code`, `city` and `country`; external website uses `external_url`, coordinates are separately geocoded.
