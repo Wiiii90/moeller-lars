@@ -35,8 +35,8 @@ if ($Scope -eq 'Full' -and -not (Test-Path -LiteralPath 'node_modules/@playwrigh
     throw 'Locked JavaScript dependencies and configured browser binaries must be prepared before qualification.'
 }
 
-$campaignRoot = Join-Path ([IO.Path]::GetTempPath()) "moeller-campaign-$([guid]::NewGuid().ToString('N'))"
-New-Item -ItemType Directory -Path $campaignRoot | Out-Null
+. (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
+$campaignRoot = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "campaign-$([guid]::NewGuid().ToString('N'))"
 $results = [Collections.Generic.List[object]]::new()
 $manifest = @{
     candidate = $Candidate
@@ -60,12 +60,10 @@ function Invoke-Stage {
     New-Item -ItemType Directory -Path $stageRoot | Out-Null
     $log = Join-Path $stageRoot 'console.log'
     $started = [DateTime]::UtcNow
-    $overrides = @{ TMP = $stageRoot; TEMP = $stageRoot }
+    # Retained evidence is not a general-purpose temporary-file directory.
+    $overrides = @{ MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY = $stageRoot }
     if ($BrowserProject) {
-        $overrides.PLAYWRIGHT_HTML_OUTPUT_DIR = Join-Path $stageRoot 'playwright-report'
-        $overrides.PLAYWRIGHT_HTML_OPEN = 'never'
-        $overrides.PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $stageRoot 'playwright-results.json'
-        $Arguments += @('--reporter=line,html,json', '--retries=0', '--output', (Join-Path $stageRoot 'test-results'))
+        $Arguments += '--retries=0'
     }
     $previous = @{}
     $code = 1
@@ -93,15 +91,13 @@ function Invoke-Stage {
             [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
         }
     }
-    if ($BrowserProject -and $code -eq 0 -and -not (Test-Path -LiteralPath $overrides.PLAYWRIGHT_JSON_OUTPUT_FILE)) {
+    if ($BrowserProject -and $code -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $stageRoot 'playwright-results.json'))) {
         Add-Content -LiteralPath $log -Value 'Missing fresh structured Playwright result.'
         $code = 1
     }
     if ($BrowserProject -eq 'profiling-chromium') {
-        $profile = Get-Item -LiteralPath 'artifacts/performance/admin-interactions.json' -ErrorAction SilentlyContinue
-        if ($profile -and $profile.LastWriteTimeUtc -ge $started) {
-            Copy-Item -LiteralPath $profile.FullName -Destination (Join-Path $stageRoot 'admin-interactions.json')
-        } elseif ($code -eq 0) {
+        $profile = Get-Item -LiteralPath (Join-Path $stageRoot 'admin-interactions.json') -ErrorAction SilentlyContinue
+        if ($code -eq 0 -and (-not $profile -or $profile.LastWriteTimeUtc -lt $started)) {
             Add-Content -LiteralPath $log -Value 'Missing fresh Admin profiling measurements.'
             $code = 1
         }

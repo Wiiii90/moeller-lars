@@ -90,7 +90,7 @@ Canonical strategy: [docs/operations/testing.md](../docs/operations/testing.md).
 
 The three real Admin-to-Public Commit scenarios run exclusively in `e2e-chromium-publication`, with a fresh disposable seed separate from the six other browser projects. Browser qualification requires exactly one literal `--project=<configured-project>` per invocation (except `-PreflightOnly`). The Full campaign runs all seven separately; never publish the deliberate Working-only privacy fixtures in the baseline Public test database.
 
-For an explicitly approved candidate, from the existing clean `testing` worktree, use the one-command campaign coordinator (`RunQualificationCampaign.ps1`). Supply the exact approved 40-character local commit with `-Candidate` and `-Scope FeatureRepair` for the previous affected Feature group, or `-Scope Full` for the final full gate. The coordinator does not update branches, install dependencies, create a database itself, invoke CI, or deploy. It calls the existing isolated runners and records the exact SHA, lock-file hashes, per-stage exit codes, console and underlying runner logs, Playwright results and profiling evidence in a unique host temporary directory. Independent stages continue after failures; a failed build blocks browser stages. Review every result, warnings, skips and actual installed dependency/build parity before claiming acceptance.
+For an explicitly approved candidate, from the existing clean `testing` worktree, use the one-command campaign coordinator (`RunQualificationCampaign.ps1`). Supply the exact approved 40-character local commit with `-Candidate` and `-Scope FeatureRepair` for the previous affected Feature group, or `-Scope Full` for the final full gate. The coordinator does not update branches, install dependencies, create a database itself, invoke CI, or deploy. It calls the existing isolated runners and records the exact SHA, lock-file hashes, per-stage exit codes, console and underlying runner logs, Playwright results and profiling evidence under the single ignored checkout-relative `artifacts/qualification/` evidence root, one campaign directory with one subdirectory per stage. Independent stages continue after failures; a failed build blocks browser stages. Review every result, warnings, skips and actual installed dependency/build parity before claiming acceptance.
 
 For a short isolation-only check (no migrations, seeding or test cases), use `-QualificationSuite Browser -PreflightOnly` with the existing runner. It checks the Browser container's actual www-data PHP environment, exact runtime marker, independent cluster and disabled persistent/destructive flags; successful proof still does not qualify Browser tests. Every qualification container explicitly overrides inherited Preview mode; do not modify the preview image or host environment files.
 
@@ -118,14 +118,20 @@ read-only container bind mounts. The effective preflight rejects any nonempty,
 nonregular or unreadable root environment file before Laravel boots; native
 qualification still requires both root files to be absent. A terminating runner
 error exits nonzero; do not interpret a prior native command's exit code as success.
-The runner automatically writes Pest/Browser output and isolation evidence to a unique
-host temporary log, printed before execution and kept after cleanup. Browser
-runs using the line reporter mirror test numbers/names, failure headings and the
-summary live; detailed failure output remains in the log. The campaign forwards
-this same progress. At completion the runner shows the last 16 log lines
-(bounded line length). Preserve and review that
-log, not terminal scrollback; delete it after evidence is accepted. No additional
-one-off logging wrapper or per-test output command is required.
+The isolated runners write qualification logs and browser artifacts under
+`artifacts/qualification/`, not scattered host temporary log paths. A direct run
+owns one new directory; a campaign child uses its existing stage directory.
+The campaign evidence directory is not used as general-purpose temporary storage.
+Keep the structured browser result and failure-only traces/screenshots, not a second
+HTML report tree. Move fresh profiling evidence into the same run directory.
+Browser line progress remains visible; the runner shows a bounded 16-line tail.
+Disposable runtime files and owned containers are removed by the existing guarded
+cleanup on both success and failure. Evidence is retained until reviewed; the
+responsible worker must explicitly arrange deletion of reviewed obsolete run
+directories and report abandoned runtime separately. Do not silently leave
+unlimited old reports, purge unknown files, delete unreviewed failure evidence,
+or clean an active campaign. Normal dependencies/build output and persistent data
+are not disposable qualification evidence. No extra logging wrapper is needed.
 Pass multiple explicit test files or affected directories in one invocation to reuse
 the positively isolated cluster; add `--fail-on-warning` for warning-free qualification.
 

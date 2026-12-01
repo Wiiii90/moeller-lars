@@ -9,9 +9,11 @@ if ((git branch --show-current) -notin @('dev', 'testing') -or (git rev-parse --
     throw 'Run from a dev or testing checkout for the explicitly isolated Public HTTP regression.'
 }
 $token = [guid]::NewGuid().ToString('N')
-$reportPath = Join-Path ([IO.Path]::GetTempPath()) "moeller-public-session-$token.log"
 $sourceSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify qualification source.' }
+. (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
+$reportDirectory = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "public-session-$token" -UseCampaignStage
+$reportPath = Join-Path $reportDirectory 'qualification.log'
 New-Item -ItemType File -Path $reportPath | Out-Null
 Set-Content -LiteralPath $reportPath -Encoding utf8 -Value @("Source: $sourceSha", 'Suite: Public Session concurrency', "Arguments: $($args -join ' ')")
 Write-Host "Qualification log: $reportPath"

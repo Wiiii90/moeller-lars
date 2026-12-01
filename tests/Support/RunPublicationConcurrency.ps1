@@ -31,6 +31,9 @@ if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
     if ($projectOptions.Count -ne 1 -or $projectOptions[0] -cnotin $allowedProjects) {
         throw 'Browser qualification requires exactly one explicit --project=<configured-project>; use the campaign for independent seeds.'
     }
+    if ($args | Where-Object { $_ -match '^--(?:reporter|output)(?:=|$)' }) {
+        throw 'Browser qualification manages its own evidence directory and reporters.'
+    }
 }
 if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
     throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
@@ -88,11 +91,11 @@ function Invoke-QualificationPhp {
 }
 
 $token = [guid]::NewGuid().ToString('N')
-# Keep diagnostics outside the disposable runtime and checkout. Capture the host
-# temp path before the runner replaces TMP/TEMP for application isolation.
-$reportPath = Join-Path ([IO.Path]::GetTempPath()) "moeller-qualification-$token.log"
 $sourceSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify qualification source.' }
+. (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
+$reportDirectory = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "qualification-$token" -UseCampaignStage
+$reportPath = Join-Path $reportDirectory 'qualification.log'
 New-Item -ItemType File -Path $reportPath | Out-Null
 Set-Content -LiteralPath $reportPath -Encoding utf8 -Value @(
     "Source: $sourceSha"
@@ -285,8 +288,12 @@ try {
                 if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
                     throw 'The isolated Admin login form did not become ready.'
                 }
+                $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+                $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-results.json'
+                $browserOutput = Join-Path $reportDirectory 'test-results'
+                $browserStarted = [DateTime]::UtcNow
                 Write-Host "Running Browser checks; output is being written to $reportPath"
-                npm.cmd run test:browser -- @args 2>&1 | ForEach-Object {
+                npm.cmd run test:browser -- @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
                     $line = [string]$_
                     $line
                     # Keep full failure diagnostics in the file; mirror only
@@ -296,6 +303,21 @@ try {
                         Write-Host $plain.Trim()
                     }
                 } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                $browserExit = $LASTEXITCODE
+                if ($browserExit -eq 0 -and -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+                    throw 'Missing structured browser result.'
+                }
+                if ($projectOptions[0] -eq '--project=profiling-chromium') {
+                    # Retain this run's fresh generated profiling report once.
+                    $profile = Get-Item -LiteralPath (Join-Path $repoPath 'artifacts/performance/admin-interactions.json') -ErrorAction SilentlyContinue
+                    if ($profile -and $profile.LastWriteTimeUtc -ge $browserStarted -and
+                        -not $profile.PSIsContainer -and -not ($profile.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                        -not ((Get-Item -LiteralPath $profile.DirectoryName -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        Move-Item -LiteralPath $profile.FullName -Destination (Join-Path $reportDirectory 'admin-interactions.json')
+                    } elseif ($browserExit -eq 0) {
+                        throw 'Missing fresh Admin profiling measurements.'
+                    }
+                }
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
                 Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
@@ -308,7 +330,7 @@ try {
         Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
             ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
-    $testExit = if ($preflightOnly) { 0 } else { $LASTEXITCODE }
+    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } finally {
     $cleanupFailed = $false
