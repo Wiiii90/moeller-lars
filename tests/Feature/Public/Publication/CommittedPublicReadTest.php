@@ -2,6 +2,8 @@
 
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Content\ExhibitionEditorialService;
+use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\General;
@@ -151,6 +153,51 @@ it('publishes a Gallery parent as a page even when it has child navigation', fun
     Auth::guard('web')->logout();
     $this->get('/'.$parent->slug)->assertOk();
     $this->get('/'.$child->slug)->assertOk();
+});
+
+it('publishes the date-free Exhibition Vernissage independently of its dates and preserves the previous public value until Commit', function (): void {
+    committedPublicReadSetAppearance();
+    PublicContentSetting::general()->update(['time_format' => '24', 'time_zone' => 'Europe/Berlin']);
+    $sections = app(SiteSectionEditorialService::class);
+    $section = $sections->createJournal(
+        'Opening publication journal', 'opening-publication-journal', JournalTemplate::Exhibitions->value,
+    );
+    $sections->updatePlacement($section, 'published', null);
+    $service = app(ExhibitionEditorialService::class);
+    $entry = $service->publish($service->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Opening publication exhibition',
+        'starts_on' => '2027-06',
+        'vernissage_at' => '18:30',
+    ]));
+    $publication = app(PublicationService::class);
+    expect($publication->commit($this->actor, 'Publish date-free opening'))->not->toBeNull();
+
+    $public = route('site.section', ['section' => $section->slug]);
+    $preview = route('preview.site.section', ['section' => $section->slug]);
+    Auth::guard('web')->logout();
+    $this->get($public)->assertOk()->assertSee('Opening publication exhibition')
+        ->assertSeeInOrder(['Vernissage', '18:30']);
+
+    $this->actingAs($this->actor, 'web');
+    $entry = $service->update($entry->fresh(), ['title' => $entry->title, 'vernissage_at' => '09:15']);
+    $this->get($preview)->assertOk()->assertSeeInOrder(['Vernissage', '09:15'])->assertDontSee('18:30');
+    Auth::guard('web')->logout();
+    $this->get($public)->assertOk()->assertSeeInOrder(['Vernissage', '18:30'])->assertDontSee('09:15');
+
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Publish changed opening'))->not->toBeNull();
+    $entry = $service->update($entry->fresh(), ['title' => $entry->title, 'vernissage_at' => null]);
+    $this->get($preview)->assertOk()->assertSee('Opening publication exhibition')->assertDontSee('Vernissage');
+    Auth::guard('web')->logout();
+    $this->get($public)->assertOk()->assertSeeInOrder(['Vernissage', '09:15']);
+
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Remove opening'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($public)->assertOk()->assertSee('Opening publication exhibition')->assertDontSee('Vernissage');
+    expect(DB::table('committed.exhibitions')->where('id', $entry->id)->value('starts_on'))->toBe('2027-06')
+        ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBeNull();
 });
 
 it('keeps hidden Artwork descriptions out of Public and Preview until explicitly re-enabled and committed', function (): void {
