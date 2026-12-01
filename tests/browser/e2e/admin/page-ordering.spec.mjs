@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1800, height: 1200 } });
@@ -103,13 +103,19 @@ test.beforeEach(async ({ page }) => {
         window.addEventListener('admin-header-notification', event => window.pageOrderFeedback.push(event.detail));
     });
     await signIn(page);
-    await page.goto('/admin/pages');
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded', timeout: 30_000 });
     // Ordering is intentionally disabled while the hierarchy is paginated.
     // Other browser tests create unique drafts; choose the existing largest
     // page size instead of depending on the seed fitting the default 25 rows.
     const size = page.getByRole('button', { name: 'Pages per page', exact: true });
-    await size.click();
-    await page.getByRole('option', { name: '100', exact: true }).click();
+    if ((await size.innerText()).trim() !== '100') {
+        await size.click();
+        const [response] = await Promise.all([
+            page.waitForResponse(result => updatesLivewireField(result.request(), 'perPage'), { timeout: 20_000 }),
+            page.getByRole('option', { name: '100', exact: true }).click(),
+        ]);
+        expect(response.ok()).toBe(true);
+    }
     await expect(size).toHaveText('100');
     await expect(page.getByLabel('Pages pagination').getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
 });
@@ -212,7 +218,7 @@ test('Custom Page native table drag enters empty Layouts, transfers the final ch
     expect(first.areas).toHaveLength(1);
     expect(second.areas).toHaveLength(1);
 
-    await page.goto('/admin/pages/custom/' + section);
+    await page.goto('/admin/pages/custom/' + section, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     const table = page.getByRole('region', { name: 'Page component sequence' });
     const component = name => table.locator('.custom-page-component__header').filter({
         has: page.getByText(name, { exact: true }),
@@ -245,6 +251,21 @@ test('Custom Page native table drag enters empty Layouts, transfers the final ch
     await expect.poll(() => state().audits).toBe(audits + 1);
     await page.reload();
     await expect(destination(first.name).locator('.custom-page-component__name')).toHaveCount(0);
+    expect(state().working.find(block => block.id === moving.id).body).toBe(moving.body);
+    expect(state().committed).toEqual(before.committed);
+
+    await page.getByRole('button', { name: 'Page layout', exact: true }).click();
+    const canvas = page.getByLabel('Page layout canvas', { exact: true });
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+    const firstCell = canvas.locator('.custom-page-layout-stage__layout').filter({
+        has: page.getByText(first.name, { exact: true }),
+    }).locator('.custom-page-layout-stage__cell').first();
+    const dropArea = firstCell.locator(':scope > .custom-page-layout-stage__flow');
+    await drag(page, canvas.getByRole('button', { name: 'Move ' + moving.name, exact: true }), dropArea, 0.5, firstCell);
+    await expect.poll(() => state().working.find(block => block.id === moving.id).layout_area_id)
+        .toBe(first.areas[0].id);
+    await expect.poll(() => state().audits).toBe(audits + 2);
+    await expect(dropArea.getByText(moving.name, { exact: true })).toBeVisible();
     expect(state().working.find(block => block.id === moving.id).body).toBe(moving.body);
     expect(state().committed).toEqual(before.committed);
 });
