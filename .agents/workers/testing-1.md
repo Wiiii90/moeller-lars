@@ -23,7 +23,9 @@
 
 - Dec 1 Public route fixtures: migrated Public Read and Committed Blog Gallery tests away from the retired Home settings table to the explicit Home site gate. New Blog entries use numeric identity; retained legacy slug redirect is checked for Preview, Public, before/after Commit and wrong-Journal isolation. Removed retired Exhibition rank/slug fields from the shared Journal settings fixture. Not executed.
 
-- Dec 1 Hero domain: repaired the shared test Gallery fixture for protected Home identity and mandatory Standard template. Replaced the retired HomeHero integration fixture/configuration/rotation/presentation owners with their canonical GalleryHero counterparts. Coverage uses actual page-local source profiles, Dummy memberships, typed candidates, independent selection/exclusion, weights, legacy Manual bridge, UTC/calendar rotation and public projection; not executed. Legacy Admin Home test owners still need reconciliation.
+- Dec 1 Hero domain: repaired the shared test Gallery fixture for protected Home identity and mandatory Standard template. Replaced the retired HomeHero integration fixture/configuration/rotation/presentation owners with their canonical GalleryHero counterparts. Coverage uses actual page-local source profiles, Dummy memberships, typed candidates, independent selection/exclusion, weights, legacy Manual bridge, UTC/calendar rotation and public projection; not executed. Admin display/selection tests moved to canonical GalleryHero owners; old Home component/routing owners still need reconciliation.
+
+- Hero Admin: real Settings dialog checks seven autosave toggles, reopen, independent Home navigation, authorization loss, no-op and audited rollback/retry. Source selection covers pagination, mode/search reset, page-owned bulk mutation (one audit for one regular-source settings write) and mixed Dummy/regular rollback. Retired old global category eligibility assertions. Not executed.
 
 ## Open test-design/Dev issues
 

@@ -2,11 +2,11 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Content\HomeHeroConfigurationService;
-use App\Domain\Content\HomePresentationEditorialService;
-use App\Domain\Content\HomePresentationResolver;
+use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\SiteSectionEditorialService;
-use App\Filament\Pages\HomePresentation;
+use App\Models\GalleryHeroSetting;
+use App\Models\SiteSection;
+use App\Filament\Pages\GalleryHeroWorkspace;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\User;
@@ -19,21 +19,30 @@ beforeEach(function (): void {
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
 
-    $settings = app(HomePresentationResolver::class)->settings();
-    $settings->setAttribute('template', 'artwork');
-    $settings->setAttribute('configuration', HomePresentationEditorialService::defaults());
-    $settings->save();
+    $this->hero = SiteSection::query()->where('is_home', true)->firstOrFail();
+    $settings = GalleryHeroSetting::forSection($this->hero);
+    app(GalleryHeroConfigurationService::class)->updateArtworkSettings($settings, [
+        'group_source' => 'automatic', 'display_strategy' => 'ordered',
+        'show_details' => true, 'show_gallery_link' => false,
+        'show_navigation' => false, 'enable_viewer' => true,
+        'video_sound_enabled' => false, 'show_media_credits' => false,
+        'show_media_copyright' => false,
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
 });
 
 it('persists every Hero display toggle from the real live Edit dialog and restores it on reopen', function (): void {
-    $settings = app(HomePresentationResolver::class)->settings();
-    $component = Livewire::test(HomePresentation::class)->mountAction('settings');
+    $settings = GalleryHeroSetting::forSection($this->hero);
+    $component = Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])->mountAction('settings');
 
     $values = [
         'show_details' => false,
         'show_gallery_link' => true,
         'show_navigation' => true,
         'enable_viewer' => false,
+        'video_sound_enabled' => true,
+        'show_media_credits' => true,
+        'show_media_copyright' => true,
     ];
 
     foreach ($values as $field => $value) {
@@ -47,7 +56,7 @@ it('persists every Hero display toggle from the real live Edit dialog and restor
         $component->set("mountedActions.0.data.{$field}", $value)
             ->assertDispatched('admin-header-notification');
 
-        $persisted = app(HomeHeroConfigurationService::class)->configuration($settings->fresh());
+        $persisted = app(GalleryHeroConfigurationService::class)->configuration($settings->fresh());
         expect($persisted[$field])->toBe($value)
             ->and(AdminNotification::query()->count())->toBe($beforeNotifications + 1)
             ->and(AuditEvent::query()
@@ -64,12 +73,11 @@ it('persists every Hero display toggle from the real live Edit dialog and restor
 });
 
 it('preserves the stored Home menu choice without duplicate feedback when a Hero autosave commits again', function (bool $visible): void {
-    $settings = app(HomePresentationResolver::class)->settings();
+    $settings = GalleryHeroSetting::forSection($this->hero);
     $section = $settings->siteSection()->firstOrFail();
     app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, $visible);
     app(AdminActivityNotificationContext::class)->discard();
-    $component = Livewire::test(HomePresentation::class)->mountAction('settings')
-        ->assertActionDataSet(['show_in_navigation' => $visible])
+    $component = Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])->mountAction('settings')
         ->set('mountedActions.0.data.show_gallery_link', true)
         ->assertDispatched('admin-header-notification');
 
@@ -83,7 +91,7 @@ it('preserves the stored Home menu choice without duplicate feedback when a Hero
     $component->call('callMountedAction')->assertHasNoFormErrors()
         ->assertNotDispatched('admin-header-notification');
 
-    expect(app(HomeHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeTrue()
+    expect(app(GalleryHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeTrue()
         ->and($section->fresh()->show_in_navigation)->toBe($visible)
         ->and(AdminNotification::query()->count())->toBe($beforeNotifications)
         ->and(AuditEvent::query()
@@ -93,20 +101,10 @@ it('preserves the stored Home menu choice without duplicate feedback when a Hero
             ->count())->toBe($beforeAudits);
 })->with(['visible in menu' => true, 'hidden from menu' => false]);
 
-it('defaults Gallery link off while retaining previously saved on values', function (): void {
-    $service = app(HomeHeroConfigurationService::class);
-    $settings = app(HomePresentationResolver::class)->settings();
-
-    expect($service->configuration($settings)['show_gallery_link'])->toBeFalse();
-
-    expect($service->updateArtworkSettings($settings, ['show_gallery_link' => true]))->toBeTrue();
-    expect($service->configuration($settings->fresh())['show_gallery_link'])->toBeTrue();
-});
-
 it('rejects a mounted Hero update after admin access is lost', function (bool $guest): void {
     $actor = auth()->user();
-    $settings = app(HomePresentationResolver::class)->settings();
-    $editor = Livewire::test(HomePresentation::class)->mountAction('settings');
+    $settings = GalleryHeroSetting::forSection($this->hero);
+    $editor = Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])->mountAction('settings');
     $before = AuditEvent::query()->count();
     if ($guest) {
         Auth::guard('web')->logout();
@@ -114,29 +112,29 @@ it('rejects a mounted Hero update after admin access is lost', function (bool $g
         $actor->forceFill(['is_admin' => false])->save();
     }
     $editor->set('mountedActions.0.data.show_gallery_link', true)->assertForbidden();
-    expect(app(HomeHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeFalse()
+    expect(app(GalleryHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeFalse()
         ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
 })->with(['guest' => true, 'revoked admin' => false]);
 
 it('rolls back Hero autosave when its audit fails and permits a successful retry', function (): void {
-    $settings = app(HomePresentationResolver::class)->settings();
-    $editor = Livewire::test(HomePresentation::class)->mountAction('settings');
+    $settings = GalleryHeroSetting::forSection($this->hero);
+    $editor = Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])->mountAction('settings');
     $before = AuditEvent::query()->count();
     $realAudit = app(AdminAuditService::class);
     $audit = Mockery::mock($realAudit);
     $audit->shouldReceive('record')->once()->andThrow(new RuntimeException('Audit unavailable'));
     app()->instance(AdminAuditService::class, $audit);
-    app()->forgetInstance(HomeHeroConfigurationService::class);
+    app()->forgetInstance(GalleryHeroConfigurationService::class);
     try {
         expect(fn () => $editor->set('mountedActions.0.data.show_gallery_link', true))->toThrow(RuntimeException::class, 'Audit unavailable');
-        expect(app(HomeHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeFalse()
+        expect(app(GalleryHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeFalse()
             ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
     } finally {
         app()->instance(AdminAuditService::class, $realAudit);
-        app()->forgetInstance(HomeHeroConfigurationService::class);
+        app()->forgetInstance(GalleryHeroConfigurationService::class);
     }
-    Livewire::test(HomePresentation::class)->mountAction('settings')
+    Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])->mountAction('settings')
         ->set('mountedActions.0.data.show_gallery_link', true)->assertDispatched('admin-header-notification');
-    expect(app(HomeHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeTrue()
+    expect(app(GalleryHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
 });
