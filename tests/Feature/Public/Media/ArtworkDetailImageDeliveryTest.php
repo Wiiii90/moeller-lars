@@ -10,8 +10,10 @@ use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaRightsArtifact;
 use App\Models\MediaVariant;
+use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 it('renders selected rights thumbnail URLs and restricts original and thumbnail delivery to the authorized revision', function (): void {
@@ -74,6 +76,27 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
         'position' => 0,
     ]);
     $selections = app(MediaRightsPublicationSelections::class);
+    $publication = app(PublicationService::class);
+
+    $assertBlocked = function (string $reason) use ($publication, $actor, $artwork, $asset): void {
+        $message = 'Image #'.$asset->getKey().' cannot be published with its current file rights: '.$reason.'.';
+        $pending = $publication->pendingSummary();
+        $checkpoints = PublicationCheckpoint::query()->count();
+
+        expect($pending['total'])->toBeGreaterThan(0)
+            ->and($publication->preflight($pending)['blockers'])->toBe([$message]);
+        expect(fn () => $publication->commit($actor, 'Incomplete image rights'))
+            ->toThrow(RuntimeException::class, $message);
+
+        expect(PublicationCheckpoint::query()->count())->toBe($checkpoints)
+            ->and(DB::table('committed.artworks')->where('id', $artwork->getKey())->exists())->toBeFalse()
+            ->and(DB::table('committed.media_assets')->where('id', $asset->getKey())->exists())->toBeFalse()
+            ->and($publication->pendingSummary())->toBe($pending);
+    };
+
+    // The gate must discover public images even with no Working selection.
+    $assertBlocked('File rights not prepared');
+
     $prepare = function (MediaAsset $image) use ($disk, $variant, $selections): array {
         $artifacts = [];
         foreach ([
@@ -104,7 +127,16 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
     $initial = $prepare($asset);
     $revision = $initial['thumbnail']->revision;
     expect($selections->workingAssetReadiness($asset)['state'])->toBe('ready');
-    expect(app(PublicationService::class)->commit($actor, 'Artwork rights URL test'))->not->toBeNull();
+    // A selected pair alone is insufficient if a prepared file has vanished.
+    $preparedThumbnail = $initial['thumbnail'];
+    $preparedKey = $preparedThumbnail->storage_key;
+    $preparedBytes = $disk->get($preparedKey);
+    $disk->delete($preparedKey);
+    $assertBlocked('Prepared rights file missing');
+
+    $disk->put($preparedKey, $preparedBytes);
+    expect($publication->preflight()['status'])->toBe('ready');
+    expect($publication->commit($actor, 'Artwork rights URL test'))->not->toBeNull();
 
     $publicUrl = route('media.variant', ['mediaVariant' => $variant, 'revision' => $revision]);
     $previewUrl = route('preview.media.variant', ['mediaVariant' => $variant, 'revision' => $revision]);
