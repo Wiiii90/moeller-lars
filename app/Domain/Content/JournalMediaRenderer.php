@@ -83,25 +83,26 @@ final class JournalMediaRenderer
         $alt = $this->media->altTextForAsset($asset);
         $width = (int) ($variant?->getAttribute('width') ?? 0);
         $height = (int) ($variant?->getAttribute('height') ?? 0);
-        $credit = trim((string) ($asset->getAttribute('credit') ?? ''));
-        // Blog presentation can hide all visual copyright notices while
-        // preserving separately authored credits and the stored copyright data.
-        // Other Journal surfaces retain their own inheritance/override policy.
-        $copyright = '';
-        if ($includeCopyrightNotice && ($includeInheritedCopyright || ! $this->inheritsDefaultNotice($usage))) {
-            $copyright = trim((string) ($asset->effectiveCopyrightNotice() ?? ''));
+        // A hidden figure caption does not need copyright or credit
+        // resolution. The metadata and accessible alternative text remain
+        // unchanged, including Blog's independent copyright policy.
+        $caption = '';
+        if ($showCaption) {
+            $credit = trim((string) ($asset->getAttribute('credit') ?? ''));
+            $copyright = '';
+            if ($includeCopyrightNotice && ($includeInheritedCopyright || ! $this->inheritsDefaultNotice($usage))) {
+                $copyright = trim((string) ($asset->effectiveCopyrightNotice() ?? ''));
+            }
+            $caption = trim(implode(' · ', array_filter([$credit, $copyright], static fn (string $value): bool => $value !== '')));
         }
-        // Public Journal presentations may omit visible figure captions.
-        // Asset credit, copyright inheritance and accessible ALT remain owned
-        // by their existing canonical media metadata, not this display flag.
-        $caption = trim(implode(' · ', array_filter([$credit, $copyright], static fn (string $value): bool => $value !== '')));
 
         // Video participates in viewer navigation without taking over the
         // native play/pause controls of the inline Journal presentation.
+        $originalUrl = $isVideo || $enableViewer ? $this->media->originalUrlForAsset($asset) : '';
         $viewerAttributes = $enableViewer
             ? $this->viewer->attributes(
                 'journal-media-'.(int) $usage->getKey(),
-                $this->media->originalUrlForAsset($asset),
+                $originalUrl,
                 $alt,
                 $isVideo ? 'video' : 'image',
                 ! $isVideo,
@@ -112,7 +113,7 @@ final class JournalMediaRenderer
         $videoControls = $isVideo
             && ($usage->videoControlsOverride() ?? $this->journalVideoControlsDefault($usage));
         $element = $isVideo
-            ? '<video src="'.e($this->media->originalUrlForAsset($asset)).'" aria-label="'.e($alt).'"'.$viewerAttributes
+            ? '<video src="'.e($originalUrl).'" aria-label="'.e($alt).'"'.$viewerAttributes
                 .($posterUrl !== null ? ' poster="'.e($posterUrl).'"' : '')
                 .($posterVariant !== null ? ' width="'.(int) $posterVariant->getAttribute('width').'" height="'.(int) $posterVariant->getAttribute('height').'"' : '')
                 .($videoControls ? ' controls' : '')

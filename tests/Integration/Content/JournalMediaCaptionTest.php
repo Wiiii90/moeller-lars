@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Content\JournalMediaRenderer;
+use App\Domain\Content\PublicImageViewer;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Media\PublicMedia;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
@@ -39,6 +41,13 @@ it('keeps authored image credits visible when Blog copyright captions are suppre
     $blogCaption = $renderer->render($usage, includeInheritedCopyright: false, includeCopyrightNotice: false)->toHtml();
     expect($blogCaption)->toContain('Photograph by Studio')
         ->not->toContain('Inherited studio copyright');
+
+    $hiddenCaption = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($hiddenCaption)->not->toContain('<figcaption>')
+        ->not->toContain('Photograph by Studio')
+        ->not->toContain('Inherited studio copyright')
+        ->toContain('alt="An authored image"')
+        ->toContain('data-viewer-alt="An authored image"');
 
     $regularCaption = $renderer->render($usage)->toHtml();
     expect($regularCaption)->toContain('Photograph by Studio')
@@ -117,6 +126,16 @@ it('respects per-media video playback controls while keeping the existing defaul
 
     $usage->setAttribute('video_controls_enabled', true);
     expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+
+    $media = Mockery::mock(PublicMedia::class);
+    $media->shouldReceive('altTextForAsset')->once()->with($asset)->andReturn('Studio motion');
+    $media->shouldReceive('originalUrlForAsset')->once()->with($asset)->andReturn('/media/shared-video');
+    $renderer = new JournalMediaRenderer($media, app(PublicImageViewer::class));
+    $html = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($html)->toContain('src="/media/shared-video"')
+        ->toContain('data-viewer-src="/media/shared-video"')
+        ->toContain('aria-label="Studio motion"')
+        ->not->toContain('<figcaption>');
 });
 
 it('renders one public caption below the correct repeated Rich Text image without losing placement', function (): void {
