@@ -5,6 +5,8 @@ use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Models\Artwork;
+use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
@@ -363,3 +365,41 @@ it('creates an owned native child page for every embedded complete template and 
     'Blog' => ['blog', 'journal', 'blog'],
     'Exhibitions' => ['exhibitions', 'journal', 'exhibitions'],
 ]);
+
+it('refuses to delete an embedded Gallery while it still owns an Artwork and permits explicit safe removal', function (): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Protected embedded Gallery', 'protected-embedded-gallery');
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
+    $service = app(CustomPageEditorialService::class);
+    $service->addBlock($settings, [
+        'type' => 'gallery', 'published' => false, 'name' => 'Gallery with Artwork',
+    ]);
+
+    $component = $settings->fresh()->components()[0];
+    $child = SiteSection::query()->findOrFail($component['page_id']);
+    $gallery = $child->artworkCategory()->firstOrFail();
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $gallery->getKey(),
+        'slug' => 'protected-embedded-work',
+        'title' => 'Protected embedded work',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+
+    $auditBefore = AuditEvent::query()->count();
+    expect(fn () => $service->deleteBlock($settings, 0, 'gallery'))
+        ->toThrow(ValidationException::class, 'This Gallery cannot be deleted while it is public or owns artwork or submenu Galleries.');
+    expect($settings->fresh()->components())->toBe([$component])
+        ->and(SiteSection::query()->whereKey($child->getKey())->exists())->toBeTrue()
+        ->and(Artwork::query()->whereKey($artwork->getKey())->exists())->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($auditBefore);
+
+    // Emptying the child Gallery explicitly permits deletion of only its
+    // owned Page/Category. No sibling or independent Page is affected.
+    $artwork->delete();
+    expect($service->deleteBlock($settings, 0, 'gallery'))->toBeTrue();
+    expect($settings->fresh()->components())->toBe([])
+        ->and(SiteSection::query()->whereKey($child->getKey())->exists())->toBeFalse()
+        ->and($gallery->newQuery()->whereKey($gallery->getKey())->exists())->toBeFalse();
+});
