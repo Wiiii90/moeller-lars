@@ -1,55 +1,56 @@
-# Importgrenzen und Artwork-Undo-Readiness
+# Import boundaries and current Artwork Undo publication call sites
 
-**Quellenstand:** [vollständiges Importinventar](generated/app-source-audit.json) auf `ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027`, ergänzt um konkrete aktuelle Service-Aufrufstellen. Alle Modulzahlen messen **Importdeklarationen, keine Runtime-Aufrufe**.
+**Evidence boundary:** current PHP call sites inspected at `dev@12dc2689152ccb010a22a51141a06483bad583bf` (1 December 2026); separate [historical import inventory](generated/app-source-audit.json) pinned to `ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027`. This is source evidence, **not** a new import generator or executed PHP/DB/browser result. The current [Artwork/Gallery publication trace](artwork-gallery-publication.md) owns the broader lifecycle.
 
-## Tatsächlich verbundene Modulgrenzen
+## Historical application import-graph evidence
 
-Acht Modulbereiche bilden eine stark zusammenhängende Komponente im gerichteten Importgraphen: `Domain/Admin`, `Domain/Artwork`, `Domain/Content`, `Domain/Media`, `Domain/Publication`, `Domain/Storage`, `Models` und `Routing`. Das heißt: Jeder dieser Bereiche erreicht im **Importgraphen** alle anderen. Es beweist weder Runtime-Rekursion noch einen Architekturfehler.
+The old generator's directed source-import graph included a strongly connected component of `Domain/Admin`, `Domain/Artwork`, `Domain/Content`, `Domain/Media`, `Domain/Publication`, `Domain/Storage`, `Models` and `Routing`. The source-pinned **mutual import counts** below do not describe current runtime method calls or prove a dependency-injection loop:
 
-| Gegenseitige Imports | Richtung A → B | B → A | Fachlicher Anhaltspunkt |
+| Historical reciprocal imports | A to B | B to A | Context |
 | --- | ---: | ---: | --- |
-| Admin ↔ Content | 5 | 14 | Undo-Inversen und Editorial Audit |
-| Admin ↔ Artwork | 2 | 7 | Undo-Lifecycle und Artwork Audit |
-| Admin ↔ Publication | 3 | 1 | Publication-Audit-/Undo-Grenze |
-| Artwork ↔ Media | 8 | 1 | Artwork-Ingest und Medienlösch-Folgen |
-| Content ↔ Media | 7 | 13 | Public-Media-/Content-Rendern und Referenzentfernung |
-| Content ↔ Models | 53 | 10 | Editorial Domain und Model-Level-Validatoren |
-| Media ↔ Publication | 2 | 2 | Media-Bereinigung und Snapshot-Schutz |
-| Content ↔ Routing | 4 | 1 | Public-Home-Resolver und SiteNodeRoute |
+| Admin / Content | 5 | 14 | Undo inverse and editorial Audit |
+| Admin / Artwork | 2 | 7 | Artwork lifecycle and Audit |
+| Admin / Publication | 3 | 1 | Publication/Audit/Undo |
+| Artwork / Media | 8 | 1 | Ingest, readiness, cleanup |
+| Content / Media | 7 | 13 | Public media, rendering, references |
+| Content / Models | 53 | 10 | Editorial/Model normalization |
+| Media / Publication | 2 | 2 | File cleanup/snapshot protection |
+| Content / Routing | 4 | 1 | Home/SiteNodeRoute |
 
-Weitere Paare sind über die [vollständigen Importkanten](generated/app-source-audit.json) prüfbar. Die Architektur soll diese Kanten nicht pauschal „wegrefactoren“, sondern bei fachlich notwendigen Änderungen die **konkreten Runtime-Callees** und Guards prüfen.
+Do not silently regenerate or relabel the old [JSON graph](generated/app-source-audit.json) as current without the separate native frozen-source Docs gate.
 
-## Konkrete Abweichung: Artwork-Publish in Gallery und Undo
+## Current Artwork Undo publish call-site defect
 
-Zwei Publish-Pfade sind tatsächlich **aktiv referenziert**:
+Two actual Artwork publication paths exist, but the Undo inverse calls a **removed method**:
 
-1. [GalleryWorkspaceArtworkActions](../../app/Filament/Pages/Concerns/GalleryWorkspaceArtworkActions.php) und [GalleryWorkspaceBatchActions](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php) verwenden [`ArtworkPublicationService::publish()`](../../app/Domain/Artwork/ArtworkPublicationService.php). Dessen `mediaReady()` akzeptiert Asset-ALT **oder ALT-Override** der ArtworkMedia-Relation. Video-Medien sind ohne Bild-Thumbnail publizierbar, sofern die Video-MIME-Regel greift.
-2. [`AdminUndoService::undo()`](../../app/Domain/Admin/AdminUndoService.php) ruft über [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) bei der Inverse von `artwork.unpublished` [`ArtworkEditorialService::publish()`](../../app/Domain/Artwork/ArtworkEditorialService.php) auf. Diese zweite Methode fordert **nichtleeren Asset-ALT** und **genau eine verfügbare Thumbnail-Variante** mit dem definierten Transformprofil – auch wenn das ursprüngliche Artwork über einen ALT-Override oder als Video publiziert werden durfte.
+1. Gallery row, Edit header and batch Actions use [ArtworkPublicationService::publish()](../../app/Domain/Artwork/ArtworkPublicationService.php). `readiness(Artwork,bool)` / `mediaReadinessProblem(MediaAsset,?string)` accept either Asset ALT or Primary ALT override and require a verified WebP **Image Thumbnail** for Image or **Video Poster** for Video, including correct private file bytes. Title/slug, one Primary, valid MIME and Gallery state are also required.
+2. [AdminUndoService::undo()](../../app/Domain/Admin/AdminUndoService.php) routes `artwork.unpublished` through [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) to [ArtworkEditorialService::publish()](../../app/Domain/Artwork/ArtworkEditorialService.php). This calls **`ArtworkPublicationService::mediaReady($mediaAsset,$altOverride)`**, which **is not defined** in the current `ArtworkPublicationService`. That class instead provides `mediaReadinessProblem()` and `readiness()`.
 
-**Konsequenz:** Ein von der Gallery regulär publizierbares Artwork könnte beim späteren Undo einer Unpublication durch den strengeren alternativen Publish-Guard abgewiesen werden. Das ist eine **quellbelegte Guard-Differenz und konkrete Testhypothese**, noch kein ausgeführter Browser-/Datenbank-Fehlernachweis.
+When a Primary Asset exists, PHP attempts the missing method before the intended validation or mutation. This is a **source-level unsupported method call**, more immediate than the older historical finding of different ALT/thumbnail predicates. A thrown error should roll back the enclosing Undo transaction, but actual framework response, receipt retention, Audit and user-visible feedback require runtime tests. The original matrix that claimed a successful Asset-ALT Undo and merely stricter Video/override-ALT Undo predates this refactor and **cannot be asserted as current behavior**.
 
-### Negativfallmatrix für eine kanonische Publish-Readiness
+### Negative and positive cases for canonical publish readiness
 
-Alle Zeilen setzen eine vorhandene, veröffentlichte Gallery SiteSection, genau eine Primärrelation und einen verfügbaren `MediaAsset` voraus. **Gallery** bezeichnet den tatsächlich verwendeten `ArtworkPublicationService::mediaReady()`-Guard; **Undo-Re-Publish** bezeichnet `ArtworkEditorialService::publish()` im `AdminLifecycleRegistry`. Ohne ausdrücklich genannten verfügbaren Bild-Thumbnail existiert keiner.
+Assume a title/slug, one valid Primary Asset, a publishable Gallery and a current eligible receipt where appropriate.
 
-| Primärmedium und ALT-Quelle | Gallery Publish | Undo-Re-Publish nach Unpublish | Beleg |
+| Primary media | Normal Gallery Publish | Current Undo inverse | Required fixed behavior |
 | --- | --- | --- | --- |
-| Bild, Asset-ALT vorhanden, **genau ein** verfügbarer passender Thumbnail | akzeptiert | akzeptiert | gemeinsamer Positivfall, sofern weitere Invarianten erfüllt bleiben |
-| Bild, Asset-ALT leer, **ArtworkMedia ALT-Override** vorhanden, genau ein passender Thumbnail | akzeptiert | **abgewiesen** | Gallery prüft `altOverride || asset.alt_text`; Editorial prüft nur `asset.alt_text` |
-| Video, gültiger Asset-ALT, **kein** Bild-Thumbnail | akzeptiert | **abgewiesen** | Gallery akzeptiert `MediaTypePolicy::isVideo()` ohne Thumbnail; Editorial fordert dennoch genau ein verfügbares Thumbnail |
-| Video, **nur** ALT-Override, kein Thumbnail | akzeptiert | **abgewiesen** | beide abweichenden Voraussetzungen zusammen |
-| Bild, Asset-ALT vorhanden, **keine** verfügbare passende Thumbnail-Variante | abgewiesen | abgewiesen | Thumbnail ist für beide Bildpfade nötig |
-| Video oder nichtbildliches Asset mit verfügbarer passender Thumbnail-Variante und Asset-ALT | Gallery nur für unterstütztes Video; anderer MIME abgewiesen | Editorial hat **keine eigene MIME-Guard-Klausel** im geprüften `publish()` | mögliche umgekehrte Guard-Lücke; Erreichbarkeit eines solchen Datensatzes separat testen |
+| Image, Asset ALT, valid WebP | Allowed | Invokes **missing method** | Re-publish succeeds, receipt consumed once |
+| Image, ALT override only, valid WebP | Allowed | Same missing method | Same accepted ALT rule as normal Publish |
+| Video, valid ALT and **Video Poster** | Allowed | Same missing method | Poster is valid; Image thumbnail not required |
+| Video without Poster | Rejected | Same missing method with Asset | Both paths reject cleanly after fix |
+| Image with no valid/correct-sized WebP | Rejected | Same missing method with Asset | Both reject and preserve old state/receipt |
+| Unsupported MIME or no ALT | Rejected | Same missing method when Asset present | Domain validation, no success |
+| No valid Primary or stale receipt | Rejected or missing target | Earlier eligibility guards may reject | No wrong-target write, no new receipt |
+| Already published/no-op | No new Publish Audit | Not a valid Undo case without expected state | No duplicate feedback or event |
 
-Die Matrix zeigt **Quellbedingungen**, keine erfolgreich gespeicherten Demonstrationsdatensätze. Bei einem Undo einer `artwork.unpublished`-Activity führt der Inverse-Schlüssel `artwork.published` im Registry-Code zur strengeren Editorial-Methode. Deren `ValidationException` entsteht **vor** dem eigentlichen DB-Mutationsblock; aus dem gezeigten Code ist daher nicht abzuleiten, dass sie trotz Abbruch den Zustand auf Published setzt. Ob die übergeordnete Undo-Action den Fehler korrekt sichtbar meldet und den Receipt behält, ist eine zusätzliche Livewire-/DB-Akzeptanz.
+A Dev-owned correction must reuse the **single canonical publication readiness** rather than preserve an undefined method, add another heuristic, or retrofit history-only additional-media Undo. It must keep Publication advisory lock before receipt row lock, domain rollback, `withoutReceipts()`, one Audit change and expected state semantics.
 
-**Separat zu prüfen:** konsistente Gallery-UI-Readiness, Domain-Publish und Undo-Wiederveröffentlichung; ALT-Override für Bilder; Video mit Asset-ALT und ohne Thumbnail; Primärmedien-/Galerie-Zustände; bereits publiziertes Artwork/No-op; invalidierte Medienvarianten; Validation/Rollback; Audit/Notification genau bei realen Änderungen. Die geplante Korrektur muss die **eine kanonische Domain-Readiness** zum gemeinsamen Owner machen; keine dritte UI-Heuristik oder Anpassung historischer Undo-Receipts auf `docs`.
+## Other source-derived boundaries
 
+- `ArtworkPublicationService::isPublishable()` still considers a stored legacy `CustomPageModule` Gallery association as a fallback when a native published Gallery Site Section is missing. [PublicArtworkQuery](../../app/Domain/Artwork/PublicArtworkQuery.php) for ordinary Gallery routes independently requires a published Site Section. Clarify legacy compatibility before claiming a public authorization bypass.
+- Canonical Publish evaluates its related media and Gallery state before its state/Audit transaction. A full multi-row `lockForUpdate` serialization with Media deletion and Section publication is not evident; test isolated concurrent sessions.
+- Public SQL `availablePresentationQuery()` verifies the Image thumbnail **row** but not the recorded private byte count; Video row filtering does not explicitly test Poster. Actual Publish uses `MediaPreviewVariant` and real file-size checks. Test preview and public media behavior separately.
+- [GalleryWorkspaceDataProjection](../../app/Filament/Pages/Concerns/GalleryWorkspaceDataProjection.php) is the current readiness projection owner. The former `GalleryWorkspaceReadinessSupport` concern was deleted, not another active gate.
+- Gallery selected Publish is all-or-nothing under an outer SQL transaction; Activity selected Undo has individual transactions and skips stale receipts. Their notification cardinalities differ by design.
 
-Die kanonische Ownership der Public-Readiness ist vor einer Produktkorrektur zu entscheiden; beide legitimen Aktionswege sollten dieselben fachlichen Publikationsvoraussetzungen einhalten. Auf `docs` wird **kein Runtime-Code** verändert und der parallele `testing`-Branch nicht berührt.
-
-## Prüfstatus
-
-**Geprüft:** Modulimport-Kanten und die konkreten Methoden-/Container-Aufrufstellen einschließlich ihrer voneinander abweichenden Conditions.
-
-**Offen:** tatsächliches Ergebnis im vollständig migrierten Laravel-Lauf (Video- und Override-ALT-Inversen), dynamische weitere Call-Sites sowie die sachgerechte Konsolidierung der Publish-Owner. Import-SCCs sind keine Beweise für Instanziierungszyklen.
+**Verified:** PHP call identifiers, canonical readiness method names, Gallery projection, inverse registration and current presentation filter. **Not run:** a PHP exception reproduction, tests, web request, PostgreSQL, old generator or browser. The current risk belongs to Dev/Testing; this Docs worker changes no application code.
