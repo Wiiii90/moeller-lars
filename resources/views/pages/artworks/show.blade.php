@@ -56,7 +56,7 @@
 {{-- Individual images and videos use one shared fitted-media composition.
      General still owns Menu and Page geometry. --}}
 @section('content_class', 'site-content--fitted-artwork site-content--fitted-media')
-@section('title', $artwork->title.' — Lars Möller')
+@section('title', $artwork->title)
 @section('meta_description', $metaDescription ?: $artwork->title.' — Lars Möller')
 @section('canonical', ($stagedPreview ?? false) ? route('preview.home') : app(\App\Domain\Content\CanonicalUrl::class)->forPath('/artworks/'.$artwork->slug))
 
