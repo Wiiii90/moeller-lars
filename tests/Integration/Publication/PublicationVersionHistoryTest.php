@@ -52,10 +52,10 @@ it('keeps publication commit history permanent at the database boundary', functi
         ->where('publication_checkpoint_id', $checkpoint->id)->orderBy('id')->first();
     expect($manifest)->not->toBeNull();
     $payload = DB::table('history_payloads')->where('id', $manifest->payload_id);
-    $original = $payload->value('payload');
+    $original = DB::selectOne('SELECT payload::text AS value FROM history_payloads WHERE id = ?', [$manifest->payload_id])->value;
     expect(fn () => DB::transaction(fn () => $payload->update(['payload' => '{"tampered":true}'])))
         ->toThrow(QueryException::class, 'History payloads are immutable.');
-    expect($payload->value('payload'))->toBe($original)
+    expect(DB::selectOne('SELECT payload::text AS value FROM history_payloads WHERE id = ?', [$manifest->payload_id])->value)->toBe($original)
         ->and(app(PublicationVersionService::class)->isRestorable($checkpoint->fresh()))->toBeTrue();
 });
 
