@@ -138,7 +138,7 @@ The frame is an **intrinsically content-sized flex item** (`flex: 0 0 auto` in `
 
 The artist title uses one shared, HTML-escaped plain-text value (default `Lars Möller`) for its visible label, home anchor and accessibility text. Hiding it removes its reserved Menu column/row. An unset title color inherits contextual ink.
 
-**Title Position** presents **Beside menu** (`outside`), **Inside menu** (`inside`), **Above menu** (`above`) and **Below menu** (`below`), preserving their stored keys. Beside is a separate column on the Global Background while the Menu paper remains centered at Content width. Inside reserves genuine title space so Left and Right differ; its Alignment control intentionally omits Center. Above is a permanent row inside the Menu paper; Below remains a content-sized row outside it. Above/Below support all three desktop alignments. Inside and Beside stack into the Menu paper when content fit requires it; at the 40rem narrow boundary the configured responsive Left/Center/Right alignment applies. One public-header ResizeObserver measures the actual visible Menu rail, not the outer title-layout wrapper, and introduces no second scroll owner, animation or polling.
+**Title Position** presents **Beside menu** (`outside`), **Inside menu** (`inside`), **Above menu** (`above`) and **Below menu** (`below`), preserving their stored keys. Beside is a separate column on the Global Background while the Menu paper remains centered at Content width. Inside reserves genuine title space so Left and Right differ; its Alignment control intentionally omits Center. Above is a permanent row inside the Menu paper; Below remains a content-sized row outside it. Above/Below support all three desktop alignments. Inside and Beside stack into the Menu paper when content fit requires it; at the 40rem narrow boundary the configured responsive Left/Center/Right alignment applies. The current shared `public-header.js` measures the visible Menu rail on window resize and font-load completion, using one page-scoped disposer; it does **not** install the former `public-header` ResizeObserver or a second scroll owner, animation or polling loop.
 
 The base Title size is 16–64px. Optional responsive reduction uses an independently editable 12–64px minimum (default 18px) and CSS `clamp(min(minimum, base), 5.4vw, base)`; without reduction the base size is retained and long text may wrap.
 
@@ -281,34 +281,17 @@ If Home instead uses the native Custom Page type, it renders the same current [L
 
 ## Gallery delivery and loading
 
-Gallery index markup retains the **complete canonical Artwork and Viewer
-sequence**; images are not paginated out of the document or removed on scroll.
-The first two Artwork media images load eagerly (only the first is high
-priority). Later Gallery images preserve their original thumbnail URL in
-`data-gallery-src`, with no initial `src` request. The shared
-`public-gallery-loading.js` uses `IntersectionObserver` with a 960px lookahead
-and at most two speculative image requests. Visible images always bypass the
-prefetch queue and receive high request priority. Once loaded, their canonical
-URLs use the normal immutable browser cache; scrolling backward never reloads
-a new image object. Intrinsic thumbnail dimensions prevent layout jumps.
+**Current source through `dev@d370bd4a` (1 December 2026):** A Standard Gallery no longer renders every Artwork card or the full Viewer item sequence in the initial document. [`PublicArtworkQuery::categoryBatch()`](../../app/Domain/Artwork/PublicArtworkQuery.php) computes a lightweight full **ID/position outline** for deterministic composition, but loads the costly Artwork/media relationships for **six cards per server batch**. [`PublicArtworkController::categoryForSection()`](../../app/Http/Controllers/PublicArtworkController.php) serves the first batch in ordinary Blade, with `pages.artworks.partials.list` and `batch` as the **same card markup** used for subsequent fragments. All records must still pass the normal published Gallery/Artwork and committed-read eligibility. Unloaded cards have **not** been placed into the DOM merely because their positions are known.
 
-A `<noscript>` image preserves native `loading=lazy` when JavaScript is
-disabled. Without IntersectionObserver, the runtime restores real `src`
-attributes and lets the browser handle native lazy loading. Gallery ownership
-and observers are disposed with the existing Livewire SPA page lifecycle.
-No timers, detached preloader images, duplicated requests, dynamic viewer
-sequence or new media URL endpoint are introduced. Hero and Artwork detail
-retain their independent media loading/priority contracts. Artwork detail now
-uses the same revision-aware `PublicMedia::variantUrl()` as the Gallery, so
-public and preview render the selected immutable rights revision where present
-rather than an unrevisioned URL the controller must reject.
+The first two images in **page one** use eager loading, and only the first receives high priority. Other image elements already have their **canonical `src`** and normal browser-native lazy-loading behavior; do **not** revive the old `data-gallery-src` speculative prefetch queue. [`public-gallery-loading.js`](../../resources/js/public-gallery-loading.js) currently manages the common decode/error and first-paint state (so incomplete/invalid ALT text is not flashed as layout content) and Artwork/Hero fitted-media sizing. Newly appended card images join that same lifecycle via `gallery:items-appended`; a real load error exposes meaningful ALT/failure feedback rather than a fake successful thumbnail.
 
-Public thumbnails are immutable WebP `public-v1` or large-image `public-v2` MediaVariant resources (maximum preview edge 960px) served by `EnsureMediaVariantFile` and
-`PublicMediaController`. Deleted-but-rebuildable variants can be regenerated
-synchronously during first request. **Slow server responses or initial
-regeneration are not fixed by scroll buffering**; before changing publication
-access, variant integrity, sendfile, storage or cache behavior, inspect real
-response timings and variant availability in the running preview.
+When more cards exist, the server emits a **real `Load more artworks` link** to `?gallery_page=N`, which also provides a no-JavaScript page navigation. [`public-gallery-batches.js`](../../resources/js/public-gallery-batches.js) enhances it with a bounded `IntersectionObserver` lookahead and an explicit click fallback. It fetches the **same existing Gallery public route** with `X-Gallery-Chunk: 1` and `Accept: application/json`; the response contains the canonical HTML, accompanying ratio CSS and `nextPage`, with `private, no-store` caching. CSS is attached only with the current document's **nonce**, avoiding duplicate aspect rules. The client appends the server-rendered fragment, not invented JSON Artwork cards. On failure it exposes an explicit **Retry** link without an endless auto-retry loop. SPA cleanup aborts pending requests and detaches the observer.
+
+The full Gallery Viewer sequence has a **separate demand boundary**: [`artwork-viewer.js`](../../resources/js/artwork-viewer.js) requests the same route with `?gallery_viewer=1` and `X-Gallery-Viewer: 1` **only when needed**, receiving a published, ordered JSON Viewer manifest with `private, no-store` response metadata. This is not a second media store or a new Viewer ordering service; it avoids loading all Viewer item/media relationships on first paint. Gallery navigation still uses the canonical `GalleryPresentation` order, and newly appended cards preserve the same viewer context. No independent client-side sorting or arbitrary nonpublished IDs are allowed.
+
+Required image preview is selected through the canonical [`MediaPreviewVariant`](../../app/Domain/Media/MediaPreviewVariant.php) reader. Current image ingestion creates the libvips `public-v2` WebP thumbnail (maximum edge **960px**) and video poster uses the immutable `video-poster-v1` path. The current reader accepts exactly one available expected-kind variant with existing bytes of the recorded size; if a required preview is missing or corrupt it **does not regenerate it on public GET**. The previously documented `EnsureMediaVariantFile` middleware and synchronous deleted-variant rebuild route are retired. Publication, Content eligibility, original/variant rights revision identity, X-Sendfile and actual HTTP cache behavior remain independent guards. Slow/failed public media responses require direct HTTP and filesystem evidence, not a bypassing placeholder or duplicate regenerating route.
+
+**Acceptance not executed here:** six-card boundaries and Page N navigation, no-JS link, sentinel lookahead, slow/missing media, per-page image priority, current CSS nonce after Livewire swaps, no duplicate image requests, viewer open/close/Back/Forward with the on-demand manifest, error recovery, media rights and real HTTP headers. Source assertions are **not** browser/Production approval.
 
 ## Gallery and Artwork ordering
 
