@@ -18,6 +18,188 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 
 The physical catalog must be bound to the exact application source and successful migration evidence. JSON component IDs, Rich Text media references and service-managed relationships are distinct from SQL-enforced foreign keys; diagram labels must make this distinction. An inventory of historical tables/columns or unused-looking indexes is not proof of database bloat or permission to remove them. Source-era compatibility, actual constraints, retained checkpoints and representative read-only measurements must be evaluated before any schema cleanup.
 
+## Logical entity relationships
+
+These domain-scoped ER views describe the intended **current application model** at `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. Attributes identify representative persisted data and references; they are not an exhaustive column catalog. Cardinalities express native editorial ownership, including optional/draft content, not independently verified PostgreSQL constraints or all retained historical rows. The [physical schema qualification](architecture/schema-evolution.md#physical-schema-and-er-qualification) separately owns installed keys, nullability, constraints and full catalog evidence. Each Working/LIVE editorial view is logically duplicated in the tracked schemas; the diagrams do not imply cross-schema foreign keys.
+
+### Native Page and content model
+
+```mermaid
+erDiagram
+    SITE_SECTION |o..o{ SITE_SECTION : "parent of"
+    SITE_SECTION ||..o| CUSTOM_PAGE_SETTING : "native components"
+    SITE_SECTION ||..o| JOURNAL_SETTING : "Journal defaults"
+    SITE_SECTION ||..o| GALLERY_HERO_SETTING : "Hero configuration"
+    SITE_SECTION |o..o| ARTWORK_CATEGORY : "Standard collection"
+    ARTWORK_CATEGORY |o..o{ ARTWORK : "assigned works"
+    SITE_SECTION ||..o{ BLOG_POST : "native Journal posts"
+    SITE_SECTION ||..o{ EXHIBITION : "native Journal exhibitions"
+    SITE_SECTION {
+        integer id
+        integer parent_id
+        string type
+        string template
+        boolean is_home
+        string state
+    }
+    CUSTOM_PAGE_SETTING {
+        integer id
+        integer site_section_id
+        json blocks
+    }
+    JOURNAL_SETTING {
+        integer id
+        integer site_section_id
+        boolean default_video_controls_enabled
+    }
+    GALLERY_HERO_SETTING {
+        integer id
+        integer site_section_id
+    }
+    ARTWORK_CATEGORY {
+        integer id
+        string slug
+        string state
+    }
+    ARTWORK {
+        integer id
+        integer artwork_category_id
+        string title
+        string state
+    }
+    BLOG_POST {
+        integer id
+        integer site_section_id
+        string title
+        text body
+        string state
+    }
+    EXHIBITION {
+        integer id
+        integer site_section_id
+        string title
+        string starts_on
+        string ends_on
+    }
+```
+
+The optional settings/collection relationships represent mutually typed owners, not arbitrary independently attachable settings. Standard Gallery has one matching collection; Hero Artworks has its own settings. The Journal may retain both entry families but selects only one active template. Native entries belong to their actual Journal Page; retained module-owned rows are a distinct historical compatibility case, not an exception permitting new arbitrary orphan entries. The Page hierarchy is bounded and Home is a protected root identity. Embedded Page references (`blocks[].page_id`) and Layout-area IDs (`blocks[].layout_area_id`) are domain-validated JSON references, not additional relational entities or implied SQL FKs; see the [Page type/template diagram](#page-types-templates-and-content-ownership) and [Structured Components](architecture/structured-components.md).
+
+### Reusable media and usage model
+
+```mermaid
+erDiagram
+    ARTWORK ||..o{ ARTWORK_MEDIA : "ordered use"
+    MEDIA_ASSET ||..o{ ARTWORK_MEDIA : "reused original"
+    MEDIA_ASSET ||..o{ MEDIA_VARIANT : "derived bytes"
+    BLOG_POST |o..o{ JOURNAL_ENTRY_MEDIA : "Blog owner"
+    EXHIBITION |o..o{ JOURNAL_ENTRY_MEDIA : "Exhibition owner"
+    MEDIA_ASSET ||..o{ JOURNAL_ENTRY_MEDIA : "reused original"
+    MEDIA_ASSET |o..o{ PUBLIC_CONTENT_SETTING : "favicon"
+    ARTWORK {
+        integer id
+    }
+    ARTWORK_MEDIA {
+        integer id
+        integer artwork_id
+        integer media_asset_id
+        string role
+        integer position
+    }
+    MEDIA_ASSET {
+        integer id
+        string storage_key
+        string mime_type
+        string sha256
+        string state
+    }
+    MEDIA_VARIANT {
+        integer id
+        integer media_asset_id
+        string variant_kind
+        string storage_key
+        string state
+    }
+    BLOG_POST {
+        integer id
+    }
+    EXHIBITION {
+        integer id
+    }
+    JOURNAL_ENTRY_MEDIA {
+        integer id
+        integer blog_post_id
+        integer exhibition_id
+        integer media_asset_id
+        string role
+        integer position
+        boolean video_controls_enabled
+    }
+    PUBLIC_CONTENT_SETTING {
+        integer id
+        integer favicon_media_asset_id
+    }
+```
+
+Each Journal usage has **exactly one** Blog or Exhibition owner (exclusive OR), not two independent optional associations that permit no owner. Cover uniqueness and role/position rules qualify the collection relationship. The Artwork primary-media/readiness rule applies to publication, not every draft row. Available images/videos require the designated preview variant, although drafts and other availability states can have none. The General settings row is a logical singleton. Reuse through Rich Text image IDs, direct Custom Page components and Hero configuration is an additional application-managed reference, not a row in either usage table. Independent immutable rights selection and historical byte protection are described under [Media](#media) and [Publication](architecture/publication.md). The retained `exhibition_media` table is not the active Journal usage owner.
+
+### Publication history and recovery model
+
+```mermaid
+erDiagram
+    USER |o..o{ PUBLICATION_CHECKPOINT : "actor"
+    USER |o..o{ AUDIT_EVENT : "actor"
+    PUBLICATION_CHECKPOINT |o..o{ PUBLICATION_CHECKPOINT : "parent of"
+    PUBLICATION_CHECKPOINT |o..o{ PUBLICATION_CHECKPOINT : "restore source for"
+    PUBLICATION_CHECKPOINT ||..o{ PUBLICATION_CHECKPOINT_EVENT : "closed Activity"
+    AUDIT_EVENT ||..o| PUBLICATION_CHECKPOINT_EVENT : "associated once"
+    PUBLICATION_CHECKPOINT ||..o{ PUBLICATION_VERSION_ROW_MANIFEST : "retained snapshot"
+    HISTORY_PAYLOAD ||..o{ PUBLICATION_VERSION_ROW_MANIFEST : "immutable content"
+    HISTORY_PAYLOAD |o..o{ ADMIN_ACTION_RECEIPT : "optional Undo snapshot"
+    USER ||..o{ ADMIN_ACTION_RECEIPT : "Undo actor"
+    USER {
+        integer id
+    }
+    AUDIT_EVENT {
+        integer id
+        integer admin_user_id
+        string entity_type
+        integer entity_id
+    }
+    PUBLICATION_CHECKPOINT {
+        integer id
+        integer admin_user_id
+        integer parent_publication_checkpoint_id
+        integer source_publication_checkpoint_id
+        boolean snapshot_available
+        string hash
+    }
+    PUBLICATION_CHECKPOINT_EVENT {
+        integer id
+        integer publication_checkpoint_id
+        integer audit_event_id
+    }
+    PUBLICATION_VERSION_ROW_MANIFEST {
+        integer publication_checkpoint_id
+        string table_name
+        string row_key
+        integer payload_id
+    }
+    HISTORY_PAYLOAD {
+        integer id
+        string fingerprint
+        json payload
+    }
+    ADMIN_ACTION_RECEIPT {
+        integer id
+        integer admin_user_id
+        integer audit_event_id
+        integer snapshot_payload_id
+    }
+```
+
+The manifest identity is the checkpoint/table/row key tuple. Checkpoint metadata may survive removal of its unprotected restore payload; shared payloads are referenced by multiple manifests/receipts. `publication_version_rows` is the SQL View projection, not a second base entity. Audit entity identifiers are domain references, not universal FKs to every editorial table. The chart intentionally focuses on checkpoint/receipt payload roots rather than claiming the full Activity grouping/notification schema. Actual retained payload and actor compatibility, trigger behavior and physical cardinality remain qualification requirements. See [Audit, Undo and editorial checkpoints](#audit-undo-and-editorial-checkpoints) and the [schema evolution trace](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency).
+
 ## Conventions
 
 - manually ranked editorial records persist explicit non-negative `position`; insertion order is never a presentation fallback. Automatically ordered Exhibition entries use [canonical partial-date chronology](content/exhibitions.md#automatic-exhibition-chronology), not a manually editable entry position;
