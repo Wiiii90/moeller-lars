@@ -12,6 +12,7 @@ use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
+use App\Models\PublicContentSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -378,4 +379,99 @@ it('filters Exhibition timing using the exact same partial-date certainty as the
     } finally {
         Carbon::setTestNow();
     }
+});
+
+it('previews unsaved new Exhibition details without creating entries or directory records and submits only the current draft', function (): void {
+    PublicContentSetting::general()->update(['time_format' => '24']);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Stage opening journal', 'stage-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->set('newJournalFormData.title', 'Discarded stage opening')
+        ->set('newJournalFormData.starts_on', '2027-06')
+        ->set('newJournalFormData.vernissage_at', '18:30')
+        ->set('newJournalFormData.organizer', 'Unsubmitted directory name');
+    $url = route('preview.journal.staged-entry', [
+        'section' => $section->id, 'token' => $editor->instance()->getId(),
+    ]);
+    $this->get($url)->assertOk()
+        ->assertSee('Discarded stage opening')
+        ->assertSeeInOrder(['Vernissage', '18:30'])
+        ->assertSee('Unsubmitted directory name');
+    expect(Exhibition::query()->where('site_section_id', $section->id)->count())->toBe(0)
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Unsubmitted directory name')->exists())->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->call('discardNewJournalEntry');
+    expect(blank($editor->get('newJournalFormData.vernissage_at')))->toBeTrue();
+    $this->get($url)->assertOk()->assertDontSee('Discarded stage opening')->assertDontSee('Unsubmitted directory name');
+    expect(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->set('newJournalFormData.title', 'Submitted stage opening')
+        ->set('newJournalFormData.starts_on', '2027-07')
+        ->set('newJournalFormData.vernissage_at', '09:15')
+        ->set('newJournalFormData.organizer', 'Submitted directory name')
+        ->call('submitNewJournalEntry')->assertHasNoErrors();
+
+    $entry = Exhibition::query()->where('site_section_id', $section->id)->sole();
+    expect($entry->title)->toBe('Submitted stage opening')
+        ->and($entry->starts_on)->toBe('2027-07')
+        ->and($entry->vernissage_at)->toBe('09:15')
+        ->and($entry->state)->toBe('published')
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Submitted directory name')->count())->toBe(1)
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Unsubmitted directory name')->exists())->toBeFalse();
+});
+
+it('previews and discards Selected Exhibition changes without persisting them, then saves an explicit clear and visibility override', function (): void {
+    PublicContentSetting::general()->update(['time_format' => '24']);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Selected opening journal', 'selected-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    $service = app(ExhibitionEditorialService::class);
+    $entry = $service->publish($service->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Selected stage opening',
+        'starts_on' => '2027-06',
+        'vernissage_at' => '18:30',
+        'override_details_enabled' => true,
+        'city' => 'Visible stage town',
+        'country' => 'Germany',
+    ]));
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->call('toggleExhibitionSelection', $entry->id)
+        ->assertSet('selectedJournalEntryId', $entry->id)
+        ->assertSet('selectedJournalFormData.vernissage_at', '18:30')
+        ->set('selectedJournalFormData.vernissage_at', null)
+        ->set('selectedJournalFormData.hide_city', true);
+    $url = route('preview.journal.staged-entry', [
+        'section' => $section->id, 'token' => $editor->instance()->getId(),
+    ]);
+    $this->get($url)->assertOk()->assertSee('Selected stage opening')
+        ->assertDontSee('18:30')->assertDontSee('Visible stage town');
+    expect($entry->fresh()->vernissage_at)->toBe('18:30')
+        ->and($entry->fresh()->show_city)->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->call('discardSelectedJournalEdit')
+        ->assertSet('selectedJournalFormData.vernissage_at', '18:30')
+        ->assertSet('selectedJournalFormData.hide_city', false);
+    $this->get($url)->assertOk()->assertSeeInOrder(['Vernissage', '18:30'])->assertSee('Visible stage town');
+
+    $editor->set('selectedJournalFormData.vernissage_at', null)
+        ->set('selectedJournalFormData.hide_city', true)
+        ->call('submitSelectedJournalEdit')->assertHasNoErrors();
+    $entry->refresh();
+    expect($entry->vernissage_at)->toBeNull()
+        ->and($entry->starts_on)->toBe('2027-06')
+        ->and($entry->city)->toBe('Visible stage town')
+        ->and($entry->show_city)->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+    $editor->call('submitSelectedJournalEdit')->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($audits + 1);
 });
