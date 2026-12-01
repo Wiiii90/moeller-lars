@@ -1,12 +1,14 @@
 <?php
 
 use App\Domain\Artwork\ArtworkEditorialService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -149,4 +151,33 @@ it('unpublishes without erasing the historical publication timestamp', function 
 
     expect($result->state)->toBe('draft')
         ->and($result->published_at->equalTo($publishedAt))->toBeTrue();
+});
+
+it('shares the verified preview with Gallery readiness without weakening the publication gate', function (): void {
+    $artwork = editorialArtwork(editorialCategory());
+    $asset = editorialAsset();
+    attachEditorialPrimary($artwork, $asset);
+    $variant = testStoredImageThumbnail($asset);
+    $service = app(ArtworkPublicationService::class);
+    $load = static fn (): Artwork => $artwork->fresh(['artworkMedia.mediaAsset.variants']);
+
+    $ready = $service->readiness($load(), true, includePreview: true);
+    expect($ready['preview']?->getKey())->toBe($variant->getKey())
+        ->and($ready['media_problem'])->toBeNull()
+        ->and($ready['publication_problem'])->toBeNull();
+
+    $asset->update(['alt_text' => null]);
+    $missingAlt = $service->readiness($load(), true, includePreview: true);
+    expect($missingAlt['preview']?->getKey())->toBe($variant->getKey())
+        ->and($missingAlt['media_problem'])->toBe('ALT text required')
+        ->and($missingAlt['publication_problem'])->toBe('ALT text required')
+        ->and($service->readiness($load(), true)['preview'])->toBeNull()
+        ->and($service->canPublish($artwork))->toBeFalse();
+
+    $asset->update(['alt_text' => 'Restored alternative text']);
+    Storage::disk(config('media.disk'))->delete($variant->storage_key);
+    $missingBytes = $service->readiness($load(), true, includePreview: true);
+    expect($missingBytes['preview'])->toBeNull()
+        ->and($missingBytes['media_problem'])->toBe('Thumbnail processing required')
+        ->and($service->canPublish($artwork))->toBeFalse();
 });

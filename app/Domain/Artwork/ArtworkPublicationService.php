@@ -10,6 +10,7 @@ use App\Models\ArtworkCategory;
 use App\Models\CustomPageModule;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
+use App\Models\MediaVariant;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -93,9 +94,12 @@ final class ArtworkPublicationService
      * projection and the actual publication gate. Media eligibility is
      * independent of the Gallery's publication state (Working previews).
      *
-     * @return array{asset:?MediaAsset,media_problem:?string,publication_problem:?string}
+     * The Gallery may also need a thumbnail for an otherwise unready
+     * Artwork (for example one missing alternative text).
+     *
+     * @return array{asset:?MediaAsset,preview:?MediaVariant,media_problem:?string,publication_problem:?string}
      */
-    public function readiness(Artwork $artwork, bool $galleryPublished): array
+    public function readiness(Artwork $artwork, bool $galleryPublished, bool $includePreview = false): array
     {
         /** @var Collection<int, ArtworkMedia> $primaries */
         $primaries = $artwork->getRelation('artworkMedia')->where('role', 'primary')->values();
@@ -103,12 +107,13 @@ final class ArtworkPublicationService
         $primary = $primaries->count() === 1 ? $primaries->first() : null;
         /** @var MediaAsset|null $asset */
         $asset = $primary?->getRelationValue('mediaAsset');
-        $mediaProblem = match (true) {
-            $primaries->isEmpty() => 'Primary media required',
-            $primaries->count() !== 1 => 'Primary media is ambiguous',
-            ! $asset instanceof MediaAsset => 'Primary media unavailable',
-            default => $this->mediaReadinessProblem($asset, $primary?->getAttribute('alt_text_override')),
+        $media = match (true) {
+            $primaries->isEmpty() => ['problem' => 'Primary media required', 'preview' => null],
+            $primaries->count() !== 1 => ['problem' => 'Primary media is ambiguous', 'preview' => null],
+            ! $asset instanceof MediaAsset => ['problem' => 'Primary media unavailable', 'preview' => null],
+            default => $this->mediaReadiness($asset, $primary?->getAttribute('alt_text_override'), $includePreview),
         };
+        $mediaProblem = $media['problem'];
 
         $publicationProblem = match (true) {
             ! filled($artwork->getAttribute('title')) || ! filled($artwork->getAttribute('slug')) => 'Missing title or URL',
@@ -119,6 +124,7 @@ final class ArtworkPublicationService
 
         return [
             'asset' => $asset,
+            'preview' => $media['preview'],
             'media_problem' => $mediaProblem,
             'publication_problem' => $publicationProblem,
         ];
@@ -143,21 +149,33 @@ final class ArtworkPublicationService
 
     public function mediaReadinessProblem(MediaAsset $asset, ?string $altOverride): ?string
     {
+        return $this->mediaReadiness($asset, $altOverride)['problem'];
+    }
+
+    /** @return array{problem:?string,preview:?MediaVariant} */
+    private function mediaReadiness(MediaAsset $asset, ?string $altOverride, bool $includePreview = false): array
+    {
         if ($asset->getAttribute('state') !== 'available') {
-            return 'Primary media unavailable';
+            return ['problem' => 'Primary media unavailable', 'preview' => null];
         }
 
         $mime = (string) $asset->getAttribute('mime_type');
         if (! in_array($mime, MediaTypePolicy::VISUAL_MIME_TYPES, true)) {
-            return 'Primary media must be image or video';
+            return ['problem' => 'Primary media must be image or video', 'preview' => null];
         }
-        if (blank($altOverride) && blank($asset->getAttribute('alt_text'))) {
-            return 'ALT text required';
-        }
-        if (MediaTypePolicy::isVideo($mime)) {
-            return MediaPreviewVariant::videoPoster($asset) === null ? 'Video poster processing required' : null;
+        $missingAlt = blank($altOverride) && blank($asset->getAttribute('alt_text'));
+        if ($missingAlt && ! $includePreview) {
+            return ['problem' => 'ALT text required', 'preview' => null];
         }
 
-        return MediaPreviewVariant::imageThumbnail($asset) === null ? 'Thumbnail processing required' : null;
+        $preview = MediaPreviewVariant::preview($asset);
+        $problem = match (true) {
+            $missingAlt => 'ALT text required',
+            $preview instanceof MediaVariant => null,
+            MediaTypePolicy::isVideo($mime) => 'Video poster processing required',
+            default => 'Thumbnail processing required',
+        };
+
+        return ['problem' => $problem, 'preview' => $preview];
     }
 }
