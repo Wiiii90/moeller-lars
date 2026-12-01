@@ -167,7 +167,7 @@ The [migration plan](../migration/plan.md#forward-migration-qualification) owns 
 - migration execution is a deliberate deployment/preview step, not an implicit app-container startup side effect;
 - migration failure blocks activation of that candidate.
 
-The 1 December frozen candidate's clean-chain failure at the historical Publication backfill has been reported by Testing. See the [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) for the exact revision and evidence boundary. No release approval, schema export or protected-environment migration follows from that failed run; require an explicitly repaired and requalified candidate.
+The original 1 December frozen Dev candidate failed the historical Publication backfill. The repaired Testing candidate has a reported successful migration but incomplete overall qualification; later Testing changes remain unverified and are not integrated into Dev. See the [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) for exact revisions and evidence. No release approval, physical catalog or protected-environment migration follows from those results; the actual integrated candidate must be qualified.
 
 Data migrations may be intentionally forward-only. Rollback can require restoring the matching recoverable database/media state rather than `migrate:rollback`.
 
