@@ -44,7 +44,7 @@ trait GalleryWorkspaceUploadSettings
                 AdminPanelControl::settings('Convenience Settings', [
                     AdminControl::checkbox('gallery_delete_without_confirmation')
                         ->label(AdminHelp::label(
-                            'Delete individual Artworks without confirmation',
+                            'Delete without confirmation',
                             'Gallery deletion convenience',
                             'Skips the dialog when deleting one Artwork. The original Storage file is kept. Bulk deletion and file removal still require review.',
                         ))

@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, lease 5. Registered chat owns canonical test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; does not qualify subsequent commits.
-- **Latest imported production snapshot:** Dev `ebfabf003e76776a587cfd91840e2515561369b9` (canonical Layout media-visibility traversal, catalog formatting, prior independent PanelControl disclosure and structured Storage references). Dev active; source parity provisional; guarded BrowserProfilingSeeder is Testing-owned support. Testing-2 already owns equivalent/stronger public Layout visibility matrix: do not overwrite it with Dev's transitional version.
+- **Latest imported production snapshot:** Dev `59eb3534cbad2cd56a4b5eb3b9e33b81ddba124f` (14 source paths: native hierarchy drop slots and eligibility, shared wrapped Help labels, shortened deletion preference, unified header notifications). Dev active; source parity provisional; guarded BrowserProfilingSeeder is Testing-owned support.
 - **Verification:** source review and authored tests only. No PHP, DB, JS, browser execution, CI, deployment, transfer or release approval.
 
 ## Canonical preparation coverage

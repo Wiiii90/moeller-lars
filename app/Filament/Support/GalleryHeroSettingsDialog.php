@@ -184,11 +184,7 @@ final class GalleryHeroSettingsDialog
 
     private static function helpLabel(string $label, string $title, string $body): HtmlString
     {
-        return new HtmlString(
-            '<span class="admin-form-label-with-help">'.e($label).
-            AdminHelp::make($title, $body)->toHtml().
-            '</span>',
-        );
+        return AdminHelp::label($label, $title, $body);
     }
 
     private function heroDisplayToggle(string $field, string $label, ?Closure $persist): Toggle

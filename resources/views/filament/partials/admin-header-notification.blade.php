@@ -34,13 +34,11 @@
         </span>
     </span>
 
-    <div class="admin-header-notification__content">
+    <div class="admin-header-notification__content" data-admin-header-notification-content>
         <strong
             class="admin-header-notification__title"
             data-admin-header-notification-title
-        ></strong>
-
-        <span
+        ></strong><span
             class="admin-header-notification__separator"
             data-admin-header-notification-separator
             hidden

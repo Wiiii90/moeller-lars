@@ -144,95 +144,39 @@
 }
 
 .admin-header-notification__icon svg {
-    grid-area: 1 / 1;
+    display: block;
     width: 1rem;
     height: 1rem;
 }
 
 .admin-header-notification__content {
-    display: flex;
-    height: 100%;
+    /* One inline text flow keeps the title, separator and body on one
+     * baseline. The header grid centers that line against the status icon. */
     min-width: 0;
-    gap: .32rem;
-    align-items: center;
     overflow: hidden;
     color: var(--admin-text);
-    white-space: nowrap;
-}
-
-.admin-header-notification__title,
-.admin-header-notification__separator,
-.admin-header-notification__body {
-    display: inline-flex;
-    height: 100%;
-    min-width: 0;
-    align-items: center;
-    overflow: hidden;
-    line-height: 1;
+    font-size: var(--admin-font-size-table-support);
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
+    /* The native title tooltip preserves access to the full message on hover. */
+    pointer-events: auto;
 }
 
 .admin-header-notification__title {
-    flex: 0 1 auto;
     color: var(--admin-text);
-    font-size: var(--admin-font-size-table-support);
     font-weight: 650;
     letter-spacing: -.01em;
 }
 
 .admin-header-notification__separator {
-    flex: 0 0 auto;
     color: var(--admin-faint);
     font-size: var(--admin-font-size-table-compact);
 }
 
 .admin-header-notification__body {
-    flex: 1 1 auto;
     color: var(--admin-muted);
     font-size: var(--admin-font-size-table-compact);
-}
-
-/* Errors need the full reason, not the topbar's single-line summary.
- * Keep the existing Notification component and transport; only danger
- * messages expand the central header surface beyond its compact height. */
-.admin-header-notification[data-status="danger"] {
-    height: auto;
-    min-height: var(--admin-header-control-size);
-    padding-block: .45rem;
-    align-items: start;
-}
-
-.admin-header-notification[data-status="danger"] .admin-header-notification__content {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: .16rem;
-    overflow: visible;
-    white-space: normal;
-}
-
-.admin-header-notification[data-status="danger"] :is(
-    .admin-header-notification__title,
-    .admin-header-notification__body
-) {
-    display: block;
-    height: auto;
-    overflow: visible;
-    line-height: 1.35;
-    text-overflow: clip;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-.admin-header-notification[data-status="danger"] .admin-header-notification__body {
-    max-height: 35vh;
-    overflow-y: auto;
-}
-
-.admin-header-notification[data-status="danger"] .admin-header-notification__separator {
-    display: none;
 }
 
 .admin-header-notification[data-status="warning"] .admin-header-notification__title,
@@ -516,15 +460,6 @@
     .admin-header-notification {
         gap: .4rem;
         padding-inline: .55rem .45rem;
-    }
-
-    .admin-header-notification__body,
-    .admin-header-notification__separator {
-        display: none;
-    }
-    
-    .admin-header-notification[data-status="danger"] .admin-header-notification__body {
-        display: block;
     }
 
     .admin-header-notification__timer,
