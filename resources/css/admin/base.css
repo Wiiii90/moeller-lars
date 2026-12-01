@@ -62,19 +62,35 @@
 .admin-sidebar-tree__root > .admin-sidebar-tree__children,
 .admin-sidebar-tree__node > .admin-sidebar-tree__children {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0 !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
 }
 
-.admin-sidebar-tree__root > .admin-sidebar-tree__children,
-.admin-sidebar-tree__node > .admin-sidebar-tree__children {
-    padding: 0 0 0 var(--admin-tree-step) !important;
+/* Each child owns a real connector column on its parent's icon axis.
+ * The row and its nested list share the next column, so the same grid
+ * recursively aligns every solid or dotted trunk without negative offsets. */
+.admin-sidebar-tree__node,
+.admin-sidebar-tree__node.fi-active,
+.admin-sidebar-tree__node.fi-sidebar-item-has-active-child-items {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--admin-tree-step) minmax(0, 1fr);
+    gap: 0;
+    min-width: 0;
+    list-style: none;
 }
 
-.admin-sidebar-tree__node {
-    position: relative;
-    min-width: 0;
+.admin-sidebar-tree__node > .admin-sidebar-tree__node-row {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.admin-sidebar-tree__node > .admin-sidebar-tree__children {
+    grid-column: 2;
+    grid-row: 2;
 }
 
 .admin-sidebar-tree__node::before,
@@ -88,7 +104,7 @@
 .admin-sidebar-tree__node::before {
     top: 0;
     bottom: 0;
-    left: calc(var(--admin-tree-trunk-x) - var(--admin-tree-step));
+    left: var(--admin-tree-trunk-x);
     width: 1px;
 }
 
@@ -98,7 +114,7 @@
 
 .admin-sidebar-tree__node::after {
     top: calc(var(--admin-tree-row-height) / 2);
-    left: calc(var(--admin-tree-trunk-x) - var(--admin-tree-step));
+    left: var(--admin-tree-trunk-x);
     width: calc(var(--admin-tree-step) - var(--admin-tree-trunk-x) - var(--admin-tree-connector-gap));
     height: 1px;
 }

@@ -260,14 +260,11 @@ html.fi select option:disabled {
 }
 
 /*
- * Filament 5 changes active sidebar items to flex columns with a .25rem row gap.
- * The Pages tree owns its own row/children geometry, so active and inactive tree
- * wrappers must keep the same list-item layout.
+ * The Pages root retains list-item layout in active states. Its descendants
+ * own their recursive connector grid in base.css, including active states.
  */
 .admin-sidebar-tree__root.fi-active,
-.admin-sidebar-tree__root.fi-sidebar-item-has-active-child-items,
-.admin-sidebar-tree__node.fi-active,
-.admin-sidebar-tree__node.fi-sidebar-item-has-active-child-items {
+.admin-sidebar-tree__root.fi-sidebar-item-has-active-child-items {
     display: list-item !important;
     gap: 0 !important;
     list-style: none !important;

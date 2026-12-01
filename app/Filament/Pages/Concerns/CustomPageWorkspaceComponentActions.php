@@ -625,7 +625,7 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete component?',
-            'The component and any editor page it owns will be removed from Working. The LIVE site will not change until you commit.',
+            'The component and any editor page it owns will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
@@ -665,7 +665,7 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete items?',
-            'The selected components and any editor pages they own will be removed from Working. The LIVE site will not change until you commit.',
+            'The selected components and any editor pages they own will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
