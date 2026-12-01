@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MediaAssets\Pages;
 use App\Domain\Content\RegionalFormats;
 
 use App\Domain\Admin\AdminMediaUploadFeedback;
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaDeletionOptions;
@@ -408,8 +409,9 @@ final class ListMediaAssets extends Page
                     }
                 }
 
+                $preferenceSaved = true;
                 if ($confirmedChoices !== []) {
-                    $this->rememberArtworkDeletionChoice(new MediaDeletionOptions(
+                    $preferenceSaved = $this->rememberArtworkDeletionChoice(new MediaDeletionOptions(
                         deleteArtworkIds: array_merge(...array_map(
                             static fn (MediaDeletionOptions $choice): array => $choice->deleteArtworkIds,
                             $confirmedChoices,
@@ -427,16 +429,22 @@ final class ListMediaAssets extends Page
                     $this->refreshStorageOverviewAfterMutation();
                 }
 
-                if ($failed !== []) {
+                if ($failed !== [] || ! $preferenceSaved) {
                     $details = array_slice(array_values(array_unique($failed)), 0, 4);
                     if (count($failed) > 4) {
                         $details[] = '+'.(count($failed) - 4).' more';
+                    }
+                    if (! $preferenceSaved) {
+                        $details[] = 'The deletion preference could not be saved.';
                     }
 
                     app(AdminNotifier::class)->notification(
                         title: 'Some selected files need attention',
                         body: $deleted.' deleted. '.implode(' ', $details),
                         status: 'warning',
+                        activity: $deleted > 0
+                            ? AdminNotificationActivity::ActionSummary
+                            : AdminNotificationActivity::Canonical,
                     );
 
                     return;
@@ -513,6 +521,7 @@ final class ListMediaAssets extends Page
                     'action_url' => MediaAssetResource::getUrl('index'),
                     'action_label' => 'Open Storage',
                 ],
+                activity: AdminNotificationActivity::Independent,
             );
         } catch (Throwable $notificationException) {
             report($notificationException);
@@ -949,12 +958,13 @@ final class ListMediaAssets extends Page
     private function deleteAsset(MediaAsset $asset, array $data): bool
     {
         $assetId = (int) $asset->getKey();
+        $preferenceSaved = true;
 
         try {
             $options = $this->deletionOptionsFromConfirmedForm($this->assetReferences($asset), $data);
             $changed = app(MediaAssetEditorialService::class)->delete($asset, $options);
             if ($changed && $options->reviewedPrimaryArtworkIds !== []) {
-                $this->rememberArtworkDeletionChoice($options);
+                $preferenceSaved = $this->rememberArtworkDeletionChoice($options);
             }
         } catch (Throwable $exception) {
             if (! $exception instanceof ValidationException) {
@@ -982,6 +992,7 @@ final class ListMediaAssets extends Page
                                 'entity_type' => 'media_asset',
                                 'entity_id' => $assetId,
                             ],
+                            activity: AdminNotificationActivity::ActionSummary,
                         );
                     } catch (Throwable $notificationException) {
                         report($notificationException);
@@ -1007,8 +1018,12 @@ final class ListMediaAssets extends Page
         $this->refreshStorageOverviewAfterMutation();
         if ($changed) {
             app(AdminNotifier::class)->notification(
-                title: 'File deleted',
-                status: 'success',
+                title: $preferenceSaved ? 'File deleted' : 'File deleted; preference not saved',
+                body: $preferenceSaved ? null : 'The deletion preference could not be saved.',
+                status: $preferenceSaved ? 'success' : 'warning',
+                activity: $preferenceSaved
+                    ? AdminNotificationActivity::Canonical
+                    : AdminNotificationActivity::ActionSummary,
             );
         }
 
@@ -1224,7 +1239,7 @@ final class ListMediaAssets extends Page
         return hash('sha256', json_encode($identities, JSON_THROW_ON_ERROR));
     }
 
-    private function rememberArtworkDeletionChoice(MediaDeletionOptions $options): void
+    private function rememberArtworkDeletionChoice(MediaDeletionOptions $options): bool
     {
         // A mixed selection has a conservative unchecked default next time.
         $remember = $options->deleteArtworkIds !== []
@@ -1233,7 +1248,7 @@ final class ListMediaAssets extends Page
         $user = auth()->user();
         if (! $user instanceof User
             || (bool) $user->getAttribute('storage_delete_related_artworks') === $remember) {
-            return;
+            return true;
         }
 
         try {
@@ -1241,14 +1256,14 @@ final class ListMediaAssets extends Page
                 'storage_delete_related_artworks' => $remember,
             ]);
             $user->setAttribute('storage_delete_related_artworks', $remember);
+
+            return true;
         } catch (Throwable $exception) {
-            // File deletion is already committed; a preference failure must
-            // not masquerade as a failed or rolled-back Storage delete.
+            // The caller reports the preference failure in the single result
+            // of the already committed deletion, without losing its Activity.
             report($exception);
-            app(AdminNotifier::class)->notification(
-                title: 'File deleted; preference not saved',
-                status: 'warning',
-            );
+
+            return false;
         }
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
@@ -1208,6 +1209,9 @@ final class SitePages extends Page
                 ? $changed.' changed, '.$blocked.' blocked by page safety rules'
                 : $changed.' changed',
             status: $blocked > 0 ? 'warning' : 'success',
+            activity: $changed > 0 && $blocked > 0
+                ? AdminNotificationActivity::ActionSummary
+                : AdminNotificationActivity::Canonical,
         );
     }
 }
