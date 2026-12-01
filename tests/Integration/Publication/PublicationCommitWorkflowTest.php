@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Admin\AdminSettingsService;
+use App\Domain\Content\BlogEditorialService;
+use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationSnapshot;
 use App\Filament\Support\AdminActivityFeed;
@@ -12,6 +15,7 @@ use App\Models\PublicationCheckpointEvent;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -296,4 +300,51 @@ it('rolls back an interrupted incremental Commit without changing LIVE or the st
         ->and((int) app(\App\Domain\Publication\PublicationVersionService::class)
             ->currentLiveCheckpoint()?->getKey())->toBe((int) $live->getKey())
         ->and($publication->hasPendingChanges())->toBeTrue();
+});
+
+it('publishes Blog reorder and unpublish together without exposing Working changes early', function (): void {
+    publicationWorkflowUseRenderableHome();
+    $sections = app(SiteSectionEditorialService::class);
+    $section = $sections->createJournal('Publication order journal', 'publication-order-journal', JournalTemplate::Blog->value);
+    $sections->updatePlacement($section, 'published', null);
+    $editor = app(BlogEditorialService::class);
+    $posts = [];
+    foreach (['First authored entry', 'Second authored entry', 'Withdrawn authored entry'] as $title) {
+        $posts[] = $editor->publish($editor->createDraft([
+            'site_section_id' => $section->id,
+            'title' => $title,
+            'body' => 'Publication ordering fixture.',
+        ]));
+    }
+    [$first, $second, $withdrawn] = $posts;
+    $publication = app(PublicationService::class);
+    expect($publication->commit($this->actor, 'Publish baseline order'))->not->toBeNull();
+
+    $index = route('site.section', ['section' => $section->slug]);
+    $preview = route('preview.site.section', ['section' => $section->slug]);
+    $detail = route('journal.show', ['section' => $section->slug, 'slug' => $withdrawn->id]);
+    $before = [$withdrawn->title, $second->title, $first->title];
+    $after = [$first->title, $second->title];
+
+    Auth::guard('web')->logout();
+    $this->get($index)->assertOk()->assertSeeInOrder($before);
+    $this->get($detail)->assertOk()->assertSee($withdrawn->title);
+
+    $this->actingAs($this->actor, 'web');
+    expect($editor->move($first->fresh(), 'up'))->toBeTrue();
+    $editor->unpublish($withdrawn->fresh());
+    expect($publication->hasPendingChanges())->toBeTrue();
+    $this->get($preview)->assertOk()->assertSeeInOrder($after)->assertDontSee($withdrawn->title);
+
+    Auth::guard('web')->logout();
+    $this->get($index)->assertOk()->assertSeeInOrder($before);
+    $this->get($detail)->assertOk()->assertSee($withdrawn->title);
+
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Publish reordered visible entries'))->not->toBeNull()
+        ->and($publication->hasPendingChanges())->toBeFalse();
+
+    Auth::guard('web')->logout();
+    $this->get($index)->assertOk()->assertSeeInOrder($after)->assertDontSee($withdrawn->title);
+    $this->get($detail)->assertNotFound();
 });
