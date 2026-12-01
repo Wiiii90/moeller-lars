@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
@@ -63,6 +63,7 @@ test('long admin pages retain their scrollbar and background position through a 
     // wheel input over the restored document, not a nested editor scroller.
     await expect(open).toBeInViewport({ ratio: 1 });
     await open.hover();
+    expect((await geometry(page)).scrollY).toBe(before.scrollY);
     await page.mouse.wheel(0, wheelDelta);
     await expect.poll(() => page.evaluate(() => window.scrollY),
         { message: 'Document wheel scrolling must work again after closing the modal' }).not.toBe(before.scrollY);
@@ -109,13 +110,18 @@ test('Dashboard dialog stays positioned and background stays locked after checkb
     const before = await window.boundingBox();
     expect(before).not.toBeNull();
 
-    const checkbox = modal.getByRole('switch', { name: 'Delete without confirmation' });
-    const initial = (await checkbox.getAttribute('aria-checked')) === 'true';
+    const checkbox = modal.getByRole('checkbox', { name: 'Delete without confirmation', exact: true });
+    const initial = await checkbox.isChecked();
+    const setCheckbox = async checked => {
+        const saved = page.waitForResponse(response => updatesLivewireField(response.request(), 'delete_without_confirmation'));
+        await checkbox.setChecked(checked);
+        expect((await saved).ok(), 'Dashboard settings autosave must succeed').toBe(true);
+        await expect(checkbox).toBeChecked({ checked });
+        await page.waitForLoadState('networkidle');
+    };
 
     try {
-        await checkbox.click();
-        await expect(checkbox).toHaveAttribute('aria-checked', String(!initial));
-        await page.waitForLoadState('networkidle');
+        await setCheckbox(!initial);
 
         const after = await window.boundingBox();
         expect(after).not.toBeNull();
@@ -137,10 +143,8 @@ test('Dashboard dialog stays positioned and background stays locked after checkb
         expect(scrollAfter.y).toBe(scrollBefore);
         expect(scrollAfter.events, 'Backdrop wheel event chained to document scrollbar').toBe(0);
     } finally {
-        if (await checkbox.isVisible() && ((await checkbox.getAttribute('aria-checked')) === 'true') !== initial) {
-            await checkbox.click();
-            await expect(checkbox).toHaveAttribute('aria-checked', String(initial));
-            await page.waitForLoadState('networkidle');
+        if (await checkbox.isVisible() && (await checkbox.isChecked()) !== initial) {
+            await setCheckbox(initial);
         }
         await page.keyboard.press('Escape');
         await expect(modal).toBeHidden();

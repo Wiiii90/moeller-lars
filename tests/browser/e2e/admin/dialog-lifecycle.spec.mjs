@@ -31,13 +31,20 @@ test('the page is scrollable again after dismissing an open modal', async ({ pag
   const viewport = await page.evaluate(() => document.scrollingElement.clientHeight);
   expect(height, 'The fixture must have scrollable content').toBeGreaterThan(viewport);
 
-  await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
+  const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
+  await open.click();
   await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden();
 
-  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
-  await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).toBeGreaterThan(0);
+  await open.hover();
+  const before = await page.evaluate(() => ({
+    top: document.scrollingElement.scrollTop,
+    remaining: document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight - document.scrollingElement.scrollTop,
+  }));
+  expect(Math.max(before.top, before.remaining)).toBeGreaterThan(0);
+  await page.mouse.wheel(0, before.top > before.remaining ? -420 : 420);
+  await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).not.toBe(before.top);
 });
 
 test('admin modal closes from sidebar, topbar and outer page background', async ({ page }) => {
@@ -87,7 +94,10 @@ test('shared Admin Help remains a single keyboard- and pointer-accessible native
 
   // Keyboard activation must use the same accessible trigger, not a separate
   // tooltip implementation. Escape dismisses without navigating the editor.
+  await second.focus();
+  await expect(second).toBeFocused();
   await first.focus();
+  await expect(first).toBeFocused();
   await expect(firstPopover).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(firstPopover).toBeHidden();

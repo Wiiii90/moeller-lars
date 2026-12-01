@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 // The count and ordering of editorial fields are not a responsive UI contract.
 // A single Filters group must survive the transition from compact to inline.
@@ -46,7 +46,8 @@ for (const path of workspaces) {
     if (path === '/admin/activity' || path === '/admin/storage') {
       const filter = path === '/admin/activity' ? filters.getByLabel('Area') : filters.getByLabel('Type');
       const value = path === '/admin/activity' ? 'Publication' : 'image';
-      const update = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/update'));
+      const field = path === '/admin/activity' ? 'areaFilter' : 'type';
+      const update = page.waitForResponse(response => updatesLivewireField(response.request(), field));
       await filter.selectOption(value);
       expect((await update).ok(), 'Responsive filter change must complete its Livewire update').toBe(true);
       await expect(filter).toHaveValue(value);
