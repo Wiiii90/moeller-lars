@@ -242,7 +242,7 @@ try {
                 $exporter = Join-Path $runtimeRoot 'scripts/export-architecture-postgres.php'
                 New-Item -ItemType Directory -Path (Split-Path -Parent $exporter) | Out-Null
                 Copy-Item -LiteralPath 'scripts/export-architecture-postgres.php' -Destination $exporter
-                Invoke-QualificationPhp $exporter --write
+                Invoke-QualificationPhp "$runtimeRoot/scripts/export-architecture-postgres.php" --write
                 if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog export failed.' }
                 $catalog = Join-Path $runtimeRoot 'docs/architecture/generated/postgresql-catalog.json'
                 Copy-Item -LiteralPath $catalog -Destination $reportDirectory
