@@ -1,14 +1,16 @@
 <?php
 
 use App\Domain\Admin\AdminActivityNotificationContext;
-use App\Domain\Content\HomePresentationResolver;
-use App\Domain\Content\HomeRoutingSettingsService;
+use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
+use App\Models\BlogPost;
+use App\Models\Exhibition;
 use App\Models\AuditEvent;
 use App\Models\SiteSection;
 use Filament\Facades\Filament;
@@ -29,6 +31,7 @@ it('derives the six wide metrics and compact navigation count from real SiteSect
     $service->updatePlacement($parent, 'published', null);
     app(SiteSectionOrderService::class)->moveTo($child, (int) $parent->getKey(), 0);
 
+    $service->updateHomeNavigationVisibility(SiteSection::query()->where('is_home', true)->sole(), true);
     $metrics = Livewire::test(SitePages::class)->get('metrics');
 
     expect($metrics)->toBe([
@@ -37,18 +40,15 @@ it('derives the six wide metrics and compact navigation count from real SiteSect
         'unpublished' => SiteSection::query()->where('state', '!=', 'published')->count(),
         'top_level' => SiteSection::query()->whereNull('parent_id')->count(),
         'children' => SiteSection::query()->whereNotNull('parent_id')->count(),
-        'navigation' => SiteSection::query()->where('state', 'published')->count(),
+        'navigation' => SiteSection::query()->where('state', 'published')->where(fn ($query) => $query->where('is_home', false)->orWhere('show_in_navigation', true))->count(),
         'galleries' => SiteSection::query()->where('type', SiteSectionType::Gallery->value)->count(),
     ]);
 
     Livewire::test(SitePages::class)->assertSee('In navigation');
 
-    // Skip Home hides Home from the public navigation, not from Published.
-    app(HomeRoutingSettingsService::class)->update(
-        app(HomePresentationResolver::class)->settings(),
-        true,
-        null,
-    );
+    // Home visibility is independent of its Published state.
+    $home = SiteSection::query()->where('is_home', true)->sole();
+    $service->updateHomeNavigationVisibility($home, false);
     $skipHomeMetrics = Livewire::test(SitePages::class)->get('metrics');
     expect($skipHomeMetrics['published'])->toBe($metrics['published'])
         ->and($skipHomeMetrics['navigation'])->toBe($metrics['navigation'] - 1);
@@ -210,4 +210,56 @@ it('remembers Pages filters across visits without retaining row selections', fun
         ->assertSet('perPage', 50)
         ->assertSet('statusFilter', 'published')
         ->assertSet('selectedSectionIds', []);
+});
+
+it('batches page content deletion prerequisites across roots and ordinary children', function (): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    $pages = app(SiteSectionEditorialService::class);
+    $galleries = app(GalleryEditorialService::class);
+    $parent = $pages->createCustomPage('Deletion prerequisite parent', 'deletion-prerequisite-parent');
+    $occupied = $galleries->create(['name' => 'Occupied Gallery', 'slug' => 'occupied-deletion-gallery']);
+    $empty = $galleries->create(['name' => 'Empty Gallery', 'slug' => 'empty-deletion-gallery']);
+    $occupiedPage = SiteSection::query()->where('artwork_category_id', $occupied->getKey())->firstOrFail();
+    $emptyPage = SiteSection::query()->where('artwork_category_id', $empty->getKey())->firstOrFail();
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $occupied->getKey(),
+        'title' => 'Retained artwork',
+        'slug' => 'retained-deletion-artwork',
+        'state' => 'draft',
+        'position' => 1,
+    ]);
+    $blog = $pages->createJournal('Occupied Blog', 'occupied-deletion-blog', JournalTemplate::Blog->value);
+    $exhibition = $pages->createJournal('Occupied Exhibitions', 'occupied-deletion-exhibitions', JournalTemplate::Exhibitions->value);
+    $emptyJournal = $pages->createJournal('Empty Journal', 'empty-deletion-journal', JournalTemplate::Blog->value);
+    app(SiteSectionOrderService::class)->moveTo($blog, (int) $parent->getKey(), 0);
+
+    // Inactive-template entries still prevent deletion of a Journal.
+    $post = BlogPost::query()->create([
+        'site_section_id' => $exhibition->getKey(),
+        'title' => 'Retained post', 'slug' => 'retained-deletion-post',
+        'state' => 'draft', 'position' => 1,
+    ]);
+    $entry = Exhibition::query()->create([
+        'site_section_id' => $blog->getKey(),
+        'title' => 'Retained exhibition', 'slug' => 'retained-deletion-exhibition',
+        'state' => 'draft',
+    ]);
+
+    $component = Livewire::test(SitePages::class);
+    $rows = collect($component->get('filteredRows'))->keyBy('id');
+    expect($rows[$occupiedPage->getKey()]['delete_help'])->toBe('Remove the Gallery artworks before deleting')
+        ->and($rows[$emptyPage->getKey()]['delete_available'])->toBeTrue()
+        ->and($rows[$blog->getKey()]['delete_help'])->toBe('Remove the Journal entries before deleting')
+        ->and($rows[$exhibition->getKey()]['delete_help'])->toBe('Remove the Journal entries before deleting')
+        ->and($rows[$emptyJournal->getKey()]['delete_available'])->toBeTrue();
+
+    $artwork->delete();
+    $post->delete();
+    $entry->delete();
+    $component = Livewire::test(SitePages::class)->set('search', 'Occupied');
+    $rows = collect($component->get('filteredRows'))->keyBy('id');
+    foreach ([$occupiedPage, $blog, $exhibition] as $page) {
+        expect($rows[$page->getKey()]['delete_available'])->toBeTrue()
+            ->and($rows[$page->getKey()]['delete_help'])->toBeNull();
+    }
 });

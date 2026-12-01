@@ -9,6 +9,7 @@ use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\Exhibition;
+use App\Models\JournalEntryMedia;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
@@ -18,6 +19,7 @@ use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -362,7 +364,7 @@ it('filters Exhibition timing using the exact same partial-date certainty as the
 
         $page = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()]);
         foreach ([
-            'unknown' => ['Year only', 'Month only', 'Undated'],
+            'unknown' => ['Month only', 'Year only', 'Undated'],
             'current' => ['Exact current'],
             'upcoming' => ['Future month'],
             'past' => ['Past month'],
@@ -474,4 +476,65 @@ it('previews and discards Selected Exhibition changes without persisting them, t
         ->and(AuditEvent::query()->count())->toBe($audits + 1);
     $editor->call('submitSelectedJournalEdit')->assertNotDispatched('admin-header-notification');
     expect(AuditEvent::query()->count())->toBe($audits + 1);
+});
+
+it('paginates canonical Exhibition chronology and preserves cover and summary projection', function (): void {
+    Carbon::setTestNow('2027-06-12 12:00:00');
+    Storage::fake(config('media.disk'));
+    try {
+        $section = app(SiteSectionEditorialService::class)->createJournal(
+            'Paginated exhibitions', 'paginated-exhibitions', JournalTemplate::Exhibitions->value,
+        );
+        $ids = [];
+        // Equal dates retain ascending saved IDs regardless of position.
+        foreach (range(1, 26) as $index) {
+            $entry = Exhibition::query()->create([
+                'site_section_id' => $section->getKey(),
+                'title' => 'Exhibition '.$index,
+                'slug' => 'paginated-exhibition-'.$index,
+                'state' => 'draft',
+                'starts_on' => '2027-07',
+                'organizer' => 'Hidden organizer',
+                'venue' => 'Visible venue',
+                'show_organizer' => false,
+                'show_venue' => true,
+            ]);
+            $ids[] = (int) $entry->getKey();
+        }
+
+        $asset = MediaAsset::query()->create([
+            'storage_key' => 'originals/paginated-cover.jpg',
+            'original_filename' => 'paginated-cover.jpg',
+            'mime_type' => 'image/jpeg',
+            'byte_size' => 4,
+            'sha256' => hash('sha256', 'paginated-cover-original'),
+            'state' => 'available', 'alt_text' => 'Paginated cover',
+        ]);
+        $variant = testStoredImageThumbnail($asset);
+        JournalEntryMedia::query()->create([
+            'exhibition_id' => $ids[25],
+            'media_asset_id' => $asset->getKey(),
+            'role' => JournalEntryMedia::ROLE_COVER,
+            'position' => 0,
+        ]);
+
+        $page = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
+            ->set('pageSize', 25)
+            ->set('timingFilter', 'upcoming')
+            ->assertSet('total', 26)
+            ->assertSet('pages', 2);
+        expect(array_column($page->get('exhibitions'), 'id'))->toBe(array_slice($ids, 0, 25));
+
+        $page->call('nextPage')->assertSet('page', 2);
+        $rows = array_values($page->get('exhibitions'));
+        expect(array_column($rows, 'id'))->toBe([$ids[25]])
+            ->and($rows[0]['location'])->toBe('Visible venue')
+            ->and($rows[0]['thumbnail_url'])->toBe(route('admin.media.variant', $variant))
+            ->and($rows[0]['timing'])->toBe('upcoming');
+
+        $page->set('search', 'not present')->assertSet('total', 0)->assertSet('page', 1)->assertSet('pages', 1);
+        expect($page->get('exhibitions'))->toBe([]);
+    } finally {
+        Carbon::setTestNow();
+    }
 });
