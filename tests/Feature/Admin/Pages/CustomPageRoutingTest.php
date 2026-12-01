@@ -10,6 +10,7 @@ use App\Filament\Pages\CustomPageWorkspace;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Pages\GalleryHeroWorkspace;
 use App\Filament\Pages\JournalWorkspace;
+use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
@@ -33,29 +34,29 @@ beforeEach(function (): void {
 
 require_once __DIR__.'/CustomPageFixtures.php';
 
-it('updates Custom Page identity placement and flat public path through the canonical page settings action', function (): void {
+it('updates Custom Page identity placement and flat public path through the canonical Pages Edit action', function (): void {
     $sections = app(SiteSectionEditorialService::class);
     $parent = $sections->createNavigationGroup('About');
     [$section] = customPageWorkspaceRecord('Original title', 'original-page-slug');
+    $sections->updatePlacement($section, 'published', null);
     app(AdminActivityNotificationContext::class)->discard();
     $auditCount = AuditEvent::query()->count();
 
-    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('pageSettings')
+    $editor = Livewire::test(SitePages::class)
+        ->mountAction('editPage', ['section' => $section->id])
         ->fillForm([
-            'title' => 'Updated title',
-            'navigation_label' => 'Short label',
+            'name' => 'Updated title',
             'slug' => 'updated-page-slug',
-            'publication_state' => 'published',
             'parent_id' => $parent->id,
+            'position' => 1,
         ])
         ->callMountedAction()
         ->assertHasNoFormErrors()
-        ->assertSet('pageTitle', 'Updated title')->assertSee('Updated title');
+        ->assertSee('Updated title');
 
     $fresh = $section->fresh();
     expect($fresh->title)->toBe('Updated title')
-        ->and($fresh->navigation_label)->toBe('Short label')
+        ->and($fresh->navigation_label)->toBe('Updated title')
         ->and($fresh->slug)->toBe('updated-page-slug')
         ->and($fresh->state)->toBe('published')
         ->and((int) $fresh->parent_id)->toBe((int) $parent->id)
@@ -73,7 +74,7 @@ it('keeps duplicate Custom Page slug errors in the mounted form and rolls back t
     customPageWorkspaceRecord('Reserved', 'routing-reserved');
     $auditCount = AuditEvent::query()->count();
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('pageSettings')->fillForm(['title' => 'Rejected title', 'slug' => 'routing-reserved'])
+        ->mountAction('pageSettings')->fillForm(['name' => 'Rejected title', 'slug' => 'routing-reserved'])
         ->callMountedAction()->assertHasFormErrors(['slug'])->assertNotDispatched('admin-header-notification');
     expect($section->fresh()->title)->toBe('Original')->and($section->fresh()->slug)->toBe('routing-original')
         ->and(AuditEvent::query()->count())->toBe($auditCount)
