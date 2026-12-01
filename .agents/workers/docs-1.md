@@ -2,6 +2,9 @@
 
 **Slot:** `docs-1`, lease **6** on the [Docs roster](../roster.md). Replacement chat explicitly resumes the existing assignment on 1 December 2026.
 
+**Owner-declared Dev freeze:** Frozen candidate `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` (1 December 2026). Stop broad source chasing; reconcile only this pinned candidate, approved test repairs and directly affected permanent documentation. Begin final source/ownership/English/link review now; native generators, database access and selective publication still need their separate authorizations.
+
+
 ## Assignment
 
 Continue bounded source-first reconciliation of current `dev` behavior into existing canonical documentation and shared worker methods on `docs`. Consolidate obsolete prose and links rather than create parallel owners. Docs Worker 2 owns navigation/hierarchy and adjacent listing projections; Docs Worker 3 owns migration/release invariants. Coordinate overlapping files.

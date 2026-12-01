@@ -2,6 +2,9 @@
 
 **Slot:** `docs-3`, lease **7** on the [Docs roster](../roster.md).
 
+**Owner-declared Dev freeze:** Exact candidate `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` (1 December 2026). The source-only physical schema/FK/ER checklist is prepared; now reconcile it against this exact SHA with Docs-1, and arrange the existing catalog exporter/physical diagram only after separately authorized isolated PostgreSQL 17 execution with Testing-1. Never use Validation/Preview as a disposable target or claim physical schema/bloat proof before execution.
+
+
 ## Assignment
 
 Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified documentation reconciliation. Own the migration invariants, adjacent cutover plan and newly assigned physical PostgreSQL/ER qualification; Docs Worker 1 coordinates canonical model and final publication, Docs Worker 2 owns navigation. Coordinate shared model/schema documents with Docs-1.

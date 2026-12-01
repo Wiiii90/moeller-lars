@@ -2,6 +2,9 @@
 
 **Slot:** `docs-2`, lease **5** on the [Docs roster](../roster.md).
 
+**Owner-declared Dev freeze:** Exact candidate `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` (1 December 2026). The assigned navigation/hierarchy/performance documentation was already source-reviewed through this SHA. No additional feature exploration: assist Docs-1 only with finite final inconsistencies or links; Docs-3 owns the physical SQL diagram. No native checks, database access or transfer implicitly authorized.
+
+
 ## Assignment
 
 Support Docs Worker 1 with non-duplicative, bounded navigation/hierarchy, dialog and adjacent performance reconciliation. Docs-1 coordinates canonical documentation and final transfer; Docs-3 owns the physical PostgreSQL catalog/FK/ER audit, migration and compatibility. Testing-1 owns isolated database execution. Do not duplicate those assignments.
