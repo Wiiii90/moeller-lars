@@ -1,6 +1,6 @@
 # Dev Worker 4 — Gallery/Artwork
 
-**Lease:** 46  
+**Lease:** 55  
 **Branch:** dev  
 **State:** Active — shared Catalog Combo now resets on Filament modal close and removes inactive teleported option DOM; editor/browser acceptance still pending. Edit close-only persistence and Materials remain separate.
 
@@ -30,13 +30,6 @@
 - Public Artwork detail view gates safe Rich Text rendering and meta description with the same boolean; with switch off, no narrative HTML and no description content in SEO meta. Existing nonempty-content detection remains. Removed only the directly hardcoded `border-top` and associated `padding-top` in `.artwork-detail__narrative` CSS, leaving margin and other shared dividers untouched.
 - Layout inspection: `.artwork-detail__narrative` was already `width:100%`; its container is the General-owned Content track within public Page padding. The previously accepted fitted-media-width cap applies only to actual image and caption, not this narrative. No width patch introduced; narrow text may simply reflect short authored paragraphs or General's configured content inset.
 - Static source checks passed for all touched paths, canonical Exhibition control, public view/meta, migration/PublicationSnapshot and layout. Commit `929ff5f08ce8900b4302cad83b83137f16a1707e`. No local PHP/database runtime, migrations, tests, browser acceptance, CI or deployment. Test Worker should verify existing description preserved on migration; enable/disable and re-enable retaining Rich Text; Public/Preview/Committed publication, meta, rich-media body and absent line; unaffected Create/Stage; visual alignment in different viewport widths.
-
-## Current task (2026-12-01) — Artwork Edit Description panel
-
-- User requested the existing Description Rich Text field in the **Edit Artwork** dialog to use the established Admin PanelControl presentation, visually consistent with Exhibition Description.
-- The canonical Exhibition panel is `AdminPanelControl::make('Description', 'description_enabled', ...)` because Exhibitions persist a separate public description visibility flag. Artworks currently have no such flag and render only authored nonempty descriptions. Creating a new persisted visibility toggle to satisfy a visual request would alter data/public semantics.
-- Reused the shared **disclosure-only** `AdminPanelControl::settings('Description', ... columns: 1)` in the canonical `ArtworkEditDialog::schema()` for non-compact **Edit** paths only, embedding the existing `AdminRichText::schema('description', ... maxLength:10000)` with `hideLabel: true` and `panelEmbedded: true`. The expanded panel appears like the established Admin option panels without inventing a form field, persistence flag, or new CSS. Add Artwork and compact Stage edit remain unchanged.
-- Source-only validation: full Edit schema, unchanged `description` name/maxlength/validator, shared PanelControl implementation and Exhibition reference inspected. No PHP/browser runtime, tests, CI or deployment. Browser acceptance pending for rich-editor initialization, expand/collapse, saved description, media popup positioning and Edit modal layout.
 
 ## Current task (2026-11-30) — Validation Dummy Hero Gallery falsely shows Unavailable Artwork
 
@@ -154,6 +147,8 @@
 - Pending durable Docs consolidation: accepted Gallery Stage lifecycle, safe Discard, List/Dense date/action semantics, Storage media deletion choices and the Public Gallery's single media/caption track. See `docs/public/site.md` for the existing public Gallery contract; its 2026-11-21 source-only qualification is not browser acceptance.
 
 ## Next
+
+Current priority: verify the catalog popup correction after native dialog closure, coordinate the close-only persistence contract with Dev Worker 8, then reuse the canonical catalog field for Gallery Materials. The following Gallery acceptance checks remain outstanding but are secondary to this priority.
 
 1. Verify Public Gallery, Artwork detail and Artwork-backed Hero captions display only the year when the underlying date has optional month/day; confirm empty dates remain absent and Admin editing/filters still retain the full date.
 2. Verify native player Download action is absent in supporting browsers for Gallery, detail, Journal, Custom Pages and fullscreen Viewer, including dynamically appended Gallery cards and public navigation; confirm playback controls remain usable. Unsupported browser menus cannot be suppressed by this hint.
