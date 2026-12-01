@@ -16,8 +16,10 @@ function snapshot(template) {
     const table = { blog: 'blog_posts', exhibitions: 'exhibitions' }[template];
     expect(table).toBeTruthy();
     const section = `(select id from public.site_sections where slug='browser-sort-${template}')`;
-    const entries = schema => `(select json_agg(e order by e.position,e.id) from
-        (select id,title,position from ${schema}.${table} where site_section_id=${section}) e)`;
+    const fields = template === 'blog' ? 'id,title,position' : 'id,title,starts_on,ends_on';
+    const order = template === 'blog' ? 'e.position,e.id' : 'e.id';
+    const entries = schema => `(select json_agg(e order by ${order}) from
+        (select ${fields} from ${schema}.${table} where site_section_id=${section}) e)`;
     const query = `select json_build_object('section',${section},'working',${entries('public')},
         'committed',${entries('committed')},'audits',(select count(*) from audit_events),
         'lastAudit',(select json_build_object('id',id,'action',action) from audit_events order by id desc limit 1),
@@ -44,7 +46,7 @@ async function changed(page, template, before, eventCount, expectedIds) {
     await expect.poll(() => events(page)).toBe(eventCount + 1);
     const after = snapshot(template);
     expect(after.audits).toBe(before.audits + 1);
-    expect(after.lastAudit.action).toBe(template === 'blog' ? 'blog_post.reordered' : 'exhibition.reordered');
+    expect(after.lastAudit.action).toBe('blog_post.reordered');
     const added = after.notifications.filter(n => !before.notifications.some(old => old.id === n.id));
     expect(added).toHaveLength(1);
     expect(added[0]).toMatchObject({ status: 'success', source_id: `activity:${after.lastAudit.id}` });
@@ -60,78 +62,114 @@ async function dragBefore(page, source, target) {
     await handle(page, source).dragTo(row(page, target), { targetPosition: { x: 15, y: 12 } });
 }
 
-for (const template of ['blog', 'exhibitions']) {
-    test(`Journal ${template}: native drag, filter and pagination guards preserve canonical Working order`, async ({ page }) => {
-        await page.addInitScript(() => {
-            window.journalOrderFeedback = [];
-            window.addEventListener('admin-header-notification', event => window.journalOrderFeedback.push(event.detail));
-        });
-        await signIn(page);
-        let state = snapshot(template);
-        expect(state.working).toHaveLength(26);
-        await page.goto(`/admin/pages/journal/${state.section}`);
+test('Blog: native drag, filter and pagination guards preserve canonical Working order', async ({ page }) => {
+    const template = 'blog';
+    await page.addInitScript(() => {
+        window.journalOrderFeedback = [];
+        window.addEventListener('admin-header-notification', event => window.journalOrderFeedback.push(event.detail));
+    });
+    await signIn(page);
+    let state = snapshot(template);
+    expect(state.working).toHaveLength(26);
+    await page.goto(`/admin/pages/journal/${state.section}`);
+    await projection(page, state.working);
+    const [first, second, third] = state.working;
+    await dragBefore(page, third, first);
+    state = await changed(page, template, state, 0, [third.id, first.id, second.id, ...state.working.slice(3).map(e => e.id)]);
+    expect(state.working).not.toEqual(state.committed);
+    await page.reload();
+    await projection(page, state.working);
+    expect(snapshot(template)).toEqual(state);
+
+    await expect(row(page, state.working[0]).getByRole('button', { name: `Move ${state.working[0].title} up`, exact: true })).toBeDisabled();
+    const last = state.working.at(-1);
+    await expect(row(page, last).getByRole('button', { name: `Move ${last.title} down`, exact: true })).toBeDisabled();
+    await handle(page, third).dragTo(row(page, third), { targetPosition: { x: 15, y: 20 } });
+    expect(snapshot(template)).toEqual(state);
+    expect(await events(page)).toBe(0);
+
+    const search = page.getByPlaceholder('Title or excerpt');
+    const clear = page.getByRole('button', { name: 'Clear', exact: true });
+    await search.fill(`Browser ${template} entry`);
+    for (const control of await page.getByRole('button', { name: /^Drag Browser/ }).all()) await expect(control).toBeDisabled();
+    // Explicit moves remain canonical and usable while Drag is unavailable.
+    await row(page, third).getByRole('button', { name: `Move ${third.title} down`, exact: true }).click();
+    const expected = state.working.map(e => e.id);
+    [expected[0], expected[1]] = [expected[1], expected[0]];
+    state = await changed(page, template, state, 0, expected);
+    await clear.click();
+    await expect(handle(page, third)).toBeEnabled();
+    const feedbackCount = await events(page);
+
+    const filters = [() => page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published')];
+    for (const apply of filters) {
+        await apply();
         await projection(page, state.working);
-        const [first, second, third] = state.working;
-        await dragBefore(page, third, first);
-        state = await changed(page, template, state, 0, [third.id, first.id, second.id, ...state.working.slice(3).map(e => e.id)]);
-        expect(state.working).not.toEqual(state.committed);
-        await page.reload();
-        await projection(page, state.working);
-        expect(snapshot(template)).toEqual(state);
-
-        await expect(row(page, state.working[0]).getByRole('button', { name: `Move ${state.working[0].title} up`, exact: true })).toBeDisabled();
-        const last = state.working.at(-1);
-        await expect(row(page, last).getByRole('button', { name: `Move ${last.title} down`, exact: true })).toBeDisabled();
-        await handle(page, third).dragTo(row(page, third), { targetPosition: { x: 15, y: 20 } });
-        expect(snapshot(template)).toEqual(state);
-        expect(await events(page)).toBe(0);
-
-        const search = page.getByPlaceholder(template === 'blog' ? 'Title or excerpt' : 'Title, venue, place or date');
-        const clear = page.getByRole('button', { name: 'Clear', exact: true });
-        await search.fill(`Browser ${template} entry`);
-        for (const control of await page.getByRole('button', { name: /^Drag Browser/ }).all()) await expect(control).toBeDisabled();
-        // Explicit moves remain canonical and usable while Drag is unavailable.
-        await row(page, third).getByRole('button', { name: `Move ${third.title} down`, exact: true }).click();
-        const expected = state.working.map(e => e.id);
-        [expected[0], expected[1]] = [expected[1], expected[0]];
-        state = await changed(page, template, state, 0, expected);
-        await clear.click();
-        await expect(handle(page, third)).toBeEnabled();
-        const feedbackCount = await events(page);
-
-        const filters = [() => page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published')];
-        if (template === 'exhibitions') filters.push(() => page.getByRole('combobox', { name: 'Timing', exact: true }).selectOption('past'));
-        for (const apply of filters) {
-            await apply();
-            await projection(page, state.working);
-            const handles = page.getByRole('button', { name: /^Drag Browser/ });
-            await expect(handles).toHaveCount(26);
-            for (const control of await handles.all()) await expect(control).toBeDisabled();
-            expect(snapshot(template)).toEqual(state);
-            expect(await events(page)).toBe(feedbackCount);
-            await clear.click();
-            await expect(handle(page, third)).toBeEnabled();
-        }
-
-        const size = page.getByRole('button', { name: template === 'blog' ? 'Blog posts per page' : 'Exhibitions per page', exact: true });
-        await size.click();
-        await page.getByRole('option', { name: '25', exact: true }).click();
-        await projection(page, state.working.slice(0, 25));
-        for (const control of await page.getByRole('button', { name: /^Drag Browser/ }).all()) await expect(control).toBeDisabled();
-        await page.getByRole('button', { name: 'Next', exact: true }).click();
-        await projection(page, state.working.slice(25));
-        await expect(handle(page, last)).toBeDisabled();
-        await size.click();
-        await page.getByRole('option', { name: '50', exact: true }).click();
-        await projection(page, state.working);
-        await expect(handle(page, third)).toBeEnabled();
+        const handles = page.getByRole('button', { name: /^Drag Browser/ });
+        await expect(handles).toHaveCount(26);
+        for (const control of await handles.all()) await expect(control).toBeDisabled();
         expect(snapshot(template)).toEqual(state);
         expect(await events(page)).toBe(feedbackCount);
-        const [a, b, c] = state.working;
-        await dragBefore(page, c, a);
-        state = await changed(page, template, state, feedbackCount, [c.id, a.id, b.id, ...state.working.slice(3).map(e => e.id)]);
-        await page.reload();
-        await projection(page, state.working);
-        expect(snapshot(template)).toEqual(state);
-    });
-}
+        await clear.click();
+        await expect(handle(page, third)).toBeEnabled();
+    }
+
+    const size = page.getByRole('button', { name: 'Blog posts per page', exact: true });
+    await size.click();
+    await page.getByRole('option', { name: '25', exact: true }).click();
+    await projection(page, state.working.slice(0, 25));
+    for (const control of await page.getByRole('button', { name: /^Drag Browser/ }).all()) await expect(control).toBeDisabled();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await projection(page, state.working.slice(25));
+    await expect(handle(page, last)).toBeDisabled();
+    await size.click();
+    await page.getByRole('option', { name: '50', exact: true }).click();
+    await projection(page, state.working);
+    await expect(handle(page, third)).toBeEnabled();
+    expect(snapshot(template)).toEqual(state);
+    expect(await events(page)).toBe(feedbackCount);
+    const [a, b, c] = state.working;
+    await dragBefore(page, c, a);
+    state = await changed(page, template, state, feedbackCount, [c.id, a.id, b.id, ...state.working.slice(3).map(e => e.id)]);
+    await page.reload();
+    await projection(page, state.working);
+    expect(snapshot(template)).toEqual(state);
+});
+
+test('Exhibitions: chronological rows remain stable across filtering and pagination without manual reorder controls', async ({ page }) => {
+    await signIn(page);
+    const before = snapshot('exhibitions');
+    // The existing fixture contains 26 equally dated past events. Equal dates
+    // are ordered by saved identity, not by an obsolete manual rank.
+    expect(before.working).toHaveLength(26);
+    expect(new Set(before.working.map(entry => entry.starts_on)).size).toBe(1);
+    expect(new Set(before.working.map(entry => entry.ends_on)).size).toBe(1);
+    const titles = before.working.map(entry => entry.title);
+    await page.goto(`/admin/pages/journal/${before.section}`);
+    const identity = rows(page).locator('td.journal-col--identity strong');
+    await expect(identity).toHaveText(titles);
+    await expect(page.getByRole('columnheader', { name: 'Position', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Drag Browser exhibitions entry/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Move Browser exhibitions entry/ })).toHaveCount(0);
+
+    const search = page.getByPlaceholder('Title, venue, place or date');
+    const clear = page.getByRole('button', { name: 'Clear', exact: true });
+    await search.fill(titles.at(-1));
+    await expect(identity).toHaveText([titles.at(-1)]);
+    await clear.click();
+    await expect(identity).toHaveText(titles);
+
+    await page.getByRole('combobox', { name: 'Timing', exact: true }).selectOption('past');
+    await expect(identity).toHaveText(titles);
+    await clear.click();
+    const size = page.getByRole('button', { name: 'Exhibitions per page', exact: true });
+    await size.click();
+    await page.getByRole('option', { name: '25', exact: true }).click();
+    await expect(identity).toHaveText(titles.slice(0, 25));
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(identity).toHaveText(titles.slice(25));
+    await size.click();
+    await page.getByRole('option', { name: '50', exact: true }).click();
+    await expect(identity).toHaveText(titles);
+    expect(snapshot('exhibitions')).toEqual(before);
+});
