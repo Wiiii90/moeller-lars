@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Publication\PublicationService;
@@ -64,111 +66,116 @@ it('rejects a duplicate Gallery slug without persisting or notifying', function 
         ->and(AdminNotification::query()->count())->toBe($notifications);
 });
 
-it('persists per-Gallery landscape and edge settings through one audited action', function (): void {
+it('persists independent Gallery detail page and viewer settings through one audited action', function (): void {
     $gallery = galleryFixtureCategory();
     galleryFixtureUnavailableAnalytics();
+    $service = app(GalleryEditorialService::class);
+    $service->update($gallery, [
+        'artwork_pages_enabled' => false, 'edge_navigation_mode' => 'disabled',
+        'media_viewer_enabled' => false, 'viewer_navigation_enabled' => false,
+        'viewer_navigation_cyclic' => false, 'artwork_information' => ArtworkInformation::defaults(),
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
     expect(app(PublicationService::class)->commit(auth()->user()))->not->toBeNull();
-    $committedBefore = DB::table('committed.artwork_categories')
-        ->where('id', $gallery->getKey())
-        ->first(['landscape_detail_enabled', 'artwork_menu_surface_wide', 'edge_navigation_mode', 'artwork_divider']);
+    $fields = ['artwork_pages_enabled', 'edge_navigation_mode', 'media_viewer_enabled',
+        'viewer_navigation_enabled', 'viewer_navigation_cyclic'];
+    $committedBefore = DB::table('committed.artwork_categories')->where('id', $gallery->id)->first($fields);
     expect($committedBefore)->not->toBeNull();
     $auditBefore = AuditEvent::query()->count();
     $notificationBefore = AdminNotification::query()->count();
 
-    expect((bool) $gallery->getAttribute('landscape_detail_enabled'))->toBeFalse()
-        ->and((bool) $gallery->getAttribute('artwork_menu_surface_wide'))->toBeFalse()
-        ->and(GalleryPresentation::edgeMode($gallery))->toBe('disabled')
-        ->and(GalleryPresentation::divider($gallery))->toBe('none');
-
     $form = [
-        'name' => $gallery->name,
-        'slug' => $gallery->slug,
-        'description' => null,
-        'show_on_home' => false,
-        'landscape_detail_enabled' => true,
-        'artwork_menu_surface_wide' => true,
-        'edge_navigation_mode' => 'cyclic',
-        'artwork_divider' => 'dotted',
+        'name' => $gallery->name, 'artwork_pages_enabled' => true,
+        'edge_navigation_enabled' => true, 'edge_navigation_cyclic' => true,
+        'media_viewer_enabled' => true, 'viewer_navigation_enabled' => true,
+        'viewer_navigation_cyclic' => true,
+        ...ArtworkInformation::formValues(ArtworkInformation::defaults()),
     ];
-
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
-        ->mountAction('gallerySettings')
-        ->fillForm($form)
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification');
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('gallerySettings')->fillForm($form)->callMountedAction()
+        ->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
 
     $saved = $gallery->fresh();
-    expect((bool) $saved->landscape_detail_enabled)->toBeTrue()
-        ->and((bool) $saved->artwork_menu_surface_wide)->toBeTrue()
-        ->and($saved->edge_navigation_mode)->toBe('cyclic')
-        ->and($saved->artwork_divider)->toBe('dotted')
+    expect(GalleryPresentation::artworkPagesEnabled($saved))->toBeTrue()
+        ->and(GalleryPresentation::edgeMode($saved))->toBe('cyclic')
+        ->and(GalleryPresentation::viewerEnabled($saved))->toBeTrue()
+        ->and(GalleryPresentation::viewerNavigationCyclic($saved))->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($auditBefore + 1)
         ->and(AdminNotification::query()->count())->toBe($notificationBefore + 1);
 
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
-        ->mountAction('gallerySettings')
-        ->fillForm($form)
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertNotDispatched('admin-header-notification');
-
+    $reopened = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('gallerySettings')->assertActionDataSet($form)
+        ->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
     expect(AuditEvent::query()->count())->toBe($auditBefore + 1)
-        ->and(AdminNotification::query()->count())->toBe($notificationBefore + 1);
+        ->and(AdminNotification::query()->count())->toBe($notificationBefore + 1)
+        ->and(DB::table('committed.artwork_categories')->where('id', $gallery->id)->first($fields))->toEqual($committedBefore);
 
-    expect(DB::table('committed.artwork_categories')
-        ->where('id', $gallery->getKey())
-        ->first(['landscape_detail_enabled', 'artwork_menu_surface_wide', 'edge_navigation_mode', 'artwork_divider']))
-        ->toEqual($committedBefore);
+    // Navigation is a dependent setting of the viewer, not of Artwork pages.
+    $reopened->set('mountedActions.0.data.viewer_navigation_enabled', false)
+        ->callMountedAction()->assertHasNoFormErrors();
+    $saved = $gallery->fresh();
+    expect(GalleryPresentation::viewerNavigationEnabled($saved))->toBeFalse()
+        ->and($saved->viewer_navigation_cyclic)->toBeFalse()
+        ->and(GalleryPresentation::artworkPagesEnabled($saved))->toBeTrue()
+        ->and(GalleryPresentation::edgeMode($saved))->toBe('cyclic')
+        ->and(AuditEvent::query()->count())->toBe($auditBefore + 2);
 
     expect(app(PublicationService::class)->commit(auth()->user()))->not->toBeNull();
-    $committed = DB::table('committed.artwork_categories')
-        ->where('id', $gallery->getKey())
-        ->first(['landscape_detail_enabled', 'artwork_menu_surface_wide', 'edge_navigation_mode', 'artwork_divider']);
-    expect((bool) $committed->landscape_detail_enabled)->toBeTrue()
-        ->and((bool) $committed->artwork_menu_surface_wide)->toBeTrue()
+    $committed = DB::table('committed.artwork_categories')->where('id', $gallery->id)->first($fields);
+    expect((bool) $committed->artwork_pages_enabled)->toBeTrue()
+        ->and((bool) $committed->media_viewer_enabled)->toBeTrue()
         ->and($committed->edge_navigation_mode)->toBe('cyclic')
-        ->and($committed->artwork_divider)->toBe('dotted');
+        ->and((bool) $committed->viewer_navigation_enabled)->toBeFalse()
+        ->and((bool) $committed->viewer_navigation_cyclic)->toBeFalse();
 });
 
-it('validates authored Gallery rights and Artwork caption display using the central settings policy', function (): void {
+it('retains authored Gallery information choices across disable and re-enable through the Settings editor', function (): void {
     $gallery = galleryFixtureCategory();
+    galleryFixtureUnavailableAnalytics();
     $service = app(GalleryEditorialService::class);
-
-    expect(GalleryPresentation::showArtworkInformation($gallery))->toBeTrue()
-        ->and(GalleryPresentation::showMediaCredits($gallery))->toBeFalse()
-        ->and(GalleryPresentation::showMediaCopyright($gallery))->toBeFalse();
-
-    $service->update($gallery, [
-        'name' => $gallery->name,
-        'show_artwork_information' => false,
-        'show_media_credits' => true,
-        'show_media_copyright' => true,
-        'caption_layout' => 'rights_right',
+    $information = ArtworkInformation::normalize([
+        'enabled' => true, 'visible' => [
+            'title' => false, 'date' => false, 'dimensions' => false,
+            'material' => false, 'credits' => true, 'copyright' => true,
+        ],
     ]);
-    $saved = $gallery->fresh();
-    expect(GalleryPresentation::showArtworkInformation($saved))->toBeFalse()
-        ->and(GalleryPresentation::showMediaCredits($saved))->toBeTrue()
-        ->and(GalleryPresentation::showMediaCopyright($saved))->toBeTrue()
-        ->and(GalleryPresentation::captionLayout($saved))->toBe('rights_right');
+    $service->update($gallery, ['artwork_information' => $information]);
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = AuditEvent::query()->count();
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('gallerySettings')
+        ->assertActionDataSet(ArtworkInformation::formValues($information));
+    expect(GalleryPresentation::showArtworkInformation($gallery->fresh()))->toBeFalse()
+        ->and(GalleryPresentation::showMediaCredits($gallery->fresh()))->toBeTrue()
+        ->and(GalleryPresentation::showMediaCopyright($gallery->fresh()))->toBeTrue();
 
-    expect(fn () => $service->update($saved, ['name' => $saved->name, 'caption_layout' => 'unknown']))
-        ->toThrow(ValidationException::class);
+    $editor->set('mountedActions.0.data.info_enabled', false)->callMountedAction()->assertHasNoFormErrors();
+    expect(ArtworkInformation::gallery($gallery->fresh()))->toBe([...$information, 'enabled' => false])
+        ->and(GalleryPresentation::showMediaCredits($gallery->fresh()))->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($before + 1);
+    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
+
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('gallerySettings')
+        ->assertActionDataSet(ArtworkInformation::formValues([...$information, 'enabled' => false]))
+        ->set('mountedActions.0.data.info_enabled', true)->callMountedAction()->assertHasNoFormErrors();
+    expect(ArtworkInformation::gallery($gallery->fresh()))->toBe($information)
+        ->and(GalleryPresentation::showMediaCredits($gallery->fresh()))->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($before + 2);
 });
 
-it('rejects unsupported Gallery navigation and divider modes without mutation', function (): void {
-    $gallery = galleryFixtureCategory();
+it('rejects unsupported Gallery navigation and information configuration without mutation', function (): void {
+    $gallery = galleryFixtureCategory()->fresh();
     $service = app(GalleryEditorialService::class);
+    $before = $gallery->getAttributes();
     $auditBefore = AuditEvent::query()->count();
-
-    expect(fn () => $service->update($gallery, ['name' => $gallery->name,
-        'edge_navigation_mode' => 'wrap-automatically',
-    ]))->toThrow(ValidationException::class);
-    expect(fn () => $service->update($gallery, ['name' => $gallery->name,
-        'artwork_divider' => 'double',
-    ]))->toThrow(ValidationException::class);
-
-    expect($gallery->fresh()->edge_navigation_mode)->toBe('disabled')
-        ->and($gallery->fresh()->artwork_divider)->toBe('none')
+    foreach ([
+        ['edge_navigation_mode' => 'wrap-automatically'],
+        ['viewer_navigation_enabled' => 'invalid'],
+        ['artwork_information' => ['visible' => ['nonexistent' => true]]],
+    ] as $invalid) {
+        expect(fn () => $service->update($gallery, $invalid))->toThrow(ValidationException::class);
+    }
+    expect($gallery->fresh()->getAttributes())->toBe($before)
         ->and(AuditEvent::query()->count())->toBe($auditBefore);
 });

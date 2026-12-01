@@ -14,7 +14,6 @@ function galleryFixtureCategory(string $state = 'published'): ArtworkCategory
     $gallery = ArtworkCategory::query()->create([
         'slug' => 'gallery-fixture-'.$sequence,
         'name' => 'Gallery fixture '.$sequence,
-        'show_on_home' => false,
     ]);
     testGallerySection($gallery, ['state' => $state]);
 

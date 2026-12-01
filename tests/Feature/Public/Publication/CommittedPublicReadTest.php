@@ -258,91 +258,58 @@ it('keeps hidden Artwork descriptions out of Public and Preview until explicitly
     $this->get($url)->assertOk()->assertSee('Private authored description about a studio work.');
 });
 
-it('publishes Artwork surface overrides only for their own Gallery detail pages', function (): void {
+it('publishes independent Gallery detail page and viewer policies without affecting another Gallery', function (): void {
     Storage::fake('publication-gallery-test');
     config(['media.disk' => 'publication-gallery-test']);
-    $actor = $this->actor;
-
-    foreach (['public', 'committed'] as $schema) {
-        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
-    }
-
+    committedPublicReadSetAppearance();
+    $service = app(GalleryEditorialService::class);
     $first = galleryFixtureCategory();
     $second = galleryFixtureCategory();
-
-    $artworkA = galleryFixtureArtwork($first, ['state' => 'published', 'position' => 10]);
-    $assetA = galleryFixtureAsset();
-    galleryFixturePrimary($artworkA, $assetA);
-
-    $artworkB = galleryFixtureArtwork($second, ['state' => 'published', 'position' => 10]);
-    $assetB = galleryFixtureAsset();
-    galleryFixturePrimary($artworkB, $assetB);
-    foreach ([$assetA, $assetB] as $asset) {
-        $key = 'gallery-thumbnail-'.$asset->getKey().'.webp';
-        $bytes = 'synthetic thumbnail '.$asset->getKey();
-        Storage::disk('publication-gallery-test')->put($key, $bytes);
-        MediaVariant::query()->create([
-            'media_asset_id' => $asset->getKey(),
-            'variant_kind' => 'thumbnail',
-            'storage_key' => $key,
-            'mime_type' => 'image/webp',
-            'byte_size' => strlen($bytes),
-            'sha256' => hash('sha256', $bytes),
-            'state' => 'available',
-        ]);
+    $entries = [];
+    foreach ([$first, $second] as $gallery) {
+        $service->update($gallery, ['artwork_pages_enabled' => true, 'media_viewer_enabled' => true,
+            'viewer_navigation_enabled' => true, 'viewer_navigation_cyclic' => false]);
+        $artwork = galleryFixtureArtwork($gallery, ['state' => 'published', 'position' => 10]);
+        $asset = galleryFixtureAsset();
+        Storage::disk(config('media.disk'))->put((string) $asset->storage_key, 'synthetic original');
+        galleryFixturePrimary($artwork, $asset);
+        testStoredImageThumbnail($asset);
+        $entries[] = $artwork;
     }
-
-    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
-        'header_divider_mode' => 'fine',
-    ]);
+    [$artworkA, $artworkB] = $entries;
+    $urlA = '/artworks/'.$artworkA->slug;
+    $urlB = '/artworks/'.$artworkB->slug;
     $publication = app(PublicationService::class);
-    expect($publication->commit($actor, 'Publish Gallery baseline'))->not->toBeNull();
+    expect($publication->commit($this->actor, 'Publish Gallery baseline'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($urlA)->assertOk();
+    $this->get($urlB)->assertOk();
 
-    $artworkAUrl = '/artworks/'.$artworkA->slug;
-    $artworkBUrl = '/artworks/'.$artworkB->slug;
-    expect($this->get($artworkAUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
+    $this->actingAs($this->actor, 'web');
+    $service->update($first, ['artwork_pages_enabled' => false]);
+    $this->get('/preview'.$urlA)->assertRedirect('/preview/'.$first->slug);
+    $this->get('/preview/'.$first->slug)->assertOk()
+        ->assertSee('data-artwork-viewer-trigger', false)->assertSee('data-viewer-page=""', false);
+    $this->get('/preview'.$urlB)->assertOk();
+    Auth::guard('web')->logout();
+    $this->get($urlA)->assertOk();
+    $this->get($urlB)->assertOk();
 
-    app(GalleryEditorialService::class)->update($first, [
-        'name' => $first->name,
-        'description' => $first->description,
-        'artwork_page_surface_mode' => 'separate',
-    ]);
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Disable Artwork detail pages'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($urlA)->assertRedirect('/'.$first->slug);
+    $this->get('/'.$first->slug)->assertOk()->assertSee('data-artwork-viewer-trigger', false);
+    $this->get($urlB)->assertOk();
 
-    $previewArtwork = $this->get('/preview'.$artworkAUrl)->assertOk()->getContent();
-    expect($previewArtwork)
-        ->toContain('data-public-layout-divider-mode="separate"');
-
-    expect($this->get('/preview/'.$first->slug)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
-
-    expect($this->get('/preview'.$artworkBUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
-
-    expect($this->get($artworkAUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
-
-    expect($publication->commit($actor, 'Publish Artwork page surface override'))->not->toBeNull();
-    expect($this->get($artworkAUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="separate"');
-    expect($this->get($artworkBUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
-
-    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
-        'header_divider_mode' => 'separate',
-    ]);
-    app(GalleryEditorialService::class)->update($first, [
-        'name' => $first->name,
-        'description' => $first->description,
-        'artwork_page_surface_mode' => 'joined',
-    ]);
-
-    expect($this->get('/preview'.$artworkAUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="fine"');
-    expect($this->get('/preview'.$artworkBUrl)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="separate"');
-    expect($this->get('/preview/'.$first->slug)->assertOk()->getContent())
-        ->toContain('data-public-layout-divider-mode="separate"');
+    $this->actingAs($this->actor, 'web');
+    $service->update($first, ['artwork_pages_enabled' => true, 'media_viewer_enabled' => false]);
+    $this->get('/preview'.$urlA)->assertOk()->assertDontSee('data-artwork-viewer-trigger', false);
+    $this->get('/preview'.$urlB)->assertOk()->assertSee('data-artwork-viewer-trigger', false);
+    expect($publication->commit($this->actor, 'Re-enable detail pages without viewer'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($urlA)->assertOk()->assertDontSee('data-artwork-viewer-trigger', false);
+    $this->get($urlB)->assertOk()->assertSee('data-artwork-viewer-trigger', false);
 });
 
 it('renders Home through the shared Custom Page editor and applies the public site gate only after Commit', function (): void {
