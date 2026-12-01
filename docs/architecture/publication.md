@@ -87,7 +87,7 @@ The current LIVE replacement deliberately uses **row-difference DELETE/INSERT**,
 **Safety and failure boundaries:**
 
 1. Commit, Reset, Restore and Revert share a transactional advisory lock for their protected operations. Commit also locks tracked Working tables in `SHARE MODE`. This alone does not validate any earlier UI/preflight read.
-2. **Revert now validates the exact artist-confirmed LIVE checkpoint under that lock** before selecting the parent or replacing Working. The former pre-lock race in [the source-pinned Revert investigation](publication-working-operations.md#statische-race-sequenz-revert-ziel-vor-dem-lock) describes an obsolete implementation, not a currently open source guard.
+2. **Revert now validates the exact artist-confirmed LIVE checkpoint under that lock** before selecting the parent or replacing Working. The former pre-lock race in [the source-pinned Revert investigation](publication-working-operations.md#historical-revert-race-target-selected-before-locking) describes an obsolete implementation, not a currently open source guard.
 3. No semantic difference means **no new Commit**; framework-only `created_at`/`updated_at` differences are excluded from pending comparison.
 4. Commit associates uncommitted Audit events with the resulting checkpoint and closes their individual Undo receipts. History remains inspectable.
 5. **Restore** loads a compatible historical version into Working, not directly into LIVE. **Revert** stages the parent of current LIVE under the same confirmation and lock rules. Both require a separate later Commit for public effect.
