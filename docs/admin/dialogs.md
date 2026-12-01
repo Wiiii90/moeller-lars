@@ -202,15 +202,16 @@ Compact summary/fact cells are optional inside dialogs. They are a layout device
 
 ## Chrome and actions
 
-The native Filament close control remains the only X/dismiss action. Submitted Create, Command and Confirm dialogs place their Check/Submit immediately **right of X** in the final top-right slot; autosaving Edit and read-only Viewer dialogs keep X as the rightmost control. Filament continues to own modal state, focus trapping and Escape behavior.
+The native Filament close control remains the only X/dismiss action. All dialogs retain X as the rightmost control. Submitted Create, Command and Confirm dialogs place Check/Submit immediately **left of X**; autosaving Edit and read-only Viewer dialogs retain their contextual actions to its left. Filament continues to own modal state, focus trapping and Escape behavior.
 
 Contextual actions are native Filament Actions lifted into the shared header rail. The shared adapter explicitly keeps modal and footer-action alignment at `Start`. Confirmation dialogs deliberately remain normal Filament modals so Filament cannot introduce a second confirmation-specific width, alignment, warning-icon, alert-role or footer-layout branch underneath the shared adapter.
 
 
 - the heading starts at the canonical content inset and occupies the same first-row vertical axis as the header actions;
-- in Create, optional Clear (the shared eraser) and other secondary actions sit left of the native X, with Check/Submit at the far right;
-- in Command/Confirm, the native X is immediately left of the far-right Check/Submit; destructive confirmations color that Check with the canonical danger treatment;
+- in Create, the optional Clear (the shared eraser) sits farther left than Check/Submit, followed by the native X;
+- in Command/Confirm, Check/Submit is immediately left of the native X; destructive confirmations color that Check with the canonical danger treatment;
 - in Edit/Viewer, X remains rightmost, with contextual actions immediately to its left in semantic order;
+- Create/Command X remains neutral for unchanged opening defaults, turns danger-red for edits that would be discarded, including pre-blur text, and returns to neutral on a complete revert. The shared `admin-dialog-draft.js` projection uses the native mounted Action's own data and preserves the opening baseline across quiet nested-dialog returns. Opted-in Create readiness is advisory: green for ready, orange for incomplete, muted when natively disabled/busy. Artwork readiness uses title and primary media, Exhibition readiness uses title and start date. Do not change validation or persistence to obtain a color;
 - header reserve is derived from the number of actual header actions. Do not reserve a fixed empty action rail;
 - task headings are concise noun/action phrases, normally one or two words (`Edit file`, `Delete page?`, `Page settings`). Viewer headings may use the record title when identity is the point of the dialog;
 - descriptions are exceptional: keep them only for a material consequence, ambiguity or safety rule that the controls themselves do not communicate. Do not restate the heading or narrate obvious form behavior;
