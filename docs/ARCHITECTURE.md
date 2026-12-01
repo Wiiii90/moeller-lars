@@ -2,7 +2,7 @@
 
 This document explains **how the artist website works as a system**: which parts own state, how an edit travels into public delivery, and where concurrency, security and recovery boundaries sit. It is a design map for understanding or changing the application—not an inventory of classes or a collection of per-page UI requirements. Read the diagram and flows together; the linked contracts and source traces carry finer details.
 
-**Source boundary:** the initial system map was authored against `dev@0200407133ce4696817271d2141fceaca82f8aff` (25 October 2026). Its central Home, structured components, Gallery delivery, Publication, Cleanup and current shared-control boundaries have been **reconciled by source inspection through `dev@232ef1af` (1 December 2026)**. This is still a design interpretation, **not** an executed browser/database test or verification of deployed configuration. The source-pinned generated route/class graphs in [architecture evidence](architecture/README.md) retain their older provenance.
+**Source boundary:** the initial system map was authored against `dev@0200407133ce4696817271d2141fceaca82f8aff` (25 October 2026). Its central Home, structured components, Gallery delivery, Publication, Cleanup and current shared-control boundaries have been **reconciled against the frozen `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` application (1 December 2026)**. This is still a design interpretation, **not** an executed browser/database test or verification of deployed configuration. The C4 context, container and component views describe the frozen source contract, not installed topology. Source-pinned generated graphs in [architecture evidence](architecture/README.md) have independent provenance; not all have been refreshed or natively verified.
 
 ## 1. What is the system and what is outside it?
 
@@ -10,36 +10,107 @@ The application is one Laravel 13 modular monolith (PHP 8.3+, Filament 5/Livewir
 
 The public site is server-rendered; Livewire may replace page documents and trigger page-scoped JavaScript initialization/disposal. It is not a separate browser-only application or separately deployed frontend.
 
+### System context (C4 level 1)
+
+The system boundary is the artist website and its administration. People and separately operated services remain outside this boundary.
+
 ```mermaid
-flowchart TB
-    Artist["Artist / editor"] --> Admin["Authenticated Filament / Livewire admin"]
-    Visitor["Anonymous visitor"] --> Routes["Public routes / controllers"]
-    Artist --> Preview["Authenticated Preview"]
-    subgraph App["Laravel application — one deployment unit"]
-        Admin --> Commands["Editorial domain services"]
-        Commands --> Audit["Audit, Undo receipts, notifications"]
-        Commands --> Working[("Working editorial schema")]
-        Admin --> Publish["Publication / versioning / restore"]
-        Working --> Publish
-        Publish --> Live[("Committed public schema")]
-        Routes --> ReadContext["Committed-read context"]
-        ReadContext --> Live
-        Preview --> DraftContext["Preview read context"]
-        DraftContext --> Working
-        Routes --> Present["Page and component renderers"]
-        ReadContext --> Present
-        DraftContext --> Present
-        Present --> Eligible["Public media eligibility"]
-        Eligible --> Media[("Canonical assets / immutable variants")]
-        Admin --> Ingest["Storage ingest / derivatives"]
-        Ingest --> Media
-        Publish --> Cleanup["History-aware cleanup / reclaim"]
-        Cleanup --> Media
-    end
-    App -.->|application / build contract| Platform["Separate server-platform: ingress, secrets, backups, deploy, Matomo hosting"]
+flowchart LR
+    Visitor["Person: website visitor"]
+    Artist["Person: artist / authorized editor"]
+    Operator["Person: release operator"]
+    Site["Software system: artist website and administration<br/>Edit, preview, publish and deliver content"]
+    Platform["External system: server platform<br/>HTTPS ingress, runtime, recovery"]
+    Geo["External service: Nominatim<br/>Structured address geocoding"]
+    Map["External service: map tiles<br/>OpenStreetMap"]
+    Analytics["External system: Matomo<br/>Optional tracking and reports"]
+    Mail["External service: configured mail transport"]
+    Visitor -->|"HTTPS: browse, media, Contact"| Site
+    Artist -->|"HTTPS: authenticated edit, Preview, Commit"| Site
+    Operator -->|"Approve and operate releases"| Platform
+    Platform -->|"Host exact release; provide persistence and ingress"| Site
+    Site -->|"Server-side location lookup when needed"| Geo
+    Visitor -. "Browser loads tiles when an enabled map opens" .-> Map
+    Site -->|"Send optional Contact / account-recovery mail"| Mail
+    Visitor -. "Browser tracking if enabled" .-> Analytics
+    Site -. "Admin reporting API if enabled" .-> Analytics
 ```
 
-**How to read the view:** arrows are conceptual ownership/data dependencies, *not* a statement that each arrow is a direct synchronous call. The logical Working/Committed boundary is backed by real PostgreSQL schemas (`public` and `committed`); binary originals/derivatives have their own lifetime. The platform is outside this repository: [runtime boundaries](architecture/application-runtime-boundaries.md), [release](operations/release.md), [server boundary](operations/server-boundary.md). The application is one deployable unit; boxes in the diagram are not separate microservices or Docker containers.
+Arrows describe meaningful uses, not successful delivery or permission. Tracking, reporting, map exposure and mail have their own enablement/configuration and privacy contracts; no claim that any optional integration is active. The server platform owns concrete hosts, ingress, runtime configuration and backups, not application content behavior. See [server boundary](operations/server-boundary.md), [public security and privacy](architecture/public-security-privacy-boundaries.md), [Analytics](operations/analytics.md) and [Exhibition Map](architecture/exhibition-map.md).
+
+### Container view (C4 level 2)
+
+A C4 container is an independently running application or data store, **not necessarily a Docker container**. The PHP web process, optional offline worker and data stores below form one application system; they do not imply independently versioned services or independently owned databases.
+
+```mermaid
+flowchart TB
+    Browser["Visitor or editor browser<br/>Server-rendered HTML, CSS, JS / Livewire"]
+    Ingress["Platform HTTPS ingress<br/>Outside application boundary"]
+    subgraph System["Artist website — application system"]
+        Web["Web application<br/>Apache + PHP / Laravel<br/>Public, Preview and Admin"]
+        Worker["Optional rights-preparation process<br/>Laravel database queue worker"]
+        DB[("PostgreSQL 17<br/>Working, Committed, history,<br/>operational state and queue")]
+        Files[("Private persistent filesystem<br/>Originals, canonical previews,<br/>immutable rights revisions")]
+        Web -->|"SQL: edits, reads, history, jobs"| DB
+        Web -->|"Authorized ingest / X-Sendfile / cleanup"| Files
+        Worker -->|"Claim media-rights jobs;<br/>prepare Working selections"| DB
+        Worker -->|"Read originals; stage immutable copies"| Files
+    end
+    Browser -->|"HTTPS"| Ingress
+    Ingress -->|"HTTP to application port 8080"| Web
+    Web -. "Configured geocoding / mail / reporting" .-> External["External service interfaces"]
+    Browser -. "Optional tracking / map tiles" .-> External
+```
+
+The [Dockerfile](../Dockerfile), [Apache configuration](../docker/apache-vhost.conf), [Compose definition](../compose.yaml), [filesystem configuration](../config/filesystems.php) and [database queue configuration](../config/queue.php) establish these application boundaries. The same release source contains both the HTTP application and offline rights jobs; the local Preview profile explicitly runs the queue worker as a separate process/container with shared database and private media storage. The production worker topology and activation remain separately operated facts, not inferred from that local profile. Working and Committed are separate schemas **in the same database**, not two container nodes. The browser receives assets and Blade/Livewire documents from the web application; it is not an independent SPA backend. See the [deployment and runtime view](architecture/application-runtime-boundaries.md#build-image-persistent-state-and-deliberate-migration) for environment-specific guarantees.
+
+### Web application components (C4 level 3)
+
+Within the web application, group code by behavioral responsibility and interface rather than every PHP namespace or method. The system uses the following source-grounded collaboration boundaries.
+
+```mermaid
+flowchart TB
+    Admin["Authenticated Filament / Livewire Admin"]
+    Visitor["Public HTTP / protected Preview"]
+    subgraph Web["Laravel web application"]
+        Entry["Routes, middleware, auth and controllers"]
+        Editor["Native Page, Artwork, Journal and Media editors"]
+        Commands["Editorial domain services<br/>Validation, transactions and actual mutations"]
+        Audit["Activity, Undo and Notifications<br/>Audit / receipts / recipient feedback"]
+        Pub["Publication and recovery<br/>Commit, versioning, Restore / Revert / Reset"]
+        Read["Scoped public or Working reads<br/>CommittedRead / Preview"]
+        Present["Page, component and Rich Text projections"]
+        Media["Media reference, eligibility, ingest and delivery<br/>PublicMedia / MediaIngestService"]
+        Cleanup["History-aware media cleanup<br/>PublicationMediaCleanupService"]
+        Entry --> Editor
+        Entry --> Read
+        Editor --> Commands
+        Editor -->|"Explicit feedback"| Audit
+        Commands -->|"Actual changes"| Audit
+        Commands --> Media
+        Editor -->|"Explicit Commit / recovery"| Pub
+        Audit -->|"Eligible receipt inverse"| Commands
+        Audit -->|"Undo lock boundary"| Pub
+        Pub --> Cleanup
+        Read --> Present
+        Read --> Media
+        Present -->|"Resolve authorized references"| Media
+    end
+    DB[("PostgreSQL: Working / Committed / history / operational state")]
+    FS[("Private originals and derivatives")]
+    Admin --> Entry
+    Visitor --> Entry
+    Commands --> DB
+    Audit --> DB
+    Pub --> DB
+    Read --> DB
+    Media --> DB
+    Media --> FS
+    Cleanup --> DB
+    Cleanup --> FS
+```
+
+The component view expresses responsibility and allowed collaboration, not exact runtime call direction, class inheritance or separate deployable modules. In particular, Undo shares the Publication lock without becoming a Commit; the diagram's shared lock edge does not imply a call to `PublicationService::commit()`. The [publication sequences](architecture/publication.md), [Activity/Undo](architecture/activity-undo-lifecycle.md), [notification transport](architecture/admin-notification-transport.md) and [curated method graph](architecture/admin-publication-calls.md) provide precise ordering. [Data Model](DATA-MODEL.md) owns logical entities and the separately qualified physical SQL model. [Structured Components](architecture/structured-components.md) and other domain-level views explain class/identity constraints.
 
 ## 2. Domain composition and canonical ownership
 
@@ -47,9 +118,9 @@ The public information structure is rooted in `SiteSection`, whose typed domain 
 
 | Domain / identity | What it owns | Essential composition |
 | --- | --- | --- |
-| Site tree | Home, Gallery, Journal, Custom Page and non-public Navigation Nodes; hierarchy, slugs and ordering | `SiteSectionType`, `SiteSectionEditorialService`, `SiteNodeRoute`; public versus admin navigation derive different filtered projections |
+| Site tree | Gallery, Journal, Custom Page and navigation-only Group Nodes; hierarchy, slugs and ordering; Home is a protected identity | `SiteSectionType`, `SiteSectionEditorialService`, `SiteNodeRoute`; public versus admin navigation derive different filtered projections |
 | Home | **One protected, published root `SiteSection` at `/`**, with `is_home=true`; no independent Home store or Skip Home redirect | Its native Gallery (Standard/Hero Artworks), Journal (Blog/Exhibitions) or Custom Page template uses the corresponding standard workspace; `show_in_navigation` and Custom Page `public_site_gate` are independent |
-| Gallery / Artwork | Gallery identity and published Artwork, ordering and primary media | `ArtworkCategory` is the historical Gallery persistence model; Artwork/media/eligibility do not collapse into a SiteSection row |
+| Gallery / Artwork | Standard Gallery collection and published Artwork, ordering and primary media; Hero Artworks settings | `ArtworkCategory` owns the Standard Gallery collection; Hero Artworks selects existing media/Artwork through its own settings. Neither Artwork nor media eligibility collapses into a SiteSection row |
 | Journal | One Journal section with one active Blog or Exhibitions template at a time | Switching template preserves inactive content rows; Exhibition state, cover/gallery/map and venue/organizer visibility have independent owners |
 | Custom Page / components | **One ordered, stable-ID JSON component document**, including Text, Image/Video, Layout areas, Contact, Legal Disclaimer, embedded child Page components and Empty Space | Layout areas are native component placement, not old Image-child/List/Divider rows; Gallery/Hero/Journal embedded components link real child `SiteSection` Pages rather than creating duplicate editors or content stores |
 | Reusable media | Original asset, references, variants, availability, public eligibility, rights and deletion protection | A saved media reference does **not** mean the asset is currently public or physically safe to delete |
@@ -133,7 +204,7 @@ Use [cross-feature compositions](architecture/cross-feature-compositions.md) for
 | Boundary | Design implication |
 | --- | --- |
 | Anonymous public ↔ authenticated admin/Preview | Public routes/content/media are not a shortcut to draft state. Preview is an authorized different read context, not an unpublish operation. |
-| Database ↔ filesystem/media | Ingest can finish before an Artwork transaction; failed Artwork validation must not leave an untracked physical file. Physical deletion is constrained by Working, committed and historical references. |
+| Database ↔ filesystem/media | Ingest can finish before an Artwork transaction; rejected or abandoned staged media need reference-aware cleanup rather than an assumed filesystem rollback. Physical deletion is constrained by Working, committed and historical references. |
 | Rich-text input ↔ rendered HTML | Shared validation/sanitization, safe protocols and Storage image references must agree across edit/render surfaces; Content Security Policy adds a separate browser load restriction. |
 | Single server-rendered page ↔ Livewire document navigation | Shared header, document-level initialization and page-scoped disposers must not accumulate stale listeners; viewer/media navigation scope is content dependent. |
 | Application repository ↔ server-platform | Release artifact, configuration contract and health are here; actual ingress, deployment, backups, runtime secrets and Matomo infrastructure are separately operated and require independent verification. |
