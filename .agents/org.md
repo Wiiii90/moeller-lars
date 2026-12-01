@@ -77,6 +77,17 @@ Dev Worker 2 (lease 50) retires by explicit owner instruction on 2026-12-01 at c
 
 No deployment, database mutation, migration execution, test-suite execution, branch promotion, or new worker assignment is authorized by this retirement.
 
+## Retired Admin Sidebar and confirmation worker — coordination handoff
+
+Dev Worker 6 (lease 56) retires by explicit owner instruction at checked Dev baseline `280b3e4bee1a42f1f2075f4106b8b71293e38070`. The temporary record and active roster row are removed atomically; implementation commits and the former record remain in Git history. Shared Admin Sidebar and confirmation presentation ownership is now unassigned. Org owns coordination with the project owner; the following existing workstream scopes are counterparts, not new assignments or authorization to begin work.
+
+- **Sidebar:** compact spacing (`9614225c`), recursive connector-column correction (`6a85476e`). Testing should verify the parent-icon center and connector origin coincide at every depth, including active and inactive ordinary/embedded child pages, and preserve root alignment, icon/row sizes, disclosure controls and solid/dotted distinctions. No real application browser verification was completed by this worker.
+- **Confirmations:** consequence content (`48cd98a8`), concise text and named child impact (`139cf444`), shared native body below header divider (`fdd07599`). User approved the final presentation. Testing owns qualification of the integrated candidate: no heading-only confirmations, body text and cascade list below the divider, no duplicate description, retained existing reference review and form controls, single/bulk ordinary and embedded deletions, stale references, conversion, bypass preference with and without actual owned child pages, and domain validation/rollback. User approval is not an automated regression result.
+- **Docs:** the directly superseded confirmation-header rule and sidebar geometry are consolidated into their existing Dev-side product owners at sign-out. Reconcile these targeted changes with the active Docs branch before its eventual publication; no new parallel manual.
+- **Org / future explicitly assigned feature owner:** indirect cascade communication beyond owned child pages, including Gallery unpublish removing Hero source memberships, was identified but not comprehensively reviewed or implemented. Coordinate with the relevant Gallery and publication owners only if the owner assigns that scope.
+
+No test execution, deployment, branch promotion, data mutation or new worker assignment is authorized by this retirement.
+
 ## Cross-workstream / live-file hygiene
 
 Org does not duplicate active worker assignments; inspect the owning branch roster when needed.

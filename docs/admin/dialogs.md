@@ -127,7 +127,8 @@ Confirmation dialogs guard a concrete action without editable form state.
 
 - all confirmations use the shared `Small` width; feature code does not override confirmation width;
 - confirmation is an application-level semantic over a normal Filament Action modal; `requiresConfirmation()` is not used;
-- when a confirmation includes a description, the shared dialog header supplies bottom breathing room after the final line, even though Filament renders that description inside the header rather than the modal body; no consumer-specific spacing rules;
+- the header contains only its heading and action controls; every confirmation has meaningful content below the full-width header divider, even when no child or reference is affected. `AdminDialog::confirm()` renders concise consequence text and optional review content in one native modal body. Pass a null description explicitly only when an always-visible body or schema already explains the consequence. Do not duplicate text or introduce consumer-specific spacing;
+- identify actual additionally affected objects by name and type where a deletion or conversion cascades. Pages and Custom Pages reuse the named child-page impact view; resolved owned child pages require confirmation even when Delete without confirmation is enabled. Missing or obsolete references do not imply a child-page deletion. Preserve the existing domain guards against deleting populated child workspaces;
 - the optional dialog condition controls whether the modal opens; when false, Filament executes the Action directly instead of opening a modal;
 - the header confirmation icon executes the action;
 - destructive confirmations keep the danger treatment on the shared Check submit icon; the Delete icon remains on the invoking row or launcher action;
