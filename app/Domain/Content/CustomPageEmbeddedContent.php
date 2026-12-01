@@ -8,6 +8,7 @@ use App\Domain\Media\PublicMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
+use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Validation\ValidationException;
 
@@ -25,7 +26,7 @@ final class CustomPageEmbeddedContent
     ) {}
 
     /** @param array<string,mixed> $block */
-    public function assertValid(array $block, bool $public, ?CustomPageSetting $owner = null): void
+    public function assertValid(array $block, bool $public, ?CustomPageSetting $owner = null): ?SiteSection
     {
         if (! in_array($block['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
             throw ValidationException::withMessages(['type' => 'Unsupported complete Page component.']);
@@ -42,6 +43,8 @@ final class CustomPageEmbeddedContent
                 'page_id' => 'Publish the component and its child Page before making this content public.',
             ]);
         }
+
+        return $page;
     }
 
     /** @param array<string,mixed> $block
@@ -50,12 +53,16 @@ final class CustomPageEmbeddedContent
     public function presentation(array $block, CustomPageSetting $owner): ?array
     {
         try {
-            $this->assertValid($block, true, $owner);
+            $page = $this->assertValid($block, true, $owner);
         } catch (ValidationException) {
             // Unpublished or unfinished components have no Public rendering.
             return null;
         }
-        $page = app(CustomPageComponentPageService::class)->resolve($owner, $block);
+        // Public validation requires an existing published child. Reuse
+        // that resolved record rather than querying the same identity again.
+        if ($page === null) {
+            return null;
+        }
         $type = (string) ($block['type'] ?? '');
 
         if ($type === 'gallery') {

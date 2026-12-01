@@ -1014,17 +1014,20 @@ final class JournalWorkspace extends Page
         $this->total = (clone $query)->count();
         $this->setPagination($this->total);
 
-        $canonicalIds = BlogPost::query()->where('site_section_id', $this->sectionId)->orderBy('position')->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->values();
-        $ranks = $canonicalIds->flip();
+        // Rank the whole Section before applying the table's search/status filters.
+        $canonicalOrder = BlogPost::query()->where('site_section_id', $this->sectionId)
+            ->selectRaw('id as ranked_post_id, row_number() over (order by position, id) as canonical_rank, count(*) over () as canonical_count');
         $query->with(['mediaUsages' => function ($usages): void {
             $usages->where('role', JournalEntryMedia::ROLE_COVER)->with('mediaAsset.variants');
         }]);
         /** @var EloquentCollection<int, BlogPost> $records */
-        $records = $query->orderBy('position')->orderBy('id')->forPage($this->page, $this->pageSize)->get();
+        $records = $query->joinSub($canonicalOrder, 'canonical_order', 'canonical_order.ranked_post_id', '=', 'blog_posts.id')
+            ->orderBy('blog_posts.position')->orderBy('blog_posts.id')
+            ->forPage($this->page, $this->pageSize)
+            ->get(['blog_posts.*', 'canonical_order.canonical_rank', 'canonical_order.canonical_count']);
         $now = now();
-        $count = $canonicalIds->count();
         $isHome = $this->section()->isHome();
-        $this->posts = $records->map(function (BlogPost $post) use ($ranks, $count, $now, $isHome): array {
+        $this->posts = $records->map(function (BlogPost $post) use ($now, $isHome): array {
             $state = (string) $post->getAttribute('state');
             $published = $post->getAttribute('published_at');
             $scheduled = $post->getAttribute('scheduled_at');
@@ -1033,7 +1036,8 @@ final class JournalWorkspace extends Page
                 $published instanceof DateTimeInterface => RegionalFormats::adminDate($published),
                 default => null,
             };
-            $rank = ((int) ($ranks[(int) $post->getKey()] ?? 0)) + 1;
+            $rank = (int) $post->getAttribute('canonical_rank');
+            $count = (int) $post->getAttribute('canonical_count');
 
             return [
                 'id' => (int) $post->getKey(), 'rank' => $rank, 'title' => (string) $post->getAttribute('title'),
@@ -1125,16 +1129,19 @@ final class JournalWorkspace extends Page
 
     private function loadPostMetrics(): void
     {
-        $records = BlogPost::query()->where('site_section_id', $this->sectionId)->get(['id', 'state', 'published_at', 'scheduled_at']);
-        $this->unfilteredEntryCount = $records->count();
+        $counts = BlogPost::query()->where('site_section_id', $this->sectionId)
+            ->selectRaw('state, count(*) as aggregate')
+            ->groupBy('state')
+            ->pluck('aggregate', 'state');
+        $this->unfilteredEntryCount = (int) $counts->sum();
         $analytics = app(ArtistReportingService::class)->blog(null, '30d');
         $this->metrics = [
             ['label' => 'Reads · 30d', 'value' => $this->analyticsValue($analytics['reads'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Posts opened')],
-            ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Working state, commit to go live'],
-            ['label' => 'Scheduled', 'value' => $records->where('state', 'scheduled')->count(), 'description' => 'Queued posts'],
-            ['label' => 'Draft', 'value' => $records->where('state', 'draft')->count(), 'description' => 'Work in progress'],
-            ['label' => 'Unpublished', 'value' => $records->where('state', 'unpublished')->count(), 'description' => 'Offline posts'],
-            ['label' => 'Total', 'value' => $records->count(), 'description' => 'All posts'],
+            ['label' => 'Published', 'value' => (int) $counts->get('published', 0), 'description' => 'Working state, commit to go live'],
+            ['label' => 'Scheduled', 'value' => (int) $counts->get('scheduled', 0), 'description' => 'Queued posts'],
+            ['label' => 'Draft', 'value' => (int) $counts->get('draft', 0), 'description' => 'Work in progress'],
+            ['label' => 'Unpublished', 'value' => (int) $counts->get('unpublished', 0), 'description' => 'Offline posts'],
+            ['label' => 'Total', 'value' => $this->unfilteredEntryCount, 'description' => 'All posts'],
         ];
     }
 
