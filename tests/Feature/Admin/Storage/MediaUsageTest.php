@@ -229,7 +229,7 @@ it('retains Layout-assigned and Home Rich Text references in Storage regardless 
     $layout = CustomPageSetting::layoutBlock(false);
     $page->customPageSetting()->create(['blocks' => [
         $layout,
-        ['type' => 'text', 'published' => true, 'layout_area_id' => $layout['areas'][0]['id'],
+        ['type' => 'text', 'published' => true, 'name' => 'Studio illustration', 'layout_area_id' => $layout['areas'][0]['id'],
             'body' => '<p><img data-id="'.$customEmbedded->id.'" alt="Nested image"></p>'],
     ]]);
     $homeNode = SiteSection::query()->where('is_home', true)->firstOrFail();
@@ -248,10 +248,17 @@ it('retains Layout-assigned and Home Rich Text references in Storage regardless 
         ->and($references->referencedIds([]))->toBe([])
         ->and($references->isReferenced($unassigned))->toBeFalse();
     $catalog = app(MediaReferenceCatalog::class);
-    foreach (['node:'.$page->id => $customEmbedded->id, 'home' => $homeEmbedded->id] as $filter => $expected) {
+    $catalog->loadAssetReferences($customEmbedded);
+    expect($catalog->references($customEmbedded)[0]['label'])->toBe('Rich Text · Studio illustration');
+    foreach ([
+        'node:'.$page->id => [$customEmbedded->id],
+        'node:'.$homeNode->id => [$homeEmbedded->id],
+        'home' => [$homeEmbedded->id],
+        'kind:'.SiteSectionType::CustomPage->value => [$customEmbedded->id, $homeEmbedded->id],
+    ] as $filter => $expected) {
         $query = MediaAsset::query();
         $catalog->applyUsageFilter($query, $filter);
-        expect($query->pluck('id')->all())->toBe([$expected]);
+        expect($query->orderBy('id')->pluck('id')->all())->toBe($expected);
     }
     $unused = MediaAsset::query();
     $references->apply($unused, false);
@@ -292,14 +299,22 @@ it('counts available images videos and audio in the six library metrics', functi
     ]);
 });
 
-it('projects distinct same-page image references and removes only those components on asset deletion', function (): void {
+it('projects distinct image references within one Layout and removes only those components on asset deletion', function (): void {
     $asset = workspaceReferenceAsset('repeated-reference.jpg');
     $survivor = workspaceReferenceAsset('retained-reference.jpg');
     $custom = workspaceReferenceNode(SiteSectionType::CustomPage->value, 'Biography');
+    $layout = CustomPageSetting::layoutBlock(false);
+    $area = $layout['areas'][0]['id'];
     $settings = $custom->customPageSetting()->create(['blocks' => [
-        ['type' => 'image', 'published' => true, 'media_asset_id' => $asset->id, 'image_decorative' => false],
-        ['type' => 'image', 'published' => true, 'media_asset_id' => $survivor->id, 'image_decorative' => false],
-        ['type' => 'image', 'published' => false, 'media_asset_id' => $asset->id, 'image_decorative' => false],
+        $layout,
+        ['type' => 'image', 'published' => true, 'media_asset_id' => $asset->id,
+            'image_decorative' => false, 'layout_area_id' => $area],
+        ['type' => 'image', 'published' => true, 'media_asset_id' => $survivor->id,
+            'image_decorative' => false, 'layout_area_id' => $area],
+        ['type' => 'image', 'published' => false, 'media_asset_id' => $asset->id,
+            'image_decorative' => false, 'layout_area_id' => $area],
+        ['type' => 'text', 'name' => 'Biography text', 'published' => false,
+            'body' => '<p>Unrelated biography</p>', 'layout_area_id' => $area],
     ]]);
     $original = $settings->components();
     $catalog = app(MediaReferenceCatalog::class);
@@ -307,8 +322,8 @@ it('projects distinct same-page image references and removes only those componen
     $rows = collect($catalog->references($asset));
     expect($rows)->toHaveCount(2)
         ->and($rows->pluck('reference_key')->all())->toEqualCanonicalizing([
-            'node:'.$custom->id.':component:'.$original[0]['id'],
-            'node:'.$custom->id.':component:'.$original[2]['id'],
+            'node:'.$custom->id.':component:'.$original[1]['id'],
+            'node:'.$custom->id.':component:'.$original[3]['id'],
         ])
         ->and($rows->pluck('target_key')->unique()->values()->all())->toBe(['node:'.$custom->id])
         ->and($rows->pluck('usage_filter')->unique()->values()->all())->toBe(['node:'.$custom->id]);
@@ -318,7 +333,7 @@ it('projects distinct same-page image references and removes only those componen
     $afterDeleteCatalog = app(MediaReferenceCatalog::class);
     $afterDeleteCatalog->loadAssetReferences($deletedAsset);
     expect($deletedAsset->getAttribute('state'))->toBe('deleted')
-        ->and($settings->fresh()->components())->toBe([$original[1]])
+        ->and($settings->fresh()->components())->toBe([$original[0], $original[2], $original[4]])
         ->and(app(MediaReferenceQuery::class)->isReferenced($deletedAsset))->toBeFalse()
         ->and(app(MediaReferenceQuery::class)->isReferenced($survivor))->toBeTrue()
         ->and($afterDeleteCatalog->references($deletedAsset))->toBe([]);

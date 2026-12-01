@@ -142,7 +142,7 @@ final class MediaReferenceCatalog
         match ($node->nodeType()) {
             SiteSectionType::Gallery => $this->applyGalleryDestination($query, [$node]),
             SiteSectionType::Journal => $this->applyJournalDestination($query, $node),
-            SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, $node),
+            SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, [$node]),
             default => $query->whereRaw('1 = 0'),
         };
     }
@@ -389,15 +389,7 @@ final class MediaReferenceCatalog
         }
 
         if ($type === SiteSectionType::CustomPage) {
-            $ids = [];
-            foreach ($this->customPageNodes() as $node) {
-                $settings = $node->getRelationValue('customPageSetting');
-                if ($settings instanceof CustomPageSetting) {
-                    $ids = array_merge($ids, $this->referenceQuery->mediaIdsForCustomPage($settings));
-                }
-            }
-            $ids = array_values(array_unique($ids));
-            $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
+            $this->applyCustomPageDestination($query, $this->customPageNodes());
 
             return;
         }
@@ -454,17 +446,20 @@ final class MediaReferenceCatalog
         $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
     }
 
-    /** @param Builder<MediaAsset> $query */
-    private function applyCustomPageDestination(Builder $query, SiteSection $node): void
+    /**
+     * @param  Builder<MediaAsset>  $query
+     * @param  iterable<SiteSection>  $nodes
+     */
+    private function applyCustomPageDestination(Builder $query, iterable $nodes): void
     {
-        $settings = $node->getRelationValue('customPageSetting');
-        if (! $settings instanceof CustomPageSetting) {
-            $query->whereRaw('1 = 0');
-
-            return;
+        $ids = [];
+        foreach ($nodes as $node) {
+            $settings = $node->getRelationValue('customPageSetting');
+            if ($settings instanceof CustomPageSetting) {
+                $ids = array_merge($ids, $this->referenceQuery->mediaIdsForCustomPage($settings));
+            }
         }
-
-        $ids = $this->referenceQuery->mediaIdsForCustomPage($settings);
+        $ids = array_values(array_unique($ids));
         $ids === [] ? $query->whereRaw('1 = 0') : $query->whereIn('media_assets.id', $ids);
     }
 
@@ -481,7 +476,7 @@ final class MediaReferenceCatalog
         match ($home->nodeType()) {
             SiteSectionType::Gallery => $this->applyGalleryDestination($query, [$home]),
             SiteSectionType::Journal => $this->applyJournalDestination($query, $home),
-            SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, $home),
+            SiteSectionType::CustomPage => $this->applyCustomPageDestination($query, [$home]),
             default => $query->whereRaw('1 = 0'),
         };
     }
@@ -555,12 +550,12 @@ final class MediaReferenceCatalog
                 }
 
                 if ($type === 'text' && is_string($component['body'] ?? null)) {
-                    $title = trim((string) ($component['title'] ?? ''));
+                    $title = $settings->componentHeadingText($component);
                     foreach (RichTextMediaReference::ids($component['body']) as $richTextMediaId) {
                         $this->appendReferenceRow($rows, $richTextMediaId, [
                             ...$target,
                             'type' => 'Custom Page: '.$this->nodeLabel($node),
-                            'label' => $title === '' ? 'Rich Text component' : 'Rich Text · '.$title,
+                            'label' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
                             'url' => $this->presentation->workspaceUrl($node),
                         ]);
                     }
