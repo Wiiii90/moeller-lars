@@ -448,14 +448,18 @@
     stroke-linejoin: round;
     stroke-width: 1.6;
     color: inherit;
-    filter: drop-shadow(0 0 2px transparent) drop-shadow(0 0 5px transparent);
-    transition: color 220ms ease, filter 220ms ease;
+    /* Keep identical blur radii and an independent accent color at both
+     * endpoints so the halo fades continuously, without geometry changes. */
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 0%, transparent))
+        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 0%, transparent));
+    transition: color 420ms ease-out, filter 560ms ease-out;
 }
 
 .admin-help__trigger:is(:hover, :focus-visible, [aria-expanded="true"]) svg {
     color: var(--admin-accent);
-    filter: drop-shadow(0 0 2px color-mix(in srgb, currentColor 70%, transparent))
-        drop-shadow(0 0 5px color-mix(in srgb, currentColor 35%, transparent));
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 70%, transparent))
+        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 35%, transparent));
+    transition: color 300ms ease-in-out, filter 380ms ease-in-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
