@@ -11,6 +11,8 @@ use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
+use App\Models\JournalEntryMedia;
+use App\Models\MediaAsset;
 use App\Models\SiteSection;
 use App\Models\User;
 use Carbon\Carbon;
@@ -343,4 +345,84 @@ it('orders Exhibitions by authored chronology and updates that order after a dat
     } finally {
         Carbon::setTestNow();
     }
+});
+
+it('keeps canonical Blog ranks and unfiltered state metrics across filtered pages and a deletion', function (): void {
+    auth('web')->login(User::factory()->admin()->create());
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
+    $service = app(SiteSectionEditorialService::class);
+    $section = $service->createJournal('Ranked Blog', 'ranked-blog', 'blog');
+    $other = $service->createJournal('Independent Blog', 'independent-blog', 'blog');
+    $ids = [];
+    foreach (range(1, 26) as $rank) {
+        $state = match ($rank) {
+            1 => 'published',
+            2 => 'scheduled',
+            3 => 'unpublished',
+            default => 'draft',
+        };
+        $ids[] = (int) BlogPost::query()->create([
+            'site_section_id' => $section->id,
+            'title' => sprintf('Ranked entry %02d', $rank),
+            'position' => $rank * 10,
+            'state' => $state,
+            'published_at' => $state === 'published' ? now()->subDay() : null,
+            'scheduled_at' => $state === 'scheduled' ? now()->addDay() : null,
+        ])->id;
+    }
+    BlogPost::query()->create([
+        'site_section_id' => $other->id, 'title' => 'Ranked entry outside',
+        'position' => 1, 'state' => 'draft',
+    ]);
+    $asset = MediaAsset::query()->create([
+        'storage_key' => 'originals/rank-cover.jpg', 'original_filename' => 'rank-cover.jpg',
+        'mime_type' => 'image/jpeg', 'byte_size' => 4,
+        'sha256' => hash('sha256', 'rank-cover'), 'state' => 'available', 'alt_text' => 'Ranked post cover',
+    ]);
+    $variant = testStoredImageThumbnail($asset);
+    JournalEntryMedia::query()->create([
+        'blog_post_id' => $ids[25], 'media_asset_id' => $asset->id,
+        'role' => JournalEntryMedia::ROLE_COVER, 'position' => 0,
+    ]);
+
+    $component = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->set('pageSize', 25)->assertSet('total', 26)->assertSet('pages', 2);
+    $metrics = static fn () => collect($component->get('metrics'))->pluck('value', 'label')->only([
+        'Published', 'Scheduled', 'Draft', 'Unpublished', 'Total',
+    ])->all();
+    $expected = ['Published' => 1, 'Scheduled' => 1, 'Draft' => 23, 'Unpublished' => 1, 'Total' => 26];
+    expect($metrics())->toBe($expected);
+    $rows = $component->get('posts');
+    expect(array_column($rows, 'id'))->toBe(array_slice($ids, 0, 25))
+        ->and(array_column($rows, 'rank'))->toBe(range(1, 25))
+        ->and($rows[0]['can_move_up'])->toBeFalse()
+        ->and($rows[24]['can_move_down'])->toBeTrue();
+
+    $component->call('nextPage')->assertSet('page', 2);
+    $rows = $component->get('posts');
+    expect(array_column($rows, 'id'))->toBe([$ids[25]])
+        ->and($rows[0]['rank'])->toBe(26)
+        ->and($rows[0]['thumbnail_url'])->toBe(route('admin.media.variant', $variant))
+        ->and($rows[0]['can_move_down'])->toBeFalse();
+    $component->set('search', 'Ranked entry 10')->assertSet('page', 1)->assertSet('total', 1);
+    $row = $component->get('posts')[0];
+    expect($row['rank'])->toBe(10)
+        ->and($row['can_move_up'])->toBeTrue()->and($row['can_move_down'])->toBeTrue()
+        ->and($metrics())->toBe($expected);
+
+    $component->set('search', '')->set('statusFilter', 'draft')->assertSet('total', 23);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 26))
+        ->and($metrics())->toBe($expected);
+    $component->mountAction('deletePost', ['post' => $ids[25]])->callMountedAction()->assertHasNoErrors();
+    $component->assertSet('total', 22);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 25))
+        ->and($metrics())->toBe([...$expected, 'Draft' => 22, 'Total' => 25])
+        ->and(BlogPost::query()->where('site_section_id', $other->id)->count())->toBe(1);
+
+    $empty = $service->createJournal('Empty Blog', 'empty-ranked-blog', 'blog');
+    $emptyEditor = Livewire::test(JournalWorkspace::class, ['section' => $empty->id])->assertSet('total', 0);
+    expect(collect($emptyEditor->get('metrics'))->pluck('value', 'label')->only(array_keys($expected))->all())
+        ->toBe(array_fill_keys(array_keys($expected), 0))
+        ->and($emptyEditor->get('posts'))->toBe([]);
 });

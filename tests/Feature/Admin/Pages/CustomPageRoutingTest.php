@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\PublicNavigationService;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Publication\PublicationService;
@@ -152,4 +154,47 @@ it('hides Custom Page parent settings when global nesting is disabled and reject
 
     expect(fn () => $sections->updatePlacement($section->fresh(), 'hidden', (int) $parent->getKey()))
         ->toThrow(ValidationException::class, 'Enable nested pages in Pages settings');
+});
+
+it('excludes all embedded page types from navigation even when their owner is hidden', function (): void {
+    [$owner, $settings] = customPageWorkspaceRecord('Embedded menu owner', 'embedded-menu-owner');
+    [$plain, $plainSettings] = customPageWorkspaceRecord('Ordinary menu page', 'ordinary-menu-page');
+    $sections = app(SiteSectionEditorialService::class);
+    $components = app(CustomPageEditorialService::class);
+    $components->addBlock($plainSettings, [
+        'type' => 'text', 'published' => true, 'body' => '<p>Gallery, blog and exhibitions.</p>',
+    ]);
+    $sections->updatePlacement($plain, 'published', null);
+    foreach (CustomPageSetting::EMBEDDED_COMPONENT_TYPES as $type) {
+        expect($components->addBlock($settings, [
+            'type' => $type,
+            'name' => 'Embedded menu '.$type,
+            'published' => true,
+        ]))->toBeTrue();
+    }
+    $ids = $settings->fresh()->componentPageIds();
+    expect($ids)->toHaveCount(count(CustomPageSetting::EMBEDDED_COMPONENT_TYPES))
+        ->and(SiteSection::query()->whereKey($ids)->where('state', 'published')->count())->toBe(count($ids))
+        ->and($owner->fresh()->state)->toBe('hidden');
+
+    $ordinaryChild = $sections->createCustomPage('Ordinary menu child', 'ordinary-menu-child');
+    $sections->updatePlacement($ordinaryChild, 'published', (int) $owner->getKey());
+    $navigation = app(PublicNavigationService::class);
+    $labels = static fn (): array => $navigation->items()->flatMap(static fn (array $item): array => [
+        $item['label'], ...array_column($item['children'], 'label'),
+    ])->all();
+
+    expect($labels())->toContain('Ordinary menu page', 'Ordinary menu child')
+        ->not->toContain('Embedded menu owner');
+    foreach (CustomPageSetting::EMBEDDED_COMPONENT_TYPES as $type) {
+        expect($labels())->not->toContain('Embedded menu '.$type);
+    }
+
+    $sections->updatePlacement($owner->fresh(), 'published', null);
+    $items = $navigation->items()->keyBy('label');
+    expect($items->get('Embedded menu owner')['children'])->toHaveCount(1)
+        ->and($items->get('Embedded menu owner')['children'][0]['label'])->toBe('Ordinary menu child');
+    foreach (CustomPageSetting::EMBEDDED_COMPONENT_TYPES as $type) {
+        expect($labels())->not->toContain('Embedded menu '.$type);
+    }
 });

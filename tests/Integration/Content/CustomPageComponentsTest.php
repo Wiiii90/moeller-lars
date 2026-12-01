@@ -2,6 +2,7 @@
 
 use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionEditorialService;
@@ -343,6 +344,16 @@ it('creates an owned native child page for every embedded complete template and 
         ->and($child->getAttribute('slug'))->toBe($slug)
         ->and($settings->fresh()->components()[0]['page_id'])->toBe($pageId);
 
+    $renderer = app(CustomPageEmbeddedContent::class);
+    $owner = $settings->fresh();
+    $publishedBlock = $owner->components()[0];
+    $other = app(SiteSectionEditorialService::class)->createCustomPage('Foreign '.$componentType, 'foreign-'.$componentType);
+    $otherSettings = $other->customPageSetting()->firstOrFail();
+    expect($renderer->assertValid($publishedBlock, true, $owner)?->getKey())->toBe($pageId)
+        ->and($renderer->presentation($publishedBlock, $owner)['section']->getKey())->toBe($pageId)
+        ->and($renderer->presentation($publishedBlock, $otherSettings))->toBeNull()
+        ->and($renderer->presentation([...$publishedBlock, 'page_id' => $pageId + 99999], $owner))->toBeNull();
+
     // Repeating the exact same edit is a no-op, not another publication edit.
     expect($service->updateBlock(
         $settings, 0, $componentType, $settings->fresh()->components()[0],
@@ -359,6 +370,12 @@ it('creates an owned native child page for every embedded complete template and 
         'type' => $componentType, 'name' => 'Borrowed page', 'page_id' => $pageId,
     ]))->toThrow(ValidationException::class, 'A new component creates its own child Page.');
     expect($settings->fresh()->components())->toBe($before);
+    expect($service->updateBlock($settings, 0, $componentType, [...$before[0], 'published' => false]))->toBeTrue();
+    $owner = $settings->fresh();
+    $hiddenBlock = $owner->components()[0];
+    expect($renderer->assertValid($hiddenBlock, false, $owner)?->getKey())->toBe($pageId)
+        ->and($renderer->presentation($hiddenBlock, $owner))->toBeNull()
+        ->and(fn () => $renderer->assertValid($hiddenBlock, true, $owner))->toThrow(ValidationException::class);
 })->with([
     'standard Gallery' => ['gallery', 'gallery', 'standard'],
     'Hero Artworks' => ['hero_artworks', 'gallery', 'hero_artworks'],
