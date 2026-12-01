@@ -53,6 +53,24 @@ Two special PostgreSQL-17/tmpfs concurrency suites need their dedicated Windows 
 
 These runners are **not** executed by ordinary `composer test:integration` or the standard CI PHP suites; their prerequisites are explicit and fail closed. The Public Session runner exercises two real HTTP processes, a shared database session and Livewire navigation.
 
+## Frozen database and pre-cutover qualification
+
+The frozen application candidate must pass the physical PostgreSQL 17 gate in addition to the ordinary test suites. **Only after the project owner declares the exact Dev freeze and separately authorizes execution**, verify source parity (including migration/configuration/dependency files and the intentional test-only support exceptions). Use the existing isolated runner; no second database test framework.
+
+```powershell
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Schema -Linux
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Migration -Linux --compact
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Integration -Linux --filter "physical tracked table identities|September backfilled checkpoint|protected Home identity" --compact
+```
+
+- **Clean installation:** Schema mode starts the same independently disposable PostgreSQL 17 cluster, checks effective application connection, empty schema and isolated paths, runs the full forward chain and records migration status and the existing read-only catalog exporter's summary. A failure stops that database-dependent run; never fabricate the final schema or skip a historical migration. Independent pure/JavaScript/component checks remain executable if separately authorized.
+- **Physical schema:** `DatabaseInvariantTest.php` and `PublicationFoundationTest.php` verify tracked Working/Committed shape, primary keys, validated constraints, usable indexes, core reference integrity and rejected invalid writes. The schemas have distinct roles; a copied LIVE relation need not possess identical foreign-key objects. Review actual column defaults, nullability, unique/check/index definitions, cross-schema references and obsolete stores using the Docs-owned catalog inventory (`scripts/export-architecture-postgres.php`), not an Eloquent-only diagram. Catalog counts do not constitute a full inventory or proof of absent bloat.
+- **Historical compatibility:** the Migration suite and `PublicationVersionHistoryTest.php` exercise original checkpoint payloads and hashes, Artwork description, Vernissage, component identity, old Home/CV stores and forward-only transitions. Distinguish an intact historical checkpoint from one the current runtime can safely restore. Investigate the September backfill against the schema and table list valid on that date.
+- **Publication lifecycle:** existing Workflow, Restore, VersionHistory, SharedHistoryPayloadStore, media retention and dedicated concurrency owners verify actual row parity, insertion/deletion, Commit/Revert/Restore, immutable history, view/manifest triggers, rollback and consistent parallel reads. Run focused failures before the complete authorized qualification. Record actual pass/fail/skip/block evidence per suite and exact candidate.
+- **Representative forward upgrade:** separate from a clean synthetic database. Requires an explicitly approved, independently recoverable and matching database/original-media backup, and a separately verified disposable copy of curated Validation data. Rehearse forward migrations on the copy, compare row and reference counts, original media checksums/retention, Working/Committed/history and approved editorial deltas. Report missing backup/data/access, unresolved legacy orphans, index/constraint problems, and unknown bloat/unused-index measurements as pending release gates (#38/#209); no automatic cleanup, index removal or history mutation. The persistent Preview, Validation and Production environments are never qualification targets.
+
+Docs Worker 3 owns the read-only physical inventory/ER diagram; Testing owns execution evidence and defect escalation to Dev. A summary or synthetic run does not replace the representative rehearsal. Keep evidence outside tracked application files; do not export credentials, data dumps, private runtime topology or artist content into Git.
+
 ## Coverage and CI
 
 The number of passing tests or PHPUnit assertions is **not a code-coverage percentage**. For a PHP `app/` line-coverage measurement use Pest with an enabled PCOV/Xdebug coverage driver and an isolated database. The canonical `release.yml` workflow measures and reports a combined PHP line-coverage baseline on pull requests to `main` and on `main`; there is currently **no percentage threshold**. JavaScript and browser tests are not included in that PHP number.

@@ -1,8 +1,8 @@
 # Dedicated disposable PostgreSQL runner; never uses the persistent preview.
 $QualificationSuite = $null
 if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
-    if ($args.Count -lt 2 -or $args[1] -notin @('Migration', 'Integration', 'Feature', 'Browser')) {
-        throw 'Specify Migration, Integration, Feature, or Browser after -QualificationSuite.'
+    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Migration', 'Integration', 'Feature', 'Browser')) {
+        throw 'Specify Schema, Migration, Integration, Feature, or Browser after -QualificationSuite.'
     }
     $QualificationSuite = $args[1]
     $args = @($args | Select-Object -Skip 2)
@@ -132,7 +132,31 @@ try {
         }
         $env:GITHUB_ACTIONS = 'true'
         $env:MOELLER_LARS_DISPOSABLE_TEST_DATABASE = '1'
-        if ($QualificationSuite -eq 'Browser') {
+        if ($QualificationSuite -eq 'Schema') {
+            # Explicit clean forward chain on this proven empty cluster.
+            # Do not bypass historical migrations or seed over their failures.
+            Write-Output "Schema qualification source: $(git rev-parse HEAD)"
+            if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
+            Invoke-QualificationPhp artisan migrate --force
+            if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
+            Invoke-QualificationPhp artisan migrate:status
+            if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
+            # The existing Docs exporter is read-only. Reuse it for catalog
+            # counts; full catalog/ER publication remains Docs-owned.
+            $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
+            $catalogValues = @{
+                ARCH_DOC_DB_DSN="pgsql:host=127.0.0.1;port=$catalogPort;dbname=$databaseName"
+                ARCH_DOC_DB_USER=$databaseName; ARCH_DOC_DB_PASSWORD=$passwordValue
+                ARCH_DOC_DB_DISPOSABLE='1'
+            }
+            foreach ($entry in $catalogValues.GetEnumerator()) {
+                $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
+                [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
+                $values[$entry.Key] = $entry.Value
+            }
+            Invoke-QualificationPhp scripts/export-architecture-postgres.php --summary
+            if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog summary failed.' }
+        } elseif ($QualificationSuite -eq 'Browser') {
             Invoke-QualificationPhp artisan migrate --force
             if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
             Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
