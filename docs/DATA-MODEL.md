@@ -87,56 +87,33 @@ Gallery primary visual media is image/video-aware. Storage audio support does no
 
 ### `blog_posts`
 
-Every Blog Post belongs to a Journal SiteSection. Important concepts include slug/title/body/excerpt, lifecycle, explicit position, publication/schedule timestamps and provenance.
+A Blog Post is retained under a Journal `site_section_id` (or a source-era legacy module reference). It owns title, optional historic slug, optional Rich Text `body` and excerpt, lifecycle state, explicit position, `gallery_presentation`, `image_viewer_enabled`, publication/schedule times and import provenance. [`2026_11_21_160000_retire_journal_entry_slugs.php`](../database/migrations/2026_11_21_160000_retire_journal_entry_slugs.php) changed `slug` to **nullable in Working and Committed**: new Journal entries use their canonical entry identity, while old slugs remain stored for historical redirects and checkpoints. A new Blog or Exhibition is **not required to invent a distinct URL slug**.
 
-Body is canonical Markdown and may reference Storage media through `media:<id>`.
+**Current Rich Text is not canonical Markdown-only storage.** [`AdminRichText`](../app/Filament/Support/AdminRichText.php) persists validated visual HTML; [`RichTextDocument::forEditor()`](../app/Domain/Content/RichTextDocument.php) recognizes old Markdown and converts it to the same editor representation **only when needed**, without rewriting every historical saved row on view/open. Managed Storage images keep stable `MediaAsset` IDs as HTML `img data-id` nodes or historic `media:<id>` markdown tokens. [`SafeRichTextRenderer`](../app/Domain/Content/SafeRichTextRenderer.php) is the common public reader. An empty `body` is accepted even for Published or Scheduled; existing structured Cover/Gallery references still have to pass media readiness.
 
-Structured Cover/Gallery usage lives in `journal_entry_media`.
-
-Blog posts retain an editor-controlled `gallery_presentation` (`sequence` default,
-`grid`, `mosaic`, or `slideshow`). The forward migration adds it to
-`public.blog_posts` and `committed.blog_posts` together; preexisting records
-keep their original sequential presentation. This is a presentation attribute,
-not a second Journal media table or a modification to the ordered media usages.
+The persistent Blog states are `draft`, `scheduled`, `published`, `unpublished` and `archived`. `scheduled_at`/`published_at` are persisted timestamps, but **due scheduled visibility is a public-read predicate, not a background write or new Publication checkpoint**. A Scheduled row must first be committed into LIVE. `gallery_presentation` belongs to the **entry** and supports Sequence, Grid, Mosaic, Slideshow and Carousel; its currently active underfilled Carousel fallback follows the shared Journal media service. The old **global** `journal_settings.default_gallery_presentation` was removed by the 30 November forward migration; there is no replacement global Gallery-mode field.
 
 ### `exhibitions`
 
-Every Exhibition belongs to a Journal SiteSection. Important concepts include:
+An Exhibition belongs to its owning native Journal Site Section or to retained legacy module context. The canonical stored dimensions are:
 
-- slug/title/lifecycle;
-- explicit Journal-relative position;
-- display/normalized dates and vernissage/opening information;
-- venue + venue website;
-- `location_text` as street address only;
-- optional `postal_code` (no country inferred), plus separate city/country;
-- latitude/longitude/geocoding evidence;
-- canonical Markdown description;
-- external link;
-- `gallery_enabled`;
-- `map_enabled`;
-- no configurable map shape; all public maps use the same responsive dialog;
-- `archived_from_state` for safe restore;
-- migration provenance.
+- `title`, optional historical `slug`, `state` (`draft`, `published`, `archived`), `archived_from_state`, Gallery/Journal position, import provenance and publication time.
+- `starts_on` and `ends_on` as **nullable partial date strings**: `YYYY`, `YYYY-MM` or exact `YYYY-MM-DD`. They are *not* full timestamps with a separate precision enum. [`ExhibitionDate`](../app/Domain/Content/ExhibitionDate.php) validates chronological bounds; a potentially current imprecise range derives **Unknown** rather than a guessed Current day.
+- One optional `vernissage_at` value, now a **text** timestamp or civil time-only `HH:mm` after [`2026_12_01_010000_allow_time_only_exhibition_vernissage.php`](../database/migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php). Historical `opening_text` is a fallback. The retired `show_vernissage` column was intentionally **dropped** by the 22 November forward migration, not replaced with a hidden new toggle.
+- Independent `organizer` and `venue` saved **strings**, with shared directory/preset records used to initialize a **snapshot**, not persistent live directory foreign keys. Address is made of `location_text` (street), `postal_code`, `city` and `country`; external website uses `external_url`, coordinates are separately geocoded.
+- Individual `show_organizer`, `show_venue`, `show_external_url`, `show_location_text`, `show_postal_code`, `show_city`, `show_country` fields, independent `map_enabled`, `gallery_enabled`, `description_enabled`, `override_details_enabled` and `override_defaults_enabled`. **Hiding preserves authored data.** The 22 November Description migration defaults empty/new Description to hidden but preserves prior nonempty authored content as visible on upgrade in both SQL schemas.
+- Entry-specific `gallery_presentation` (Grid/Mosaic/Slideshow/Carousel), `image_viewer_enabled` and the common `JournalEntryMedia` Cover/Gallery relations. Gallery hidden means saved Gallery rows remain but normal public readiness ignores those disabled Gallery usages.
 
-The historical `exhibitions.map_shape` column is retained physically for Publication snapshot/schema compatibility, but it is excluded from active fillable/editorial data, not read by presentation and not written by domain services. A later explicitly coordinated schema migration may retire the column once historical snapshot restore compatibility is addressed.
-
-Map visibility is explicit presentation state, not inferred merely from coordinates/timing. Gallery visibility is explicit and does not delete stored gallery usages when turned off.
-
-Historical archived rows that predate `archived_from_state` are forward-reconciled from publication evidence; restore still respects current readiness.
+The historical `map_shape` column may remain physically in the Publication schema for compatibility but is **not** an active Map renderer option. Publishing requires actual valid exhibition date evidence and geocoded coordinates when the Map is enabled; Archived restoration may intentionally fall back to Draft when those conditions no longer hold. [Exhibition Editorial](content/exhibitions.md) owns the exact artist controls, calendar and directory precedence, not an extra direct-table editor.
 
 ### `journal_entry_media`
 
-Canonical structured usage relation for Blog/Exhibition Cover/Gallery media.
+This is the **one** structured Cover/Gallery usage table for both Blog and Exhibition. Each row has an explicit `blog_post_id` **or** `exhibition_id` owner (exactly one), points to a reusable `MediaAsset`, and persists `role` (`cover`/`gallery`), explicit `position`, optional retained ALT override compatibility and **nullable `video_controls_enabled`**.
 
-Each row belongs to exactly one supported Journal entry, references one `MediaAsset`, stores role/position and may retain historical compatibility columns. The forward migration `2026_10_26_020000_add_journal_media_video_playback_controls.php` adds a non-null boolean `video_controls_enabled` (default **true**) in both Working and `committed.journal_entry_media`; the historical boolean fallback in `JournalEntryMedia::videoControlsEnabled()` treats a missing value as enabled. The flag is owned by each Cover/Gallery **usage**, not the globally reusable `MediaAsset` or one Journal-wide setting. It controls the inline native video toolbar only; it does not alter media eligibility, autoplay or the separate image viewer. The change's actual migration/run state is not proven by this document.
+**Historical migration distinction:** the initial 26 October migration introduced `video_controls_enabled BOOLEAN NOT NULL DEFAULT true` in both Working and Committed. [`2026_11_21_195500_inherit_journal_video_playback_controls.php`](../database/migrations/2026_11_21_195500_inherit_journal_video_playback_controls.php) later **drops NOT NULL and the default**, preserving existing values as explicit per-usage choices while allowing new rows to store `NULL` for **Inherit**. The same migration adds `journal_settings.default_video_controls_enabled` (default true in both schemas). The source getter [`JournalEntryMedia::videoControlsOverride()`](../app/Models/JournalEntryMedia.php) correctly represents Show `true` / Hide `false` / Inherit `null`. [`JournalMediaRenderer`](../app/Domain/Content/JournalMediaRenderer.php) resolves the effective Journal/defaults setting before emitting a native `controls` attribute. This is separate from `image_viewer_enabled`, sound/autoplay policy and original media identity.
 
-Runtime Journal ALT semantics are canonical `MediaAsset.alt_text`. Legacy `alt_text_override` values are not runtime authority; newly synchronized rows store the override as null.
+The older `exhibition_media` table remains an **inert Publication-tracked compatibility artifact**; the live Cover/Gallery model is `journal_entry_media`. Rich Text embedded images use the canonical body/description MediaAsset ID references, not this structured Cover/Gallery table. The current [`JournalEntryMediaService`](../app/Domain/Content/JournalEntryMediaService.php) owns actual sync, Carousel-to-Slideshow fallbacks and reference removal. Removing the last embedded body image **does not silently Unpublish/deschedule a Blog**; its body can remain empty. A disabled Gallery or inactive Journal template retains editorial media relationships but does not automatically grant Public eligibility.
 
-Disabling an Exhibition Gallery does not delete its Gallery rows. They remain canonical references even though public media policy excludes them until `gallery_enabled=true`.
-
-Legacy inline Journal Rich Text media rows/token identifiers are not a runtime content system. Forward canonicalization converted legacy embedded occurrences to central Markdown `media:<id>` references.
-
-The historical `exhibition_media` table is no longer a runtime domain model or reference source. It is retained only as an inert Publication-schema artifact while retained checkpoints still use the older snapshot schema; canonical Exhibition media is exclusively `journal_entry_media`. Do not add new runtime reads, writes, relations or audit entities for `exhibition_media`.
 
 ## Custom Page / CV / Contact
 
