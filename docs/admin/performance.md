@@ -64,20 +64,25 @@ The typed Site Node tree is projected once from required SiteSection data/eager 
 
 ## Storage media library
 
-- list/grid views are bounded/paginated;
-- thumbnail/usage/reference rendering must not create N+1 fanout;
-- inspector/original preview loads expensive media on demand;
-- integrity verification/capacity scans are explicit operations, not ordinary navigation.
+**Current source through `dev@6a85476e` (1 December 2026):** [`ListMediaAssets::mount()`](../../app/Filament/Resources/MediaAssets/Pages/ListMediaAssets.php) performs two distinct operations:
 
-### Current known watchpoints
+- **`loadLibrary()`** queries one bounded page (**25 / 50 / 100**, default **50**) and eager-loads the structured Artwork/Journal/Site Identity relations for those rows; it renders a canonical preview and each file's real reference/usage count. Pagination, search and filter changes rerun the library query, not an unbounded page-sized Image gallery.
+- **`loadStorageOverview()`** uses [`StorageWorkspaceOverview::snapshot()`](../../app/Filament/Support/StorageWorkspaceOverview.php) and the existing **cached capacity measurement**. If available, `analyze()` resolves the measured original keys and their registered Asset references for the area distribution and concrete targets. Thus avoiding a new full **filesystem traversal** on normal mount **does not mean** the Storage overview performs no whole-library **database/reference analysis**. Dashboard's compact capacity widget uses its own cached-snapshot-only path and must not silently inherit this Storage-specific reference work.
 
-These are source-level areas that warrant measurement when browser review reports slowness; they are not blanket instructions to refactor them without evidence.
+[`MediaReferenceCatalog::contentReferenceRowsByMediaId()`](../../app/Filament/Support/MediaReferenceCatalog.php) builds one **request-local, lazily populated per-Asset index** when references are actually projected. It includes saved Blog body, Exhibition description, native Custom Page **flat Image/Video/Text components** (including protected Home as a native Page) and Gallery Hero source references; old standalone CV and Home List/Image child scanning is **retired**, not an unimplemented extra optimization. Multiple components using one Asset generate separate real reference rows. The Storage overview can traverse this index for measured Asset records, while ordinary paginated rows reuse it within the same request; this may still be expensive with a large library and should be **measured** rather than called a proven N+1 or known slow query.
 
-1. **MediaReferenceCatalog content-reference index** — reference display can build a request-local global index by scanning Blog/Exhibition/Custom/CV/Home Rich Text/direct content. It is cached per request, but broad scanning may still make normal Storage loads expensive.
-2. **Gallery primary media option preload** — any editor path that preloads/plucks hundreds of MediaAssets instead of using lazy `MediaAssetSelect` is a real candidate for first-open latency.
-3. **Operational metrics middleware** — synchronous daily operational-metric UPSERT work on normal requests/Livewire actions is real request tax; observability must not simply be deleted, but non-critical telemetry should remain bounded/deferred where safe.
+The shared [`MediaAssetSelect`](../../app/Filament/Support/MediaAssetSelect.php) and [`MediaAssetPicker`](../../app/Filament/Support/MediaAssetPicker.php) avoid the former unbounded full-library dropdown and use **16 initial, then 30 per page** of search/open choices with minimal Asset columns and available canonical preview variants. The top-layer popup has stable viewport-bounded preferred width (**544 px** visual, **336 px** compact) and a single coalesced reposition on window scroll/resize; it must not resize based on loaded options, prefetch all media merely because the list is short, or create a second Save owner. Actual blocked first-open, image clipping, placement and scan cost require browser Network/Performance and SQL evidence before optimizing another layer.
 
-Measure before changing architecture; do not normalize multi-second warmed transitions as expected.
+### Current measurement watchpoints
+
+These are **source-located cost candidates**, not permission to refactor or assertions of observed latency:
+
+1. **Storage overview reference fan-out:** cached media size measurements still feed a potentially global `StorageWorkspaceOverview::analyze()` over measured originals; separate this from page-bounded `loadLibrary()` and inspect actual SQL count, cumulative time, relation hydration and reference index construction.
+2. **Media Picker first-open and subsequent scroll:** 16-first/30-next renderless Livewire calls, filtered preview relation data, popup geometry and image decoding should be profiled as **separate** network, query and paint phases; do not infer a 30-result cap or replace the lazy picker with eager `pluck()`.
+3. **Material/Organizer/Venue combobox:** the shared listbox caches its serialized option source, retains existing semantic change/row batching and renders a bounded teleported panel; do not introduce a second query or save per keystroke. Large catalogs require measured size/request evidence.
+4. **Operational metrics middleware:** a synchronous daily operational-metric UPSERT on normal requests/Livewire actions can be a request tax; keep observability meaningful, bound/defer only with evidenced scope rather than disabling it blindly.
+
+Measure warmed first-open, subsequent pagination, repeated selection, empty search, overlapping media usage and search with/without existing cached capacity before proposing an architectural change. No SQL, browser or performance benchmark was executed by Docs.
 
 ## Analytics
 
