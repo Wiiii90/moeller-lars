@@ -7,7 +7,7 @@ A project Notification **message** has two projections:
 - the **Dashboard mailbox** stores a user-scoped `AdminNotification` record;
 - the **header Notification surface** delivers the message immediately when its recipient is the admin currently using the browser.
 
-**One `AdminNotifier::notification()` invocation generates one logical Notification.** With several verified Activity presentations from the same successful action, it aggregates their audit IDs into one action message; with a single eligible audit, it uses the canonical Activity Change/Details. Source-reviewed on `dev@fbc93f71` and rechecked against the unified notifier owner on `dev@434975e1bd09`; neither is an executed browser result.
+**One `AdminNotifier::notification()` invocation generates one logical Notification.** With several verified Activity presentations from the same action, it aggregates their audit IDs into one action message; with a single ordinary successful edit, it uses the canonical Activity presentation. Confirmed partial action outcomes preserve their authored severity and summary with surviving Activity references. Source-reviewed through `dev@1a95bc30`; integrated runtime and browser acceptance remain unverified.
 
 Activity and Publication remain separate domain systems. The header is never a persistence source and the Dashboard mailbox is never reconstructed from browser state.
 
@@ -19,9 +19,9 @@ A Notification call:
 
 1. normalizes bounded plain-text title, body, status and context;
 2. resolves the recipient from an explicit user or the authenticated admin;
-3. for `status=success`, consumes still-existing Activity presentations: one eligible audit uses its canonical Change/Details and `activity:<id>` source; **multiple** eligible audits use the submitted action title/body, last audit ID as reference/default `source_id` and the complete ordered `metadata.audit_event_ids`; if none exist, the supplied message is used. Each branch calls `recordAndSurface()` only once;
-4. for non-success statuses, discards any pending Activity presentation and delivers the explicit message once;
-5. each `recordAndSurface()` upserts at most one durable row per `(user_id, source_id)` and surfaces the message only for the matching browser actor (or places it in the bounded session queue). A nonmatching background recipient gets mailbox persistence without an immediate header event.
+3. resolves the typed `AdminNotificationActivity` policy: `Canonical` consumes surviving Activity on success and discards pending context on non-success; `ActionSummary` consumes surviving Activity for a verified committed action outcome, including partial success, retaining its authored title/body/status; `Independent` leaves the current action's pending Activity untouched;
+4. one canonical successful audit uses its Activity headline/details and `activity:<id>` source (retaining authored body if no Activity details exist); action summaries and multiple eligible audits retain the authored result and complete ordered `metadata.audit_event_ids`, with the last audit as the representative reference/default source. The request context has no nine-audit truncation. If no eligible Activity exists, the supplied message is used;
+5. the single `recordAndSurface()` call creates at most one durable row per `(user_id, source_id)` and surfaces the message only for the matching browser actor (or places it in the bounded session queue). A nonmatching background recipient gets mailbox persistence without an immediate header event.
 
 There is no parallel `inbox()`, `both()`, framework-toast or compatibility API.
 
@@ -29,7 +29,7 @@ Background jobs and other server-side processes use the same method with an expl
 
 Pre-authentication messages cannot have an admin mailbox recipient. They may use the same immediate session/header transport, but they do not fabricate an `AdminNotification` owner.
 
-**Architekturbelege und offene Runtime-Grenzen:** Der beschreibende [Notification-Transportgraph](../architecture/admin-notification-transport.md) verfolgt Audit-Context, `firstOrCreate`, Livewire-/Session-Header, JS-FIFO, benutzerspezifische Dashboard-Reads sowie den aus `pruneFor()` ableitbaren Pin/Retention-Grenzfall. Diese Quellprüfung ersetzt keine ausgeführte Akzeptanz des hier normativen Vertrags.
+**Architecture evidence and open runtime boundaries:** The descriptive [Notification transport graph](../architecture/admin-notification-transport.md) traces the audit context, `firstOrCreate`, Livewire/session header, JavaScript queue, user-scoped Dashboard reads and the pin/retention boundary derived from `pruneFor()`. Reconcile its source baseline with the current notifier; source inspection does not replace executed acceptance of this normative contract.
 
 ## Source identity and idempotency
 
@@ -69,9 +69,11 @@ Notification delivery must happen after successful mutation; a no-op,
 failed validation or rolled-back operation emits no success message.
 For nested/selected actions, put feedback at the single existing
 mutation boundary; do not duplicate notifications in outer Actions.
-If the operation also generates Activity, the notifier consumes its
-canonical Change/Details/audit-event context rather than creating
-competing descriptions. Non-admin/background services may need a
+If the operation also generates Activity, ordinary successful edits consume its
+canonical presentation rather than creating competing descriptions. Confirmed partial
+outcomes use `ActionSummary` at the existing action boundary, preserving their failure
+reasons and actual surviving audit evidence. Independent system feedback uses
+`Independent` and must not consume or discard another action's pending context. Non-admin/background services may need a
 different recipient and should not be forced to emit an admin UI event.
 
 **Required proof:** for representative edit/selection/ordering flows
@@ -88,6 +90,8 @@ Source inspection and unexecuted tests are hypotheses, not runtime proof.
 The header surface is a persisted SPA-shell element rendered through the panel-level `BODY_END` hook, **after** the page's `.admin-workspace` element in document order. It is deliberately outside Livewire page/topbar components so Livewire `@persist` can keep the same DOM while the one-time `admin-notifications.js` controller keeps queue, timer and remaining-lifetime state across `wire:navigate` visits. This order is required for CSS anchor positioning: Filament's native scroll lock fixes the document body for scrollable pages with an open dialog, and an earlier fixed Notification cannot anchor to a later workspace in that state. Neither the scroll-lock owner nor Notification sizing/animation has an alternate modal-specific path.
 
 Its only ingress is the project-owned `admin-header-notification` event plus the bounded session queue used for real full-document/redirect boundaries.
+
+All statuses share one fixed-height inline message line. Icon, title, colon and body share the typographic flow; icon alignment uses font-relative capital-letter height. On insufficient width the text ellipsizes without changing the stored message. The full current text is available through the native hover title and, for authenticated recipients, the durable mailbox; hover alone is not a guaranteed touch or keyboard disclosure. No separate multiline danger layout or narrow-screen body suppression.
 
 The runtime owns only presentation state:
 
@@ -118,11 +122,17 @@ Mailbox behavior includes:
 Deleting or pruning a Notification never deletes Activity or Publication history.
 
 
-### Consecutive editorial-edit groups
+### Consecutive notification groups
 
-The Dashboard chronologically groups consecutive successful edits of the same
+The Dashboard groups consecutive successful single-audit editorial edits of the same
 record by the same actor into one **expandable table presentation**, regardless
-of which field was changed. An intervening unrelated entry interrupts a group.
+of which eligible field was changed. Successful single-audit ordering messages
+reuse their canonical Activity ordering projection identity. Consecutive non-audit
+warning, danger and information messages with a nonempty body may group only when
+the stored title, body, status, recipient and available type, entity, publication,
+link and metadata context match. Such groups count **messages**, not changes or
+proven identical object edits. Action summaries are not grouped as single-target
+edits of their final audit. An intervening unrelated visible entry interrupts a group.
 There is no time threshold and no additional stored group or synthetic
 Notification. Grouping is limited to the visible page; filtering and ordinary
 pagination retain their existing semantics. Pinned entries remain individual
@@ -151,7 +161,9 @@ body. The same structured detail presentation is reused for individual and
 grouped messages. Historical generic titles can be projected more
 informatively when linked Audit evidence survives, without rewriting mailbox
 or immutable Activity records. Other non-Audit messages retain their authored
-content.
+content. Action-summary viewers load all surviving linked audit references in stored
+order on open, not per list row, display their available change details and identify
+missing historical references without inventing evidence.
 
 ## Versioned Dashboard release communication
 

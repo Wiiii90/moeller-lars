@@ -4,7 +4,6 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 3 | 54 | Active — single-line header source corrected; message completeness and browser acceptance open | Admin Notifications inbox/header and Activity surfaces, audit-to-feedback presentation and dispatch contracts; coordinate shared mutation owners with active feature workers | [dev-3.md](workers/dev-3.md) |
 | Dev Worker 4 | 55 | Active — Public scrollbar edge paint corrected at artist request; isolated Chromium fixture passed; full application acceptance pending | Gallery/Artwork editor and Public Preview; coordinate shared catalog changes with the Journal feature owner | [dev-4.md](workers/dev-4.md) |
 | Dev Worker 5 | 53 | Active — lean Gallery dataset and shared verified preview variant; source review only | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
 | Dev Worker 7 | 51 | Active — replacement chat reviewing Publication Commit reliability; source/runtime acceptance open | General/Public Navigation and PublicationService, History and Admin Commit/Revert correctness and performance; coordinate Testing and other feature owners | [dev-7.md](workers/dev-7.md) |
