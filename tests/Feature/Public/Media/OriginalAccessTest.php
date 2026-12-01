@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\ExhibitionEditorialService;
@@ -12,6 +13,7 @@ use App\Models\CustomPageSetting;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
+use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +109,18 @@ it('serves an image only while its complete reference is visible on the committe
     if ($reference === 'hero-member') {
         $hideReference = function () use ($sources, $heroSettings, $dummy, $asset): void {
             expect($sources->setDummyMemberEnabled($heroSettings, $dummy, 'media:'.$asset->getKey(), false))->toBeTrue();
+        };
+    } elseif ($reference === 'site-icon') {
+        $general = app(AdminSettingsService::class);
+        $general->updatePublicContent(PublicContentSetting::general(), [
+            'favicon_media_asset_id' => $asset->getKey(),
+        ]);
+        expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBeTrue();
+        $hideReference = function () use ($general): void {
+            $general->updatePublicContent(PublicContentSetting::general(), [
+                'favicon_media_asset_id' => null,
+            ]);
+            expect(PublicContentSetting::general()->fresh()->favicon_media_asset_id)->toBeNull();
         };
     } elseif ($reference === 'exhibition-description') {
         $section = $editor->createJournal('Image publication test', 'image-publication-test', JournalTemplate::Exhibitions->value);
@@ -273,12 +287,15 @@ it('serves an image only while its complete reference is visible on the committe
     // Removing the public reference does not delete the underlying stored file.
     Storage::disk(config('media.disk'))->assertExists($originalKey);
     Storage::disk(config('media.disk'))->assertExists($variantKey);
-    expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBeTrue();
+    // Removing the Site Icon selection drops its Working reference entirely;
+    // hidden components and inactive Hero members retain their references.
+    expect(app(MediaReferenceQuery::class)->isReferenced($asset))->toBe($reference !== 'site-icon');
 })->with([
     'root image hidden directly' => ['root'],
     'published image inside a hidden Layout' => ['layout'],
     'cover of a published entry in an unpublished embedded Blog' => ['embedded-blog'],
     'image in a disabled Exhibition description' => ['exhibition-description'],
+    'removed site icon selection' => ['site-icon'],
     'disabled direct Hero media member' => ['hero-member'],
     'shared page and Hero image until the last active source is removed' => ['shared-hero'],
 ]);
