@@ -315,7 +315,6 @@ trait CustomPageWorkspaceForms
                     collapsible: true,
                     bodyColumns: ['default' => 1],
                     dense: $stage,
-                    hideWhenDisabled: true,
                     defaultEnabled: true,
                 ),
             ],

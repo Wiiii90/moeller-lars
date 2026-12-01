@@ -64,7 +64,6 @@ final class GalleryHeroArtworkDialog
                 ],
                 collapsible: true,
                 bodyColumns: ['default' => 1],
-                hideWhenDisabled: true,
             ),
         ];
     }

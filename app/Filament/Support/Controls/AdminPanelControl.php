@@ -23,7 +23,7 @@ final class AdminPanelControl
      *  presentation variants. The original Filament fields keep their own
      *  state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = false, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = true, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null): Group
     {
         $toggle = ($toggleControl ?? AdminControl::toggle($enabledField, $title))
             ->inline()
@@ -49,19 +49,19 @@ final class AdminPanelControl
             ])->columns(['default' => 2])->extraAttributes(['class' => 'admin-option-panel__header'])
             : $toggle->columnSpanFull();
 
-        // Hide the schema grid item rather than its inner Group element.
-        // Client visibility retains mounted form state without an empty row.
-        $bodyVisibility = [];
-        if ($collapsible) {
-            $bodyVisibility[] = 'expanded';
+        // A collapsible configuration panel can always be inspected, even
+        // while its master option is off. Only non-disclosure display-only
+        // surfaces (such as a map preview) may disappear when disabled.
+        if ($collapsible && $hideWhenDisabled) {
+            throw new \InvalidArgumentException('A collapsible configuration panel must remain inspectable when disabled.');
         }
-        if ($hideWhenDisabled) {
-            $bodyVisibility[] = '$get('.Js::from($enabledField).')';
-        }
+        $bodyVisibility = $collapsible
+            ? 'expanded'
+            : ($hideWhenDisabled ? '$get('.Js::from($enabledField).')' : null);
 
         $body = Group::make($fields)
             ->disabled(fn (Get $get): bool => ! (bool) $get($enabledField))
-            ->visibleJs($bodyVisibility === [] ? null : implode(' && ', $bodyVisibility))
+            ->visibleJs($bodyVisibility)
             ->extraAttributes(['class' => 'admin-option-panel__body'])
             ->columns($bodyColumns)
             ->columnSpanFull();
@@ -74,8 +74,17 @@ final class AdminPanelControl
 
         return Group::make([$header, $body])
             ->columns(1)
-            ->extraAttributes($collapsible
-                ? ['class' => $classes, 'x-data' => '{ expanded: true }']
+            ->extraAttributes(fn (): array => $collapsible
+                ? [
+                    'class' => $classes,
+                    // Until the artist explicitly uses the disclosure, follow
+                    // the actual hydrated switch state, including form resets.
+                    // An explicit disclosure choice is local presentation state,
+                    // independent of the switch and its persistence callback.
+                    'x-data' => '{ disclosureOverride: null, '
+                        .'get expanded() { return this.disclosureOverride ?? Boolean(this.$wire.$get('.Js::from($toggle->getStatePath()).')) }, '
+                        .'set expanded(value) { this.disclosureOverride = value } }',
+                ]
                 : ['class' => $classes])
             ->columnSpanFull();
     }

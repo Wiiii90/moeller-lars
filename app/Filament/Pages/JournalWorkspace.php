@@ -573,7 +573,6 @@ final class JournalWorkspace extends Page
             collapsible: true,
             bodyColumns: ['default' => 2],
             dense: true,
-            hideWhenDisabled: true,
         );
 
         return Grid::make(['default' => 1])->schema($fields);

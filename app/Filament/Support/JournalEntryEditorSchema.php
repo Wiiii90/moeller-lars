@@ -175,7 +175,6 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 2],
             dense: true,
-            hideWhenDisabled: false,
             defaultEnabled: false,
             toggleControl: AdminControl::toggle('override_defaults_enabled', 'Override Defaults'),
         );
@@ -212,7 +211,6 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
-            hideWhenDisabled: false,
             defaultEnabled: false,
             onUpdated: static function (mixed $state, Get $get, Set $set): void {
                 if ((bool) $state) {
@@ -363,7 +361,6 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
-            hideWhenDisabled: true,
         );
     }
 
@@ -396,7 +393,6 @@ final class JournalEntryEditorSchema
                 bodyColumns: ['default' => 1],
                 compactRows: true,
                 dense: true,
-                hideWhenDisabled: true,
             )
             : AdminForm::section(__('Gallery'))->schema($galleryFields);
     }
@@ -436,7 +432,6 @@ final class JournalEntryEditorSchema
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: $stage,
-            hideWhenDisabled: true,
         );
     }
 
@@ -468,7 +463,6 @@ final class JournalEntryEditorSchema
             bodyColumns: ['default' => 1],
             compactRows: $stage,
             dense: $stage,
-            hideWhenDisabled: true,
         );
     }
 
@@ -511,6 +505,7 @@ final class JournalEntryEditorSchema
                 ],
                 bodyColumns: ['default' => 1],
                 dense: true,
+                collapsible: false,
                 hideWhenDisabled: true,
                 toggleControl: $toggle,
             ),

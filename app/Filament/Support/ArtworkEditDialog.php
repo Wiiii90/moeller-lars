@@ -191,7 +191,6 @@ final class ArtworkEditDialog
                             ),
                             collapsible: true,
                             bodyColumns: ['default' => 1],
-                            hideWhenDisabled: true,
                         )])),
 
                     ...(! $creating ? [$this->individualInformationPanel()] : []),
