@@ -34,26 +34,7 @@ The [physical schema and ER qualification](schema-evolution.md#physical-schema-a
 
 Current route definitions belong to [routes/web.php](../../routes/web.php); their trust boundaries and controller entrypoints are described in [runtime entrypoints](runtime-entrypoints.md). The old route list in this inventory was not a registered `route:list` result and has been superseded. The frozen source additionally includes the native Home Journal path, TDM reservation, protected Stage Preview, resumable Admin media uploads and revision-aware media routes. Do not maintain a second route table here.
 
-The following **source-level composition** is checked against [resources/js/app.js](../../resources/js/app.js) at the frozen source, not a measured browser asset or call graph.
-
-```mermaid
-flowchart TD
-    E["Public app.js"] --> D["DOMContentLoaded / existing document"]
-    E --> L["Livewire navigation lifecycle"]
-    D --> I["Initialize current #content"]
-    L -->|navigated| I
-    L -->|navigating| X["Dispose page-local resources"]
-    L -->|onSwap| M["Apply public layout from metadata"]
-    I --> V["Viewer, Gallery loading, Hero and playback"]
-    I --> J["Journal presentation"]
-    I --> H["Header, navigation and Gallery batches"]
-    I --> A["Matomo tracking"]
-    I --> R["Reveal linked legal section"]
-    E --> S["One-time SPA link delegation"]
-    E -->|hashchange| R
-```
-
-The current content identity guard prevents reinitializing the same content node; page disposers run before new initialization and during Livewire navigation. `revealLinkedLegalSection()` is also called on hash changes. The Public module does not own every Admin script or the dynamic framework asset graph. [Public SPA lifecycle](public-spa-lifecycle.md) owns detailed initialization, disposal and trust/visibility semantics; this inventory points to that owner rather than attempting to define new behavior.
+The frozen [Public JavaScript entrypoint](../../resources/js/app.js) installs document-level delegation and page-local presenters with an explicit disposal boundary. The current [Public SPA lifecycle diagram](public-spa-lifecycle.md#server-rendered-page-livewire-owned-document-swap) and its owner table explain this composition; this inventory does not duplicate that graph or imply a complete browser-loaded asset graph.
 
 ## 4. Historical baseline and reproducibility
 

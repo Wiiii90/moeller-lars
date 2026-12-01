@@ -2,6 +2,8 @@
 
 **Current source-only review:** `dev@d370bd4a34d3d98d17019ee8f37b0aac540f83f0` (1 December 2026), including [`app.js`](../../resources/js/app.js), [`public-spa.js`](../../resources/js/public-spa.js), [`layouts/app.blade.php`](../../resources/views/layouts/app.blade.php), [`public-gallery-batches.js`](../../resources/js/public-gallery-batches.js), [`public-gallery-loading.js`](../../resources/js/public-gallery-loading.js), [`gallery-hero.js`](../../resources/js/gallery-hero.js), [`artwork-viewer.js`](../../resources/js/artwork-viewer.js), [`journal-presentation.js`](../../resources/js/journal-presentation.js) and relevant Public controllers. This records the actual source lifecycle, **not** executed navigation, CSP, HTTP or browser acceptance. The normative [Public Site](../public/site.md), [Public Security](public-security-privacy-boundaries.md), [Media](../media.md) and [Publication](publication.md) contracts remain the primary owners.
 
+**Frozen diagram review:** the entrypoint and navigation sequence were rechecked at `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. The intervening source delta changes Journal presenter caption/width handling and the shared Blade title; the `app.js` bootstrap and `public-spa.js` delegation are unchanged. The diagram distinguishes callback registration from invocation during the document swap. This is source reconciliation, not a rendered-diagram or browser execution result.
+
 **Historic design context:** earlier `dev@62a104a0` Folio motion and subsequent `dev@2ad31502` static-paper changes are dated source evidence; removed `public-paper-frame.js`, `public-folio-motion.js` and `home-hero.js` must not be reintroduced as active SPA owners.
 
 ## Server-rendered page, Livewire-owned document swap
@@ -17,15 +19,23 @@ sequenceDiagram
     participant App as app.js
     participant Page as Page-scoped presenters
 
+    Note over App,Page: Bootstrap once; first document initializes after DOM readiness
+    App->>Page: Initialize current #content and retain disposers
     Browser->>Delegate: Eligible internal public link
-    Delegate->>LW: Livewire.navigate(href) when not already wire:navigate
+    Delegate->>LW: Delegate when not already wire:navigate
     LW->>Server: GET current public route
     Server-->>LW: Authorized Blade document
     LW->>App: livewire:navigating
-    App->>Page: Abort/dispose old page owners
-    App->>Delegate: onSwap(applyPublicLayoutFromMeta)
+    App->>Page: Dispose page owners and clear content identity
+    App->>LW: Register onSwap(applyPublicLayoutFromMeta)
+    LW->>Delegate: Invoke layout callback during swap
     LW->>App: livewire:navigated
-    App->>Page: Initialize current #content once
+    alt New connected content node
+        App->>Page: Initialize presenters and retain disposers
+        App->>Page: Reveal linked legal disclosure
+    else Missing or unchanged content node
+        App->>App: Return without reinitializing
+    end
 ```
 
 [\`public-spa.js\`](../../resources/js/public-spa.js) installs **one document-level delegated click listener**. Its `isPublicSpaDestination()` allows a same-origin HTTP(S) destination only when it is a genuine navigable document link: not download, foreign `target`, modified/non-primary click, external `rel`, deliberate full-load marker, asset/image/PDF/media URL, or excluded Admin/Livewire/Pulse/API/system path. A link with an existing `wire:navigate` attribute is left to Livewire's native owner. An ordinary same-path hash remains native fragment scrolling; a missing `window.Livewire.navigate` yields native browser fallback rather than a JavaScript-only broken route. The filter deliberately does not grant authorization; for example, an otherwise navigable protected Preview URL is still subject to the backend Admin check.
@@ -40,7 +50,7 @@ sequenceDiagram
 | [`public-gallery-loading.js`](../../resources/js/public-gallery-loading.js) | Artwork card/detail decode/error state and responsive Artwork/Hero fitted-media measurements; removes listeners, pending frames and temporary CSSOM fitting variables |
 | [`gallery-hero.js`](../../resources/js/gallery-hero.js) | The actual current Hero Gallery slide group (not `home-hero.js`), cyclic Prev/Next when at least two eligible slides; **returns its own disposer** |
 | [`public-media-playback.js`](../../resources/js/public-media-playback.js) | Page video intersection, document/slide visibility, reduced-motion and optional sound controls; stops video and disconnects observers/listeners at disposal |
-| [`journal-presentation.js`](../../resources/js/journal-presentation.js) | Journal slideshow/carousel, Exhibition video preview, lazy map dialog and anchor focus; own cleanup and map destruction |
+| [`journal-presentation.js`](../../resources/js/journal-presentation.js) | Journal slideshow/carousel, active caption/media width fitting, Exhibition video preview, lazy map dialog and anchor focus; own cleanup of observers, queued animation frame, temporary sizing properties, listeners and map |
 | [`matomo.js`](../../resources/js/matomo.js) | One global SDK instance if enabled, but **page-scoped click/view events** and one pageview for each new Content tree; disposes old observers |
 | [`public-header.js`](../../resources/js/public-header.js) | Conditional Inside-title/menu fitting via window resize and font-load completion; **not** a Page-wide ResizeObserver |
 | [`public-navigation.js`](../../resources/js/public-navigation.js) | Native main/child navigation rail, size and destination-scoped `sessionStorage` handoff, keyboard/window listeners; all current page owners disposed |
