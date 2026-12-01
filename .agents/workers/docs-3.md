@@ -4,7 +4,7 @@
 
 ## Assignment
 
-Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified documentation reconciliation. Own the migration invariants and adjacent cutover plan; do not edit the data model or schema-evolution trace owned by Docs Worker 1, or navigation contracts owned by Docs Worker 2.
+Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified documentation reconciliation. Own the migration invariants, adjacent cutover plan and newly assigned physical PostgreSQL/ER qualification; Docs Worker 1 coordinates canonical model and final publication, Docs Worker 2 owns navigation. Coordinate shared model/schema documents with Docs-1.
 
 ## Current state
 
@@ -28,7 +28,7 @@ Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified do
 
 ## Next
 
-Bounded migration/Legacy/release and Analytics/Pulse reconciliation is complete as source documentation at the recorded baselines. Legacy compatibility, historical backfill and Pulse grouping findings need appropriate Dev/Testing ownership; do not modify application source or another worker's record. Recheck exact integrated freeze; native qualification, transfer and deployment remain separate user-authorized gates. Coordinate further non-overlapping Docs tasks if needed.
+Earlier migration/Legacy/release and Analytics/Pulse source reconciliation is complete. New physical PostgreSQL/ER assignment takes priority. Legacy compatibility, historical backfill and Pulse grouping findings need appropriate Dev/Testing ownership; native execution and transfer remain separate gates.
 
 ## User handoff — physical PostgreSQL schema and ER qualification (2026-12-01, pre-freeze)
 
@@ -43,3 +43,9 @@ Bounded migration/Legacy/release and Analytics/Pulse reconciliation is complete 
 **After owner-declared Dev freeze and separately authorized isolated database execution:** with Testing Worker 1, use a positively identified independently disposable, fully migrated PostgreSQL 17 database to run the existing read-only catalog exporter and inspect real foreign keys, constraints, indexes, triggers, views, and Working/LIVE parity. Regenerate retained artifacts only if current/useful, and run documentation/links checks on the agreed frozen source. Assess possible table/index bloat through permitted read-only statistics **only where access and representative data are explicitly authorized**; do not infer fragmentation from migration-file count or manufacture runtime metrics.
 
 **Boundaries and handoff:** Do not touch Validation, Production, persistent Preview, server data or credentials. Do not start CI, full test jobs, deployment, history cleanup or Docs→Dev transfer without their separate authorization. Publish only verified documentation changes on `docs`; final selective transfer is Docs Worker 1's coordination task. Hand confirmed product/schema defects to Testing/Dev with exact file/case evidence; no unreviewed compatibility-column deletion. Distinguish source-reviewed, generated and actually executed evidence.
+
+## Physical schema preparation completed
+
+- Reviewed the current Docs owners, the Org assignment and Testing-1's matching branch-local handoff; source baseline `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. Added the canonical [physical schema and ER qualification](../../docs/architecture/schema-evolution.md#physical-schema-and-er-qualification). Docs-1 concurrently reconciled the logical model and Eloquent references; preserved those changes. Checklist covers installed keys/cardinalities, full columns, checks, indexes, views/triggers, tracked 16-table parity, logical references and provenance. Existing exporter/flowchart limitations explicitly recorded.
+- Classified retained Exhibition media, module, map shape, retired CV/Home and a specific potential duplicate history fingerprint-index pair from the original DDL. Actual surviving indexes, physical bloat and current ER cardinalities are unknown pending isolated catalog/representative evidence; no removal proposed.
+- Next gate: after owner-declared freeze and separately authorized isolated execution, coordinate with Testing-1 for exact migrated PostgreSQL 17 target and status, run existing read-only exporter in the authorized checkout, verify supplemental catalog metadata and produce legible domain-scoped physical ER views with source/catalog identity. Docs-1 owns final canonical review and selective transfer. No native/database/generator/CI operation executed now.
