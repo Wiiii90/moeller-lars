@@ -549,9 +549,9 @@ A Blog Journal lists only public Posts belonging to it and satisfying lifecycle/
 
 ### Exhibitions
 
-An Exhibitions Journal lists only `state=published` Exhibitions belonging to the active Site Section on an ordinary Public request. The artist-only preview may show any non-archived Exhibition, including drafts and unpublished entries. A preview-visible draft must not become publicly available merely because it rendered there.
+An Exhibitions Journal lists only `state=published` Exhibitions belonging to the active Site Section on an ordinary Public request. The protected Preview lists published Working entries. Only the authenticated Stage draft overlay may render the current unsaved target without writing or publishing it.
 
-Exhibitions use one [canonical editorial contract](../content/exhibitions.md): title, independent `organizer` and physical `venue`, address (street/postal code/city/country), structured start/end dates, optional structured or preserved text vernissage, explicit `show_vernissage`, rich description, external URL, Gallery and Map. Structured opening display stops after its timestamp; hiding an opening never deletes its editorial details. The date-only chronology, organizer byline and geocoding responsibilities must not be inferred from one legacy `venue` string.
+Exhibitions use one [canonical editorial contract](../content/exhibitions.md): title, independent `organizer` and physical `venue`, address (street/postal code/city/country), structured start/end dates, optional structured opening instant or date-free clock time and preserved historical text, rich description, external URL, Gallery and Map. Recorded opening details remain visible after their date; the former cutoff and visibility toggle are retired. The date-only chronology, organizer byline and geocoding responsibilities must not be inferred from one legacy `venue` string.
 
 Street is stored/displayed separately from city/country; public address composition avoids duplication.
 
@@ -659,33 +659,19 @@ Slideshow media and credits form one centered vertical group; caption text
 sits directly below its own image or video without the former fixed-stage
 grid-row gap. The outer stage remains fixed across media switches.
 Carousel retains its independent peek geometry and unboxed controls.
-Carousel uses the full General-owned Content width rather than the earlier
-54rem (864px) Carousel-only cap, matching Mosaic's outer width. Its equal
-side preview tracks expand from 12% to a bounded 20% (9rem–18rem), while
-retaining the Slideshow-like active media as the dominant center. The arrow
-rails separate the previews from the large active image
-instead of overlaying either artwork; pagination sits above the frame and
-credits follow the active media directly. This replaces the former translated
-full-size neighbors, whose varying aspect ratios generated uneven clipped
-fragments. On narrow Blog or Exhibition content widths the previews are
-suppressed at the 48rem content-container breakpoint, and arrows flank
-pagination above a full-width center image.
-Exhibition's generic Journal padding is reset for this explicitly sized stage.
-Side previews remain `inert`, aria-hidden and excluded from background
-playback; they are never duplicated. Carousel remains opt-in. A Carousel requires
-at least **three actual Gallery media**: the Editor disables selecting it below
-three, removal down to one/two selects Slideshow, and the canonical Journal
-media service reconciles saved Blog/Exhibition entries after media updates
-or asset deletion. Older invalid saved selections render defensively as
-Slideshow until the next canonical edit. With three/four media the Carousel
-provides one immediate neighbor on each side; with at least five media and
-at least 72rem available Content width it offers two neighbors per side.
-Under 48rem Content width it shows only the center image, retaining the
-navigation. The five-slot layout must explicitly retain the narrower width
-of the *immediate* neighbors as well as the far neighbors: a broad center
-width rule previously overrode them and made images overlap. The arrows
-remain in their dedicated plain-paper rails between the center and its
-immediate neighbors, not on artwork pixels.
+Carousel fills the available gallery lane, including the Exhibition text
+column beside its cover at widths where that composition fits. The center
+track is capped at 18.5rem and 55% of the lane, with two reserved 2.75rem
+arrow rails immediately beside it. Remaining width is divided symmetrically
+for uncropped neighboring artworks. With three/four media there is one
+neighbor on each side; with at least five there are two per side, the nearer
+receiving two-thirds and the farther one-third of the side track. Count,
+not the retired 48rem/72rem breakpoints, selects the layout. Arrow positions
+stay fixed as media change; previews are inert, hidden from assistive
+technology and excluded from background playback. Carousel remains opt-in
+and requires at least three Gallery media. Deleting down to one/two switches
+the saved choice to Slideshow through the common Journal media owner;
+historical invalid choices render as Slideshow until edited.
 
 Slideshow uses one fixed stage width derived, when dimensions are available,
 from the widest image/video aspect ratio across the *whole gallery*; the
@@ -701,7 +687,7 @@ acceptance for varying artwork aspect ratios, caption lengths, small screens,
 and video/Viewer navigation remains outstanding. **Qualification ownership:**
 Testing Worker 1 (`testing` branch) must reconcile the current development
 source and verify real Blog/Exhibition gallery navigation for 1–6 media,
-3/5-slot layout at 48rem/72rem boundaries, mixed image/video, rights credits,
+count-driven three/five-slot layout at actual gallery widths, mixed image/video, rights credits,
 carousel minimum-count save/reopen, modal viewer focus/playback and responsive
 General Content settings. Source inspection and isolated synthetic markup
 do not constitute passing browser tests. Docs Worker 1 (`docs` branch)

@@ -46,10 +46,22 @@ These are intentionally specialized and remain canonical:
 
 - `MediaAssetSelect` for reusable Storage media selection;
 - `AdminControl::catalogCombo()` for editable Materials, Organizer and Venue directories;
+- `AdminPartialDateControl` for Artwork dates and all three Exhibition dates; the date/time variant adds Vernissage clock-time entry without a second calendar;
 - `AdminRichText` for rich text plus canonical Storage media insertion;
 - `AdminColorControl` for the General appearance color workflow.
 
 Do not create alternative media pickers, rich-text editors, material selectors or color controls for one page.
+
+The shared partial-date picker uses one teleported Alpine panel and one
+native change bridge. Cross-picker opening events identify the owning Alpine
+root (`$root`), not the expression's clicked element (`$el`), so the sender
+does not close itself. Shared Help dismisses on the same opening event;
+its inline quoted attributes must not contain unescaped matching quotes.
+The empty field reads **Choose date**. The top-right shared circular X
+clears a populated value and closes the panel, with no change event for
+an unchanged empty value. Date-only modes retain Month / year; the four-mode
+Vernissage variant abbreviates that tab to M/Y. Actual browser behavior
+remains subject to the focused acceptance checks.
 
 ## Rich Text and reusable media selection
 

@@ -88,12 +88,19 @@ Dev Worker 6 (lease 56) retires by explicit owner instruction at checked Dev bas
 
 No test execution, deployment, branch promotion, data mutation or new worker assignment is authorized by this retirement.
 
+## Retired Journal worker — coordination handoff
+
+Dev Worker 1 (lease 52) retires by explicit owner instruction at checked Dev baseline `55315872be3502a7af0f471912ac4f77131efa80`. The temporary record and roster claim are removed atomically; implementation commits and the former record remain in Git history. Journal feature ownership is now unassigned. Org coordinates outstanding gates with the project owner; these are coordination counterparts, not new assignments.
+
+- Testing workstream: qualify the current integrated Journal candidate, including the shared date picker and Help lifecycle (opening, switching, repeated opening, clearing, selection and single native change event), date-free Vernissage and checkpoint restoration, catalog and override details, shared Gallery media editing, Stage drafts and publication eligibility. Check Blog alternating layout without synthetic decorations (commit `09adab40`), Exhibition gallery lane, stable Carousel arrows and three/five visible positions. The retired worker's source and isolated interaction/layout checks do not establish full application or browser acceptance.
+- Docs workstream: incorporate the latest targeted Dev-side corrections in the existing controls, Exhibition and Public contracts at source synchronization. Reconcile remaining Journal settings, directory and editor details against actual source; do not reintroduce the retired Blog ornaments, Vernissage cutoff or old Carousel thresholds.
+- Org / future explicitly assigned Journal owner: resolve only subsequently reported implementation defects. Gallery counterpart Dev Worker 4 retains its own catalog consumers; Publication counterpart Dev Worker 7 retains migration/checkpoint coordination. No new assignment or deployment, test-suite execution, database mutation or branch promotion is authorized by sign-out.
+
 ## Cross-workstream / live-file hygiene
 
 Org does not duplicate active worker assignments; inspect the owning branch roster when needed.
 
 Current audit (2026-11-03, later pass):
-- **Dev Worker 1:** currently the weakest live record. Roster correctly says Exhibition date precision/address/map/editor work, but the file header still claims older Admin-dialog/media ownership. The file has grown to about 33k characters/154 lines with extensive superseded Exhibition chronology. Durable learning promotion is good, but replacement-chat continuity is poor until the owner compacts it to current Exhibition scope, accepted date semantics/inventory, current source state, browser/data gates and one Next.
 - **Dev Worker 2:** materially improved to about 7.7k characters and organized around current media invariants plus one grouped Testing handoff. Durable media lifecycle rules reached the Dev skill. One final dated cross-worker startup note can disappear once handed off; otherwise healthy.
 - **Dev Worker 3:** correctly retired. Roster row and `.agents/workers/dev-3.md` are both gone, so slot 3 is actually reusable. Durable Rich Text lessons/tests were handed to Testing before retirement.
 - **Dev Worker 4:** mostly healthy and current, but contains a concrete contradiction: top/state says the local Artwork migration was reported successful (Batch 76), while final `Next` still says “Migration not executed.” The same file also names retired Dev Worker 3 in ownership/deferred text. Must reconcile these stale statements on its next write. Content size (~9k) is acceptable only if duplicate implementation bullets continue to collapse as acceptance advances.

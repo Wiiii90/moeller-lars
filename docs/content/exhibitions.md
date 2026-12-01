@@ -42,31 +42,31 @@ duplicates the structured address; no geographic pin is invented.
 
 ## Vernissage and dates
 
-- `vernissage_at`: optional structured opening time; never default to today.
+- `vernissage_at`: optional complete opening instant or date-free civil
+  clock time (HH:mm), normalized by `ExhibitionVernissage`. Never invent a
+  date or apply a timezone shift to a date-free time.
 - `opening_text`: preserved historical free-text opening description.
   Structured `vernissage_at` takes precedence when present.
-- `show_vernissage`: explicit user choice. Existing rows with populated
-  vernissage data were initialized to true to preserve intent; new rows
-  default to false.
-- A structured vernissage appears in Public only until its date and time
-  pass. A legacy textual vernissage without a timestamp appears only for
-  `upcoming` exhibitions. Hiding the vernissage never deletes its details.
+- Recorded Vernissage remains visible during and after the opening; the
+  previous cutoff and `show_vernissage` toggle are retired. Starts/Ends and
+  opening time are independent. The shared picker saves deliberate date/time
+  changes through the existing editor mutation boundary, without Apply.
 - `starts_on` and `ends_on` are independently normalized precision-aware
   expressions: `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`. `ExhibitionDate`
   owns validation, inclusive ranges, regional display and temporal status.
   An exact start with no end denotes a single day, not an open-ended event;
   an imprecise year/month is never silently changed into an exact day.
   The retired runtime `date_text` is not a second presentation/temporal owner.
-- Admin uses the shared `AdminPartialDateControl` for Starts and Ends,
-  including the Starts help explaining the one-day case. Do not restore a
+- Admin uses the shared `AdminPartialDateControl` for Vernissage, Starts
+  and Ends, with the Vernissage help explaining all three and the one-day case. Do not restore a
   native date-only control that loses year/month precision or a parallel
   string-date path. Historical snapshots are immutable; restoration must
   project precise and imprecise original values without guessing.
 
 Changes use the existing transactional editorial/audit/notification path.
-Public preview includes non-archived exhibitions (including Draft and
-Unpublished); ordinary Public shows only `state=published` exhibitions
-belonging to that Site Section.
+Ordinary protected Preview shows published Working entries; Public shows
+published Committed entries belonging to that Site Section. An authenticated
+Stage-only draft overlay may show the current unsaved target without publishing it.
 
 **Local migration evidence (3 November 2026, user-provided command output):**
 Working and Committed `starts_on`/`ends_on` columns were confirmed
@@ -80,12 +80,14 @@ backup/recovery plan are required before any later migration/deployment.
 
 ## Per-field public visibility
 
-The existing exhibition Editor exposes small Publish/Unpublish icon actions beside
-the labels for Organizer, Venue, Exhibition website, Street address, Postal code,
-City and Country. Each action controls only that field's public presentation;
-source values remain editable, retained and available for map geocoding.
-All seven fields default to visible for existing and new exhibitions. New
-drafts expose the visibility actions after their first save.
+The shared **Override Exhibition Details** panel exposes seven rows for
+Organizer, Venue, Website, Street address, Postal code, City and Country.
+Each row ends in a Hide checkbox (label before checkbox); organizer/venue
+are read-only references to the choices above. Other values are editable
+snapshots. With the override off, inherited values remain visible but disabled,
+and all visibility flags default to visible. With it on, explicit Hide choices
+are projected once to the persisted show flags in the common editor payload.
+Source values remain available for map geocoding.
 
 These actions use the normal audited exhibition domain and do not introduce
 a second geocoding or publication system. Their changes are Working changes
@@ -105,9 +107,8 @@ Admin labels are translated at render time through Laravel using the user's
 `RegionalFormats` with the respective independent admin/public region.
 The artist-provided `date_text` and legacy opening text remain unchanged.
 
-Visibility icons reconcile the optimistic `JournalWorkspace::entryEditorOriginal`
-snapshot for their own flag and record timestamp, retaining edit-dialog
-autosave and detection of unrelated concurrent changes. The historic rule
+Visibility changes share the ordinary editor mutation and concurrency
+boundary rather than a second visibility action. The historic rule
 that entries lacking a genuine street address do not render an Address fact
 is preserved; hiding an existing street can still show opted-in locality.
 
@@ -115,11 +116,11 @@ is preserved; hiding an existing street can still show opted-in locality.
 
 Exhibition Create and Edit use the shared Journal editor rather than a
 separate Gallery or map editor. Organizer and Venue share a responsive
-two-field row; the Exhibition website is full width. The structured address
-fields (Street address, City, Postal code and Country) share one fixed
-four-column row even at narrow widths, as expressly chosen by the artist.
-Starts/Ends use the shared precision-aware controls; Vernissage and map
-settings remain independent. Gallery presentation spans the form width;
+two-field row using independent alphabetical editable catalogs. Venue
+supplies the inherited whole address first, with Organizer as fallback;
+Website is resolved independently. The override panel owns the snapshot
+fields and trailing Hide checkboxes. Vernissage, Starts and Ends share the
+three-field date row; map settings remain independent. Gallery presentation spans the form width;
 media use the existing AdminTableRepeater with Storage selection and
 add/delete/order actions. Live changes use the established Edit autosave;
 Blog retains its own field order. No parallel save path may be introduced.
