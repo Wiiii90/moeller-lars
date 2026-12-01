@@ -104,6 +104,14 @@ test.beforeEach(async ({ page }) => {
     });
     await signIn(page);
     await page.goto('/admin/pages');
+    // Ordering is intentionally disabled while the hierarchy is paginated.
+    // Other browser tests create unique drafts; choose the existing largest
+    // page size instead of depending on the seed fitting the default 25 rows.
+    const size = page.getByRole('button', { name: 'Pages per page', exact: true });
+    await size.click();
+    await page.getByRole('option', { name: '100', exact: true }).click();
+    await expect(size).toHaveText('100');
+    await expect(page.getByLabel('Pages pagination').getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
 });
 
 test('Pages native root drag persists order, keeps Home first and leaves no-ops silent', async ({ page }) => {

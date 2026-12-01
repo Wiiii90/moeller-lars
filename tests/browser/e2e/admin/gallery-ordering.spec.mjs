@@ -111,7 +111,7 @@ test.beforeEach(async ({ page }) => {
     await grid(page).scrollIntoViewIfNeeded();
 });
 
-test('Gallery native handle drag persists Working order with one feedback and silent boundaries', async ({ page }) => {
+test('Gallery native handle drag persists Working order with one feedback and silent boundaries', async ({ page, isMobile }, testInfo) => {
     const before = snapshot();
     const [first, middle, last] = before.working;
     await dragBefore(page, last, first);
@@ -129,7 +129,18 @@ test('Gallery native handle drag persists Working order with one feedback and si
     expect(snapshot()).toEqual(reordered);
     expect(await events(page)).toBe(0);
 
-    await card(page, last).getByRole('button', { name: `Move ${last.title} later`, exact: true }).click();
+    const moveLater = card(page, last).getByRole('button', { name: `Move ${last.title} later`, exact: true });
+    if (isMobile) {
+        // The pointer drag above intentionally uses a wide contact sheet in
+        // every engine. The device projects must also exercise a real narrow
+        // touch interaction, rather than claiming a desktop viewport as mobile.
+        const viewport = testInfo.project.use.viewport;
+        expect(viewport?.width).toBeLessThan(600);
+        await page.setViewportSize(viewport);
+        await moveLater.tap();
+    } else {
+        await moveLater.click();
+    }
     const moved = await changed(page, reordered, 0, [first.id, last.id, middle.id]);
     await page.reload();
     await projection(page, moved);

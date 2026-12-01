@@ -59,11 +59,13 @@ test('long admin pages retain their scrollbar and background position through a 
     expect(after.rootWidth).toBe(before.rootWidth);
     expect(after.scrollY).toBe(before.scrollY);
 
-    await page.evaluate((delta) => {
-        window.scrollTo(0, delta < 0 ? 0 : document.scrollingElement.scrollHeight);
-    }, wheelDelta);
+    // A programmatic scroll can bypass overflow:hidden. Exercise genuine
+    // wheel input over the restored document, not a nested editor scroller.
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.hover();
+    await page.mouse.wheel(0, wheelDelta);
     await expect.poll(() => page.evaluate(() => window.scrollY),
-        { message: 'Document scrolling must work again after closing the modal' }).not.toBe(before.scrollY);
+        { message: 'Document wheel scrolling must work again after closing the modal' }).not.toBe(before.scrollY);
 });
 
 test('short admin pages do not invent a scrollbar or horizontal shift while a modal opens and closes', async ({ page }) => {
