@@ -39,6 +39,7 @@ it('updates Custom Page identity placement and flat public path through the cano
     $parent = $sections->createNavigationGroup('About');
     [$section] = customPageWorkspaceRecord('Original title', 'original-page-slug');
     $sections->updatePlacement($section, 'published', null);
+    $section = $sections->updateCustomPageIdentity($section, 'Original title', 'Short label', 'original-page-slug');
     app(AdminActivityNotificationContext::class)->discard();
     $auditCount = AuditEvent::query()->count();
 
@@ -56,7 +57,7 @@ it('updates Custom Page identity placement and flat public path through the cano
 
     $fresh = $section->fresh();
     expect($fresh->title)->toBe('Updated title')
-        ->and($fresh->navigation_label)->toBe('Updated title')
+        ->and($fresh->navigation_label)->toBe('Short label')
         ->and($fresh->slug)->toBe('updated-page-slug')
         ->and($fresh->state)->toBe('published')
         ->and((int) $fresh->parent_id)->toBe((int) $parent->id)
@@ -73,8 +74,8 @@ it('keeps duplicate Custom Page slug errors in the mounted form and rolls back t
     [$section] = customPageWorkspaceRecord('Original', 'routing-original');
     customPageWorkspaceRecord('Reserved', 'routing-reserved');
     $auditCount = AuditEvent::query()->count();
-    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('pageSettings')->fillForm(['name' => 'Rejected title', 'slug' => 'routing-reserved'])
+    $editor = Livewire::test(SitePages::class)
+        ->mountAction('editPage', ['section' => $section->id])->fillForm(['name' => 'Rejected title', 'slug' => 'routing-reserved'])
         ->callMountedAction()->assertHasFormErrors(['slug'])->assertNotDispatched('admin-header-notification');
     expect($section->fresh()->title)->toBe('Original')->and($section->fresh()->slug)->toBe('routing-original')
         ->and(AuditEvent::query()->count())->toBe($auditCount)
