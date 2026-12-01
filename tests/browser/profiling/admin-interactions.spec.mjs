@@ -10,10 +10,21 @@ test('representative admin operations finish without unexpected navigation or ru
   async function measure(name, action, verify) {
     const observed = [];
     const errors = [];
+    const documentIdentity = await page.evaluate(() => performance.timeOrigin);
     const started = Date.now();
     const onRequest = request => {
-      if (request.isNavigationRequest() || ['fetch', 'xhr'].includes(request.resourceType())) observed.push({
-        navigation: request.isNavigationRequest(),
+      let navigation = null;
+      if (request.isNavigationRequest()) {
+        // The Stage preview legitimately loads an iframe. Only a main-frame
+        // navigation replaces the admin document; early requests may have no frame yet.
+        try {
+          navigation = request.frame() === page.mainFrame() ? 'main' : 'child';
+        } catch {
+          navigation = 'unattributed';
+        }
+      }
+      if (navigation || ['fetch', 'xhr'].includes(request.resourceType())) observed.push({
+        navigation,
         resource: request.resourceType(),
         request_bytes: Buffer.byteLength(request.postData() ?? ''),
       });
@@ -26,13 +37,16 @@ test('representative admin operations finish without unexpected navigation or ru
     try {
       await action();
       await verify();
+      expect(await page.evaluate(() => performance.timeOrigin), name + ': admin document identity changed').toBe(documentIdentity);
     } finally {
       page.off('request', onRequest);
       page.off('console', onConsole);
       page.off('pageerror', onPageError);
       flows.push({
         name,
-        full_navigation_count: observed.filter(r => r.navigation).length,
+        full_navigation_count: observed.filter(r => r.navigation === 'main').length,
+        child_frame_navigation_count: observed.filter(r => r.navigation === 'child').length,
+        unattributed_navigation_count: observed.filter(r => r.navigation === 'unattributed').length,
         xhr_fetch_count: observed.filter(r => r.resource === 'fetch' || r.resource === 'xhr').length,
         request_bytes: observed.reduce((sum, r) => sum + r.request_bytes, 0),
         duration_ms: Date.now() - started,
