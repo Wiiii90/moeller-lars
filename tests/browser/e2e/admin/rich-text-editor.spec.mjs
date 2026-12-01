@@ -44,6 +44,24 @@ async function openExistingEditor(page, row = page.locator('.custom-page-compone
     return { modal, shell, editable };
 }
 
+// The edit dialog's save contract is a real focusout/change event. A
+// toolbar mutation may already have saved, so a no-op response here is
+// valid; the subsequent reopened document still has to prove persistence.
+async function finishEditorFocus(page, modal, editable) {
+    await editable.focus();
+    await expect(editable).toBeFocused();
+    const name = modal.getByRole('textbox', { name: 'Name', exact: true });
+    const [request] = await Promise.all([
+        page.waitForRequest(request => callsLivewireMethod(request, 'callMountedAction')),
+        name.click(),
+    ]);
+    const response = await request.response();
+    expect(response).not.toBeNull();
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
+    await expect(name).toBeFocused();
+}
+
 const panel = (modal, label) => modal.getByRole('group', { name: label, exact: true });
 const visiblePanels = modal => modal.locator('.admin-rich-text-popover:visible');
 
@@ -116,22 +134,17 @@ test('a delayed Storage options response cannot revert an editor save', async ({
 test('independent editors reject a genuinely stale Rich Text save', async ({ page, context }) => {
     let first = await openFreshEditor(page);
     const otherPage = await context.newPage();
-    await otherPage.goto(page.url());
+    await otherPage.goto(page.url(), { waitUntil: 'domcontentloaded', timeout: 30_000 });
     const second = await openExistingEditor(otherPage);
-    const savedAction = response => callsLivewireMethod(response.request(), 'callMountedAction');
     const firstFeedback = await observeAdminNotifications(page);
     const secondFeedback = await observeAdminNotifications(otherPage);
 
     await first.editable.fill('First editor saved this');
-    const firstSave = page.waitForResponse(savedAction);
-    await first.modal.getByRole('textbox', { name: 'Name', exact: true }).click();
-    expect((await firstSave).ok()).toBe(true);
+    await finishEditorFocus(page, first.modal, first.editable);
     await expect.poll(async () => (await firstFeedback()).some(message => message.status === 'success')).toBe(true);
 
     await second.editable.fill('Second editor attempted this');
-    const secondSave = otherPage.waitForResponse(savedAction);
-    await second.modal.getByRole('textbox', { name: 'Name', exact: true }).click();
-    expect((await secondSave).ok()).toBe(true);
+    await finishEditorFocus(otherPage, second.modal, second.editable);
     // Validation is surfaced by the canonical AdminNotifier, not solely
     // by a field-local error on the mounted dialog. HTTP 200 is not success.
     await expect.poll(async () => (await secondFeedback()).some(message =>
@@ -306,7 +319,7 @@ test('each native Storage selection inserts exactly one image and the saved edit
 
     // Edit dialogs persist on native change/focusout; browser navigation must
     // discard any editor-only state and reconstruct the two saved image nodes.
-    await modal.getByRole('heading', { name: 'Edit component' }).click();
+    await finishEditorFocus(page, modal, editable);
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
     await page.reload();
@@ -355,7 +368,7 @@ test('Rich Text toolbar edits a real table and persists colors, spacing and undo
     await shell.getByRole('button', { name: 'Redo', exact: true }).click();
     await expect(editable.locator('table')).toContainText('2026');
 
-    await modal.getByRole('heading', { name: 'Edit component' }).click();
+    await finishEditorFocus(page, modal, editable);
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
     await page.reload();
@@ -389,7 +402,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeVisible();
 
-    await modal.getByRole('heading', { name: 'Edit component' }).click();
+    await finishEditorFocus(page, modal, editable);
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
 
@@ -399,7 +412,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await shell.getByRole('button', { name: 'Insert image from Storage', exact: true }).click();
     await (await storageImageOption(modal)).click();
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
-    await modal.getByRole('heading', { name: 'Edit component' }).click();
+    await finishEditorFocus(page, modal, editable);
     await page.keyboard.press('Escape');
     await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
     await page.reload();
