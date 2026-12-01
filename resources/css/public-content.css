@@ -241,6 +241,7 @@
 .rich-text__image--inline {
     display: inline-block;
     vertical-align: middle;
+    max-width: min(calc(100% - .5em), 34rem);
     margin: 0 .25em;
 }
 .rich-text__image--left { margin-inline: 0 auto; }
