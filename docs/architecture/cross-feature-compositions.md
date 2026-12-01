@@ -1,6 +1,6 @@
 # Cross-feature compositions and ownership boundaries
 
-**Source basis:** selected PHP, Blade and JavaScript owners inspected at `dev@b289a9102a3b91c15ad2e182372d074fb64ce239` reviewed through 25 October 2026. These are **logical end-to-end compositions**, not a runtime-call profiler or proof of an executed browser/database transaction. Normative requirements stay in the linked owner contracts. The 20 older import/class diagrams are intentionally a versioned **structural inventory**, not the primary explanation of how the website works.
+**Source basis:** the original cross-feature composition was documented at `dev@b289a9102a3b91c15ad2e182372d074fb64ce239` (25 October 2026); the narrow Home, Artwork/Undo, Exhibition Vernissage, Media authorization and General/Public presentation distinctions below were **rechecked against current source through `dev@232ef1af` (1 December 2026)**. These are logical end-to-end compositions, not a dynamic call profiler or executed browser/SQL trace. Normative requirements remain in the linked owners; old import/class inventories retain their dated provenance.
 
 ## 1. Artist edit -> Working -> Publication -> Public
 
@@ -65,7 +65,7 @@ flowchart LR
     K -->|No or video| M[Normal image or inline video]
 ```
 
-The Exhibition has **three distinct identities**: Organizer attribution, physical Venue and geocoded address. Each opted-out field remains in editable Working data. Hiding a textual address does not automatically disable the OpenStreetMap dialog; public map exposure must be reviewed separately. Opening/vernissage display is controlled by both an editorial flag and date, whereas Exhibition chronology uses start/end dates. The locale of the authenticated editor is **not** the public regional format and never translates saved artist text.
+The Exhibition has **three distinct identities**: Organizer attribution, physical Venue and geocoded address. Each opted-out field remains in editable Working data. Hiding a textual address does not automatically disable the OpenStreetMap dialog; public map exposure must be reviewed separately. Vernissage display comes from **one optional persisted `vernissage_at` value** (full date/time or time-only `HH:mm`), falling back to historical `opening_text`; the old `show_vernissage` flag is **not a current visibility switch**. The opening stays visible independently of whether that time has passed. Exhibition chronology uses `starts_on`/`ends_on` with independent Year/Month/Day precision and may correctly classify a potentially current imprecise interval as `unknown`. A `description_enabled=false` narrative remains authored but hidden in public rendering; the current media reference reader's lack of that visibility check is a separate **source-only** eligibility concern requiring isolated HTTP regression. The authenticated Admin locale is not the public RegionalFormats choice and never translates saved artist prose.
 
 Owners: [Exhibition Editorial](../content/exhibitions.md), [Journal read/preview](journal-content-lifecycle.md), [Admin localization](../admin/ui.md), [Public](../public/site.md), [Public rights](../public/rights-privacy.md).
 
@@ -92,11 +92,12 @@ Owners: [Public implementation](../public/site.md), [Public SPA lifecycle](publi
 
 | Changed owner or shared primitive | Consumers requiring an impact check | Correct acceptance authority |
 | --- | --- | --- |
-| `AdminRichText` / `MediaAssetSelect` / `SafeRichTextRenderer` | Journal Cover/Body, Home, Custom Page root and children, Storage, Gallery | Semantic edit/blur, picker close, valid ALT and Public/Preview rendering; browser review for popup/focus |
+| `AdminRichText` / `MediaAssetSelect` / `SafeRichTextRenderer` | Blog/Exhibition Body, protected Home, flat Custom Page/Layout components, Storage and Gallery | Same canonical Rich Text/media ID, 30-option incremental picker with no total cap, real top-layer/focus, Public eligibility and safe Preview |
 | `AdminDialog`, shared backdrop and Edit lifecycle | Pages, General, Gallery, Journal, Home, Custom Pages, Account | Viewport-wide click-away, no nested modal, no duplicate write, preserved original editor state |
-| `PublicAppearance`, `public-header.js`, Public CSS | Beside/Inside/Above/Below Title, Menu/full-width divider, separated sheets, gradients, live preview | Same-source cross-template layout comparison, artist browser acceptance |
+| `PublicAppearance`, `public-header.js`, Public CSS | Current Inside/Above/Below Title, Menu/full-width divider, Plain/Backing frame, five optional paints and Page-only Transparent | One normalized Working/LIVE render, nonce CSS, shared Admin Stage and artist browser acceptance |
 | `SitePages` native sorting / `CustomPageEditorialService` | Root reorder, parent/child moves, single-child/root groups, selection | Real target gestures; database sort-unit tests alone cannot prove drop behavior |
-| `PublicMedia` / `MediaPreviewVariant` / `PublicationService` | Working/LIVE, Gallery/Artwork, Journal, Home, History/Undo, immutable rights | Reference/readiness/rollback/byte protection in isolated tests and independent publication review |
+| `PublicMedia` / `MediaPreviewVariant` / `PublicationService` | Working/LIVE, Gallery/Artwork, Journal, native Home, History/Undo, immutable rights | Layout ancestry source fix needs HTTP regression; hidden Exhibition Description reference may still grant media eligibility; isolate no-other-reference negative cases |
+| `ArtworkPublicationService` / `AdminLifecycleRegistry` | Gallery Publish/Unpublish, Activity Undo `artwork.unpublished`, Image/Video media readiness | **Current undefined `ArtworkPublicationService::mediaReady()` call** in `ArtworkEditorialService::publish()` must be fixed through one existing publish owner before successful Undo can be claimed |
 | `AdminNotifier` / Dashboard feed | Admin mutation, no-op, Activity audit, Release notes, localized header | One logical message per actual action; stored English activity never translated in place |
 
 This is a **cross-feature impact index**, not another product specification. Normative decisions remain in the linked feature contracts; evaluate every consumer before modifying a shared primitive.
