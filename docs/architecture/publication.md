@@ -1,18 +1,20 @@
-# Publication: Working, LIVE und öffentlicher Lesezugriff
+# Publication: Working, LIVE, and public reads
 
-**Quellbelege:** `PublicationSnapshot.php`, `PublicationService.php`, `PublicationVersionService.php`, `PublicationReadContext.php`, `CommittedRead.php`, `PublicationPostgresGrammar.php`, `UseCommittedPublicState.php`, `bootstrap/app.php` (historische Inventarbelege siehe [Inventar](inventory.md)). **Neuabgleich von Commit, Revert und Admin-Status auf `dev@869f5340` (30.11.2026), nur Quellcode, keine Datenbank-/Browserausführung.** Der normative Produktvertrag steht in [Admin Activity und Publication](../admin/activity-publication.md).
+**Source evidence:** [PublicationSnapshot](../../app/Domain/Publication/PublicationSnapshot.php), [PublicationService](../../app/Domain/Publication/PublicationService.php), [PublicationVersionService](../../app/Domain/Publication/PublicationVersionService.php), [PublicationReadContext](../../app/Domain/Publication/PublicationReadContext.php), [CommittedRead](../../app/Domain/Publication/CommittedRead.php), [PublicationPostgresGrammar](../../app/Database/PublicationPostgresGrammar.php), [UseCommittedPublicState](../../app/Http/Middleware/UseCommittedPublicState.php), and `bootstrap/app.php`. Commit, Revert and Admin pending-state source were reconciled at `dev@869f534062c36bb60c3a678711a86a10a867787b` (30 November 2026). Source inspection is **not** a PostgreSQL concurrency test, browser acceptance or a deployed schema verification. The **normative product contract** is [Admin Activity and Publication](../admin/activity-publication.md); older [source inventories](inventory.md) remain pinned historical evidence.
 
-## Physische und logische Zustände
+## Physical and logical states
 
-- **Working:** `public.<tracked_table>` — editorielle Änderungen.
-- **LIVE:** `committed.<tracked_table>` — nur ausdrücklich committed Änderungen.
-- **Commit-History:** `publication_checkpoints`, logische Version-Row-Schnittstelle, Manifeste und Shared Payloads.
-- **Activity/Audit:** `audit_events` plus Zuordnung `publication_checkpoint_events`; keine zweite Content-Quelle.
-- **Recovery:** Undo-Receipts und restorable Versionen mit eigenen Aufbewahrungsbedingungen.
+- **Working:** `public.<tracked_table>` — editable content changes.
+- **LIVE:** `committed.<tracked_table>` — only changes deliberately published with Commit.
+- **Commit history:** `publication_checkpoints`, immutable logical snapshot rows, manifests and content-addressed shared payloads.
+- **Activity/Audit:** `audit_events` and `publication_checkpoint_events` associate changes with Commit; this is forensic evidence, not another content store.
+- **Recovery:** Undo receipts and restorable snapshots have separate retention and eligibility rules.
 
-Die Konstante `PublicationSnapshot::TABLES` enthält aktuell **16** getrackte fachliche Tabellen. Gleiche Tabellennamen in Working und LIVE bedeuten **nicht**, dass ein öffentlicher Request einfach die PostgreSQL-`search_path`-Variable umschaltet.
+`PublicationSnapshot::TABLES` currently contains **16 tracked application tables**. The identical table names in Working and LIVE do **not** mean that public requests switch PostgreSQL's entire `search_path`. Publication state is a comparison of corresponding Working and Committed rows, with separately tracked selected Media Rights revisions, not a count of Audit events.
 
-## Öffentlicher GET-/HEAD-Ablauf
+## Public GET/HEAD read path
+
+`UseCommittedPublicState` scopes ordinary public reads to the committed representation. Admin, protected Preview, Livewire and health requests retain their intended independent paths. The diagram summarizes the dependency boundaries; SQL grammar rewriting happens during query compilation, not as a separate user-visible phase.
 
 ```mermaid
 sequenceDiagram
@@ -23,29 +25,31 @@ sequenceDiagram
     participant Grammar as PublicationPostgresGrammar
     participant DB as PostgreSQL
 
-    Browser->>Middleware: GET/HEAD public URL
-    alt admin, preview, livewire oder up
-        Middleware-->>Browser: Normaler Requestpfad
-    else öffentlicher Lesezugriff
+    Browser->>Middleware: Public GET/HEAD
+    alt Admin, Preview, Livewire or health
+        Middleware-->>Browser: Normal request path
+    else Committed public read
         Middleware->>Scope: run(callback)
         Scope->>Context: runCommitted(callback)
-        Scope->>DB: transaction; REPEATABLE READ bei Level 1
+        Scope->>DB: transaction; REPEATABLE READ at outermost level
         Note over Context,Grammar: Scoped committedDepth > 0
-        Middleware->>Grammar: Eloquent-Query erzeugen
-        Grammar->>Grammar: Trackbare unqualifizierte Tabelle?
-        alt Ja
-            Grammar->>DB: SELECT FROM committed.<table>
-        else Nein
-            Grammar->>DB: Unveränderte Tabellenreferenz
+        Middleware->>Grammar: Compile Eloquent query
+        Grammar->>Grammar: Tracked unqualified table name?
+        alt Yes
+            Grammar->>DB: SELECT from committed.<table>
+        else No
+            Grammar->>DB: Preserve explicit table reference
         end
-        DB-->>Browser: Read-only HTML/Response
-        Scope->>Context: committedDepth im finally zurücksetzen
+        DB-->>Browser: Read-only public response
+        Scope->>Context: Restore read depth in finally
     end
 ```
 
-**Genauigkeit:** Das Diagramm vereinfacht die tatsächliche Aufrufverschachtelung und stellt die Grammatik als eigenständige Phase dar; sie wird bei Query-Compilation über die PostgreSQL-Connection verwendet. Die Read-Kontext-Depth läuft über ein `try/finally` wieder zurück. `wrapTable` qualifiziert nur unqualifizierte Namen aus `PublicationSnapshot::TABLES` und respektiert explizite Schemanamen und Aliasnamen. `CommittedRead` setzt bei der ersten Transaktionsebene `REPEATABLE READ`. Das ist eine wesentliche Architekturgrenze gegenüber einer pauschalen `search_path`-Erklärung.
+`PublicationPostgresGrammar::wrapTable()` qualifies only unqualified names in the tracked-table set; explicit schemas and aliases remain authoritative. `CommittedRead` uses `REPEATABLE READ` when it opens the outermost transaction and always restores the scoped read context. Describing this as a global `search_path` swap would be incorrect.
 
 ## Explicit Commit
+
+`PublicationService::commit(actor, message)` is the only explicit Working-to-LIVE publication boundary. It rechecks semantic pending changes and publication readiness under the publication advisory lock; the Admin's earlier preflight is not a permanent authorization.
 
 ```mermaid
 sequenceDiagram
@@ -56,99 +60,94 @@ sequenceDiagram
     participant Cleanup as PublicationMediaCleanupService
 
     Admin->>Service: commit(actor, message)
-    Service->>DB: BEGIN
-    Service->>DB: pg_advisory_xact_lock
-    Service->>DB: assert schema parity; lock Working tables
-    Service->>DB: Working-vs-LIVE row diff
-    alt Keine fachlichen Änderungen
+    Service->>DB: BEGIN; advisory lock; schema guard; SHARE lock Working
+    Service->>DB: Recompute Working-vs-LIVE pending summary
+    alt No semantic pending changes
         Service->>Versions: clearWorkingContext()
-        DB-->>Service: COMMIT (kein neuer Checkpoint)
+        DB-->>Service: COMMIT without new checkpoint
         Service-->>Admin: null
-    else Fachliche Änderungen vorhanden
-        Service->>DB: uncommitted Audit-IDs und Parent bestimmen
-        Service->>DB: geänderte/nicht identische committed-Zeilen gezielt DELETE (FK-Rückwärtsreihenfolge)
-        Service->>DB: fehlende Working-Zeilen INSERT (FK-Vorwärtsreihenfolge)
-        Service->>DB: neuen publication_checkpoint anlegen
+    else Semantic changes exist and rights are ready
+        Service->>DB: Resolve LIVE parent and uncommitted Audit events
+        Service->>DB: DELETE changed/absent committed rows in reverse FK order
+        Service->>DB: INSERT remaining Working rows in forward FK order
+        Service->>DB: Create publication checkpoint
         Service->>Versions: capture(checkpoint, parent, operation, source)
-        Versions->>DB: Snapshot und History manifestieren
-        Service->>DB: Audit-Events an Checkpoint binden
-        Service->>DB: betroffene Undo-Receipts löschen
+        Versions->>DB: Persist logical snapshots and history manifests
+        Service->>DB: Associate Audit events with checkpoint
+        Service->>DB: Close corresponding Undo receipts
         Service->>Versions: clearWorkingContext()
         DB-->>Service: COMMIT
-        Service->>Cleanup: drain()
+        Service->>Cleanup: drain() (retryable post-commit)
         Service-->>Admin: PublicationCheckpoint
     end
 ```
 
-**Sicherheitsgrenzen und Negativpfade:**
+The current LIVE replacement deliberately uses **row-difference DELETE/INSERT**, not the former wholesale `TRUNCATE committed.*`. This avoids unnecessarily taking `TRUNCATE`'s ACCESS EXCLUSIVE/MVCC-disruptive path for committed readers. The complete snapshot representation and its deterministic hash remain intact; even rows with only framework timestamp differences can require a physical replacement when another semantic change triggers Commit.
 
-1. Commit/Restore/Reset/Revert besitzen eine **gemeinsame** transaktionale Advisory-Lock-Grenze für ihre geschützten Operationsteile; Commit sperrt zusätzlich die Working-Tabellen in `SHARE MODE` und liest den Pending-Diff **unter** Lock erneut. Das beweist keine vollständige Serialisierung vorangegangener UI-/Preflight-Reads. **Revert liest aktuell LIVE und Parent unter diesem Lock und validiert die vom UI bestätigte LIVE-Checkpoint-ID**, bevor es Working ersetzt. Der ältere [Revert-Race-Beleg](publication-working-operations.md#statische-race-sequenz-revert-ziel-vor-dem-lock) beschreibt ausdrücklich den bereits ersetzten Quellstand und ist kein aktueller offener Implementierungsfehler. Schema-Paritätsfehler verhindern weiterhin die jeweilige geschützte Operation.
-2. Kein fachlicher Diff bedeutet **keinen neuen Commit**. Ein bloßer `updated_at`-Unterschied ist nicht publikationsrelevant.
-3. Der Commit schließt noch nicht zugeordnete Audit-Ereignisse zur aktuellen Generation; einzelne Undo-Receipts für diese Events werden entfernt.
-4. **Restore** lädt einen kompatiblen historischen Zustand in **Working**, nicht unmittelbar nach LIVE. **Revert** ist auf den Parent des aktuellen LIVE-Commits beschränkt und wird ebenfalls zunächst nur staged.
-5. History-Metadaten können vorhanden sein, obwohl kein kompatibler Restore-Payload mehr verfügbar ist (`snapshot_available`, `schema_hash`).
-6. `PublicationMediaCleanupService::drain` läuft nach erfolgreichem Commit; Medienreferenzen aus einem geschützten historischen Snapshot dürfen nicht durch vorzeitiges Löschen physischer Originale entwertet werden.
+**Safety and failure boundaries:**
 
-## Admin-Commit: Navigation, Livewire und Notification
+1. Commit, Reset, Restore and Revert share a transactional advisory lock for their protected operations. Commit also locks tracked Working tables in `SHARE MODE`. This alone does not validate any earlier UI/preflight read.
+2. **Revert now validates the exact artist-confirmed LIVE checkpoint under that lock** before selecting the parent or replacing Working. The former pre-lock race in [the source-pinned Revert investigation](publication-working-operations.md#statische-race-sequenz-revert-ziel-vor-dem-lock) describes an obsolete implementation, not a currently open source guard.
+3. No semantic difference means **no new Commit**; framework-only `created_at`/`updated_at` differences are excluded from pending comparison.
+4. Commit associates uncommitted Audit events with the resulting checkpoint and closes their individual Undo receipts. History remains inspectable.
+5. **Restore** loads a compatible historical version into Working, not directly into LIVE. **Revert** stages the parent of current LIVE under the same confirmation and lock rules. Both require a separate later Commit for public effect.
+6. A history record may be inspectable without a restorable payload: `snapshot_available` and `schema_hash` remain separate eligibility checks.
+7. `PublicationMediaCleanupService::drain()` runs **after** successful database publication. A retryable file-cleanup error must not misreport an already committed website as publication failure or delete media still protected by a historical version.
 
-Der App-Commit läuft über den bestehenden Filament-Panel-Eintrag, den [Panel-Render-Hook](../../resources/views/filament/partials/publication-state-control-hook.blade.php), [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php), [`PublicationService`](../../app/Domain/Publication/PublicationService.php), [`AttachPublicationState`](../../app/Http/Middleware/AttachPublicationState.php) und den einmalig registrierten [Livewire-Antwortinterceptor](../../resources/views/livewire/admin/publication-state-control.blade.php). Die hier beschriebene Statusführung wurde bei `dev@869f5340` quellengeprüft.
+## Admin Commit: navigation, Livewire, and feedback
+
+The existing Filament Commit navigation action reaches the [panel render hook](../../resources/views/filament/partials/publication-state-control-hook.blade.php), [PublicationStateControl](../../app/Livewire/Admin/PublicationStateControl.php), [PublicationService](../../app/Domain/Publication/PublicationService.php), [AttachPublicationState](../../app/Http/Middleware/AttachPublicationState.php), and one [Livewire response interceptor](../../resources/views/livewire/admin/publication-state-control.blade.php).
 
 ```mermaid
 sequenceDiagram
-    participant Nav as Commit-Navigation
-    participant LW as Livewire PublicationStateControl
+    participant Nav as Commit navigation
+    participant LW as PublicationStateControl
     participant Pub as PublicationService
     participant Buffer as AdminMutationSnapshotBuffer
     participant DB as PostgreSQL
     participant Middleware as AttachPublicationState
-    participant UI as Livewire-Clients (Sidebar, Activity)
+    participant UI as Sidebar and Activity
 
     Nav->>LW: publication-commit
     LW->>Pub: commit(actor)
     Pub->>Buffer: markPublicationStateMayHaveChanged()
-    Pub->>DB: advisory lock, Schema-Guard, Working-vs-LIVE, Checkpoint
-    alt fachlicher Diff erzeugt Checkpoint
-        Pub-->>LW: Checkpoint
-        LW-->>Nav: AdminNotifier: Website committed
-    else kein fachlicher Diff
-        Pub-->>LW: null (kein Success-Commit)
-    else erwarteter Fehler
-        Pub--xLW: Exception
-        LW-->>Nav: Publication failed (danger), ohne falschen Erfolg
+    Pub->>DB: Lock, validate, and commit or return null
+    alt New checkpoint
+        Pub-->>LW: PublicationCheckpoint
+        LW-->>Nav: Attempt success notification
+    else No semantic difference
+        Pub-->>LW: null; no success notification
+    else Publication error
+        Pub--xLW: Error
+        LW-->>Nav: Safe danger notification
     end
-    Middleware->>Buffer: publicationStateMayHaveChanged?
-    opt Livewire-Request mit geänderter möglicher Publication State
+    Middleware->>Buffer: Pending state may have changed?
+    opt Marked Livewire response and successful status read
         Middleware->>Pub: hasPendingChanges()
-        Middleware-->>UI: Response-Header X-Publication-Pending = 0/1
+        Middleware-->>UI: X-Publication-Pending = 0 or 1
         UI->>UI: Livewire.dispatch(publication-state-changed)
     end
 ```
 
-Der Ablauf hat folgende verbindliche Grenzen:
+The Service marks the request-scoped `AdminMutationSnapshotBuffer` **before** its bulk SQL operation because those writes bypass ordinary model observer events. That signal also covers no-op and rejected Commit requests. `AttachPublicationState` attaches the current `X-Publication-Pending` header to eligible Livewire responses when the read succeeds. Its Boolean query short-circuits on tracked row differences and includes selected Media Rights pending state; the fuller `pendingSummary()` remains the detailed count owner.
 
-1. **Einstieg und Mutationsquelle:** Die Commit-Navigation löst das bestehende `publication-commit`-Window-Event aus; der einmalig gemountete Hook führt `PublicationStateControl::commitPublication()` aus. **Der Commit-Service** markiert vor dem Datenbankvorgang die requestgebundene Publication-State-Synchronisierung im `AdminMutationSnapshotBuffer`, da die SQL-Kopieroperationen keine normalen Eloquent-Modellevents erzeugen. Das gilt auch für No-op bzw. abgelehnte Commit-Versuche.
-2. **Kein zweiter Statuskanal:** Die Livewire-Komponente dispatcht **kein eigenes** `publication-state-changed` und rechnet den Pending-Status nicht nach erfolgreichem Commit ein zweites Mal aus. Nur `AttachPublicationState` setzt für markierte Livewire-Responses den Header `X-Publication-Pending` auf `1` oder `0` nach einer aktuellen `hasPendingChanges()`-Abfrage. Der gemeinsame Interceptor liest den Header und verwendet `Livewire.dispatch('publication-state-changed', { pending })`, damit Navigation, Activity und andere bestehende Livewire-Empfänger synchron reagieren, **ohne Seitenreload**.
-3. **No-op, Fehler und Notification:** Ein Commit ohne fachlichen Diff erzeugt keinen neuen Checkpoint und keine Erfolgsmeldung. Bei Fehlern gibt das Control eine **Danger-Notification** mit sicherem Beschreibungstext aus und kehrt zurück; die Notification darf keine internen SQL-Details offenlegen. Ein erfolgreich persistierter Checkpoint darf nicht nachträglich als gescheitert gelten, nur weil die Notification oder das Post-Commit-Cleanup versagt. Die Success-Notification wird ausschließlich für einen echten Checkpoint versucht.
-4. **Status-Lesefehler:** Falls die Header-seitige Pending-Abfrage ausfällt, wird das gemeldet, **kein erfundener Pending-Wert gesetzt** und die bereits abgeschlossene Mutation nicht rückwirkend als HTTP-Fehler deklariert. Der Header kann in diesem Fall fehlen; die UI darf fehlende Werte nicht als `0` interpretieren.
-5. **Akzeptanzgrenze:** Für das tatsächliche Verhalten sind getrennte Browser-/Livewire-Requests für Editor-Änderung und Commit zu prüfen, einschließlich synchronem Sidebar- und Activity-Wechsel, deaktiviertem Commit-Button ohne Reload, No-op, anschließendem neuen Edit und Fehlerversuchen. Ein geteilter Mutation-Buffer in einem einzigen Testrequest oder Quellinspektion allein beweist diese UI-Kette nicht.
+The Livewire component must **not** dispatch a parallel `publication-state-changed` event or reread Pending solely after Commit. The single response interceptor reads a valid header and uses `Livewire.dispatch` so the existing Sidebar and Activity consumers can synchronize without requiring a manual page reload. A missing header is **not** evidence of zero pending changes: status-read errors are reported without failing an already successful publication or fabricating a false `0`.
 
-### Quelle, Qualität und offene End-to-End-Checks
+A true checkpoint may produce the existing **Website committed** success notification. A no-op produces neither a checkpoint nor that success. A failure produces a safe **Publication failed** danger notification without raw database errors. A failure to send the notification or finish post-commit cleanup must not undo the database success.
 
-Die aktuelle Statuskette wurde **quellseitig** bis zum Response-Interceptor geprüft, nicht in dieser Docs-Sitzung im Browser oder mit parallelen PostgreSQL-Transaktionen ausgeführt. Der PHP-Commit ist im [Explicit-Commit](#explicit-commit)-Abschnitt modelliert. Zu testen bleiben unter anderem Doppel-Klicks während laufender Requests, konkurrierende Änderungen des Working-Diffs, korrektes Activity-/Sidebar-Feedback ohne Refresh, fehlende Pending-Header und späteres SPA-Verhalten. Keine neue Polling-, Timer- oder zweite Statusquelle einführen.
+### Source and execution boundary
 
+The source path is traceable through the response interceptor; **no native PHP/JS execution, live browser acceptance or concurrent PostgreSQL transaction was performed by this Docs worker**. Required separate checks include a fresh request after a staged edit, Commit without reload, Sidebar/Activity update, disabled Commit state, idempotent retry, status-read failure, a subsequent edit, duplicate clicks and concurrent mutation/preflight races. One shared request-scoped buffer in a test does not prove the real two-request Commit flow. Do not invent polling, timers or another global state event as a workaround.
 
-### Noch ausdrücklich nicht untersucht
+### Further verification not performed
 
-- vollständiges SQL-Schema der History-/Undo-Tabellen und sämtliche FK-/Indexgrenzen;
-- Transaktions- und Konkurrenzszenarien durch ausgeführte Tests;
-- ein durchgeführter Browser-/DB-Test der inzwischen beschriebenen Activity-Restore-, Revert- und Reset-Einstiege (siehe [Working-Operationen](publication-working-operations.md));
-- externe Binary-Storage-Fehler und Recovery bei fehlgeschlagenem Cleanup.
+- Complete database-level FK/index/transaction inspection of the Undo and Publication history tables.
+- Actual multi-session PostgreSQL interleavings, rollback and error recovery.
+- Browser/database acceptance of Activity Reset/Restore/Revert and their separate pending-state effects; see [historical working-operations trace](publication-working-operations.md).
+- External binary-storage error handling and physical cleanup recovery.
 
-Diese Punkte werden nicht durch das obige Diagramm als bereits verifiziert ausgegeben.
+## Rights revisions and physical media cleanup
 
-## Rights-Revisionen und physisches Cleanup (dev@434975e1bd09)
+`MediaRightsPublicationSelections` optionally binds prepared immutable rights artifacts to Working, checkpoints and LIVE. Selection and checkpoint capture/restore are performed under the canonical Publication lock and transaction, not in ordinary public HTTP reads. `rights_preparation_enabled` and `rights_delivery_enabled` are **independent opt-in gates**. Editing rights text does not replace original media bytes or automatically make a prepared rights revision public.
 
-`MediaRightsPublicationSelections` bildet optional die Verbindung zwischen vorbereiteten unveränderlichen Rechte-Artefakten und Working/Checkpoint/LIVE: Auswahl und Checkpoint-Capture/Restore erfolgen unter der bestehenden Publication-Lock-/Transaktionsgrenze, nicht in öffentlichen HTTP-Reads. `rights_preparation_enabled` und `rights_delivery_enabled` sind getrennte opt-in Voraussetzungen. Ein geänderter Rechte-Text ersetzt weder Originalbytes noch setzt er eine vorbereitete Revision automatisch öffentlich live.
-
-Bei referenzabhängiger physischer Medienlöschung bleibt `PublicationMediaCleanupService` der einzige durable Queue-/Drain-Owner. Ein erfolgreicher logischer Commit/Artwork-Delete darf nicht als synchroner File-Delete ausgegeben werden; Historical-Checkpoints können physisches Entfernen verhindern, ohne den Outbox-Auftrag zu verlieren. Quellenstand verifiziert, Concurrency-/DB-/Validation-Status nicht.
-
+`PublicationMediaCleanupService` remains the durable queue/drain owner for reference-aware physical media deletion. A logical Artwork deletion or successful Commit is not proof that its underlying file was synchronously removed; protected historical checkpoints can defer deletion without losing the queued cleanup intent. Database, concurrency and deployment acceptance were not established by this source-only review.
