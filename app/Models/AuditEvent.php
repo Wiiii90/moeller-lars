@@ -38,6 +38,7 @@ class AuditEvent extends Model
         return $this->belongsTo(User::class, 'admin_user_id');
     }
 
+    /** @return HasOne<AdminActivityOrderingEvent, $this> */
     public function activityOrderingEvent(): HasOne
     {
         return $this->hasOne(AdminActivityOrderingEvent::class, 'audit_event_id');

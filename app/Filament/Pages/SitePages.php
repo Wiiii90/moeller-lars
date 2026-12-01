@@ -44,6 +44,11 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Session;
 use UnitEnum;
 
+/**
+ * @property-read \Filament\Schemas\Schema $pagesStageNewForm
+ * @property-read \Filament\Schemas\Schema $pagesStageSelectedForm
+ * @property-read \Filament\Schemas\Schema $pagesStageSettingsForm
+ */
 final class SitePages extends Page
 {
     use ManagesSitePageDialogs;

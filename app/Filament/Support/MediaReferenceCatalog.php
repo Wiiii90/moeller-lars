@@ -267,17 +267,6 @@ final class MediaReferenceCatalog
         }
 
         foreach ($this->contentReferenceRowsByMediaId()[(int) $asset->getKey()] ?? [] as $row) {
-            if ($deletingAssetIds !== null && isset($row['blog_post_id'])) {
-                $post = BlogPost::query()->find((int) $row['blog_post_id']);
-                $nextState = $post instanceof BlogPost
-                    ? $this->journalMedia->blogRichTextStateAfterRemoving($post, $deletingAssetIds)
-                    : null;
-                if ($nextState === 'unpublished') {
-                    $row['impact'] = 'This published Blog will be unpublished because its Rich Text becomes empty.';
-                } elseif ($nextState === 'draft') {
-                    $row['impact'] = 'This scheduled Blog will return to Draft because its Rich Text becomes empty.';
-                }
-            }
             $rows[] = $row;
         }
 
@@ -522,9 +511,6 @@ final class MediaReferenceCatalog
                 'label' => (string) $entry->getAttribute('title').' — Rich Text image',
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
             ];
-            if ($blog) {
-                $row['blog_post_id'] = (int) $entry->getKey();
-            }
             foreach ($reference['media_ids'] as $mediaId) {
                 $this->appendReferenceRow($rows, $mediaId, $row);
             }

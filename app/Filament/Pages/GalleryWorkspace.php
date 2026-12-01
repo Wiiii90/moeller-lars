@@ -23,6 +23,11 @@ use Livewire\Attributes\Session;
 use Livewire\Attributes\Locked;
 use Livewire\WithFileUploads;
 
+/**
+ * @property-read \Filament\Schemas\Schema $galleryStageSettingsForm
+ * @property-read \Filament\Schemas\Schema $selectedGalleryArtworkForm
+ * @property-read \Filament\Schemas\Schema $stagedArtworkForm
+ */
 final class GalleryWorkspace extends Page
 {
     public static function canAccess(): bool

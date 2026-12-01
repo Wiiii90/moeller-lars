@@ -19,6 +19,7 @@ use Closure;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ViewField;
 use Filament\Schemas\Components\Grid;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,6 +27,15 @@ use Illuminate\Validation\ValidationException;
 
 final class ArtworkEditDialog
 {
+    public static function materialField(string $help): ViewField
+    {
+        return AdminControl::catalogCombo(
+            'medium', 'Material',
+            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
+            $help,
+        );
+    }
+
     /** @return array<string, mixed> */
     public function fill(Artwork $artwork): array
     {
@@ -69,10 +79,7 @@ final class ArtworkEditDialog
             $slug->unique('artworks', 'slug');
         }
 
-        $material = AdminControl::catalogCombo(
-            'medium',
-            'Material',
-            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
+        $material = self::materialField(
             'Choose a saved material or enter a new name. New names are added when the Artwork is saved.',
         );
         if ($positionCount === null) {

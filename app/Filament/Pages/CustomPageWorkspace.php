@@ -15,6 +15,11 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Livewire\Attributes\Session;
 
+/**
+ * @property-read \Filament\Schemas\Schema $customStageNewForm
+ * @property-read \Filament\Schemas\Schema $customStageSelectedForm
+ * @property-read \Filament\Schemas\Schema $customStageSettingsForm
+ */
 final class CustomPageWorkspace extends Page
 {
     public static function canAccess(): bool

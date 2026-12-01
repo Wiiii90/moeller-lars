@@ -130,7 +130,7 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
   expect(exhibitionEditor?.url).toMatch(/^\/admin\/pages\/journal\/\d+$/);
 
   await signIn(page);
-  await page.goto(exhibitionEditor.url, { waitUntil: 'domcontentloaded' });
+  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit' })).ok()).toBe(true);
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });

@@ -1,9 +1,10 @@
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
+    @php($optionsId = 'catalog-options-'.hash('sha256', $getLivewire()->getId().'|'.$getStatePath()))
     <div
         class="admin-catalog-combo"
+        id="{{ $optionsId }}-owner"
         wire:key="admin-catalog-combo-{{ $getStatePath() }}"
         data-catalog-options="{{ json_encode($options, JSON_THROW_ON_ERROR) }}"
-        x-id="['catalog-options']"
         x-data="{
             value: $wire.entangle('{{ $getStatePath() }}'),
             options: [],
@@ -36,7 +37,7 @@
             // The options are teleported to body. Alpine refs are not a
             // reliable outside-click boundary across that teleport.
             containsOption(target) {
-                const list = document.getElementById(this.$id('catalog-options'));
+                const list = document.getElementById(@js($optionsId));
                 return target instanceof Node && !!list?.contains(target);
             },
             showAll: false,
@@ -109,6 +110,7 @@
             },
         }"
         x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !containsOption($event.target)) open = false"
+        x-on:catalog-select="choose($event.detail)"
         x-on:keydown.escape.window="closeOptions()"
         x-on:close-modal.window="closeOptions()"
         x-on:close-modal-quietly.window="if ($root.closest('.fi-modal')?.id === $event.detail.id) closeOptions()"
@@ -133,7 +135,7 @@
                 x-on:keydown.escape.stop="open = false"
                 x-on:keydown.tab="open = false"
                 x-bind:aria-expanded="open.toString()"
-                x-bind:aria-controls="$id('catalog-options')"
+                aria-controls="{{ $optionsId }}"
                 aria-autocomplete="list"
                 aria-haspopup="listbox"
                 role="combobox"
@@ -145,7 +147,7 @@
                 x-on:mousedown.prevent
                 x-on:click.stop="open && showAll ? open = false : reveal(true)"
                 x-bind:aria-expanded="open.toString()"
-                x-bind:aria-controls="$id('catalog-options')"
+                aria-controls="{{ $optionsId }}"
                 aria-label="Show saved {{ strtolower($accessibleLabel) }} entries"
                 aria-haspopup="listbox">
                 <x-filament::icon icon="heroicon-o-chevron-down" />
@@ -156,13 +158,13 @@
                  Do not leave an inactive dropdown node in the body at all. --}}
             <template x-if="open">
                 <div class="admin-catalog-combo__options" x-bind:style="position"
-                    x-bind:id="$id('catalog-options')" role="listbox"
+                    id="{{ $optionsId }}" role="listbox"
                     aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                     <template x-for="(item, index) in matches" :key="item">
                         <button type="button" class="admin-catalog-combo__option" role="option"
                             x-text="item" x-bind:aria-selected="(highlighted === index).toString()"
                             x-on:mousedown.prevent
-                            x-on:click="choose(item)"></button>
+                            x-on:click="document.getElementById(@js($optionsId.'-owner')).dispatchEvent(new CustomEvent('catalog-select', { detail: item }))"></button>
                     </template>
                     <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No saved entries</div>
                 </div>

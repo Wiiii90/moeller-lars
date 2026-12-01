@@ -232,16 +232,16 @@ final class AdminDialog
             // close action destructive. Initial form defaults do not count.
             $windowAttributes += [
                 'x-data' => 'adminDialogDraft()',
-                'x-on:x-modal-opened.window' => 'if ($event.detail?.id === $el.closest(".fi-modal")?.id) captureDraft($wire.mountedActions)',
-                'x-on:modal-closed.window' => 'if ($event.detail?.id === $el.closest(".fi-modal")?.id) clearDraft()',
+                'x-on:x-modal-opened.window' => 'if ($event.detail?.id === $el.closest(\'.fi-modal\')?.id) captureDraft($wire.mountedActions)',
+                'x-on:modal-closed.window' => 'if ($event.detail?.id === $el.closest(\'.fi-modal\')?.id) clearDraft()',
                 // On-blur Filament inputs still need immediate visual feedback
                 // while typing; each event is reconciled with the real mounted
                 // Action state, not with a second persistence mechanism.
                 'x-on:input.capture' => 'observeInput($event, $wire.mountedActions)',
                 'x-on:change.capture' => 'observeInput($event, $wire.mountedActions)',
                 'x-effect' => 'refreshDraft($wire.mountedActions)',
-                'x-bind:data-admin-dialog-dirty' => 'draftDirty ? "true" : null',
-                'x-bind:data-admin-dialog-readiness' => 'readinessFields.length ? (draftReady ? "ready" : "incomplete") : null',
+                'x-bind:data-admin-dialog-dirty' => "draftDirty ? 'true' : null",
+                'x-bind:data-admin-dialog-readiness' => "readinessFields.length ? (draftReady ? 'ready' : 'incomplete') : null",
             ];
         }
 

@@ -49,6 +49,7 @@ class Exhibition extends Model
         ];
     }
 
+    /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);

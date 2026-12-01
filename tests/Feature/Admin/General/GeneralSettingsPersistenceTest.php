@@ -201,18 +201,15 @@ it('keeps invalid event persistence visible without replacing persisted data', f
     $auditBefore = generalSettingsAuditCount();
     $notificationsBefore = AdminNotification::query()->count();
 
-    Livewire::test(General::class)
-        ->set('data.public_email', 'not-an-email')
-        ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
-            return $event === 'admin-header-notification'
-                && ($params['notification']['status'] ?? null) === 'danger';
-        });
+    $component = Livewire::test(General::class)->set('data.public_email', 'not-an-email');
 
     expect(PublicContentSetting::general()->getAttribute('public_email'))->toBe('valid@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($auditBefore)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 
     expect(AdminNotification::query()->latest('id')->value('status'))->toBe('danger');
+    expect(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')
+        ->pluck('params.notification.status')->all())->toBe(['danger']);
 });
 
 it('loads a persisted legal disclaimer unchanged without writing on mount', function (): void {

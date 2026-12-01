@@ -34,6 +34,7 @@ class BlogPost extends Model
         return in_array($value, ['sequence', 'grid', 'mosaic', 'slideshow', 'carousel'], true) ? $value : 'sequence';
     }
 
+    /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);

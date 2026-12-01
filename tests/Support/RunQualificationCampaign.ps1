@@ -14,7 +14,7 @@ trap {
 $repoPath = (Get-Location).Path
 $runner = Join-Path $repoPath 'tests/Support/RunPublicationConcurrency.ps1'
 $sessionRunner = Join-Path $repoPath 'tests/Support/RunPublicSessionConcurrency.ps1'
-$pwsh = (Get-Command pwsh -CommandType Application).Source
+$pwsh = (Get-Process -Id $PID).Path
 
 function Assert-Candidate {
     $branch = git branch --show-current

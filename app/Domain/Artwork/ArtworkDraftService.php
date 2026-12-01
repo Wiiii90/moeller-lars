@@ -280,9 +280,6 @@ final class ArtworkDraftService
             if (array_key_exists('enabled', $override) && ! is_bool($override['enabled'])) {
                 throw ValidationException::withMessages(['artwork_information_override' => 'Invalid individual Artwork information state.']);
             }
-            if (array_key_exists('arrangement', $override)) {
-                $override['arrangement'] = ArtworkInformation::arrangement($override['arrangement']);
-            }
             $payload['artwork_information_override'] = $override;
         }
         ArtworkDate::validateParts(array_merge([

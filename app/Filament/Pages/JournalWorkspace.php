@@ -51,6 +51,11 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Session;
 use Throwable;
 
+/**
+ * @property-read \Filament\Schemas\Schema $journalNewForm
+ * @property-read \Filament\Schemas\Schema $journalSelectedForm
+ * @property-read \Filament\Schemas\Schema $journalStageSettingsForm
+ */
 final class JournalWorkspace extends Page
 {
     use JournalWorkspaceStage;

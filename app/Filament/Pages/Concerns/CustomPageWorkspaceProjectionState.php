@@ -624,6 +624,7 @@ trait CustomPageWorkspaceProjectionState
     {
         $type = is_string($block['type'] ?? null) ? $block['type'] : '';
         $parts = [self::COMPONENT_LABELS[$type] ?? $type, CustomPageSetting::componentPublished($block) ? 'Published' : 'Unpublished'];
+        $parts[] = $block['name'] ?? null;
         if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
             $parts[] = $imageName;
         }

@@ -54,6 +54,7 @@ final class GalleryHeroConfigurationService
      *     group_source:string,
      *     enabled_gallery_ids:list<int>,
      *     dummy_galleries:list<array<string,mixed>>,
+     *     hero_artwork_overrides:array<string,array<string,mixed>>,
      *     disabled_auto_artwork_ids:list<int>,
      *     sourced_weights:array<string,int>,
      *     source_order:list<int>,
@@ -119,7 +120,7 @@ final class GalleryHeroConfigurationService
         }
         sort($ids, SORT_NUMERIC);
 
-        return array_values($ids);
+        return $ids;
     }
 
     /**
@@ -624,7 +625,7 @@ final class GalleryHeroConfigurationService
         return $artworkId !== null ? ['artwork_id' => $artworkId] : ['media_asset_id' => $mediaId];
     }
 
-    /** @param array<string,int> $member */
+    /** @param array<string,bool|int> $member */
     public static function memberKey(array $member): string
     {
         if (isset($member['media_asset_id'])) {

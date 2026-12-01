@@ -293,7 +293,8 @@ try {
                 $browserOutput = Join-Path $reportDirectory 'test-results'
                 $browserStarted = [DateTime]::UtcNow
                 Write-Host "Running Browser checks; output is being written to $reportPath"
-                npm.cmd run test:browser -- @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
+                # Pass Playwright filters directly, without cmd.exe parsing regex operators.
+                node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
                     $line = [string]$_
                     $line
                     # Keep full failure diagnostics in the file; mirror only

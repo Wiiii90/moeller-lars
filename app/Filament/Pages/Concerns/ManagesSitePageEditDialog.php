@@ -58,6 +58,7 @@ trait ManagesSitePageEditDialog
                     'name' => (string) $section->getAttribute('title'),
                     'slug' => $section->isHome() ? '/' : $section->getAttribute('slug'),
                     'parent_id' => $section->getAttribute('parent_id'),
+                    'home_parent_page' => $section->isHome() ? 'Top level' : null,
                     'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
                     'meta_description' => $section->getAttribute('meta_description'),
                     ...SitePageHeading::formState($section),
