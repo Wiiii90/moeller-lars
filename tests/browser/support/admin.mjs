@@ -48,6 +48,15 @@ export async function prepareNewRichTextEditor(page, dialog) {
   return editor;
 }
 
+export async function submitNewRichTextComponent(page, dialog) {
+  const [response] = await Promise.all([
+    page.waitForResponse(result => callsLivewireMethod(result.request(), 'callMountedAction')),
+    dialog.getByRole('button', { name: 'Add component', exact: true }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
+  await expect(dialog).toBeHidden();
+}
+
 /** Create a real Custom Page through its owning dialog, not the Stage editor. */
 export async function createCustomPage(page, title, slug) {
   await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();

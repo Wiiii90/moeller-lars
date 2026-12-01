@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { adminDialogWindow, callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, prepareNewRichTextEditor, signIn, updatesLivewireField } from '../../support/admin.mjs';
+import { adminDialogWindow, callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, prepareNewRichTextEditor, signIn, submitNewRichTextComponent, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
@@ -28,8 +28,7 @@ async function openFreshEditor(page) {
     await expect(creation.getByRole('heading', { name: 'Add component' })).toBeVisible({ timeout: 15_000 });
     const editable = await prepareNewRichTextEditor(page, creation);
     await editable.fill('Studio rich text');
-    await creation.getByRole('button', { name: 'Add component', exact: true }).click();
-    await expect(creation.getByRole('heading', { name: 'Add component' })).toBeHidden();
+    await submitNewRichTextComponent(page, creation);
 
     return openExistingEditor(page);
 }
@@ -89,7 +88,7 @@ test('a delayed Storage options response cannot revert an editor save', async ({
         await received;
         await editable.fill('First saved edit');
         const firstSave = page.waitForResponse(response => callsLivewireMethod(response.request(), 'callMountedAction'));
-        await modal.getByRole('heading', { name: 'Edit component' }).click();
+        await modal.getByRole('textbox', { name: 'Name', exact: true }).click();
         expect((await firstSave).ok()).toBe(true);
         await expect.poll(async () => (await feedback()).some(message => message.status === 'success'),
             { message: 'First edit must be saved while the older Storage response is still held' }).toBe(true);
@@ -102,7 +101,7 @@ test('a delayed Storage options response cannot revert an editor save', async ({
 
         await editable.fill('Second saved edit');
         const secondSave = page.waitForResponse(response => callsLivewireMethod(response.request(), 'callMountedAction'));
-        await modal.getByRole('heading', { name: 'Edit component' }).click();
+        await modal.getByRole('textbox', { name: 'Name', exact: true }).click();
         expect((await secondSave).ok()).toBe(true);
         await page.keyboard.press('Escape');
         await expect(modal.getByRole('heading', { name: 'Edit component' })).toBeHidden();
@@ -378,8 +377,7 @@ test('two Rich Text component editors keep independent Storage image selections 
     await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
     const creation = adminDialogWindow(page, 'Add component');
     await (await prepareNewRichTextEditor(page, creation)).fill('Second editor');
-    await creation.getByRole('button', { name: 'Add component', exact: true }).click();
-    await expect(creation.getByRole('heading', { name: 'Add component' })).toBeHidden();
+    await submitNewRichTextComponent(page, creation);
 
     const rows = page.locator('.custom-page-component__header[data-component-type="text"]');
     await expect(rows).toHaveCount(2);
