@@ -21,6 +21,14 @@
             readOptions() {
                 this.options = JSON.parse(this.$root.dataset.catalogOptions);
             },
+            closeOptions() {
+                // A Filament Action dialog can be closed while a dropdown is
+                // still teleported to body. Never carry that visual state into
+                // the underlying Stage or a reopened Action.
+                this.open = false;
+                this.showAll = false;
+                this.highlighted = -1;
+            },
             // The options are teleported to body. Alpine refs are not a
             // reliable outside-click boundary across that teleport.
             containsOption(target) {
@@ -97,7 +105,9 @@
             },
         }"
         x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !containsOption($event.target)) open = false"
-        x-on:keydown.escape.window="open = false"
+        x-on:keydown.escape.window="closeOptions()"
+        x-on:close-modal.window="closeOptions()"
+        x-on:modal-closed.window="closeOptions()"
         x-on:resize.window="place()"
         x-on:scroll.window.capture="place()"
     >
@@ -138,7 +148,10 @@
             </button>
         </div>
         <template x-teleport="body">
-            <div class="admin-catalog-combo__options" x-cloak x-show="open" x-bind:style="position"
+            {{-- The Action modal may stay mounted after its native close.
+                 Do not leave an inactive dropdown node in the body at all. --}}
+            <template x-if="open">
+                <div class="admin-catalog-combo__options" x-bind:style="position"
                 x-bind:id="$id('catalog-options')" role="listbox"
                 aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
                 <template x-for="(item, index) in matches" :key="item">
@@ -147,8 +160,9 @@
                         x-on:mousedown.prevent
                         x-on:click="choose(item)"></button>
                 </template>
-                <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No saved entries</div>
-            </div>
+                    <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No saved entries</div>
+                </div>
+            </template>
         </template>
     </div>
 </x-dynamic-component>
