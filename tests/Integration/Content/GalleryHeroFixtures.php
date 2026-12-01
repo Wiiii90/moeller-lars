@@ -1,31 +1,23 @@
 <?php
 
-use App\Domain\Content\HomeHeroConfigurationService;
-use App\Domain\Content\HomePresentationEditorialService;
+use App\Domain\Content\GalleryHeroConfigurationService;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
-use App\Models\SiteSection;
 
-function heroDomainSettings(array $artworkConfiguration = []): HomePresentationSetting
+function heroDomainSettings(array $configuration = []): GalleryHeroSetting
 {
-    $home = SiteSection::query()
-        ->where('type', SiteSection::TYPE_HOME)
-        ->firstOrFail();
+    $section = app(SiteSectionEditorialService::class)->createHeroGallery(
+        'Hero test page',
+        'hero-domain-'.fake()->unique()->uuid(),
+    );
+    $settings = GalleryHeroSetting::forSection($section);
+    app(GalleryHeroConfigurationService::class)->updateArtworkSettings($settings, $configuration);
 
-    $configuration = HomePresentationEditorialService::defaults();
-    $configuration['artwork'] = array_replace($configuration['artwork'], $artworkConfiguration);
-
-    $settings = HomePresentationSetting::query()
-        ->where('site_section_id', $home->getKey())
-        ->firstOrFail();
-    $settings->setAttribute('template', 'artwork');
-    $settings->setAttribute('configuration', $configuration);
-    $settings->save();
-
-    return $settings;
+    return $settings->fresh();
 }
 
 function heroDomainCategory(string $name = 'Hero source'): ArtworkCategory
@@ -34,7 +26,6 @@ function heroDomainCategory(string $name = 'Hero source'): ArtworkCategory
     $category->fill([
         'slug' => 'hero-source-'.fake()->unique()->uuid(),
         'name' => $name,
-        'show_on_home' => true,
     ]);
     $category->save();
     testGallerySection($category, ['state' => 'published']);
@@ -51,7 +42,7 @@ function heroDomainArtwork(ArtworkCategory $category, string $title, int $positi
         'title' => $title,
         'state' => 'published',
         'position' => $position,
-        'year' => 2026,
+        'year' => 2026 - $position,
     ]);
     $artwork->save();
 
@@ -88,18 +79,15 @@ function heroDomainArtwork(ArtworkCategory $category, string $title, int $positi
     return $artwork;
 }
 
-function heroManualMembers(Artwork ...$artworks): array
+function heroDummyMembers(Artwork ...$artworks): array
 {
-    $count = count($artworks);
-    $base = intdiv(HomeHeroConfigurationService::WEIGHT_TOTAL, $count);
-    $remainder = HomeHeroConfigurationService::WEIGHT_TOTAL - ($base * $count);
-
     return array_map(
-        static fn (Artwork $artwork, int $index): array => [
-            'artwork_id' => (int) $artwork->getKey(),
-            'weight' => $base + ($index < $remainder ? 1 : 0),
-        ],
+        static fn (Artwork $artwork): array => ['artwork_id' => (int) $artwork->getKey(), 'enabled' => true],
         $artworks,
-        array_keys($artworks),
     );
+}
+
+function heroArtworkKeys(Artwork ...$artworks): array
+{
+    return array_map(static fn (Artwork $artwork): string => 'artwork:'.$artwork->getKey(), $artworks);
 }

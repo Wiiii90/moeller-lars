@@ -23,6 +23,8 @@
 
 - Dec 1 Public route fixtures: migrated Public Read and Committed Blog Gallery tests away from the retired Home settings table to the explicit Home site gate. New Blog entries use numeric identity; retained legacy slug redirect is checked for Preview, Public, before/after Commit and wrong-Journal isolation. Removed retired Exhibition rank/slug fields from the shared Journal settings fixture. Not executed.
 
+- Dec 1 Hero domain: repaired the shared test Gallery fixture for protected Home identity and mandatory Standard template. Replaced the retired HomeHero integration fixture/configuration/rotation/presentation owners with their canonical GalleryHero counterparts. Coverage uses actual page-local source profiles, Dummy memberships, typed candidates, independent selection/exclusion, weights, legacy Manual bridge, UTC/calendar rotation and public projection; not executed. Legacy Admin Home test owners still need reconciliation.
+
 ## Open test-design/Dev issues
 
 1. **Potential historical data loss, Dev Worker 2:** `CustomPageSetting` canonicalizer's Contact Form handling drops legacy `form_state` / `status_text` values, although migration/restore tests require retention. Do not weaken assertions before confirming historical compatibility and explicit user acceptance.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\GalleryTemplate;
 use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
@@ -44,13 +45,14 @@ function testGallerySection(ArtworkCategory $category, array $overrides = []): S
         $siblings = SiteSection::query();
         $parentId === null ? $siblings->whereNull('parent_id') : $siblings->where('parent_id', $parentId);
         if ($parentId === null) {
-            $siblings->where('type', '<>', SiteSection::TYPE_HOME);
+            $siblings->where('is_home', false);
         }
         $overrides['position'] = ((int) ($siblings->max('position') ?? 0)) + 10;
     }
 
     return SiteSection::query()->create(array_merge([
         'type' => SiteSection::TYPE_GALLERY,
+        'template' => GalleryTemplate::Standard->value,
         'title' => (string) $category->getAttribute('name'),
         'navigation_label' => (string) $category->getAttribute('name'),
         'slug' => (string) $category->getAttribute('slug'),
