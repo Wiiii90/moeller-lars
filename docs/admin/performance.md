@@ -65,6 +65,14 @@ This projection supplies the Delete affordance/help, not an authorization receip
 
 The visible menu policy is unchanged: embedded editor Pages never become independent menu destinations, while a published ordinary child of an excluded parent can become a root. See [Public site navigation](../public/site.md#site-navigation). [CustomPageRoutingTest](../../tests/Feature/Admin/Pages/CustomPageRoutingTest.php) adds coverage for all four embedded types, a hidden then published owner, an ordinary published child and an unrelated Text component containing embedded-type words. This narrows settings materialization only; no index use, bounded database scan, cache hit rate or measured latency improvement is established. The regression test was inspected but not executed here.
 
+## Journal listing and metrics
+
+**Current Blog metrics source (checked through `dev@a4c3d774`):** [JournalWorkspace::loadPostMetrics()](../../app/Filament/Pages/JournalWorkspace.php) now requests a database-side `count(*)` grouped by state for the current Site Section. It no longer hydrates all Blog Post models merely to count Published, Scheduled, Draft and Unpublished entries. Absent state groups produce zero; summing all groups supplies both the unfiltered entry count and Total metric. These are Working-state counts, not counts of entries currently visible on LIVE. The separate 30-day Reads metric continues to use the existing Artist Reporting service.
+
+The listing path remains distinct: `loadPosts()` counts the filtered query, reads the full ordered ID list for canonical ranks and sibling movement, and fetches only the requested table page with its Cover media/variants eager-loaded. Search/status changes reload the listing without recalculating the unfiltered metrics. Do not equate pagination with a bounded total number of IDs read; the new aggregate removes full-model hydration for the metrics operation, not the existing canonical rank projection or all other queries.
+
+Exhibitions are intentionally different: `loadExhibitionMetrics()` still reads the section's ID, state and partial-date fields and computes Current/Upcoming via the existing `temporalState()` owner using one reference time. Do not substitute Blog-style state grouping for calendar classification. This is a source comparison, not measured SQL latency or total query count; no regression tests were executed in this review.
+
 ## Filesystem and storage accounting
 
 - normal Dashboard/Storage navigation must not recursively walk the entire media filesystem;
