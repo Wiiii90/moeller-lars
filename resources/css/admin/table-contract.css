@@ -1009,16 +1009,20 @@
 }
 
 
-/* A truly empty receiving list needs a hit box for native Sortable.
- * Keep it inside the parent's bottom edge, away from the ordering rail.
- * It remains invisible: the native insertion opening is the only preview. */
+/* Keep the invisible landing seam at the parent's bottom edge even
+ * after the native ghost becomes its first child. Padding cancels the
+ * negative margin, so only the native insertion opening affects layout. */
 body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
-    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item])) {
+    [data-drop-target]:not(.sortable-ghost *):not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) {
     position: relative;
     z-index: 1;
-    min-height: 1.25rem;
+    padding-block-start: 1.25rem;
     margin-block-start: -1.25rem;
     margin-inline-start: calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column));
+}
+body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"])
+    [data-drop-target]:not(:has(> [data-hierarchy-sort-item]:not(.sortable-ghost, .sortable-fallback))) > .sortable-ghost {
+    margin-inline-start: calc(-1 * (var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column)));
 }
 
 /* The native ghost is hidden by Alpine; indicate root placement in BOTH
