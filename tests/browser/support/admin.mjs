@@ -22,6 +22,32 @@ export function adminDialogWindow(page, name) {
     .locator(':scope > .fi-modal-window-ctn > .fi-modal-window');
 }
 
+/** Prepare the existing Text Editor panel using real form controls.
+ * A new component's panel can be disabled or collapsed while its editor
+ * is not mounted. The test is about editing text, not the default switch.
+ * Never set Livewire/Alpine state directly or bypass a disabled editor.
+ */
+export async function prepareNewRichTextEditor(page, dialog) {
+  const panel = dialog.locator('.admin-option-panel').filter({
+    has: page.getByRole('switch', { name: 'Text Editor', exact: true }),
+  });
+  const toggle = panel.getByRole('switch', { name: 'Text Editor', exact: true });
+  await expect(toggle).toBeVisible();
+  if (!await toggle.isChecked()) {
+    await toggle.click();
+  }
+  await expect(toggle).toBeChecked();
+  const body = panel.locator('.admin-option-panel__body');
+  if (await panel.getByRole('button', { name: 'Expand options', exact: true }).isVisible()) {
+    await panel.getByRole('button', { name: 'Expand options', exact: true }).click();
+  }
+  await expect(body).toBeVisible();
+  const editor = body.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
+  await expect(editor).toHaveCount(1);
+  await expect(editor).toBeEditable();
+  return editor;
+}
+
 /** Create a real Custom Page through its owning dialog, not the Stage editor. */
 export async function createCustomPage(page, title, slug) {
   await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();

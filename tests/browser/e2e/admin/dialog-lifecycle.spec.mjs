@@ -45,7 +45,7 @@ test('admin create dialog closes with Escape and can be opened again', async ({ 
 test('the page is scrollable again after dismissing an open modal', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1280, height: 360 });
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
   const height = await page.evaluate(() => document.scrollingElement.scrollHeight);
   const viewport = await page.evaluate(() => document.scrollingElement.clientHeight);
   expect(height, 'The fixture must have scrollable content').toBeGreaterThan(viewport);
@@ -69,7 +69,7 @@ test('the page is scrollable again after dismissing an open modal', async ({ pag
 test('admin modal closes from sidebar, topbar and outer page background', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
 
   const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
   const heading = page.getByRole('heading', { name: 'Add page', exact: true });
@@ -89,7 +89,7 @@ test('admin modal closes from sidebar, topbar and outer page background', async 
 
 test('shared Admin Help remains a single keyboard- and pointer-accessible native popover', async ({ page }) => {
   await signIn(page);
-  await page.goto('/admin/general');
+  await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
   const triggers = page.locator('.admin-help__trigger:visible');
   expect(await triggers.count(), 'The General editor must expose shared help labels')
     .toBeGreaterThanOrEqual(2);
@@ -130,7 +130,7 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
   expect(exhibitionEditor?.url).toMatch(/^\/admin\/pages\/journal\/\d+$/);
 
   await signIn(page);
-  await page.goto(exhibitionEditor.url);
+  await page.goto(exhibitionEditor.url, { waitUntil: 'domcontentloaded' });
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
@@ -222,7 +222,7 @@ test('closing a catalog Action leaves no detached listbox and the underlying Sta
   const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
   expect(exhibitionEditor?.url).toBeTruthy();
   await signIn(page);
-  await page.goto(exhibitionEditor.url);
+  await page.goto(exhibitionEditor.url, { waitUntil: 'domcontentloaded' });
   const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
   await stage.getByRole('button', { name: 'New', exact: true }).click();
   const open = page.getByLabel('Exhibition controls').getByRole('button', { name: 'Add exhibition', exact: true });

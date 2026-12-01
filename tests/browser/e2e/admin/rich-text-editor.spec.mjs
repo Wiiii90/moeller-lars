@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { adminDialogWindow, callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, signIn, updatesLivewireField } from '../../support/admin.mjs';
+import { adminDialogWindow, callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, prepareNewRichTextEditor, signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
@@ -12,7 +12,7 @@ test.setTimeout(120_000);
 async function openFreshEditor(page) {
     await page.setViewportSize({ width: 1500, height: 820 });
     await signIn(page);
-    await page.goto('/admin/pages');
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
 
     const token = randomUUID();
     const title = 'Browser rich text ' + token;
@@ -26,8 +26,7 @@ async function openFreshEditor(page) {
     await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
     const creation = adminDialogWindow(page, 'Add component');
     await expect(creation.getByRole('heading', { name: 'Add component' })).toBeVisible({ timeout: 15_000 });
-    const editable = creation.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
-    await expect(editable).toBeVisible();
+    const editable = await prepareNewRichTextEditor(page, creation);
     await editable.fill('Studio rich text');
     await creation.getByRole('button', { name: 'Add component', exact: true }).click();
     await expect(creation.getByRole('heading', { name: 'Add component' })).toBeHidden();
@@ -378,7 +377,7 @@ test('two Rich Text component editors keep independent Storage image selections 
 
     await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
     const creation = adminDialogWindow(page, 'Add component');
-    await creation.locator('.admin-rich-text-editor-shell [contenteditable="true"]').fill('Second editor');
+    await (await prepareNewRichTextEditor(page, creation)).fill('Second editor');
     await creation.getByRole('button', { name: 'Add component', exact: true }).click();
     await expect(creation.getByRole('heading', { name: 'Add component' })).toBeHidden();
 

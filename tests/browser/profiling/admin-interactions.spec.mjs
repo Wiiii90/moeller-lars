@@ -5,6 +5,11 @@ import { signIn } from '../support/admin.mjs';
 
 const metricsFile = path.resolve('artifacts/performance/admin-interactions.json');
 
+// The case contains login, three route setups and three measured operations.
+// Use the same overall budget as the Admin interaction specs; action and
+// navigation timeouts still apply individually, with measured durations intact.
+test.setTimeout(90_000);
+
 test('representative admin operations finish without unexpected navigation or runtime errors', async ({ page }) => {
   const flows = [];
   async function measure(name, action, verify) {
@@ -60,9 +65,10 @@ test('representative admin operations finish without unexpected navigation or ru
 
   try {
     await signIn(page);
-    await page.goto('/admin/pages');
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
-    await page.goto('/admin/dashboard');
+    await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('link', { name: 'Pages', exact: true }).first()).toBeVisible();
     await measure('warmed_navigation_dashboard_to_pages',
       () => page.getByRole('link', { name: 'Pages', exact: true }).first().click(),
       () => expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible(),
@@ -74,7 +80,7 @@ test('representative admin operations finish without unexpected navigation or ru
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden();
 
-    await page.goto('/admin/activity');
+    await page.goto('/admin/activity', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
     await measure('activity_to_commits',
       () => page.getByRole('button', { name: 'Commits', exact: true }).click(),

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
     adminDialogWindow, callsLivewireMethod, createCustomPage, findCustomPage,
-    observeAdminNotifications, signIn, updatesLivewireField,
+    observeAdminNotifications, prepareNewRichTextEditor, signIn, updatesLivewireField,
 } from '../../support/admin.mjs';
 
 // Real Commit promotes the entire snapshot, including the seeder's deliberate
@@ -148,7 +148,7 @@ test('Custom Page and published Rich Text become Public only after sidebar Commi
         const dialog = adminDialogWindow(page, 'Add component');
         await expect(dialog).toBeVisible();
         await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
-        const editable = dialog.locator('.admin-rich-text-editor-shell [contenteditable="true"]');
+        const editable = await prepareNewRichTextEditor(page, dialog);
         await editable.fill(body);
         await dialog.getByRole('button', { name: 'Add component', exact: true }).click();
         await expect(dialog).toBeHidden();

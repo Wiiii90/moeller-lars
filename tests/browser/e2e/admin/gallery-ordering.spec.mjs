@@ -94,7 +94,8 @@ test.beforeEach(async ({ page }) => {
     await signIn(page);
     const state = snapshot();
     expect(state.working).toHaveLength(3);
-    await page.goto(`/admin/pages/gallery/${state.gallery}`);
+    await page.goto(`/admin/pages/gallery/${state.gallery}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Browser Sort Gallery', exact: true })).toBeVisible();
     // List is the default; exercise actual grid drag handles, not hidden DOM.
     const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true })
         .getByRole('button', { name: 'Grid', exact: true });
