@@ -11,6 +11,7 @@ final class AdminAngleControl
     {
         return AdminControl::decorate(ViewField::make($name))
             ->label($label)
+            ->extraFieldWrapperAttributes(['class' => 'admin-panel-inline-field'], merge: true)
             ->view('filament.forms.components.admin-angle-control');
     }
 }

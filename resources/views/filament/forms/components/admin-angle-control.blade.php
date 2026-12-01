@@ -37,6 +37,7 @@
                 min="0"
                 max="360"
                 step="1"
+                @disabled($isDisabled())
                 x-model.number="value"
                 x-on:focus="reveal()"
                 x-on:click="reveal()"
@@ -46,6 +47,7 @@
             >
         </x-filament::input.wrapper>
 
+        @unless ($isDisabled())
         <template x-teleport="body">
             <div
                 class="admin-angle-control__popover"
@@ -76,5 +78,6 @@
                 </button>
             </div>
         </template>
+        @endunless
     </div>
 </x-dynamic-component>

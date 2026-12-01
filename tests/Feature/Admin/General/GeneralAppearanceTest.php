@@ -632,7 +632,7 @@ it('round-trips each Solid paint and a multi-stop gradient through fresh General
         ->assertSet('data.menu_background_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
 });
 
-it('saves color table rows sorted by the chosen numeric position', function (): void {
+it('saves color stops sorted by the chosen numeric position', function (): void {
     Livewire::test(General::class)
         ->set('data.page_background_mode', 'gradient')
         ->set('data.page_background_gradient_stops', [
@@ -640,7 +640,7 @@ it('saves color table rows sorted by the chosen numeric position', function (): 
             ['color' => '#778899', 'position' => 75],
             ['color' => '#445566', 'position' => 50],
         ])
-        ->call('persistAppearanceTable', 'page_background')
+        ->call('persistAppearanceStops', 'page_background')
         ->assertHasNoErrors();
 
     expect(PublicAppearance::stops(PublicContentSetting::general(), 'page_background'))->toBe([

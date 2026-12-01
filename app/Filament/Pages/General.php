@@ -12,11 +12,11 @@ use App\Domain\Content\SocialLinks;
 use App\Filament\Support\AdminAngleControl;
 use App\Filament\Support\AdminColorControl;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\AdminRichText;
-use App\Filament\Support\AdminTableRepeater;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\MediaAssetSelect;
@@ -27,7 +27,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
@@ -218,9 +218,11 @@ final class General extends Page
 
         $data = $this->generalSettingsRecord()->only(self::PERSISTED_FIELDS);
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
-            $mode = $data[$surface.'_mode'] ?? null;
-            if ($mode === null || $mode === '' || $mode === PublicAppearance::MODE_DEFAULT) {
-                $data[$surface.'_mode'] = PublicAppearance::MODE_SOLID;
+            $modeField = $surface.'_mode';
+            $mode = PublicAppearance::normalizeMode($data[$modeField] ?? null, $modeField);
+            $data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+            $data[$modeField] = PublicAppearance::editableMode($mode);
+            if ($mode === null) {
                 if (! in_array($surface, ['header_name', 'header_divider_paint'], true)) {
                     $data[$surface.'_color'] = $surface === 'background'
                         ? PublicAppearance::DEFAULT_PAGE_COLOR
@@ -730,10 +732,10 @@ final class General extends Page
         $gradient = static fn (callable $get): bool => PublicAppearance::isGradient($get($surface.'_mode'));
         $center = static fn (callable $get): bool => in_array($get($surface.'_mode'), [PublicAppearance::MODE_RADIAL, PublicAppearance::MODE_CONIC], true);
 
-        return Group::make([
+        return AdminPanelControl::make($label, $surface.'_enabled', [
             Group::make([
                 Select::make($surface.'_mode')
-                    ->label($label)
+                    ->label('Type')
                     ->options([
                         PublicAppearance::MODE_SOLID => 'Solid',
                         PublicAppearance::MODE_GRADIENT => 'Linear gradient',
@@ -743,9 +745,9 @@ final class General extends Page
                     ])
                     ->native()->required()->live()
                     ->columnSpan(fn (callable $get): int => $get($surface.'_mode') === PublicAppearance::MODE_SOLID ? 1 : 2)
-                    ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                     ->afterStateUpdated(fn ($livewire) => $livewire instanceof self ? $livewire->persistSurfaceMode($surface) : null),
                 AdminColorControl::make(PublicAppearance::solidColorField($surface), 'Color')
+                    ->hiddenLabel()
                     ->required()
                     ->formatStateUsing(static fn (mixed $state): string => filled($state) ? (string) $state : match ($surface) {
                         'background' => PublicAppearance::DEFAULT_PAGE_COLOR,
@@ -778,7 +780,6 @@ final class General extends Page
                         ->options(['circle' => __('Circle'), 'ellipse' => __('Ellipse')])
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                         ->afterStateUpdated(self::persist($surface.'_gradient_shape'))
                         ->visible(fn (callable $get): bool => $get($surface.'_mode') === PublicAppearance::MODE_RADIAL),
                     Select::make($surface.'_gradient_repeating')
@@ -787,7 +788,6 @@ final class General extends Page
                         ->formatStateUsing(static fn (mixed $state): string => (bool) $state ? '1' : '0')
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'], merge: true)
                         ->afterStateUpdated(function ($livewire, mixed $state) use ($surface): void {
                             if ($livewire instanceof self) {
                                 $livewire->persistChangedField($surface.'_gradient_repeating');
@@ -819,14 +819,16 @@ final class General extends Page
                     ->lazy()
                     ->afterStateUpdated(self::persist($surface.'_gradient_repeat_span'))
                     ->visible(fn (callable $get): bool => $gradient($get) && (bool) $get($surface.'_gradient_repeating')),
-                self::appearanceColorsTable($surface)->columnSpanFull(),
+                self::appearanceColorStops($surface)->columnSpanFull(),
             ])
                 ->columns(1)
                 ->visible($gradient)
                 ->columnSpanFull(),
-        ])
-            ->columns(1)
-            ->columnSpanFull();
+        ], onUpdated: static function ($livewire, mixed $state) use ($surface): void {
+            if ($livewire instanceof self) {
+                $livewire->persistSurfaceEnabled($surface, (bool) $state);
+            }
+        }, bodyColumns: ['default' => 1]);
     }
 
     /** Only the selected persisted field is mounted as a Rich Editor. */
@@ -896,14 +898,14 @@ final class General extends Page
         return $value;
     }
 
-    /** Gradient color stops use the shared AdminTableRepeater; Solid is one inline field. */
-    private static function appearanceColorsTable(string $surface): AdminTableRepeater
+    /** One non-table list of editable color stops for every paint panel. */
+    private static function appearanceColorStops(string $surface): Repeater
     {
-        return AdminTableRepeater::make($surface.'_gradient_stops')
+        return Repeater::make($surface.'_gradient_stops')
             ->label('Colors')
             ->hiddenLabel()
-            ->table([TableColumn::make('Color'), TableColumn::make('Position')])
-            ->compact()
+            ->columns(['default' => 2])
+            ->extraAttributes(['class' => 'admin-gradient-stops'])
             ->schema([
                 AdminColorControl::make('color', 'Color')
                     ->hiddenLabel()
@@ -931,15 +933,14 @@ final class General extends Page
             ->live()
             ->afterStateUpdated(function ($livewire) use ($surface): void {
                 if ($livewire instanceof self) {
-                    $livewire->persistAppearanceTable($surface);
+                    $livewire->persistAppearanceStops($surface);
                 }
             })
             ->addActionLabel('Add color')
-            ->extraFieldWrapperAttributes(['class' => 'general-color-table'])
             ->columnSpanFull();
     }
 
-    public function persistAppearanceTable(string $surface): void
+    public function persistAppearanceStops(string $surface): void
     {
         if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
             return;
@@ -951,7 +952,6 @@ final class General extends Page
         }
 
         $this->saveAppearanceStops($surface, array_values($entries));
-        $this->syncAppearanceControlState();
     }
 
     // Retain the established background editor method contract.
@@ -991,6 +991,32 @@ final class General extends Page
             $this->persistChangedFields($isGradient ? [$field] : [$surface.'_mode', $field]);
         }
 
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+        $this->syncAppearanceControlState();
+    }
+
+    public function persistSurfaceEnabled(string $surface, bool $enabled): void
+    {
+        if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
+            return;
+        }
+
+        if ($enabled) {
+            $this->persistSurfaceMode($surface);
+
+            return;
+        }
+
+        $modeField = $surface.'_mode';
+        $mode = $this->data[$modeField] ?? PublicAppearance::MODE_SOLID;
+        $this->data[$modeField] = PublicAppearance::disabledMode($mode, $modeField);
+        $this->persistChangedFields([$modeField]);
+        // The form always presents the configured paint type, even while the
+        // persisted mode is inactive and the panel body is disabled.
+        $this->data[$modeField] = PublicAppearance::editableMode(
+            PublicAppearance::normalizeMode($this->generalSettingsRecord()->getAttribute($modeField), $modeField),
+        );
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -1012,6 +1038,7 @@ final class General extends Page
             $fields[] = $solidField;
         }
         $this->persistChangedFields($fields);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 

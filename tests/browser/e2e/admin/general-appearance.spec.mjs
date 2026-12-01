@@ -85,12 +85,17 @@ test('General Appearance selects retain persisted choices across autosaves and f
   await page.goto('/admin/general');
 
   const stage = page.locator('.general-appearance-stage');
-  const field = (pane, label) => stage.locator(`[data-appearance-panel="${pane}"]`)
-    .getByRole('combobox', { name: label, exact: true });
+  const pagePaint = stage.locator('[data-appearance-panel="page"] .admin-option-panel')
+    .filter({ has: page.getByRole('switch', { name: 'Page background', exact: true }) });
+  const pagePaintToggle = pagePaint.getByRole('switch', { name: 'Page background', exact: true });
+  const field = (pane, label) => label === 'Page background'
+    ? pagePaint.getByRole('combobox', { name: 'Type', exact: true })
+    : stage.locator(`[data-appearance-panel="${pane}"]`).getByRole('combobox', { name: label, exact: true });
   const originalFrame = await field('global', 'Frame style').inputValue();
 
   await stage.getByRole('button', { name: 'Page', exact: true }).click();
   const originalPage = await field('page', 'Page background').inputValue();
+  const originalPageEnabled = await pagePaintToggle.getAttribute('aria-checked') === 'true';
 
   await stage.getByRole('button', { name: 'Menu', exact: true }).click();
   const originalDivider = await field('menu', 'Menu to page').inputValue();
@@ -105,6 +110,15 @@ test('General Appearance selects retain persisted choices across autosaves and f
     await expect(control).toHaveValue(value);
   };
 
+  const setPageEnabled = async enabled => {
+    await stage.getByRole('button', { name: 'Page', exact: true }).click();
+    if ((await pagePaintToggle.getAttribute('aria-checked') === 'true') === enabled) return;
+    const response = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/livewire/update'));
+    await pagePaintToggle.click();
+    expect((await response).ok()).toBe(true);
+    await expect(pagePaintToggle).toHaveAttribute('aria-checked', String(enabled));
+  };
+
   const changedFrame = originalFrame === 'backing' ? 'plain' : 'backing';
   const changedPage = originalPage === 'transparent' ? 'solid' : 'transparent';
   const changedDivider = originalDivider === 'fine' ? 'menu' : 'fine';
@@ -113,6 +127,7 @@ test('General Appearance selects retain persisted choices across autosaves and f
     // A separate autosave in another Appearance tab must not reset previous
     // controls to their defaults, either immediately or after a full reload.
     await choose('Global', 'Frame style', changedFrame);
+    await setPageEnabled(true);
     await choose('Page', 'Page background', changedPage);
     await choose('Menu', 'Menu to page', changedDivider);
 
@@ -139,6 +154,7 @@ test('General Appearance selects retain persisted choices across autosaves and f
   } finally {
     await choose('Menu', 'Menu to page', originalDivider);
     await choose('Page', 'Page background', originalPage);
+    await setPageEnabled(originalPageEnabled);
     await choose('Global', 'Frame style', originalFrame);
   }
 });

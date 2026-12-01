@@ -214,6 +214,37 @@
     justify-content: flex-start;
 }
 
+/* Compact, non-table color-stop rows. The native Repeater still owns row
+ * identity, addition/removal and validation; the action is beside the fields. */
+.admin-gradient-stops .fi-fo-repeater-items {
+    gap: .3rem;
+}
+
+.admin-gradient-stops .fi-fo-repeater-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem;
+    border-radius: 0;
+}
+
+.admin-gradient-stops .fi-fo-repeater-item-content {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding: 0;
+}
+
+.admin-gradient-stops .fi-fo-repeater-item-header {
+    grid-area: 1 / 2;
+    padding: 0;
+    border: 0;
+}
+
+.admin-gradient-stops .fi-fo-repeater-item-content > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
 .admin-color-control.fi-fo-color-picker {
     width: 100%;
 }
