@@ -10,7 +10,7 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 | --- | --- |
 | What does each entity represent, and who owns its data? | This Data Model |
 | What relationships does the application declare? | [Eloquent relationships](architecture/eloquent-relations.md) — source-reviewed direct Model declarations and separately versioned generated evidence |
-| What does the migration chain intend to create, retain or retire? | [Schema evolution](architecture/schema-evolution.md) — physical-schema qualification, compatibility and migration provenance |
+| What does the migration chain intend to create, retain or retire? | [Schema evolution](architecture/schema-evolution.md) — [source-derived column/key dictionary](architecture/schema-evolution.md#source-derived-data-dictionary-editorial-identity-and-integrity), physical-schema qualification, compatibility and migration provenance |
 | Which data are Working, LIVE or historical, and how do transitions occur? | [Publication](architecture/publication.md) — tracked-table semantics, transactions, recovery and media retention |
 | What must be preserved and independently verified before cutover? | [Migration plan](migration/plan.md) and [release verification](operations/release.md) |
 
