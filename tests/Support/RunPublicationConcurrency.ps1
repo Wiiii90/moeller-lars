@@ -85,7 +85,17 @@ function Invoke-QualificationPhp {
     }
 
     $containerArgs = Get-IsolatedContainerArguments
-    if ($QualificationSuite -eq 'Browser') { $containerArgs += @('--user', 'www-data') }
+    if ($QualificationSuite -eq 'Browser') {
+        $containerArgs += @('--user', 'www-data')
+    } elseif ($ciQualification -and $IsLinux) {
+        # Targeted Pest tests use the host identity, so their isolated
+        # runtime and reports remain readable and removable by the runner.
+        $uid = id -u
+        if ($LASTEXITCODE -ne 0 -or $uid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
+        $gid = id -g
+        if ($LASTEXITCODE -ne 0 -or $gid -notmatch '^\d+$') { throw 'Cannot identify qualification host group.' }
+        $containerArgs += @('--user', "${uid}:${gid}")
+    }
     $linuxArgs = @($args | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
     docker run --rm --entrypoint php @containerArgs moeller-lars-local-preview:latest `
         -d memory_limit=512M -d variables_order=EGPCS `
@@ -340,8 +350,17 @@ try {
                 }
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
-                Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+                $junitArguments = @()
+                if ($ciQualification) { $junitArguments = @('--log-junit', "$runtimeRoot/pest-results.xml") }
+                Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @junitArguments @args 2>&1 |
                     ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                $pestExit = $LASTEXITCODE
+                if ($ciQualification) {
+                    $junit = Join-Path $runtimeRoot 'pest-results.xml'
+                    if (Test-Path -LiteralPath $junit -PathType Leaf) {
+                        Copy-Item -LiteralPath $junit -Destination $reportDirectory
+                    } elseif ($pestExit -eq 0) { throw 'Missing structured Pest result.' }
+                }
             }
         }
     } else {
@@ -350,44 +369,51 @@ try {
         Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
             ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
-    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } else { $LASTEXITCODE }
+    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration')) { $pestExit } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } catch {
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Qualification aborted: '+$_.Exception.Message)
     throw
 } finally {
-    # Never expose this run's generated credentials in CI review evidence.
-    if ($ciQualification) {
-        $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
-        foreach ($name in @('qualification.log', 'playwright-results.json')) {
-            $file = Join-Path $reportDirectory $name
-            if (Test-Path -LiteralPath $file -PathType Leaf) {
-                $content = Get-Content -LiteralPath $file -Raw
-                if ($null -ne $content) {
-                    foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
-                    Set-Content -LiteralPath $file -Encoding utf8 -Value $content
+    try {
+        $cleanupFailed = $false
+        if ($browserServer) {
+            docker rm -f $browserServer | Out-Null
+            if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+        }
+        foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
+        if ($createdContainer) {
+            docker rm -f $containerId | Out-Null
+            if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+        }
+        if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
+        $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
+        $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + [IO.Path]::DirectorySeparatorChar
+        $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
+        if (-not $resolvedRoot.StartsWith($allowedRoot, $comparison) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
+            throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
+        }
+        Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
+    } catch {
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Cleanup failed: '+$_.Exception.Message)
+        throw
+    } finally {
+        # Never expose this run's generated credentials in CI review evidence.
+        if ($ciQualification) {
+            $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
+            foreach ($name in @('qualification.log', 'playwright-results.json', 'pest-results.xml')) {
+                $file = Join-Path $reportDirectory $name
+                if (Test-Path -LiteralPath $file -PathType Leaf) {
+                    $content = Get-Content -LiteralPath $file -Raw
+                    if ($null -ne $content) {
+                        foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
+                        Set-Content -LiteralPath $file -Encoding utf8 -Value $content
+                    }
                 }
             }
+            New-Item -ItemType File -Path (Join-Path $reportDirectory 'review-safe') | Out-Null
         }
     }
-    $cleanupFailed = $false
-    if ($browserServer) {
-        docker rm -f $browserServer | Out-Null
-        if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
-    }
-    foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
-    if ($createdContainer) {
-        docker rm -f $containerId | Out-Null
-        if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
-    }
-    if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
-    $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
-    $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + [IO.Path]::DirectorySeparatorChar
-    $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
-    if (-not $resolvedRoot.StartsWith($allowedRoot, $comparison) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
-        throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
-    }
-    Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
 }
 # Never stream an entire failure report into the terminal scrollback.
 Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {

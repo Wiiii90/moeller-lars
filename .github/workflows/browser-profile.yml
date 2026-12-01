@@ -73,7 +73,7 @@ jobs:
           test ! -e .env
           test ! -e .env.testing
 
-      - name: Execute only the remaining browser scenarios
+      - name: Execute only residual browser and newly changed domain cases
         shell: bash
         run: |
           set -euo pipefail
@@ -105,6 +105,24 @@ jobs:
             test "$(git rev-parse HEAD)" = "$CANDIDATE"
             test -z "$(git status --porcelain --untracked-files=no)"
           }
+          run_pest() {
+            local name="$1" suite="$2" filter="$3" code=0
+            test "$(git rev-parse HEAD)" = "$CANDIDATE"
+            test -z "$(git status --porcelain --untracked-files=no)"
+            local stage="$root/$name"
+            mkdir "$stage"
+            MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" \
+              pwsh -NoLogo -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 \
+                -QualificationSuite "$suite" -Linux "--filter=$filter" --fail-on-warning --fail-on-empty-test-suite \
+                > "$stage/console.log" 2>&1 || code=$?
+            printf '%s\n' "$code" > "$stage/exit-code.txt"
+            if [[ "$code" != 0 ]]; then failed=1; fi
+            test "$(git rev-parse HEAD)" = "$CANDIDATE"
+            test -z "$(git status --porcelain --untracked-files=no)"
+          }
+          # Three actual changed assertions from Testing-3, not green suites.
+          run_pest integration Integration 'releases a component to the page without losing content or unrelated siblings'
+          run_pest migration Migration 'retains independent Working and Committed opening instants and immutable checkpoint payloads|preserves independent authored exhibition overrides during forward migration'
           run_stage e2e-chromium "$desktop" 7
           run_stage e2e-webkit-desktop "$webkit" 3
           run_stage e2e-chromium-mobile "$mobile" 1
@@ -116,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, xml.etree.ElementTree as ET
           from pathlib import Path
           root = Path(os.environ["QUALIFICATION_ROOT"])
           output = root / "review"
@@ -143,24 +161,60 @@ jobs:
                                                           for err in attempt.get("errors", [])]}
                                               for attempt in test.get("results", [])]}
                   yield from cases(suite.get("suites", []))
+          def evidence(stage):
+              diagnostics, verified = [], []
+              log = stage / "qualification.log"
+              if not log.exists() or not (stage / "review-safe").exists():
+                  return diagnostics, verified
+              for line in log.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+                  if line.startswith(("Source:", "Verified PostgreSQL:", "Qualification aborted:", "Cleanup failed:", "Test exit code:")):
+                      diagnostics.append(clean(line))
+                  if line.startswith("{"):
+                      try:
+                          record = json.loads(line)
+                      except ValueError:
+                          continue
+                      if record.get("phase") == "verified":
+                          verified.append({key: record.get(key) for key in ("phase", "identity", "cluster", "paths", "environment_file")})
+                      elif record.get("phase") == "result":
+                          verified.append({key: record.get(key) for key in ("phase", "ok", "cluster", "root_environment_isolated", "preview_disabled", "destructive_flags_disabled")})
+                          if record.get("ok") is False:
+                              diagnostics.append(clean(record.get("message")))
+              return diagnostics, verified
+          def pest_cases(report):
+              for case in ET.parse(report).iter("testcase"):
+                  errors = [node for node in case if node.tag in ("failure", "error", "skipped")]
+                  yield {"title": case.get("name"), "file": case.get("file"),
+                         "status": "unexpected" if errors else "expected",
+                         "attempts": [{"status": "failed" if errors else "passed",
+                                       "duration_ms": round(float(case.get("time", 0)) * 1000),
+                                       "errors": [{"message": clean(node.get("message")), "stack": clean(node.text)} for node in errors]}]}
           ok = True
-          for project, expected in [("e2e-chromium", 7), ("e2e-webkit-desktop", 3), ("e2e-chromium-mobile", 1)]:
+          for project, expected, is_browser in [
+              ("integration", 1, False), ("migration", 2, False),
+              ("e2e-chromium", 7, True), ("e2e-webkit-desktop", 3, True), ("e2e-chromium-mobile", 1, True)]:
               stage = root / project
               code_file = stage / "exit-code.txt"
               code = int(code_file.read_text()) if code_file.exists() else None
-              report = stage / "playwright-results.json"
-              data = json.loads(report.read_text(encoding="utf-8-sig")) if report.exists() and code is not None else {}
-              found = list(cases(data.get("suites", [])))
-              passed = code == 0 and len(found) == expected and all(
+              report = stage / ("playwright-results.json" if is_browser else "pest-results.xml")
+              diagnostics, verified = evidence(stage)
+              found = []
+              if report.exists() and code is not None and (stage / "review-safe").exists():
+                  try:
+                      if is_browser:
+                          data = json.loads(report.read_text(encoding="utf-8-sig"))
+                          found = list(cases(data.get("suites", [])))
+                      else:
+                          found = list(pest_cases(report))
+                  except (ValueError, ET.ParseError, OSError):
+                      diagnostics.append("Structured result could not be decoded.")
+              positive_preflight = len(verified) == 2 and verified[0].get("phase") == "verified" and all(
+                  verified[1].get(key) is True for key in ("ok", "root_environment_isolated", "preview_disabled", "destructive_flags_disabled"))
+              passed = code == 0 and positive_preflight and len(found) == expected and all(
                   case["status"] == "expected" and len(case["attempts"]) == 1
                   and case["attempts"][0]["status"] == "passed" for case in found)
-              log = stage / "qualification.log"
-              diagnostics = []
-              if log.exists() and code is not None:
-                  diagnostics = [clean(line) for line in log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
-                      if line.startswith(("Source:", "Verified PostgreSQL:", "Qualification aborted:", "Test exit code:"))]
               result["stages"].append({"project": project, "exit_code": code, "expected": expected,
-                  "cases": found, "passed": passed, "diagnostics": diagnostics})
+                  "cases": found, "passed": passed, "diagnostics": diagnostics, "preflight": verified})
               ok = ok and passed
           (output / "results.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
