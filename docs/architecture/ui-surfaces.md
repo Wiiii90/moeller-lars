@@ -1,5 +1,7 @@
 # Filament- und Livewire-Komposition
 
+**Historical source-only architecture inventory (19 October 2026):** The generated table and composition graph below describe the exact pinned checkout, **not current `dev`**. In particular, retired `HomePresentation` and Image-child component owners in the old inventory are not live UI components. For the current Page/embedded component hierarchy, use [Structured Components](structured-components.md), [Admin Tables](../admin/tables.md#component-sequences) and the [Public website](../public/site.md#home-presentation); the generated inventory requires a separate authorized native regeneration before being called current.
+
 **Nativer Generator-Quellstand:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, ausgeführt am 19.10.2026 mit PHP 8.3.33: **9 Pages, 23 Concerns, 2 Livewire-Komponenten**, insgesamt 34 Einheiten. `--write` und `--check` bestätigen 23 interne Trait-Kanten und 73 literale Actions; dynamische Registrierungen bleiben außerhalb der Extraktion. Später auf `dev` gelesene fachliche Traces behalten ihre separat angegebenen SHAs.
 
 ## Pages und tatsächliche Slug-Deklarationen
@@ -61,77 +63,25 @@ Ergebnis: `generated/ui-surfaces.json` mit Klassen, direktem Trait-Use, deklarie
 
 **Eingecheckte Ergebnisse:** [JSON](generated/ui-surfaces.json) und [Mermaid](generated/ui-composition.mmd) sind auf dem oben genannten Checkout nativ regeneriert und geprüft: **34 Einheiten, 23 interne Trait-Kanten und 73 literale Actions**. Die obsolete 37/26/72-Version wurde ersetzt. Geprüfter Diff: drei entfernte Traits, veränderte Methoden-/Action-Fundstellen und Quellzeilen. Berechnete Header-Actions, vererbte Methoden, Eventpfade und Laufzeitverhalten werden dadurch weiterhin nicht vollständig erfasst. Kein Laravel-/Livewire-/Browserlauf.
 
-## Pages → Edit: Titel, Navigation Label und No-op (statischer Negativpfad)
+## Pages Edit: title, navigation label and true no-op
 
-**Geprüfte Quellen:** [SitePages::sectionLabel()](../../app/Filament/Pages/SitePages.php),
-[ManagesSitePageEditDialog](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php),
-[SiteSectionIdentityService](../../app/Domain/Content/SiteSectionIdentityService.php),
-[JournalSettingsService](../../app/Domain/Content/JournalSettingsService.php),
-[GalleryEditorialService](../../app/Domain/Artwork/GalleryEditorialService.php).
-Quellstand erneut mit `dev@470f2daa900f2d68db9c7e5fe2b227db20e44bc7` verglichen; neue gemeinsame `PageHeadingFields` ändern **nicht** die unten beschriebene Name-/Navigationslabel-Zielzuordnung. **Keine ausgeführte Livewire-Reproduktion**.
+**Current source cross-check, `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), source only:** [`SitePages::sectionLabel()`](../../app/Filament/Pages/SitePages.php) still prefers a nonempty `navigation_label` for **table/sidebar presentation**. That is intentionally **not** the editor's title source. [`ManagesSitePageEditDialog::editPageAction()->fillForm()`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) now puts the actual saved `SiteSection.title` into editable `data.name`. The current save path locks and reloads the persisted record, compares the full persisted `pageDialogOriginals` snapshot, and passes `data.name` to the canonical `updateDialogIdentity()`. It does not silently turn the *display label* into the page title.
 
-1. `SitePages::sectionLabel()` priorisiert ein nichtleeres
-   `navigation_label` gegenüber `title`. Als Tabellen-/Parent-Label ist
-   diese Darstellung sinnvoll; in `editPageAction()->fillForm()`
-   landet dieselbe Präsentationsangabe jedoch als editierbares `data.name`.
-2. `savePageFromDialog()` lädt den neuesten Persistenzstand,
-   kann zuerst `convertType()` ausführen und gibt anschließend `data.name`
-   immer an `updateDialogIdentity()` weiter – **auch ohne manuelle
-   Namensänderung**. Für Journal, Custom Page und Navigation Node ruft diese
-   `SiteSectionIdentityService::update($section, $name, $slug)` ohne viertes
-   `navigationLabel`-Argument auf. Dort wird ein `null`-Label zu `$name`
-   aufgelöst und `title` **und** `navigation_label` werden gespeichert.
-3. Beispiel: Titel `Journal`, eigenes Navigation Label `Neuigkeiten`.
-   `Pages → Edit` zeigt im Feld **Name** `Neuigkeiten`. Ein sonstiger
-   erfolgreicher Edit oder ein unverändertes `callMountedAction` kann danach
-   `title = Neuigkeiten` speichern; im Journal kann zusätzlich das ursprünglich
-   dem alten Titel folgende `listing_title` mitsynchronisiert werden.
-   `pageDialogPersistedState()` vergleicht ausdrücklich beide Identitätswerte;
-   dadurch wird ein solcher scheinbarer No-op als echte Änderung behandelt,
-   einschließlich Audit und Erfolgsmeldung. Mit gleichen Ausgangswerten
-   (`title === navigation_label`) tritt diese spezifische Abweichung nicht auf.
-4. Der **Gallery**-Zweig ist anders, aber ebenfalls betroffen:
-   `updateDialogIdentity()` ruft `GalleryEditorialService::update()`
-   mit dem präsentierten Label als `name` auf. Dessen Sync aktualisiert
-   Gallery-`name` und SiteSection-`title`; ein unabhängig angepasstes
-   `navigation_label` kann bestehen bleiben. Auch hier wird also eine
-   Anzeige-Eigenschaft ungewollt zur kanonischen Titelquelle.
-5. Ein Typwechsel schützt davor nicht: `convertType()` übernimmt
-   `title`/`navigation_label` zunächst unverändert, anschließend läuft
-   dieselbe Identitätszuweisung auf dem neuen Typ. Nicht ausführbare
-   Typwechsel haben eigene Domain-Guards und dürfen nicht als erfolgreicher
-   Regressionsfall deklariert werden.
+For non-Gallery Pages (including the protected Home), `updateDialogIdentity()` reads the existing `navigation_label` independently. If it is nonempty and differs from the old page title, the exact custom label is passed as `SiteSectionIdentityService::update($section, $name, $slug, $customLabel)`. A label that previously followed the old title is allowed to follow a **genuine** title rename. The central Identity service remains the single persistence owner for the title, navigation label and slug. The Page Heading fields are a **different axis**: they govern optional public content headings and use their existing `SiteSectionEditorialService::updatePageHeading()` field callback, not a second title store.
 
-**Neue, separat korrekt besessene Page-Heading-Achse:** [`PageHeadingFields`](../../app/Filament/Support/PageHeadingFields.php) ist nun gemeinsames Add-/Edit-/Home-Schema für die **optionale sichtbare Content-Überschrift**, nicht für SiteSection-`title` oder `navigation_label`. Im Pages **Edit** ruft jedes `afterStateUpdated` gezielt `SiteSectionEditorialService::updatePageHeading()` auf (Row-Lock, validierte Field-Änderung, No-op ohne Audit); **Add** speichert diese Daten erst nach Anlage des neuen Nodes und nicht beim bloßen Ausfüllen. [`SitePageHeadingAutosaveTest.php`](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/SitePageHeadingAutosaveTest.php) beschreibt mehrere Livewire-Feldänderungen, anschließenden Action-No-op, Reopen und Public-Render, sowie das Home Heading bei Root-Route `/`. Diese neue Quelle ist **nicht** der fehlende Test für getrennte Title/Navigationlabels.
+The Gallery-specific branch uses the existing `GalleryEditorialService::update($gallery, ['name' => $name])` and canonical slug owner. That service synchronizes the Site Section title and only updates `navigation_label` when it is absent or still equals the previous Gallery name; a separately authored label stays independent. The protected Home uses the **same current `editPage`** with the fixed `/` route, first root position and no Group Node conversion; its navigation visibility and optional public-site gate are separate controls, not the retired `HomeSettingsDialog` or `editHomeAction`.
 
-**Home Edit neu integriert:** [`ManagesSitePageEditDialog::editHomeAction()`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) kombiniert `HomeSettingsDialog` mit editierbarem **Name** und den absichtlich read-only Feldern **Public slug = /**, **Parent = Top level**, **Position = 1**. Der Save ruft `SiteSectionIdentityService::update($home, $name, null)` und danach `HomeSettingsDialog::save()` innerhalb der äußeren DB-Transaktion. Da der Identity-Service den fehlenden vierten `navigationLabel`-Parameter als `$name` interpretiert, gilt hier zusätzlich: Ein **von `title` abweichendes** explizites Home-`navigation_label` könnte schon bei ansonsten unverändertem Edit auf den Seitennamen zurückgesetzt werden. Das ist ein weiterführender **statischer Negativfall**. Der neue Home-Test prüft die unveränderliche Root-Route und wiederholten Save bei Standardzustand, **nicht** diese getrennte Label-Konstellation.
+**Older source defect, not today's implementation:** The 2026-10-31-era source review of this document found that a previous `fillForm()` reused `sectionLabel()` as `data.name`, while the subsequent save did not preserve the independently authored navigation label. Thus an unchanged Pages Edit could overwrite a Journal title or a Gallery name and fabricate a mutation/notification. This was an appropriate **source-only** negative finding at the pinned old revision but is **not** a presently open defect in the current implementation. Do not copy the former failure text or old Home actions into a current architecture rule.
 
-**Bestehende Testgrenze:** [SiteSectionHierarchyTest](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/SiteSectionHierarchyTest.php)
-(Zeilen 825–875) testet Successive Edit, No-op und Invalid Slug **nur für
-anfangs identische** Titel/Labels. [JournalSettingsAutosaveTest](../../tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php)
-(Zeilen 71–105) bestätigt zwar das individuell gesetzte Journal-Label,
-führt danach aber kein Pages-Edit aus. Es fehlt die Kombination.
-
-**Gezielte Regressionstests auf `testing`/`dev`, nicht hier auszuführen
-oder durch geänderte Erwartungen zu kaschieren:**
-
-| Ausgangszustand / Aktion | Zu prüfende Invariante |
+| Source-checked current invariant | Independent acceptance still needed |
 | --- | --- |
-| Journal `title=Journal`, `navigation_label=Neuigkeiten`, Pages Edit unverändert ausführen | Titel und Label bleiben unverändert; kein neuer Audit, keine Success-Notification |
-| Gleiches Journal, nur Position/Slug/Template ändern | Geänderte Eigenschaft persistiert, getrennte Identität bleibt erhalten; Listing Title und Redirect nur nach ihrer eigenen Policy |
-| Gleiches Journal, Pages Name tatsächlich ändern | Editor-Semantik klar festlegen: Titel ändern, ohne ein eigenes Navigation Label implizit zu überschreiben |
-| Custom Page und Navigation Node mit verschiedenem Titel/Label | No-op sowie gewöhnliche Edit-Felder lassen beide Identitätswerte intakt |
-| Gallery mit verschiedenem Titel/Label | Pages Edit verändert ohne explizite Namensänderung weder Gallery-Name noch SiteSection-Titel |
-| Home mit `title=Atelier`, eigenem `navigation_label=Studio` | Home Edit ohne Namensänderung behält beide Werte getrennt, kein Audit/Notifier aufgrund impliziter Label-Rücksetzung |
-| Sicherer Typwechsel mit getrenntem Titel/Label | Keine stille Umdeutung durch nachfolgende Identity-Aktion; Domain-Conversion-Guards bleiben gültig |
-| Reopen und mehrfaches `callMountedAction` | Kein neuer Audit/Notifier bei echtem No-op; Anzeige- und Identitätsfelder weiterhin korrekt |
+| With `title=Journal`, `navigation_label=News`, an unchanged Pages Edit must leave both untouched. | A real Livewire Save, close/reopen, unchanged Audit/Notification counts and both values in database. |
+| Changing only slug, position or template keeps a separately authored `navigation_label` distinct. | Publication, rerouting and No-op/real-difference transitions in a disposable database. |
+| A genuine title change updates the canonical title and only follows a label that was still tied to the old title. | Journal listing-title coupling, Gallery title synchronization and URL redirects across Save/Preview. |
+| Home retains the canonical `/` slug, first position, protected type/publication rules and independent menu choice. | Home Edit with independently customized title/navigation label, including concurrent edits. |
+| A stale opened Edit form is rejected if the full persisted baseline changed. | Two-session interleaving with expected validation and no partial unrelated mutation. |
 
-**Architekturursache:** Ein für Navigation/Tabellen richtiger
-**Presentation-Resolver** wird als **Persistenzwert für den Seitentitel**
-wiederverwendet. Eine Korrektur gehört in den einzigen bestehenden
-Pages-Dialog-/Identity-Datenfluss; keine parallele Identity-Pipeline einführen.
-Das ist ein **quellbelegter produktiver Fehlerpfad**, kein hier ausgeführter
-Browser- oder Datenbanknachweis.
+Authored tests, older source links and static comparison alone do not prove these runtime/browser cases. [Admin Dialogs](../admin/dialogs.md#pages-and-general-social-media-dialog-identities) owns the current editor lifecycle; [Public Site](../public/site.md#site-navigation) owns navigation/public eligibility. A second identity mechanism or duplicate Home Page editor is not authorized.
 
 ## Native Hierarchie-Placement: Pages und Custom Pages
 
@@ -253,7 +203,7 @@ unabhängigen lokalen Sonderlösungen.
 
 | Grenze | Was der Source-Guard tatsächlich leistet | Reproduzierbare Interleaving-Frage / Ausführungsgrenze |
 | --- | --- | --- |
-| **Pages Identität statt Presentation** | [`SitePages::sectionLabel()`](../../app/Filament/Pages/SitePages.php) bevorzugt Navigation Label zur Anzeige; [`ManagesSitePageEditDialog`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) befüllt daraus `name` und übergibt dieses bei Save an [`SiteSectionIdentityService::update()`](../../app/Domain/Content/SiteSectionIdentityService.php). Dessen fehlendes viertes Label-Argument ersetzt ein eigenes Navigationslabel durch `name`. | Beginne mit `title=Journal`, `navigation_label=Neuigkeiten`; öffne Pages Edit, speichere unverändert oder ändere nur ein anderes Feld. Invariante: **beide Identitätswerte bleiben korrekt; echter No-op ohne Audit/Notifier**. Der [`PageEditDialogTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/PageEditDialogTest.php) erwartet Schutz gegen konkurrierende **Name-/Slug-Änderungen**, prüft aber nicht diesen getrennten Label-Fall. |
+| **Pages title versus presentation label (historical defect, current source corrected)** | The older trace used a navigation display label as the editable title. At `dev@50998968`, `ManagesSitePageEditDialog::fillForm()` uses actual `title` and `updateDialogIdentity()` preserves an independently authored `navigation_label`, including Gallery's dedicated editorial service. The old missing-label-argument bug is **not the current source contract**. | Verify an unchanged Edit with `title=Journal`, `navigation_label=News` across two Livewire requests, database rows, no-op Audit/Notifier, and concurrent Save. See [current identity review](#pages-edit-title-navigation-label-and-true-no-op). |
 | **Gleichzeitiger Content-Edit derselben Position** | [`CustomPageEditorialService::updateBlock()/updateImageChild()`](../../app/Domain/Content/CustomPageEditorialService.php) serialisieren ihre Einzelmutation über die gesperrte Settings-Row, gleichen beim Schreiben aber **Index + gespeicherten Typ** ab. Ein erfolgreicher Lock löst nicht die Frage, ob ein *vorher geöffnetes* Dialogpayload noch auf den ursprünglich gesehenen Inhalt referiert. | Editor A offen; Editor B ändert den Block **ohne** Reorder; A speichert alten Payload. `CustomPageComponentEditingTest` auf [aktuellem `dev`](https://github.com/Wiiii90/moeller-lars/blob/fbc93f71cecc2eacde63466b9988bc9296ec4645/tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php) erwartet für Root-, Child-, Image-Autosave- und Parent-Änderungen einen **Formfehler `type`, keine neue Notification/Audit und erhaltenen B-Inhalt**. Das sind **Test-Assertions**, kein hier verifizierter Runtime-Schutz. |
 | **Edit A, dann gleichartiger Reorder A↔B, dann Save A** | [`CustomPageWorkspaceTargetHelpers::componentAt()/imageChildAt()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php) und der Domain-Owner prüfen `index:type` beziehungsweise `imageIndex.childIndex:type`, **keine feste Komponenten-ID oder erwartete Revision**. [Home `componentFromArguments()`](../../app/Filament/Pages/HomePresentation.php) und [`HomePresentationEditorialService::assertTarget()`](../../app/Domain/Content/HomePresentationEditorialService.php) haben dieselbe Locator-Grenze. [`CustomPageWorkspaceLifecycle::hydrate()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceLifecycle.php) prüft die **Form** alter Projektionen, nicht einen Reorder. | Zwei unterschiedliche `text`-Blöcke A/B (oder Image-Children) vertauschen sich während A offen bleibt; der alte Index zeigt anschließend auf B **mit identischem Typ**. Erwartet: A gezielt ändern **oder** Konflikt ablehnen; nie B still überschreiben. Varianten: Home `heading`↔`rich_text` (beide `type=text`), Child unter verschobenem Image, Home-/Custom-List gleicher Art. [`CustomPageOrderingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/CustomPageOrderingTest.php) prüft Root↔Image und No-op **in einer Abfolge**, nicht zwei parallele Sitzungen. [`HomeComponentTypeEditingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Home/HomeComponentTypeEditingTest.php) erwartet Stale-Reject **nach Typänderung** (Text→Divider), nicht nach gleicher Typpermutation. |
 | **Sibling/Parent-Bulk-Mutation** | [`moveSelected()` und `deleteSelectedAction()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) verwenden eine äußere SQL-Transaktion; Move verarbeitet zuerst Child-Locators und dann Parents. [`placeComponent()`](../../app/Domain/Content/CustomPageEditorialService.php) schützt einzelne Placement-Mutationen mit Row-Lock und Parent-/Type-Guards. | Die atomare SQL-Grenze **verhindert nicht**, dass eine Selektion aus einem älteren Browserzustand fachlich die falsche gleichartige Zeile bezeichnet. Prüfen: gemischte Parent-/Child-Selektion, zweiter Tab reordnet vor Submit, Fehler nach einer Teilaktion, No-op-/Audit-/Notifier-Kardinalität. [`CustomPageOrderingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/CustomPageOrderingTest.php) enthält auch einen Audit-Failure-Rollback-Fall, **keinen** parallelen Bulk-Race-Nachweis. |
