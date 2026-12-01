@@ -1,6 +1,6 @@
 # Migration and cutover plan
 
-The original v0.3 product-composition gate is historical background, **not proof that the current integration candidate has been accepted**. The v0.4 editorial/admin/public browser acceptance and cleanup work is still progressing on `dev` (as of 2026-10-13). Once the user approves a specific candidate, its exact SHA can be promoted through the protected `main` release gates. The subsequent v0.5 cutover scope remains a **planned milestone**, contingent on validated data/media migration and operational readiness, not an automatically triggered deployment.
+The v0.3 and v0.4 milestone closeouts are historical acceptance evidence, not proof of a release-qualified artifact or Production deployment. The owner accepted the historical v0.4 foundation on 19 November 2026 and subsequently chose a new official v0.4 release boundary on a current, fully integrated Dev candidate. The earlier Testing handoff must not be presented as qualification of that later source. v0.5 ends with exact Production-candidate GO/NO-GO and reproducible target data; editorial approval, actual traffic cutover and stabilization are separate later gates. The [release contract](../operations/release.md) owns promotion, workflow dispatch and artifact qualification.
 
 Production/Validation placement, backups, deployment and rollback are owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform).
 
@@ -122,17 +122,11 @@ Legacy snapshots still establish provenance; later Legacy changes must be compar
 
 ## 7. Application acceptance and candidate promotion
 
-The earlier v0.3 browser/product gate is a **historical acceptance checkpoint**. It does not transfer acceptance to the still-evolving v0.4 candidate. Current admin/public browser and domain changes must be reviewed against the exact current `dev` source and the user's explicit acceptance; old acceptance comments or stale issues cannot close an active v0.4 requirement.
+The historical v0.4 acceptance and [milestone communication](https://github.com/Wiiii90/moeller-lars/issues/214) must be reconciled to the exact final integrated Dev source and actual qualification evidence. The owner selects the freeze after the required Testing, Docs and Refactor integration and review. A healthy preview, closed issue, prior test run or older milestone does not qualify a later source.
 
-For the release-candidate line:
+The approved two-pass Validation sequence separates the preparatory Dev preview from the final release artifact. Preserve the protected editorial dataset in both. The final official v0.4 candidate follows the [accepted candidate promotion contract](../operations/release.md#accepted-candidate-promotion-to-main), including the outstanding history-sanitization gate and filtered release export, followed by separately authorized manual release verification on `main` and final Validation of that exact image. Do not equate the accepted Dev source SHA with the independently constructed release commit SHA; establish reviewed release-tree equivalence and record both.
 
-1. complete v0.4 product/browser acceptance, documentation and cleanup; identify **the exact accepted `dev` SHA** rather than presuming that the current head is already accepted;
-2. promote **only that accepted SHA** to protected `main`;
-3. let the canonical `main` release workflow verify and publish the immutable image for the exact promoted SHA;
-4. deploy isolated Validation from that same `main` SHA/image digest through the platform contract;
-5. perform the remaining release-candidate/environment checks there.
-
-Continue browser/editorial reconciliation while v0.4 acceptance remains open. A technically running candidate, green automated check or accepted earlier milestone does **not** establish acceptance of this candidate; the user explicitly decides when the product pass is complete.
+The v0.5 candidate gate ([#39](https://github.com/Wiiii90/moeller-lars/issues/39)) follows that v0.4 release boundary and aggregates the exact v0.5 application identity, runtime/security checks, recovery proof and verified [#209](https://github.com/Wiiii90/moeller-lars/issues/209) dataset. A GO does not authorize Production traffic or replace the separate editorial decision.
 
 Detailed admin UI expectations are in [Admin UI contract](../admin/ui.md).
 
@@ -178,7 +172,9 @@ A green validator/CI run is not browser/editorial acceptance.
 
 ## 10. Pre-cutover gate
 
-Before Production traffic changes:
+Before Production traffic changes, obtain the exact-candidate application GO ([#39](https://github.com/Wiiii90/moeller-lars/issues/39)) and subsequent editorial approval ([#40](https://github.com/Wiiii90/moeller-lars/issues/40)) for the same application/image/data identity. These are separate from the platform's explicit authorization and readiness for traffic cutover.
+
+Required evidence includes:
 
 - final SHA/image/digest recorded;
 - canonical application verification and browser/editorial acceptance complete for approved scope;
@@ -194,7 +190,7 @@ Cutover is explicit platform/operator action and never triggered merely by mergi
 
 ## 11. Cutover
 
-At application-contract level:
+At application-contract level, [#41](https://github.com/Wiiii90/moeller-lars/issues/41) verifies the approved candidate while the platform owns the actual traffic switch and rollback:
 
 1. preserve pre-change recoverable state;
 2. deploy exact approved immutable image;
@@ -209,7 +205,7 @@ The application never mutates/reimports the legacy application automatically.
 
 ## 12. Post-cutover and retirement
 
-After cutover:
+After cutover, [#42](https://github.com/Wiiii90/moeller-lars/issues/42) owns application stabilization evidence before legacy retirement:
 
 - monitor public/admin/contact/analytics health;
 - verify backups include new authoritative PostgreSQL/media state;
@@ -218,7 +214,6 @@ After cutover:
 
 After explicit legacy retirement, true migration-only legacy evidence may be archived/removed in a dedicated cleanup once its recovery/reconciliation purpose has ended. Superseded application-owned schema such as the former `blog_settings` table is retired independently through normal forward migrations and is not gated on legacy-site retirement.
 
-## New optional source migrations pending cutover review
+## Forward migration qualification
 
-As of source-read `dev@434975e1bd09`, new optional rights-artifact tables and forward Gallery/Appearance settings migrations exist. They are **not evidence that Validation has been migrated**. The protected artist-curated Validation content and corresponding media originals are the intended curated cutover data source only after explicit freeze, verification and approval. Check forward-migration compatibility with both Working/Committed snapshots and historical Publication checkpoints on a disposable copy. Do not reimport legacy data destructively or use Validation to trial migrations or test cleanup.
-
+The [schema evolution trace](../architecture/schema-evolution.md) describes the source-era migrations and current tracked-table membership; the [migration invariants](invariants.md) define protected editorial data and historical replay boundaries. At the exact candidate freeze, inspect all intervening forward migrations, including optional rights artifacts and Gallery/Appearance changes, against a disposable restored copy of the authoritative dataset, Working/Committed schema parity and retained Publication history. Source review is not evidence that a migration has run on Validation. Do not use protected Validation as a migration trial or reset it from Legacy.
