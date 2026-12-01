@@ -240,6 +240,29 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
         $disk->assertExists($oldArtifact->storage_key);
     }
 
+    // A prepared file can disappear after a successful Commit. Neither
+    // the public endpoint nor protected Preview may silently serve the raw
+    // source or historical revision instead of the selected rights file.
+    $missingArtifact = $next['thumbnail'];
+    $missingKey = $missingArtifact->storage_key;
+    $missingBytes = $disk->get($missingKey);
+    $disk->delete($missingKey);
+    $currentParameters = ['mediaVariant' => $variant, 'revision' => $missingArtifact->revision];
+    $currentUrl = route('media.variant', $currentParameters);
+    $this->get($currentUrl)->assertNotFound()->assertHeaderMissing('X-Sendfile');
+    $this->get($bareUrl)->assertNotFound();
+    $this->get($publicUrl)->assertNotFound();
+    $disk->assertExists($thumbnailKey);
+
+    $this->actingAs($actor, 'web');
+    $this->get(route('preview.media.variant', $currentParameters))->assertNotFound();
+    $disk->put($missingKey, $missingBytes);
+    Auth::guard('web')->logout();
+    $this->get($currentUrl)
+        ->assertOk()
+        ->assertHeader('X-Sendfile', $disk->path($missingKey))
+        ->assertHeader('ETag', '"'.$missingArtifact->sha256.'"');
+
     // Having a selected artifact is not itself a public media reference.
     $this->actingAs($actor, 'web');
     app(SiteSectionEditorialService::class)->updatePlacement(
