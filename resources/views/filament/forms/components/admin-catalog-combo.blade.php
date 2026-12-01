@@ -107,7 +107,7 @@
         x-on:pointerdown.window.capture="if (open && !$refs.field.contains($event.target) && !containsOption($event.target)) open = false"
         x-on:keydown.escape.window="closeOptions()"
         x-on:close-modal.window="closeOptions()"
-        x-on:modal-closed.window="closeOptions()"
+        x-on:close-modal-quietly.window="if ($root.closest('.fi-modal')?.id === $event.detail.id) closeOptions()"
         x-on:resize.window="place()"
         x-on:scroll.window.capture="place()"
     >
