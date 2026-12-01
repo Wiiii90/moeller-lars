@@ -4,6 +4,24 @@ import { adminDialogWindow, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
+// The teleported list must retain the owning input's unique identity.
+// A visible list alone is insufficient: the shared outside-click and blur
+// logic relies on this same association to preserve real pointer selection.
+async function expectCatalogOwnership(input, listbox, trigger) {
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect(listbox).toBeVisible();
+  await expect.poll(async () => {
+    const id = await input.getAttribute('aria-controls');
+    if (!id) return false;
+    const owner = await listbox.evaluate((element, expectedId) =>
+      element.id === expectedId &&
+      document.getElementById(expectedId) === element &&
+      document.querySelectorAll('#' + CSS.escape(expectedId)).length === 1,
+    id);
+    return owner && await trigger.getAttribute('aria-controls') === id;
+  }, { message: 'Catalog input, trigger and teleported listbox must share one unique owner ID' }).toBe(true);
+}
+
 test('admin create dialog closes with Escape and can be opened again', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
@@ -121,10 +139,13 @@ test('Exhibition New stage preserves paired catalog selection, picker ownership 
   const venues = page.getByRole('listbox', { name: 'Saved venue entries' });
 
   await organizer.fill('Browser Org');
+  await expectCatalogOwnership(organizer, organizers,
+    stage.getByRole('button', { name: 'Show saved organizer entries', exact: true }));
   await organizers.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
   await expect(organizer).toHaveValue('Browser Organizer');
   await venue.click();
-  await expect(venues).toBeVisible();
+  await expectCatalogOwnership(venue, venues,
+    stage.getByRole('button', { name: 'Show saved venue entries', exact: true }));
   await venues.getByRole('option', { name: 'Browser Venue', exact: true }).click();
   await expect(venue).toHaveValue('Browser Venue');
   await expect(organizer).toHaveValue('Browser Organizer');
@@ -211,8 +232,10 @@ test('closing a catalog Action leaves no detached listbox and the underlying Sta
   for (let attempt = 0; attempt < 2; attempt++) {
     await open.click();
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Show saved organizer entries', exact: true }).click();
+    const trigger = dialog.getByRole('button', { name: 'Show saved organizer entries', exact: true });
+    await trigger.click();
     await expect(listboxes).toHaveCount(1);
+    await expectCatalogOwnership(dialog.getByRole('combobox', { name: 'Organizer', exact: true }), listboxes, trigger);
     await expect(listboxes.getByRole('option', { name: 'Browser Organizer', exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toBeHidden();
@@ -221,6 +244,8 @@ test('closing a catalog Action leaves no detached listbox and the underlying Sta
     const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
     await organizer.fill('Browser Org');
     await expect(listboxes).toHaveCount(1);
+    await expectCatalogOwnership(organizer, listboxes,
+      stage.getByRole('button', { name: 'Show saved organizer entries', exact: true }));
     await listboxes.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
     await expect(organizer).toHaveValue('Browser Organizer');
     await expect(listboxes).toHaveCount(0);
