@@ -8,17 +8,111 @@ The active structured editor is [`CustomPageSetting`](../../app/Models/CustomPag
 
 Complete Gallery, Hero Artworks, Blog or Exhibitions components are different: they own **real `SiteSection` child Pages**, referenced by `page_id` and checked against the owning Custom Page and the exact native Page/template type. [`CustomPageComponentPageService`](../../app/Domain/Content/CustomPageComponentPageService.php) uses the existing Gallery/Journal/Hero factories, native Page order service, publication and deletion guards. The Admin sidebar renders those real children with dashed connector strokes; the **Name cell only** links to the child's full canonical editor. No table-local module editor, duplicate mini-settings dialog or second Gallery/Journal persistence owner exists. The ordinary public Page hierarchy still supports one child level. **Component-owned editor Pages are an explicit exception to that public nesting model:** a nested Custom Page may hold its real Gallery/Hero/Journal editor children even when this produces another level in the **Admin sidebar**. `SiteSectionOrderService::attachComponentPage()` is the dedicated creation-time attachment path; `SiteSection::componentOwnerId()` derives ownership from the existing `page_id` references, not a second database flag. Ordinary Pages moves/edits exclude these owned children, and `PublicNavigationService` filters them out of the public menu. This does not authorize ordinary third-level submenus.
 
+## Application class structure
+
+The selected UML class view describes actual application classes and their responsibilities at `dev@0f47949f`. It is not the physical SQL entity-relationship model. Association multiplicities below describe the application's usable object/relationship contract: a Page may have no parent or one parent and may have children, and a Page may have one Custom Page settings record when appropriate. The valid Custom Page editor requires its settings. Historical/missing records and actual database uniqueness, optionality and cascades must be assessed separately in [Schema evolution](schema-evolution.md#physical-schema-and-er-qualification). No fictional subclasses named GalleryPage, LayoutComponent or BlogPage are needed: the Page is a typed SiteSection and component values are JSON records.
+
 ```mermaid
-flowchart TD
-  Page["Custom SiteSection"] --> Setting["CustomPageSetting.blocks: ordered JSON"]
-  Setting --> Layout["Layout: id, areas with stable IDs"]
-  Setting --> Component["Image / Video / Text / Contact / Legal / Empty Space"]
-  Component -->|"layout_area_id"| Layout
-  Setting --> Embedded["Gallery / Hero / Blog / Exhibitions"]
-  Embedded -->|"page_id"| Child["Real child SiteSection + native editor"]
-  Component -->|"media_asset_id when media"| Media["Canonical MediaAsset"]
-  Component -->|"contact.children when contact"| Contact["Email / Social / Form choices"]
+classDiagram
+  direction TB
+  class SiteSection {
+    +nodeType() SiteSectionType
+    +isHome() bool
+    +canContainSitePages() bool
+    +parent() BelongsTo
+    +children() HasMany
+    +customPageSetting() HasOne
+    +componentOwnerId() nullable_int
+  }
+  class SiteSectionType {
+    <<enumeration>>
+    Gallery
+    Journal
+    CustomPage
+    NavigationNode
+  }
+  class CustomPageSetting {
+    +siteSection() BelongsTo
+    +components() array
+    +componentPageIds() array
+    +componentIndex(id) nullable_int
+    +normalizedBlocks() array
+    +assertEditableComponents() void
+    +assertReadyForPublic() void
+    +layoutProjection(blocks) array
+  }
+  class CustomPageEditorialService {
+    +addBlock(settings, block, placement) bool
+    +updateBlock(settings, index, expectedType, block, expectedBlock, placement) bool
+    +placeLayoutComponent(settings, locator, position, destination) bool
+    +deleteBlocks(settings, targets) bool
+  }
+  class CustomPageComponentPageService {
+    +create(owner, type, name) SiteSection
+    +resolve(owner, block, required) nullable_SiteSection
+    +rename(owner, block) void
+    +synchronize(owner, block) void
+    +delete(owner, block) void
+  }
+  class SiteSectionOrderService {
+    +moveTo(section, parentSectionId, position) bool
+    +attachComponentPage(section, owner) bool
+  }
+  class CustomPageEmbeddedContent {
+    +assertValid(block, public, owner) nullable_SiteSection
+    +presentation(block, owner) nullable_array
+    +presentations(blocks, editorDraftIndex, owner) array
+  }
+  SiteSection "0..1" -- "0..*" SiteSection : parent / children
+  SiteSection "1" -- "0..1" CustomPageSetting : settings
+  SiteSection ..> SiteSectionType : typed identity
+  CustomPageEditorialService ..> CustomPageSetting : lock and persist
+  CustomPageEditorialService ..> CustomPageComponentPageService : native child lifecycle
+  CustomPageComponentPageService ..> SiteSection : resolve typed child
+  CustomPageComponentPageService ..> SiteSectionOrderService : attach new editor
+  SiteSectionOrderService ..> SiteSection : locked placement
+  CustomPageEmbeddedContent ..> CustomPageComponentPageService : validate and resolve
+  CustomPageEmbeddedContent ..> CustomPageSetting : visibility projection
 ```
+
+Signatures are selected and abbreviated for readability; the linked PHP classes remain the exact interface authorities. Association lines are application relationships, dashed arrows are observed service dependencies, not inheritance or SQL foreign keys.
+
+### Component document structure
+
+The separate value-structure diagram explains composition in the ordered JSON document. The `record` nodes are conceptual data shapes, not PHP classes or SQL tables. Each component is held exactly once in the flat list. Layout areas are contained in Layout records; the optional placement reference selects one area without physically nesting the component record inside that area. The embedded Page remains a real independent SiteSection identity, not a component record nested in JSON.
+
+```mermaid
+classDiagram
+  direction TB
+  class CustomPageSetting
+  class ComponentRecord {
+    <<record>>
+    id
+    type
+    published
+    layout_area_id
+  }
+  class LayoutAreaRecord {
+    <<record>>
+    id
+    border
+  }
+  class SiteSection
+  class MediaAsset
+  class ContactOptionRecord {
+    <<record>>
+    type
+    published
+  }
+  CustomPageSetting "1" *-- "0..*" ComponentRecord : ordered blocks
+  ComponentRecord "1" *-- "0..*" LayoutAreaRecord : areas if Layout
+  ComponentRecord "0..*" --> "0..1" LayoutAreaRecord : layout_area_id
+  ComponentRecord "0..*" --> "0..1" SiteSection : page_id if embedded
+  ComponentRecord "0..*" --> "0..1" MediaAsset : media_asset_id if media
+  ComponentRecord "1" *-- "0..3" ContactOptionRecord : children if Contact
+```
+
+These are bounds of the JSON shape, not database constraints or permission to share one embedded editor among components. Layout has a nonempty validated area grid; complete embedded types require their own matching real child except retained unavailable legacy references allowed only for cleanup. Media types require the appropriate asset/preview for publication. The type-specific rules below constrain the optional fields.
 
 ## Current component types
 
@@ -45,6 +139,81 @@ Every Layout area ID and component ID must be unique, well-formed and stable. Th
 The Admin table has one **Position + Drag | Name | Component | Placement | Content | Actions | Selection** grammar. Empty Space participates in the same canonical ordering, Layout placement, component publication and deletion boundaries as other ordinary non-Layout blocks. Its `Content` cell summarizes the numeric height and unit rather than duplicating the type label. Its New/Edit form places Name and Component together, then Height and Unit together; Unit has the shared on-demand Help bulb explaining fixed CSS pixels versus viewport-relative height. Stage selection uses the existing draft/Preview pathway, not a second spacing editor. Layout components expose receiving groups; their actual component children are regular rows in that Layout group. The `Placement` select has an **explicit `root` = Full width** choice, plus **Before Layout (full width)**, **Inside Layout: Area N**, and **After Layout (full width)** for each existing Layout. The stored document remains one ordered flat list: `root` means no persisted area reference, and before/after changes list order via the same domain helper instead of fabricating an area. The table select remains visible but disabled when only Full width exists; the Layout canvas action is disabled until at least one Layout exists. The separate Layout canvas dialog reorders existing components across valid root/area targets only; it has no additional Layout creation action or in-canvas settings inspector. The linked Gallery and Journal component `Content` cells show native Artwork/Post/Exhibition counts; Hero Artworks reports its native source-selection mode, not a redundant component type label. Full embedded template components remain one row; their real Page is independently navigable in the Admin sidebar. The [Admin Table/Hierarchy contract](../admin/tables.md#component-sequences) owns the current drag/selection/action semantics and the [Public website contract](../public/site.md#custom-pages-cv-and-contact) owns rendering geometry.
 
 `CustomPageSetting::componentVisibleInPresentation()` applies the same saved component visibility rules in Preview and Public. For Empty Space, the public Layout/component renderer emits only an `aria-hidden` blank vertical block sized by a nonce-protected, dimension-specific CSS class; the selected protected Stage draft may add a non-sizing dashed outline, but Public and ordinary Preview show no line, placeholder text or painted surface. This is vertical space within the current component flow, not an extra page margin or a second layout algorithm. The **protected Stage editor** may additionally expose its particular unsaved draft and enclosing Layout for local review, but this does not change publication state. Its private Preview applies the same pure `CustomPageEditorialService::placeRelativeToLayout()` ordering as a saved edit, and checks the **selected component's stable ID as well as type and original index** before substituting the draft. A removed Layout/area is not interpreted as a request to preview Full width: the invalid preview placement falls back to the saved document without committing the stale draft. If the last Layout disappears, only the *New* Stage draft defaults back to `root`; independently edited Selected drafts retain their conflict boundary instead of being silently rewritten. Public eligibility validates canonical media and true child Page publication; [`CustomPageEmbeddedContent`](../../app/Domain/Content/CustomPageEmbeddedContent.php) reads the linked Page through native Gallery/Journal/Hero presenters and never borrows arbitrary unrelated Page content. Stored Working state, published state, History and Preview require their own [Publication](publication.md) boundaries.
+
+## Editorial transaction and interface contracts
+
+Source basis: [CustomPageEditorialService](../../app/Domain/Content/CustomPageEditorialService.php), [CustomPageComponentPageService](../../app/Domain/Content/CustomPageComponentPageService.php), [SiteSectionOrderService](../../app/Domain/Content/SiteSectionOrderService.php) and [CustomPageEmbeddedContent](../../app/Domain/Content/CustomPageEmbeddedContent.php), checked at `dev@0f47949f`. These contracts describe Working mutations; only a separate Commit may change LIVE.
+
+### Create an embedded native editor
+
+```mermaid
+sequenceDiagram
+  participant UI as Authorized editor
+  participant E as CustomPageEditorialService
+  participant S as CustomPageSetting / database
+  participant P as CustomPageComponentPageService
+  participant F as Native Gallery / SiteSection factory
+  participant O as SiteSectionOrderService
+  participant A as AdminAuditService
+  UI->>E: addBlock(settings, block, placement)
+  E->>S: Begin transaction; lock settings; read blocks
+  alt Unsupported type or supplied page_id/module_id
+    E-->>UI: Validation exception; rollback
+  else New complete template component
+    E->>P: create(owner, type, name)
+    P->>F: Create hidden native Page and required settings
+    F-->>P: New SiteSection
+    P->>O: attachComponentPage(page, owner)
+    O->>S: Lock and validate Page / sibling groups; persist placement
+    O->>A: Record navigation order
+    P-->>E: Refreshed SiteSection
+    E->>E: Add page_id; append / place block
+    E->>S: Normalize and validate full document; save if changed
+    E->>A: Record changed component document
+    E->>P: synchronize(owner, block)
+    P->>S: Update child publication state if needed
+    alt All operations succeed
+      E->>S: Commit Working transaction
+      E-->>UI: Changed result
+    else Validation, write or audit fails
+      E->>S: Roll back Working transaction
+      E-->>UI: Error
+    end
+  end
+```
+
+The sequence is a selected successful/error path for an embedded addition; ordinary value components omit the native Page creation/synchronization calls. The audit calls shown are not a complete event count: native factories and publication services retain their own audit behavior. Attachment is a restricted creation-time operation for a hidden, root Gallery/Journal editor, not general permission to attach existing pages or bypass ordinary nesting restrictions. The canonical persisted `page_id` is assigned by the service, never accepted from a new component form.
+
+### Mutation and read invariants
+
+| Interface / stable identity | Preconditions and rejection | Result / postcondition |
+| --- | --- | --- |
+| `addBlock(settings, block, placement)` | Existing settings locked; supported type; single Legal Disclaimer; embedded creation rejects supplied `page_id` or `module_id`; valid placement. | Append/position a normalized component with stable ID; embedded child created, attached and synchronized in the same transaction. |
+| `updateBlock(settings, index, expectedType, block, expectedBlock, placement)` | Resolve numeric index or stable ID on locked current settings; expected type and optional expected payload must match; retain existing ID; no embedded Page reassignment; validate area and content. Unavailable embedded reference allows only exact existing payload with explicit unpublish. | Persist normalized document, update only actually changed child name/publication; unchanged document returns false without component audit. |
+| `placeRelativeToLayout(blocks, index, placement)` | Existing non-Layout target component; valid `before:<layout-id>` / `after:<layout-id>` with actual Layout. | Pure list transformation: remove area assignment and reinsert next to Layout, preserving identity. No database or audit side effect. |
+| `deleteBlocks(settings, targets)` | Lock settings, resolve all targets, validate remaining Layout dependencies before deletion; embedded native guards forbid removal of populated Gallery/Journal. | Empty target set returns false; otherwise remove selected components and eligible owned pages atomically. Stale missing child reference removes only its block, never an unrelated Page; failure rolls back the full selection. |
+| `moveTo(section, parentSectionId, position)` | Nonnegative index, current actor, locked identities; Home fixed first; Group Node root-only, no self-parent, invalid depth or ordinary-children nesting; owned editor cannot move independently. | Rewrite canonical sibling groups and record changed order; no-op returns false. Ordinary position excludes embedded editor identities. |
+| `resolve(owner, block, required)` | Supported embedded type, positive integer Page ID, exact owner parent and type/template. | Return matching SiteSection; missing/invalid identity returns null only for optional lookup, otherwise validation error. Unsupported component type remains an error. |
+| `presentation(block, owner)` | Validation requires a real matching published child; caller's visibility projection checks component/ancestor Layout eligibility. | Reuse validated Page and its native renderer; validation failure returns null, never arbitrary unrelated content. Does not publish or mutate. |
+
+Deletion is a single transaction over the entire component selection; ordinary Pages bulk deletion instead uses per-root transactions. See [dialog cascade semantics](../admin/dialogs.md#confirm). Authorization at the mounted Admin action remains separate from the persistence/identity checks; requiring an audit actor is not a substitute for authorization.
+
+### Requirement-to-test traceability
+
+These are existing authored checks at the cited Dev SHA. The matrix locates concrete requirements and exact test cases; it neither introduces a second test suite nor claims execution or complete coverage. Testing owns actual runs and missing regression coverage.
+
+| Invariant | Existing test file and case (exact title) |
+| --- | --- |
+| Stable mounted editor and concurrent-edit rejection | [CustomPageComponentEditingTest](../../tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php): `keeps a changed component safe from a stale mounted editor` |
+| Permission rejection, no mutation on error | Same file: `rejects Custom Page component requests after administrative access is lost`; `rejects an invalid image replacement at the mounted field without mutation or feedback` |
+| No-op silence and transaction rollback | Same file: `saves a component once refreshes its projection and repeats without audit or feedback`; `rolls back content and Layout assignment together when auditing fails` |
+| Flat document and valid Layout references | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `rejects invalid Layout membership and cyclic nesting without changing the saved document`; `moves components between Layout areas without changing unrelated content` |
+| Native sorting target/rollback | [CustomPageOrderingTest](../../tests/Feature/Admin/Pages/CustomPageOrderingTest.php): `rejects invalid drag targets without partial changes or success feedback`; `rolls back a reordered component sequence if its audit fails` |
+| Owned native Page rendering and exclusion | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `reuses the validated embedded Page in presentation without relaxing its ownership or publication checks`; [CustomPageRoutingTest](../../tests/Feature/Admin/Pages/CustomPageRoutingTest.php): `excludes all embedded page types from navigation even when their owner is hidden` |
+| Ordinary hierarchy and Home protection | [PageHierarchyTest](../../tests/Feature/Admin/Pages/PageHierarchyTest.php): `rejects self parenting level three and nesting a page that already has children`; `keeps Home fixed at the top level and preserves its publication delete and conversion guards`; `rolls back both hierarchy groups when cross-parent sorting cannot record its audit` |
+| Client snapshot fails closed | [CustomPageListingTest](../../tests/Feature/Admin/Pages/CustomPageListingTest.php): `rejects invalid hydrated component rows instead of rebuilding them` |
+
+This focused matrix does not assert end-to-end coverage of all four native factories, populated child deletion rollback, publication ancestry, multi-depth sidebar geometry or live browser drag. Verify those through the existing [browser qualification contract](../admin/browser-review.md#focused-shared-dialog-hierarchy-and-editorial-acceptance-coverage) and Testing evidence rather than treating a diagram or a test title as a passed regression.
 
 ## Historical content compatibility — not a second live model
 
