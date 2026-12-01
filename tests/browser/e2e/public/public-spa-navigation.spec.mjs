@@ -157,10 +157,10 @@ async function authorizedPublicStyles(page, nonce) {
     });
 }
 
-test('Gallery SPA history keeps General width after repeated normal and wide-page visits', async ({ page }) => {
+test('Gallery SPA history keeps General width across Gallery and fitted Artwork visits', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/browser-gallery');
-    await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
+    await expect(page.locator('#content .artwork-card').first()).toBeVisible();
     const original = await page.evaluate(() => {
         const computed = getComputedStyle(document.documentElement);
         return {
@@ -170,16 +170,66 @@ test('Gallery SPA history keeps General width after repeated normal and wide-pag
         };
     });
     expect(original.shell).toMatch(/^\d+px$/);
-    const shellWidth = Number.parseFloat(original.shell);
+    const measureShell = () => page.evaluate(() => ({
+        page: document.querySelector('#content').getBoundingClientRect().width,
+        menu: document.querySelector('.site-navigation').getBoundingClientRect().width,
+    }));
+    const baseline = await measureShell();
+    expect(baseline.page).toBeGreaterThan(0);
+    expect(baseline.menu).toBeGreaterThan(0);
+    const verifyShell = async () => {
+        await expect.poll(async () => {
+            const actual = await measureShell();
+            return Math.max(Math.abs(actual.page - baseline.page), Math.abs(actual.menu - baseline.menu));
+        }).toBeLessThanOrEqual(1);
+    };
     await page.evaluate(() => { window.__galleryDocumentIdentity = 'retained'; });
 
-    const visit = async (path, wide = false) => {
+    const visit = async (path, detail = false) => {
         await page.evaluate(target => window.Livewire.navigate(target), path);
-        await expect(page).toHaveURL(new RegExp(path + '$'));
-        if (wide) {
-            await expect(page.locator('#content')).toHaveClass(/site-content--landscape-artwork/);
+        await expect(page).toHaveURL(new RegExp(path + '
+        await expect.poll(() => page.evaluate(() => {
+            const root = getComputedStyle(document.documentElement);
+            const meta = document.querySelector('meta[data-public-layout]');
+            return {
+                shell: root.getPropertyValue('--public-shell-max').trim(),
+                art: root.getPropertyValue('--public-art-max').trim(),
+                padding: root.getPropertyValue('--public-content-padding').trim(),
+                metadata: [meta.dataset.publicLayoutShell, meta.dataset.publicLayoutArt, meta.dataset.publicLayoutPadding],
+            };
+        })).toEqual({
+            ...original,
+            metadata: [original.shell, original.art, original.padding],
+        });
+        await verifyShell();
+        expect(await page.evaluate(() => window.__galleryDocumentIdentity)).toBe('retained');
+    };
+
+    // The reported Drawings -> Paintings pattern: normal Gallery -> normal Gallery.
+    for (let i = 0; i < 3; i += 1) {
+        await visit('/browser-sort-gallery');
+        await visit('/browser-gallery');
+    }
+
+    // Both Artwork orientations retain the same General-owned Page and Menu.
+    await visit('/artworks/browser-artwork-1', true);
+    await visit('/artworks/browser-artwork-2', true);
+    await visit('/browser-gallery');
+    await visit('/browser-sort-gallery');
+    await page.goBack();
+    await expect(page).toHaveURL(/\/browser-gallery$/);
+    await verifyShell();
+    await page.goForward();
+    await expect(page).toHaveURL(/\/browser-sort-gallery$/);
+    await verifyShell();
+});
+));
+        if (detail) {
+            await expect(page.locator('#content .artwork-detail__image')).toBeVisible();
+            await expect(page.getByRole('navigation', { name: 'Artwork browsing' })).toBeVisible();
         } else {
-            await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
+            await expect(page.locator('#content .artwork-card').first()).toBeVisible();
+            await expect(page.locator('#content .artwork-detail')).toHaveCount(0);
         }
         await expect.poll(() => page.evaluate(() => {
             const root = getComputedStyle(document.documentElement);
