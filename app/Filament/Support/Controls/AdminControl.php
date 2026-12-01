@@ -152,8 +152,9 @@ final class AdminControl
     /**
      * Filament 5 renders Toggle as an Alpine switch button, not an input.
      * Its click updates the entangled state but does not generate a native
-     * change event. The shared Edit dialog deliberately persists on change,
-     * so bridge the completed switch click into that existing event path.
+     * change event. Edit dialogs and explicitly opted-in Stage controls
+     * already have a native change owner; bridge the completed switch click
+     * into that existing event path instead of sending a second request.
      * The capture listener runs before Filament's own click, and nextTick
      * fires only after Alpine has applied the new state.
      */
@@ -163,7 +164,7 @@ final class AdminControl
             ->extraAttributes(['class' => 'admin-split-toggle'], merge: true)
             ->extraAlpineAttributes([
             'x-on:click.capture' => <<<'JS'
-                if ($el.closest('.admin-dialog--edit')) {
+                if ($el.closest('.admin-dialog--edit') || $el.hasAttribute('data-admin-native-change')) {
                     $nextTick(() => $el.dispatchEvent(new Event('change', { bubbles: true })))
                 }
                 JS,

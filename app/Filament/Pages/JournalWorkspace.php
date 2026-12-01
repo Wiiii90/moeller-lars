@@ -708,6 +708,7 @@ final class JournalWorkspace extends Page
             ->fillForm(fn (): array => app(JournalSettingsService::class)->editorDefaults($this->section()))
             ->modalHeading(__('Add exhibition'))
             ->action(function (Action $action, array $data): void {
+                $data = JournalEntryEditorSchema::detailsPayload($data);
                 $data['site_section_id'] = $this->sectionId;
                 try {
                     app(ExhibitionEditorialService::class)->createDraft($data);
@@ -756,7 +757,7 @@ final class JournalWorkspace extends Page
             ->action(function (Action $action, Schema $schema, array $data, array $arguments): void {
                 $entry = $this->exhibition((int) ($arguments['exhibition'] ?? 0));
                 $before = JournalEntryEditorState::mutationSnapshot($entry);
-                $data = JournalEntryEditorSchema::visibilityPayload($data);
+                $data = JournalEntryEditorSchema::detailsPayload($data);
                 $data['site_section_id'] = $this->sectionId;
                 try {
                     $updated = $this->saveEditedEntry($entry, $data);
@@ -771,6 +772,16 @@ final class JournalWorkspace extends Page
                     $this->notifyValidationFailure('Exhibition unchanged', $exception);
                     $this->throwMountedValidation($exception);
                 }
+                // Reflect the normalized, persisted directory snapshot after
+                // each successful autosave, including an override reset.
+                $schema->partialRawState([
+                    ...array_intersect_key($updated->attributesToArray(), array_flip([
+                        ...Exhibition::PUBLIC_VISIBILITY_FIELDS, 'override_details_enabled',
+                    ])),
+                    ...JournalEntryEditorSchema::visibilityFormState($updated),
+                    'detail_reference_organizer' => $updated->getAttribute('organizer'),
+                    'detail_reference_venue' => $updated->getAttribute('venue'),
+                ]);
                 $changed = $before !== JournalEntryEditorState::mutationSnapshot($updated);
                 $this->loadExhibitions(false);
                 if ($changed) {

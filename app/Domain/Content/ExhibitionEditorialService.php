@@ -28,7 +28,7 @@ final class ExhibitionEditorialService
         $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
         $sectionId = $moduleId === null
             ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
-        $payload = $this->venueDefaultsWhenNotOverridden($this->validatedEditorialData($data, null), null);
+        $payload = $this->projectDirectoryDefaults($this->validatedEditorialData($data, null), null);
         $payload['location_text'] = $this->streetOnly(
             $payload['location_text'] ?? null,
             $payload['city'] ?? null,
@@ -84,7 +84,7 @@ final class ExhibitionEditorialService
                 ]);
             }
 
-            $payload = $this->venueDefaultsWhenNotOverridden(
+            $payload = $this->projectDirectoryDefaults(
                 $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh)), $fresh,
             );
             $location = [
@@ -411,11 +411,12 @@ final class ExhibitionEditorialService
 
     /**
      * Directory values initialize independent Exhibition snapshots, not
-     * live references to mutable catalog records. The physical location
-     * comes from Venue; Website prefers Venue, then Organizer. Refresh only
+     * live references to mutable catalog records. Address and Website
+     * prefer Venue, then Organizer (the address is not mixed). Refresh only
      * when names change or a formerly enabled details override is disabled.
+     * This read-only projection is also used by the private Stage preview.
      */
-    private function venueDefaultsWhenNotOverridden(array $payload, ?Exhibition $entry): array
+    public function projectDirectoryDefaults(array $payload, ?Exhibition $entry): array
     {
         $override = (bool) ($payload['override_details_enabled']
             ?? $entry?->getAttribute('override_details_enabled') ?? false);
@@ -423,8 +424,11 @@ final class ExhibitionEditorialService
             return $payload;
         }
 
-        $venueName = trim((string) ($payload['venue'] ?? $entry?->getAttribute('venue') ?? ''));
-        $organizerName = trim((string) ($payload['organizer'] ?? $entry?->getAttribute('organizer') ?? ''));
+        // Explicit null clears a selection; an absent field retains it.
+        $venue = array_key_exists('venue', $payload) ? $payload['venue'] : $entry?->getAttribute('venue');
+        $organizer = array_key_exists('organizer', $payload) ? $payload['organizer'] : $entry?->getAttribute('organizer');
+        $venueName = is_string($venue) ? trim($venue) : '';
+        $organizerName = is_string($organizer) ? trim($organizer) : '';
         $previousVenue = trim((string) ($entry?->getAttribute('venue') ?? ''));
         $previousOrganizer = trim((string) ($entry?->getAttribute('organizer') ?? ''));
         $venueChanged = array_key_exists('venue', $payload)
@@ -432,8 +436,7 @@ final class ExhibitionEditorialService
         $organizerChanged = array_key_exists('organizer', $payload)
             && mb_strtolower($organizerName) !== mb_strtolower($previousOrganizer);
         $overrideDisabled = (bool) ($entry?->getAttribute('override_details_enabled') ?? false)
-            && array_key_exists('override_details_enabled', $payload)
-            && $payload['override_details_enabled'] === false;
+            && array_key_exists('override_details_enabled', $payload);
 
         if ($entry !== null && ! $venueChanged && ! $organizerChanged && ! $overrideDisabled) {
             return $payload;

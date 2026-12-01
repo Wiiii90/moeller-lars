@@ -51,7 +51,7 @@ final class JournalEntryEditorSchema
         if ($template === JournalTemplate::Exhibitions) {
             $fields[] = self::dateFields();
             $fields[] = self::directoryFieldsRow();
-            $fields[] = self::exhibitionDetailsPanel();
+            $fields[] = self::exhibitionDetailsPanel(stage: true);
             $fields[] = self::exhibitionDescriptionPanel(stage: true);
             $fields[] = self::exhibitionGalleryPanel(stage: true);
         } else {
@@ -72,7 +72,7 @@ final class JournalEntryEditorSchema
                     ...self::basicsFields($template),
                     self::dateFields(),
                     self::directoryFieldsRow(),
-                    self::exhibitionDetailsPanel(),
+                    self::exhibitionDetailsPanel(autosaving: $exhibition !== null),
                     self::exhibitionDescriptionPanel(),
                     self::exhibitionGalleryPanel(),
                     ...self::mapFields($exhibition),
@@ -182,12 +182,21 @@ final class JournalEntryEditorSchema
     }
 
     /**
-     * Website and address are independent Exhibition snapshots. The selected
-     * Venue supplies inherited reference values but never creates a live
-     * link from a published Exhibition to a mutable directory entry.
+     * Website and address are independent Exhibition snapshots. Venue takes
+     * priority, with Organizer as fallback. Neither creates a live link
+     * from a published Exhibition to a mutable directory entry.
      */
-    private static function exhibitionDetailsPanel(): mixed
+    private static function exhibitionDetailsPanel(bool $stage = false, bool $autosaving = false): mixed
     {
+        $toggle = AdminControl::toggle('override_details_enabled', 'Override Exhibition Details');
+        if ($stage) {
+            // The Stage wrapper already owns the native change/preview request.
+            $toggle->extraAttributes(['data-admin-native-change' => 'true'], merge: true);
+        } elseif (! $autosaving) {
+            // Create and the standalone editor have no Edit autosave listener.
+            $toggle->live();
+        }
+
         return AdminPanelControl::make(
             'Override Exhibition Details',
             'override_details_enabled',
@@ -205,7 +214,18 @@ final class JournalEntryEditorSchema
             dense: true,
             hideWhenDisabled: false,
             defaultEnabled: false,
-            toggleControl: AdminControl::toggle('override_details_enabled', 'Override Exhibition Details'),
+            onUpdated: static function (mixed $state, Get $get, Set $set): void {
+                if ((bool) $state) {
+                    return;
+                }
+
+                // Disable restores directory defaults, not hidden stale overrides.
+                self::fillDirectorySnapshot($get, $set);
+                foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+                    $set('hide_'.$field, false);
+                }
+            },
+            toggleControl: $toggle,
         );
     }
 
@@ -234,8 +254,9 @@ final class JournalEntryEditorSchema
             ? AdminControl::url($name, $label)
             : AdminControl::text($name, $label);
 
+        // Inherited values are actual snapshot values, never placeholders
+        // that would masquerade as an explicitly cleared override.
         $field->maxLength($maxLength)->nullable()
-            ->placeholder(static fn (Get $get): ?string => self::inheritedDetail($get, $name))
             ->extraFieldWrapperAttributes(static function (Get $get) use ($name): array {
                 $reference = self::inheritedDetail($get, $name);
                 $current = $get($name);
@@ -270,21 +291,32 @@ final class JournalEntryEditorSchema
         return $state;
     }
 
-    /** Convert the UI's Hide values to the canonical persisted Show flags. */
-    public static function visibilityPayload(array $form): array
+    /**
+     * All Exhibition editors share one payload projection. Disabled details
+     * cannot overwrite the saved snapshot; the domain restores defaults
+     * when the override is turned off or directory selection changes.
+     */
+    public static function detailsPayload(array $form): array
     {
+        $enabled = (bool) ($form['override_details_enabled'] ?? false);
         foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
             $hideKey = 'hide_'.$field;
-            if (array_key_exists($hideKey, $form)) {
+            if ($enabled && array_key_exists($hideKey, $form)) {
                 $form['show_'.$field] = ! (bool) $form[$hideKey];
-                unset($form[$hideKey]);
+            } elseif (! $enabled) {
+                unset($form['show_'.$field]);
+                if (! in_array($field, ['organizer', 'venue'], true)) {
+                    unset($form[$field]);
+                }
             }
+            unset($form[$hideKey]);
         }
+        unset($form['detail_reference_organizer'], $form['detail_reference_venue']);
 
         return $form;
     }
 
-    /** One directory-derived value source for placeholders and inherited tint. */
+    /** One directory-derived value source for inherited tint. */
     private static function inheritedDetail(Get $get, string $field): ?string
     {
         $venue = $get('venue');
@@ -651,26 +683,33 @@ final class JournalEntryEditorSchema
                 ? fn (): array => ExhibitionVenuePreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all()
                 : fn (): array => ExhibitionOrganizerPreset::query()->orderByRaw('LOWER(name)')->orderBy('name')->pluck('name')->all(),
             $isVenue
-                ? 'Choose a saved venue to copy its stored address into this exhibition, or type a new venue name. New names are added when the exhibition is saved.'
-                : 'Choose a saved organizer or type a new name. New organizers are added when the exhibition is saved. An organizer address does not replace the exhibition venue address.',
-        )->live(onBlur: true);
+                ? 'Choose a saved venue or enter a new name. The venue address and website take priority. If no venue address or website is stored, the corresponding organizer details are used. New names are added when the exhibition is saved.'
+                : 'Choose a saved organizer or enter a new name. The organizer address is used when the venue has no address; the organizer website is used when the venue has no website. New names are added when the exhibition is saved.',
+        );
 
-        $field->afterStateUpdated(static function (mixed $state, Get $get, Set $set) use ($kind): void {
+        $field->afterStateUpdated(static function (mixed $state, mixed $old, Get $get, Set $set) use ($kind): void {
             // Keep the nonpersistent reference in sync with the real catalog
             // name. Both directory selections may change the website source.
             $set('detail_reference_'.$kind, is_string($state) ? trim($state) : null);
-            self::fillDirectorySnapshot($get, $set);
+            $previousVenue = $kind === 'venue' ? $old : $get('venue');
+            $previousOrganizer = $kind === 'organizer' ? $old : $get('organizer');
+            $previous = app(ExhibitionDirectoryService::class)->inheritedDetails(
+                is_string($previousVenue) ? $previousVenue : null,
+                is_string($previousOrganizer) ? $previousOrganizer : null,
+            );
+            self::fillDirectorySnapshot($get, $set, $previous);
         });
 
         return $field;
     }
 
     /**
-     * Directory selection refreshes effective inherited values, including
-     * Venue-first/Organizer-second Website. A manually authored override
-     * stays untouched; only empty override fields can acquire a default.
+     * Refresh directory-derived values with Venue-first address and Website.
+     * With override enabled, a value that differs from its previous inherited
+     * value is authored content (including an explicitly cleared value).
+     * Equal values continue to follow the selected directory.
      */
-    private static function fillDirectorySnapshot(Get $get, Set $set): void
+    private static function fillDirectorySnapshot(Get $get, Set $set, ?array $previous = null): void
     {
         $venue = $get('venue');
         $organizer = $get('organizer');
@@ -680,7 +719,10 @@ final class JournalEntryEditorSchema
             is_string($venue) ? $venue : null,
             is_string($organizer) ? $organizer : null,
         ) as $field => $value) {
-            if (! $overridden || blank($get($field))) {
+            $current = $get($field);
+            $previousValue = $previous[$field] ?? null;
+            if (! $overridden || ($previous !== null
+                && trim((string) $current) === trim((string) $previousValue))) {
                 $set($field, $value);
             }
         }

@@ -9,6 +9,5 @@
     inputmode="url"
     autocomplete="url"
     maxlength="2048"
-    placeholder="www.example.de"
     {{ $attributes->class(['admin-inline-input'])->merge(['value' => $value]) }}
 />

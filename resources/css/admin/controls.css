@@ -1317,17 +1317,19 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     min-width: 0;
 }
 .admin-option-panel__trailing-checkbox-row :is(.fi-fo-field, .admin-control-field) { min-width: 0; }
-.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(.fi-checkbox-input) {
-    display: flex;
-    /* Filament places the checkbox first in the DOM. In this specific
-       trailing-control variant the requested visual order is Hide [x]. */
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .35rem;
+/* Keep the canonical Boolean grid; reverse its two explicit tracks rather
+ * than competing with the shared display:grid rule. */
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(> .fi-checkbox-input) {
+    grid-template-columns: minmax(0, 1fr) max-content;
     white-space: nowrap;
 }
-.admin-option-panel__trailing-checkbox-row .fi-fo-field-label-content {
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-checkbox-input {
+    grid-column: 2;
+    grid-row: 1;
+}
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-fo-field-label-content {
+    grid-column: 1;
+    grid-row: 1;
     white-space: nowrap;
 }
 
