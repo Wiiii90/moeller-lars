@@ -4,7 +4,7 @@
 
 | Worker | Lease | State | Claimed work | Own task record |
 | --- | ---: | --- | --- | --- |
-| Dev Worker 1 | 57 | Active — embedded component boundary source cleanup; next slice pending | Bounded code hygiene disjoint from Worker 5; no navigation, publication, rights or persistent identity changes | [dev-1.md](workers/dev-1.md) |
+| Dev Worker 1 | 57 | Active — Admin Blog status count projection | JournalWorkspace::loadPostMetrics only; no navigation, publication, rights, Journal ordering, or editor mutation changes | [dev-1.md](workers/dev-1.md) |
 | Dev Worker 5 | 53 | Active — Public Navigation candidate-document filtering; source review only | Explicit repository-wide hygiene mandate, in bounded verified slices; coordinate with active feature owners, preserve persisted compatibility, reconcile directly affected tests in the same slice | [dev-5.md](workers/dev-5.md) |
 | Dev Worker 7 | 51 | Active — replacement chat reviewing Publication Commit reliability; source/runtime acceptance open | General/Public Navigation and PublicationService, History and Admin Commit/Revert correctness and performance; coordinate Testing and other feature owners | [dev-7.md](workers/dev-7.md) |
 | Dev Worker 10 | 26 | Active — rights-processing Validation readiness and completion | Media rights preparation/delivery pipeline, queue-worker integration requirements, current Validation activation evidence and safe rollout handoff; no deployments or artist-data changes without explicit approval | [dev-10.md](workers/dev-10.md) |
