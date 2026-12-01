@@ -686,3 +686,18 @@ it('persists image alignment and video playback preferences in the shared compon
     expect($defaultImage)->not->toHaveKey('video_controls_enabled')
         ->and(CustomPageSetting::videoControls($defaultImage))->toBeTrue();
 });
+
+it('rejects duplicate Legal Disclaimer components and stale type conversion without mutating the existing document', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Protected component types', 'protected-component-types');
+    $service = app(CustomPageEditorialService::class);
+    $service->addBlock($settings, ['type' => 'legal_disclaimer', 'published' => true]);
+    $service->addBlock($settings, ['type' => 'text', 'name' => 'Editorial text', 'published' => true, 'body' => '<p>Retained text</p>']);
+    $original = $settings->fresh()->components();
+    $before = AuditEvent::query()->count();
+
+    expect(fn () => $service->addBlock($settings, ['type' => 'legal_disclaimer', 'published' => true]))->toThrow(ValidationException::class);
+    expect(fn () => $service->convertBlock($settings, 1, 'text', 'legal_disclaimer'))->toThrow(ValidationException::class);
+    expect(fn () => $service->convertBlock($settings, 1, 'image', 'empty_space'))->toThrow(ValidationException::class);
+    expect($settings->fresh()->components())->toBe($original)
+        ->and(AuditEvent::query()->count())->toBe($before);
+});

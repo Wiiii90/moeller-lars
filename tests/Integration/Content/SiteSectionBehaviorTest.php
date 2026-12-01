@@ -20,7 +20,7 @@ it('keeps Home singular while configurable page types remain reusable', function
     $blog = $service->createJournal('Notes', 'notes-architecture', JournalTemplate::Blog->value);
     $exhibitions = $service->createJournal('Shows', 'shows-architecture', JournalTemplate::Exhibitions->value);
 
-    expect(SiteSection::query()->where('type', SiteSectionType::Home->value)->count())->toBe(1)
+    expect(SiteSection::query()->where('is_home', true)->count())->toBe(1)
         ->and($firstPage->type)->toBe(SiteSectionType::CustomPage->value)
         ->and($secondPage->type)->toBe(SiteSectionType::CustomPage->value)
         ->and($blog->type)->toBe(SiteSectionType::Journal->value)
@@ -138,4 +138,39 @@ it('rejects level three trees without introducing type pairing rules', function 
 
     expect(fn () => $service->updatePlacement($journal, 'hidden', (int) $child->getKey()))
         ->toThrow(ValidationException::class, 'The parent must be a top-level page.');
+});
+
+it('keeps the protected root page identity independent of its reusable content type and menu visibility', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $service = app(SiteSectionEditorialService::class);
+    $home = SiteSection::query()->where('is_home', true)->firstOrFail();
+    $label = (string) ($home->navigation_label ?: $home->title);
+    expect(fn () => $service->convertType($home, SiteSectionType::NavigationNode->value))->toThrow(ValidationException::class);
+    expect(fn () => $service->updateHomePublicSiteGate($home, true))->toThrow(ValidationException::class);
+    $home = $service->convertType($home, SiteSectionType::CustomPage->value);
+
+    expect($home->isHome())->toBeTrue()->and($home->slug)->toBeNull()
+        ->and($home->state)->toBe('published')->and($home->parent_id)->toBeNull()
+        ->and($home->customPageSetting()->exists())->toBeTrue()
+        ->and(app(SiteNodeRoute::class)->path($home))->toBe('/');
+    $service->updateHomeNavigationVisibility($home, false);
+    $before = AuditEvent::query()->count();
+    expect($service->updateHomeNavigationVisibility($home, false))->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($before)
+        ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->not->toContain($label);
+    expect($service->updateHomeNavigationVisibility($home, true))->toBeTrue()
+        ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->toContain($label);
+
+    $other = $service->createCustomPage('Independent page', 'independent-gate');
+    expect(fn () => $service->updateHomePublicSiteGate($other, true))->toThrow(ValidationException::class);
+    expect($service->updateHomePublicSiteGate($home, true))->toBeTrue()
+        ->and($service->updateHomePublicSiteGate($home, true))->toBeFalse()
+        ->and($home->fresh()->show_in_navigation)->toBeTrue();
+
+    $home = $service->convertType($home->fresh(), SiteSectionType::Gallery->value);
+    expect($home->isHome())->toBeTrue()
+        ->and($home->galleryTemplate()->value)->toBe('hero_artworks')
+        ->and($home->public_site_gate)->toBeFalse()
+        ->and($home->customPageSetting()->exists())->toBeFalse()
+        ->and(app(SiteNodeRoute::class)->path($home))->toBe('/');
 });

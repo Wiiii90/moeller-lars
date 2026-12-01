@@ -5,6 +5,8 @@ use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Content\SiteSectionType;
+use App\Filament\Pages\CustomPageWorkspace;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\General;
 use App\Models\MediaVariant;
@@ -341,4 +343,46 @@ it('publishes Artwork surface overrides only for their own Gallery detail pages'
         ->toContain('data-public-layout-divider-mode="separate"');
     expect($this->get('/preview/'.$first->slug)->assertOk()->getContent())
         ->toContain('data-public-layout-divider-mode="separate"');
+});
+
+it('renders Home through the shared Custom Page editor and applies the public site gate only after Commit', function (): void {
+    committedPublicReadSetAppearance();
+    $service = app(SiteSectionEditorialService::class);
+    $home = SiteSection::query()->where('is_home', true)->firstOrFail();
+    $home = $service->convertType($home, SiteSectionType::CustomPage->value);
+    $settings = $home->customPageSetting()->firstOrFail();
+    $settings->update(['blocks' => [
+        ['type' => 'text', 'name' => 'Announcement', 'published' => true, 'body' => '<p>Initial announcement</p>'],
+        ['type' => 'text', 'name' => 'Private note', 'published' => false, 'body' => '<p>Unpublished private note</p>'],
+    ]]);
+    $other = $service->createCustomPage('Other public page', 'other-public-page');
+    $other->customPageSetting()->firstOrFail()->update(['blocks' => [
+        ['type' => 'text', 'name' => 'Other content', 'published' => true, 'body' => '<p>Other page content</p>'],
+    ]]);
+    $service->updatePlacement($other, 'published', null);
+    $publication = app(PublicationService::class);
+    expect($publication->commit($this->actor, 'Publish Custom Home'))->not->toBeNull();
+
+    Livewire::test(CustomPageWorkspace::class, ['section' => $home->id])
+        ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'text'])
+        ->set('mountedActions.0.data.body', '<p>Updated construction announcement</p>')
+        ->callMountedAction()->assertHasNoFormErrors();
+    $service->updateHomePublicSiteGate($home, true);
+    $this->get('/preview')->assertOk()->assertSee('Updated construction announcement')->assertDontSee('Unpublished private note');
+    $this->get('/preview/other-public-page')->assertOk()->assertSee('Other page content');
+    Auth::guard('web')->logout();
+    $this->get('/')->assertOk()->assertSee('Initial announcement')->assertDontSee('Updated construction announcement');
+    $this->get('/other-public-page')->assertOk()->assertSee('Other page content');
+
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Enable public gate'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get('/')->assertOk()->assertSee('Updated construction announcement')->assertDontSee('Unpublished private note');
+    $this->get('/other-public-page')->assertRedirect(route('home'));
+
+    $this->actingAs($this->actor, 'web');
+    expect($service->updateHomePublicSiteGate($home, false))->toBeTrue();
+    expect($publication->commit($this->actor, 'Reopen public site'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get('/other-public-page')->assertOk()->assertSee('Other page content');
 });
