@@ -110,8 +110,8 @@
         x-bind:aria-expanded="open.toString()"
         x-on:click.stop.prevent="show(); pinned = open"
     >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 18h6M10 22h4M8.4 14.4A6 6 0 1 1 15.6 14.4C14.6 15.2 14 16 14 17h-4c0-1-.6-1.8-1.6-2.6Z" />
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M7.5 16h5M8.5 18.5h3M7 12.5a6 6 0 1 1 6 0c-.7.4-1 1-1 1.5H8c0-.5-.3-1.1-1-1.5Z" />
         </svg>
     </button>
     <span
