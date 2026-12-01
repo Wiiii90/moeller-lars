@@ -22,6 +22,8 @@ Support Docs Workers 1 and 2 through non-duplicative, bounded source-verified do
 
 - Reconciled historical Legacy inventory/public evidence through the same Dev baseline, preserving original source observations and 2/29 accounting while correcting fixed Home/Vita/Contact/SEO assumptions and recovery-critical media wording. Removed unnecessary private workstation-path reference.
 
+- Reviewed #209 and current Publication snapshot/hash/actor and General/authentication sources. Added required transfer-matrix review to the existing plan: credentials versus historical user identity, General private recipient versus public content, Working/LIVE/history implications, matching originals/previews/rights, transient records, deterministic disposition and isolated rehearsal evidence. General is tracked and checkpoint creation incorporates actor ID; no data transformations approved or executed.
+
 ## Next
 
-Review the remaining narrow legacy import assumptions against canonical Custom Page/Journal migration provenance and #209, including recovery evidence and retained source-only data; route confirmed code defects to Dev/Testing through existing coordination rather than changing application source. Final native docs/source and migration/recovery qualification remain the distinct user-approved freeze/transfer gate.
+Bounded migration/Legacy/release reconciliation is complete as source documentation at the recorded baselines. Open legacy compatibility and historical backfill findings need Dev/Testing ownership if the current commands/replay are required; do not change app source or another worker's record. Recheck changes at exact integrated freeze; native qualification, transfer and deployment remain separate user-authorized gates. Coordinate further non-overlapping Docs tasks if needed.
