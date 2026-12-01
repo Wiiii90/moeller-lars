@@ -2,8 +2,17 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — shared Organizer/Venue focus + teleport dropdown corrections source-integrated. Edit close-only persistence and Materials still pending; browser acceptance required.
+**State:** Active — shared Catalog Combo now resets on Filament modal close and removes inactive teleported option DOM; editor/browser acceptance still pending. Edit close-only persistence and Materials remain separate.
 
+
+## Current task (2026-12-01) — Catalog dropdown stops after leaving an Edit dialog
+
+- User verified the previous paired Organizer/Venue transition fix once, but then reported dropdowns cease working **after exiting a dialog**. This points to an additional modal lifecycle issue, not just the focus race between sibling fields.
+- Reviewed the shared Combo source and native Filament Action lifecycle: `AdminDialog::edit()` maintains the mounted Action during autosave; closing its modal triggers the `modal-closed` event and Filament unmounts the Action. The combo previously teleported a permanently mounted listbox under `document.body` and only toggled CSS `x-show`, without any modal-close cleanup. A delayed autosave/morph during native close could leave stale popup state or orphaned DOM until a later interaction.
+- In canonical `admin-catalog-combo.blade.php`, added a single `closeOptions()` routine and two established modal lifecycle listeners (`close-modal` and `modal-closed`). Open state, highlight and Show-All are reset consistently; **typed value, committedValue, bound Livewire form data and server persistence are unchanged**.
+- The existing teleported listbox now contains an Alpine `x-if="open"` wrapper instead of a persistent `x-show` node. Alpine creates/removes the actual body popup only while opened, preventing invisible stale dropdown DOM from surviving a closed action. Existing one caret, filtered match list, unique ID lookup, pointer target, keyboard navigation and grouped focusout batching are retained; no competing control or CSS patch.
+- Commits `1415bcbb14ce640b72828ce6b2eb0f3c2fe23d5a` plus formatting/worker note in this follow-up. Checked code structure, but **not** reproduced in live Filament/Validation browser. Acceptance must explicitly repeat: Stage Organizer -> Venue, open Edit Exhibition -> type/select Organizer/Venue -> close with native X and Escape -> Stage Organizer -> Venue again, repeat multiple times; ensure no orphan `.admin-catalog-combo__options` nodes in the body after close and no second autosave request racing the X.
+- Existing Edit autosave still creates unknown directory entries before close. That separate user requirement needs a safe native close write boundary, coordinated with Dev Worker 8 (shared dialog owner). Gallery Materials must not inherit the unresolved lifecycle until browser acceptance.
 
 ## Current task (2026-12-01) — Organizer/Venue catalog first, Materials second
 

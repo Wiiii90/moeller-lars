@@ -152,14 +152,14 @@
                  Do not leave an inactive dropdown node in the body at all. --}}
             <template x-if="open">
                 <div class="admin-catalog-combo__options" x-bind:style="position"
-                x-bind:id="$id('catalog-options')" role="listbox"
-                aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
-                <template x-for="(item, index) in matches" :key="item">
-                    <button type="button" class="admin-catalog-combo__option" role="option"
-                        x-text="item" x-bind:aria-selected="(highlighted === index).toString()"
-                        x-on:mousedown.prevent
-                        x-on:click="choose(item)"></button>
-                </template>
+                    x-bind:id="$id('catalog-options')" role="listbox"
+                    aria-label="Saved {{ strtolower($accessibleLabel) }} entries">
+                    <template x-for="(item, index) in matches" :key="item">
+                        <button type="button" class="admin-catalog-combo__option" role="option"
+                            x-text="item" x-bind:aria-selected="(highlighted === index).toString()"
+                            x-on:mousedown.prevent
+                            x-on:click="choose(item)"></button>
+                    </template>
                     <div class="admin-catalog-combo__empty" x-show="matches.length === 0">No saved entries</div>
                 </div>
             </template>
