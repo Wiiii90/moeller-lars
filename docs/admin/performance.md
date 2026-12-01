@@ -37,6 +37,9 @@ A fix should be source-justified. Do not introduce arbitrary caching before iden
 - relationship labels, thumbnails, usage counts and ordering affordances should use bounded projections;
 - presentation helpers should not hide DB I/O where callers expect pure projection;
 - repeated expensive aggregates on one render path should be consolidated or cached when freshness permits;
+- defer catalog option reads until the relevant controls actually render; reuse unchanged client option data without a second picker or stale cross-mutation cache;
+- when canonical ordering/filtering requires a complete dataset, project only needed columns and defer page-local media relations until after pagination where the complete dataset does not need them; consolidate eligibility reads without replacing locked mutation checks;
+- reuse a validated media variant or resolved component within the same presentation while retaining preview integrity, ownership, publication and alternative-text requirements;
 - performance tests protect fanout/query invariants rather than fragile wall-clock numbers.
 
 ## Home
