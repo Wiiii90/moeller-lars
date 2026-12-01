@@ -7,10 +7,8 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
-use App\Filament\Support\PagesSettingsDialog;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
-use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
@@ -98,7 +96,7 @@ it('keeps Home fixed at the top level and preserves its publication delete and c
     $this->actingAs(pagesTestAdmin(), 'web');
     $service = app(SiteSectionEditorialService::class);
     $order = app(SiteSectionOrderService::class);
-    $home = SiteSection::query()->where('type', SiteSectionType::Home->value)->firstOrFail();
+    $home = SiteSection::query()->where('is_home', true)->sole();
     $parent = $service->createCustomPage('Home Parent', 'home-parent-repair');
 
     expect(fn () => $order->moveTo($home, (int) $parent->getKey(), 0))
@@ -108,88 +106,37 @@ it('keeps Home fixed at the top level and preserves its publication delete and c
 
     expect(fn () => $service->updatePlacement($home, 'hidden', (int) $parent->getKey()))
         ->toThrow(ValidationException::class, 'Home is always published.')
-        ->and(fn () => $service->convertType($home, SiteSectionType::CustomPage->value))
-        ->toThrow(ValidationException::class, 'Home cannot be converted')
+        ->and(fn () => $service->convertType($home, SiteSectionType::NavigationNode->value))
+        ->toThrow(ValidationException::class, 'Home must use Gallery, Journal or Custom Page.')
         ->and(fn () => $home->refresh()->delete())
         ->toThrow(ValidationException::class, 'Home cannot be deleted.');
 });
 
-it('flattens nested pages in canonical order when nesting is disabled and blocks new nesting', function (): void {
-    $this->actingAs(pagesTestAdmin(), 'web');
-    $service = app(SiteSectionEditorialService::class);
-    $order = app(SiteSectionOrderService::class);
-    $homeId = (int) SiteSection::query()->where('type', SiteSectionType::Home->value)->firstOrFail()->getKey();
-    $existingRootIds = SiteSection::query()
-        ->whereNull('parent_id')
-        ->orderBy('position')
-        ->orderBy('id')
-        ->pluck('id')
-        ->map(fn ($id): int => (int) $id)
-        ->values()
-        ->all();
-
-    expect($existingRootIds[0] ?? null)->toBe($homeId);
-
-    $rootA = $service->createCustomPage('Root A Settings', 'root-a-settings');
-    $childA = $service->createNavigationGroup('Child A Settings');
-    $childB = $service->createNavigationGroup('Child B Settings');
-    $rootB = $service->createCustomPage('Root B Settings', 'root-b-settings');
-
-    $order->moveTo($childA, (int) $rootA->getKey(), 0);
-    $order->moveTo($childB, (int) $rootA->getKey(), 1);
-
-    $expectedIds = [
-        ...$existingRootIds,
-        (int) $rootA->getKey(),
-        (int) $childA->getKey(),
-        (int) $childB->getKey(),
-        (int) $rootB->getKey(),
-    ];
-    $expectedPositions = array_map(
-        static fn (int $index): int => ($index + 1) * 10,
-        array_keys($expectedIds),
-    );
-
-    app(PagesSettingsDialog::class)->save([
-        'navigation_nesting_enabled' => false,
-        'skip_home' => false,
-        'skip_target_section_id' => null,
-    ]);
-
-    $ordered = SiteSection::query()->orderBy('position')->orderBy('id')->get();
-
-    expect(PublicContentSetting::navigationNestingEnabled())->toBeFalse()
-        ->and($ordered->pluck('parent_id')->filter()->all())->toBe([])
-        ->and($ordered->pluck('id')->map(fn ($id): int => (int) $id)->values()->all())->toBe($expectedIds)
-        ->and($ordered->pluck('position')->values()->all())->toBe($expectedPositions);
-
-    expect(fn () => $order->moveTo($rootB->refresh(), (int) $rootA->getKey(), 0))
-        ->toThrow(ValidationException::class, 'Nested pages are disabled in Pages settings.');
-
-    $component = Livewire::test(SitePages::class);
-    expect($component->get('nestedNavigationEnabled'))->toBeFalse()
-        ->and($component->get('metrics')['children'])->toBe(0);
-});
-
-it('immediately flattens nested pages through Settings autosave without a second submit', function (): void {
-    $this->actingAs(pagesTestAdmin(), 'web');
+it('preserves the existing hierarchy when personal Pages preferences are autosaved', function (): void {
+    $actor = pagesTestAdmin();
+    $this->actingAs($actor, 'web');
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
 
     $pages = app(SiteSectionEditorialService::class);
-    $parent = $pages->createCustomPage('Autosave Parent', 'autosave-parent');
-    $child = $pages->createCustomPage('Autosave Child', 'autosave-child');
+    $parent = $pages->createCustomPage('Settings Parent', 'settings-parent');
+    $child = $pages->createCustomPage('Settings Child', 'settings-child');
     app(SiteSectionOrderService::class)->moveTo($child, (int) $parent->getKey(), 0);
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = SiteSection::query()->orderBy('id')->get()->map->getAttributes()->all();
+    $audits = AuditEvent::query()->count();
 
     Livewire::test(SitePages::class)
-        ->call('mountAction', 'pagesSettings')
-        ->set('mountedActions.0.data.navigation_nesting_enabled', false)
+        ->mountAction('pagesSettings')
+        ->set('mountedActions.0.data.pages_auto_publish', true)
         ->assertHasNoFormErrors()
         ->assertDispatched('admin-header-notification')
         ->assertSet('mountedActions.0.name', 'pagesSettings');
 
-    expect(PublicContentSetting::navigationNestingEnabled())->toBeFalse()
-        ->and($child->fresh()->parent_id)->toBeNull();
+    expect(SiteSection::query()->orderBy('id')->get()->map->getAttributes()->all())->toBe($before)
+        ->and(AuditEvent::query()->count())->toBe($audits)
+        ->and($child->fresh()->parent_id)->toBe($parent->getKey())
+        ->and($actor->fresh()->admin_auto_publish_preferences['pages'])->toBeTrue();
 });
 
 it('persists cross-parent sorting with one audit and notification and ignores the repeated position', function (): void {
