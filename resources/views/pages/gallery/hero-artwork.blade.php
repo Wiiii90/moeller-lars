@@ -39,10 +39,10 @@
                         $previewUrl = $preview ? $media->variantUrl($preview) : null;
                         $alt = $media->altTextForAsset($asset);
                         $originalUrl = $media->originalUrlForAsset($asset);
-                        $credit = $showMediaCredits ? trim((string) ($asset->getAttribute('credit') ?? '')) : '';
-                        $copyright = $showMediaCopyright ? trim((string) ($asset->effectiveCopyrightNotice() ?? '')) : '';
-                        $rights = implode(', ', array_filter([$credit, $copyright], static fn (string $value): bool => $value !== ''));
-                        $rightsRight = $rights !== '' && $captionLayout === \App\Domain\Artwork\GalleryPresentation::CAPTION_RIGHTS_RIGHT;
+                        $informationRows = \App\Domain\Artwork\ArtworkInformation::mediaRows(
+                            $asset, $alt, (bool) $showDetails, (bool) $showMediaCredits, (bool) $showMediaCopyright,
+                            $captionLayout === \App\Domain\Artwork\GalleryPresentation::CAPTION_RIGHTS_RIGHT,
+                        );
                     @endphp
                     <article class="artwork-card" aria-label="{{ $alt }}">
                         <x-artwork-navigation :hero-navigation="$navigableHero" />
@@ -86,14 +86,9 @@
                                 </button>
                             </div>
                         @endif
-                        @if ($showDetails || $rights !== '')
-                            <div class="artwork-card__footer{{ $rights !== '' ? ' artwork-card__footer--with-rights' : '' }}{{ $rightsRight ? ' artwork-card__footer--rights-right' : '' }}">
-                                @if ($rights !== '')
-                                    <span class="artwork-card__rights">{{ $rights }}</span>
-                                @endif
-                                @if ($showDetails)
-                                    <span class="artwork-caption-link">{{ $alt }}</span>
-                                @endif
+                        @if ($informationRows !== [])
+                            <div class="artwork-card__footer">
+                                <x-artwork-caption :rows="$informationRows" />
                             </div>
                         @endif
                         </div>

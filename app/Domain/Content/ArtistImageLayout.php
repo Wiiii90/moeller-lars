@@ -43,7 +43,8 @@ final class ArtistImageLayout extends Extension
         ]];
     }
 
-    public static function decorateHtml(string $html, string $source): string
+    /** @param list<array{media_asset_id:int,alt:string,width:int,height:int}> $imageMetadata */
+    public static function decorateHtml(string $html, string $source, array $imageMetadata = []): string
     {
         preg_match_all('/<img\\b[^>]*>/i', $source, $matches);
         $sourceImages = $matches[0];
@@ -59,7 +60,8 @@ final class ArtistImageLayout extends Extension
 
         // The renderer has already sanitized all image HTML. Only our own
         // fixed placement classes and escaped caption text are added.
-        return preg_replace_callback('/<img\\b[^>]*>/i', static function (array $rendered) use ($sourceImages, &$index): string {
+        return preg_replace_callback('/<img\\b[^>]*>/i', static function (array $rendered) use ($sourceImages, $imageMetadata, &$index): string {
+            $metadata = $imageMetadata[$index] ?? null;
             $sourceImage = $sourceImages[$index++] ?? null;
             if (! is_string($sourceImage)) {
                 return $rendered[0];
@@ -78,7 +80,15 @@ final class ArtistImageLayout extends Extension
 
             $class = 'rich-text__image rich-text__image--'.$placement;
 
-            return '<span class="'.$class.'" role="figure">'.$rendered[0].
+            // Reserve the validated thumbnail's real intrinsic width before
+            // decode; a long caption may never enlarge an unloaded image.
+            $image = $rendered[0];
+            if (($metadata['width'] ?? 0) > 0 && ($metadata['height'] ?? 0) > 0) {
+                $image = preg_replace('/\s(?:width|height)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $image) ?? $image;
+                $image = preg_replace('/\s*\/?>$/', ' width="'.$metadata['width'].'" height="'.$metadata['height'].'">', $image) ?? $image;
+            }
+
+            return '<span class="'.$class.'" role="figure">'.$image.
                 ($caption !== '' ? '<span class="rich-text__image-caption">'.e($caption).'</span>' : '').
                 '</span>';
         }, $html) ?? $html;

@@ -92,7 +92,7 @@ final class SafeRichTextRenderer
                 })
                 ->toHtml();
 
-            return $this->withPublicTextColors(ArtistImageLayout::decorateHtml($html, $source));
+            return $this->withPublicTextColors(ArtistImageLayout::decorateHtml($html, $source, $imageMetadata));
         }
 
         $document = $this->parse($source);
@@ -278,7 +278,7 @@ final class SafeRichTextRenderer
         return $assets;
     }
 
-    /** @return list<array{media_asset_id: int, alt: string}> */
+    /** @return list<array{media_asset_id: int, alt: string, width: int, height: int}> */
     private function validateVisual(string $source, bool $allowEmbeddedMedia, bool $requirePublicMedia): array
     {
         // Reject active and remote-embed payloads before TipTap's normal HTML
@@ -331,7 +331,7 @@ final class SafeRichTextRenderer
 
                     try {
                         $alt = $this->publicMedia->altTextForAsset($asset, $override);
-                        $this->publicMedia->thumbnailVariantForAsset($asset);
+                        $variant = $this->publicMedia->thumbnailVariantForAsset($asset);
                     } catch (LogicException) {
                         throw UnsafeRichTextException::unsupportedSyntax();
                     }
@@ -339,6 +339,8 @@ final class SafeRichTextRenderer
                     $resolvedImages[] = [
                         'media_asset_id' => (int) $asset->getKey(),
                         'alt' => $alt,
+                        'width' => (int) $variant->getAttribute('width'),
+                        'height' => (int) $variant->getAttribute('height'),
                     ];
                 }
             }
