@@ -31,13 +31,13 @@ it('keeps file selection while switching view modes', function (): void {
     Livewire::test(ListMediaAssets::class)
         ->call('toggleAssetSelection', $asset->id)
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'grid')
+        ->set('viewMode', 'grid')
         ->assertSet('viewMode', 'grid')
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'dense')
+        ->set('viewMode', 'dense')
         ->assertSet('viewMode', 'dense')
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'list')
+        ->set('viewMode', 'list')
         ->assertSet('viewMode', 'list')
         ->assertSet('selectedAssets', [$asset->id]);
 });

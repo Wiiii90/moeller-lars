@@ -4,7 +4,6 @@ use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaAssetEditorialService;
-use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\Artwork;
@@ -22,10 +21,10 @@ beforeEach(function (): void {
 
 require_once __DIR__.'/GalleryFixtures.php';
 
-it('keeps Livewire temporary upload admission aligned to the canonical media policy', function (): void {
+it('keeps temporary uploads within the configured 512 MiB and 20 minute admission limits', function (): void {
     expect(config('livewire.temporary_file_upload.rules'))
-        ->toBe('file|max:'.(int) ceil(MediaTypePolicy::maxUploadBytes() / 1024))
-        ->and(config('livewire.temporary_file_upload.max_upload_time'))->toBe(10);
+        ->toBe(['required', 'file', 'max:524288'])
+        ->and(config('livewire.temporary_file_upload.max_upload_time'))->toBe(20);
 });
 
 it('queues an uploaded asset once and submits a draft with Storage-owned ALT when auto-publish is disabled', function (): void {

@@ -53,7 +53,6 @@ it('preserves the historical target label after a deleted record disappears', fu
     $galleryId = (int) DB::table('artwork_categories')->insertGetId([
         'slug' => 'activity-delete-target-gallery',
         'name' => 'Activity delete target Gallery',
-        'show_on_home' => false,
     ]);
     $artworkId = (int) DB::table('artworks')->insertGetId([
         'artwork_category_id' => $galleryId,
