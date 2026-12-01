@@ -52,6 +52,18 @@ Do **not** interrupt ordinary active worker development for this now. Perform th
 
 The shared protocol now also forbids concrete private operational topology/access details in the public application repository so this class of exposure is not repeated.
 
+## Retired shared Stage worker — coordination handoff
+
+Dev Worker 6 (lease 45) retires by explicit owner instruction at source baseline `37033ee2a4ee10e14d4d60e27e91f6ff4257a11a`. Its temporary record and active roster row are removed atomically; earlier source commits and the previous record remain in Git history. Shared Stage ownership is now unassigned. Org owns coordination of these outstanding gates with the project owner; the following existing scopes identify the appropriate counterparts, not new worker assignments or authorization to begin work.
+
+- Pages and Custom Pages (Dev Worker 2 scope): complete the remaining positional component actions, batch placement/identity conflict review, dirty-draft parity and unsaved Pages Preview; re-evaluate the current implementation before changing it. The component identity migration and protected preview snapshots are already committed.
+- Shared Stage interaction and geometry (future explicitly assigned owner): reconcile the selection/active-editor/Auto-focus contract, same-document focus versus actual content reload, pinned draft identity, session retention and common editor frame. Preserve browser-local tab switching and the intentionally independent Hero source selection. Check selection marks, rapid selection, disabled Auto-focus, scrolling, popup clipping, heading spacing and Hero toolbar.
+- Shared controls (Dev Worker 8 scope; Journal Dev Worker 1 and Gallery Dev Worker 4 for direct consumers): verify independent disabled-panel disclosure, initial hydration and resets, disabled rich-text/media interactions, shared Help alignment and deliberate activation, catalog popup visual parity. The final PanelControl accessor regression correction is `eb781ad`; actual Exhibition Edit acceptance was not established. Do not revive the getter/setter or consumer-specific compensations.
+- Testing workstream: qualify the exact accepted integrated candidate, including forward migration and historical checkpoint restoration, ordering undo and duplicate-component identity, draft retention and atomic batch failure, the above browser cases and scroll-edge fade with native scrollbar variants. Dev Worker 6 performed source review, not runtime acceptance.
+- Docs workstream: reconcile accepted contracts against current source at its normal publication gate. Durable disclosure and Help invariants are captured in the existing Dev skill; avoid duplicating them in new manuals.
+
+No deployment, test execution, branch promotion, or new task assignment is authorized by this retirement.
+
 ## Cross-workstream / live-file hygiene
 
 Org does not duplicate active worker assignments; inspect the owning branch roster when needed.
