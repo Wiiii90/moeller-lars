@@ -222,7 +222,7 @@ The active Gallery Hero workspace, Journal and Pages editors reuse the establish
 
 The **[Journal split/fold table contract](tables.md#journals-splitfold-composition)** owns the complete Blog/Exhibitions column and action matrices, distinct calendar versus publication state, essential metadata, seven fixed Blog action slots, and container-based Wide/Compact/Narrow transitions. Shared table pressure is implemented in `table-contract.css`; the Journal stylesheet only sizes and styles Journal-specific content. There is no second action rail or alternate responsive table policy here.
 
-The **[Admin Dialog contract](dialogs.md#journal-blogexhibitions-edit-aktionen)** owns Journal Create/Edit modal lifecycle and header actions. Blog uses Basics/Text/Gallery sections; the Exhibition editor uses the flat shared responsive schema and the [Exhibition editorial contract](../content/exhibitions.md) governs its specific fields and Gallery media table. Neither a tabular Journal row nor this UI overview defines a separate persistence owner.
+The **[Admin Dialog contract](dialogs.md#journal-blogexhibitions-edit-actions)** owns Journal Create/Edit modal lifecycle and header actions. Blog uses Basics/Text/Gallery sections; the Exhibition editor uses the flat shared responsive schema and the [Exhibition editorial contract](../content/exhibitions.md) governs its specific fields and Gallery media table. Neither a tabular Journal row nor this UI overview defines a separate persistence owner.
 
 ## 13. Gallery and Storage are accepted style references
 
