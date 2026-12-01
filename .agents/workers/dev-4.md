@@ -2,8 +2,16 @@
 
 **Lease:** 46  
 **Branch:** dev  
-**State:** Active — Artwork Description toggle wired through model, validation, migration and Public display; hardcoded narrative rule removed. Runtime/browser checks pending.
+**State:** Active — shared Organizer/Venue focus + teleport dropdown corrections source-integrated. Edit close-only persistence and Materials still pending; browser acceptance required.
 
+
+## Current task (2026-12-01) — Organizer/Venue catalog first, Materials second
+
+- User wants Materials in Gallery to be an editable, searchable catalog combo like Exhibition Organizer/Venue, but **explicitly prioritizes fixing** the existing dropdown and write lifecycle first. No Materials change yet.
+- Current canonical source: `AdminControl::catalogCombo()`, Blade `admin-catalog-combo.blade.php`, and `JournalEntryEditorSchema::directoryFieldsRow()`. The component sends a synthetic change on every commit/blur and Livewire re-renders the Stage or mounted Edit action. A response triggered by Organizer can morph the Venue dropdown just as the artist enters it. The teleported listbox was also checked via `$refs.listbox` from its source scope; Alpine ref resolution across teleports is not reliable.
+- Fix source-integrated in `a4dbd85e0824b7ae9f196bb38e260001f7a1be5f`: resolve teleported option targets using their unique `$id('catalog-options')` and `document.getElementById`; keep the original input focused on selection. A paired Organizer/Venue control now marks its common row as dirty and dispatches **one existing native change** only after focus leaves both fields, not between Organizer and Venue. This retains canonical Livewire state and dependent Exhibition hooks while avoiding the competing intermediate request. Cleanup `703729ce15eabeedf1e3d75ce23f19e0c3752740` removed the obsolete listbox ref. No alternate catalog persistence owner or new CSS created.
+- **Confirmed write boundaries:** Stage New/Selected `wire:change` only snapshots the form and private Preview; `ExhibitionEditorialService::createDraft()/update()` calls `resolveDirectoryNames()` inside their actual transaction on Submit. Stage names are not persisted to Organizer/Venue preset tables by typing alone. In contrast, the mounted Exhibition **Edit dialog** uses `AdminDialog::edit()` native `wire:change=callMountedAction`; on leaving the pair its normal autosave runs `ExhibitionEditorialService::update()`, which **currently still creates new catalog names before modal close**. Do not silently disable this auto-save: native Filament X closing would otherwise drop the names. A reliable dialog close-only commit would require a deliberate native action/transaction boundary, coordinated with shared dialog owner Dev Worker 8, not a delayed/unmount race or parallel state.
+- Source-only structural validation after commits, no Validation live browser access, PHP/JS runtime, migrations, tests, CI or deployment. Browser acceptance must test two successive choices Organizer -> Venue, typed filtering, teleported option pointerdown, Enter/Tab/Escape, opening both after repeated Livewire morphs, same pair in New/Selected and mounted Edit, and no catalog row until actual Stage Submit. **Pending:** Edit close-only catalog commit architecture and browser acceptance; then Gallery Materials reuse of the stabilized canonical combo plus save-boundary preset creation. Coordinate Dev Worker 8, current owner of shared catalog selection.
 
 ## Current task (2026-12-01) — Artwork Description visibility and Public narrative rule
 
