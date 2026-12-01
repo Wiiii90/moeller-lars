@@ -4,12 +4,14 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\CustomPageSetting;
 use Filament\Actions\Action;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -593,7 +595,12 @@ trait CustomPageWorkspaceComponentActions
             'Change type?',
             $description,
             'Change type',
-            condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments),
+            condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments)
+                || ($this->actionComponentTarget($arguments)[1] !== $this->actionTargetComponentType($arguments)
+                    && $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== []),
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -625,10 +632,14 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete component?',
-            'The component and any editor page it owns will be removed from Working.',
+            'The component will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
-            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
+            condition: fn (array $arguments): bool => ! $this->customPageDeleteWithoutConfirmation()
+                || $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== [],
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -665,11 +676,67 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete items?',
-            'The selected components and any editor pages they own will be removed from Working.',
+            'The selected components will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
-            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
+            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation()
+                || $this->componentDeleteImpactGroups($this->selectedComponentTargetData()) !== [],
+            content: fn (): ?View => $this->componentDeleteImpactView($this->selectedComponentTargetData()),
         );
+    }
+
+    /** @return array{index:int,type:string} */
+    private function componentDeleteTarget(array $arguments): array
+    {
+        [$index, $type] = $this->actionComponentTarget($arguments);
+
+        return ['index' => $index, 'type' => $type];
+    }
+
+    /** @param list<array{index:int,type:string}> $targets
+     * @return list<array{parent:string,children:list<array{label:string,type:string}>}>
+     */
+    private function componentDeleteImpactGroups(array $targets): array
+    {
+        $settings = $this->settings();
+        $service = app(CustomPageComponentPageService::class);
+        $children = [];
+
+        foreach ($targets as $target) {
+            if (! in_array($target['type'], CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                continue;
+            }
+
+            $block = $this->componentAt($target['index'], $target['type'], $settings);
+            $page = $service->resolve($settings, $block, required: false);
+            if ($page === null) {
+                continue;
+            }
+
+            $children[(int) $page->getKey()] = [
+                'label' => trim((string) ($page->getAttribute('navigation_label') ?: $page->getAttribute('title'))),
+                'type' => self::COMPONENT_LABELS[$target['type']],
+            ];
+        }
+
+        if ($children === []) {
+            return [];
+        }
+
+        $parent = $settings->siteSection;
+
+        return [[
+            'parent' => trim((string) ($parent->getAttribute('navigation_label') ?: $parent->getAttribute('title'))),
+            'children' => array_values($children),
+        ]];
+    }
+
+    /** @param list<array{index:int,type:string}> $targets */
+    private function componentDeleteImpactView(array $targets): ?View
+    {
+        $groups = $this->componentDeleteImpactGroups($targets);
+
+        return $groups === [] ? null : view('filament.pages.partials.delete-children-dialog', ['groups' => $groups]);
     }
 
     /** @return list<array{index:int,type:string}> */
@@ -711,9 +778,9 @@ trait CustomPageWorkspaceComponentActions
      *
      * @return array<string, mixed>
      */
-    private function componentAt(int $index, string $expectedType): array
+    private function componentAt(int $index, string $expectedType, ?CustomPageSetting $settings = null): array
     {
-        $block = $this->settings()->components()[$index] ?? null;
+        $block = ($settings ?? $this->settings())->components()[$index] ?? null;
         if (! is_array($block) || ($block['type'] ?? null) !== $expectedType) {
             throw ValidationException::withMessages([
                 'component' => 'This component changed. Reload the workspace and try again.',

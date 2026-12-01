@@ -34,10 +34,6 @@ trait GalleryWorkspaceBatchActions
                     ->label('Also delete original media files from Storage'),
                 Hidden::make('selection_snapshot'),
             ])
-            ->modalContent(fn (): View => view(
-                'filament.resources.artworks.partials.delete-dialog',
-                $this->selectedArtworkDeletionSummary(),
-            ))
             ->action(function (array $data): void {
                 try {
                     $artworks = $this->selectedArtworks();
@@ -140,6 +136,10 @@ trait GalleryWorkspaceBatchActions
             'Delete selected Artworks from Working. Optionally remove their original Storage files and all remaining media references. Public changes become visible after the next Site Commit.',
             'Delete',
             danger: true,
+            content: fn (): View => view(
+                'filament.resources.artworks.partials.delete-dialog',
+                $this->selectedArtworkDeletionSummary(),
+            ),
         );
     }
 

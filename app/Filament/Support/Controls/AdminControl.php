@@ -63,16 +63,20 @@ final class AdminControl
      */
     public static function catalogCombo(string $name, string $label, array|\Closure $values, string $help): ViewField
     {
-        $items = $values instanceof \Closure ? $values() : $values;
-
         return self::decorate(ViewField::make($name))
             ->label(AdminHelp::label($label, $label.' directory help', $help))
             ->view('filament.forms.components.admin-catalog-combo')
-            ->viewData([
-                'options' => array_values(array_unique(array_filter($items, 'is_string'))),
-                'accessibleLabel' => $label,
-                'placeholder' => 'Enter or choose '.strtolower($label),
-            ]);
+            ->viewData(static function () use ($values, $label): array {
+                // Schema construction also occurs during non-rendering actions.
+                // Read the directory when the field is rendered, after any save.
+                $items = $values instanceof \Closure ? $values() : $values;
+
+                return [
+                    'options' => array_values(array_unique(array_filter($items, 'is_string'))),
+                    'accessibleLabel' => $label,
+                    'placeholder' => 'Enter or choose '.strtolower($label),
+                ];
+            });
     }
 
     public static function email(string $name, ?string $label = null): TextInput

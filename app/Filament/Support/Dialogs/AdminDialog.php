@@ -9,6 +9,8 @@ use Filament\Actions\Action;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\Width;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Contracts\View\View;
 
 final class AdminDialog
 {
@@ -116,8 +118,9 @@ final class AdminDialog
     }
 
     /**
-     * Every confirmation must explain its consequence. Pass null explicitly
-     * only when the action supplies an always-visible explanatory body.
+     * Keep the header to heading and actions. Render consequences and review
+     * content together in the native modal body. A null description is only
+     * for an always-visible explanatory body or schema.
      */
     public static function confirm(
         Action $action,
@@ -126,15 +129,16 @@ final class AdminDialog
         string $submitLabel = 'Confirm',
         bool $danger = false,
         bool|Closure $condition = true,
+        View|Htmlable|Closure|null $content = null,
     ): Action {
         $submitClass = 'admin-dialog__header-action '.($danger ? 'is-danger' : 'is-success');
 
-        return self::base($action, AdminDialogType::Confirm, AdminDialogSize::Small)
+        $dialog = self::base($action, AdminDialogType::Confirm, AdminDialogSize::Small)
             // Confirm is an application semantic, not Filament's confirmation mode.
             // A false condition deliberately makes the Action execute directly.
             ->modal($condition)
             ->modalHeading($heading)
-            ->modalDescription($description)
+            ->modalDescription(null)
             ->modalSubmitAction(fn (Action $action): Action => $action
                 ->label($submitLabel)
                 ->icon(AdminIcon::DialogSubmit->value)
@@ -142,6 +146,15 @@ final class AdminDialog
                 ->color($danger ? 'danger' : 'success')
                 ->extraAttributes(['class' => $submitClass]))
             ->modalCancelAction(false);
+
+        if ($description !== null || $content !== null) {
+            $dialog->modalContent(fn (Action $action): View => view('filament.partials.admin-confirmation-content', [
+                'description' => $action->evaluate($description),
+                'content' => $action->evaluate($content),
+            ]));
+        }
+
+        return $dialog;
     }
 
     private static function committedTask(

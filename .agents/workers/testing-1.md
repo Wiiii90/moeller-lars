@@ -2,7 +2,7 @@
 
 - **Owner:** Testing Worker 1, active on `testing`, lease 5. Registered chat owns canonical test design/review; local executor is a helper.
 - **Last accepted green baseline:** Dev `f54041ee4b75140380b543bf1a37185cc5dbd2aa`, qualified Testing source `f0d168b22437668a29485ae308880e09831c4447`; does not qualify subsequent commits.
-- **Latest imported production snapshot:** Dev `6a85476e0c792c15547911ec7ff0526cc6ea28c8` (52 source paths, 37 cumulative commits: shared paints, editable Material catalog, Storage batching, obsolete component cleanup, picker, Activity/notification grouping, confirmation and sidebar). Testing-only guarded BrowserProfilingSeeder preserved; all canonical Testing tests and worker records preserved. Testing-2 retired via `85dc459`; received public media qualification handoff. No freeze or execution authorization.
+- **Latest imported production snapshot:** Dev `fdd07599213f021342d037eeb92b03bdadabd0a4` (cumulative source through new confirmation body/cascade projection, render-time catalog options and Blog CSS). Existing Testing-only BrowserProfilingSeeder preserved. Testing-2 retired; inherited public media qualification retained. No freeze or execution authorization.
 - **Verification:** source review and authored tests only. No PHP, DB, JS, browser execution, CI, deployment, transfer or release approval.
 
 ## Canonical preparation coverage
@@ -48,9 +48,10 @@
 
 - Storage batch/per-component/retained Hero and inactive Journal usage contracts reconciled into the existing owner; replaced superseded six metrics with displayed file/image/unreferenced counts including empty availability. Notification grouping tests verify adjacency and semantic context, independent system notice and full partial-action audit linkage exceeding prior nine-item cap, recipient isolation. No execution.
 
-## Next finite slice
+## Preparatory phase closeout
 
-- Reconcile pinned production changes after `1293750`, including materials catalog, shared picker, Activity grouping and obsolete component removal. Then resume Gallery ordering/add-placement coverage and historical migration projections. Preserve Testing-2's concurrent work and the existing test-only seeder.
+- Current Material authoring save/discard, canonical reuse/legacy encoded names, removed-directory retention and clearing covered in existing Gallery owner; obsolete embedded reference cleanup verifies explicit unpublish, reject re-publication and safe delete without touching independent native page. Imported latest confirmation/cascade and render-time catalog source. No cosmetic geometry regression tests added.
+- Recommend user-declared Dev freeze now, followed by exact frozen source parity review and authorized isolated focused qualification, then complete suites. Avoid more speculative all-repository static test expansion. Known source defects and historical compatibility assertions remain explicit blockers for qualification; no acceptance claim. Actual runtime failures may still require fixture/test correction or Dev fixes. Worker remains active for qualification.
 
 ## Public media and rights handoff — 2026-12-01
 

@@ -10,6 +10,9 @@ use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
+use App\Domain\Content\SiteSectionEditorialService;
+use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\RichEditor\RichContentRenderer;
@@ -700,4 +703,38 @@ it('rejects duplicate Legal Disclaimer components and stale type conversion with
     expect(fn () => $service->convertBlock($settings, 1, 'image', 'empty_space'))->toThrow(ValidationException::class);
     expect($settings->fresh()->components())->toBe($original)
         ->and(AuditEvent::query()->count())->toBe($before);
+});
+
+it('allows explicit cleanup of a stored obsolete component without deleting a borrowed native Page', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Obsolete component owner', 'obsolete-component-owner');
+    $unrelated = app(SiteSectionEditorialService::class)->createHeroGallery('Independent Hero', 'independent-hero-cleanup');
+    $service = app(CustomPageEditorialService::class);
+    // Historical malformed data must enter at the historical persistence boundary,
+    // not by relaxing validation for new component creation.
+    $obsolete = [
+        'id' => 'historic-hero-component', 'type' => 'hero_artworks',
+        'name' => 'Obsolete Hero', 'published' => true, 'page_id' => (int) $unrelated->id,
+    ];
+    DB::table('custom_page_settings')->where('id', $settings->id)
+        ->update(['blocks' => json_encode([$obsolete], JSON_THROW_ON_ERROR)]);
+    $settings->refresh();
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = AuditEvent::query()->count();
+    expect(fn () => $service->deleteBlock($settings, 0, 'hero_artworks'))->toThrow(ValidationException::class);
+    expect($settings->fresh()->components())->toBe([$obsolete])
+        ->and(AuditEvent::query()->count())->toBe($before);
+
+    Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
+        ->call('setComponentPublished', 0, 'hero_artworks', false)
+        ->assertDispatched('admin-header-notification');
+    $hidden = [...$obsolete, 'published' => false];
+    expect($settings->fresh()->components())->toBe([$hidden]);
+    expect(fn () => $service->updateBlock($settings, 0, 'hero_artworks', $obsolete))->toThrow(ValidationException::class);
+    expect($settings->fresh()->components())->toBe([$hidden]);
+
+    Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
+        ->mountAction('deleteComponent', ['componentIndex' => 0, 'componentType' => 'hero_artworks'])
+        ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
+    expect($settings->fresh()->components())->toBe([])
+        ->and(SiteSection::query()->whereKey($unrelated->id)->exists())->toBeTrue();
 });

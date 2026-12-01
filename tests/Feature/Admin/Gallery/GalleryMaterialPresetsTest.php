@@ -2,9 +2,12 @@
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
+use App\Domain\Artwork\ArtworkDraftService;
+use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\AdminActivityFeed;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
 use App\Models\ArtworkMaterialPreset;
 use App\Models\AuditEvent;
 use App\Models\User;
@@ -25,13 +28,15 @@ it('manages Material presets without rewriting historical Artwork material text'
     $before = AuditEvent::query()->count();
 
     expect($service->add('Oil on linen'))->toBeTrue()
-        ->and($service->add('Graphite'))->toBeTrue();
+        ->and($service->add('Graphite'))->toBeTrue()
+        ->and($service->orderedNames())->toBe(['Graphite', 'Oil on linen']);
     $oil = ArtworkMaterialPreset::query()->where('name', 'Oil on linen')->firstOrFail();
     $created = AuditEvent::query()->where('action', 'artwork_material_preset.created')
         ->where('entity_id', $oil->getKey())->firstOrFail();
     expect($created->metadata['target_label'] ?? null)->toBe('Oil on linen');
     expect($service->rename((int) $oil->getKey(), 'Tempera'))->toBeTrue()
-        ->and($service->rename((int) $oil->getKey(), 'Tempera'))->toBeFalse();
+        ->and($service->rename((int) $oil->getKey(), 'Tempera'))->toBeFalse()
+        ->and($service->orderedNames())->toBe(['Graphite', 'Tempera']);
     $renamed = AuditEvent::query()->where('action', 'artwork_material_preset.renamed')->firstOrFail();
     $renamedActivity = app(AdminActivityFeed::class)->event((int) $renamed->getKey(), auth('web')->user());
     expect($renamed->metadata['target_label'] ?? null)->toBe('Tempera')
@@ -46,6 +51,7 @@ it('manages Material presets without rewriting historical Artwork material text'
         ->and($deletedActivity['url'] ?? null)->toBeNull();
 
     expect($service->ordered()->pluck('name')->all())->toBe(['Graphite'])
+        ->and($service->orderedNames())->toBe(['Graphite'])
         ->and($artwork->fresh()->medium)->toBe('Oil on linen')
         ->and(AuditEvent::query()->count())->toBe($before + 4)
         ->and(AuditEvent::query()->where('action', 'artwork_material_preset.created')->count())->toBe(2)
@@ -122,3 +128,42 @@ it('rejects Material mutations after administrative access is lost', function (b
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe($notifications);
 })->with(['guest' => true, 'revoked administrator' => false]);
+
+it('adds a typed Material only on Artwork save and reuses canonical names across subsequent edits', function (): void {
+    $gallery = galleryFixtureCategory();
+    galleryFixtureUnavailableAnalytics();
+    $directory = app(ArtworkMaterialPresetService::class);
+    $directory->add('Ink &amp; paper');
+    app(AdminActivityNotificationContext::class)->discard();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('addArtwork')
+        ->fillForm(['title' => 'Material sample', 'slug' => 'material-sample', 'medium' => 'Tempera', 'dimension_unit' => 'cm']);
+    expect(ArtworkMaterialPreset::query()->where('name', 'Tempera')->exists())->toBeFalse();
+    $editor->unmountAction();
+    expect(ArtworkMaterialPreset::query()->where('name', 'Tempera')->exists())->toBeFalse();
+
+    $editor->mountAction('addArtwork')
+        ->fillForm(['title' => 'Material sample', 'slug' => 'material-sample', 'medium' => 'Tempera', 'dimension_unit' => 'cm'])
+        ->callMountedAction()->assertHasNoFormErrors();
+    $artwork = Artwork::query()->where('slug', 'material-sample')->sole();
+    expect($artwork->medium)->toBe('Tempera')
+        ->and($directory->orderedNames())->toBe(['Ink &amp; paper', 'Tempera']);
+
+    $drafts = app(ArtworkDraftService::class);
+    $values = ['title' => $artwork->title, 'slug' => $artwork->slug];
+    $drafts->update($artwork, [...$values, 'medium' => 'tempera']);
+    expect($artwork->fresh()->medium)->toBe('Tempera')
+        ->and(ArtworkMaterialPreset::query()->count())->toBe(2);
+
+    $drafts->update($artwork, [...$values, 'medium' => 'Ink & paper']);
+    expect($artwork->fresh()->medium)->toBe('Ink &amp; paper')
+        ->and(ArtworkMaterialPreset::query()->count())->toBe(2);
+    $directory->delete((int) ArtworkMaterialPreset::query()->where('name', 'Ink &amp; paper')->sole()->id);
+    $drafts->update($artwork, [...$values, 'title' => 'Revised title', 'medium' => 'Ink &amp; paper']);
+    expect($artwork->fresh()->medium)->toBe('Ink &amp; paper')
+        ->and($directory->orderedNames())->toBe(['Tempera']);
+    $drafts->update($artwork, [...$values, 'medium' => null]);
+    expect($artwork->fresh()->medium)->toBeNull()
+        ->and($directory->orderedNames())->toBe(['Tempera']);
+});
