@@ -6,6 +6,7 @@ use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\AdminNotification;
 use App\Models\Artwork;
@@ -14,6 +15,7 @@ use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -43,22 +45,36 @@ it('deletes an empty draft Gallery slot without requiring primary media', functi
         ->and(AdminNotification::query()->where('status', 'success')->where('source_id', 'activity:'.AuditEvent::query()->where('action', 'artwork.deleted')->where('entity_id', $draft->getKey())->value('id'))->count())->toBe(1);
 });
 
-it('rejects direct deletion of a published Gallery artwork without destroying its media', function (): void {
+it('deletes a published Working artwork while preserving Committed visibility until Site Commit', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $asset = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $asset);
     app(ArtworkPublicationService::class)->publish($artwork);
     galleryFixtureUnavailableAnalytics();
+    $actor = User::query()->findOrFail((int) auth('web')->id());
+    app(PublicationService::class)->commit($actor);
+    $url = route('artworks.show', ['slug' => $artwork->slug]);
 
     Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('deleteArtwork', ['artwork' => $artwork->getKey()])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoFormErrors()
+        ->assertDispatched('admin-header-notification');
 
-    expect(Artwork::query()->whereKey($artwork->getKey())->exists())->toBeTrue()
-        ->and(MediaAsset::query()->whereKey($asset->getKey())->exists())->toBeTrue()
-        ->and(AdminNotification::query()->latest('id')->value('status'))->toBe('danger');
+    expect(Artwork::query()->whereKey($artwork->getKey())->exists())->toBeFalse()
+        ->and(ArtworkMedia::query()->where('artwork_id', $artwork->getKey())->exists())->toBeFalse()
+        ->and($asset->fresh()->state)->toBe('available')
+        ->and(AuditEvent::query()->where('action', 'artwork.deleted')->where('entity_id', $artwork->getKey())->count())->toBe(1)
+        ->and(AdminNotification::query()->latest('id')->value('status'))->toBe('success');
+
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk();
+    $this->actingAs($actor, 'web');
+    app(PublicationService::class)->commit($actor);
+    Auth::guard('web')->logout();
+    $this->get($url)->assertNotFound();
+    expect($asset->fresh()->state)->toBe('available');
 });
 
 it('rolls back optional file deletion and Artwork removal together on a failed audit', function (): void {
@@ -289,7 +305,7 @@ it('deletes only selected draft artworks and their usages without deleting Stora
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
 
-it('rolls back selected Gallery deletion when one selected artwork is published', function (): void {
+it('rolls back selected draft and published Working artwork deletion when the second audit fails', function (): void {
     $gallery = galleryFixtureCategory();
     $draft = galleryFixtureArtwork($gallery, ['position' => 0]);
     $published = galleryFixtureArtwork($gallery, ['position' => 1]);
@@ -302,12 +318,24 @@ it('rolls back selected Gallery deletion when one selected artwork is published'
     $auditsBefore = AuditEvent::query()->count();
     $notificationsBefore = AdminNotification::query()->count();
 
-    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
+    $realAudit = app(AdminAuditService::class);
+    $audit = Mockery::mock($realAudit);
+    $deletions = 0;
+    $audit->shouldReceive('record')->andReturnUsing(function (...$arguments) use ($realAudit, &$deletions): mixed {
+        if (($arguments[1] ?? '') === 'artwork.deleted' && ++$deletions === 2) {
+            throw new RuntimeException('Second artwork deletion audit failed');
+        }
+
+        return $realAudit->record(...$arguments);
+    });
+    app()->instance(AdminAuditService::class, $audit);
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->set('selectedArtworkIds', [$draft->getKey(), $published->getKey()])
-        ->mountAction('deleteSelectedArtworks')
-        ->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification');
+        ->mountAction('deleteSelectedArtworks');
+
+    expect(fn () => $editor->callMountedAction())->toThrow(RuntimeException::class, 'Second artwork deletion audit failed');
+    expect($deletions)->toBe(2);
 
     expect(Artwork::query()->whereKey($draft->getKey())->exists())->toBeTrue()
         ->and(Artwork::query()->whereKey($published->getKey())->exists())->toBeTrue()
@@ -319,6 +347,5 @@ it('rolls back selected Gallery deletion when one selected artwork is published'
         ->and(ArtworkMedia::query()->where('artwork_id', $published->getKey())->where('media_asset_id', $shared->getKey())->exists())->toBeTrue()
         ->and($shared->fresh()->state)->toBe('available')
         ->and(AuditEvent::query()->count())->toBe($auditsBefore)
-        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1)
-        ->and(AdminNotification::query()->latest('id')->value('status'))->toBe('danger');
+        ->and(AdminNotification::query()->count())->toBe($notificationsBefore);
 });
