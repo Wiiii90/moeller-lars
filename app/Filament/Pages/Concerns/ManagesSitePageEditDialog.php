@@ -139,19 +139,25 @@ trait ManagesSitePageEditDialog
                             ->live()
                             ->afterStateUpdated(function (mixed $state) use ($arguments): void {
                                 $section = $this->dialogSection($arguments);
-                                app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, (bool) $state);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, (bool) $state);
                                 $this->pageDialogOriginals[(int) $section->getKey()]['show_in_navigation'] = (bool) $state;
                                 $this->loadSections(navigationChanged: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
                             }),
                         AdminControl::toggle('public_site_gate', 'Temporarily gate the public site')
                             ->visible(fn (): bool => $this->dialogSection($arguments)->nodeType() === SiteSectionType::CustomPage)
                             ->live()
                             ->afterStateUpdated(function (mixed $state) use ($arguments): void {
                                 $section = $this->dialogSection($arguments);
-                                app(SiteSectionEditorialService::class)->updateHomePublicSiteGate($section, (bool) $state);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomePublicSiteGate($section, (bool) $state);
                                 $this->pageDialogOriginals[(int) $section->getKey()]['public_site_gate'] = (bool) $state;
                                 $this->loadSections();
                                 $this->syncPagesPreviewFocus(forceRefresh: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
                             }),
                     ]),
                 PageHeadingFields::schema(function (string $field, mixed $value) use ($arguments): bool {
