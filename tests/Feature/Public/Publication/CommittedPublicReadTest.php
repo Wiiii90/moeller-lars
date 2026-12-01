@@ -153,6 +153,64 @@ it('publishes a Gallery parent as a page even when it has child navigation', fun
     $this->get('/'.$child->slug)->assertOk();
 });
 
+it('keeps hidden Artwork descriptions out of Public and Preview until explicitly re-enabled and committed', function (): void {
+    Storage::fake('publication-artwork-description');
+    config(['media.disk' => 'publication-artwork-description']);
+    foreach (['public', 'committed'] as $schema) {
+        DB::table($schema.'.home_presentation_settings')->update(['template' => 'custom']);
+    }
+
+    $body = '<p>Private authored description about a studio work.</p>';
+    $gallery = galleryFixtureCategory();
+    $artwork = galleryFixtureArtwork($gallery, [
+        'state' => 'published',
+        'position' => 10,
+        'description' => $body,
+        'description_enabled' => true,
+    ]);
+    $asset = galleryFixtureAsset();
+    Storage::disk(config('media.disk'))->put((string) $asset->storage_key, 'synthetic original');
+    galleryFixturePrimary($artwork, $asset);
+    testStoredImageThumbnail($asset);
+
+    $publication = app(PublicationService::class);
+    expect($publication->commit($this->actor, 'Publish Artwork description'))->not->toBeNull();
+    $url = '/artworks/'.$artwork->slug;
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk()->assertSee('Private authored description about a studio work.');
+
+    // An editor can hide a narrative without erasing its authored Rich Text.
+    $this->actingAs($this->actor, 'web');
+    $dialog = app(\App\Filament\Support\ArtworkEditDialog::class);
+    $form = $dialog->fill($artwork->fresh());
+    $form['description_enabled'] = false;
+    expect($dialog->save($artwork->fresh(), $form))->toBeTrue()
+        ->and($artwork->fresh()->description)->toBe($body)
+        ->and($artwork->fresh()->description_enabled)->toBeFalse()
+        ->and((bool) DB::table('committed.artworks')->where('id', $artwork->id)->value('description_enabled'))->toBeTrue();
+
+    $this->get('/preview'.$url)->assertOk()->assertDontSee('Private authored description about a studio work.');
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk()->assertSee('Private authored description about a studio work.');
+
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Hide Artwork description'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk()->assertDontSee('Private authored description about a studio work.');
+
+    $this->actingAs($this->actor, 'web');
+    $form['description_enabled'] = true;
+    expect($dialog->save($artwork->fresh(), $form))->toBeTrue()
+        ->and($artwork->fresh()->description)->toBe($body);
+    $this->get('/preview'.$url)->assertOk()->assertSee('Private authored description about a studio work.');
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk()->assertDontSee('Private authored description about a studio work.');
+    $this->actingAs($this->actor, 'web');
+    expect($publication->commit($this->actor, 'Restore Artwork description'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($url)->assertOk()->assertSee('Private authored description about a studio work.');
+});
+
 it('publishes Artwork surface overrides only for their own Gallery detail pages', function (): void {
     Storage::fake('publication-gallery-test');
     config(['media.disk' => 'publication-gallery-test']);
