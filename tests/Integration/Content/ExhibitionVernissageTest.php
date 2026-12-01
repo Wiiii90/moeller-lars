@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Content\ExhibitionVernissage;
 use App\Models\Exhibition;
+use Illuminate\Validation\ValidationException;
 
 it('keeps a recorded Vernissage visible independently of exhibition dates', function (): void {
     $exhibition = new Exhibition;
@@ -33,4 +35,38 @@ it('keeps a recorded Vernissage visible independently of exhibition dates', func
     ]);
     expect($exhibition->shouldShowPublicVernissage())->toBeFalse()
         ->and($exhibition->vernissageDisplay())->toBeNull();
+});
+
+it('normalizes date-free Vernissage values without manufacturing a calendar date', function (): void {
+    foreach (['00:00', '09:05', '18:30', '23:59'] as $clock) {
+        expect(ExhibitionVernissage::normalize($clock))->toBe($clock)
+            ->and(ExhibitionVernissage::display($clock))->toBe($clock);
+    }
+
+    $entry = new Exhibition;
+    $entry->vernissage_at = '18:30';
+    expect($entry->getRawOriginal('vernissage_at'))->toBe('18:30')
+        ->and($entry->vernissageDisplay())->toBe('18:30')
+        ->and($entry->shouldShowPublicVernissage())->toBeTrue();
+    $entry->vernissage_at = null;
+    expect($entry->vernissageDisplay())->toBeNull()
+        ->and($entry->shouldShowPublicVernissage())->toBeFalse();
+});
+
+it('preserves the same authored opening instant across offsets and rejects fabricated times', function (): void {
+    $entry = new Exhibition;
+    $entry->setRawAttributes([
+        'vernissage_at' => '2027-06-17T20:45:00+02:00',
+    ], true);
+    $entry->vernissage_at = '2027-06-17T18:45:00+00:00';
+
+    expect($entry->isDirty('vernissage_at'))->toBeFalse()
+        ->and($entry->getRawOriginal('vernissage_at'))->toBe('2027-06-17T20:45:00+02:00')
+        ->and(ExhibitionVernissage::normalize('2027-06-17T20:45:00+02:00'))
+        ->toBe('2027-06-17T18:45:00+00:00');
+
+    foreach (['24:00', '18:60', '9:30', '2027-02-30T18:30:00Z', 'Monday 18:30'] as $invalid) {
+        expect(fn () => ExhibitionVernissage::normalize($invalid))
+            ->toThrow(\InvalidArgumentException::class);
+    }
 });

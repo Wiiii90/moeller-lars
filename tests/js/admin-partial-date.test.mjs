@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 globalThis.window ??= { innerWidth: 1280, innerHeight: 800 };
 const { adminPartialDateControl } = await import('../../resources/js/admin-partial-date.js');
 
-function editor(value, region = 'de-DE') {
+function editor(value, region = 'de-DE', timeOptions = null) {
     const events = [];
-    const picker = adminPartialDateControl(value, region);
+    const picker = adminPartialDateControl(value, region, timeOptions);
     picker.$refs = {
         trigger: {
             dispatchEvent(event) { events.push(event.type); },
@@ -82,4 +82,76 @@ test('calendar and navigation handle leap day and year boundaries without guessi
     picker.shift(-1);
     assert.equal(picker.year, 2028);
     assert.equal(picker.month, 12);
+});
+
+test('date-free Vernissage time persists one clock value with no fabricated date or duplicate events', () => {
+    const { picker, events } = editor('2027-06-17T18:30:00.000Z', 'de-DE', {
+        timeFormat: '24', timeZone: 'Europe/Berlin',
+    });
+    assert.equal(picker.selectedDate.day, 17);
+    assert.equal(picker.hour, 20);
+    assert.equal(picker.minute, 30);
+
+    picker.chooseMode('time');
+    assert.equal(picker.selectedDate, null);
+    assert.equal(picker.value, '20:30');
+    assert.equal(picker.display, '20:30');
+    assert.deepEqual(events, ['change']);
+    picker.commitTime();
+    assert.deepEqual(events, ['change'], 'No-op clock input must not autosave');
+
+    picker.minute = 45;
+    picker.commitTime();
+    assert.equal(picker.value, '20:45');
+    assert.deepEqual(events, ['change', 'change']);
+
+    picker.year = 2027;
+    picker.month = 6;
+    picker.chooseMode('day');
+    picker.chooseDay(17);
+    assert.equal(picker.value, '2027-06-17T18:45:00.000Z');
+    assert.deepEqual(events, ['change', 'change', 'change']);
+});
+
+test('12-hour time-only Vernissage and invalid time inputs preserve the last valid value', () => {
+    const { picker, events } = editor('09:05', 'en-US', {
+        timeFormat: '12', timeZone: 'America/New_York',
+    });
+    assert.equal(picker.mode, 'time');
+    assert.equal(picker.display, '9:05 AM');
+    assert.equal(picker.hour12, 9);
+    assert.equal(picker.period, 'AM');
+    picker.period = 'PM';
+    picker.commitTime();
+    assert.equal(picker.value, '21:05');
+    assert.equal(picker.display, '9:05 PM');
+    assert.deepEqual(events, ['change']);
+
+    picker.hour12 = 13;
+    picker.commitTime();
+    assert.equal(picker.value, '21:05');
+    assert.match(picker.timeError, /valid hour/);
+    picker.hour12 = 9;
+    picker.minute = 60;
+    picker.commitTime();
+    assert.equal(picker.value, '21:05');
+    assert.deepEqual(events, ['change']);
+    picker.minute = 5;
+    picker.commitTime();
+    assert.deepEqual(events, ['change']);
+    assert.equal(picker.timeError, '');
+});
+
+test('date-time selection rejects nonexistent local daylight-saving time without changing the saved instant', () => {
+    const { picker, events } = editor('2027-03-27T18:30:00.000Z', 'de-DE', {
+        timeFormat: '24', timeZone: 'Europe/Berlin',
+    });
+    picker.year = 2027;
+    picker.month = 3;
+    picker.hour = 2;
+    picker.minute = 30;
+    picker.chooseDay(28);
+    assert.equal(picker.value, '2027-03-27T18:30:00.000Z');
+    assert.match(picker.timeError, /does not exist/);
+    assert.deepEqual(events, []);
 });
