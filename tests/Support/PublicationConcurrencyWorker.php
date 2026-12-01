@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\QualificationEnvironment;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -66,7 +67,12 @@ try {
         }
     }
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
-    $app->useEnvironmentPath($root)->loadEnvironmentFrom('.env.testing');
+    $qualificationRuntime = getenv('MOELLER_LARS_QUALIFICATION_RUNTIME');
+    if ($qualificationRuntime === false) {
+        $app->useEnvironmentPath($root)->loadEnvironmentFrom('.env.testing');
+    } else {
+        QualificationEnvironment::configure($app, $qualificationRuntime);
+    }
     $app->make(Kernel::class)->bootstrap();
     $identity = DB::selectOne('SELECT current_database() AS db, current_user AS usr, inet_server_port() AS port, pg_backend_pid() AS pid, current_setting(\'server_version_num\') AS version');
     if ($identity->db !== getenv('CONCURRENCY_DATABASE') || $identity->usr !== getenv('CONCURRENCY_USER')
@@ -91,7 +97,7 @@ try {
             throw new RuntimeException('Runtime target is not writable: '.$directory);
         }
     }
-    emit(['phase' => 'verified', 'identity' => (array) $identity, 'paths' => $paths]);
+    emit(['phase' => 'verified', 'identity' => (array) $identity, 'paths' => $paths, 'environment_file' => $app->environmentFilePath()]);
     $request = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
     $operation = $request['operation'];
     if ($operation === 'verify-qualification') {

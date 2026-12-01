@@ -86,6 +86,11 @@ try {
         APP_CONFIG_CACHE="$relativeRoot/bootstrap/cache/config.php"; APP_PACKAGES_CACHE="$relativeRoot/bootstrap/cache/packages.php"; APP_SERVICES_CACHE="$relativeRoot/bootstrap/cache/services.php"; APP_EVENTS_CACHE="$relativeRoot/bootstrap/cache/events.php"; APP_ROUTES_CACHE="$relativeRoot/bootstrap/cache/routes.php"
         VIEW_COMPILED_PATH="$runtimeRoot/storage/framework/views"; LOG_CHANNEL='stderr'; TMP="$runtimeRoot/php-temp"; TEMP="$runtimeRoot/php-temp"; TMPDIR="$runtimeRoot/php-temp"
         GITHUB_ACTIONS=$null; MOELLER_LARS_DISPOSABLE_TEST_DATABASE=$null; MOELLER_LARS_PERSISTENT_PREVIEW=$null
+        MOELLER_LARS_QUALIFICATION_RUNTIME=$null
+    }
+    if ($QualificationSuite -in @('Migration', 'Integration', 'Feature')) {
+        # Share the exact verified dotenv path with every Laravel Pest bootstrap.
+        $values.MOELLER_LARS_QUALIFICATION_RUNTIME = $runtimeRoot
     }
     if ($QualificationSuite -eq 'Browser') {
         $browserBinding = $details.NetworkSettings.Ports.'8080/tcp'[0]

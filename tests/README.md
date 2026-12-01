@@ -99,7 +99,13 @@ For local Windows qualification, use the existing PostgreSQL runner's explicit s
 Each invocation owns a fresh PostgreSQL cluster and runtime directory. Relative Laravel cache
 paths resolve inside that runtime on Windows. The runner checks the effective Laravel connection,
 cluster identifier, empty schema and runtime paths before enabling the existing disposable
-database guard flags and launching Pest.
+database guard flags and launching Pest. For Pest qualification modes, the runner and
+`Tests\TestCase` share the verified, empty runtime `.env.testing` through
+`MOELLER_LARS_QUALIFICATION_RUNTIME`; all settings come from the process environment.
+An absent, non-empty or out-of-runtime placeholder fails closed. Never create a
+project-root `.env` or `.env.testing` for this runner or suppress bootstrap warnings.
+Pass multiple explicit test files or affected directories in one invocation to reuse
+the positively isolated cluster; add `--fail-on-warning` for warning-free qualification.
 
 
 For media-dependent suites, append `-Linux` after the suite name or use it
