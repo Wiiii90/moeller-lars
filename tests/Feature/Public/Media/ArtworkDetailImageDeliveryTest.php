@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Media\MediaRightsArtifactRevision;
 use App\Domain\Publication\MediaRightsPublicationSelections;
 use App\Domain\Publication\PublicationService;
@@ -13,7 +14,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
-it('renders selected rights thumbnail URLs for public and preview artwork detail pages', function (): void {
+it('renders selected rights thumbnail URLs and restricts original and thumbnail delivery to the authorized revision', function (): void {
     config()->set('media.rights_preparation_enabled', true);
     config()->set('media.rights_delivery_enabled', true);
 
@@ -40,8 +41,6 @@ it('renders selected rights thumbnail URLs for public and preview artwork detail
     $disk = Storage::disk(config('media.disk'));
     $originalBytes = 'original-bytes';
     $thumbnailBytes = 'thumbnail-bytes';
-    $rightsBytes = 'rights-thumbnail-bytes';
-    $originalRightsBytes = 'rights-original-bytes';
     $originalKey = 'originals/thumbnail-rights.jpg';
     $thumbnailKey = 'variants/thumbnail-rights.webp';
     $disk->put($originalKey, $originalBytes);
@@ -69,47 +68,42 @@ it('renders selected rights thumbnail URLs for public and preview artwork detail
         'width' => 480,
         'height' => 720,
     ]);
-    $originalRevision = app(MediaRightsArtifactRevision::class)->forSource($asset, $asset);
-    $originalRightsKey = 'variants/rights/'.$originalRevision.'.jpg';
-    $disk->put($originalRightsKey, $originalRightsBytes);
-
-    // The selected immutable identity must match the real source and rights
-    // projection; a fabricated revision would be rejected as stale.
-    $revision = app(MediaRightsArtifactRevision::class)->forSource($asset, $variant);
-    $rightsKey = 'variants/rights/'.$revision.'.webp';
-    $disk->put($rightsKey, $rightsBytes);
-
     ArtworkMedia::query()->create([
         'artwork_id' => $artwork->getKey(),
         'media_asset_id' => $asset->getKey(),
         'role' => 'primary',
         'position' => 0,
     ]);
-    $artifact = MediaRightsArtifact::query()->create([
-        'media_asset_id' => $asset->getKey(),
-        'role' => 'thumbnail',
-        'revision' => $revision,
-        'storage_key' => $rightsKey,
-        'source_sha256' => $variant->getAttribute('sha256'),
-        'sha256' => hash('sha256', $rightsBytes),
-        'byte_size' => strlen($rightsBytes),
-        'mime_type' => 'image/webp',
-        'created_at' => now(),
-    ]);
-    $originalArtifact = MediaRightsArtifact::query()->create([
-        'media_asset_id' => $asset->getKey(),
-        'role' => 'original',
-        'revision' => $originalRevision,
-        'storage_key' => $originalRightsKey,
-        'source_sha256' => $asset->getAttribute('sha256'),
-        'sha256' => hash('sha256', $originalRightsBytes),
-        'byte_size' => strlen($originalRightsBytes),
-        'mime_type' => 'image/jpeg',
-        'created_at' => now(),
-    ]);
     $selections = app(MediaRightsPublicationSelections::class);
-    $selections->selectWorking($originalArtifact, 'original', (int) $asset->getKey());
-    $selections->selectWorking($artifact, 'thumbnail', (int) $variant->getKey());
+    $prepare = function (MediaAsset $image) use ($disk, $variant, $selections): array {
+        $artifacts = [];
+        foreach ([
+            ['original', $image, 'jpg'],
+            ['thumbnail', $variant->fresh(), 'webp'],
+        ] as [$role, $source, $extension]) {
+            $revision = app(MediaRightsArtifactRevision::class)->forSource($image, $source);
+            $key = 'variants/rights/'.$revision.'.'.$extension;
+            $bytes = 'synthetic-rights-'.$revision;
+            $disk->put($key, $bytes);
+            $artifact = MediaRightsArtifact::query()->create([
+                'media_asset_id' => $image->getKey(),
+                'role' => $role,
+                'revision' => $revision,
+                'storage_key' => $key,
+                'source_sha256' => $source->getAttribute('sha256'),
+                'sha256' => hash('sha256', $bytes),
+                'byte_size' => strlen($bytes),
+                'mime_type' => $source->getAttribute('mime_type'),
+                'created_at' => now(),
+            ]);
+            $selections->selectWorking($artifact, $role, (int) $source->getKey());
+            $artifacts[$role] = $artifact;
+        }
+
+        return $artifacts;
+    };
+    $initial = $prepare($asset);
+    $revision = $initial['thumbnail']->revision;
     expect($selections->workingAssetReadiness($asset)['state'])->toBe('ready');
     expect(app(PublicationService::class)->commit($actor, 'Artwork rights URL test'))->not->toBeNull();
 
@@ -129,4 +123,70 @@ it('renders selected rights thumbnail URLs for public and preview artwork detail
         ->assertDontSee('src="'.$bareUrl.'"', false);
     $this->get($bareUrl)->assertNotFound();
     $this->get($publicUrl)->assertOk()->assertHeader('Content-Type', 'image/webp');
+
+    // Prepare a second immutable pair without running the external writer.
+    // The existing writer/integrity tests own actual image metadata.
+    $this->actingAs($actor, 'web');
+    $asset->update(['file_creator' => 'Second photographer']);
+    $next = $prepare($asset->fresh());
+    expect($selections->workingAssetReadiness($asset->fresh())['state'])->toBe('ready');
+
+    $mediaUrls = [];
+    foreach ([
+        ['original', 'media.original', 'mediaAsset', $asset],
+        ['thumbnail', 'media.variant', 'mediaVariant', $variant],
+    ] as [$role, $route, $parameter, $source]) {
+        $oldArtifact = $initial[$role];
+        $newArtifact = $next[$role];
+        expect($newArtifact->revision)->not->toBe($oldArtifact->revision);
+        $oldParameters = [$parameter => $source, 'revision' => $oldArtifact->revision];
+        $newParameters = [$parameter => $source, 'revision' => $newArtifact->revision];
+        $oldPublic = route($route, $oldParameters);
+        $newPublic = route($route, $newParameters);
+        $newPreview = route('preview.'.$route, $newParameters);
+
+        $this->get(route('preview.'.$route, $oldParameters))->assertNotFound();
+        $this->get($newPreview)
+            ->assertOk()
+            ->assertHeader('X-Sendfile', $disk->path($newArtifact->storage_key))
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-store, private');
+
+        $mediaUrls[] = [$oldPublic, $newPublic, $newPreview, $oldArtifact, $newArtifact];
+    }
+    Auth::guard('web')->logout();
+
+    foreach ($mediaUrls as [$oldPublic, $newPublic, $newPreview, $oldArtifact, $newArtifact]) {
+        $this->get($newPreview)->assertNotFound();
+        $this->get($newPublic)->assertNotFound();
+        $this->get($oldPublic)
+            ->assertOk()
+            ->assertHeader('X-Sendfile', $disk->path($oldArtifact->storage_key))
+            ->assertHeader('ETag', '"'.$oldArtifact->sha256.'"');
+    }
+
+    $this->actingAs($actor, 'web');
+    expect(app(PublicationService::class)->commit($actor, 'Publish updated file rights'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    foreach ($mediaUrls as [$oldPublic, $newPublic, $newPreview, $oldArtifact, $newArtifact]) {
+        $this->get($oldPublic)->assertNotFound();
+        $this->get($newPublic)
+            ->assertOk()
+            ->assertHeader('X-Sendfile', $disk->path($newArtifact->storage_key))
+            ->assertHeader('ETag', '"'.$newArtifact->sha256.'"');
+        $disk->assertExists($oldArtifact->storage_key);
+    }
+
+    // Having a selected artifact is not itself a public media reference.
+    $this->actingAs($actor, 'web');
+    app(SiteSectionEditorialService::class)->updatePlacement(
+        $category->siteSection()->firstOrFail(), 'hidden', null,
+    );
+    expect(app(PublicationService::class)->commit($actor, 'Hide rights-bearing artwork Gallery'))->not->toBeNull();
+    Auth::guard('web')->logout();
+    foreach ($mediaUrls as [$oldPublic, $newPublic, $newPreview, $oldArtifact, $newArtifact]) {
+        $this->get($newPublic)->assertNotFound();
+        $disk->assertExists($newArtifact->storage_key);
+    }
+    expect($disk->get($originalKey))->toBe($originalBytes)
+        ->and($disk->get($thumbnailKey))->toBe($thumbnailBytes);
 });
