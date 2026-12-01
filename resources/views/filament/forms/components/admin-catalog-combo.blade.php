@@ -66,11 +66,12 @@
                 const current = String(this.value ?? '');
                 if (current === this.committedValue) return;
                 this.committedValue = current;
-                // The native input change is stopped below. Edit owns one
-                // autosave event; New/Selected/Create need one explicit
-                // Livewire request so dependent fields refresh on commit.
+                // The native input change is stopped below. Reuse the
+                // existing Edit/Stage change owner so dependent field hooks
+                // finish before autosave or preview projection. Create only
+                // commits the pending form state; it does not persist a record.
                 this.$nextTick(() => {
-                    if (this.$root.closest('.admin-dialog--edit')) {
+                    if (this.$root.closest('.admin-dialog--edit, .admin-visual-stage__field-scroll')) {
                         this.$root.dispatchEvent(new Event('change', { bubbles: true }));
                     } else {
                         this.$wire.$commit();
@@ -97,7 +98,7 @@
                 x-on:blur="commit(); if (!$refs.field.contains($event.relatedTarget) && !$refs.listbox?.contains($event.relatedTarget)) open = false"
                 x-on:keydown.arrow-down.prevent="shift(1)"
                 x-on:keydown.arrow-up.prevent="shift(-1)"
-                x-on:keydown.enter.prevent="if (open && matches.length) choose(matches[highlighted >= 0 ? highlighted : 0])"
+                x-on:keydown.enter.prevent="if (open && highlighted >= 0 && matches[highlighted]) { choose(matches[highlighted]); } else { commit(); open = false; }"
                 x-on:keydown.escape.stop="open = false"
                 x-on:keydown.tab="open = false"
                 x-bind:aria-expanded="open.toString()"

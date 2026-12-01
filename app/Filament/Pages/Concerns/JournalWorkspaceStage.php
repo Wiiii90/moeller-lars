@@ -315,17 +315,7 @@ trait JournalWorkspaceStage
             $form = [...$form, ...$schema->getState()];
         }
         if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
-            // The UI's Hide values have distinct field names, so draft restore
-            // and repeated Stage projection never invert a saved Show twice.
-            $form = JournalEntryEditorSchema::visibilityPayload($form);
-        }
-        if ($this->journalTemplate() === JournalTemplate::Exhibitions
-            && ! (bool) ($form['override_details_enabled'] ?? false)) {
-            // Disabling the panel reverts visibility to the Venue defaults.
-            // Match the domain write even before the user submits the Stage.
-            foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
-                $form['show_'.$field] = true;
-            }
+            $form = JournalEntryEditorSchema::detailsPayload($form);
         }
         foreach (['body', 'excerpt', 'description'] as $field) {
             $editor = $schema->getComponentByStatePath($field);
