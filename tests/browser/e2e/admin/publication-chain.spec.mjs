@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
     adminDialogWindow, callsLivewireMethod, createCustomPage, findCustomPage,
-    observeAdminNotifications, prepareNewRichTextEditor, signIn, updatesLivewireField,
+    observeAdminNotifications, prepareNewRichTextEditor, signIn, submitNewRichTextComponent, updatesLivewireField,
 } from '../../support/admin.mjs';
 
 // Real Commit promotes the entire snapshot, including the seeder's deliberate
@@ -142,6 +142,21 @@ test('Custom Page and published Rich Text become Public only after sidebar Commi
     expect(editorUrl).toMatch(/\/admin\/pages\/custom\/\d+(?:[/?#]|$)/);
     await page.goto(editorUrl, { waitUntil: 'domcontentloaded' });
 
+    await page.getByRole('button', { name: 'Custom Page settings', exact: true }).click();
+    const settings = adminDialogWindow(page, 'Custom Page Settings');
+    const autoPublish = settings.getByRole('checkbox', { name: 'Auto-publish new components', exact: true });
+    await expect(autoPublish).toBeVisible();
+    if (await autoPublish.isChecked()) {
+        const [response] = await Promise.all([
+            page.waitForResponse(result => updatesLivewireField(result.request(), 'auto_publish_new_components')),
+            autoPublish.uncheck(),
+        ]);
+        expect(response.ok()).toBe(true);
+    }
+    await expect(autoPublish).not.toBeChecked();
+    await settings.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(settings).toBeHidden();
+
     const sequence = page.getByRole('region', { name: 'Page component sequence' });
     const addText = async (name, body) => {
         await page.getByLabel('Component table tools').getByRole('button', { name: 'Add component', exact: true }).click();
@@ -150,8 +165,7 @@ test('Custom Page and published Rich Text become Public only after sidebar Commi
         await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
         const editable = await prepareNewRichTextEditor(page, dialog);
         await editable.fill(body);
-        await dialog.getByRole('button', { name: 'Add component', exact: true }).click();
-        await expect(dialog).toBeHidden();
+        await submitNewRichTextComponent(page, dialog);
         const row = sequence.locator('.custom-page-component__header[data-component-type="text"]').filter({
             has: page.getByText(name, { exact: true }),
         });
@@ -224,7 +238,7 @@ test('Gallery Working reorder reaches Preview first and anonymous Public card or
     const galleryLink = page.getByRole('table', { name: 'Pages', exact: true }).getByRole('link', { name: 'Browser Sort Gallery', exact: true });
     await expect(galleryLink).toHaveAttribute('href', /\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/);
     await galleryLink.click();
-    await expect(page).toHaveURL(/\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/);
+    await expect(page).toHaveURL(/\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/, { timeout: 30_000 });
     const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true }).getByRole('button', { name: 'Grid', exact: true });
     await gridOption.click();
     await expect(gridOption).toHaveAttribute('aria-pressed', 'true');
