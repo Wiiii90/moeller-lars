@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { signIn } from '../../support/admin.mjs';
 
@@ -91,4 +92,55 @@ test('shared Admin Help remains a single keyboard- and pointer-accessible native
   await page.keyboard.press('Escape');
   await expect(firstPopover).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
+});
+
+test('Exhibition New stage preserves paired catalog selection and owns a single date picker', async ({ page }) => {
+  const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+  expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
+  const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
+  expect(exhibitionEditor?.url).toMatch(/^\/admin\/pages\/journal\/\d+$/);
+
+  await signIn(page);
+  await page.goto(exhibitionEditor.url);
+  const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
+  await stage.getByRole('button', { name: 'New', exact: true }).click();
+  const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
+  const venue = stage.getByRole('combobox', { name: 'Venue', exact: true });
+  const organizers = page.getByRole('listbox', { name: 'Saved organizer entries' });
+  const venues = page.getByRole('listbox', { name: 'Saved venue entries' });
+
+  await organizer.fill('Browser Org');
+  await organizers.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
+  await expect(organizer).toHaveValue('Browser Organizer');
+  await venue.click();
+  await expect(venues).toBeVisible();
+  await venues.getByRole('option', { name: 'Browser Venue', exact: true }).click();
+  await expect(venue).toHaveValue('Browser Venue');
+  await expect(organizer).toHaveValue('Browser Organizer');
+
+  const starts = stage.getByRole('button', { name: 'Starts: choose year, month or exact date' });
+  const ends = stage.getByRole('button', { name: 'Ends: choose year, month or exact date' });
+  const startsPicker = page.getByRole('dialog', { name: 'Starts date picker', exact: true });
+  const endsPicker = page.getByRole('dialog', { name: 'Ends date picker', exact: true });
+
+  await starts.click();
+  await expect(startsPicker).toBeVisible();
+  await ends.click();
+  await expect(startsPicker).toBeHidden();
+  await expect(endsPicker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(endsPicker).toBeHidden();
+
+  await starts.click();
+  await startsPicker.getByRole('button', { name: 'Year', exact: true }).click();
+  const year = startsPicker.getByRole('button', { name: /^\d{4}$/ }).first();
+  const selectedYear = (await year.textContent()).trim();
+  await year.click();
+  await expect(starts).toHaveText(selectedYear);
+  await starts.click();
+  await startsPicker.getByRole('button', { name: 'Clear date', exact: true }).click();
+  await expect(starts).toHaveText('Choose date');
+  await expect(startsPicker).toBeHidden();
+  await expect(organizer).toHaveValue('Browser Organizer');
+  await expect(venue).toHaveValue('Browser Venue');
 });
