@@ -14,7 +14,7 @@ use Tests\TestCase;
 pest()->group('unit')->in('Unit');
 
 // These cases use Laravel services and model casts without persisting records.
-pest()->extend(Illuminate\Foundation\Testing\TestCase::class)->in(
+pest()->extend(Tests\Support\QualifiedLaravelTestCase::class)->in(
     'Unit/Artwork/ArtworkDateTest.php',
     'Unit/Artwork/GalleryPresentationTest.php',
     'Unit/Content/RegionalFormatsTest.php',

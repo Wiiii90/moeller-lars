@@ -91,9 +91,11 @@ Canonical strategy: [docs/operations/testing.md](../docs/operations/testing.md).
 For local Windows qualification, use the existing PostgreSQL runner's explicit suite mode:
 
 ```powershell
-& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Migration --compact
-& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Integration --compact
-& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Feature --compact
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Unit -Linux --compact --fail-on-warning
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Migration -Linux --compact --fail-on-warning
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Integration -Linux --exclude-group=concurrency --compact --fail-on-warning
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Feature -Linux --compact --fail-on-warning
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Analyse -Linux
 ```
 
 Each invocation owns a fresh PostgreSQL cluster and runtime directory. Relative Laravel cache

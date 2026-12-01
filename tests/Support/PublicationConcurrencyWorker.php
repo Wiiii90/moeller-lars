@@ -81,11 +81,7 @@ try {
     }
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
     $qualificationRuntime = getenv('MOELLER_LARS_QUALIFICATION_RUNTIME');
-    if ($qualificationRuntime === false) {
-        $app->useEnvironmentPath($root)->loadEnvironmentFrom('.env.testing');
-    } else {
-        QualificationEnvironment::configure($app, $qualificationRuntime);
-    }
+    QualificationEnvironment::configure($app, $qualificationRuntime === false ? $root : $qualificationRuntime);
     $app->make(Kernel::class)->bootstrap();
     $identity = DB::selectOne('SELECT current_database() AS db, current_user AS usr, inet_server_port() AS port, pg_backend_pid() AS pid, current_setting(\'server_version_num\') AS version');
     if ($identity->db !== getenv('CONCURRENCY_DATABASE') || $identity->usr !== getenv('CONCURRENCY_USER')
@@ -95,6 +91,13 @@ try {
         || config('database.connections.pgsql.url') || $app->configurationIsCached() || ! $app->environment('testing')
         || $app->environmentFilePath() !== $root.DIRECTORY_SEPARATOR.'.env.testing') {
         throw new RuntimeException('Effective Laravel/PDO/PHPUnit isolation mismatch.');
+    }
+    // Every independent actor, including prepare, must verify its actual
+    // cluster before the disposable flags or destructive operations are enabled.
+    $expectedCluster = getenv('CONCURRENCY_CLUSTER');
+    $cluster = DB::selectOne('SELECT system_identifier::text AS id FROM pg_control_system()')->id;
+    if (! is_string($expectedCluster) || ! preg_match('/\A[0-9]+\z/', $expectedCluster) || $cluster !== $expectedCluster) {
+        throw new RuntimeException('Effective PostgreSQL cluster identity mismatch.');
     }
     $paths = [storage_path(), Storage::disk('local')->path(''), Storage::disk('public')->path(''),
         config('cache.stores.file.path'), config('session.files'), config('view.compiled'),
@@ -110,11 +113,10 @@ try {
             throw new RuntimeException('Runtime target is not writable: '.$directory);
         }
     }
-    emit(['phase' => 'verified', 'identity' => (array) $identity, 'paths' => $paths, 'environment_file' => $app->environmentFilePath()]);
+    emit(['phase' => 'verified', 'identity' => (array) $identity, 'cluster' => $cluster, 'paths' => $paths, 'environment_file' => $app->environmentFilePath()]);
     if ($operation === 'verify-qualification') {
-        $cluster = DB::selectOne('SELECT system_identifier::text AS id FROM pg_control_system()')->id;
         $tables = DB::selectOne("SELECT count(*) AS total FROM information_schema.tables WHERE table_schema = 'public'")->total;
-        if ($cluster !== getenv('CONCURRENCY_CLUSTER') || (int) $tables !== 0
+        if ((int) $tables !== 0
             || config('cache.default') !== 'array' || config('session.driver') !== getenv('SESSION_DRIVER')
             || config('media.disk') !== 'local') {
             throw new RuntimeException('Qualification cluster, schema, cache, session, or media isolation mismatch.');

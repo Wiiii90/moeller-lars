@@ -6,8 +6,8 @@ trap {
 }
 $QualificationSuite = $null
 if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
-    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Migration', 'Integration', 'Feature', 'Browser')) {
-        throw 'Specify Schema, Migration, Integration, Feature, or Browser after -QualificationSuite.'
+    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Unit', 'Migration', 'Integration', 'Feature', 'Browser', 'Analyse')) {
+        throw 'Specify Schema, Unit, Migration, Integration, Feature, Browser, or Analyse after -QualificationSuite.'
     }
     $QualificationSuite = $args[1]
     $args = @($args | Select-Object -Skip 2)
@@ -15,7 +15,10 @@ if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
 
 $linux = $args.Count -gt 0 -and $args[0] -eq '-Linux'
 if ($linux) { $args = @($args | Select-Object -Skip 1) }
-$linux = $linux -or $QualificationSuite -eq 'Browser'
+$linux = $linux -or $QualificationSuite -in @('Browser', 'Analyse')
+if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
+    throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
+}
 $repoPath = (Get-Location).Path
 if ((git branch --show-current) -notin @('dev', 'testing') -or (git rev-parse --show-toplevel).Replace('/', '\') -ne $repoPath) {
     throw 'Run from the root of the dev or testing checkout; only disposable PostgreSQL and isolated runtime paths are permitted.'
@@ -123,8 +126,9 @@ try {
         VIEW_COMPILED_PATH="$runtimeRoot/storage/framework/views"; LOG_CHANNEL='stderr'; TMP="$runtimeRoot/php-temp"; TEMP="$runtimeRoot/php-temp"; TMPDIR="$runtimeRoot/php-temp"
         GITHUB_ACTIONS=$null; MOELLER_LARS_DISPOSABLE_TEST_DATABASE=$null; MOELLER_LARS_PERSISTENT_PREVIEW=$null
         MOELLER_LARS_QUALIFICATION_RUNTIME=$null
+        PUBLIC_SESSION_RUNTIME=$null; PUBLIC_SESSION_DATABASE=$null; PUBLIC_SESSION_USER=$null; PUBLIC_SESSION_PORT=$null; PUBLIC_SESSION_CLUSTER=$null
     }
-    if ($QualificationSuite -in @('Migration', 'Integration', 'Feature')) {
+    if ($QualificationSuite -in @('Unit', 'Migration', 'Integration', 'Feature')) {
         # Share the exact verified dotenv path with every Laravel Pest bootstrap.
         $values.MOELLER_LARS_QUALIFICATION_RUNTIME = $runtimeRoot
     }
@@ -143,6 +147,15 @@ try {
         $values.PLAYWRIGHT_DATABASE_CONTAINER = $containerId
         $values.PLAYWRIGHT_DATABASE_NAME = $databaseName
         $values.PLAYWRIGHT_DATABASE_USER = $databaseName
+        $values.MATOMO_TRACKING_ENABLED = 'false'
+        $values.MATOMO_REPORTING_ENABLED = 'false'
+    }
+    if ($QualificationSuite -eq 'Analyse') {
+        $values.MAIL_MAILER = 'array'
+        $values.QUEUE_CONNECTION = 'sync'
+        $values.PULSE_ENABLED = 'false'
+        $values.TELESCOPE_ENABLED = 'false'
+        $values.NIGHTWATCH_ENABLED = 'false'
         $values.MATOMO_TRACKING_ENABLED = 'false'
         $values.MATOMO_REPORTING_ENABLED = 'false'
     }
@@ -197,6 +210,20 @@ try {
             }
             Invoke-QualificationPhp scripts/export-architecture-postgres.php --summary
             if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog summary failed.' }
+        } elseif ($QualificationSuite -eq 'Analyse') {
+            # Larastan boots the real application. The same verified, masked
+            # read-only checkout and disposable DB are used for that boot.
+            # Include the canonical config, overriding only the cache path.
+            New-Item -ItemType Directory -Path "$runtimeRoot/phpstan-cache" | Out-Null
+            $analysisConfig = "$runtimeRoot/phpstan-qualification.neon"
+            Set-Content -LiteralPath $analysisConfig -Encoding ascii -Value @(
+                'includes:'
+                "    - $containerApp/phpstan.neon"
+                'parameters:'
+                "    tmpDir: $containerRoot/phpstan-cache"
+            )
+            Invoke-QualificationPhp vendor/bin/phpstan analyse --memory-limit=1G --configuration $analysisConfig 2>&1 |
+                ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         } elseif ($QualificationSuite -eq 'Browser') {
             Invoke-QualificationPhp artisan migrate --force
             if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
