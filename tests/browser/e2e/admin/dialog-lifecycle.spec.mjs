@@ -94,7 +94,7 @@ test('shared Admin Help remains a single keyboard- and pointer-accessible native
   await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
 });
 
-test('Exhibition New stage preserves paired catalog selection and owns a single date picker', async ({ page }) => {
+test('Exhibition New stage preserves paired catalog selection, picker ownership and independent disclosure', async ({ page }) => {
   const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
   expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
   const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
@@ -143,4 +143,75 @@ test('Exhibition New stage preserves paired catalog selection and owns a single 
   await expect(startsPicker).toBeHidden();
   await expect(organizer).toHaveValue('Browser Organizer');
   await expect(venue).toHaveValue('Browser Venue');
+
+  // Disabled panels are inspectable without turning on their editorial option.
+  // Use the owning shared panel, not the global collection of disclosure icons.
+  for (const [label, field] of [
+    ['Override Exhibition Details', ['textbox', 'Street address']],
+    ['Description', null],
+    ['Exhibition gallery', ['combobox', 'Presentation']],
+  ]) {
+    const panel = stage.locator('.admin-option-panel').filter({
+      has: stage.getByRole('switch', { name: label, exact: true }),
+    });
+    const toggle = panel.getByRole('switch', { name: label, exact: true });
+    const body = panel.locator('.admin-option-panel__body');
+    await expect(toggle).not.toBeChecked();
+    await expect(body).toBeHidden();
+    await panel.getByRole('button', { name: 'Expand options', exact: true }).click();
+    await expect(body).toBeVisible();
+    await expect(toggle).not.toBeChecked();
+    if (field) await expect(body.getByRole(field[0], { name: field[1], exact: true })).toBeDisabled();
+    await panel.getByRole('button', { name: 'Collapse options', exact: true }).click();
+    await expect(body).toBeHidden();
+    await expect(toggle).not.toBeChecked();
+  }
+
+  // An enabled panel must remain enabled if its user collapses the fields.
+  const details = stage.locator('.admin-option-panel').filter({
+    has: stage.getByRole('switch', { name: 'Override Exhibition Details', exact: true }),
+  });
+  const enableDetails = details.getByRole('switch', { name: 'Override Exhibition Details', exact: true });
+  await details.getByRole('button', { name: 'Expand options', exact: true }).click();
+  await enableDetails.click();
+  const street = details.getByRole('textbox', { name: 'Street address', exact: true });
+  await expect(street).toBeEnabled();
+  await street.fill('Synthetic street address');
+  await street.press('Tab');
+  await details.getByRole('button', { name: 'Collapse options', exact: true }).click();
+  await expect(enableDetails).toBeChecked();
+  await details.getByRole('button', { name: 'Expand options', exact: true }).click();
+  await expect(street).toHaveValue('Synthetic street address');
+});
+
+test('closing a catalog Action leaves no detached listbox and the underlying Stage remains usable', async ({ page }) => {
+  const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+  expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
+  const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
+  expect(exhibitionEditor?.url).toBeTruthy();
+  await signIn(page);
+  await page.goto(exhibitionEditor.url);
+  const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
+  await stage.getByRole('button', { name: 'New', exact: true }).click();
+  const open = page.getByLabel('Exhibition controls').getByRole('button', { name: 'Add exhibition', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Add exhibition', exact: true });
+  const listboxes = page.locator('[role="listbox"][aria-label="Saved organizer entries"]');
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await open.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Show saved organizer entries', exact: true }).click();
+    await expect(listboxes).toHaveCount(1);
+    await expect(listboxes.getByRole('option', { name: 'Browser Organizer', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(listboxes).toHaveCount(0);
+
+    const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
+    await organizer.fill('Browser Org');
+    await expect(listboxes).toHaveCount(1);
+    await listboxes.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
+    await expect(organizer).toHaveValue('Browser Organizer');
+    await expect(listboxes).toHaveCount(0);
+  }
 });
