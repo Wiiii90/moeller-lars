@@ -2,11 +2,6 @@
 
 /* Shared flat data/control/table/pager grammar for admin workspaces. */
 
-:root {
-    --admin-data-field-gap: .28rem;
-    --admin-data-field-label-line-height: 1.2;
-}
-
 /* Responsive tables stay inside the workspace without horizontal scrollports.
  * Grid items default to min-width:auto, so explicitly release their min-content
  * contribution at the shared workspace boundary. */
@@ -109,7 +104,7 @@
 .admin-task-control-group {
     display: grid;
     min-width: 0;
-    gap: var(--admin-data-field-gap);
+    gap: .28rem;
     align-content: end;
 }
 
@@ -127,13 +122,13 @@
     font-size: var(--admin-font-size-control-label);
     font-weight: 700;
     letter-spacing: .09em;
-    line-height: var(--admin-data-field-label-line-height);
+    line-height: 1.2;
     text-transform: uppercase;
 }
 
 /* Toolbar/control headings are one-line anchors. If a layout cannot preserve
  * the label, ellipsis exposes the width problem without changing row height. */
-:is(.admin-data-controls, .admin-task-controls, .gallery-workspace__controls) :is(
+:is(.admin-data-controls, .admin-task-controls, .gallery-workspace__controls, .admin-data-field-labels) :is(
     .admin-field__label,
     .admin-control-group__label,
     .admin-data-field > span,

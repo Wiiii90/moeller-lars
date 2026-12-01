@@ -30,7 +30,7 @@
                 ]));
             @endphp
             <div
-                class="gallery-hero-surface admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview admin-visual-stage--labeled-tools"
+                class="gallery-hero-surface admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
                 aria-label="Hero Artwork"
                 wire:key="gallery-hero-stage-{{ $simulationKey }}"
                 x-data="adminGalleryHeroStage({
@@ -64,7 +64,7 @@
                                 </span>
                             </div>
                         </div>
-                        <div class="gallery-hero-stage-settings" aria-label="Hero Stage quick settings">
+                        <div class="gallery-hero-stage-settings admin-data-field-labels" aria-label="Hero Stage quick settings">
                             <label class="admin-data-field">
                                 <span>{{ __('Source') }}</span>
                                 <select wire:change="updateHeroStageSetting('group_source', $event.target.value)" aria-label="Hero source">
