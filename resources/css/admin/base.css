@@ -52,12 +52,11 @@
 
 .admin-sidebar-tree__root {
     --admin-tree-row-height: 2.5rem;
-    --admin-tree-icon-slot: 2.5rem;
-    --admin-tree-disclosure-slot: 1.75rem;
-    --admin-tree-top-indent: 2.5rem;
-    --admin-tree-top-trunk-x: 1.25rem;
-    --admin-tree-nested-indent: 3.25rem;
-    --admin-tree-nested-trunk-x: 2.75rem;
+    --admin-tree-step: 2.2rem;
+    --admin-tree-icon-visual-size: 1.5rem;
+    --admin-tree-label-inset: calc((var(--admin-tree-step) - var(--admin-tree-icon-visual-size)) / 2);
+    --admin-tree-trunk-x: calc(var(--admin-tree-step) / 2);
+    --admin-tree-connector-gap: calc(var(--admin-tree-label-inset) / 2);
 }
 
 .admin-sidebar-tree__root > .admin-sidebar-tree__children,
@@ -68,12 +67,9 @@
     border: 0 !important;
 }
 
-.admin-sidebar-tree__root > .admin-sidebar-tree__children {
-    padding: 0 0 0 var(--admin-tree-top-indent) !important;
-}
-
+.admin-sidebar-tree__root > .admin-sidebar-tree__children,
 .admin-sidebar-tree__node > .admin-sidebar-tree__children {
-    padding: 0 0 0 var(--admin-tree-nested-indent) !important;
+    padding: 0 0 0 var(--admin-tree-step) !important;
 }
 
 .admin-sidebar-tree__node {
@@ -89,39 +85,21 @@
     pointer-events: none;
 }
 
-.admin-sidebar-tree__node[data-admin-site-section-depth="0"]::before {
+.admin-sidebar-tree__node::before {
     top: 0;
     bottom: 0;
-    left: calc(var(--admin-tree-top-trunk-x) - var(--admin-tree-top-indent));
+    left: calc(var(--admin-tree-trunk-x) - var(--admin-tree-step));
     width: 1px;
 }
 
-.admin-sidebar-tree__node[data-admin-site-section-depth="0"].admin-sidebar-tree__node--last::before {
+.admin-sidebar-tree__node.admin-sidebar-tree__node--last::before {
     bottom: calc(100% - (var(--admin-tree-row-height) / 2));
 }
 
-.admin-sidebar-tree__node[data-admin-site-section-depth="0"]::after {
+.admin-sidebar-tree__node::after {
     top: calc(var(--admin-tree-row-height) / 2);
-    left: calc(var(--admin-tree-top-trunk-x) - var(--admin-tree-top-indent));
-    width: calc(var(--admin-tree-top-indent) - var(--admin-tree-top-trunk-x));
-    height: 1px;
-}
-
-.admin-sidebar-tree__node:not([data-admin-site-section-depth="0"])::before {
-    top: 0;
-    bottom: 0;
-    left: calc(var(--admin-tree-nested-trunk-x) - var(--admin-tree-nested-indent));
-    width: 1px;
-}
-
-.admin-sidebar-tree__node:not([data-admin-site-section-depth="0"]).admin-sidebar-tree__node--last::before {
-    bottom: calc(100% - (var(--admin-tree-row-height) / 2));
-}
-
-.admin-sidebar-tree__node:not([data-admin-site-section-depth="0"])::after {
-    top: calc(var(--admin-tree-row-height) / 2);
-    left: calc(var(--admin-tree-nested-trunk-x) - var(--admin-tree-nested-indent));
-    width: calc(var(--admin-tree-nested-indent) - var(--admin-tree-nested-trunk-x));
+    left: calc(var(--admin-tree-trunk-x) - var(--admin-tree-step));
+    width: calc(var(--admin-tree-step) - var(--admin-tree-trunk-x) - var(--admin-tree-connector-gap));
     height: 1px;
 }
 
@@ -143,7 +121,7 @@
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: var(--admin-tree-icon-slot) var(--admin-tree-disclosure-slot) minmax(0, 1fr);
+    grid-template-columns: var(--admin-tree-step) var(--admin-tree-step) minmax(0, 1fr);
     min-width: 0;
     min-height: var(--admin-tree-row-height);
     align-items: center;
@@ -151,7 +129,7 @@
 
 .admin-sidebar-tree__icon-link,
 .admin-sidebar-tree__node-icon {
-    width: var(--admin-tree-icon-slot);
+    width: var(--admin-tree-step);
     height: var(--admin-tree-row-height);
 }
 
@@ -197,8 +175,8 @@
     position: relative;
     z-index: 2;
     display: grid;
-    width: var(--admin-tree-disclosure-slot);
-    min-width: var(--admin-tree-disclosure-slot);
+    width: var(--admin-tree-step);
+    min-width: var(--admin-tree-step);
     height: var(--admin-tree-row-height);
     place-items: center;
 }
@@ -237,7 +215,7 @@
 .admin-sidebar-tree__node-label-static {
     min-width: 0;
     min-height: var(--admin-tree-row-height);
-    padding: 0 .5rem 0 .1rem !important;
+    padding: 0 .5rem 0 var(--admin-tree-label-inset) !important;
     gap: .5rem !important;
     align-items: center;
     border: 0 !important;
