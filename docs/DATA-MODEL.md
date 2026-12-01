@@ -18,62 +18,46 @@ PostgreSQL is authoritative for editorial state. Canonical uploaded originals ar
 
 ### `site_sections`
 
-`SiteSection` is the persisted public-site/navigation tree projection.
+[`SiteSection`](../app/Models/SiteSection.php) stores the one typed Page and navigation hierarchy. A record's `type` is one of Gallery, Journal, Custom Page or navigation-only Group Node. **Home is not a fifth Page type:** the one protected root record has `is_home=true`, is always Published and top-level, owns no slug (fixed `/`), and cannot be deleted or converted to a Group Node. Its existing `type` and `template` determine whether it uses a native Gallery (Standard/Hero Artworks), Journal (Blog/Exhibitions) or Custom Page editor; there is no parallel Home content store.
 
-Every public SiteSection, including Home, may independently enable a content
-heading. The common fields are `content_heading_enabled`,
-`content_heading_override` (nullable), `content_heading_alignment`
-(left/center/right) and `content_heading_divider`
-(none/thin/subtle/strong/dotted). All pages start without a content heading.
-The separate `committed.site_sections` schema mirrors the new columns for
-publication, restore and audit comparison. Changing a content heading never
-changes the navigation label, title, slug or publication state.
+Persisted Page identity includes title and optional distinct `navigation_label`, URL slug for non-Home content Pages, `parent_id`, typed `template`, state, explicit position and (where appropriate) Gallery foreign reference. The hierarchy is not a generic unlimited-depth component tree: only an eligible ordinary root Page may contain one level of normal child Pages; embedded Custom Page child Page ownership is constrained by its persisted component reference. A Group Node is navigation-only and cannot be made an arbitrary nested Page. The real [`SiteSectionOrderService`](../app/Domain/Content/SiteSectionOrderService.php) owns position/reparenting; a drag indicator alone is not a stored relationship.
 
+Every real content Page, including Home, may independently enable a native content heading. Fields include `content_heading_enabled`, `content_heading_mode`, optional `content_heading_override`, left/center/right alignment and none/thin/subtle/strong/dotted divider. The `SitePageHeading` owner validates their presentation; heading changes do not rename a Page, rewrite navigation labels or publish it. A corresponding Committed table mirrors tracked Page fields, without making Working edits instantly public.
 
-Persisted concepts include typed node kind, optional Journal template, title/navigation label, optional public slug, publication state, explicit position, optional parent and optional Gallery persistence reference.
+**Home-specific independent settings:**
 
-Supported runtime node types:
+- `show_in_navigation` controls whether the published Home Page is linked in the Public menu. It does **not** change Home's fixed `/` route or published state.
+- `public_site_gate` may be enabled **only on Home while its type is Custom Page**. The public route middleware redirects gated public content routes back to Home; this setting is **not** an archived Skip Home/redirect-target contract. It does not by itself replace server media, Preview, robots or sitemap authorization.
+- Home follows its *chosen native Page editor* for content, layout, Gallery Hero and Journal/Custom Page media; it has no independent Home metrics, Under Construction template, List-child store or media-reference table.
 
-- **Home** — singleton root;
-- **Gallery** — public Artwork collection backed by `ArtworkCategory`;
-- **Journal** — Blog or Exhibitions presentation;
-- **Custom Page** — structured component page;
-- **Navigation Node** — navigation-only grouping.
+### Historical `home_presentation_settings` — retired, not live
 
-Contact is not a Site Node type. CV/Vita is composed through Custom Page content.
-
-### `home_presentation_settings`
-
-One canonical Home presentation record owns the active Home template and its configuration.
-
-Supported **content templates**:
-
-- Artwork;
-- Under Construction;
-- Custom.
-
-`skip_home` and `skip_target_section_id` form a separate Home routing contract owned by `HomeRoutingSettingsService`. The legacy `HomeTemplate::SkipHome` enum case exists for migrating historical data; it is **not** a current selectable content template.
-
-Under Construction/Custom configuration stores ordered components following
-the shared Custom Page component contract, including List/Contact children,
-canonical Divider variants and per-level publication state. Image/List media
-references point to `MediaAsset` IDs; Text/List body fields may contain
-canonical Rich Text `media:<id>` references. The active template still owns
-its configuration independently of other Home templates.
-
-Heading and Rich Text intentionally share persisted component type `text`; editor-only subtype state must not become another storage format.
+The older `home_presentation_settings`, `HomePresentationSetting`, `HomeRoutingSettingsService` and `skip_home`/`skip_target_section_id` data describe **historical migrations and archived source**, not today's runtime Home. The old Artwork/Under Construction/Custom/Skip Home split is not a supported current content template. Do not generate editor/form/Media reference code for that removed store. Old snapshots may retain evidence of it; they do **not** automatically become restorable into the native Home Page without an explicit valid compatibility projection.
 
 ### `custom_page_settings`
 
-One-to-one with a Custom Page Site Node.
+One record belongs to a Custom Page `SiteSection` and stores **one canonical ordered `blocks` JSON document**. [`CustomPageSetting::COMPONENT_TYPES`](../app/Models/CustomPageSetting.php) currently defines exactly **11** supported types:
 
-`blocks` is an ordered JSON list of supported structured components. Component and child ordering is explicit. Direct Image components reference `MediaAsset`; Text/List rich text uses canonical `media:<id>` references.
+```text
+image          video            text          layout
+empty_space    gallery          hero_artworks exhibitions
+blog           contact          legal_disclaimer
+```
 
-### `journal_settings`
+Every component has a stable ID and its own stored visible/published and heading state. **Layout** contains named, stable area IDs, row/column and gap/width configuration; other components refer to areas by `layout_area_id` in the same **flat serialized document**. A recursive view `layoutProjection()` can render those relationships, but no second Layout-children table, Image-child Repeater or persisted nested media store exists. The active standalone List/Divider child editor is removed.
 
-One-to-one with a Journal Site Node. Stores collection-level title/introduction independently from entries.
+Direct Image and Video components use canonical `MediaAsset` IDs; Text/Legal Rich Text can refer to saved `media:<id>` IDs in historical Markdown or current sanitized visual HTML. `empty_space` occupies real layout height with `px` or `vh` validation but has no MediaAsset, text heading or new SQL table. Contact is **one component** with enabled Public Email, Social and Form options, not independent sortable child rows.
 
-The SiteSection's Journal template determines the active Blog/Exhibitions workspace/public projection. Switching the template is **non-destructive**: BlogPost and Exhibition rows belonging to that Journal may coexist as retained inactive content. They are not converted/deleted merely because the active template changes.
+Embedded `gallery`, `hero_artworks`, `blog` and `exhibitions` components link a **real Page** through `page_id` with the appropriate type/template. The child Page owns its actual Gallery/Journal content and media; the component is an ordered placement/reference, not a duplicate content database. Historical `custom_page_modules` remains a Publication-tracked compatibility table but does **not** become today's parallel component/editor model.
+
+The [Structured Components contract](architecture/structured-components.md) owns normalization, true edit-target identity, layout validation, child Page lifecycle, Working Preview and public projection. Never infer that merely saving a component or assigning an area grants a Public media URL.
+
+### `journal_settings` and `gallery_hero_settings`
+
+`journal_settings` stores Journal-level defaults independently of actual Blog/Exhibition entries, including the default playback and Viewer settings. The parent Page's `JournalTemplate::Blog` or `JournalTemplate::Exhibitions` chooses which preserved family is currently displayed; switching template does **not** delete or migrate inactive entries. Per-usage Video Show/Hide/Inherit may override the enabled Journal default.
+
+`gallery_hero_settings` is the native Gallery Hero's tracked settings record associated with its real Gallery `SiteSection`. Hero candidates and published media references belong to the existing Gallery/Hero owners, not the retired Home settings or a copied Artwork table. Normalization of Gallery/Journal/Custom Page components remains owned by their own Domain services.
+
 
 ## Gallery and Artwork
 
