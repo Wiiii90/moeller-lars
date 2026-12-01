@@ -57,7 +57,8 @@
                     if (! trigger || ! panel?.matches(':popover-open')) return
 
                     const bounds = trigger.getBoundingClientRect()
-                    const scrollport = trigger.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                    // A parent popover has its own bounds in the browser's top layer.
+                    const scrollport = trigger.closest('[popover]:popover-open, .admin-visual-stage__field-scroll, .fi-modal-content')
                     if (scrollport) {
                         const visible = scrollport.getBoundingClientRect()
                         // Dismiss when the trigger has scrolled out of view.
