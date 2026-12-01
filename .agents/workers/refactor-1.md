@@ -27,3 +27,18 @@
 - **Positive evidence:** `ArtworkDate` handles canonical `year`/`month`/`day`; `PublicationSnapshot` centralizes published table lists; reusable `AdminPanelControl` exists for Admin panels.
 - **Verification:** source/document read only, repository compare, no tests or browser run, no whole-repository audit. These are targeted architecture observations, not exhaustive defects or completed acceptance.
 - **Next:** Continue collecting architecture observations; only on separate user authorization choose bounded owner and direct consumers, reconcile current Dev sources, then make behavior-preserving changes on `refactor`. No source sync, tests, deploy or merge authorized.
+
+
+## Performance observation handoff — 2026-12-01
+
+Read-only targeted inspection of `dev@bad5afbd0f5349384b887668eccbd652d0cfdaa7`; cross-checked intervening changes before the handoff. No application edits, runtime/browser tests or whole-repository sweep.
+
+- **Catalog fields:** `AdminControl::catalogCombo` eagerly executes values callback during schema construction (Material, Venue, Organizer full name-list queries); shared `admin-catalog-combo.blade.php` re-parses the full JSON list on each typed input and re-filters in reactive `matches`. Real repeated operations, but actual latency not measured. Coordinate with Dev Workers 1/4/8; never regress the recently stabilized shared combobox/popup semantics.
+- **Admin Preview:** `admin-live-preview.js::refreshPreview` sets a cache-busted iframe `src` for updates, triggering a full Public document load; geometry animation-frame throttling does not coalesce iframe navigation. Stage draft comparators skip some unchanged snapshots. Measure actual event/network duplication before proposing an edit; preserve current draft, navigation and scroll semantics.
+- **Journal Exhibition:** `JournalWorkspace::loadExhibitions` eager loads full matching collection plus media relations, sorts via `ExhibitionChronology::order`, then paginates in memory. Potentially unbounded growth; chronology order must be preserved.
+- **Public navigation:** `PublicNavigationService::items` fetches all `CustomPageSetting.blocks` to exclude embedded pages on each Public render; repeated on normal public page switches and preview. Preserve committed/preview identity and owner gating.
+- **Gallery Admin:** `GalleryWorkspaceDataProjection::loadGalleryDataset` reloads the full Artwork/media projection after mutations, distinct from filtered presentation; preserve readiness and committed URL semantics.
+- **Existing safeguards:** Public SPA initialization has page-scoped disposers, preview observers clean up, `MediaAssetSelect` paginates media results (16 initial/30 subsequent) and debounces search. No evidence of global listener leaks or Storage picker repeated requests from source alone.
+- **Handoff:** Added a bounded, non-disruptive observation to active `dev/.agents/workers/dev-5.md` at commit `c156813c3a430b96c640f96da263a930cd7fa7de`; verified Dev Worker 5 lease 53 and unchanged active Storage Next. Any future repair requires scoped source/consumer review and coordination with active feature owners. Validation timing and query counts remain unmeasured.
+
+- **Current Refactor state:** observations and handoff only; no source synchronization, refactor implementation, browser/test execution, merge, CI or deployment authorized.
