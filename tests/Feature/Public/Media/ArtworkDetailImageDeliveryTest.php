@@ -149,7 +149,9 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
         $this->get($newPreview)
             ->assertOk()
             ->assertHeader('X-Sendfile', $disk->path($newArtifact->storage_key))
-            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-store, private');
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-store, private')
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
+            ->assertHeaderMissing('tdm-reservation');
 
         $mediaUrls[] = [$oldPublic, $newPublic, $newPreview, $oldArtifact, $newArtifact];
     }
@@ -172,7 +174,9 @@ it('renders selected rights thumbnail URLs and restricts original and thumbnail 
         $this->get($newPublic)
             ->assertOk()
             ->assertHeader('X-Sendfile', $disk->path($newArtifact->storage_key))
-            ->assertHeader('ETag', '"'.$newArtifact->sha256.'"');
+            ->assertHeader('ETag', '"'.$newArtifact->sha256.'"')
+            ->assertHeader('tdm-reservation', '1')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
         $disk->assertExists($oldArtifact->storage_key);
     }
 
