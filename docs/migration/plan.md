@@ -132,20 +132,7 @@ Detailed admin UI expectations are in [Admin UI contract](../admin/ui.md).
 
 ## 8. Release-candidate validation
 
-For an exact candidate SHA:
-
-1. complete appropriate repository verification;
-2. produce/verify exact immutable image;
-3. update isolated Validation through platform contract;
-4. verify `/app-release.json` identity;
-5. apply required forward migrations;
-6. run `php artisan media:verify`;
-7. run `legacy:validate` when frozen migration dataset is part of the gate;
-8. run smoke checks;
-9. perform required public/admin browser acceptance;
-10. classify blockers before cutover consideration.
-
-A green validator/CI run is not browser/editorial acceptance.
+For the exact accepted candidate, complete repository verification and immutable image qualification, then update protected Validation only under its separate authorization and data-preservation contract. Follow the [canonical release validation checks](../operations/release.md#validation-checks) for deployed identity, migration state, media/provenance, smoke, authentication and runtime/browser evidence. Classify blockers before [#39](https://github.com/Wiiii90/moeller-lars/issues/39) consideration; a green validator or Continuous Integration (CI) run is not editorial approval.
 
 ## 9. Representative browser acceptance
 
@@ -192,14 +179,12 @@ Cutover is explicit platform/operator action and never triggered merely by mergi
 
 At application-contract level, [#41](https://github.com/Wiiii90/moeller-lars/issues/41) verifies the approved candidate while the platform owns the actual traffic switch and rollback:
 
-1. preserve pre-change recoverable state;
-2. deploy exact approved immutable image;
-3. run required migrations once under platform gate;
-4. attach the **independently restored and verified** Production database/media derived from the approved Validation snapshot;
-5. verify release identity + `/up`;
-6. run media/application smoke checks;
-7. switch/confirm public traffic only after checks succeed;
-8. retain rollback capability through stabilization.
+1. Preserve the pre-change recoverable state.
+2. Attach the **independently restored and verified** Production database/media derived from the approved Validation snapshot to the intended isolated, non-serving target.
+3. Attach the exact approved immutable image; inspect the target's migration state and apply only required forward migrations under the authorized platform gate. Never migrate an unrelated database and then replace it with an unverified dataset.
+4. Verify release identity, health, resulting database/media state and the application smoke/functional checks under the [release contract](../operations/release.md#validation-checks).
+5. Switch/confirm public traffic only after the separate application and platform approvals and checks succeed.
+6. Retain rollback capability through stabilization.
 
 The application never mutates/reimports the legacy application automatically.
 

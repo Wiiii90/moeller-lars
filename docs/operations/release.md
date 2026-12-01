@@ -156,7 +156,7 @@ The [root Changelog index](../../CHANGELOG.md) links technical release-note Mark
 
 Before **approving** a candidate, review the release version/date/SHA, manifest entry, actual notes and artist-facing Announcement, then verify the in-Dashboard link. Current source tests for manifest/file consistency are **authored, not executed here**, and a code-owned note becoming visible on Validation is not itself a Production release. No CI/cron release-note generator is specified by this document.
 
-## Forward schema qualification for cutover
+## Current media/appearance schema qualification for cutover
 
 The [migration plan](../migration/plan.md#forward-migration-qualification) owns the exact-candidate forward compatibility gate and protected editorial data boundary. Review the [schema evolution trace](../architecture/schema-evolution.md) for historical/source evidence, including optional rights artifacts and Gallery/Appearance changes. No source-only review establishes deployed migration state or authorizes a rehearsal on protected Validation.
 
@@ -180,10 +180,7 @@ Authoritative non-reproducible state:
 
 For the initial Production cutover, the approved and frozen **artist-curated protected Validation content plus matching originals** are the intended data source. Restore/reconstruct them independently into Production after explicit environment-specific sanitation and verify. Ordinary Validation preview deployments must not reset editorial work; old Legacy remains provenance rather than a new mandatory final import. See [MIGRATION-PLAN.md](../migration/plan.md#6-protected-validation-and-editorial-authority) and [#209](https://github.com/Wiiii90/moeller-lars/issues/209).
 
-Generated/rebuildable state:
-
-- media variants;
-- Laravel caches/views and other disposable runtime caches.
+Recovery-critical generated state is distinct from disposable caches. Preserve the canonical required image thumbnails, video posters and any selected/retained rights artifacts with their matching registry, Publication and recovery state, or establish an explicitly verified recovery method that reproduces the required identity and bytes. A new arbitrary derivative is not interchangeable with an immutable referenced revision. Laravel caches/views and other disposable runtime caches can be rebuilt. See the [Media contract](../media.md) for the current variant and cleanup rules.
 
 The platform chooses actual Production/Validation mount paths.
 
@@ -235,27 +232,28 @@ The [source-based application-runtime analysis](../architecture/application-runt
 
 For an exact deployed candidate:
 
-1. verify `/app-release.json` expected Git SHA;
-2. confirm `/up`;
-3. inspect/apply required forward migrations;
-4. run `php artisan media:verify`;
-5. run `legacy:validate` only when frozen migration data is part of the gate;
-6. run application smoke contract;
-7. perform required public/admin browser acceptance;
-8. when authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional MFA enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs.
+1. Record the approved source identity, actual immutable image digest and the deployed release marker; verify that the expected 40-character Git SHA is returned by `/app-release.json` through the intended ingress. Do not equate image metadata with the HTTP response. A missing/mismatched marker requires a platform/application boundary investigation, not silent acceptance.
+2. Confirm `/up` and inspect the database migration state. Apply only the required forward migrations through the separately authorized deployment procedure against the explicitly identified target database; verify the resulting state before activation.
+3. Run `php artisan media:verify` and classify the reported per-asset failures. In current source the command walks the application MediaAsset catalog, checks recorded size, SHA-256 checksum and content MIME of originals/variants, and requires usable previews for available images/videos. It emits JSON with `ok`, `checked` and `failures`, returning a nonzero exit on failure. Missing logically deleted or stale files can be permitted by the integrity checker; a green result alone does not establish that every retained LIVE/History reference, selected rights artifact or uncatalogued physical file is accounted for. Verify those boundaries separately for recovery.
+4. Run `legacy:validate <manifest>` only when frozen migration provenance is part of the gate, and distinguish reviewed artist changes from unexplained discrepancies.
+5. Run the existing [release smoke script](../../scripts/release-smoke.sh). Its scope is migration-status command execution and successful HTTP responses for `/up` and `/`; it does not assert release-marker identity, that every migration is applied, media integrity or complete browser behavior.
+6. Verify current tracking/reporting configuration independently, including the actual startup/response behavior where the current Matomo flags and legacy boot guard differ.
+7. Perform required public/admin browser acceptance, and the actual runtime checks for storage admission, required maintenance, Contact delivery, Analytics and optional rights rollout applicable to the candidate.
+8. When authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional multi-factor authentication (MFA) enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs. The initial Production candidate additionally requires the full [#39](https://github.com/Wiiii90/moeller-lars/issues/39) authentication/runtime proof irrespective of whether the last code diff touched those files.
 
-CI, migrations and health are evidence; none alone is complete product acceptance.
+**Evidence boundary:** Source cross-check through `dev@f93688ced0ee8145f29c3e4a7819151883c875dd`; no deployed marker, health, migration, media, smoke or browser result was produced by this review. Continuous Integration (CI), migrations and health are distinct evidence; none alone is complete product acceptance.
 
 ## Restore verification
 
-After platform restore orchestration attaches a consistent recoverable DB/media point:
+After platform restore orchestration attaches a consistent recoverable database/media point to an isolated target:
 
-1. keep target out of public service;
-2. attach exact application release;
-3. inspect migration state;
-4. run media verification;
-5. run application smoke checks;
-6. regenerate/verify required derivatives before activation.
+1. Keep the target out of public service and verify its identity and isolation.
+2. Attach the exact compatible application release; inspect migration state before any separately approved forward migration.
+3. Verify originals, canonical required thumbnails/video posters and retained/selected rights artifacts against their registry and checkpoint identity; run media verification and check LIVE/Working/history references separately.
+4. Run the application smoke and relevant functional/runtime checks, including the approved editorial/data reconciliation when preparing the cutover target.
+5. A missing mandatory preview or selected immutable artifact blocks activation until recovered from matching backup or an explicitly reviewed recovery procedure. No public-request regeneration or retired one-time thumbnail conversion service is an accepted fallback.
+
+Preserve a recoverable pre-change state and the evidence of this isolated restoration before activating the target.
 
 ## Rollback
 
