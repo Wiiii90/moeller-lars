@@ -127,9 +127,13 @@ The Legal Disclaimer component is likewise one existing Custom Page component re
 
 ## General settings
 
-`PublicContentSetting::general()` is the canonical fixed site-wide settings record for favicon/site identity media reference, public email/visibility, private Contact recipient, social links, default copyright/global legal text.
+[`PublicContentSetting::general()`](../app/Models/PublicContentSetting.php) is the existing fixed site-wide settings row. It owns site identity/favicon media, public contact email/visibility, the private Contact delivery recipient, authored Social links, inherited copyright and five distinct Legal content fields. SMTP, DKIM, TLS, infrastructure credentials and mail relay secrets remain **runtime configuration**, not public editorial database fields. ContactMessage submissions and Admin account secrets are not another `PublicContentSetting` data source.
 
-SMTP/DKIM/TLS/runtime secrets are not stored here.
+**Current Appearance has five optional paint families in this same tracked row:** Global Background (`background_*`), Title text (`header_name_*`), Menu Background (`menu_background_*`), Divider text/line paint (`header_divider_paint_*`) and Page Background (`page_background_*`). Each validates one Solid/Linear/Radial/Conic mode with the existing color values, 2–12 sorted color stops and mode-specific angle/center/repeat fields. Turning a family off stores `off:<mode>` in its existing mode column while preserving authored parameters, not a second Boolean table. Page alone may use active `transparent`. `frame_style` now exposes **Plain** or **Backing**; older `layered`/`continuous`/`contours` values are normalized on historical *reads*, not newly selectable designs.
+
+The single [`PublicAppearance`](../app/Domain/Content/PublicAppearance.php) projection validates both Admin Working Preview and the authorized LIVE Public CSS/nonce values. General is the only global paint editor; a Gallery/Artwork Page may apply its existing separate presentation override, but this does not create another General row or a generic per-Page paint database. [Admin controls](admin/controls.md#public-appearance-controls) and [Public Appearance](public/site.md#global-public-appearance-surfaces) own exact editor/renderer semantics.
+
+
 
 ## Media
 
@@ -203,11 +207,17 @@ Laravel user/session/cache/job tables support authenticated administration/runti
 - deleting/pruning a notification never deletes related Activity/audit or Publication history;
 - explicit Storage reclamation may remove bounded Undo and older restore payload roots, but never Activity events or Publication checkpoint metadata.
 
-## Forward source delta (dev@434975e1bd09; not applied on Validation)
+## Forward schema and runtime provenance
 
-The current `dev` migration set adds `media_rights_artifacts` (immutable bytes, revision, SHA-256, size, MIME, source MediaAsset) and `media_rights_artifact_selections` (scope, role, source and artifact identity). These optional rights files are not replacements for `media_assets` or `media_variants`, and their Working/Checkpoint selection is a separate Publication concern.
+**Source-only snapshot through `dev@572d52c9` (1 December 2026):** The repository contains forward migrations affecting both `public` Working and `committed` LIVE application tables. This statement does **not** establish that the migrations ran on any local Preview, Validation or Production database. Actual applied state, schema parity, existing artist data and rights artifact flags require independent operator-approved PostgreSQL/HTTP evidence. Do not retain earlier “not applied on Validation” declarations as if the application repo could know the live migration table.
 
-Gallery `artwork_categories` now carries Source migrations for `landscape_detail_enabled`, `portrait_detail_enabled`, `artwork_page_surface_mode`, `edge_navigation_mode`, `artwork_divider`, `sort_mode`, `video_sound_enabled`, `show_artwork_information`, `show_media_credits`, `show_media_copyright` and `caption_layout` (plus inert legacy `landscape_detail_scale`). Public/Committed `public_content_settings` gain global paint surfaces with multi-stop gradients, responsive header/divider controls and `frame_style`. The relevant Gallery changes also extend `committed.artwork_categories` on PostgreSQL. The portrait opt-in defaults to off. The surface mode defaults to `inherit` (Follow General) and also allows `joined` (No gap) and `separate` (Separate Surface), scoped to individual Artwork detail pages of the Gallery; it does not replace General's saved setting or add a new Public surface mechanism. These are **forward code migrations**, not an observation of the artist's protected Validation schema. See the single [schema-evolution owner](architecture/schema-evolution.md).
+Gallery `artwork_categories` keeps existing Artwork sort, inclusion, Viewer, edge navigation, spacing/caption, portrait/landscape fit, sound and copyright options. Historical inert fields such as `landscape_detail_scale` may remain for compatibility, but they are **not** active public CSS controls. `GalleryPresentation` and `GalleryEditorialService` define what persists and which changes are true no-ops; Gallery entries are not cloned into Home or Journal tables. The direct-source [Gallery/Artwork trace](architecture/artwork-gallery-publication.md) owns the publication readiness and actual Viewer sequence.
+
+Important later forward changes include the native Home `is_home` identity, canonical Gallery Hero settings, flat Custom Page Layout and historical block conversion, nullable per-usage Journal Video control with its Journal default, independent Exhibition Description visibility, removal of `show_vernissage`, optional date-free Exhibition Vernissage text, and Artwork `description_enabled` default true. Their historical migration files remain **immutable source-era operations** and must not be changed merely to resemble the latest Models. Current [`PublicationSnapshot::TABLES`](../app/Domain/Publication/PublicationSnapshot.php) has **16 tracked application tables**, but their identities differ from the original 29 August 2026 16-table list (which still contained now-retired Home/CV stores). Explicit Media Rights artifact selection is an independent revision mechanism, not a silent 17th tracked application table.
+
+A known **source-only migration self-containment risk** remains in the historical 15 September restorable-version backfill: it refers to the later mutable `PublicationSnapshot::TABLES` instead of preserving its own source-era table membership. Whether a fresh disposable `migrate:fresh` actually fails or produces incompatible version hashes was **not tested** here; [Schema Evolution](architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) owns the exact case and a separate authorized isolated PostgreSQL gate.
+
+
 
 ## Migration boundary
 
