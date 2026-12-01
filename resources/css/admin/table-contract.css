@@ -1025,29 +1025,27 @@ body.sorting .admin-hierarchy:has(.sortable-ghost[data-hierarchy-can-nest="true"
     margin-inline-start: calc(-1 * (var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column)));
 }
 
-/* The native ghost is hidden by Alpine; indicate root placement in BOTH
- * tables using the actual receiving group's direct ghost, not hover. */
-body.sorting .admin-pages__root-rows
-    > .admin-hierarchy__group:has(+ .sortable-ghost)::after {
-    content: "";
-    position: absolute;
-    z-index: 2;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    border-bottom: 1px solid var(--admin-line-strong);
-    pointer-events: none;
-}
-body.sorting .admin-pages__root-rows:has(> .sortable-ghost:first-child) {
+/* Paint the existing horizontal divider at the actual root insertion
+ * placeholder, not a neighbouring group. Alpine hides the ghost with
+ * inline opacity; reveal only this divider and keep the row's contents
+ * transparent. Opacity does not change hit testing or slot geometry.
+ * A ghost inside a child receiver retains the native nesting opening. */
+body.sorting .admin-pages__root-rows > .sortable-ghost[data-hierarchy-sort-item] {
     position: relative;
+    opacity: 1 !important;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
 }
-body.sorting .admin-pages__root-rows:has(> .sortable-ghost:first-child)::before {
+body.sorting .admin-pages__root-rows > .sortable-ghost[data-hierarchy-sort-item] > * {
+    opacity: 0 !important;
+}
+body.sorting .admin-pages__root-rows > .sortable-ghost[data-hierarchy-sort-item]::before {
     content: "";
     position: absolute;
     z-index: 2;
+    inset-inline: 0;
     top: 0;
-    right: 0;
-    left: 0;
     border-top: 1px solid var(--admin-line-strong);
     pointer-events: none;
 }
