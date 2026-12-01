@@ -1838,11 +1838,12 @@ html.public-preview--embedded {
     /* The Gallery lane starts on the text-column axis. Only the vertical
        spacing belongs here: moving modes must keep their canonical centered
        margin-inline:auto within that lane. */
+    --journal-gallery-image-limit: 28rem;
     margin-block: 1.7rem 0;
     padding-block: .3rem .65rem;
 }
 .exhibitions-page .journal-entry-gallery img {
-    max-height: 28rem;
+    max-height: var(--journal-gallery-image-limit);
     object-fit: contain;
 }
 .exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
@@ -1852,8 +1853,8 @@ html.public-preview--embedded {
 .exhibitions-page .journal-entry-gallery--grid {
     grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
 }
-.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) img {
-    max-height: 24rem;
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+    --journal-gallery-image-limit: 24rem;
 }
 @container (max-width: 34rem) {
     .exhibition-entry {

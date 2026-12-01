@@ -79,7 +79,6 @@
 }
 
 .rich-text img:not(.rich-text__media) {
-    width: auto;
     max-width: min(100%, 34rem);
 }
 
@@ -224,7 +223,6 @@
 .rich-text__image img {
     display: block;
     max-width: 100%;
-    width: auto;
     height: auto;
     margin: 0;
 }

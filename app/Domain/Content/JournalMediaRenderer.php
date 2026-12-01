@@ -5,6 +5,7 @@ namespace App\Domain\Content;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\JournalEntryMedia;
 use App\Models\JournalSetting;
 use App\Models\Exhibition;
@@ -121,12 +122,41 @@ final class JournalMediaRenderer
                 .'></video>'
             : '<img src="'.e($this->media->variantUrl($variant)).'" alt="'.e($alt).'"'.$dimensions
                 .' loading="'.($priority ? 'eager' : 'lazy').'" decoding="async" fetchpriority="'.($priority ? 'high' : 'auto').'"'.$viewerAttributes.'>';
-        $figure = '<figure class="'.e($class).'">'
+        $sizeAttributes = '';
+        if ($showCaption && $caption !== '') {
+            $displayVariant = $isVideo ? $posterVariant : $variant;
+            $displayWidth = (int) ($displayVariant?->getAttribute('width') ?? 0);
+            $displayHeight = (int) ($displayVariant?->getAttribute('height') ?? 0);
+            $sizeAttributes = $this->captionSizeAttributes($displayWidth, $displayHeight);
+        }
+        $figure = '<figure class="'.e($class).'"'.$sizeAttributes.'">'
             .$element
             .($showCaption && $caption !== '' ? '<figcaption>'.e($caption).'</figcaption>' : '')
             .'</figure>';
 
         return new HtmlString($figure);
+    }
+
+    /** Reuse the Public head's nonce-authorized component-style stack. */
+    private function captionSizeAttributes(int $width, int $height): string
+    {
+        $nonce = request()->attributes->get(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
+        if ($width <= 0 || $height <= 0 || ! is_string($nonce) || $nonce === '') {
+            return '';
+        }
+
+        $size = $width.'x'.$height;
+        $key = 'journal-media-size-'.$size;
+        $view = view();
+        if (! $view->hasRenderedOnce($key)) {
+            $view->markAsRenderedOnce($key);
+            $ratio = number_format($width / $height, 10, '.', '');
+            $view->startPush('public-component-styles', '<style nonce="'.e($nonce).'">'
+                .'.journal-entry-media[data-journal-media-size="'.$size.'"]{--journal-media-natural-width:'.$width.'px;--journal-media-aspect:'.$ratio.';}'
+                .'</style>');
+        }
+
+        return ' data-journal-media-size="'.$size.'"';
     }
 
     /**

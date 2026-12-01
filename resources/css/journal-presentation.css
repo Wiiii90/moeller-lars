@@ -78,6 +78,22 @@
     width: auto;
 }
 
+/* Canonical thumbnail/poster dimensions reserve the constrained track even
+   before media decode. The same height limit determines the media width. */
+.journal-entry-gallery:not(:is(.journal-entry-gallery--slideshow, .journal-entry-gallery--carousel)) .journal-entry-media[data-journal-media-size] {
+    --journal-captioned-height-limit: 34rem;
+    width: min(100%, var(--journal-media-natural-width), calc(var(--journal-captioned-height-limit) * var(--journal-media-aspect)));
+}
+
+.journal-entry-gallery:not(:is(.journal-entry-gallery--slideshow, .journal-entry-gallery--carousel)) .journal-entry-media[data-journal-media-size]:has(> img) {
+    --journal-captioned-height-limit: var(--journal-gallery-image-limit, 34rem);
+}
+
+.journal-entry-gallery:not(:is(.journal-entry-gallery--slideshow, .journal-entry-gallery--carousel)) .journal-entry-media[data-journal-media-size] > :is(img, video) {
+    width: 100%;
+    max-height: none;
+}
+
 /* Slideshow and Carousel share a fixed, responsive image stage. Its block
    size never depends on the active image's intrinsic portrait/landscape ratio
    or caption length. The existing gallery modes are intentionally untouched. */

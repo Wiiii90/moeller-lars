@@ -84,7 +84,13 @@ final class ArtistImageLayout extends Extension
             // decode; a long caption may never enlarge an unloaded image.
             $image = $rendered[0];
             if (($metadata['width'] ?? 0) > 0 && ($metadata['height'] ?? 0) > 0) {
-                $image = preg_replace('/\s(?:width|height)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $image) ?? $image;
+                // Match complete attributes, never text inside an ALT or URL.
+                $image = preg_replace_callback(
+                    '/\s+([^\s=\/>]+)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?/',
+                    static fn (array $attribute): string => in_array(strtolower($attribute[1]), ['width', 'height'], true)
+                        ? '' : $attribute[0],
+                    $image,
+                ) ?? $image;
                 $image = preg_replace('/\s*\/?>$/', ' width="'.$metadata['width'].'" height="'.$metadata['height'].'">', $image) ?? $image;
             }
 
