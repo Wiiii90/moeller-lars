@@ -359,11 +359,12 @@ final class AdminRichText
                                 const shell = this.richShell()
                                 const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
                                 let frame = null
+                                let disposed = false
                                 const schedule = () => {
-                                    if (frame !== null || !shell.isConnected || !this.activeRichPanel) return
+                                    if (disposed || frame !== null || !shell.isConnected || !this.activeRichPanel) return
                                     frame = requestAnimationFrame(() => {
                                         frame = null
-                                        if (shell.isConnected && this.activeRichPanel) this.repositionRichPanel()
+                                        if (!disposed && shell.isConnected && this.activeRichPanel) this.repositionRichPanel()
                                     })
                                 }
                                 const onMorph = ({ el, component }) => {
@@ -380,6 +381,7 @@ final class AdminRichText
                                 observer.observe(toolbar)
                                 observer.observe(panel)
                                 shell.__artistRichPanelGeometryCleanup = () => {
+                                    disposed = true
                                     unsubscribe.forEach(off => off())
                                     observer.disconnect()
                                     if (frame !== null) cancelAnimationFrame(frame)

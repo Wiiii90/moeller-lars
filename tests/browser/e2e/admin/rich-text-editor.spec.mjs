@@ -401,6 +401,9 @@ test('Rich Text toolbar edits a real table and persists colors, spacing and undo
         await expect.poll(async () => (await feedback()).some(message =>
             message.status === 'success' && message.title === 'Component saved')).toBe(true);
         afterSave = await readGeometry();
+        // A successful switch must not be a false pass caused by closing the
+        // old tool on autosave or repositioning. It must remain available.
+        await expect(panel(modal, 'Text color')).toBeVisible();
 
         // Direct tool switch: no dismissal, forced click or keyboard
         // substitute to hide a pointer defect after the server update.
