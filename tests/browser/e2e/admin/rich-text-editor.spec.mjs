@@ -344,42 +344,73 @@ test('Rich Text toolbar edits a real table and persists colors, spacing and undo
     await page.keyboard.press('ControlOrMeta+A');
     await shell.getByRole('button', { name: 'Text color', exact: true }).click();
     const hex = panel(modal, 'Text color').getByRole('textbox', { name: 'Hex color' });
-    await hex.fill('#3265ac');
-    await hex.press('Enter');
-    await expect(editable.locator('[data-color="#3265ac"]')).toHaveCount(1);
-
-    // Directly switch tools: do not dismiss the color panel, force a
-    // click, or substitute keyboard activation to hide a pointer defect.
     const spacingTool = shell.getByRole('button', { name: 'Line spacing', exact: true });
+    // Record geometry before and after the actual autosave. The open native
+    // popover can survive a Livewire morph even if its client-owned style is
+    // removed, so a rectangle captured only at timeout is insufficient.
+    const readGeometry = () => spacingTool.evaluate(target => {
+        const rect = element => {
+            if (!element) return null;
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+        };
+        const bounds = target.getBoundingClientRect();
+        const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        const editor = target.closest('.admin-rich-text-editor-shell');
+        const colorTool = editor?.querySelector('[aria-label="Text color"]');
+        const toolbar = colorTool?.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar');
+        const colorPanel = editor?.querySelector('.admin-rich-text-popover[aria-label="Text color"]');
+        const computed = colorPanel ? getComputedStyle(colorPanel) : null;
+        const scrollport = target.closest('.fi-modal-content, .admin-visual-stage__field-scroll');
+        return {
+            viewport: { width: innerWidth, height: innerHeight },
+            spacing: rect(target),
+            colorTool: rect(colorTool),
+            toolbar: rect(toolbar),
+            colorPanel: rect(colorPanel),
+            colorPanelOpen: colorPanel?.matches(':popover-open') ?? false,
+            inline: colorPanel ? {
+                present: colorPanel.hasAttribute('style'),
+                left: colorPanel.style.left,
+                top: colorPanel.style.top,
+                maxHeight: colorPanel.style.maxHeight,
+            } : null,
+            computed: computed ? {
+                position: computed.position, left: computed.left, top: computed.top,
+                right: computed.right, bottom: computed.bottom, margin: computed.margin,
+                transform: computed.transform, translate: computed.translate,
+                maxHeight: computed.maxHeight,
+            } : null,
+            scrollport: rect(scrollport),
+            scrollTop: scrollport?.scrollTop ?? null,
+            hitTag: hit?.tagName ?? null,
+            hitInsideColorPanel: Boolean(colorPanel?.contains(hit)),
+            hitInsideTarget: Boolean(target.contains(hit)),
+        };
+    }, undefined, { timeout: 2000 }).catch(() => null);
+    await expect(hex).toBeVisible();
+    const opened = await readGeometry();
+    const feedback = await observeAdminNotifications(page);
+    let afterSave = null;
     try {
+        await hex.fill('#3265ac');
+        await hex.press('Enter');
+        await expect(editable.locator('[data-color="#3265ac"]')).toHaveCount(1);
+        // Color application is an actual Edit autosave, not just a local
+        // Tiptap mark. Verify the canonical notification before switching.
+        await expect.poll(async () => (await feedback()).some(message =>
+            message.status === 'success' && message.title === 'Component saved')).toBe(true);
+        afterSave = await readGeometry();
+
+        // Direct tool switch: no dismissal, forced click or keyboard
+        // substitute to hide a pointer defect after the server update.
         await spacingTool.click();
     } catch (error) {
-        // Retain only structural geometry in the sanitized failure message.
-        // No document text, field values, cookies or session data.
-        const geometry = await spacingTool.evaluate(target => {
-            const rect = element => {
-                if (!element) return null;
-                const { x, y, width, height } = element.getBoundingClientRect();
-                return { x, y, width, height };
-            };
-            const bounds = target.getBoundingClientRect();
-            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-            const editor = target.closest('.admin-rich-text-editor-shell');
-            const colorTool = editor?.querySelector('[aria-label="Text color"]');
-            const colorPanel = editor?.querySelector('.admin-rich-text-popover[aria-label="Text color"]');
-            return {
-                viewport: { width: innerWidth, height: innerHeight },
-                spacing: rect(target),
-                colorTool: rect(colorTool),
-                colorPanel: rect(colorPanel),
-                colorPanelOpen: colorPanel?.matches(':popover-open') ?? false,
-                scrollport: rect(target.closest('.fi-modal-content, .admin-visual-stage__field-scroll')),
-                hitTag: hit?.tagName ?? null,
-                hitInsideColorPanel: Boolean(colorPanel?.contains(hit)),
-                hitInsideTarget: Boolean(target.contains(hit)),
-            };
-        }, undefined, { timeout: 2000 }).catch(() => null);
-        throw new Error(error.message + '\nRich Text toolbar hit-test geometry: ' + JSON.stringify(geometry), { cause: error });
+        const failed = await readGeometry();
+        // Keep only structural geometry and selected positioning properties.
+        // Put it first so bounded CI error export cannot truncate it away.
+        throw new Error('Rich Text toolbar hit-test geometry: ' +
+            JSON.stringify({ opened, afterSave, failed }) + '\n' + error.message, { cause: error });
     }
     await expect(panel(modal, 'Text color')).toBeHidden();
     await expect(visiblePanels(modal)).toHaveCount(1);
