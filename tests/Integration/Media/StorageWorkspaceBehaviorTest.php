@@ -53,7 +53,7 @@ function storageBehaviorGallery(string $name): ArtworkCategory
 
     SiteSection::query()->create([
         'type' => SiteSectionType::Gallery->value,
-        'template' => null,
+        'template' => 'standard',
         'title' => $name,
         'navigation_label' => $name,
         'slug' => str($name)->slug()->append('-storage-behavior-page-'.$sequence)->toString(),
@@ -223,7 +223,6 @@ it('keeps Journal titles and entry identities intact across structured and Rich 
     foreach (['First', 'Second'] as $name) {
         $post = BlogPost::query()->create([
             'site_section_id' => $journal->id,
-            'slug' => strtolower($name).'-journal-identity',
             'title' => 'Studio — Notes',
             'body' => 'Illustration ![Studio](media:'.$asset->id.')',
             'state' => 'draft',

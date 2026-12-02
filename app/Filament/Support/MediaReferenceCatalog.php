@@ -3,8 +3,8 @@
 namespace App\Filament\Support;
 
 use App\Domain\Content\GalleryTemplate;
-use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\JournalEntryMediaService;
+use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
@@ -194,7 +194,7 @@ final class MediaReferenceCatalog
      * A deletion preview supplies its complete selected asset IDs. Normal
      * Storage listings omit them and do not compute deletion consequences.
      *
-     * @param list<int>|null $deletingAssetIds
+     * @param  list<int>|null  $deletingAssetIds
      * @return list<array<string,mixed>>
      */
     public function references(MediaAsset $asset, ?array $deletingAssetIds = null): array
@@ -267,17 +267,6 @@ final class MediaReferenceCatalog
         }
 
         foreach ($this->contentReferenceRowsByMediaId()[(int) $asset->getKey()] ?? [] as $row) {
-            if ($deletingAssetIds !== null && isset($row['blog_post_id'])) {
-                $post = BlogPost::query()->find((int) $row['blog_post_id']);
-                $nextState = $post instanceof BlogPost
-                    ? $this->journalMedia->blogRichTextStateAfterRemoving($post, $deletingAssetIds)
-                    : null;
-                if ($nextState === 'unpublished') {
-                    $row['impact'] = 'This published Blog will be unpublished because its Rich Text becomes empty.';
-                } elseif ($nextState === 'draft') {
-                    $row['impact'] = 'This scheduled Blog will return to Draft because its Rich Text becomes empty.';
-                }
-            }
             $rows[] = $row;
         }
 
@@ -335,6 +324,7 @@ final class MediaReferenceCatalog
             || $node->galleryTemplate() !== GalleryTemplate::HeroArtworks) {
             return [];
         }
+
         return $this->heroReferencesBySectionId()[(int) $node->getKey()]['media_ids'] ?? [];
     }
 
@@ -362,6 +352,7 @@ final class MediaReferenceCatalog
         return $this->heroReferencesBySectionId = $references;
     }
 
+    /** @return EloquentCollection<int, SiteSection> */
     private function journalNodes(): EloquentCollection
     {
         return $this->nodes()
@@ -522,9 +513,6 @@ final class MediaReferenceCatalog
                 'label' => (string) $entry->getAttribute('title').' — Rich Text image',
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
             ];
-            if ($blog) {
-                $row['blog_post_id'] = (int) $entry->getKey();
-            }
             foreach ($reference['media_ids'] as $mediaId) {
                 $this->appendReferenceRow($rows, $mediaId, $row);
             }
@@ -544,6 +532,7 @@ final class MediaReferenceCatalog
                     'video' => 'Video component',
                     'image' => 'Image component',
                     'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
+                    default => throw new \LogicException('Unexpected media component type.'),
                 };
                 $row = [
                     'reference_key' => 'node:'.$node->getKey().':component:'.($component['id'] ?? $index),

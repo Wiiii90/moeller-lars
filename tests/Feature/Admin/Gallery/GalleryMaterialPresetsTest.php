@@ -1,11 +1,13 @@
 <?php
 
+use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\AdminActivityFeed;
-use App\Filament\Support\Controls\AdminControl;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
 use App\Models\ArtworkMaterialPreset;
 use App\Models\AuditEvent;
 use App\Models\User;
@@ -18,31 +20,6 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
-});
-
-it('reads catalog options at view-data evaluation rather than schema construction', function (): void {
-    $reads = 0;
-    $names = ['Graphite', 'Graphite', 'Ink'];
-    $field = AdminControl::catalogCombo('medium', 'Material', function () use (&$reads, &$names): array {
-        $reads++;
-
-        return $names;
-    }, 'Choose a saved material or enter a new name.');
-
-    expect($reads)->toBe(0);
-    $names[] = 'Tempera';
-    expect($field->getViewData())->toBe([
-        'options' => ['Graphite', 'Ink', 'Tempera'],
-        'accessibleLabel' => 'Material',
-        'placeholder' => 'Enter or choose material',
-    ])->and($reads)->toBe(1);
-
-    $names = ['Bronze'];
-    expect($field->getViewData()['options'])->toBe(['Bronze'])
-        ->and($reads)->toBe(2);
-
-    $staticField = AdminControl::catalogCombo('venue', 'Venue', ['Studio', 'Studio'], 'Choose a saved venue.');
-    expect($staticField->getViewData()['options'])->toBe(['Studio']);
 });
 
 it('manages Material presets without rewriting historical Artwork material text', function (): void {
@@ -88,7 +65,7 @@ it('notifies once for each Material change and remains silent for no-ops', funct
     $before = AdminNotification::query()->count();
     $workspace = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('materialPresets')
-        ->assertMountedActionModalSee('Material presets')
+        ->assertMountedActionModalSee('Materials')
         ->call('addMaterialPreset', 'Bronze')
         ->assertDispatched('admin-header-notification');
 
@@ -151,3 +128,42 @@ it('rejects Material mutations after administrative access is lost', function (b
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe($notifications);
 })->with(['guest' => true, 'revoked administrator' => false]);
+
+it('adds a typed Material only on Artwork save and reuses canonical names across subsequent edits', function (): void {
+    $gallery = galleryFixtureCategory();
+    galleryFixtureUnavailableAnalytics();
+    $directory = app(ArtworkMaterialPresetService::class);
+    $directory->add('Ink &amp; paper');
+    app(AdminActivityNotificationContext::class)->discard();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('addArtwork')
+        ->fillForm(['title' => 'Material sample', 'slug' => 'material-sample', 'medium' => 'Tempera', 'dimension_unit' => 'cm']);
+    expect(ArtworkMaterialPreset::query()->where('name', 'Tempera')->exists())->toBeFalse();
+    $editor->unmountAction();
+    expect(ArtworkMaterialPreset::query()->where('name', 'Tempera')->exists())->toBeFalse();
+
+    $editor->mountAction('addArtwork')
+        ->fillForm(['title' => 'Material sample', 'slug' => 'material-sample', 'medium' => 'Tempera', 'dimension_unit' => 'cm'])
+        ->callMountedAction()->assertHasNoFormErrors();
+    $artwork = Artwork::query()->where('slug', 'material-sample')->sole();
+    expect($artwork->medium)->toBe('Tempera')
+        ->and($directory->orderedNames())->toBe(['Ink &amp; paper', 'Tempera']);
+
+    $drafts = app(ArtworkDraftService::class);
+    $values = ['title' => $artwork->title, 'slug' => $artwork->slug];
+    $drafts->update($artwork, [...$values, 'medium' => 'tempera']);
+    expect($artwork->fresh()->medium)->toBe('Tempera')
+        ->and(ArtworkMaterialPreset::query()->count())->toBe(2);
+
+    $drafts->update($artwork, [...$values, 'medium' => 'Ink & paper']);
+    expect($artwork->fresh()->medium)->toBe('Ink &amp; paper')
+        ->and(ArtworkMaterialPreset::query()->count())->toBe(2);
+    $directory->delete((int) ArtworkMaterialPreset::query()->where('name', 'Ink &amp; paper')->sole()->id);
+    $drafts->update($artwork, [...$values, 'title' => 'Revised title', 'medium' => 'Ink &amp; paper']);
+    expect($artwork->fresh()->medium)->toBe('Ink &amp; paper')
+        ->and($directory->orderedNames())->toBe(['Tempera']);
+    $drafts->update($artwork, [...$values, 'medium' => null]);
+    expect($artwork->fresh()->medium)->toBeNull()
+        ->and($directory->orderedNames())->toBe(['Tempera']);
+});

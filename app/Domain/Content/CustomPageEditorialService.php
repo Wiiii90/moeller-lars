@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminOrderingState;
-use App\Domain\Content\LayoutColumnWidths;
 use App\Models\CustomPageSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -115,7 +114,7 @@ final class CustomPageEditorialService
      * canonical ordered blocks document. This pure operation is also used
      * for the authenticated, non-persisted Stage preview.
      *
-     * @param list<array<string,mixed>> $blocks
+     * @param  list<array<string,mixed>>  $blocks
      * @return list<array<string,mixed>>
      */
     public static function placeRelativeToLayout(array $blocks, int $index, string $placement): array
@@ -166,8 +165,8 @@ final class CustomPageEditorialService
      * their flat indices when a layout is resized. Every content reference
      * remains valid, including when several former cells merge.
      *
-     * @param list<array<string,mixed>> $blocks
-     * @param array<string,mixed> $requested
+     * @param  list<array<string,mixed>>  $blocks
+     * @param  array<string,mixed>  $requested
      * @return list<array<string,mixed>>
      */
     private function reshapeLayout(array $blocks, int $index, array $requested): array
@@ -256,9 +255,9 @@ final class CustomPageEditorialService
      * Native sortable groups place components at the root or inside Layout
      * areas in the same canonical document used by the Public renderer.
      */
-    public function placeLayoutComponent(CustomPageSetting $settings, string $locator, int $position, string $destination): bool
+    public function placeLayoutComponent(CustomPageSetting $settings, string $componentId, int $position, string $destination): bool
     {
-        if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
+        if (! preg_match('/^[a-z0-9-]{8,64}$/i', $componentId)
             || ($destination !== 'root'
                 && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination)
                 && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination)
@@ -266,11 +265,13 @@ final class CustomPageEditorialService
             throw ValidationException::withMessages(['component' => 'Choose a valid layout destination.']);
         }
 
-        return DB::transaction(function () use ($settings, $matches, $position, $destination): bool {
+        return DB::transaction(function () use ($settings, $componentId, $position, $destination): bool {
             $fresh = $this->locked($settings);
+            $index = $fresh->componentIndex($componentId);
+            if ($index === null) {
+                throw ValidationException::withMessages(['component' => 'This component changed. Reload the workspace and try again.']);
+            }
             $blocks = $fresh->components();
-            $index = (int) $matches[1];
-            $this->assertTarget($blocks, $index, $matches[2]);
             $component = $blocks[$index];
             $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
             if ($relative) {
@@ -579,7 +580,7 @@ final class CustomPageEditorialService
             'component_heading_divider' => SitePageHeading::DIVIDERS,
         ];
         if (! array_key_exists($field, $allowed)) {
-            throw new \InvalidArgumentException('Unsupported component heading setting.');
+            throw new InvalidArgumentException('Unsupported component heading setting.');
         }
         if ($field === 'component_heading_enabled') {
             if (! is_bool($value)) {

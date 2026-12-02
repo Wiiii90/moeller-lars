@@ -24,12 +24,12 @@ return new class extends Migration
 
             $schemas = [''];
             if (DB::connection()->getDriverName() === 'pgsql') {
-                DB::statement("ALTER TABLE committed.artwork_categories
+                DB::statement('ALTER TABLE committed.artwork_categories
                     ADD COLUMN artwork_information jsonb NULL,
                     ADD COLUMN media_viewer_enabled boolean NULL DEFAULT true,
                     ADD COLUMN artwork_pages_enabled boolean NULL DEFAULT true,
                     ADD COLUMN viewer_zoom_enabled boolean NULL DEFAULT true,
-                    ADD COLUMN viewer_navigation_enabled boolean NULL DEFAULT true");
+                    ADD COLUMN viewer_navigation_enabled boolean NULL DEFAULT true');
                 DB::statement('ALTER TABLE committed.artworks ADD COLUMN artwork_information_override jsonb NULL');
                 $schemas = ['public.', 'committed.'];
             }

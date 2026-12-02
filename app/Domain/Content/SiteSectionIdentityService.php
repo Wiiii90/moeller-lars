@@ -3,6 +3,7 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
+use App\Models\ArtworkCategory;
 use App\Models\JournalSetting;
 use App\Models\Redirect;
 use App\Models\SiteSection;
@@ -65,8 +66,8 @@ final class SiteSectionIdentityService
             }
 
             if ($type === SiteSectionType::Gallery && $fresh->isHome() && $fresh->getAttribute('artwork_category_id') !== null) {
-                /** @var \App\Models\ArtworkCategory $gallery */
-                $gallery = \App\Models\ArtworkCategory::query()
+                /** @var ArtworkCategory $gallery */
+                $gallery = ArtworkCategory::query()
                     ->whereKey($fresh->getAttribute('artwork_category_id'))->lockForUpdate()->firstOrFail();
                 if ((string) $gallery->getAttribute('name') !== $name) {
                     $gallery->setAttribute('name', $name);

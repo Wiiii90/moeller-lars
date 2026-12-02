@@ -9,7 +9,10 @@ use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\ContactMessage;
+use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
+use App\Models\ExhibitionOrganizerPreset;
+use App\Models\ExhibitionVenuePreset;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
@@ -95,7 +98,8 @@ final class BrowserProfilingSeeder extends Seeder
                 'blocks' => [[
                     'type' => 'text',
                     'published' => true,
-                    'title' => 'Public SPA content '.$number,
+                    'name' => 'Public SPA content '.$number,
+                    'heading_enabled' => true,
                     // One committed Rich Text layout fixture uses the same canonical
                     // media already exercised by the public original/thumbnail tests.
                     'body' => $number === 2
@@ -117,12 +121,14 @@ final class BrowserProfilingSeeder extends Seeder
         $category = ArtworkCategory::query()->create([
             'name' => 'Browser Gallery', 'slug' => 'browser-gallery',
             // Disposable fixture opts in. Production Galleries default off.
-            'landscape_detail_enabled' => true,
-            'portrait_detail_enabled' => true,
+            'artwork_pages_enabled' => true,
+            'media_viewer_enabled' => true,
+            'viewer_navigation_enabled' => true,
+            'viewer_navigation_cyclic' => true,
             'edge_navigation_mode' => 'cyclic',
         ]);
         SiteSection::query()->create([
-            'type' => SiteSection::TYPE_GALLERY, 'title' => 'Browser Gallery',
+            'type' => SiteSection::TYPE_GALLERY, 'template' => 'standard', 'title' => 'Browser Gallery',
             'navigation_label' => 'Browser Gallery', 'slug' => 'browser-gallery',
             'state' => 'published', 'position' => 1200, 'parent_id' => null,
             'artwork_category_id' => $category->id,
@@ -150,7 +156,7 @@ final class BrowserProfilingSeeder extends Seeder
         // Independent editorial ordering fixtures: never reorder the public viewer pair.
         $sortGallery = ArtworkCategory::query()->create(['name' => 'Browser Sort Gallery', 'slug' => 'browser-sort-gallery']);
         SiteSection::query()->create([
-            'type' => SiteSection::TYPE_GALLERY, 'title' => 'Browser Sort Gallery',
+            'type' => SiteSection::TYPE_GALLERY, 'template' => 'standard', 'title' => 'Browser Sort Gallery',
             'navigation_label' => 'Browser Sort Gallery', 'slug' => 'browser-sort-gallery',
             'state' => 'published', 'position' => 1210, 'parent_id' => null,
             'artwork_category_id' => $sortGallery->id,
@@ -176,17 +182,44 @@ final class BrowserProfilingSeeder extends Seeder
                 'slug' => 'browser-sort-'.$template, 'state' => 'published',
                 'position' => $template === 'blog' ? 1220 : 1230, 'parent_id' => null,
             ]);
+            $section->journalSetting()->create(['listing_title' => $section->title]);
             foreach (range(1, 26) as $position) {
                 $entryClass::query()->create([
-                    'site_section_id' => $section->id, 'slug' => 'browser-sort-'.$template.'-'.$position,
+                    'site_section_id' => $section->id,
                     'title' => 'Browser '.$template.' entry '.$position, 'state' => 'published',
-                    'position' => $position, 'published_at' => now(),
+                    'published_at' => now(),
                     ...($template === 'blog'
-                        ? ['body' => 'Synthetic Journal ordering content.']
+                        ? ['position' => $position, 'body' => 'Synthetic Journal ordering content.']
                         : ['starts_on' => '2020-01-01', 'ends_on' => '2020-01-02']),
                 ]);
             }
         }
+
+        // One independent unpublished page for the shared native hierarchy test.
+        $componentOrdering = SiteSection::query()->create([
+            'type' => SiteSection::TYPE_CUSTOM, 'template' => null,
+            'title' => 'Browser component ordering', 'navigation_label' => 'Browser component ordering',
+            'slug' => 'browser-component-ordering', 'state' => 'hidden',
+            'position' => 1250, 'parent_id' => null,
+        ]);
+        $componentOrdering->customPageSetting()->create(['blocks' => [
+            CustomPageSetting::layoutBlock(true, columns: 1, name: 'First Layout'),
+            ['type' => 'text', 'name' => 'Movable statement', 'published' => true, 'body' => '<p>Preserve this content</p>'],
+            CustomPageSetting::layoutBlock(true, columns: 1, name: 'Second Layout'),
+        ]]);
+        $media['componentOrdering'] = ['id' => $componentOrdering->id];
+
+        // Separate editor fixtures keep the interaction test independent of ordering.
+        $editor = SiteSection::query()->create([
+            'type' => SiteSection::TYPE_JOURNAL, 'template' => SiteSection::JOURNAL_TEMPLATE_EXHIBITIONS,
+            'title' => 'Browser Exhibition editor', 'navigation_label' => 'Browser Exhibition editor',
+            'slug' => 'browser-exhibition-editor', 'state' => 'hidden',
+            'position' => 1240, 'parent_id' => null,
+        ]);
+        $editor->journalSetting()->create(['listing_title' => $editor->title]);
+        ExhibitionOrganizerPreset::query()->create(['name' => 'Browser Organizer']);
+        ExhibitionVenuePreset::query()->create(['name' => 'Browser Venue']);
+        $media['exhibitionEditor'] = ['url' => '/admin/pages/journal/'.$editor->id];
 
         if (app(PublicationService::class)->commit($admin, 'Browser public SPA and Gallery fixtures') === null) {
             throw new RuntimeException('Browser SPA fixtures must be published before running public E2E tests.');

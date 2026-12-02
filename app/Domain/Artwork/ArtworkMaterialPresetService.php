@@ -59,8 +59,7 @@ final class ArtworkMaterialPresetService
         return DB::transaction(function () use ($value, $actor): string {
             $presets = $this->lockedPresets();
             $key = mb_strtolower($value);
-            $existing = $presets->first(static fn (ArtworkMaterialPreset $preset): bool =>
-                mb_strtolower(trim((string) $preset->getAttribute('name'))) === $key
+            $existing = $presets->first(static fn (ArtworkMaterialPreset $preset): bool => mb_strtolower(trim((string) $preset->getAttribute('name'))) === $key
             );
             if ($existing instanceof ArtworkMaterialPreset) {
                 return (string) $existing->getAttribute('name');
@@ -68,8 +67,7 @@ final class ArtworkMaterialPresetService
 
             // The original Select showed decoded legacy labels, but persisted
             // their raw names. Typed displayed labels reuse the same presets.
-            $displayMatches = $presets->filter(static fn (ArtworkMaterialPreset $preset): bool =>
-                mb_strtolower(trim(html_entity_decode((string) $preset->getAttribute('name'), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) === $key
+            $displayMatches = $presets->filter(static fn (ArtworkMaterialPreset $preset): bool => mb_strtolower(trim(html_entity_decode((string) $preset->getAttribute('name'), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) === $key
             );
             if ($displayMatches->count() === 1) {
                 return (string) $displayMatches->first()->getAttribute('name');

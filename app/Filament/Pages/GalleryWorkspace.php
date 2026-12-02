@@ -10,8 +10,8 @@ use App\Filament\Pages\Concerns\GalleryWorkspaceBatchActions;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDataProjection;
 use App\Filament\Pages\Concerns\GalleryWorkspaceDirectUpload;
 use App\Filament\Pages\Concerns\GalleryWorkspaceMoveActions;
-use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceSelectedStage;
+use App\Filament\Pages\Concerns\GalleryWorkspaceSelectionSupport;
 use App\Filament\Pages\Concerns\GalleryWorkspaceUploadSettings;
 use App\Models\Artwork;
 use App\Models\User;
@@ -19,10 +19,15 @@ use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\Session;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Session;
 use Livewire\WithFileUploads;
 
+/**
+ * @property-read Schema $galleryStageSettingsForm
+ * @property-read Schema $selectedGalleryArtworkForm
+ * @property-read Schema $stagedArtworkForm
+ */
 final class GalleryWorkspace extends Page
 {
     public static function canAccess(): bool
@@ -38,8 +43,8 @@ final class GalleryWorkspace extends Page
     use GalleryWorkspaceDataProjection;
     use GalleryWorkspaceDirectUpload;
     use GalleryWorkspaceMoveActions;
-    use GalleryWorkspaceSelectionSupport;
     use GalleryWorkspaceSelectedStage;
+    use GalleryWorkspaceSelectionSupport;
     use GalleryWorkspaceUploadSettings;
     use WithFileUploads;
 
@@ -106,7 +111,7 @@ final class GalleryWorkspace extends Page
     /** Successfully staged new assets in the active upload batch. */
     public int $directPrimaryBatchAddedCount = 0;
 
-    /** @var list<array{media_asset_id:int,title:string,filename:string,reused:bool,form:array<string,mixed>}> */
+    /** @var list<array{media_asset_id:int,title:string,filename:string,reused?:mixed,form?:mixed}> */
     public array $pendingBatchArtworkMedia = [];
 
     public string $search = '';
@@ -361,7 +366,7 @@ final class GalleryWorkspace extends Page
         };
     }
 
-    public function galleryStagePreviewUrl(): ?string
+    public function galleryStagePreviewUrl(): string
     {
         if (($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null)
             || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId !== null)) {

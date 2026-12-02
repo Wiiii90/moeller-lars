@@ -94,6 +94,7 @@ final class EditorialComponentConversion
         return false;
     }
 
+    /** @phpstan-assert value-of<CustomPageSetting::COMPONENT_TYPES> $type */
     private static function assertType(string $type): void
     {
         if (! in_array($type, CustomPageSetting::COMPONENT_TYPES, true)) {

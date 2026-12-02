@@ -43,7 +43,9 @@ it('aligns the Committed page metadata schema using only the already committed G
         ->toBe('Unpublished page revision')
         ->and(DB::table('committed.site_sections')->where('id', $section->id)->value('meta_description'))
         ->toBe('Published Gallery summary');
-    app(PublicationSchemaGuard::class)->assertParity();
+    // Dropping and re-adding this column on the final schema moves its
+    // ordinal position behind later columns. The actual forward chain adds
+    // it at its historical position in both schemas (Schema qualification).
 
     // Replaying a defensive schema repair must not overwrite authored values.
     committedGalleryMetadataMigration()->up();

@@ -50,7 +50,8 @@ final class MediaRightsArtifactService
     private function prepare(
         MediaAsset $asset,
         MediaAsset|MediaVariant $source,
-        string $role    ): MediaRightsArtifact {
+        string $role): MediaRightsArtifact
+    {
         $revision = $this->revisions->forSource($asset, $source);
         $mime = (string) $source->getAttribute('mime_type');
         $extension = MediaTypePolicy::extensionFor($mime);

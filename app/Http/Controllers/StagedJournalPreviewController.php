@@ -124,8 +124,7 @@ final class StagedJournalPreviewController extends Controller
             ->where('state', 'published')
             ->with('mediaUsages.mediaAsset.variants')->get();
         if ($existing instanceof Exhibition) {
-            $exhibitions = $exhibitions->reject(static fn (Exhibition $item): bool =>
-                (int) $item->getKey() === (int) $existing->getKey());
+            $exhibitions = $exhibitions->reject(static fn (Exhibition $item): bool => (int) $item->getKey() === (int) $existing->getKey());
         }
         $exhibitions->push($exhibition);
         $exhibitions = ExhibitionChronology::order($exhibitions);

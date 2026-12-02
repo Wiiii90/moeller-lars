@@ -87,7 +87,7 @@ trait GalleryHeroArtworkOverrides
      * Save only selected Hero metadata. The panel switch controls whether
      * stored differences are applied, never original Artwork persistence.
      *
-     * @param array<string,mixed> $values
+     * @param  array<string,mixed>  $values
      */
     public function saveHeroArtworkOverrides(
         GalleryHeroSetting $settings,

@@ -10,6 +10,8 @@ use Closure;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Hidden;
 use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
@@ -23,6 +25,7 @@ final class PageHeadingFields
     public static function schema(?Closure $persist = null, string $successTitle = 'Page updated'): Group
     {
         [$heading, $alignment, $divider] = self::detailFields($persist, $successTitle);
+
         // The switch controls only this page's explicit override. Inherit
         // preserves all global defaults even when globally visible. Its
         // form state must never mirror effective heading visibility.
@@ -30,7 +33,7 @@ final class PageHeadingFields
             Hidden::make('content_heading_mode')->default('inherit'),
             AdminPanelControl::make('Override heading', 'content_heading_enabled', [
                 AdminPanelControl::inlineFields([$heading, $alignment, $divider], leadingHalf: true),
-            ], function (Component $livewire, mixed $state, \Filament\Schemas\Components\Utilities\Set $set) use ($persist, $successTitle): void {
+            ], function (Component $livewire, mixed $state, Set $set) use ($persist, $successTitle): void {
                 $mode = (bool) $state ? 'show' : 'inherit';
                 $set('content_heading_mode', $mode);
                 self::persist($livewire, $persist, 'content_heading_mode', $mode, $successTitle);
@@ -49,8 +52,7 @@ final class PageHeadingFields
         return [
             AdminControl::text('content_heading_override')
                 ->label('Heading text')
-                ->placeholder(fn (\Filament\Schemas\Components\Utilities\Get $get): string =>
-                    trim((string) ($get('name') ?? '')) ?: 'Use page name')
+                ->placeholder(fn (Get $get): string => trim((string) ($get('name') ?? '')) ?: 'Use page name')
                 ->maxLength(160)
                 ->live(onBlur: true)
                 ->afterStateUpdated(fn ($livewire, mixed $state) => self::persist($livewire, $persist, 'content_heading_override', $state, $successTitle)),

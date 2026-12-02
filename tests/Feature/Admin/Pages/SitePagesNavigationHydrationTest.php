@@ -1,7 +1,5 @@
 <?php
 
-use App\Domain\Content\HomePresentationResolver;
-use App\Domain\Content\HomeRoutingSettingsService;
 use App\Domain\Content\PublicNavigationService;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
@@ -77,30 +75,35 @@ it('keeps unpublished pages in the editorial Sidebar while the public navigation
         ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->not->toContain('Navigation Visibility Target');
 });
 
-it('hides Home in both navigation projections immediately on Skip Home, then restores it', function (): void {
+it('keeps the protected Home editor accessible while its public-menu visibility changes through Pages', function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
-    $editor = app(SiteSectionEditorialService::class);
-    $destination = $editor->createCustomPage('Skip Navigation Destination', 'skip-navigation-destination');
-    $editor->updatePlacement($destination, 'published', null);
-
-    $home = SiteSection::query()->where('type', SiteSectionType::Home->value)->firstOrFail();
+    $home = SiteSection::query()->where('is_home', true)->sole();
     $homeLabel = (string) ($home->navigation_label ?: $home->title);
-    // Home's menu switch defaults off; enable it here to isolate Skip behavior.
-    $editor->updateHomeNavigationVisibility($home, true);
-    $routing = app(HomeRoutingSettingsService::class);
-    $settings = app(HomePresentationResolver::class)->settings();
-    expect($routing->enabled($settings))->toBeFalse();
+    app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($home, true);
+
+    expect(navigationLabels())->toContain($homeLabel)
+        ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->toContain($homeLabel);
 
     $component = Livewire::test(SitePages::class)
-        ->call('toggleSkipHome')
-        ->assertDispatched('refresh-sidebar');
+        ->mountAction('editPage', ['section' => $home->getKey()])
+        ->assertActionDataSet(['show_in_navigation' => true])
+        ->set('mountedActions.0.data.show_in_navigation', false)
+        ->assertDispatched('refresh-sidebar')
+        ->assertHasNoFormErrors();
 
-    expect($routing->enabled($settings->fresh()))->toBeTrue()
-        ->and(navigationLabels())->not->toContain($homeLabel)
+    expect($home->fresh()->show_in_navigation)->toBeFalse()
+        ->and(navigationLabels())->toContain($homeLabel)
         ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->not->toContain($homeLabel);
 
-    $component->call('toggleSkipHome');
-    expect($routing->enabled($settings->fresh()))->toBeFalse()
+    $component->set('mountedActions.0.data.show_in_navigation', true)
+        ->assertDispatched('refresh-sidebar')
+        ->assertHasNoFormErrors();
+    $fresh = $home->fresh();
+    expect($fresh->show_in_navigation)->toBeTrue()
+        ->and($fresh->isHome())->toBeTrue()
+        ->and($fresh->slug)->toBeNull()
+        ->and($fresh->parent_id)->toBeNull()
+        ->and($fresh->state)->toBe('published')
         ->and(navigationLabels())->toContain($homeLabel)
         ->and(app(PublicNavigationService::class)->items()->pluck('label')->all())->toContain($homeLabel);
 });
@@ -152,14 +155,14 @@ it('does not add a Sidebar entry or fire refresh when Add page validation fails'
         ->mountAction('addPage')
         ->fillForm([
             'type' => SiteSectionType::CustomPage->value,
-            'name' => '',
-            'slug' => 'invalid-empty-name',
+            'name' => 'Invalid slug page',
+            'slug' => 'invalid slug!',
         ])
         ->callMountedAction()
-        ->assertHasFormErrors(['name' => 'required'])
+        ->assertHasFormErrors(['slug' => 'regex'])
         ->assertNotDispatched('refresh-sidebar');
 
-    expect(SiteSection::query()->where('slug', 'invalid-empty-name')->exists())->toBeFalse();
+    expect(SiteSection::query()->where('title', 'Invalid slug page')->exists())->toBeFalse();
 });
 
 it('removes a deleted draft from the Sidebar through the same native refresh', function (): void {

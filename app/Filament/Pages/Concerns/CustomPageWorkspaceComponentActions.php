@@ -41,14 +41,14 @@ trait CustomPageWorkspaceComponentActions
 
     /** One native Livewire Sortable entry for every hierarchy level.
      * The destination group ID alone determines the new parent. */
-    private function placeSortedComponent(string $target, int $position, int|string|null $groupId): void
+    private function placeSortedComponent(string $componentId, int $position, int|string|null $groupId): void
     {
         if (! $this->componentReorderEnabled()) {
             return;
         }
         try {
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
+                $this->settings(), $componentId, $position, (string) ($groupId ?? 'root'),
             );
             $this->clearSelections();
             $this->reloadWorkspace();
@@ -61,9 +61,9 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    public function sortComponent(string $target, int $position, int|string|null $groupId = null): void
+    public function sortComponent(string $componentId, int $position, int|string|null $groupId = null): void
     {
-        $this->placeSortedComponent($target, $position, $groupId ?? 'root');
+        $this->placeSortedComponent($componentId, $position, $groupId ?? 'root');
     }
 
     public function moveSelected(string $direction): void
@@ -202,11 +202,11 @@ trait CustomPageWorkspaceComponentActions
     }
 
     /** Canvas drag changes the canonical layout-area relationship, not table markup. */
-    public function sortStageComponent(string $target, int $position, int|string|null $groupId = null): void
+    public function sortStageComponent(string $componentId, int $position, int|string|null $groupId = null): void
     {
         try {
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
+                $this->settings(), $componentId, $position, (string) ($groupId ?? 'root'),
             );
             if (! $changed) {
                 return;
@@ -251,7 +251,7 @@ trait CustomPageWorkspaceComponentActions
     public function setTableComponentLayout(int $index, string $type, string $destination): void
     {
         try {
-            $this->componentAt($index, $type);
+            $component = $this->componentAt($index, $type);
             if ($type === 'layout') {
                 throw ValidationException::withMessages([
                     'component' => 'Layouts must remain at the top level.',
@@ -267,7 +267,7 @@ trait CustomPageWorkspaceComponentActions
             // and explicit parent/Area choices. Drop-down placement appends
             // to the chosen Area; the root value restores Full width.
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $index.':'.$type, PHP_INT_MAX,
+                $this->settings(), (string) $component['id'], PHP_INT_MAX,
                 $destination,
             );
             $this->reloadWorkspace();

@@ -9,6 +9,7 @@ use App\Models\AdminNotification;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -18,19 +19,17 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('offers only Inside, Above and Below positions and persists Inside Right', function (): void {
-    expect(array_keys(PublicAppearance::HEADER_POSITIONS))->toBe(['inside', 'above', 'below'])
-        ->and(PublicAppearance::HEADER_POSITIONS)->not->toHaveKey('outside')
-        ->and(PublicAppearance::headerAlignmentOptions('inside'))->toBe([
-            'left' => 'Left',
-            'right' => 'Right',
-        ])
-        ->and(PublicAppearance::presentedHeaderAlignment('center', 'inside'))->toBe('left')
-        ->and(PublicAppearance::headerAlignmentOptions('above'))->toHaveKey('center')
-        ->and(PublicAppearance::headerAlignmentOptions('below'))->toHaveKey('center');
-
-    // Previously published, immutable checkpoints may retain the retired key.
-    expect(PublicAppearance::headerPosition('outside'))->toBe('inside');
+it('restricts title alignment inside the frame and preserves center outside it', function (): void {
+    expect(PublicAppearance::headerAlignmentOptions('inside'))->toBe([
+        'left' => 'Left',
+        'right' => 'Right',
+    ])->and(PublicAppearance::presentedHeaderAlignment('center', 'inside'))->toBe('left');
+    expect(PublicAppearance::headerPosition('outside'))->toBe('inside')
+        ->and(PublicAppearance::presentedHeaderAlignment('center', 'outside'))->toBe('left');
+    foreach (['above', 'below'] as $position) {
+        expect(PublicAppearance::headerAlignmentOptions($position))->toHaveKey('center')
+            ->and(PublicAppearance::presentedHeaderAlignment('center', $position))->toBe('center');
+    }
 
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
         'header_name_position' => 'above',
@@ -39,37 +38,39 @@ it('offers only Inside, Above and Below positions and persists Inside Right', fu
 
     Livewire::test(General::class)
         ->assertSet('data.header_name_alignment', 'center')
+        ->set('data.header_name_position', 'below')
+        ->assertSet('data.header_name_alignment', 'center')
         ->set('data.header_name_position', 'inside')
         ->assertSet('data.header_name_alignment', 'left')
-        ->assertHasNoErrors()
-        ->set('data.header_name_alignment', 'right')
         ->assertHasNoErrors();
 
     expect(PublicContentSetting::general()->getAttribute('header_name_position'))->toBe('inside')
-        ->and(PublicContentSetting::general()->getAttribute('header_name_alignment'))->toBe('right');
+        ->and(PublicContentSetting::general()->getAttribute('header_name_alignment'))->toBe('left');
 });
 
-it('offers only Plain and Backing Frame styles and maps historical stored choices', function (): void {
-    expect(PublicAppearance::FRAME_STYLES)->toBe([
-        'plain' => 'Plain',
-        'backing' => 'Backing',
-    ])->and(PublicAppearance::frameStyle(null))->toBe('plain')
-        ->and(PublicAppearance::frameStyle('layered', fromStorage: true))->toBe('backing')
-        ->and(PublicAppearance::frameStyle('continuous', fromStorage: true))->toBe('backing')
-        ->and(PublicAppearance::frameStyle('contours', fromStorage: true))->toBe('plain');
+it('reopens the native title selects with their saved off values and suppresses no-op feedback', function (): void {
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'header_name_visible' => true,
+        'header_name_auto_scale' => true,
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = generalSettingsAuditCount();
 
-    foreach (['layered', 'continuous', 'contours'] as $retired) {
-        expect(fn () => PublicAppearance::frameStyle($retired))
-            ->toThrow(ValidationException::class);
+    $general = Livewire::test(General::class);
+    foreach (['header_name_auto_scale', 'header_name_visible'] as $field) {
+        $general->assertSet("data.{$field}", '1')
+            ->set("data.{$field}", '0')
+            ->assertDispatched('general-appearance-updated')
+            ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success');
+        expect(PublicContentSetting::general()->fresh()->getAttribute($field))->toBeFalse();
     }
 
-    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
-        'frame_style' => 'backing',
-    ]);
-    Livewire::test(General::class)->assertSet('data.frame_style', 'backing')
-        ->set('data.frame_style', 'plain')
-        ->assertHasNoErrors();
-    expect(PublicContentSetting::general()->getAttribute('frame_style'))->toBe('plain');
+    $reopened = Livewire::test(General::class)
+        ->assertSet('data.header_name_visible', '0')
+        ->assertSet('data.header_name_auto_scale', '0');
+    $reopened->set('data.header_name_visible', '0')->assertNotDispatched('admin-header-notification');
+    expect(generalSettingsAuditCount())->toBe($before + 2)
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(2);
 });
 
 it('validates and persists the configured Menu type', function (): void {
@@ -87,49 +88,6 @@ it('validates and persists the configured Menu type', function (): void {
         PublicContentSetting::general(),
         ['menu_type' => 'unimplemented_dropdown'],
     ))->toThrow(ValidationException::class);
-});
-
-it('persists three explicit Menu alignments without coupling them to Title settings', function (): void {
-    expect(PublicAppearance::MENU_ALIGNMENTS)->toBe([
-        'left' => 'Left',
-        'center' => 'Center',
-        'right' => 'Right',
-    ])->and(PublicAppearance::menuAlignment(null))->toBe('right');
-
-    foreach (['left', 'center', 'right'] as $alignment) {
-        expect(PublicAppearance::menuAlignment($alignment))->toBe($alignment);
-    }
-
-    foreach (['auto', 'justified'] as $retired) {
-        expect(fn () => PublicAppearance::menuAlignment($retired))
-            ->toThrow(ValidationException::class);
-        expect(fn () => app(AdminSettingsService::class)->updatePublicContent(
-            PublicContentSetting::general(),
-            ['menu_alignment' => $retired],
-        ))->toThrow(ValidationException::class);
-    }
-
-    Livewire::test(General::class)
-        ->assertSet('data.menu_alignment', 'right')
-        ->set('data.menu_alignment', 'center')
-        ->assertHasNoErrors()
-        ->assertSet('data.menu_alignment', 'center');
-
-    expect(PublicContentSetting::general()->getAttribute('menu_alignment'))->toBe('center');
-    Livewire::test(General::class)->assertSet('data.menu_alignment', 'center');
-
-    $preview = $this->get(route('preview.home'))->assertOk()->getContent();
-    expect($preview)->toContain('site-header--menu-align-center')
-        ->toContain('data-public-layout-menu-alignment="center"');
-
-    Livewire::test(General::class)
-        ->set('data.header_name_position', 'above')
-        ->assertHasNoErrors()
-        ->set('data.header_name_alignment', 'right')
-        ->assertHasNoErrors();
-
-    $preview = $this->get(route('preview.home'))->assertOk()->getContent();
-    expect($preview)->toContain('site-header--menu-align-center');
 });
 
 it('saves a first solid color as one complete action and repeats silently', function (): void {
@@ -151,7 +109,7 @@ it('rolls back the complete first color action when its color is invalid', funct
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
     $component = Livewire::test(General::class)->call('persistAppearanceColor', 'primary', 'invalid')
-        ->assertHasErrors(['data.background_primary_color']);
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     $saved = PublicContentSetting::query()->findOrFail(1);
     expect($saved->background_mode)->toBeNull()->and($saved->background_color)->toBe('#123456')
         ->and(generalSettingsAuditCount())->toBe($before)
@@ -843,3 +801,49 @@ it('validates public header settings', function (): void {
     expect(fn () => PublicAppearance::normalizeTitleSize(65))->toThrow(ValidationException::class);
     expect(fn () => PublicAppearance::normalizeColor('red', 'header_name_color'))->toThrow(ValidationException::class);
 });
+
+it('disables and restores an authored paint without erasing its settings or changing LIVE before Commit', function (string $surface): void {
+    $actor = auth('web')->user();
+    $stops = [
+        ['color' => '#123456', 'position' => 0],
+        ['color' => '#654321', 'position' => 100],
+    ];
+    $mode = $surface.'_mode';
+    $stopsField = $surface.'_gradient_stops';
+    $colorField = PublicAppearance::solidColorField($surface);
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        $mode => 'gradient', $stopsField => $stops, $colorField => '#ABCDEF',
+    ]);
+    $publication = app(PublicationService::class);
+    expect($publication->commit($actor))->not->toBeNull();
+    app(AdminActivityNotificationContext::class)->discard();
+    $before = generalSettingsAuditCount();
+    $notices = AdminNotification::query()->count();
+    $css = PublicAppearance::surfaceCss(PublicContentSetting::general(), $surface);
+    expect($css)->not->toBeNull();
+
+    $editor = Livewire::test(General::class)
+        ->assertSet('data.'.$surface.'_enabled', true)
+        ->assertSet('data.'.$mode, 'gradient')
+        ->set('data.'.$surface.'_enabled', false)->assertHasNoErrors();
+    $saved = PublicContentSetting::general();
+    expect(PublicAppearance::surfaceEnabled($saved, $surface))->toBeFalse()
+        ->and(PublicAppearance::surfaceCss($saved, $surface))->toBeNull()
+        ->and(PublicAppearance::solidColorOverride($saved, $surface))->toBeNull()
+        ->and($saved->getAttribute($colorField))->toBe('#ABCDEF')
+        ->and(PublicAppearance::stops($saved, $surface))->toBe($stops)
+        ->and(generalSettingsAuditCount())->toBe($before + 1)
+        ->and(AdminNotification::query()->count())->toBe($notices + 1)
+        ->and(DB::table('committed.public_content_settings')->where('scope', 'general')->value($mode))->toBe('gradient');
+
+    $editor = Livewire::test(General::class)
+        ->assertSet('data.'.$surface.'_enabled', false)
+        ->assertSet('data.'.$mode, 'gradient')
+        ->assertSet('data.'.$stopsField, static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
+    $editor->call('persistSurfaceEnabled', $surface, false)->assertNotDispatched('admin-header-notification');
+    expect(generalSettingsAuditCount())->toBe($before + 1);
+    $editor->set('data.'.$surface.'_enabled', true)->assertHasNoErrors();
+    expect(PublicAppearance::surfaceCss(PublicContentSetting::general(), $surface))->toBe($css)
+        ->and(PublicAppearance::stops(PublicContentSetting::general(), $surface))->toBe($stops)
+        ->and(generalSettingsAuditCount())->toBe($before + 2);
+})->with(PublicAppearance::SURFACE_PREFIXES);

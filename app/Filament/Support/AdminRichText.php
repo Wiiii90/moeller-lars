@@ -321,27 +321,79 @@ final class AdminRichText
                                     image: 'richImagePicker',
                                 }
                             },
-                            positionRichPanel(panel, anchor, kind) {
-                                if (!panel?.matches(':popover-open') || !anchor?.isConnected) return
-                                const origin = kind === 'caption'
-                                    ? (anchor.closest('.fi-fo-rich-editor-floating-toolbar') ?? anchor)
-                                    : anchor
-                                const bounds = origin.getBoundingClientRect()
+                            positionRichPanel(panel, anchor) {
+                                if (!panel?.matches(':popover-open') || !anchor?.isConnected) return false
+                                // A wrapped toolbar occupies more than the clicked button's row.
+                                // Keep every tool reachable while a native panel is open.
+                                const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                const bounds = toolbar.getBoundingClientRect()
+                                const anchorBounds = anchor.getBoundingClientRect()
                                 const inset = 8
                                 const gap = 6
-                                const width = Math.min(panel.offsetWidth, window.innerWidth - inset * 2)
-                                const height = Math.min(panel.offsetHeight, window.innerHeight - inset * 2)
-                                const left = Math.max(inset, Math.min(bounds.left, window.innerWidth - width - inset))
-                                const below = window.innerHeight - bounds.bottom - inset
-                                const above = bounds.top - inset
-                                const desiredTop = below >= height + gap
-                                    ? bounds.bottom + gap
-                                    : above >= height + gap
-                                        ? bounds.top - height - gap
-                                        : bounds.bottom + gap
-                                const top = Math.max(inset, Math.min(desiredTop, window.innerHeight - height - inset))
+                                const belowTop = Math.max(inset, bounds.bottom + gap)
+                                const aboveBottom = Math.min(window.innerHeight - inset, bounds.top - gap)
+                                const below = Math.max(0, window.innerHeight - inset - belowTop)
+                                const above = Math.max(0, aboveBottom - inset)
+                                // scrollHeight includes content hidden by a previous height limit.
+                                // Repositioning can therefore expand the same panel again.
+                                const naturalHeight = Math.max(panel.offsetHeight,
+                                    panel.scrollHeight + panel.offsetHeight - panel.clientHeight)
+                                const placeBelow = below >= naturalHeight
+                                    || (above < naturalHeight && below >= above)
+                                const available = Math.floor(placeBelow ? below : above)
+                                if (available <= 0) return false
+
+                                // The shared overflow-y:auto surface scrolls when neither side
+                                // fits the entire panel. Never clamp it over the toolbar.
+                                panel.style.maxHeight = `min(${available}px, calc(100dvh - 1rem))`
+                                const height = panel.getBoundingClientRect().height
+                                if (height <= 0 || height > available) return false
+                                const width = panel.getBoundingClientRect().width
+                                const left = Math.max(inset, Math.min(anchorBounds.left, window.innerWidth - width - inset))
                                 panel.style.left = left + 'px'
-                                panel.style.top = top + 'px'
+                                panel.style.top = (placeBelow ? belowTop : aboveBottom - height) + 'px'
+                                return true
+                            },
+                            watchRichPanelGeometry(panel, anchor) {
+                                this.stopRichPanelGeometry()
+                                const shell = this.richShell()
+                                const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                let frame = null
+                                let disposed = false
+                                const schedule = () => {
+                                    if (disposed || frame !== null || !shell.isConnected || !this.activeRichPanel) return
+                                    frame = requestAnimationFrame(() => {
+                                        frame = null
+                                        if (!disposed && shell.isConnected && this.activeRichPanel) this.repositionRichPanel()
+                                    })
+                                }
+                                const onMorph = ({ el, component }) => {
+                                    const root = el ?? component?.el
+                                    if (root instanceof Element && (root.contains(shell) || shell.contains(root))) schedule()
+                                }
+                                // Only an open panel subscribes. Livewire still updates all
+                                // descendants of the client-owned native popover root.
+                                const unsubscribe = [
+                                    window.Livewire.hook('morphed', onMorph),
+                                    window.Livewire.hook('island.morphed', onMorph),
+                                ]
+                                const observer = new ResizeObserver(schedule)
+                                observer.observe(toolbar)
+                                observer.observe(panel)
+                                shell.__artistRichPanelGeometryCleanup = () => {
+                                    disposed = true
+                                    unsubscribe.forEach(off => off())
+                                    observer.disconnect()
+                                    if (frame !== null) cancelAnimationFrame(frame)
+                                }
+                            },
+                            stopRichPanelGeometry() {
+                                const shell = this.richShell()
+                                shell?.__artistRichPanelGeometryCleanup?.()
+                                if (shell) delete shell.__artistRichPanelGeometryCleanup
+                            },
+                            destroy() {
+                                this.stopRichPanelGeometry()
                             },
                             repositionRichPanel() {
                                 if (!this.activeRichPanel) return
@@ -357,8 +409,8 @@ final class AdminRichText
                                     }
                                 }
                                 const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
-                                if (panel?.matches(':popover-open')) {
-                                    this.positionRichPanel(panel, anchor, this.activeRichPanel)
+                                if (panel?.matches(':popover-open') && !this.positionRichPanel(panel, anchor)) {
+                                    this.closeRichPanel()
                                 }
                             },
                             openRichPanel(kind, anchor) {
@@ -371,8 +423,13 @@ final class AdminRichText
                                     if (!panel) return
                                     panel.style.visibility = 'hidden'
                                     panel.showPopover()
-                                    this.positionRichPanel(panel, this.richPanelAnchor, kind)
+                                    const positioned = this.positionRichPanel(panel, this.richPanelAnchor)
                                     panel.style.visibility = ''
+                                    if (!positioned) {
+                                        this.closeRichPanel(kind)
+                                        return
+                                    }
+                                    this.watchRichPanelGeometry(panel, this.richPanelAnchor)
                                     if (kind === 'link') this.richElement('richLinkUrl')?.focus({ preventScroll: true })
                                     if (kind === 'caption') this.richElement('richCaptionInput')?.focus({ preventScroll: true })
                                     if (kind === 'color' || kind === 'spacing') panel.focus({ preventScroll: true })
@@ -389,6 +446,7 @@ final class AdminRichText
                             closeRichPanel(kind = null) {
                                 if (kind !== null && kind !== this.activeRichPanel) return
                                 if (this.activeRichPanel === null) return
+                                this.stopRichPanelGeometry()
                                 const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
                                 if (this.activeRichPanel === 'image') {
                                     const opening = this.imageOpeningId

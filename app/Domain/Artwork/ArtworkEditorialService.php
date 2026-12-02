@@ -8,7 +8,6 @@ use App\Domain\Media\MediaReferenceQuery;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
-use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -24,67 +23,6 @@ class ArtworkEditorialService
         private readonly AdminAuditService $adminAuditService,
         private readonly MediaReferenceQuery $mediaReferences,
     ) {}
-
-    public function publish(Artwork $artwork): Artwork
-    {
-        $actor = $this->adminAuditService->requireActor();
-        /** @var Artwork $fresh */
-        $fresh = Artwork::query()->with(['category.siteSection', 'artworkMedia.mediaAsset'])->findOrFail($artwork->getKey());
-        /** @var Collection<int, ArtworkMedia> $primaries */
-        $primaries = $fresh->artworkMedia()->where('role', 'primary')->with('mediaAsset')->get();
-        $primary = $primaries->count() === 1 ? $primaries->first() : null;
-        $category = $fresh->getRelationValue('category');
-        $siteSection = $category?->getRelationValue('siteSection');
-        $mediaAsset = $primary?->getRelation('mediaAsset');
-        $ready = $mediaAsset instanceof MediaAsset
-            && app(ArtworkPublicationService::class)->mediaReady(
-                $mediaAsset,
-                $primary->getAttribute('alt_text_override'),
-            );
-
-        if (
-            ! $category
-            || ! $siteSection instanceof SiteSection
-            || $siteSection->getAttribute('state') !== 'published'
-            || ! $primary
-            || ! $mediaAsset
-            || $mediaAsset->getAttribute('state') !== 'available'
-            || ! $ready
-        ) {
-            throw ValidationException::withMessages(['state' => 'This artwork is not ready to publish.']);
-        }
-
-        $wasPublished = $fresh->getAttribute('state') === 'published';
-        DB::transaction(function () use ($fresh, $actor, $wasPublished): void {
-            $fresh->setAttribute('state', 'published');
-            $fresh->setAttribute('published_at', $fresh->getAttribute('published_at') ?? now());
-            $fresh->save();
-
-            if (! $wasPublished) {
-                $this->adminAuditService->record($actor, 'artwork.published', 'artwork', $fresh->getKey());
-            }
-        });
-
-        return $fresh->fresh(['category', 'artworkMedia.mediaAsset']);
-    }
-
-    public function unpublish(Artwork $artwork): Artwork
-    {
-        $actor = $this->adminAuditService->requireActor();
-        /** @var Artwork $fresh */
-        $fresh = Artwork::query()->findOrFail($artwork->getKey());
-        $wasPublished = $fresh->getAttribute('state') === 'published';
-        DB::transaction(function () use ($fresh, $actor, $wasPublished): void {
-            $fresh->setAttribute('state', 'draft');
-            $fresh->save();
-
-            if ($wasPublished) {
-                $this->adminAuditService->record($actor, 'artwork.unpublished', 'artwork', $fresh->getKey());
-            }
-        });
-
-        return $fresh->fresh(['category', 'artworkMedia.mediaAsset']);
-    }
 
     public function attachPrimaryMedia(Artwork $artwork, UploadedFile $upload): Artwork
     {

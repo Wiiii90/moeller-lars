@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Collection;
 final class ExhibitionChronology
 {
     /** @param Collection<int, Exhibition> $entries
-     *  @return Collection<int, Exhibition>
+     * @return Collection<int, Exhibition>
      */
     public static function order(Collection $entries, ?DateTimeInterface $today = null): Collection
     {

@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminUndoContext;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Publication\PublicationMediaCleanupService;
@@ -386,7 +387,7 @@ class MediaAssetEditorialService
     {
         /** @var EloquentCollection<int, GalleryHeroSetting> $settingsRows */
         $settingsRows = GalleryHeroSetting::query()->orderBy('id')->lockForUpdate()->get();
-        $editor = app(\App\Domain\Content\GalleryHeroConfigurationService::class);
+        $editor = app(GalleryHeroConfigurationService::class);
 
         foreach ($settingsRows as $settings) {
             if (! $this->referenceQuery->galleryHeroReferencesAsset($settings, $assetId)) {

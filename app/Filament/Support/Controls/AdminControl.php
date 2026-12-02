@@ -59,7 +59,7 @@ final class AdminControl
      * Values are chosen without a native datalist or a creation dialog;
      * the editorial domain creates unknown names at the existing save boundary.
      *
-     * @param list<string>|\Closure():list<string> $values
+     * @param  list<string>|\Closure():list<string>  $values
      */
     public static function catalogCombo(string $name, string $label, array|\Closure $values, string $help): ViewField
     {
@@ -106,8 +106,7 @@ final class AdminControl
                     $fail('Enter a website address such as www.example.de, http://example.de or https://example.de.');
                 }
             })
-            ->dehydrateStateUsing(static fn (mixed $state): mixed =>
-                is_string($state)
+            ->dehydrateStateUsing(static fn (mixed $state): mixed => is_string($state)
                     ? (app(SafeLinkPolicy::class)->normalizeHttpUrl($state) ?? $state)
                     : $state
             );
@@ -167,12 +166,12 @@ final class AdminControl
         return self::decorate($field)
             ->extraAttributes(['class' => 'admin-split-toggle'], merge: true)
             ->extraAlpineAttributes([
-            'x-on:click.capture' => <<<'JS'
+                'x-on:click.capture' => <<<'JS'
                 if ($el.closest('.admin-dialog--edit') || $el.hasAttribute('data-admin-native-change')) {
                     $nextTick(() => $el.dispatchEvent(new Event('change', { bubbles: true })))
                 }
                 JS,
-        ]);
+            ]);
     }
 
     /** @template T of \Filament\Forms\Components\Field

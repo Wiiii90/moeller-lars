@@ -25,6 +25,14 @@ final class PublicationVersionService
 ))
 SQL;
 
+    // The override migration activates both panels for existing Exhibitions
+    // so their historical authored settings continue to apply on restore.
+    private const HISTORICAL_EXHIBITION_OVERRIDES_MISSING = "NOT jsonb_exists_any(version_row.payload, ARRAY['override_details_enabled', 'override_defaults_enabled'])";
+
+    private const HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD = '(CASE WHEN '.self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING."
+        THEN version_row.payload || jsonb_build_object('override_details_enabled', true, 'override_defaults_enabled', true)
+        ELSE version_row.payload END)";
+
     /** @var array<int, bool> */
     private array $compatibleHistoricalCheckpoints = [];
 
@@ -305,6 +313,11 @@ SQL;
 
     public function schemaHash(): string
     {
+        return $this->schemaHashForExhibitionColumn(false);
+    }
+
+    private function schemaHashForExhibitionColumn(bool $historicalTimestamp): string
+    {
         $rows = DB::table('information_schema.columns')
             ->where('table_schema', 'public')
             ->whereIn('table_name', PublicationSnapshot::TABLES)
@@ -327,7 +340,16 @@ SQL;
             ]);
 
         return hash('sha256', json_encode(
-            $rows->map(static fn (object $row): array => (array) $row)->all(),
+            $rows->map(static function (object $row) use ($historicalTimestamp): array {
+                $column = (array) $row;
+                if ($historicalTimestamp && $row->table_name === 'exhibitions' && $row->column_name === 'vernissage_at') {
+                    $column['data_type'] = 'timestamp with time zone';
+                    $column['udt_name'] = 'timestamptz';
+                    $column['datetime_precision'] = 6;
+                }
+
+                return $column;
+            })->all(),
             JSON_THROW_ON_ERROR,
         ));
     }
@@ -386,7 +408,9 @@ SQL;
         if ($this->hasOldExhibitionDates($checkpoint)) {
             $this->projectRestoredExhibitionDates($checkpoint);
         }
-        $this->canonicalizeRestoredCustomPageSettings();
+        if (! hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            $this->canonicalizeRestoredCustomPageSettings();
+        }
     }
 
     private function canonicalizeRestoredCustomPageSettings(): void
@@ -487,12 +511,16 @@ SQL;
      */
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
+        if (hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            return 'version_row.payload';
+        }
+
         return match ($table) {
             // Historical snapshots have no individual Artwork override.
             // A missing override uses the Gallery's published defaults.
             'artworks' => '(('.($this->hasOldArtworkDates($checkpoint)
                 ? self::HISTORICAL_ARTWORK_DATE_PAYLOAD : 'version_row.payload')
-                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb)))",
+                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb), 'description_enabled', COALESCE(version_row.payload->'description_enabled', 'true'::jsonb)))",
             'artwork_categories' => <<<'SQL'
 ((CASE WHEN jsonb_exists(version_row.payload, 'artwork_page_layout')
     THEN version_row.payload
@@ -550,7 +578,7 @@ SQL,
 (version_row.payload || jsonb_build_object(
     'configuration',
     CASE
-        WHEN COALESCE(version_row.payload->'configuration', '{}'::jsonb) ? 'enabled_gallery_ids'
+        WHEN jsonb_exists(COALESCE(version_row.payload->'configuration', '{}'::jsonb), 'enabled_gallery_ids')
             THEN version_row.payload->'configuration'
         ELSE jsonb_set(
             COALESCE(version_row.payload->'configuration', '{}'::jsonb),
@@ -571,8 +599,8 @@ SQL,
             // Admin confirmation is now a per-user preference, not published
             // site content. Preserve old immutable snapshots without the field.
             'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled')",
-            'exhibitions' => $this->hasOldExhibitionDates($checkpoint)
-                ? "(version_row.payload - 'date_text')" : 'version_row.payload',
+            'exhibitions' => self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD
+                .($this->hasOldExhibitionDates($checkpoint) ? " - 'date_text'" : ''),
             default => 'version_row.payload',
         };
     }
@@ -603,31 +631,38 @@ SQL,
             // A different schema hash alone is never sufficient: there
             // must be real evidence of at least one specifically supported
             // source-era transformation in this checkpoint's stored rows.
-            $knownCutover = DB::table('publication_version_rows')
+            $knownCutover = DB::table('publication_version_rows AS version_row')
                 ->where('publication_checkpoint_id', $id)
                 ->where(static function ($query): void {
                     $query->where(static function ($rows): void {
                         $rows->where('table_name', 'artworks')
-                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override')");
+                            ->whereRaw("(jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override') OR NOT jsonb_exists(payload, 'description_enabled'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'exhibitions')
-                            ->whereRaw("jsonb_exists(payload, 'date_text')");
+                            ->whereRaw("(jsonb_exists(payload, 'date_text') OR ".self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING.')');
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'artwork_categories')
-                            ->whereRaw("NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home')");
+                            ->whereRaw("(NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'site_sections')
-                            ->whereRaw("NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate') OR (payload->>'type' = 'gallery' AND COALESCE(payload->>'template', '') = '')");
- 
+                            ->whereRaw("(NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'media_variants')
                             ->whereRaw("jsonb_exists(payload, 'transform_profile')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'public_content_settings')
-                            ->whereRaw("jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled')");
+                            ->whereRaw("(jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled'))");
                     });
                 })
                 ->exists();
+
+            // The final Vernissage migration changed only this column's
+            // PostgreSQL type. Its JSON payload and all other columns remain
+            // identical, so verify that exact predecessor schema fingerprint.
+            $knownCutover = $knownCutover || hash_equals(
+                (string) $checkpoint->getAttribute('schema_hash'),
+                $this->schemaHashForExhibitionColumn(true),
+            );
 
             if (! $knownCutover) {
                 return $this->compatibleHistoricalCheckpoints[$id] = false;
@@ -733,11 +768,12 @@ SQL,
     /** @return list<array{row_key:string,payload:array<string,mixed>}> */
     private function historicalExhibitionRows(PublicationCheckpoint $checkpoint): array
     {
-        $rows = DB::table('publication_version_rows')
+        $rows = DB::table('publication_version_rows AS version_row')
             ->where('publication_checkpoint_id', $checkpoint->getKey())
             ->where('table_name', 'exhibitions')
             ->orderByRaw('row_key::bigint')
-            ->get(['row_key', 'payload']);
+            ->selectRaw('row_key, '.self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD.' AS payload')
+            ->get();
 
         $result = [];
         foreach ($rows as $row) {

@@ -50,7 +50,7 @@
                             @if ($reorderEnabled)
                                 data-hierarchy-sort-item
                                 data-hierarchy-can-nest="{{ $root['type'] !== 'layout' ? 'true' : 'false' }}"
-                                wire:sort:item="{{ $root['target'] }}"
+                                wire:sort:item="{{ $root['component_id'] }}"
                             @endif>
                             @include('filament.pages.partials.custom-page-component-item', [
                                 'row' => $root, 'reorderEnabled' => $reorderEnabled,
@@ -76,7 +76,7 @@
                                                 @if ($reorderEnabled)
                                                     data-hierarchy-sort-item
                                                     data-hierarchy-can-nest="true"
-                                                    wire:sort:item="{{ $child['target'] }}"
+                                                    wire:sort:item="{{ $child['component_id'] }}"
                                                 @endif>
                                                 @include('filament.pages.partials.custom-page-component-item', [
                                                     'row' => $child, 'reorderEnabled' => $reorderEnabled,

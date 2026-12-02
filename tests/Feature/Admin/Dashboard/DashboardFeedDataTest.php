@@ -192,3 +192,31 @@ it('paginates notifications with other feed sources while applying recipient and
         ->and($feed->paginate('', 'all')['total'])->toBe(16)
         ->and($feed->paginate('Own notification 2', 'notification')['total'])->toBe(6);
 });
+
+it('groups only consecutive semantically identical non-audit feedback without losing individual messages', function (): void {
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $messages = [];
+    foreach ([
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 20],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['danger', 'Placement unchanged', 'Choose another position.', 10],
+    ] as $index => [$status, $title, $body, $entityId]) {
+        $messages[] = AdminNotification::query()->create([
+            'user_id' => $actor->id, 'source_id' => 'grouped:'.$index,
+            'type' => 'placement', 'status' => $status, 'title' => $title, 'body' => $body,
+            'entity_type' => 'site_section', 'entity_id' => $entityId,
+        ])->id;
+    }
+    $feed = app(DashboardFeed::class);
+    $items = $feed->paginate('', 'notification', 1, 25)['items'];
+    $groups = $feed->groupConsecutiveNotifications($items);
+
+    expect(array_map(static fn (array $group): array => array_column($group['items'], 'notification_id'), $groups))
+        ->toBe([[$messages[5]], [$messages[4], $messages[3]], [$messages[2]], [$messages[1], $messages[0]]])
+        ->and($groups[1]['items'][0]['notification_group_unit'])->toBe('messages')
+        ->and(AdminNotification::query()->where('user_id', $actor->id)->count())->toBe(6);
+});

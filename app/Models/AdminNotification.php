@@ -48,6 +48,7 @@ final class AdminNotification extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<AuditEvent, $this> */
     public function auditEvent(): BelongsTo
     {
         return $this->belongsTo(AuditEvent::class);

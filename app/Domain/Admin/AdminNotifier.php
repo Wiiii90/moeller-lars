@@ -72,7 +72,7 @@ final class AdminNotifier
                 // Keep authored details if the Activity has no detail text.
                 $message = $activityMessages[0];
                 $sourceId = 'activity:'.$lastAuditEventId;
-                $title = (string) ($message['headline'] ?? $message['change']);
+                $title = $message['headline'];
                 $body = $message['details'] !== null && $message['details'] !== ''
                     ? $message['details']
                     : $body;

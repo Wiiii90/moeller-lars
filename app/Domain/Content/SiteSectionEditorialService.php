@@ -3,7 +3,6 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Content\GalleryTemplate;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
@@ -155,7 +154,7 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::NavigationNode->value,
                 'template' => null,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => null,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
@@ -180,7 +179,7 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::CustomPage->value,
                 'template' => null,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => $slug,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
@@ -210,7 +209,7 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::Gallery->value,
                 'template' => GalleryTemplate::HeroArtworks->value,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => $slug,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
@@ -238,7 +237,7 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::Journal->value,
                 'template' => $template,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => $slug,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
@@ -560,6 +559,4 @@ final class SiteSectionEditorialService
 
         return $settings;
     }
-
-
 }

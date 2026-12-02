@@ -2,6 +2,7 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalEntryOrderService;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Filament\Pages\JournalWorkspace;
@@ -10,8 +11,11 @@ use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
+use App\Models\JournalEntryMedia;
+use App\Models\MediaAsset;
 use App\Models\SiteSection;
 use App\Models\User;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
@@ -117,18 +121,19 @@ function journalOrderingFixture(string $template): array
     $section = app(SiteSectionEditorialService::class)->createJournal('Order Journal', 'order-journal', $template);
     $model = $template === 'blog' ? new BlogPost : new Exhibition;
     $entries = collect(range(1, 3))->map(fn (int $position) => $model->newQuery()->create([
-        'site_section_id' => $section->id, 'slug' => 'entry-'.$position, 'title' => 'Entry '.$position,
-        'position' => $position, 'state' => 'draft',
+        'site_section_id' => $section->id, 'title' => 'Entry '.$position,
+        'state' => 'draft',
+        ...($template === 'blog' ? ['position' => $position] : ['starts_on' => '2020-01-0'.$position]),
     ]));
     app(AdminActivityNotificationContext::class)->discard();
 
     return [$section, $entries];
 }
 
-it('sorts Journal entries with one audit and feedback and keeps repeated sorting silent', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
+it('sorts Blog entries with one audit and feedback and keeps repeated sorting silent', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
     $before = AuditEvent::query()->count();
-    $method = $template === 'blog' ? 'sortPost' : 'sortExhibition';
+    $method = 'sortPost';
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->call($method, $entries[0]->id, 2)->assertHasNoErrors();
     expect($entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->pluck('id')->all())
@@ -137,45 +142,50 @@ it('sorts Journal entries with one audit and feedback and keeps repeated sorting
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
     $editor->call($method, $entries[0]->id, 2)->assertNotDispatched('admin-header-notification');
     expect(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
-})->with(['blog', 'exhibitions']);
+});
 
-it('deletes a Journal entry and compacts remaining positions without losing other entries', function (string $template): void {
+it('deletes an unpublished Journal entry without losing other entries, compacting only Blog positions', function (string $template): void {
     [$section, $entries] = journalOrderingFixture($template);
     $before = AuditEvent::query()->count();
     $type = $template === 'blog' ? 'post' : 'exhibition';
     Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->mountAction($template === 'blog' ? 'deletePost' : 'deleteExhibition', [$type => $entries[1]->id])
         ->callMountedAction()->assertHasNoErrors()->assertDontSee('Entry 2');
-    $remaining = $entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->get();
+    $remaining = $entries[0]->newQuery()->where('site_section_id', $section->id)
+        ->orderBy($template === 'blog' ? 'position' : 'id')->get();
     expect($remaining->pluck('id')->all())->toBe([$entries[0]->id, $entries[2]->id])
-        ->and($remaining->pluck('position')->all())->toBe([1, 2])
         ->and(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
+    if ($template === 'blog') {
+        expect($remaining->pluck('position')->all())->toBe([1, 2]);
+    } else {
+        expect($remaining->pluck('starts_on')->all())->toBe(['2020-01-01', '2020-01-03']);
+    }
 })->with(['blog', 'exhibitions']);
 
-it('rolls back every Journal position when reorder auditing fails', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
+it('rolls back every Blog position when reorder auditing fails', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
     $before = AuditEvent::query()->count();
     $audit = Mockery::mock(app(AdminAuditService::class));
     $audit->shouldReceive('recordOrdering')->once()->andThrow(new RuntimeException('Audit unavailable'));
     app()->instance(AdminAuditService::class, $audit);
     app()->forgetInstance(JournalEntryOrderService::class);
     expect(fn () => Livewire::test(JournalWorkspace::class, ['section' => $section->id])
-        ->call($template === 'blog' ? 'sortPost' : 'sortExhibition', $entries[0]->id, 2))->toThrow(RuntimeException::class, 'Audit unavailable');
+        ->call('sortPost', $entries[0]->id, 2))->toThrow(RuntimeException::class, 'Audit unavailable');
     $current = $entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->get();
     expect($current->pluck('id')->all())->toBe($entries->pluck('id')->all())->and($current->pluck('position')->all())->toBe([1, 2, 3])
         ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
-})->with(['blog', 'exhibitions']);
+});
 
-it('refuses to reorder entries from another Journal', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
-    $other = app(SiteSectionEditorialService::class)->createJournal('Other Journal', 'other-journal', $template);
+it('refuses to reorder entries from another Blog', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
+    $other = app(SiteSectionEditorialService::class)->createJournal('Other Journal', 'other-journal', 'blog');
     $before = AuditEvent::query()->count();
     expect(fn () => Livewire::test(JournalWorkspace::class, ['section' => $other->id])
-        ->call($template === 'blog' ? 'sortPost' : 'sortExhibition', $entries[0]->id, 2))
+        ->call('sortPost', $entries[0]->id, 2))
         ->toThrow(ModelNotFoundException::class);
     expect($entries[0]->fresh()->position)->toBe(1)->and(AuditEvent::query()->count())->toBe($before)
         ->and(AdminNotification::query()->count())->toBe(0);
-})->with(['blog', 'exhibitions']);
+});
 
 it('keeps published Journal entries when deletion is requested', function (string $template): void {
     [$section, $entries] = journalOrderingFixture($template);
@@ -204,20 +214,20 @@ it('blocks Journal mutations after administrative access is lost', function (boo
         ->and(AdminNotification::query()->count())->toBe(0);
 })->with(['guest' => true, 'revoked admin' => false]);
 
-it('moves a selected Journal group with complete audits and one notification', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
+it('moves a selected Blog group with complete audits and one notification', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
     $before = AuditEvent::query()->count();
-    $selection = $template === 'blog' ? 'selectedPostIds' : 'selectedExhibitionIds';
+    $selection = 'selectedPostIds';
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->set($selection, [$entries[0]->id, $entries[1]->id])->call('moveSelectedEntries', 'down')->assertHasNoErrors();
     expect($entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->pluck('id')->all())
         ->toBe([$entries[2]->id, $entries[0]->id, $entries[1]->id])
         ->and(AuditEvent::query()->count())->toBe($before + 2)->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
-})->with(['blog', 'exhibitions']);
+});
 
-it('rolls back the complete selected Journal move if a later audit fails', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
+it('rolls back the complete selected Blog move if a later audit fails', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
     $before = AuditEvent::query()->count();
     $realAudit = app(AdminAuditService::class);
     $calls = 0;
@@ -231,14 +241,14 @@ it('rolls back the complete selected Journal move if a later audit fails', funct
     });
     app()->instance(AdminAuditService::class, $audit);
     app()->forgetInstance(JournalEntryOrderService::class);
-    $selection = $template === 'blog' ? 'selectedPostIds' : 'selectedExhibitionIds';
+    $selection = 'selectedPostIds';
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->set($selection, [$entries[0]->id, $entries[1]->id])->call('moveSelectedEntries', 'down');
     expect($entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->pluck('id')->all())
         ->toBe($entries->pluck('id')->all())->and(AuditEvent::query()->count())->toBe($before)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->where('params.notification.status', 'success')->count())->toBe(0);
-})->with(['blog', 'exhibitions']);
-it('restores the deleted Journal entry and every compacted position when its audit fails', function (string $template): void {
+});
+it('restores the deleted Journal entry and unchanged surviving order when its audit fails', function (string $template): void {
     [$section, $entries] = journalOrderingFixture($template);
     $before = AuditEvent::query()->count();
     $audit = Mockery::mock(app(AdminAuditService::class));
@@ -248,14 +258,20 @@ it('restores the deleted Journal entry and every compacted position when its aud
     expect(fn () => Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->mountAction($template === 'blog' ? 'deletePost' : 'deleteExhibition', [$type => $entries[1]->id])->callMountedAction())
         ->toThrow(RuntimeException::class, 'Audit unavailable');
-    $current = $entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->get();
-    expect($current->pluck('id')->all())->toBe($entries->pluck('id')->all())->and($current->pluck('position')->all())->toBe([1, 2, 3])
+    $current = $entries[0]->newQuery()->where('site_section_id', $section->id)
+        ->orderBy($template === 'blog' ? 'position' : 'id')->get();
+    expect($current->pluck('id')->all())->toBe($entries->pluck('id')->all())
         ->and(AuditEvent::query()->count())->toBe($before)->and(AdminNotification::query()->count())->toBe(0);
+    if ($template === 'blog') {
+        expect($current->pluck('position')->all())->toBe([1, 2, 3]);
+    } else {
+        expect($current->pluck('starts_on')->all())->toBe(['2020-01-01', '2020-01-02', '2020-01-03']);
+    }
 })->with(['blog', 'exhibitions']);
 
-it('rejects invalid native Journal positions and malformed entry identifiers', function (string $template, string $invalid): void {
-    [$section, $entries] = journalOrderingFixture($template);
-    $method = $template === 'blog' ? 'sortPost' : 'sortExhibition';
+it('rejects invalid native Blog positions and malformed entry identifiers', function (string $invalid): void {
+    [$section, $entries] = journalOrderingFixture('blog');
+    $method = 'sortPost';
     $before = $entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->get(['id', 'position'])->toArray();
     $audits = AuditEvent::query()->count();
     $id = $invalid === 'identifier' ? $entries[1]->id.'invalid' : $entries[1]->id;
@@ -265,12 +281,12 @@ it('rejects invalid native Journal positions and malformed entry identifiers', f
     expect($entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->get(['id', 'position'])->toArray())->toBe($before)
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe(0);
-})->with(['blog', 'exhibitions'])->with(['negative', 'overflow', 'identifier']);
+})->with(['negative', 'overflow', 'identifier']);
 
-it('leaves explicit Journal boundary moves silent and protects a mounted sort after access is revoked', function (string $template): void {
-    [$section, $entries] = journalOrderingFixture($template);
-    $sort = $template === 'blog' ? 'sortPost' : 'sortExhibition';
-    $move = $template === 'blog' ? 'movePost' : 'moveExhibition';
+it('leaves explicit Blog boundary moves silent and protects a mounted sort after access is revoked', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
+    $sort = 'sortPost';
+    $move = 'movePost';
     $before = AuditEvent::query()->count();
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id]);
     $editor->call($move, $entries[0]->id, 'up')->assertNotDispatched('admin-header-notification');
@@ -280,4 +296,135 @@ it('leaves explicit Journal boundary moves silent and protects a mounted sort af
     expect($entries[0]->newQuery()->where('site_section_id', $section->id)->orderBy('position')->pluck('id')->all())->toBe($entries->pluck('id')->all())
         ->and(AuditEvent::query()->count())->toBe($before)
         ->and(AdminNotification::query()->count())->toBe(0);
-})->with(['blog', 'exhibitions']);
+});
+
+it('orders Exhibitions by authored chronology and updates that order after a date edit, without manual ranks', function (): void {
+    Carbon::setTestNow('2027-06-12 12:00:00');
+    try {
+        auth('web')->login(User::factory()->admin()->create());
+        Filament::setCurrentPanel('admin');
+        Filament::bootCurrentPanel();
+        $section = app(SiteSectionEditorialService::class)->createJournal('Chronology journal', 'chronology-journal', 'exhibitions');
+        $service = app(ExhibitionEditorialService::class);
+        $records = collect([
+            ['Past older', '2025', null],
+            ['Upcoming later', '2027-08', null],
+            ['Current longer', '2027-06-01', '2027-06-20'],
+            ['Undated draft', null, null],
+            ['Past newer', '2027-05', null],
+            ['Upcoming sooner', '2027-07', null],
+            ['Current shorter', '2027-06-10', '2027-06-13'],
+            ['Uncertain month', '2027-06', null],
+        ])->mapWithKeys(function (array $date) use ($service, $section): array {
+            [$title, $start, $end] = $date;
+
+            return [$title => $service->createDraft([
+                'site_section_id' => $section->id, 'title' => $title,
+                'starts_on' => $start, 'ends_on' => $end,
+            ])];
+        });
+        app(AdminActivityNotificationContext::class)->discard();
+
+        $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id]);
+        expect(array_column($editor->get('exhibitions'), 'title'))->toBe([
+            'Current shorter', 'Current longer', 'Uncertain month', 'Upcoming sooner',
+            'Upcoming later', 'Past newer', 'Past older', 'Undated draft',
+        ])->and($editor->instance()->canDragSort())->toBeFalse();
+
+        $before = AuditEvent::query()->count();
+        $editor->set('selectedExhibitionIds', [$records['Past older']->id])
+            ->call('moveSelectedEntries', 'up')->assertNotDispatched('admin-header-notification');
+        expect(AuditEvent::query()->count())->toBe($before);
+
+        $editor->mountAction('editExhibition', ['exhibition' => $records['Past older']->id])
+            ->set('mountedActions.0.data.starts_on', '2027-06-12')
+            ->callMountedAction()->assertHasNoFormErrors();
+        expect(array_column($editor->get('exhibitions'), 'title'))->toBe([
+            'Past older', 'Current shorter', 'Current longer', 'Uncertain month',
+            'Upcoming sooner', 'Upcoming later', 'Past newer', 'Undated draft',
+        ])->and(AuditEvent::query()->count())->toBe($before + 1);
+    } finally {
+        Carbon::setTestNow();
+    }
+});
+
+it('keeps canonical Blog ranks and unfiltered state metrics across filtered pages and a deletion', function (): void {
+    auth('web')->login(User::factory()->admin()->create());
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
+    $service = app(SiteSectionEditorialService::class);
+    $section = $service->createJournal('Ranked Blog', 'ranked-blog', 'blog');
+    $other = $service->createJournal('Independent Blog', 'independent-blog', 'blog');
+    $ids = [];
+    foreach (range(1, 26) as $rank) {
+        $state = match ($rank) {
+            1 => 'published',
+            2 => 'scheduled',
+            3 => 'unpublished',
+            default => 'draft',
+        };
+        $ids[] = (int) BlogPost::query()->create([
+            'site_section_id' => $section->id,
+            'title' => sprintf('Ranked entry %02d', $rank),
+            'body' => in_array($state, ['published', 'scheduled', 'unpublished'], true) ? '<p>Ranked entry content</p>' : null,
+            'position' => $rank * 10,
+            'state' => $state,
+            'published_at' => $state === 'published' ? now()->subDay() : null,
+            'scheduled_at' => $state === 'scheduled' ? now()->addDay() : null,
+        ])->id;
+    }
+    BlogPost::query()->create([
+        'site_section_id' => $other->id, 'title' => 'Ranked entry outside',
+        'position' => 1, 'state' => 'draft',
+    ]);
+    $asset = MediaAsset::query()->create([
+        'storage_key' => 'originals/rank-cover.jpg', 'original_filename' => 'rank-cover.jpg',
+        'mime_type' => 'image/jpeg', 'byte_size' => 4,
+        'sha256' => hash('sha256', 'rank-cover'), 'state' => 'available', 'alt_text' => 'Ranked post cover',
+    ]);
+    $variant = testStoredImageThumbnail($asset);
+    JournalEntryMedia::query()->create([
+        'blog_post_id' => $ids[25], 'media_asset_id' => $asset->id,
+        'role' => JournalEntryMedia::ROLE_COVER, 'position' => 0,
+    ]);
+
+    $component = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->set('pageSize', 25)->assertSet('total', 26)->assertSet('pages', 2);
+    $metrics = static fn () => collect($component->get('metrics'))->pluck('value', 'label')->only([
+        'Published', 'Scheduled', 'Draft', 'Unpublished', 'Total',
+    ])->all();
+    $expected = ['Published' => 1, 'Scheduled' => 1, 'Draft' => 23, 'Unpublished' => 1, 'Total' => 26];
+    expect($metrics())->toBe($expected);
+    $rows = $component->get('posts');
+    expect(array_column($rows, 'id'))->toBe(array_slice($ids, 0, 25))
+        ->and(array_column($rows, 'rank'))->toBe(range(1, 25))
+        ->and($rows[0]['can_move_up'])->toBeFalse()
+        ->and($rows[24]['can_move_down'])->toBeTrue();
+
+    $component->call('nextPage')->assertSet('page', 2);
+    $rows = $component->get('posts');
+    expect(array_column($rows, 'id'))->toBe([$ids[25]])
+        ->and($rows[0]['rank'])->toBe(26)
+        ->and($rows[0]['thumbnail_url'])->toBe(route('admin.media.variant', $variant))
+        ->and($rows[0]['can_move_down'])->toBeFalse();
+    $component->set('search', 'Ranked entry 10')->assertSet('page', 1)->assertSet('total', 1);
+    $row = $component->get('posts')[0];
+    expect($row['rank'])->toBe(10)
+        ->and($row['can_move_up'])->toBeTrue()->and($row['can_move_down'])->toBeTrue()
+        ->and($metrics())->toBe($expected);
+
+    $component->set('search', '')->set('statusFilter', 'draft')->assertSet('total', 23);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 26))
+        ->and($metrics())->toBe($expected);
+    $component->mountAction('deletePost', ['post' => $ids[25]])->callMountedAction()->assertHasNoErrors();
+    $component->assertSet('total', 22);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 25))
+        ->and($metrics())->toBe([...$expected, 'Draft' => 22, 'Total' => 25])
+        ->and(BlogPost::query()->where('site_section_id', $other->id)->count())->toBe(1);
+
+    $empty = $service->createJournal('Empty Blog', 'empty-ranked-blog', 'blog');
+    $emptyEditor = Livewire::test(JournalWorkspace::class, ['section' => $empty->id])->assertSet('total', 0);
+    expect(collect($emptyEditor->get('metrics'))->pluck('value', 'label')->only(array_keys($expected))->all())
+        ->toBe(array_fill_keys(array_keys($expected), 0))
+        ->and($emptyEditor->get('posts'))->toBe([]);
+});

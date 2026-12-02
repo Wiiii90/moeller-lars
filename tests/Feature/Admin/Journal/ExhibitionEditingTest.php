@@ -9,9 +9,11 @@ use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\Exhibition;
+use App\Models\ExhibitionOrganizerPreset;
+use App\Models\ExhibitionVenuePreset;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
-use App\Models\MediaVariant;
+use App\Models\PublicContentSetting;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
@@ -26,7 +28,7 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('persists independent organizer, physical venue and vernissage visibility via the shared editor', function (): void {
+it('keeps independently authored Exhibition venue details and recorded Vernissage through the shared editor', function (): void {
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Exhibition editorial Journal', 'exhibition-editorial-journal', JournalTemplate::Exhibitions->value,
     );
@@ -36,6 +38,7 @@ it('persists independent organizer, physical venue and vernissage visibility via
         'slug' => 'johannes-der-taeufer',
         'organizer' => 'Barfuss Galerie & Freundeskreis',
         'venue' => 'Simon-Petrus-Kirche',
+        'override_details_enabled' => true,
         'location_text' => 'Harksheider Straße 12',
         'postal_code' => '22844',
         'city' => 'Norderstedt',
@@ -43,9 +46,11 @@ it('persists independent organizer, physical venue and vernissage visibility via
         'starts_on' => '2027-05-01',
         'ends_on' => '2027-06-01',
         'vernissage_at' => '2027-05-01 18:00:00',
-        'show_vernissage' => false,
     ]);
     app(AdminActivityNotificationContext::class)->discard();
+    // Select an existing directory entry: this case measures the Exhibition edit,
+    // not the separate audited creation of a reusable Organizer.
+    ExhibitionOrganizerPreset::query()->create(['name' => 'Galerie XY']);
     $initialAudits = AuditEvent::query()->count();
     $initialNotifications = AdminNotification::query()->count();
 
@@ -58,16 +63,92 @@ it('persists independent organizer, physical venue and vernissage visibility via
         ->assertSet('mountedActions.0.data.organizer', 'Barfuss Galerie & Freundeskreis')
         ->assertSet('mountedActions.0.data.venue', 'Simon-Petrus-Kirche')
         ->set('mountedActions.0.data.organizer', 'Galerie XY')
-        ->set('mountedActions.0.data.show_vernissage', true)
         ->call('callMountedAction')
         ->assertHasNoFormErrors()
         ->assertDispatched('admin-header-notification');
 
     expect($entry->fresh()->getAttribute('organizer'))->toBe('Galerie XY')
         ->and($entry->fresh()->getAttribute('venue'))->toBe('Simon-Petrus-Kirche')
-        ->and($entry->fresh()->getAttribute('show_vernissage'))->toBeTrue()
+        ->and($entry->fresh()->shouldShowPublicVernissage())->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($initialAudits + 1)
         ->and(AdminNotification::query()->count())->toBe($initialNotifications + 1);
+});
+
+it('persists venue-first address snapshots with organizer fallback, independent website selection and explicit overrides', function (): void {
+    ExhibitionOrganizerPreset::query()->create([
+        'name' => 'Organizer with office',
+        'street' => 'Office Street 8',
+        'postal_code' => '20095',
+        'city' => 'Hamburg',
+        'country' => 'Germany',
+        'website' => 'https://organizer.example.org',
+    ]);
+    ExhibitionVenuePreset::query()->create([
+        'name' => 'Venue without address',
+        'website' => 'https://venue.example.org',
+    ]);
+    ExhibitionVenuePreset::query()->create([
+        'name' => 'Venue with partial address',
+        'city' => 'Bremen',
+    ]);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Directory details journal', 'directory-details-journal', JournalTemplate::Exhibitions->value,
+    );
+    $service = app(ExhibitionEditorialService::class);
+    $entry = $service->createDraft([
+        'site_section_id' => $section->getKey(),
+        'title' => 'Directory details exhibition',
+        'organizer' => 'Organizer with office',
+        'venue' => 'Venue without address',
+    ]);
+
+    // The address is one source, while the website independently prefers Venue.
+    expect([
+        $entry->location_text, $entry->postal_code, $entry->city, $entry->country, $entry->external_url,
+    ])->toBe([
+        'Office Street 8', '20095', 'Hamburg', 'Germany', 'https://venue.example.org',
+    ]);
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'venue' => 'Venue with partial address',
+    ]);
+    // Do not fill missing fields of a partial Venue address from Organizer.
+    expect([
+        $entry->location_text, $entry->postal_code, $entry->city, $entry->country, $entry->external_url,
+    ])->toBe([
+        null, null, 'Bremen', null, 'https://organizer.example.org',
+    ]);
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'override_details_enabled' => true,
+        'location_text' => 'Artist-specified location',
+        'city' => 'Berlin',
+        'external_url' => 'https://artist.example.org',
+        'show_city' => false,
+    ]);
+    expect($entry->override_details_enabled)->toBeTrue()
+        ->and($entry->location_text)->toBe('Artist-specified location')
+        ->and($entry->city)->toBe('Berlin')
+        ->and($entry->external_url)->toBe('https://artist.example.org')
+        ->and($entry->show_city)->toBeFalse();
+
+    $entry = $service->update($entry, [
+        'title' => $entry->title,
+        'override_details_enabled' => false,
+    ]);
+    expect($entry->override_details_enabled)->toBeFalse()
+        ->and($entry->location_text)->toBeNull()
+        ->and($entry->postal_code)->toBeNull()
+        ->and($entry->city)->toBe('Bremen')
+        ->and($entry->country)->toBeNull()
+        ->and($entry->external_url)->toBe('https://organizer.example.org')
+        ->and($entry->show_city)->toBeTrue();
+
+    $audits = AuditEvent::query()->count();
+    $service->update($entry, ['title' => $entry->title]);
+    expect(AuditEvent::query()->count())->toBe($audits);
 });
 
 it('round-trips formatted Exhibition descriptions through the actual mounted Journal editor', function (): void {
@@ -84,6 +165,7 @@ it('round-trips formatted Exhibition descriptions through the actual mounted Jou
 
     Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->set('mountedActions.0.data.description_enabled', true)
         ->set('mountedActions.0.data.description', $body)
         ->callMountedAction()->assertHasNoFormErrors();
 
@@ -141,6 +223,42 @@ it('shows Exhibition Gallery video controls only when the selected Storage media
     } finally {
         $undoRepeaterFake();
     }
+});
+
+it('round-trips an independent time-only Vernissage in the mounted editor with no-op and invalid-input protection', function (): void {
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Clock opening journal', 'clock-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    $entry = app(ExhibitionEditorialService::class)->createDraft([
+        'site_section_id' => $section->getKey(),
+        'title' => 'Opening without date',
+        'starts_on' => '2027-06',
+        'vernissage_at' => '18:30',
+    ]);
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->assertSet('mountedActions.0.data.vernissage_at', '18:30')
+        ->assertSet('mountedActions.0.data.starts_on', '2027-06');
+    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
+    expect($entry->fresh()->vernissage_at)->toBe('18:30')
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->set('mountedActions.0.data.vernissage_at', '09:15')
+        ->callMountedAction()->assertHasNoFormErrors();
+    expect($entry->fresh()->vernissage_at)->toBe('09:15')
+        ->and($entry->fresh()->starts_on)->toBe('2027-06')
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+
+    $reopened = Livewire::test(JournalWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('editExhibition', ['exhibition' => $entry->getKey()])
+        ->assertSet('mountedActions.0.data.vernissage_at', '09:15');
+    $reopened->set('mountedActions.0.data.vernissage_at', '24:00')
+        ->callMountedAction()->assertHasFormErrors(['vernissage_at']);
+    expect($entry->fresh()->vernissage_at)->toBe('09:15')
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
 });
 
 it('autosaves precise and partial Exhibition dates in the shared editor without manufacturing day values', function (): void {
@@ -266,6 +384,101 @@ it('filters Exhibition timing using the exact same partial-date certainty as the
     }
 });
 
+it('previews unsaved new Exhibition details without creating entries or directory records and submits only the current draft', function (): void {
+    PublicContentSetting::general()->update(['time_format' => '24']);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Stage opening journal', 'stage-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->set('newJournalFormData.title', 'Discarded stage opening')
+        ->set('newJournalFormData.starts_on', '2027-06')
+        ->set('newJournalFormData.vernissage_at', '18:30')
+        ->set('newJournalFormData.organizer', 'Unsubmitted directory name');
+    $url = route('preview.journal.staged-entry', [
+        'section' => $section->id, 'token' => $editor->instance()->getId(),
+    ]);
+    $this->get($url)->assertOk()
+        ->assertSee('Discarded stage opening')
+        ->assertSeeInOrder(['Vernissage', '18:30'])
+        ->assertSee('Unsubmitted directory name');
+    expect(Exhibition::query()->where('site_section_id', $section->id)->count())->toBe(0)
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Unsubmitted directory name')->exists())->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->call('discardNewJournalEntry');
+    expect(blank($editor->get('newJournalFormData.vernissage_at')))->toBeTrue();
+    $this->get($url)->assertOk()->assertDontSee('Discarded stage opening')->assertDontSee('Unsubmitted directory name');
+    expect(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->set('newJournalFormData.title', 'Submitted stage opening')
+        ->set('newJournalFormData.starts_on', '2027-07')
+        ->set('newJournalFormData.vernissage_at', '09:15')
+        ->set('newJournalFormData.organizer', 'Submitted directory name')
+        ->call('submitNewJournalEntry')->assertHasNoErrors();
+
+    $entry = Exhibition::query()->where('site_section_id', $section->id)->sole();
+    expect($entry->title)->toBe('Submitted stage opening')
+        ->and($entry->starts_on)->toBe('2027-07')
+        ->and($entry->vernissage_at)->toBe('09:15')
+        ->and($entry->state)->toBe('published')
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Submitted directory name')->count())->toBe(1)
+        ->and(ExhibitionOrganizerPreset::query()->where('name', 'Unsubmitted directory name')->exists())->toBeFalse();
+});
+
+it('previews and discards Selected Exhibition changes without persisting them, then saves an explicit clear and visibility override', function (): void {
+    PublicContentSetting::general()->update(['time_format' => '24']);
+    $section = app(SiteSectionEditorialService::class)->createJournal(
+        'Selected opening journal', 'selected-opening-journal', JournalTemplate::Exhibitions->value,
+    );
+    $service = app(ExhibitionEditorialService::class);
+    $entry = $service->publish($service->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Selected stage opening',
+        'starts_on' => '2027-06',
+        'vernissage_at' => '18:30',
+        'override_details_enabled' => true,
+        'city' => 'Visible stage town',
+        'country' => 'Germany',
+    ]));
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->call('toggleExhibitionSelection', $entry->id)
+        ->assertSet('selectedJournalEntryId', $entry->id)
+        ->assertSet('selectedJournalFormData.vernissage_at', '18:30')
+        ->set('selectedJournalFormData.vernissage_at', null)
+        ->set('selectedJournalFormData.hide_city', true);
+    $url = route('preview.journal.staged-entry', [
+        'section' => $section->id, 'token' => $editor->instance()->getId(),
+    ]);
+    $this->get($url)->assertOk()->assertSee('Selected stage opening')
+        ->assertDontSee('18:30')->assertDontSee('Visible stage town');
+    expect($entry->fresh()->vernissage_at)->toBe('18:30')
+        ->and($entry->fresh()->show_city)->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($audits);
+
+    $editor->call('discardSelectedJournalEdit')
+        ->assertSet('selectedJournalFormData.vernissage_at', '18:30')
+        ->assertSet('selectedJournalFormData.hide_city', false);
+    $this->get($url)->assertOk()->assertSeeInOrder(['Vernissage', '18:30'])->assertSee('Visible stage town');
+
+    $editor->set('selectedJournalFormData.vernissage_at', null)
+        ->set('selectedJournalFormData.hide_city', true)
+        ->call('submitSelectedJournalEdit')->assertHasNoErrors();
+    $entry->refresh();
+    expect($entry->vernissage_at)->toBeNull()
+        ->and($entry->starts_on)->toBe('2027-06')
+        ->and($entry->city)->toBe('Visible stage town')
+        ->and($entry->show_city)->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+    $editor->call('submitSelectedJournalEdit')->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($audits + 1);
+});
+
 it('paginates canonical Exhibition chronology and preserves cover and summary projection', function (): void {
     Carbon::setTestNow('2027-06-12 12:00:00');
     Storage::fake(config('media.disk'));
@@ -296,20 +509,9 @@ it('paginates canonical Exhibition chronology and preserves cover and summary pr
             'mime_type' => 'image/jpeg',
             'byte_size' => 4,
             'sha256' => hash('sha256', 'paginated-cover-original'),
-            'state' => 'available',
+            'state' => 'available', 'alt_text' => 'Paginated cover',
         ]);
-        $variant = MediaVariant::query()->create([
-            'media_asset_id' => $asset->getKey(),
-            'variant_kind' => 'thumbnail',
-            'storage_key' => 'variants/paginated-cover.webp',
-            'mime_type' => 'image/webp',
-            'byte_size' => 4,
-            'sha256' => hash('sha256', 'paginated-cover-preview'),
-            'state' => 'available',
-            'width' => 2,
-            'height' => 2,
-        ]);
-        Storage::disk(config('media.disk'))->put($variant->storage_key, 'test');
+        $variant = testStoredImageThumbnail($asset);
         JournalEntryMedia::query()->create([
             'exhibition_id' => $ids[25],
             'media_asset_id' => $asset->getKey(),

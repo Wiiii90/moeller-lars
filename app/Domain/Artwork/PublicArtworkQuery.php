@@ -6,6 +6,7 @@ use App\Domain\Media\MediaIngestService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
+use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,12 @@ class PublicArtworkQuery
     public const GALLERY_BATCH_SIZE = 6;
 
     /** @return Collection<int, Artwork> */
-    public function category(string $slug, ?\App\Models\SiteSection $section = null): Collection
+    public function category(string $slug, ?SiteSection $section = null): Collection
     {
         $query = $this->categoryQuery($slug, $section);
-        if ($query === null) return new Collection;
+        if ($query === null) {
+            return new Collection;
+        }
 
         /** @var Collection<int, Artwork> $artworks */
         $artworks = $query->get();
@@ -35,7 +38,7 @@ class PublicArtworkQuery
      *
      * @return array{artworks:Collection<int, Artwork>, outline:Collection<int, Artwork>, hasMore:bool}
      */
-    public function categoryBatch(string $slug, ?\App\Models\SiteSection $section = null, int $page = 1): array
+    public function categoryBatch(string $slug, ?SiteSection $section = null, int $page = 1): array
     {
         $query = $this->categoryQuery($slug, $section);
         if ($query === null) {
@@ -59,6 +62,7 @@ class PublicArtworkQuery
 
     /** A local Gallery uses the same canonical Artwork/media query, but its
      * independent module owner replaces the standalone SiteSection filter.
+     *
      * @return Builder<Artwork>
      */
     private function moduleCategoryQuery(ArtworkCategory $category): Builder
@@ -95,15 +99,17 @@ class PublicArtworkQuery
     }
 
     /** @return Builder<Artwork>|null */
-    private function categoryQuery(string $slug, ?\App\Models\SiteSection $section): ?Builder
+    private function categoryQuery(string $slug, ?SiteSection $section): ?Builder
     {
         /** @var ArtworkCategory|null $gallery */
         $gallery = ArtworkCategory::query()->where('slug', $slug)->first();
-        if (! $gallery instanceof ArtworkCategory) return null;
+        if (! $gallery instanceof ArtworkCategory) {
+            return null;
+        }
 
         return GalleryPresentation::orderArtworks($this->publicQuery()
             ->whereHas('category.siteSection', function (Builder $query) use ($slug, $section): void {
-                if ($section instanceof \App\Models\SiteSection) {
+                if ($section instanceof SiteSection) {
                     $query->whereKey($section->getKey());
                 } else {
                     $query->where('slug', $slug);
@@ -385,7 +391,7 @@ class PublicArtworkQuery
      * Resolve genuine LIVE Artwork detail links, not only publication flags.
      * Call under CommittedRead when used from an Admin Working context.
      *
-     * @param list<int> $ids
+     * @param  list<int>  $ids
      * @return array<int, string>
      */
     public function publicDetailSlugsForIds(array $ids): array

@@ -3,22 +3,23 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Analytics\ArtistReportingService;
+use App\Domain\Content\CustomPageComponentPageService;
+use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SocialLinks;
+use App\Filament\Support\SiteNodePresentation;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\GalleryHeroSetting;
-use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
+use App\Routing\SiteNodeRoute;
 use Filament\Forms\Components\RichEditor;
 use Illuminate\Validation\ValidationException;
-use App\Routing\SiteNodeRoute;
-use App\Filament\Support\SiteNodePresentation;
 
 trait CustomPageWorkspaceProjectionState
 {
@@ -212,7 +213,7 @@ trait CustomPageWorkspaceProjectionState
         $validTargets = [];
         $activeTarget = null;
         foreach ($this->settings()->components() as $index => $block) {
-            if (is_array($block) && is_string($block['type'] ?? null)) {
+            if (is_string($block['type'] ?? null)) {
                 $target = $index.':'.$block['type'];
                 $validTargets[] = $target;
                 if (($block['id'] ?? null) === $this->selectedCustomComponentId) {
@@ -356,8 +357,7 @@ trait CustomPageWorkspaceProjectionState
                 : [];
             if ($members !== []) {
                 $areaOrder = $layoutAreaOrder[$root['layout_id']] ?? [];
-                usort($members, static fn (array $a, array $b): int =>
-                    ($areaOrder[$a['layout_area_id']] ?? PHP_INT_MAX)
+                usort($members, static fn (array $a, array $b): int => ($areaOrder[$a['layout_area_id']] ?? PHP_INT_MAX)
                         <=> ($areaOrder[$b['layout_area_id']] ?? PHP_INT_MAX)
                     ?: $a['index'] <=> $b['index']);
                 foreach ($members as $childIndex => &$member) {
@@ -376,8 +376,7 @@ trait CustomPageWorkspaceProjectionState
         $settings = $this->settings();
         // Table targets encode presentation positions. Carry selection across
         // a projection refresh by the previous rows' canonical identities.
-        $selectedIds = array_column(array_filter($this->components, fn (array $row): bool =>
-            in_array($row['target'], $this->selectedComponentTargets, true)), 'component_id');
+        $selectedIds = array_column(array_filter($this->components, fn (array $row): bool => in_array($row['target'], $this->selectedComponentTargets, true)), 'component_id');
         $blocks = $settings->components();
         $this->unfilteredComponentCount = count($blocks);
         // The last Layout can disappear while a New draft is still open.
@@ -438,7 +437,7 @@ trait CustomPageWorkspaceProjectionState
             $validChildPage = $page instanceof SiteSection
                 && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
                 && [$page->getAttribute('type'), $page->getAttribute('template')]
-                    === \App\Domain\Content\CustomPageComponentPageService::template($type);
+                    === CustomPageComponentPageService::template($type);
             $sourceTitle = $validChildPage ? (string) $page->getAttribute('title') : null;
             if ($needle !== '' && ! str_contains(
                 mb_strtolower($this->componentSearchText($settings, $block, $imageName, $sourceTitle)),
@@ -476,7 +475,7 @@ trait CustomPageWorkspaceProjectionState
                 'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
                 'name' => trim((string) ($block['name'] ?? '')) ?: match ($type) {
                     'layout' => CustomPageSetting::layoutLabel($block, $blocks),
-                    'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: (self::COMPONENT_LABELS[$type] ?? 'Component'),
+                    'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: self::COMPONENT_LABELS[$type],
                     default => self::COMPONENT_LABELS[$type] ?? 'Component',
                 },
                 'content' => $content,
@@ -516,8 +515,7 @@ trait CustomPageWorkspaceProjectionState
             ],
             $visibleComponents,
         );
-        $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool =>
-            in_array($row['component_id'], $selectedIds, true)), 'target');
+        $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool => in_array($row['component_id'], $selectedIds, true)), 'target');
         // Search/pagination may have removed the current member of Selected.
         if ($this->selectedCustomComponentId !== null
             && ! in_array($this->selectedCustomComponentId, $this->customStageSelectedIds(), true)) {
@@ -624,6 +622,7 @@ trait CustomPageWorkspaceProjectionState
     {
         $type = is_string($block['type'] ?? null) ? $block['type'] : '';
         $parts = [self::COMPONENT_LABELS[$type] ?? $type, CustomPageSetting::componentPublished($block) ? 'Published' : 'Unpublished'];
+        $parts[] = $block['name'] ?? null;
         if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)) {
             $parts[] = $imageName;
         }
@@ -674,5 +673,4 @@ trait CustomPageWorkspaceProjectionState
             $this->customStagePanel = 'create';
         }
     }
-
 }

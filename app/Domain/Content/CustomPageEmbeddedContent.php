@@ -132,6 +132,7 @@ final class CustomPageEmbeddedContent
                     foreach ($node['areas'] ?? [] as $area) {
                         $visit($area['blocks'] ?? []);
                     }
+
                     continue;
                 }
                 if (! in_array($node['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {

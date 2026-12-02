@@ -3,19 +3,19 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Artwork\ArtworkSort;
+use App\Domain\Artwork\GalleryPresentation;
 use App\Models\ArtworkCategory;
 use App\Models\GalleryHeroSetting;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class GalleryHeroConfigurationService
 {
-    use GalleryHeroDummyGalleryMembership;
     use GalleryHeroArtworkOverrides;
+    use GalleryHeroDummyGalleryMembership;
 
     public const DEFAULT_GROUP_SIZE = 12;
 
@@ -54,6 +54,7 @@ final class GalleryHeroConfigurationService
      *     group_source:string,
      *     enabled_gallery_ids:list<int>,
      *     dummy_galleries:list<array<string,mixed>>,
+     *     hero_artwork_overrides:array<string,array<string,mixed>>,
      *     disabled_auto_artwork_ids:list<int>,
      *     sourced_weights:array<string,int>,
      *     source_order:list<int>,
@@ -119,14 +120,14 @@ final class GalleryHeroConfigurationService
         }
         sort($ids, SORT_NUMERIC);
 
-        return array_values($ids);
+        return $ids;
     }
 
     /**
      * Hero source choices belong to one page, not ArtworkCategory. No other
      * Hero page is modified by the editor that invokes this operation.
      *
-     * @param list<int> $galleryIds
+     * @param  list<int>  $galleryIds
      */
     public function setRegularGalleriesEnabled(GalleryHeroSetting $settings, array $galleryIds, bool $enabled): int
     {
@@ -189,7 +190,7 @@ final class GalleryHeroConfigurationService
      * display, weights and rotation. Dummy Gallery membership is shared
      * Hero presentation, independent of the currently active source mode.
      *
-     * @param array<string,mixed> $artwork
+     * @param  array<string,mixed>  $artwork
      * @return array<string,mixed>
      */
     private function readSourceProfile(array $artwork, string $mode): array
@@ -214,6 +215,7 @@ final class GalleryHeroConfigurationService
                 $weights[self::memberKey($member)] = $member['weight'];
             }
         }
+
         return [
             'display_strategy' => $strategy,
             'rotation_interval' => $this->readRotationInterval($source['rotation_interval'] ?? null),
@@ -236,7 +238,7 @@ final class GalleryHeroConfigurationService
      * Persist one source profile per mode, while Dummy Galleries are a
      * shared Hero Artwork collection consumed by Manual and Semi-Automatic.
      *
-     * @param array<string,mixed> $artwork
+     * @param  array<string,mixed>  $artwork
      * @return array<string,array<string,mixed>>
      */
     private function sourceProfiles(array $artwork): array
@@ -258,6 +260,7 @@ final class GalleryHeroConfigurationService
                 $profiles[$mode]['disabled_auto_artwork_ids'] = $profile['disabled_auto_artwork_ids'];
             }
         }
+
         return $profiles;
     }
 
@@ -418,6 +421,10 @@ final class GalleryHeroConfigurationService
                 $artwork['artwork_page_surface_mode'], $artwork['artwork_menu_surface_wide'],
             );
 
+            if ($this->configurationWithSortedKeys($artwork) === $this->configurationWithSortedKeys($artworkBefore)) {
+                return false;
+            }
+
             $fresh->setAttribute('configuration', $artwork);
 
             if (! $fresh->isDirty('configuration')) {
@@ -453,6 +460,19 @@ final class GalleryHeroConfigurationService
         });
     }
 
+    private function configurationWithSortedKeys(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return array_map($this->configurationWithSortedKeys(...), $value);
+    }
+
     /** @return list<int> */
     private function readSourceOrder(mixed $value): array
     {
@@ -466,6 +486,7 @@ final class GalleryHeroConfigurationService
                 $ids[] = (int) $id;
             }
         }
+
         return array_slice($ids, 0, 500);
     }
 
@@ -476,6 +497,7 @@ final class GalleryHeroConfigurationService
         if (! is_array($value) || ! array_is_list($value) || count($ids) !== count($value)) {
             throw ValidationException::withMessages(['source_order' => 'Choose distinct, valid source Galleries.']);
         }
+
         return $ids;
     }
 
@@ -484,6 +506,7 @@ final class GalleryHeroConfigurationService
         if (! in_array($direction, ['up', 'down'], true)) {
             throw ValidationException::withMessages(['source_order' => 'Invalid Gallery movement.']);
         }
+
         return DB::transaction(function () use ($settings, $sourceId, $direction, $visibleIds): bool {
             $fresh = GalleryHeroSetting::query()->whereKey($settings->getKey())
                 ->lockForUpdate()->firstOrFail();
@@ -607,7 +630,7 @@ final class GalleryHeroConfigurationService
         return $artworkId !== null ? ['artwork_id' => $artworkId] : ['media_asset_id' => $mediaId];
     }
 
-    /** @param array<string,int> $member */
+    /** @param array<string,bool|int> $member */
     public static function memberKey(array $member): string
     {
         if (isset($member['media_asset_id'])) {
@@ -761,8 +784,7 @@ final class GalleryHeroConfigurationService
             } else {
                 $key = 'artwork:'.$artworkId;
                 $active = app(GalleryHeroResolver::class)->resolve($fresh)['group'];
-                if (! $active->contains(static fn (GalleryHeroCandidate $candidate): bool =>
-                    $candidate->key() === $key && ($candidate->sourceId === null || $candidate->sourceId > 0))) {
+                if (! $active->contains(static fn (GalleryHeroCandidate $candidate): bool => $candidate->key() === $key && ($candidate->sourceId === null || $candidate->sourceId > 0))) {
                     throw ValidationException::withMessages([
                         'candidate' => 'This automatic candidate is no longer in the current Hero group.',
                     ]);
@@ -802,11 +824,11 @@ final class GalleryHeroConfigurationService
      * candidates start near the average already configured chance, so adding
      * a Gallery never silently reduces their default chance to almost zero.
      *
-     * @param \Illuminate\Support\Collection<int,GalleryHeroCandidate> $group
-     * @param array<string,int> $stored
+     * @param  Collection<int,GalleryHeroCandidate>  $group
+     * @param  array<string,int>  $stored
      * @return array<string,int>
      */
-    public function sourcedGroupWeights(\Illuminate\Support\Collection $group, array $stored): array
+    public function sourcedGroupWeights(Collection $group, array $stored): array
     {
         $keys = $group->map(static fn (GalleryHeroCandidate $candidate): string => $candidate->key())->values()->all();
         if ($keys === []) {
@@ -964,5 +986,4 @@ final class GalleryHeroConfigurationService
 
         return $id === false || $id <= 0 ? null : (int) $id;
     }
-
 }

@@ -1,8 +1,13 @@
 # Dedicated disposable PostgreSQL runner; never uses the persistent preview.
+$ErrorActionPreference = 'Stop'
+trap {
+    Write-Error -ErrorRecord $_ -ErrorAction Continue
+    exit 1
+}
 $QualificationSuite = $null
 if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
-    if ($args.Count -lt 2 -or $args[1] -notin @('Migration', 'Integration', 'Feature', 'Browser')) {
-        throw 'Specify Migration, Integration, Feature, or Browser after -QualificationSuite.'
+    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Unit', 'Migration', 'Integration', 'Feature', 'Browser', 'Analyse')) {
+        throw 'Specify Schema, Unit, Migration, Integration, Feature, Browser, or Analyse after -QualificationSuite.'
     }
     $QualificationSuite = $args[1]
     $args = @($args | Select-Object -Skip 2)
@@ -10,21 +15,64 @@ if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
 
 $linux = $args.Count -gt 0 -and $args[0] -eq '-Linux'
 if ($linux) { $args = @($args | Select-Object -Skip 1) }
-$linux = $linux -or $QualificationSuite -eq 'Browser'
-$ErrorActionPreference = 'Stop'
+$linux = $linux -or $QualificationSuite -in @('Browser', 'Analyse')
+$preflightOnly = $QualificationSuite -and $args.Count -eq 1 -and $args[0] -eq '-PreflightOnly'
+if ($preflightOnly) { $args = @() }
+if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
+    # A real UI Commit publishes the entire snapshot. Never run multiple
+    # projects (or a wildcard/all-project invocation) on one disposable seed.
+    $projectOptions = @($args | Where-Object { $_ -eq '--project' -or $_ -like '--project=*' })
+    $allowedProjects = @(
+        '--project=component-chromium', '--project=e2e-chromium',
+        '--project=e2e-chromium-publication', '--project=e2e-webkit-desktop',
+        '--project=e2e-webkit-mobile', '--project=e2e-chromium-mobile',
+        '--project=profiling-chromium'
+    )
+    if ($projectOptions.Count -ne 1 -or $projectOptions[0] -cnotin $allowedProjects) {
+        throw 'Browser qualification requires exactly one explicit --project=<configured-project>; use the campaign for independent seeds.'
+    }
+    if ($args | Where-Object { $_ -match '^--(?:reporter|output)(?:=|$)' }) {
+        throw 'Browser qualification manages its own evidence directory and reporters.'
+    }
+}
+if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
+    throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
+}
 $repoPath = (Get-Location).Path
-if ((git branch --show-current) -notin @('dev', 'testing') -or (git rev-parse --show-toplevel).Replace('/', '\') -ne $repoPath) {
+$gitRoot = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or (git branch --show-current) -notin @('dev', 'testing') -or [IO.Path]::GetFullPath($gitRoot) -ne $repoPath) {
     throw 'Run from the root of the dev or testing checkout; only disposable PostgreSQL and isolated runtime paths are permitted.'
+}
+$ciQualification = $env:CI -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/testing'
+$rootEnvironmentFiles = @()
+if ($QualificationSuite) {
+    $rootEnvironmentFiles = @(Get-ChildItem -LiteralPath $repoPath -Force | Where-Object { $_.Name -in @('.env', '.env.testing') })
+    if ($rootEnvironmentFiles.Count -gt 0 -and -not $linux) {
+        throw 'Native qualification requires a checkout without application environment files. Use the isolated Linux mode; do not move or delete the files.'
+    }
+    foreach ($file in $rootEnvironmentFiles) {
+        if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Qualification cannot safely mask a non-regular application environment file.'
+        }
+    }
 }
 function Get-IsolatedContainerArguments {
     $options = @('--network', "container:$containerId", '--workdir', $containerApp,
         '--mount', "type=bind,source=$repoPath,target=$containerApp,readonly",
         '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
+    # Hide existing application environment files inside the disposable Linux
+    # container only. The checkout and its original files remain untouched.
+    foreach ($file in $rootEnvironmentFiles) {
+        $options += @('--mount', "type=bind,source=$runtimeRoot/.env.testing,target=$containerApp/$($file.Name),readonly")
+    }
     foreach ($entry in $values.GetEnumerator()) {
         $value = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
         if ($null -eq $value) { continue }
         $value = $value.Replace($runtimeRoot, $containerRoot)
         if ($entry.Key -in @('DB_PORT', 'CONCURRENCY_PORT')) { $value = '5432' }
+        if ($entry.Key -in @('CONCURRENCY_RUNTIME', 'MOELLER_LARS_QUALIFICATION_RUNTIME') -and $value -ne '') {
+            if ($value -ne $containerRoot) { throw 'Qualification runtime was not mapped to the exact container path.' }
+        }
         $options += @('--env', "$($entry.Key)=$value")
     }
     return $options
@@ -37,7 +85,17 @@ function Invoke-QualificationPhp {
     }
 
     $containerArgs = Get-IsolatedContainerArguments
-    if ($QualificationSuite -eq 'Browser') { $containerArgs += @('--user', 'www-data') }
+    if ($QualificationSuite -eq 'Browser') {
+        $containerArgs += @('--user', 'www-data')
+    } elseif ($ciQualification -and $IsLinux) {
+        # Targeted Pest tests use the host identity, so their isolated
+        # runtime and reports remain readable and removable by the runner.
+        $uid = id -u
+        if ($LASTEXITCODE -ne 0 -or $uid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
+        $gid = id -g
+        if ($LASTEXITCODE -ne 0 -or $gid -notmatch '^\d+$') { throw 'Cannot identify qualification host group.' }
+        $containerArgs += @('--user', "${uid}:${gid}")
+    }
     $linuxArgs = @($args | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
     docker run --rm --entrypoint php @containerArgs moeller-lars-local-preview:latest `
         -d memory_limit=512M -d variables_order=EGPCS `
@@ -45,6 +103,19 @@ function Invoke-QualificationPhp {
 }
 
 $token = [guid]::NewGuid().ToString('N')
+$sourceSha = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify qualification source.' }
+. (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
+$reportDirectory = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "qualification-$token" -UseCampaignStage
+$reportPath = Join-Path $reportDirectory 'qualification.log'
+New-Item -ItemType File -Path $reportPath | Out-Null
+Set-Content -LiteralPath $reportPath -Encoding utf8 -Value @(
+    "Source: $sourceSha"
+    "Suite: $QualificationSuite"
+    "Arguments: $($args -join ' ')"
+)
+Write-Host "Qualification source: $sourceSha"
+Write-Host "Qualification log: $reportPath"
 $relativeRoot = "storage/framework/testing/concurrency-$token"
 $runtimeRoot = Join-Path $repoPath $relativeRoot
 $containerApp = '/var/www/html'
@@ -55,8 +126,65 @@ $passwordValue = [guid]::NewGuid().ToString('N')
 $oldEnvironment = @{}
 $createdContainer = $false
 $browserServer = $null
+$runtimeIdentity = $null
+$hostUid = $null
+$apacheUid = $null
+# Reject redirected ancestors before creating or mounting anything.
+$canonicalParent = Join-Path $repoPath 'storage/framework/testing'
+foreach ($directory in @($repoPath, (Join-Path $repoPath 'storage'), (Join-Path $repoPath 'storage/framework'), $canonicalParent)) {
+    $item = Get-Item -LiteralPath $directory -Force
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Qualification runtime ancestor must be an ordinary directory.'
+    }
+}
 New-Item -ItemType Directory -Path $runtimeRoot | Out-Null
 try {
+    if ($IsLinux -and $QualificationSuite -eq 'Browser') {
+        $hostUid = id -u
+        if ($LASTEXITCODE -ne 0 -or $hostUid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
+        $runtimeIdentity = stat -c '%d:%i:%u' -- $runtimeRoot
+        if ($LASTEXITCODE -ne 0 -or $runtimeIdentity -notmatch "^\d+:\d+:${hostUid}$") {
+            throw 'Cannot establish owned browser runtime identity.'
+        }
+    }
+    if ($ciQualification -and $QualificationSuite -eq 'Browser') {
+        # Discover with the exact native argument vector used for execution.
+        # No browser, database container, migrations, seed or test body yet.
+        $expectedTitles = @(Get-Content -LiteralPath (Join-Path $reportDirectory 'expected-titles.json') -Raw | ConvertFrom-Json)
+        $expectedProject = $projectOptions[0].Substring('--project='.Length)
+        if ($expectedTitles.Count -eq 0 -or @($expectedTitles | Sort-Object -CaseSensitive -Unique).Count -ne $expectedTitles.Count) {
+            throw 'Invalid expected browser case titles.'
+        }
+        $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+        $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-discovery.json'
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser discovery: starting locked Playwright CLI --list.'
+        node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --list --reporter=json --output (Join-Path $reportDirectory 'discovery-output') 2>&1 |
+            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        $discoveryExit = $LASTEXITCODE
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery exit code: $discoveryExit"
+        if ($discoveryExit -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+            throw 'Playwright CLI discovery failed; no database or tests started.'
+        }
+        $discovery = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+        function Get-DiscoveredBrowserCases($suites) {
+            foreach ($suite in $suites) {
+                foreach ($spec in $suite.specs) {
+                    foreach ($test in $spec.tests) {
+                        [pscustomobject]@{ title = $spec.title; project = $test.projectName; expectedStatus = $test.expectedStatus }
+                    }
+                }
+                if ($suite.suites) { Get-DiscoveredBrowserCases $suite.suites }
+            }
+        }
+        $discovered = @(Get-DiscoveredBrowserCases $discovery.suites)
+        $actualTitles = @($discovered | ForEach-Object { $_.title })
+        if ($discovery.errors.Count -ne 0 -or $discovered.Count -ne $expectedTitles.Count -or
+            @($discovered | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' }).Count -ne 0 -or
+            @(Compare-Object -ReferenceObject $expectedTitles -DifferenceObject $actualTitles -CaseSensitive).Count -ne 0) {
+            throw 'Playwright CLI discovered a different test set; no database or tests started.'
+        }
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery: verified exact $($discovered.Count) expected cases for $expectedProject."
+    }
     $ports = @('--publish', '127.0.0.1::5432')
     if ($QualificationSuite -eq 'Browser') { $ports += @('--publish', '127.0.0.1::8080') }
     $containerId = docker run -d --name $containerName @ports --tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1073741824' --env "POSTGRES_DB=$databaseName" --env "POSTGRES_USER=$databaseName" --env "POSTGRES_PASSWORD=$passwordValue" postgres:17
@@ -77,7 +205,9 @@ try {
     if ($LASTEXITCODE -ne 0 -or $identity -notmatch "^$databaseName\|$databaseName\|5432\|17[0-9]+\|0$") { throw 'Initial SQL identity/schema verification failed.' }
     $clusterIdentity = docker exec --env "PGPASSWORD=$passwordValue" $containerId psql -h 127.0.0.1 -U $databaseName -d $databaseName -Atc 'select system_identifier::text from pg_control_system();'
     if ($LASTEXITCODE -ne 0 -or $clusterIdentity -notmatch '^[0-9]+$') { throw 'Cluster identity verification failed.' }
-    Write-Output "Verified PostgreSQL: $identity; loopback port $($binding.HostPort); tmpfs; no persistent mounts."
+    $databaseEvidence = "Verified PostgreSQL: $identity; loopback port $($binding.HostPort); tmpfs; no persistent mounts."
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value $databaseEvidence
+    Write-Output $databaseEvidence
     $values = @{
         CONCURRENCY_CLUSTER=$clusterIdentity; CONCURRENCY_RUNTIME=$runtimeRoot; CONCURRENCY_DATABASE=$databaseName; CONCURRENCY_USER=$databaseName; CONCURRENCY_PORT=$binding.HostPort
         APP_ENV='testing'; CACHE_STORE='array'; SESSION_DRIVER='array'; APP_KEY='base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
@@ -85,7 +215,17 @@ try {
         LARAVEL_STORAGE_PATH="$runtimeRoot/storage"; MEDIA_DISK='local'; FILESYSTEM_DISK='local'; MEDIA_STORAGE_QUOTA_BYTES='1000000000'
         APP_CONFIG_CACHE="$relativeRoot/bootstrap/cache/config.php"; APP_PACKAGES_CACHE="$relativeRoot/bootstrap/cache/packages.php"; APP_SERVICES_CACHE="$relativeRoot/bootstrap/cache/services.php"; APP_EVENTS_CACHE="$relativeRoot/bootstrap/cache/events.php"; APP_ROUTES_CACHE="$relativeRoot/bootstrap/cache/routes.php"
         VIEW_COMPILED_PATH="$runtimeRoot/storage/framework/views"; LOG_CHANNEL='stderr'; TMP="$runtimeRoot/php-temp"; TEMP="$runtimeRoot/php-temp"; TMPDIR="$runtimeRoot/php-temp"
-        GITHUB_ACTIONS=$null; MOELLER_LARS_DISPOSABLE_TEST_DATABASE=$null; MOELLER_LARS_PERSISTENT_PREVIEW=$null
+        # Explicit values override ENV inherited from the local-preview image.
+        # Destructive flags are enabled only after verified preflight (or by
+        # independently verified dedicated actor processes).
+        GITHUB_ACTIONS='false'; MOELLER_LARS_DISPOSABLE_TEST_DATABASE='0'; MOELLER_LARS_PERSISTENT_PREVIEW='0'
+        MOELLER_LARS_QUALIFICATION_RUNTIME=$null
+        PUBLIC_SESSION_RUNTIME=$null; PUBLIC_SESSION_DATABASE=$null; PUBLIC_SESSION_USER=$null; PUBLIC_SESSION_PORT=$null; PUBLIC_SESSION_CLUSTER=$null
+    }
+    if ($QualificationSuite) {
+        # All qualification modes, including Browser's www-data preflight,
+        # must receive the same explicit verified runtime marker.
+        $values.MOELLER_LARS_QUALIFICATION_RUNTIME = $runtimeRoot
     }
     if ($QualificationSuite -eq 'Browser') {
         $browserBinding = $details.NetworkSettings.Ports.'8080/tcp'[0]
@@ -105,6 +245,15 @@ try {
         $values.MATOMO_TRACKING_ENABLED = 'false'
         $values.MATOMO_REPORTING_ENABLED = 'false'
     }
+    if ($QualificationSuite -eq 'Analyse') {
+        $values.MAIL_MAILER = 'array'
+        $values.QUEUE_CONNECTION = 'sync'
+        $values.PULSE_ENABLED = 'false'
+        $values.TELESCOPE_ENABLED = 'false'
+        $values.NIGHTWATCH_ENABLED = 'false'
+        $values.MATOMO_TRACKING_ENABLED = 'false'
+        $values.MATOMO_REPORTING_ENABLED = 'false'
+    }
     foreach ($entry in $values.GetEnumerator()) {
         $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
         [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
@@ -113,76 +262,267 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $runtimeRoot $directory) | Out-Null
     }
     New-Item -ItemType File "$runtimeRoot/.env.testing" | Out-Null
+    if ($IsLinux -and $QualificationSuite -eq 'Browser') {
+        # Linux bind mounts retain real ownership and permissions.
+        # Grant only the isolated runtime, never the source checkout.
+        $apacheUid = docker run --rm --entrypoint id moeller-lars-local-preview:latest -u www-data
+        if ($LASTEXITCODE -ne 0 -or $apacheUid -notmatch '^\d+$') { throw 'Cannot identify Apache runtime user.' }
+        foreach ($directory in @((Get-Item -LiteralPath $runtimeRoot)) + @(Get-ChildItem -LiteralPath $runtimeRoot -Directory -Recurse)) {
+            setfacl -m "u:${apacheUid}:rwx,d:u:${apacheUid}:rwx,d:u:${hostUid}:rwx" $directory.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to grant isolated runtime access to Apache and host cleanup.' }
+        }
+    }
     $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
-        if ((Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing')) {
-            throw 'Qualification requires a checkout without application environment files.'
-        }
         $response = Invoke-QualificationPhp tests/Support/PublicationConcurrencyWorker.php '{"operation":"verify-qualification"}'
-        if ($LASTEXITCODE -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
+        $preflightExit = $LASTEXITCODE
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value $response
+        if ($preflightExit -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
         $evidence = @($response | ForEach-Object { ConvertFrom-Json -InputObject $_ })
         if ($evidence.Count -ne 2 -or $evidence[0].phase -ne 'verified' -or $evidence[1].phase -ne 'result' -or
-            $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity) {
+            $evidence[1].ok -ne $true -or $evidence[1].cluster -ne $clusterIdentity -or
+            $evidence[1].root_environment_isolated -ne $true -or
+            $evidence[1].preview_disabled -ne $true -or $evidence[1].destructive_flags_disabled -ne $true) {
             throw 'Missing positive effective isolation evidence; Pest will not start.'
         }
-        Write-Output $response
-        # Dedicated concurrency cases retain their own setup and isolation.
-        foreach ($key in @('CONCURRENCY_CLUSTER', 'CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT')) {
-            [Environment]::SetEnvironmentVariable($key, $null, 'Process')
-        }
-        $env:GITHUB_ACTIONS = 'true'
-        $env:MOELLER_LARS_DISPOSABLE_TEST_DATABASE = '1'
-        if ($QualificationSuite -eq 'Browser') {
-            Invoke-QualificationPhp artisan migrate --force
-            if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
-            Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE)) {
-                throw 'Browser fixture preparation failed.'
-            }
-            $vhost = (Get-Content -LiteralPath 'docker/apache-vhost.conf' -Raw).Replace(
-                'XSendFilePath /var/www/html/storage/app/private',
-                "XSendFilePath $containerRoot/storage/app/private"
-            )
-            Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
-            $containerArgs = Get-IsolatedContainerArguments
-            $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
-                --mount "type=bind,source=$runtimeRoot/browser-vhost.conf,target=/etc/apache2/sites-available/000-default.conf,readonly" `
-                moeller-lars-local-preview:latest
-            if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated Apache.' }
-            $ready = $false
-            for ($attempt = 0; $attempt -lt 30; $attempt++) {
-
-                try {
-                    $ready = (Invoke-WebRequest "$browserUrl/up" -TimeoutSec 2).StatusCode -eq 200
-                    if ($ready) { break }
-                } catch { Start-Sleep -Seconds 1 }
-            }
-            if (-not $ready) {
-                docker logs --tail 15 $browserServer
-                throw 'The isolated browser server did not become ready.'
-            }
-            $login = Invoke-WebRequest "$browserUrl/admin/login" -TimeoutSec 60
-            if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
-                throw 'The isolated Admin login form did not become ready.'
-            }
-            npm.cmd run test:browser -- @args
+        Write-Host "Effective Laravel/cluster/runtime isolation verified. Full evidence: $reportPath"
+        if ($preflightOnly) {
+            # No migrations, seeding or tests: short end-to-end safety proof.
+            Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Preflight-only: passed; no tests executed.'
         } else {
-            Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @args
+            # Dedicated concurrency cases retain their own setup and isolation.
+            foreach ($key in @('CONCURRENCY_CLUSTER', 'CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT')) {
+                [Environment]::SetEnvironmentVariable($key, $null, 'Process')
+            }
+            $env:GITHUB_ACTIONS = 'true'
+            $env:MOELLER_LARS_DISPOSABLE_TEST_DATABASE = '1'
+            if ($QualificationSuite -eq 'Schema') {
+                # Explicit clean forward chain on this proven empty cluster.
+                # Do not bypass historical migrations or seed over their failures.
+                Write-Output "Schema qualification source: $(git rev-parse HEAD)"
+                if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
+                Invoke-QualificationPhp artisan migrate --force
+                if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
+                Invoke-QualificationPhp artisan migrate:status
+                if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
+                # Run the Docs-owned exporter in the disposable runtime so the
+                # checkout stays read-only and the physical catalog is retained.
+                $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
+                $catalogValues = @{
+                    ARCH_DOC_DB_DSN="pgsql:host=127.0.0.1;port=$catalogPort;dbname=$databaseName"
+                    ARCH_DOC_DB_USER=$databaseName; ARCH_DOC_DB_PASSWORD=$passwordValue
+                    ARCH_DOC_DB_DISPOSABLE='1'
+                }
+                foreach ($entry in $catalogValues.GetEnumerator()) {
+                    $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
+                    [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
+                    $values[$entry.Key] = $entry.Value
+                }
+                $exporter = Join-Path $runtimeRoot 'scripts/export-architecture-postgres.php'
+                New-Item -ItemType Directory -Path (Split-Path -Parent $exporter) | Out-Null
+                Copy-Item -LiteralPath 'scripts/export-architecture-postgres.php' -Destination $exporter
+                Invoke-QualificationPhp "$runtimeRoot/scripts/export-architecture-postgres.php" --write
+                if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog export failed.' }
+                $catalog = Join-Path $runtimeRoot 'docs/architecture/generated/postgresql-catalog.json'
+                Copy-Item -LiteralPath $catalog -Destination $reportDirectory
+            } elseif ($QualificationSuite -eq 'Analyse') {
+                # Larastan boots the real application. The same verified, masked
+                # read-only checkout and disposable DB are used for that boot.
+                # Include the canonical config, overriding only the cache path.
+                New-Item -ItemType Directory -Path "$runtimeRoot/phpstan-cache" | Out-Null
+                $analysisConfig = "$runtimeRoot/phpstan-qualification.neon"
+                Set-Content -LiteralPath $analysisConfig -Encoding ascii -Value @(
+                    'includes:'
+                    "    - $containerApp/phpstan.neon"
+                    'parameters:'
+                    "    tmpDir: $containerRoot/phpstan-cache"
+                )
+                Invoke-QualificationPhp vendor/bin/phpstan analyse --memory-limit=1G --configuration $analysisConfig 2>&1 |
+                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            } elseif ($QualificationSuite -eq 'Browser') {
+                Invoke-QualificationPhp artisan migrate --force
+                if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
+                Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE)) {
+                    throw 'Browser fixture preparation failed.'
+                }
+                $vhost = (Get-Content -LiteralPath 'docker/apache-vhost.conf' -Raw).Replace(
+                    'XSendFilePath /var/www/html/storage/app/private',
+                    "XSendFilePath $containerRoot/storage/app/private"
+                )
+                Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
+                $containerArgs = Get-IsolatedContainerArguments
+                $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
+                    --mount "type=bind,source=$runtimeRoot/browser-vhost.conf,target=/etc/apache2/sites-available/000-default.conf,readonly" `
+                    moeller-lars-local-preview:latest
+                if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated Apache.' }
+                $ready = $false
+                for ($attempt = 0; $attempt -lt 30; $attempt++) {
+
+                    try {
+                        $ready = (Invoke-WebRequest "$browserUrl/up" -TimeoutSec 2).StatusCode -eq 200
+                        if ($ready) { break }
+                    } catch { Start-Sleep -Seconds 1 }
+                }
+                if (-not $ready) {
+                    docker logs --tail 15 $browserServer
+                    throw 'The isolated browser server did not become ready.'
+                }
+                $login = Invoke-WebRequest "$browserUrl/admin/login" -TimeoutSec 60
+                if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
+                    throw 'The isolated Admin login form did not become ready.'
+                }
+                if (-not $oldEnvironment.ContainsKey('PLAYWRIGHT_JSON_OUTPUT_FILE')) {
+                    $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+                }
+                $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-results.json'
+                $browserOutput = Join-Path $reportDirectory 'test-results'
+                $browserStarted = [DateTime]::UtcNow
+                Write-Host "Running Browser checks; output is being written to $reportPath"
+                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser launch: starting Playwright CLI.'
+                # Retain discovery/global errors independently from test exit
+                # and resource cleanup. Pass filters directly without cmd.exe.
+                node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
+                    $line = [string]$_
+                    $line
+                    # Keep full failure diagnostics in the file; mirror only
+                    # the line reporter's progress and failure headings.
+                    $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                    if ($plain -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+                        Write-Host $plain.Trim()
+                    }
+                } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                $browserExit = $LASTEXITCODE
+                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser CLI exit code: $browserExit"
+                if (-not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+                    throw 'Missing structured browser result; inspect sanitized browser startup diagnostics.'
+                }
+                if ($projectOptions[0] -eq '--project=profiling-chromium') {
+                    # Retain this run's fresh generated profiling report once.
+                    $profile = Get-Item -LiteralPath (Join-Path $repoPath 'artifacts/performance/admin-interactions.json') -ErrorAction SilentlyContinue
+                    if ($profile -and $profile.LastWriteTimeUtc -ge $browserStarted -and
+                        -not $profile.PSIsContainer -and -not ($profile.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                        -not ((Get-Item -LiteralPath $profile.DirectoryName -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        Move-Item -LiteralPath $profile.FullName -Destination (Join-Path $reportDirectory 'admin-interactions.json')
+                    } elseif ($browserExit -eq 0) {
+                        throw 'Missing fresh Admin profiling measurements.'
+                    }
+                }
+            } else {
+                Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
+                $junitArguments = @()
+                if ($ciQualification) { $junitArguments = @('--log-junit', "$runtimeRoot/pest-results.xml") }
+                Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @junitArguments @args 2>&1 |
+                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                $pestExit = $LASTEXITCODE
+                if ($ciQualification) {
+                    $junit = Join-Path $runtimeRoot 'pest-results.xml'
+                    if (Test-Path -LiteralPath $junit -PathType Leaf) {
+                        Copy-Item -LiteralPath $junit -Destination $reportDirectory
+                    } elseif ($pestExit -eq 0) { throw 'Missing structured Pest result.' }
+                }
+            }
         }
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
-        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args
+        Write-Host "Running Publication concurrency checks; output is being written to $reportPath"
+        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
-    $testExit = $LASTEXITCODE
+    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration')) { $pestExit } else { $LASTEXITCODE }
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
+} catch {
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Qualification aborted: '+$_.Exception.Message)
+    throw
 } finally {
-    if ($browserServer) { docker rm -f $browserServer | Out-Null }
-    foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
-    if ($createdContainer) { docker rm -f $containerId | Out-Null }
-    $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
-    $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + '\'
-    if (-not $resolvedRoot.StartsWith($allowedRoot, [StringComparison]::OrdinalIgnoreCase) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
-        throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
+    try {
+        $cleanupFailed = $false
+        if ($browserServer) {
+            docker rm -f $browserServer | Out-Null
+            if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+        }
+        foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
+        if ($createdContainer) {
+            docker rm -f $containerId | Out-Null
+            if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
+        }
+        if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
+        $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
+        $allowedRoot = (Resolve-Path -LiteralPath $canonicalParent).Path
+        $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
+        $expectedRoot = Join-Path $allowedRoot "concurrency-$token"
+        foreach ($directory in @($repoPath, (Join-Path $repoPath 'storage'), (Join-Path $repoPath 'storage/framework'), $canonicalParent, $resolvedRoot)) {
+            $item = Get-Item -LiteralPath $directory -Force
+            if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Cleanup target or ancestor is not an ordinary directory.'
+            }
+        }
+        if (-not [string]::Equals($resolvedRoot, $expectedRoot, $comparison)) {
+            throw 'Cleanup target is not the exact owned runtime.'
+        }
+        if ($IsLinux -and $QualificationSuite -eq 'Browser' -and $runtimeIdentity -and $apacheUid) {
+            # Flysystem intentionally creates private media directories with
+            # mode 0700, masking inherited host ACL rights. Do not chmod them
+            # or broaden media access. Once all actors have stopped, mount
+            # ONLY this invocation's runtime into an offline cleanup process.
+            $currentIdentity = stat -c '%d:%i:%u' -- $resolvedRoot
+            if ($LASTEXITCODE -ne 0 -or $currentIdentity -cne $runtimeIdentity) {
+                throw 'Browser runtime identity changed; refusing cleanup.'
+            }
+            $cleanupScript = @'
+set -eu
+root=/qualification-runtime
+[ "$(stat -c '%d:%i:%u' -- "$root")" = "$1" ] || exit 21
+# The bind excludes submounts. Reject links, special files, hardlinked
+# regular files and unexpected owners before removing any descendant.
+unexpected=$(find "$root" -xdev -mindepth 1 \( ! -type d ! -type f -o -type f -links +1 -o ! -uid "$2" ! -uid "$3" \) -print -quit)
+[ -z "$unexpected" ] || exit 22
+find "$root" -xdev -mindepth 1 -depth -delete
+[ -z "$(find "$root" -xdev -mindepth 1 -print -quit)" ] || exit 23
+'@
+            $cleanupScript = $cleanupScript -replace '\r\n', [string][char]10
+            $cleanupArgs = @('run', '--rm', '--network', 'none', '--read-only', '--user', '0:0',
+                '--cap-drop', 'ALL', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER',
+                '--security-opt', 'no-new-privileges', '--entrypoint', 'sh',
+                '--mount', "type=bind,source=$resolvedRoot,target=/qualification-runtime,bind-recursive=disabled",
+                'moeller-lars-local-preview:latest', '-ec', $cleanupScript, 'cleanup', $runtimeIdentity, $hostUid, $apacheUid)
+            docker @cleanupArgs
+            if ($LASTEXITCODE -ne 0) { throw "Owned browser runtime cleanup rejected (exit $LASTEXITCODE); preserved for inspection." }
+            $currentIdentity = stat -c '%d:%i:%u' -- $resolvedRoot
+            if ($LASTEXITCODE -ne 0 -or $currentIdentity -cne $runtimeIdentity) { throw 'Cleanup runtime identity changed.' }
+            [IO.Directory]::Delete($resolvedRoot, $false)
+        } else {
+            if (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+                throw 'Cleanup target failed reparse verification; preserved for inspection.'
+            }
+            Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
+        }
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Cleanup: owned containers and runtime removed.'
+    } catch {
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Cleanup failed: '+$_.Exception.Message)
+        throw
+    } finally {
+        # Never expose this run's generated credentials in CI review evidence.
+        if ($ciQualification) {
+            $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
+            foreach ($name in @('qualification.log', 'playwright-results.json', 'playwright-discovery.json', 'pest-results.xml')) {
+                $file = Join-Path $reportDirectory $name
+                if (Test-Path -LiteralPath $file -PathType Leaf) {
+                    $content = Get-Content -LiteralPath $file -Raw
+                    if ($null -ne $content) {
+                        foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
+                        Set-Content -LiteralPath $file -Encoding utf8 -Value $content
+                    }
+                }
+            }
+            New-Item -ItemType File -Path (Join-Path $reportDirectory 'review-safe') | Out-Null
+        }
     }
-    Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
 }
+# Never stream an entire failure report into the terminal scrollback.
+Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {
+    if ($_.Length -gt 500) { Write-Output ($_.Substring(0, 500) + ' ... (see log)') }
+    else { Write-Output $_ }
+}
+Write-Host "Qualification log: $reportPath"
 exit $testExit

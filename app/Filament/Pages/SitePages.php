@@ -8,11 +8,11 @@ use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SitePageHeading;
+use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
-use App\Domain\Content\SitePageHeading;
-use App\Domain\Content\SitePreviewContext;
 use App\Filament\Pages\Concerns\ManagesSitePageDialogs;
 use App\Filament\Pages\Concerns\ManagesSitePagesSelectedStage;
 use App\Filament\Support\AdminIcon;
@@ -24,8 +24,8 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
-use App\Models\SiteSection;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -44,6 +44,11 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Session;
 use UnitEnum;
 
+/**
+ * @property-read Schema $pagesStageNewForm
+ * @property-read Schema $pagesStageSelectedForm
+ * @property-read Schema $pagesStageSettingsForm
+ */
 final class SitePages extends Page
 {
     use ManagesSitePageDialogs;
@@ -255,8 +260,7 @@ final class SitePages extends Page
             ? $this->selectedIds() : [$this->pagesStageSelectedSectionId];
         $previewableIds = array_values(array_map(
             static fn (array $row): int => (int) $row['id'],
-            array_filter($this->stageNavigationRows(), static fn (array $row): bool =>
-                is_string($row['preview_url']) && in_array((int) $row['id'], $selectedIds, true)
+            array_filter($this->stageNavigationRows(), static fn (array $row): bool => is_string($row['preview_url']) && in_array((int) $row['id'], $selectedIds, true)
             ),
         ));
 
@@ -327,20 +331,17 @@ final class SitePages extends Page
         return AdminPanelControl::make('Show page headings', 'page_heading_enabled', [
             AdminPanelControl::inlineFields([
                 AdminControl::select('page_heading_alignment', 'Alignment')
-                ->options(SitePageHeading::ALIGNMENTS)
-                ->default('left')
-                ->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
-            AdminControl::select('page_heading_divider', 'Divider')
-                ->options(SitePageHeading::DIVIDERS)
-                ->default('none')
-                ->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
+                    ->options(SitePageHeading::ALIGNMENTS)
+                    ->default('left')
+                    ->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
+                AdminControl::select('page_heading_divider', 'Divider')
+                    ->options(SitePageHeading::DIVIDERS)
+                    ->default('none')
+                    ->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
             ]),
-        ], fn (mixed $state) =>
-            $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
+        ], fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
@@ -726,7 +727,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()->value ?? '';
     }
 
     public function changeJournalTemplate(int $sectionId, string $template): string
@@ -749,7 +750,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()->value ?? '';
     }
 
     private function loadSections(bool $navigationChanged = false): void
@@ -1003,7 +1004,7 @@ final class SitePages extends Page
             'id' => (int) $section->getKey(),
             'type' => $type->value,
             'is_home' => $section->isHome(),
-            'template' => $journalTemplate?->value ?? $galleryTemplate?->value,
+            'template' => $journalTemplate->value ?? $galleryTemplate?->value,
             'type_label' => $type->label(),
             'title' => (string) $section->getAttribute('title'),
             'navigation_label' => $navigationLabel,

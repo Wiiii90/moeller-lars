@@ -4,7 +4,6 @@ namespace App\Filament\Support;
 
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
-use App\Filament\Resources\Artworks\Support\ArtworkMaterialSelect;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Models\Artwork;
@@ -18,7 +17,7 @@ use Filament\Schemas\Components\Grid;
 final class GalleryHeroArtworkDialog
 {
     /** @param array<string,mixed> $overrides
-     *  @return array<string,mixed>
+     * @return array<string,mixed>
      */
     public function fill(Artwork $artwork, array $overrides): array
     {
@@ -58,7 +57,7 @@ final class GalleryHeroArtworkDialog
                             ->columnSpanFull(),
                         AdminPartialDateControl::make('artwork_date', 'Date')
                             ->columnSpanFull(),
-                        ArtworkMaterialSelect::make()->columnSpanFull(),
+                        ArtworkEditDialog::materialField('Choose a saved material or enter a Hero-only override.')->columnSpanFull(),
                         AdminDimensionsControl::make(),
                     ]),
                 ],

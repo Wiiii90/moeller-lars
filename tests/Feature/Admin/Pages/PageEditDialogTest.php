@@ -4,9 +4,11 @@ use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionIdentityService;
 use App\Domain\Content\SiteSectionOrderService;
+use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
+use App\Models\SiteSection;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
@@ -173,4 +175,39 @@ it('reorders Pages through the mounted editor', function (): void {
         ->assertSet('mountedActions.0.name', 'editPage')
         ->assertSet('mountedActions.0.arguments.section', $second->id);
     expect($second->fresh()->state)->toBe('published');
+});
+
+it('persists Home menu visibility through the same mounted Pages Edit action without changing its protected identity', function (): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
+    $home = SiteSection::query()->where('is_home', true)->firstOrFail();
+    $sections = app(SiteSectionEditorialService::class);
+    $sections->convertType($home, SiteSectionType::CustomPage->value);
+    $sections->updateHomeNavigationVisibility($home, false);
+    app(AdminActivityNotificationContext::class)->discard();
+    $audits = AuditEvent::query()->count();
+    $notifications = AdminNotification::query()->count();
+
+    $editor = Livewire::test(SitePages::class)
+        ->mountAction('editPage', ['section' => $home->id])
+        ->assertActionDataSet(['show_in_navigation' => false, 'slug' => '/'])
+        ->set('mountedActions.0.data.show_in_navigation', true)
+        ->assertDispatched('admin-header-notification');
+    expect($home->fresh()->show_in_navigation)->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($audits + 1);
+
+    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($audits + 1)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 1)
+        ->and($home->fresh()->slug)->toBeNull()
+        ->and($home->fresh()->isHome())->toBeTrue();
+
+    $gate = ! (bool) $home->fresh()->public_site_gate;
+    $editor->set('mountedActions.0.data.public_site_gate', $gate)
+        ->assertDispatched('admin-header-notification');
+    expect($home->fresh()->public_site_gate)->toBe($gate);
+    $editor->callMountedAction()->assertHasNoFormErrors()->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($audits + 2)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 2);
 });

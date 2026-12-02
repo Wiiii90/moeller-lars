@@ -21,6 +21,7 @@ final class GalleryPresentation
     public static function showArtworkInformation(ArtworkCategory $gallery): bool
     {
         $info = ArtworkInformation::gallery($gallery);
+
         return $info['enabled'] && (
             $info['visible']['title'] || $info['visible']['date']
             || $info['visible']['dimensions'] || $info['visible']['material']
@@ -30,12 +31,14 @@ final class GalleryPresentation
     public static function showMediaCredits(ArtworkCategory $gallery): bool
     {
         $info = ArtworkInformation::gallery($gallery);
+
         return $info['enabled'] && $info['visible']['credits'];
     }
 
     public static function showMediaCopyright(ArtworkCategory $gallery): bool
     {
         $info = ArtworkInformation::gallery($gallery);
+
         return $info['enabled'] && $info['visible']['copyright'];
     }
 
@@ -153,7 +156,7 @@ final class GalleryPresentation
      * rhythm. The CSS grid keeps every resulting placement inside General's
      * Content width, even for large landscape images.
      *
-     * @param iterable<Artwork> $artworks Already in canonical Gallery order
+     * @param  iterable<Artwork>  $artworks  Already in canonical Gallery order
      * @return array<int, int> Artwork ID => offset in [-2, 2]
      */
     public static function indexCardOffsets(iterable $artworks, ArtworkCategory $gallery): array
@@ -188,7 +191,7 @@ final class GalleryPresentation
      * Deterministic pseudo-random Gallery spacing, independent of lateral
      * drift and Artwork order. A stable seed prevents changes on reload.
      *
-     * @param iterable<Artwork> $artworks Canonical Gallery order
+     * @param  iterable<Artwork>  $artworks  Canonical Gallery order
      * @return array<int,int> Artwork ID to spacing step 0..4
      */
     public static function indexCardGapSteps(iterable $artworks, ArtworkCategory $gallery): array

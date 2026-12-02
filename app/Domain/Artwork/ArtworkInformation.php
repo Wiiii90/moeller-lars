@@ -135,7 +135,7 @@ final class ArtworkInformation
     }
 
     /** @param array<string,mixed> $data
-     *  @return array{enabled:bool,visible:array<string,bool>}
+     * @return array{enabled:bool,visible:array<string,bool>}
      */
     public static function fromForm(array $data): array
     {
@@ -155,7 +155,7 @@ final class ArtworkInformation
      * Fields omitted while the information panel is disabled retain their
      * existing effective values; a form save never resets hidden overrides.
      *
-     * @param array<string,mixed> $data
+     * @param  array<string,mixed>  $data
      */
     public static function individualFromForm(array $data, ArtworkCategory $gallery, ?Artwork $artwork = null): ?array
     {
@@ -192,6 +192,7 @@ final class ArtworkInformation
         foreach (self::FIELDS as $field => $label) {
             $result['info_'.$field] = $configuration['visible'][$field];
         }
+
         return $result;
     }
 
@@ -273,6 +274,7 @@ final class ArtworkInformation
         if (! in_array($value, [true, false, 0, 1, '0', '1'], true)) {
             throw ValidationException::withMessages([$field => 'Choose an enabled or disabled state.']);
         }
+
         return (bool) $value;
     }
 }

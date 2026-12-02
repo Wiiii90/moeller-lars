@@ -9,21 +9,19 @@ use App\Domain\Content\GalleryHeroCandidate;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\RegionalFormats;
+use App\Filament\Support\AdminRowAction;
+use App\Filament\Support\ArtworkEditDialog;
+use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\GalleryHeroDummyGalleryDialog;
-use App\Filament\Support\ArtworkEditDialog;
 use App\Filament\Support\GalleryHeroArtworkDialog;
-use App\Filament\Support\AdminRowAction;
-use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\GalleryHeroDummyGalleryDialog;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
-use App\Models\SiteSection;
 use Filament\Actions\Action;
-use Filament\Schemas\Components\View;
-use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\View;
 use Illuminate\Validation\ValidationException;
 
 trait GalleryHeroWorkspaceSourceActions
@@ -37,6 +35,7 @@ trait GalleryHeroWorkspaceSourceActions
                 ->modalHeading('Add Dummy Gallery')
                 ->fillForm(function (): array {
                     $this->draftDummyMembers = [];
+
                     return ['name' => '', 'pending_candidate' => null];
                 })
                 ->schema(fn (): array => app(GalleryHeroDummyGalleryDialog::class)->schema(0, true))
@@ -46,6 +45,7 @@ trait GalleryHeroWorkspaceSourceActions
                     );
                     if ($created === null) {
                         $action->halt();
+
                         return;
                     }
                     $this->draftDummyMembers = [];
@@ -171,8 +171,7 @@ trait GalleryHeroWorkspaceSourceActions
     public function regularHeroGalleryMembers(int $galleryId): array
     {
         return collect([...$this->heroRailRows, ...$this->excludedHeroRows])
-            ->filter(static fn (array $row): bool =>
-                ($row['is_automatic'] ?? false) && (int) ($row['gallery_id'] ?? 0) === $galleryId)
+            ->filter(static fn (array $row): bool => ($row['is_automatic'] ?? false) && (int) ($row['gallery_id'] ?? 0) === $galleryId)
             ->unique('id')
             ->map(static function (array $row): array {
                 $row['disabled'] = ! ($row['eligible'] ?? false);
@@ -325,6 +324,7 @@ trait GalleryHeroWorkspaceSourceActions
             $row['disabled'] = ! ($member['enabled'] ?? true);
             $rows[] = $row;
         }
+
         return $rows;
     }
 
@@ -392,6 +392,7 @@ trait GalleryHeroWorkspaceSourceActions
                     $member[$part] = $partValue;
                 }
                 unset($member);
+
                 return;
             }
         }
@@ -419,6 +420,7 @@ trait GalleryHeroWorkspaceSourceActions
         foreach ($this->draftDummyMembers as &$member) {
             if (GalleryHeroConfigurationService::memberKey($member) === $key) {
                 $member['enabled'] = ! $member['enabled'];
+
                 return;
             }
         }
@@ -439,6 +441,7 @@ trait GalleryHeroWorkspaceSourceActions
                 $this->reloadWorkspace();
                 app(AdminNotifier::class)->notification(title: 'Dummy Gallery member updated', status: 'success');
             }
+
             return;
         }
     }

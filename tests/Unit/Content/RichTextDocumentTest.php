@@ -52,16 +52,3 @@ it('removes the image caption without touching neighboring images and rejects mi
         '<p><img src="/synthetic/4.webp"></p>', $first,
     ))->toThrow(UnsafeRichTextException::class);
 });
-
-it('extracts unique positive media identities independently of authored ALT text', function (): void {
-    $source = '![First](media:3) ![Other ALT](media:3) ![Zero](media:0) '
-        .'<img data-id="4" alt="Different ALT"><img data-id="3"><img data-id="0">';
-
-    expect(RichTextMediaReference::ids($source))->toBe([3, 4])
-        ->and(RichTextMediaReference::references($source))->toBe([
-            ['media_asset_id' => 3, 'alt_text_override' => 'First'],
-            ['media_asset_id' => 3, 'alt_text_override' => 'Other ALT'],
-        ])
-        ->and(RichTextMediaReference::ids(''))->toBe([])
-        ->and(RichTextMediaReference::remove($source, 3))->not->toContain('media:3', 'data-id="3"');
-});

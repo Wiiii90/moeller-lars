@@ -38,24 +38,27 @@ function fixture(callback) {
     mkdirSync(parent, { recursive: true });
     const directory = mkdtempSync(join(parent, 'livewire-patch-'));
     assert.ok(directory.startsWith(`${parent}${process.platform === 'win32' ? '\\' : '/'}livewire-patch-`));
-    const dist = join(directory, 'vendor/livewire/livewire/dist');
-    mkdirSync(dist, { recursive: true });
-    mkdirSync(join(directory, 'scripts'));
-    writeFileSync(join(directory, 'scripts/patch-livewire-csp-history.php'), script);
-    const lock = { packages: [{ name: 'livewire/livewire', version: 'v4.4.0' }] };
-    writeFileSync(join(directory, 'composer.lock'), JSON.stringify(lock));
-    for (const file of ['livewire.csp.js', 'livewire.csp.min.js']) {
-        const current = readFileSync(join(root, 'vendor/livewire/livewire/dist', file), 'utf8');
-        const original = current.includes(serializer)
-            ? current.replace(serializer, '').replaceAll('serializeCspHistoryDocument()', 'document.documentElement.outerHTML')
-            : current;
-        writeFileSync(join(dist, file), original);
+    try {
+        const dist = join(directory, 'vendor/livewire/livewire/dist');
+        mkdirSync(dist, { recursive: true });
+        mkdirSync(join(directory, 'scripts'));
+        writeFileSync(join(directory, 'scripts/patch-livewire-csp-history.php'), script);
+        const lock = { packages: [{ name: 'livewire/livewire', version: 'v4.4.0' }] };
+        writeFileSync(join(directory, 'composer.lock'), JSON.stringify(lock));
+        for (const file of ['livewire.csp.js', 'livewire.csp.min.js']) {
+            const current = readFileSync(join(root, 'vendor/livewire/livewire/dist', file), 'utf8');
+            const original = current.includes(serializer)
+                ? current.replace(serializer, '').replaceAll('serializeCspHistoryDocument()', 'document.documentElement.outerHTML')
+                : current;
+            writeFileSync(join(dist, file), original);
+        }
+        writeFileSync(join(dist, 'livewire.min.js'), 'unchanged-admin-runtime');
+        writeFileSync(join(dist, 'manifest.json'), '{"/livewire.js":"original"}');
+        const apply = () => spawnSync('php', [join(directory, 'scripts/patch-livewire-csp-history.php')], { encoding: 'utf8' });
+        callback({ directory, dist, lock, apply });
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
     }
-    writeFileSync(join(dist, 'livewire.min.js'), 'unchanged-admin-runtime');
-    writeFileSync(join(dist, 'manifest.json'), '{"/livewire.js":"original"}');
-    const apply = () => spawnSync('php', [join(directory, 'scripts/patch-livewire-csp-history.php')], { encoding: 'utf8' });
-    try { callback({ directory, dist, lock, apply }); }
-    finally { rmSync(directory, { recursive: true, force: true }); }
 }
 
 test('public debug and production bundle patch is idempotent and leaves the Admin runtime untouched', () => fixture(({ dist, apply }) => {

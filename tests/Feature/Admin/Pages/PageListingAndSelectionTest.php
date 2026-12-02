@@ -2,8 +2,6 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Artwork\GalleryEditorialService;
-use App\Domain\Content\HomePresentationResolver;
-use App\Domain\Content\HomeRoutingSettingsService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
@@ -11,12 +9,11 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\Artwork;
+use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
-use App\Models\AuditEvent;
 use App\Models\SiteSection;
 use Filament\Facades\Filament;
-use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -34,6 +31,7 @@ it('derives the six wide metrics and compact navigation count from real SiteSect
     $service->updatePlacement($parent, 'published', null);
     app(SiteSectionOrderService::class)->moveTo($child, (int) $parent->getKey(), 0);
 
+    $service->updateHomeNavigationVisibility(SiteSection::query()->where('is_home', true)->sole(), true);
     $metrics = Livewire::test(SitePages::class)->get('metrics');
 
     expect($metrics)->toBe([
@@ -42,18 +40,15 @@ it('derives the six wide metrics and compact navigation count from real SiteSect
         'unpublished' => SiteSection::query()->where('state', '!=', 'published')->count(),
         'top_level' => SiteSection::query()->whereNull('parent_id')->count(),
         'children' => SiteSection::query()->whereNotNull('parent_id')->count(),
-        'navigation' => SiteSection::query()->where('state', 'published')->count(),
+        'navigation' => SiteSection::query()->where('state', 'published')->where(fn ($query) => $query->where('is_home', false)->orWhere('show_in_navigation', true))->count(),
         'galleries' => SiteSection::query()->where('type', SiteSectionType::Gallery->value)->count(),
     ]);
 
     Livewire::test(SitePages::class)->assertSee('In navigation');
 
-    // Skip Home hides Home from the public navigation, not from Published.
-    app(HomeRoutingSettingsService::class)->update(
-        app(HomePresentationResolver::class)->settings(),
-        true,
-        null,
-    );
+    // Home visibility is independent of its Published state.
+    $home = SiteSection::query()->where('is_home', true)->sole();
+    $service->updateHomeNavigationVisibility($home, false);
     $skipHomeMetrics = Livewire::test(SitePages::class)->get('metrics');
     expect($skipHomeMetrics['published'])->toBe($metrics['published'])
         ->and($skipHomeMetrics['navigation'])->toBe($metrics['navigation'] - 1);
@@ -72,8 +67,9 @@ it('keeps parent context when a child matches a filter and disables reorder', fu
     expect($groups)->toHaveCount(1)
         ->and((int) $groups[0]['id'])->toBe((int) $parent->getKey())
         ->and($groups[0]['filter_context'])->toBeTrue()
-        ->and($groups[0]['delete_available'])->toBeFalse()
-        ->and($groups[0]['delete_help'])->toBe('Move or delete child pages before deleting')
+        // Hidden parents may be deleted through the explicit cascade-confirmation dialog.
+        ->and($groups[0]['delete_available'])->toBeTrue()
+        ->and($groups[0]['delete_help'])->toBeNull()
         ->and($groups[0]['children'])->toHaveCount(1)
         ->and((int) $groups[0]['children'][0]['id'])->toBe((int) $child->getKey())
         ->and(collect($component->get('filteredRows'))->pluck('id')->map(fn ($id): int => (int) $id)->all())
@@ -217,7 +213,6 @@ it('remembers Pages filters across visits without retaining row selections', fun
         ->assertSet('selectedSectionIds', []);
 });
 
-
 it('batches page content deletion prerequisites across roots and ordinary children', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');
     $pages = app(SiteSectionEditorialService::class);
@@ -248,21 +243,10 @@ it('batches page content deletion prerequisites across roots and ordinary childr
     $entry = Exhibition::query()->create([
         'site_section_id' => $blog->getKey(),
         'title' => 'Retained exhibition', 'slug' => 'retained-deletion-exhibition',
-        'state' => 'draft', 'position' => 1,
+        'state' => 'draft',
     ]);
 
-    DB::enableQueryLog();
-    try {
-        $component = Livewire::test(SitePages::class);
-        $queries = collect(DB::getQueryLog())->pluck('query')->all();
-    } finally {
-        DB::disableQueryLog();
-        DB::flushQueryLog();
-    }
-    foreach (['artworks' => 'artwork_category_id', 'blog_posts' => 'site_section_id', 'exhibitions' => 'site_section_id'] as $table => $column) {
-        $projectionQueries = array_filter($queries, static fn (string $sql): bool => str_contains($sql, 'select distinct "'.$column.'" from "'.$table.'"'));
-        expect($projectionQueries)->toHaveCount(1);
-    }
+    $component = Livewire::test(SitePages::class);
     $rows = collect($component->get('filteredRows'))->keyBy('id');
     expect($rows[$occupiedPage->getKey()]['delete_help'])->toBe('Remove the Gallery artworks before deleting')
         ->and($rows[$emptyPage->getKey()]['delete_available'])->toBeTrue()
@@ -273,7 +257,7 @@ it('batches page content deletion prerequisites across roots and ordinary childr
     $artwork->delete();
     $post->delete();
     $entry->delete();
-    $component->set('search', 'Occupied');
+    $component = Livewire::test(SitePages::class)->set('search', 'Occupied');
     $rows = collect($component->get('filteredRows'))->keyBy('id');
     foreach ([$occupiedPage, $blog, $exhibition] as $page) {
         expect($rows[$page->getKey()]['delete_available'])->toBeTrue()

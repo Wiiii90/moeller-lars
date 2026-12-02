@@ -1,52 +1,31 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { adminDialogWindow, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
-test('ordinary native Select uses the canonical picker even outside an Admin workspace', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/general');
-
-  const supportsCustomPicker = await page.evaluate(() =>
-    CSS.supports('appearance', 'base-select')
-    && CSS.supports('selector(::picker(select))'));
-  test.skip(!supportsCustomPicker, 'Browser retains its built-in native picker fallback');
-
-  // Filament moves Account Settings and action dialogs to a separate DOM root
-  // rather than under .admin-workspace. The old CSS selector missed these.
-  const metrics = await page.evaluate(() => {
-    const portal = document.createElement('div');
-    portal.className = 'fi-modal';
-    portal.innerHTML = '<div class="admin-control-field"><select class="fi-select-input" aria-label="Dialog time"><option>24-hour (23:45)</option><option>12-hour (11:45 PM)</option></select><select class="fi-select-input" size="1" aria-label="Single row"><option>One</option></select></div>';
-    document.body.append(portal);
-    try {
-      const select = portal.querySelector('select');
-      const picker = getComputedStyle(select, '::picker(select)');
-      const css = getComputedStyle(select);
-      return {
-        appearance: css.appearance,
-        pickerAppearance: picker.appearance,
-        pickerBorderStyle: picker.borderTopStyle,
-        optionBackground: getComputedStyle(select.options[0]).backgroundColor,
-        sizedOneAppearance: getComputedStyle(portal.querySelector('select[size="1"]')).appearance,
-        insideWorkspace: Boolean(select.closest('.admin-workspace')),
-      };
-    } finally {
-      portal.remove();
-    }
-  });
-
-  expect(metrics.insideWorkspace).toBe(false);
-  expect(metrics.appearance).toBe('base-select');
-  expect(metrics.pickerAppearance).toBe('base-select');
-  expect(metrics.sizedOneAppearance).toBe('base-select');
-  expect(metrics.pickerBorderStyle).toBe('solid');
-  expect(metrics.optionBackground).not.toBe('rgba(0, 0, 0, 0)');
-});
+// The teleported list must retain the owning input's unique identity.
+// A visible list alone is insufficient: the shared outside-click and blur
+// logic relies on this same association to preserve real pointer selection.
+async function expectCatalogOwnership(input, listbox, trigger) {
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  await expect(listbox).toBeVisible();
+  await expect.poll(async () => {
+    const id = await input.getAttribute('aria-controls');
+    if (!id) return false;
+    const owner = await listbox.evaluate((element, expectedId) =>
+      element.id === expectedId &&
+      document.getElementById(expectedId) === element &&
+      document.querySelectorAll('#' + CSS.escape(expectedId)).length === 1,
+    id);
+    return owner && await trigger.getAttribute('aria-controls') === id;
+  }, { message: 'Catalog input, trigger and teleported listbox must share one unique owner ID' }).toBe(true);
+}
 
 test('admin create dialog closes with Escape and can be opened again', async ({ page }) => {
   await signIn(page);
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
 
   const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
   const heading = page.getByRole('heading', { name: 'Add page', exact: true });
@@ -66,24 +45,31 @@ test('admin create dialog closes with Escape and can be opened again', async ({ 
 test('the page is scrollable again after dismissing an open modal', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1280, height: 360 });
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
   const height = await page.evaluate(() => document.scrollingElement.scrollHeight);
   const viewport = await page.evaluate(() => document.scrollingElement.clientHeight);
   expect(height, 'The fixture must have scrollable content').toBeGreaterThan(viewport);
 
-  await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
+  const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
+  await open.click();
   await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden();
 
-  await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
-  await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).toBeGreaterThan(0);
+  await open.hover();
+  const before = await page.evaluate(() => ({
+    top: document.scrollingElement.scrollTop,
+    remaining: document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight - document.scrollingElement.scrollTop,
+  }));
+  expect(Math.max(before.top, before.remaining)).toBeGreaterThan(0);
+  await page.mouse.wheel(0, before.top > before.remaining ? -420 : 420);
+  await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollTop)).not.toBe(before.top);
 });
 
 test('admin modal closes from sidebar, topbar and outer page background', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/admin/pages');
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
 
   const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
   const heading = page.getByRole('heading', { name: 'Add page', exact: true });
@@ -98,5 +84,172 @@ test('admin modal closes from sidebar, topbar and outer page background', async 
 
     await page.mouse.click(x, y);
     await expect(heading, `clicking ${region} must close the dialog`).toBeHidden();
+  }
+});
+
+test('shared Admin Help remains a single keyboard- and pointer-accessible native popover', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
+  const triggers = page.locator('.admin-help__trigger:visible');
+  expect(await triggers.count(), 'The General editor must expose shared help labels')
+    .toBeGreaterThanOrEqual(2);
+  const first = triggers.nth(0);
+  const second = triggers.nth(1);
+  const firstPopover = first.locator('xpath=..').locator('.admin-help__popover');
+  const secondPopover = second.locator('xpath=..').locator('.admin-help__popover');
+
+  await first.hover();
+  await expect(firstPopover).toBeVisible();
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await first.click();
+  await expect(firstPopover).toBeVisible();
+
+  await second.hover();
+  await expect(secondPopover).toBeVisible();
+  await expect(firstPopover).toBeHidden();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(secondPopover).toBeHidden();
+
+  // Keyboard activation must use the same accessible trigger, not a separate
+  // tooltip implementation. Escape dismisses without navigating the editor.
+  await second.focus();
+  await expect(second).toBeFocused();
+  await first.focus();
+  await expect(first).toBeFocused();
+  await expect(firstPopover).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(firstPopover).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
+});
+
+test('Exhibition New stage preserves paired catalog selection, picker ownership and independent disclosure', async ({ page }) => {
+  test.setTimeout(90_000);
+  const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+  expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
+  const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
+  expect(exhibitionEditor?.url).toMatch(/^\/admin\/pages\/journal\/\d+$/);
+
+  await signIn(page);
+  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit', timeout: 30_000 })).ok()).toBe(true);
+  const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
+  await stage.getByRole('button', { name: 'New', exact: true }).click();
+  const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
+  const venue = stage.getByRole('combobox', { name: 'Venue', exact: true });
+  const organizers = page.getByRole('listbox', { name: 'Saved organizer entries' });
+  const venues = page.getByRole('listbox', { name: 'Saved venue entries' });
+
+  await organizer.fill('Browser Org');
+  await expectCatalogOwnership(organizer, organizers,
+    stage.getByRole('button', { name: 'Show saved organizer entries', exact: true }));
+  await organizers.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
+  await expect(organizer).toHaveValue('Browser Organizer');
+  await venue.click();
+  await expectCatalogOwnership(venue, venues,
+    stage.getByRole('button', { name: 'Show saved venue entries', exact: true }));
+  await venues.getByRole('option', { name: 'Browser Venue', exact: true }).click();
+  await expect(venue).toHaveValue('Browser Venue');
+  await expect(organizer).toHaveValue('Browser Organizer');
+
+  const starts = stage.getByRole('button', { name: 'Starts: choose year, month or exact date' });
+  const ends = stage.getByRole('button', { name: 'Ends: choose year, month or exact date' });
+  const startsPicker = page.getByRole('dialog', { name: 'Starts date picker', exact: true });
+  const endsPicker = page.getByRole('dialog', { name: 'Ends date picker', exact: true });
+
+  await starts.click();
+  await expect(startsPicker).toBeVisible();
+  await ends.click();
+  await expect(startsPicker).toBeHidden();
+  await expect(endsPicker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(endsPicker).toBeHidden();
+
+  await starts.click();
+  await startsPicker.getByRole('button', { name: 'Year', exact: true }).click();
+  const year = startsPicker.getByRole('button', { name: /^\d{4}$/ }).first();
+  const selectedYear = (await year.textContent()).trim();
+  await year.click();
+  await expect(starts).toHaveText(selectedYear);
+  await starts.click();
+  await startsPicker.getByRole('button', { name: 'Clear date', exact: true }).click();
+  await expect(starts).toHaveText('Choose date');
+  await expect(startsPicker).toBeHidden();
+  await expect(organizer).toHaveValue('Browser Organizer');
+  await expect(venue).toHaveValue('Browser Venue');
+
+  // Disabled panels are inspectable without turning on their editorial option.
+  // Use the owning shared panel, not the global collection of disclosure icons.
+  for (const [label, field] of [
+    ['Override Exhibition Details', ['textbox', 'Street address']],
+    ['Description', null],
+    ['Exhibition gallery', ['combobox', 'Presentation']],
+  ]) {
+    const panel = stage.locator('.admin-option-panel').filter({
+      has: page.getByRole('switch', { name: label, exact: true }),
+    });
+    const toggle = panel.getByRole('switch', { name: label, exact: true });
+    const body = panel.locator('.admin-option-panel__body');
+    await expect(toggle).not.toBeChecked();
+    await expect(body).toBeHidden();
+    await panel.getByRole('button', { name: 'Expand options', exact: true }).click();
+    await expect(body).toBeVisible();
+    await expect(toggle).not.toBeChecked();
+    if (field) await expect(body.getByRole(field[0], { name: field[1], exact: true })).toBeDisabled();
+    await panel.getByRole('button', { name: 'Collapse options', exact: true }).click();
+    await expect(body).toBeHidden();
+    await expect(toggle).not.toBeChecked();
+  }
+
+  // An enabled panel must remain enabled if its user collapses the fields.
+  const details = stage.locator('.admin-option-panel').filter({
+    has: page.getByRole('switch', { name: 'Override Exhibition Details', exact: true }),
+  });
+  const enableDetails = details.getByRole('switch', { name: 'Override Exhibition Details', exact: true });
+  await details.getByRole('button', { name: 'Expand options', exact: true }).click();
+  await enableDetails.click();
+  const street = details.getByRole('textbox', { name: 'Street address', exact: true });
+  await expect(street).toBeEnabled();
+  await street.fill('Synthetic street address');
+  await street.press('Tab');
+  await details.getByRole('button', { name: 'Collapse options', exact: true }).click();
+  await expect(enableDetails).toBeChecked();
+  await details.getByRole('button', { name: 'Expand options', exact: true }).click();
+  await expect(street).toHaveValue('Synthetic street address');
+});
+
+test('closing a catalog Action leaves no detached listbox and the underlying Stage remains usable', async ({ page }) => {
+  test.setTimeout(90_000);
+  const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
+  expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
+  const { exhibitionEditor } = JSON.parse(readFileSync(manifest, 'utf8'));
+  expect(exhibitionEditor?.url).toBeTruthy();
+  await signIn(page);
+  expect((await page.goto(exhibitionEditor.url, { waitUntil: 'commit', timeout: 30_000 })).ok()).toBe(true);
+  const stage = page.getByRole('region', { name: 'Journal editor and live public preview' });
+  await stage.getByRole('button', { name: 'New', exact: true }).click();
+  const open = page.getByLabel('Exhibition controls').getByRole('button', { name: 'Add exhibition', exact: true });
+  const dialog = adminDialogWindow(page, 'Add exhibition');
+  const listboxes = page.locator('[role="listbox"][aria-label="Saved organizer entries"]');
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await open.click();
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    const trigger = dialog.getByRole('button', { name: 'Show saved organizer entries', exact: true });
+    await trigger.click();
+    await expect(listboxes).toHaveCount(1);
+    await expectCatalogOwnership(dialog.getByRole('combobox', { name: 'Organizer', exact: true }), listboxes, trigger);
+    await expect(listboxes.getByRole('option', { name: 'Browser Organizer', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(listboxes).toHaveCount(0);
+
+    const organizer = stage.getByRole('combobox', { name: 'Organizer', exact: true });
+    await organizer.fill('Browser Org');
+    await expect(listboxes).toHaveCount(1);
+    await expectCatalogOwnership(organizer, listboxes,
+      stage.getByRole('button', { name: 'Show saved organizer entries', exact: true }));
+    await listboxes.getByRole('option', { name: 'Browser Organizer', exact: true }).click();
+    await expect(organizer).toHaveValue('Browser Organizer');
+    await expect(listboxes).toHaveCount(0);
   }
 });

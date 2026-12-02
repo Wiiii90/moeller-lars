@@ -31,6 +31,6 @@ return new class extends Migration
     {
         // A page-specific selection cannot be losslessly collapsed back into
         // one shared Gallery flag. Keep the artist's distinct source choices.
-        throw new \RuntimeException('Per-page Hero Gallery sources cannot be rolled back without losing independent selections.');
+        throw new RuntimeException('Per-page Hero Gallery sources cannot be rolled back without losing independent selections.');
     }
 };

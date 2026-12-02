@@ -657,9 +657,9 @@ final class DashboardFeed
         $editKey = ! $actionSummary && $status === 'success' && is_string($action)
             ? AdminActivityPresentation::editGroupKey(
                 $action,
-                (string) ($audit?->getAttribute('entity_type') ?? ''),
-                (int) ($audit?->getAttribute('entity_id') ?? 0),
-                (int) ($audit?->getAttribute('admin_user_id') ?? 0),
+                (string) ($audit->getAttribute('entity_type') ?? ''),
+                (int) ($audit->getAttribute('entity_id') ?? 0),
+                (int) ($audit->getAttribute('admin_user_id') ?? 0),
             )
             : null;
         $groupKey = $editKey === null ? null : 'edit:'.$editKey;
@@ -773,8 +773,7 @@ final class DashboardFeed
         $summary = is_array($auditMetadata['change_summary'] ?? null) ? $auditMetadata['change_summary'] : null;
         $target = is_string($auditMetadata['target_label'] ?? null) ? $auditMetadata['target_label'] : '';
         $changes = is_array($summary['items'] ?? null)
-            ? array_values(array_filter($summary['items'], static fn (mixed $item): bool =>
-                is_array($item) && is_string($item['label'] ?? null)
+            ? array_values(array_filter($summary['items'], static fn (mixed $item): bool => is_array($item) && is_string($item['label'] ?? null)
                 && is_string($item['before'] ?? null) && is_string($item['after'] ?? null),
             ))
             : [];

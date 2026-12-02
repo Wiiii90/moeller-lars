@@ -63,11 +63,12 @@ final class PublicSeoController extends Controller
                 ->where('site_section_id', $journal->getKey())
                 ->orderBy('position')
                 ->orderBy('id')
-                ->get(['slug']);
+                ->get(['id']);
             foreach ($posts as $post) {
-                $urls[] = $this->canonical->forPath(
-                    $journal->isHome() ? '/journal-entries/'.$post->getAttribute('slug') : '/'.$journal->getAttribute('slug').'/'.$post->getAttribute('slug'),
-                );
+                $path = $journal->isHome()
+                    ? route('home.journal.show', ['slug' => $post->getKey()], absolute: false)
+                    : route('journal.show', ['section' => $journal->getAttribute('slug'), 'slug' => $post->getKey()], absolute: false);
+                $urls[] = $this->canonical->forPath($path);
             }
         }
 

@@ -3,19 +3,19 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Admin\AdminNotifier;
-use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSourceActions;
-use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSources;
-use App\Filament\Pages\Concerns\GalleryHeroWorkspaceProjection;
 use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\SitePreviewContext;
+use App\Filament\Pages\Concerns\GalleryHeroWorkspaceProjection;
+use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSourceActions;
+use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSources;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\GalleryHeroSettingsDialog;
-use App\Models\Artwork;
 use App\Models\GalleryHeroSetting;
 use App\Models\SiteSection;
 use App\Models\User;
+use App\Routing\SiteNodeRoute;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
@@ -25,13 +25,16 @@ use Livewire\Attributes\Session;
 
 final class GalleryHeroWorkspace extends Page
 {
+    use GalleryHeroWorkspaceProjection;
     use GalleryHeroWorkspaceSourceActions;
     use GalleryHeroWorkspaceSources;
-    use GalleryHeroWorkspaceProjection;
 
     protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $slug = 'pages/gallery/hero/{section}';
+
     protected static ?string $title = 'Hero Artworks';
+
     protected string $view = 'filament.pages.gallery-hero-workspace';
 
     public static function canAccess(): bool
@@ -43,57 +46,95 @@ final class GalleryHeroWorkspace extends Page
 
     #[Locked]
     public int $sectionId = 0;
+
     #[Locked]
     public int $settingsId = 0;
 
     public string $pageTitle = 'Hero Artworks';
+
     public string $previewUrl = '';
+
     /** @var list<array{role:string,label:string,value:string,description:string}> */
     public array $metrics = [];
+
     public bool $artworkShowDetails = true;
+
     public bool $artworkShowGalleryLink = false;
+
     public bool $artworkShowNavigation = false;
+
     public bool $artworkEnableViewer = true;
+
     public string $heroGroupSource = 'automatic';
+
     /** @var list<int> */
     public array $disabledAutoHeroIds = [];
+
     /** @var list<int> */
     public array $enabledGalleryIds = [];
+
     /** @var list<array<string,mixed>> */
     public array $excludedHeroRows = [];
+
     public string $heroDisplayStrategy = 'ordered';
+
     public bool $randomAvailable = false;
+
     public string $heroSourceRule = 'newest_artwork';
+
     public string $heroSelectionMode = 'global';
+
     public int $heroGroupSize = GalleryHeroConfigurationService::DEFAULT_GROUP_SIZE;
+
     /** @var list<array<string,mixed>> */
     public array $dummyGalleries = [];
+
     /** @var list<array<string,mixed>> */
     public array $draftDummyMembers = [];
+
     public int $rotationIntervalCount = 1;
+
     public string $rotationIntervalUnit = 'weeks';
+
     public ?string $rotationStartedAt = null;
+
     public ?string $nextRotationAt = null;
+
     /** @var array<string,mixed>|null */
     public ?array $currentArtwork = null;
+
     /** @var list<array<string,mixed>> */
     public array $heroRailRows = [];
+
     public int $candidatePoolCount = 0;
+
     public ?string $selectionIssue = null;
+
     public int $eligibleArtworkCount = 0;
+
     public int $sourceGalleryCount = 0;
+
     public ?int $newestEligibleYear = null;
+
     public string $sourceSearch = '';
+
     public int $sourcePage = 1;
+
     #[Session]
     public int $sourcePerPage = 10;
-    /** @var list<int|string> */
+
+    /** @var list<mixed> Client selection is validated when resolving its semantic targets. */
     public array $selectedSourceIds = [];
+
     /** @var list<int> */
     public array $expandedSourceIds = [];
+
     public bool $heroAnalyticsLoaded = false;
+
     public string $heroAnalyticsStatus = 'loading';
+
     public ?float $homeVisits = null;
+
     public ?float $homeViews = null;
 
     public function getTitle(): string
@@ -121,7 +162,7 @@ final class GalleryHeroWorkspace extends Page
         $this->heroAnalyticsLoaded = true;
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($this->sectionId);
-        $path = app(\App\Routing\SiteNodeRoute::class)->path($section) ?? '/';
+        $path = app(SiteNodeRoute::class)->path($section) ?? '/';
         $report = app(ArtistReportingService::class)->customPage($path, '30d');
         $this->heroAnalyticsStatus = (string) ($report['status'] ?? 'unavailable');
         $this->homeVisits = ArtistReportingService::availableMetricValue($report['page']['visits'] ?? null);
@@ -156,7 +197,6 @@ final class GalleryHeroWorkspace extends Page
         $this->sourcePage = max(1, $page);
         $this->clearSourceSelection();
     }
-
 
     public function settingsAction(): Action
     {
@@ -213,5 +253,4 @@ final class GalleryHeroWorkspace extends Page
             status: 'success',
         );
     }
-
 }

@@ -10,6 +10,8 @@ use App\Models\AuditEvent;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -26,7 +28,8 @@ it('rolls back an autosave audit failure and successfully retries without false 
     $audit->shouldReceive('record')->once()->andThrow(new RuntimeException('Audit unavailable'));
     app()->instance(AdminAuditService::class, $audit);
     app()->forgetInstance(AdminSettingsService::class);
-    $component = Livewire::test(General::class)->set('data.public_email', 'after@example.invalid')->assertHasErrors(['data.public_email']);
+    $component = Livewire::test(General::class)->set('data.public_email', 'after@example.invalid')
+        ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect(PublicContentSetting::query()->findOrFail(1)->public_email)->toBe('before@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($before)
         ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
@@ -148,41 +151,6 @@ it('saves distinct General layout changes with one audit and one success feedbac
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 2);
 });
 
-it('keeps Title visibility and responsive reduction in Select option form after autosave', function (): void {
-    $before = generalSettingsAuditCount();
-    $notificationsBefore = AdminNotification::query()->count();
-
-    $component = Livewire::test(General::class)
-        ->set('data.header_name_visible', '0')
-        ->assertSet('data.header_name_visible', '0')
-        ->assertHasNoErrors()
-        ->assertDispatched('general-appearance-updated');
-
-    expect(PublicContentSetting::general()->getAttribute('header_name_visible'))->toBeFalse();
-
-    $component
-        ->set('data.header_name_visible', '1')
-        ->assertSet('data.header_name_visible', '1')
-        ->assertHasNoErrors()
-        ->set('data.header_name_auto_scale', '0')
-        ->assertSet('data.header_name_auto_scale', '0')
-        ->assertHasNoErrors();
-
-    expect(PublicContentSetting::general()->getAttribute('header_name_visible'))->toBeTrue()
-        ->and(PublicContentSetting::general()->getAttribute('header_name_auto_scale'))->toBeFalse();
-
-    $component
-        ->set('data.header_name_auto_scale', '1')
-        ->assertSet('data.header_name_auto_scale', '1')
-        ->assertHasNoErrors()
-        ->call('persistChangedField', 'header_name_auto_scale')
-        ->assertNotDispatched('admin-header-notification');
-
-    expect(PublicContentSetting::general()->getAttribute('header_name_auto_scale'))->toBeTrue()
-        ->and(generalSettingsAuditCount())->toBe($before + 4)
-        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 4);
-});
-
 it('persists contact legal and social edits with success feedback and unchanged-value no-ops', function (): void {
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
         'contact_recipient_email' => 'before@example.invalid',
@@ -201,7 +169,9 @@ it('persists contact legal and social edits with success feedback and unchanged-
             return $event === 'admin-header-notification'
                 && ($params['notification']['status'] ?? null) === 'success';
         })
-        ->set('data.legal_disclaimer', 'After legal text.')
+        ->call('selectLegalPane', 'links')
+        ->set('data.legal_disclaimer', '<p>After legal text.</p>')
+        ->call('persistActiveLegalEditor')
         ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
             return $event === 'admin-header-notification'
                 && ($params['notification']['status'] ?? null) === 'success';
@@ -214,13 +184,13 @@ it('persists contact legal and social edits with success feedback and unchanged-
 
     $saved = PublicContentSetting::general();
     expect($saved->getAttribute('contact_recipient_email'))->toBe('after@example.invalid')
-        ->and($saved->getAttribute('legal_disclaimer'))->toBe('After legal text.')
+        ->and($saved->getAttribute('legal_disclaimer'))->toBe('<p>After legal text.</p>')
         ->and($saved->getAttribute('social_links')[0]['url'])->toBe('https://example.invalid/after')
         ->and(generalSettingsAuditCount())->toBe($auditBefore + 3)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 3);
 
     $component->call('persistChangedField', 'contact_recipient_email')
-        ->call('persistChangedField', 'legal_disclaimer')
+        ->call('persistActiveLegalEditor')
         ->call('updateSocialLink', 0, 'url', 'https://example.invalid/after');
 
     expect(generalSettingsAuditCount())->toBe($auditBefore + 3)
@@ -232,19 +202,15 @@ it('keeps invalid event persistence visible without replacing persisted data', f
     $auditBefore = generalSettingsAuditCount();
     $notificationsBefore = AdminNotification::query()->count();
 
-    Livewire::test(General::class)
-        ->set('data.public_email', 'not-an-email')
-        ->assertHasErrors(['data.public_email'])
-        ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
-            return $event === 'admin-header-notification'
-                && ($params['notification']['status'] ?? null) === 'danger';
-        });
+    $component = Livewire::test(General::class)->set('data.public_email', 'not-an-email');
 
     expect(PublicContentSetting::general()->getAttribute('public_email'))->toBe('valid@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($auditBefore)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 
     expect(AdminNotification::query()->latest('id')->value('status'))->toBe('danger');
+    expect(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')
+        ->pluck('params.notification.status')->all())->toBe(['danger']);
 });
 
 it('loads a persisted legal disclaimer unchanged without writing on mount', function (): void {
@@ -267,13 +233,17 @@ it('persists media copyright and legal settings through event-driven controls', 
 
     Livewire::test(General::class)
         ->set('data.favicon_media_asset_id', $favicon->id)
-        ->set('data.default_media_copyright_notice', '  Copyright notice  ')
-        ->set('data.legal_disclaimer', 'Legal text.');
+        ->call('selectLegalPane', 'copyright')
+        ->set('data.default_media_copyright_notice', '<p>Copyright notice</p>')
+        ->call('persistActiveLegalEditor')
+        ->call('selectLegalPane', 'links')
+        ->set('data.legal_disclaimer', '<p>Legal text.</p>')
+        ->call('persistActiveLegalEditor');
 
     $fresh = PublicContentSetting::general();
     expect((int) $fresh->getAttribute('favicon_media_asset_id'))->toBe((int) $favicon->id)
-        ->and($fresh->getAttribute('default_media_copyright_notice'))->toBe('Copyright notice')
-        ->and($fresh->getAttribute('legal_disclaimer'))->toBe('Legal text.')
+        ->and($fresh->getAttribute('default_media_copyright_notice'))->toBe('<p>Copyright notice</p>')
+        ->and($fresh->getAttribute('legal_disclaimer'))->toBe('<p>Legal text.</p>')
         ->and(generalSettingsAuditCount())->toBeGreaterThan($auditBefore);
 });
 
@@ -283,44 +253,52 @@ it('autosaves legal copy only on real changes, including notification and audit'
     $notifications = AdminNotification::query()->count();
 
     $page = Livewire::test(General::class)
-        ->assertSet('data.legal_imprint', null)
-        ->set('data.legal_imprint', "  Artist Name\nStudio address  ")
+        ->call('selectLegalPane', 'imprint')
+        ->set('data.legal_imprint', '<p>Artist Name</p><p>Studio address</p>')
+        ->call('persistActiveLegalEditor')
         ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
             return $event === 'admin-header-notification'
                 && (int) (AdminNotification::query()->find($params['notification']['notification_id'] ?? null)?->getAttribute('audit_event_id') ?? 0) === (int) AuditEvent::query()->latest('id')->value('id')
                 && ($params['notification']['status'] ?? null) === 'success';
         });
 
-    expect($settings->fresh()->getAttribute('legal_imprint'))->toBe("Artist Name\nStudio address")
+    expect($settings->fresh()->getAttribute('legal_imprint'))->toBe('<p>Artist Name</p><p>Studio address</p>')
         ->and(generalSettingsAuditCount())->toBe($audits + 1)
         ->and(AdminNotification::query()->count())->toBe($notifications + 1);
 
-    $page->call('persistChangedField', 'legal_imprint');
+    $page->call('persistActiveLegalEditor')->assertNotDispatched('admin-header-notification');
     expect(generalSettingsAuditCount())->toBe($audits + 1)
         ->and(AdminNotification::query()->count())->toBe($notifications + 1);
 
-    $page->set('data.legal_privacy', 'Test privacy information.')
-        ->set('data.legal_usage_rights', 'Test rights reservation.');
+    $page->call('selectLegalPane', 'privacy')
+        ->set('data.legal_privacy', '<p>Test privacy information.</p>')
+        ->call('persistActiveLegalEditor')
+        ->call('selectLegalPane', 'usage')
+        ->set('data.legal_usage_rights', '<p>Test rights reservation.</p>')
+        ->call('persistActiveLegalEditor');
 
-    expect($settings->fresh()->getAttribute('legal_privacy'))->toBe('Test privacy information.')
-        ->and($settings->fresh()->getAttribute('legal_usage_rights'))->toBe('Test rights reservation.')
+    expect($settings->fresh()->getAttribute('legal_privacy'))->toBe('<p>Test privacy information.</p>')
+        ->and($settings->fresh()->getAttribute('legal_usage_rights'))->toBe('<p>Test rights reservation.</p>')
         ->and(generalSettingsAuditCount())->toBe($audits + 3)
         ->and(AdminNotification::query()->count())->toBe($notifications + 3);
 
-    Livewire::test(General::class)
-        ->assertSet('data.legal_imprint', "Artist Name\nStudio address")
-        ->assertSet('data.legal_privacy', 'Test privacy information.')
-        ->assertSet('data.legal_usage_rights', 'Test rights reservation.');
+    $reopened = Livewire::test(General::class);
+    foreach (['imprint', 'privacy', 'usage'] as $pane) {
+        $reopened->call('selectLegalPane', $pane)
+            ->call('persistActiveLegalEditor')->assertNotDispatched('admin-header-notification');
+    }
+    expect(generalSettingsAuditCount())->toBe($audits + 3)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 3);
 });
 
-it('rejects overlong legal copy without overwriting persisted data', function (): void {
+it('retains existing legal copy when disallowed embedded media reaches the persistence boundary', function (): void {
     $settings = PublicContentSetting::general();
     $settings->update(['legal_privacy' => 'Existing privacy text']);
     $before = generalSettingsAuditCount();
 
-    Livewire::test(General::class)
-        ->set('data.legal_privacy', str_repeat('x', 20001))
-        ->assertHasErrors(['data.legal_privacy']);
+    expect(fn () => app(AdminSettingsService::class)->updatePublicContent($settings, [
+        'legal_privacy' => '<p>Privacy</p><img data-id="1" alt="Not allowed">',
+    ]))->toThrow(ValidationException::class);
 
     expect($settings->fresh()->getAttribute('legal_privacy'))->toBe('Existing privacy text')
         ->and(generalSettingsAuditCount())->toBe($before);
@@ -329,7 +307,10 @@ it('rejects overlong legal copy without overwriting persisted data', function ()
 it('does not rewrite archived disclaimer whitespace when another General field changes', function (): void {
     $settings = PublicContentSetting::general();
     $legacy = "  Archive note\n\n";
-    $settings->update(['legal_disclaimer' => $legacy]);
+    // Seed legacy bytes without invoking the normalizing model save hook.
+    DB::table('public_content_settings')->where('id', $settings->id)->update(['legal_disclaimer' => $legacy]);
+    $settings->refresh();
+    expect($settings->legal_disclaimer)->toBe($legacy);
 
     app(AdminSettingsService::class)->updatePublicContent($settings, [
         'public_email' => 'legal-editor@example.invalid',

@@ -58,6 +58,7 @@ trait ManagesSitePageEditDialog
                     'name' => (string) $section->getAttribute('title'),
                     'slug' => $section->isHome() ? '/' : $section->getAttribute('slug'),
                     'parent_id' => $section->getAttribute('parent_id'),
+                    'home_parent_page' => $section->isHome() ? 'Top level' : null,
                     'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
                     'meta_description' => $section->getAttribute('meta_description'),
                     ...SitePageHeading::formState($section),
@@ -102,7 +103,8 @@ trait ManagesSitePageEditDialog
                         TextInput::make('slug')
                             ->label('Public slug')
                             ->maxLength(80)
-                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
+                            ->regex(fn (): ?string => $this->dialogSection($arguments)->isHome()
+                                ? null : '/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
                             ->required(fn (Get $get): bool => ! $this->dialogSection($arguments)->isHome()
                                 && (SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false))
                             ->visible(fn (Get $get): bool => $this->dialogSection($arguments)->isHome()
@@ -137,19 +139,25 @@ trait ManagesSitePageEditDialog
                             ->live()
                             ->afterStateUpdated(function (mixed $state) use ($arguments): void {
                                 $section = $this->dialogSection($arguments);
-                                app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, (bool) $state);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, (bool) $state);
                                 $this->pageDialogOriginals[(int) $section->getKey()]['show_in_navigation'] = (bool) $state;
                                 $this->loadSections(navigationChanged: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
                             }),
                         AdminControl::toggle('public_site_gate', 'Temporarily gate the public site')
                             ->visible(fn (): bool => $this->dialogSection($arguments)->nodeType() === SiteSectionType::CustomPage)
                             ->live()
                             ->afterStateUpdated(function (mixed $state) use ($arguments): void {
                                 $section = $this->dialogSection($arguments);
-                                app(SiteSectionEditorialService::class)->updateHomePublicSiteGate($section, (bool) $state);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomePublicSiteGate($section, (bool) $state);
                                 $this->pageDialogOriginals[(int) $section->getKey()]['public_site_gate'] = (bool) $state;
                                 $this->loadSections();
                                 $this->syncPagesPreviewFocus(forceRefresh: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
                             }),
                     ]),
                 PageHeadingFields::schema(function (string $field, mixed $value) use ($arguments): bool {

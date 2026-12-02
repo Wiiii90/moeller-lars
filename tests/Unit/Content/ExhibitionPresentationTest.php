@@ -7,11 +7,11 @@ it('derives exhibition attribution and location from editorial fields', function
         [
             ['organizer' => 'Barfuss Galerie & Freundeskreis', 'venue' => 'Simon-Petrus-Kirche',
                 'city' => 'Norderstedt', 'country' => 'Deutschland'],
-            'Barfuss Galerie & Freundeskreis', 'Simon-Petrus-Kirche · Norderstedt · Deutschland',
+            'Barfuss Galerie & Freundeskreis', 'Simon-Petrus-Kirche, Norderstedt, Deutschland',
         ],
         [
             ['organizer' => null, 'venue' => 'Der blonde Hans', 'city' => 'Hamburg', 'country' => null],
-            'Der blonde Hans', 'Der blonde Hans · Hamburg',
+            'Der blonde Hans', 'Der blonde Hans, Hamburg',
         ],
         [
             ['organizer' => null, 'venue' => null, 'city' => 'Hamburg'],
@@ -40,7 +40,7 @@ it('keeps organizer and venue visibility independent while retaining legacy attr
         ->and($exhibition->publicVenue())->toBe('Kunsthalle Musterstadt');
 
     $exhibition->show_organizer = false;
-    expect($exhibition->summaryAttribution())->toBeNull()
+    expect($exhibition->summaryAttribution())->toBe('Kunsthalle Musterstadt')
         ->and($exhibition->publicVenue())->toBe('Kunsthalle Musterstadt');
 
     $exhibition->show_venue = false;
@@ -59,10 +59,10 @@ it('keeps organizer and venue visibility independent while retaining legacy attr
         'show_venue' => true,
     ]);
     expect($legacy->summaryAttribution())->toBe('Der blonde Hans')
-        ->and($legacy->publicVenue())->toBeNull();
+        ->and($legacy->publicVenue())->toBe('Der blonde Hans');
 
     $legacy->organizer = 'Der blonde Hans';
-    expect($legacy->summaryAttribution())->toBeNull()
+    expect($legacy->summaryAttribution())->toBe('Der blonde Hans')
         ->and($legacy->publicVenue())->toBe('Der blonde Hans');
 
     $legacy->show_organizer = true;

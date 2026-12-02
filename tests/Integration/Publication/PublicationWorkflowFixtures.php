@@ -23,9 +23,7 @@ function publicationWorkflowSetGradientBaseline(string $end = '#C9C3C3'): void
 function publicationWorkflowUseRenderableHome(): void
 {
     foreach (['public', 'committed'] as $schema) {
-        DB::table($schema.'.home_presentation_settings')->update([
-            'template' => 'custom',
-        ]);
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
 }
 

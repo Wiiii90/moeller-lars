@@ -51,7 +51,7 @@ final class CustomPageModule extends Model
     }
 
     /** The component owns an actual module, never a borrowed source Page.
-     * @param array<string,mixed> $block
+     * @param  array<string,mixed>  $block
      */
     public static function forBlock(array $block, ?CustomPageSetting $owner = null): ?self
     {

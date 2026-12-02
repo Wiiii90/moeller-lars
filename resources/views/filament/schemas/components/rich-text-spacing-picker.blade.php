@@ -2,6 +2,7 @@
     x-ref="richSpacingPanel"
     class="admin-rich-text-popover"
     popover="manual"
+    wire:ignore.self
     x-on:change.stop
     x-on:click.outside="closeRichPanel('spacing')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('spacing')"

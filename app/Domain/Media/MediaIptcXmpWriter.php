@@ -26,7 +26,7 @@ final class MediaIptcXmpWriter
     /**
      * Build standard ExifTool XMP tags without inventing photographer/owner data.
      * Every prepared public image copy carries the site-wide reservation against
- * AI training and non-search text/data mining; this is not an ownership claim.
+     * AI training and non-search text/data mining; this is not an ownership claim.
      *
      * @return array<string, string>
      */

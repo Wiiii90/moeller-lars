@@ -45,6 +45,18 @@ it('keeps publication commit history permanent at the database boundary', functi
     }
 
     expect(PublicationCheckpoint::query()->whereKey($checkpoint->getKey())->exists())->toBeTrue();
+
+    // Shared history payloads are immutable even when a checkpoint's manifest
+    // references the same stored object as another historical record.
+    $manifest = DB::table('publication_version_row_manifests')
+        ->where('publication_checkpoint_id', $checkpoint->id)->orderBy('id')->first();
+    expect($manifest)->not->toBeNull();
+    $payload = DB::table('history_payloads')->where('id', $manifest->payload_id);
+    $original = DB::selectOne('SELECT payload::text AS value FROM history_payloads WHERE id = ?', [$manifest->payload_id])->value;
+    expect(fn () => DB::transaction(fn () => $payload->update(['payload' => '{"tampered":true}'])))
+        ->toThrow(QueryException::class, 'History payloads are immutable.');
+    expect(DB::selectOne('SELECT payload::text AS value FROM history_payloads WHERE id = ?', [$manifest->payload_id])->value)->toBe($original)
+        ->and(app(PublicationVersionService::class)->isRestorable($checkpoint->fresh()))->toBeTrue();
 });
 
 it('rejects incompatible checkpoint schemas without recognized source-era transitions', function (): void {
@@ -81,4 +93,32 @@ it('refuses an intact-schema checkpoint whose original checksum is wrong before 
         ->toThrow(ValidationException::class);
     expect(publicationVersionDisclaimer())->toBe($previous)
         ->and(AuditEvent::query()->count())->toBe($auditCount);
+});
+
+it('preserves the original September backfilled checkpoint across later Home and CV retirement', function (): void {
+    // This is the table order at the August introduction / September backfill,
+    // deliberately not the mutable current PublicationSnapshot::TABLES.
+    $historicalTables = [
+        'artwork_categories', 'artworks', 'artwork_media', 'media_assets', 'media_variants',
+        'site_sections', 'custom_page_settings', 'journal_settings', 'journal_entry_media',
+        'home_presentation_settings', 'cv_entries', 'exhibitions', 'exhibition_media',
+        'blog_posts', 'public_content_settings', 'redirects',
+    ];
+    $initial = PublicationCheckpoint::query()->where('operation', 'initial')->orderBy('id')->firstOrFail();
+    expect((bool) $initial->snapshot_available)->toBeTrue();
+    $rows = DB::table('publication_version_rows')->where('publication_checkpoint_id', $initial->id);
+    expect((clone $rows)->where('table_name', 'home_presentation_settings')->exists())->toBeTrue();
+    expect(array_diff((clone $rows)->distinct()->pluck('table_name')->all(), $historicalTables))->toBe([]);
+    $hash = hash_init('sha256');
+    foreach ($historicalTables as $table) {
+        hash_update($hash, "table:{$table}\n");
+        $payloads = (clone $rows)->where('table_name', $table)
+            ->selectRaw('row_key, payload::text AS payload')->orderByRaw('row_key::bigint')->get();
+        foreach ($payloads as $row) {
+            hash_update($hash, $row->row_key."\n".$row->payload."\n");
+        }
+    }
+    expect(hash_final($hash))->toBe((string) $initial->snapshot_hash);
+    // Historical identity and checksum preservation do not imply that
+    // every obsolete schema is safely restorable by today's runtime.
 });

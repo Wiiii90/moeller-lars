@@ -1,18 +1,21 @@
 <?php
 
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Models\Artwork;
+use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\ViewException;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -65,7 +68,7 @@ it('persists component additions, removals and ordering through the editorial se
     $service->addBlock($settings, ['type' => 'text', 'published' => false, 'title' => 'Statement', 'body' => 'Persistent text']);
     expect(array_column($settings->fresh()->components(), 'type'))->toBe(['image', 'layout', 'text']);
 
-    expect($service->placeComponent($settings, '2:text', 0, 'root'))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $settings->fresh()->components()[2]['id'], 0, 'root'))->toBeTrue();
     expect($service->deleteBlock($settings, 2, 'layout'))->toBeTrue();
     $blocks = $settings->fresh()->components();
     expect(array_column($blocks, 'type'))->toBe(['text', 'image'])
@@ -73,7 +76,7 @@ it('persists component additions, removals and ordering through the editorial se
         ->and($blocks[1]['media_asset_id'])->toBe((int) $asset->getKey());
 });
 
-it('defaults Contact Form presentation to enabled when child state is absent', function (): void {
+it('retains a published Contact Form child without a retired form state', function (): void {
     $section = app(SiteSectionEditorialService::class)->createCustomPage('Contact contract', 'contact-component-page');
     $settings = CustomPageSetting::query()->where('site_section_id', $section->getKey())->firstOrFail();
 
@@ -83,7 +86,7 @@ it('defaults Contact Form presentation to enabled when child state is absent', f
     ]]]);
 
     $block = $settings->fresh()->components()[0];
-    expect($settings->fresh()->contactChildren($block)[0]['form_state'])->toBe('enabled');
+    expect($settings->fresh()->contactChildren($block)[0]['published'])->toBeTrue();
 });
 
 it('accepts external HTTP image sources in Custom Page rich text without fetching them', function (): void {
@@ -126,13 +129,8 @@ it('rejects invalid Layout membership and cyclic nesting without changing the sa
     $outer = CustomPageSetting::layoutBlock(false);
     $inner = CustomPageSetting::layoutBlock(false);
     $inner['layout_area_id'] = $outer['areas'][0]['id'];
-    $settings->update(['blocks' => [$outer, $inner]]);
     $before = $settings->fresh()->components();
-    $service = app(CustomPageEditorialService::class);
-
-    expect(fn () => $service->placeLayoutComponent($settings, '0:layout', 0, $inner['areas'][0]['id']))
-        ->toThrow(ValidationException::class);
-    expect(fn () => $service->placeLayoutComponent($settings, '1:layout', 0, 'missing-area'))
+    expect(fn () => $settings->update(['blocks' => [$outer, $inner]]))
         ->toThrow(ValidationException::class);
     expect($settings->fresh()->components())->toBe($before);
 });
@@ -176,10 +174,17 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     $label = 'About Artist';
     $isHome = false;
     $isPreview = false;
+    $componentSettings = new CustomPageSetting;
+    $richText = app(SafeRichTextRenderer::class);
+    $viewData = compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText');
+
+    expect(fn () => Blade::render("@include('pages.partials.component-sequence')", $viewData))
+        ->toThrow(ViewException::class, 'Unsupported rich-text syntax.');
+    $generalSettings->setAttribute('legal_privacy', 'Privacy & safety');
 
     $html = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
 
     expect($html)->toContain('>Legal Disclaimer</h2>')
@@ -187,15 +192,16 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
         ->toContain('id="legal-privacy"')
         ->toContain('id="legal-external-links"')
         ->not->toContain('id="legal-copyright-ai"')
-        ->toContain("Line A\nLine B")
-        ->toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+        ->toContain('Line A<br>')
+        ->toContain('Line B</p>')
+        ->toContain('Privacy &amp; safety')
         ->not->toContain('<script>alert(1)</script>')
         ->toContain('<details');
 
     $blocks = [['type' => 'legal_disclaimer', 'published' => false]];
     $hidden = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
     expect($hidden)->not->toContain('legal-imprint');
 
@@ -205,7 +211,7 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
     }
     $empty = Blade::render(
         "@include('pages.partials.component-sequence')",
-        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview'),
+        compact('generalSettings', 'blocks', 'assets', 'media', 'label', 'isHome', 'isPreview', 'componentSettings', 'richText'),
     );
     expect($empty)->not->toContain('custom-page__legal-sections');
 });
@@ -223,12 +229,21 @@ it('releases a component to the page without losing content or unrelated sibling
     ]]);
     $before = $settings->fresh()->components();
     $service = app(CustomPageEditorialService::class);
-    expect($service->placeLayoutComponent($settings, '2:text', 0, $area))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 0, $area))->toBeTrue();
     $nested = $settings->fresh()->components();
-    expect($nested)->toBe([$before[0], [...$before[2], 'layout_area_id' => $area], $before[1], $before[3]]);
+    expect($nested)->toEqual([$before[0], [...$before[2], 'layout_area_id' => $area], $before[1], $before[3]]);
 
-    expect($service->placeLayoutComponent($settings, '1:text', 2, 'root'))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 2, 'root'))->toBeTrue();
     expect($settings->fresh()->components())->toBe($before);
+
+    // Replayed or stale drag payloads identify the saved component, never
+    // whichever component happens to occupy its former numeric index.
+    $auditCount = AuditEvent::query()->count();
+    expect($service->placeLayoutComponent($settings, $before[2]['id'], 2, 'root'))->toBeFalse();
+    expect(fn () => $service->placeLayoutComponent($settings, 'missing-component-id', 0, 'root'))
+        ->toThrow(ValidationException::class, 'This component changed.');
+    expect($settings->fresh()->components())->toBe($before)
+        ->and(AuditEvent::query()->count())->toBe($auditCount);
 });
 
 it('sorts components within a Layout area while preserving publication and other areas', function (): void {
@@ -243,12 +258,12 @@ it('sorts components within a Layout area while preserving publication and other
         ['type' => 'text', 'title' => 'Outside', 'body' => 'C', 'layout_area_id' => $right],
     ]]);
     $service = app(CustomPageEditorialService::class);
-    expect($service->placeLayoutComponent($settings, '2:text', 0, $left))->toBeTrue();
+    expect($service->placeLayoutComponent($settings, $settings->fresh()->components()[2]['id'], 0, $left))->toBeTrue();
 
     $areas = CustomPageSetting::layoutProjection($settings->fresh()->components())[0]['areas'];
-    expect(array_column($areas[0]['blocks'], 'title'))->toBe(['Second', 'First'])
+    expect(array_column($areas[0]['blocks'], 'name'))->toBe(['Second', 'First'])
         ->and($areas[0]['blocks'][0]['published'])->toBeFalse()
-        ->and(array_column($areas[1]['blocks'], 'title'))->toBe(['Outside']);
+        ->and(array_column($areas[1]['blocks'], 'name'))->toBe(['Outside']);
 });
 
 it('moves components between Layout areas without changing unrelated content', function (): void {
@@ -263,53 +278,158 @@ it('moves components between Layout areas without changing unrelated content', f
         ['type' => 'text', 'title' => 'Second column', 'body' => 'Existing', 'layout_area_id' => $right],
     ]]);
     $before = $settings->fresh()->components();
-    expect(app(CustomPageEditorialService::class)->placeLayoutComponent($settings, '1:text', 1, $right))->toBeTrue();
+    expect(app(CustomPageEditorialService::class)->placeLayoutComponent($settings, $before[1]['id'], 1, $right))->toBeTrue();
     $blocks = $settings->fresh()->components();
     expect($blocks)->toBe([$before[0], $before[2], $before[3], array_replace($before[1], ['layout_area_id' => $right])]);
 
     $areas = CustomPageSetting::layoutProjection($blocks)[0]['areas'];
     expect($areas[0]['blocks'])->toBe([])
-        ->and(array_column($areas[1]['blocks'], 'title'))->toBe(['Second column', 'Biography']);
+        ->and(array_column($areas[1]['blocks'], 'name'))->toBe(['Second column', 'Biography']);
 });
 
-it('reuses the validated embedded Page in presentation without relaxing its ownership or publication checks', function (): void {
-    $sections = app(SiteSectionEditorialService::class);
-    $owner = $sections->createCustomPage('Embedded presentation owner', 'embedded-presentation-owner');
-    $other = $sections->createCustomPage('Other presentation owner', 'other-presentation-owner');
-    $settings = CustomPageSetting::query()->where('site_section_id', $owner->getKey())->firstOrFail();
-    $otherSettings = CustomPageSetting::query()->where('site_section_id', $other->getKey())->firstOrFail();
-    app(CustomPageEditorialService::class)->addBlock($settings, [
-        'type' => 'blog', 'published' => true, 'name' => 'Embedded Blog',
-    ]);
-    $settings = $settings->fresh();
-    $block = $settings->components()[0];
-    $renderer = app(CustomPageEmbeddedContent::class);
+it('persists Empty Space dimensions without a heading and rejects invalid heights atomically', function (): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Spacer composition', 'spacer-composition');
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
 
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    try {
-        $presentation = $renderer->presentation($block, $settings);
-        $identityReads = collect(DB::getQueryLog())->filter(static function (array $query): bool {
-            return str_contains($query['query'], 'from "site_sections"')
-                && str_contains($query['query'], '"parent_id" =')
-                && str_contains($query['query'], '"template" =');
-        });
-    } finally {
-        DB::disableQueryLog();
-        DB::flushQueryLog();
+    $settings->update(['blocks' => [[
+        'type' => 'empty_space', 'name' => 'Between sections',
+        'published' => false, 'height' => 48, 'unit' => 'vh',
+    ]]]);
+    $saved = $settings->fresh()->components()[0];
+    expect($saved['type'])->toBe('empty_space')
+        ->and($saved['height'])->toBe(48)
+        ->and($saved['unit'])->toBe('vh')
+        ->and($saved['published'])->toBeFalse()
+        ->and($settings->fresh()->componentHeadingVisible($saved))->toBeFalse();
+
+    $settings->update(['blocks' => [['type' => 'empty_space', 'published' => true]]]);
+    $defaults = $settings->fresh()->components();
+    expect($defaults[0]['height'])->toBe(CustomPageSetting::DEFAULT_SPACE_HEIGHT)
+        ->and($defaults[0]['unit'])->toBe(CustomPageSetting::DEFAULT_SPACE_UNIT);
+
+    foreach ([
+        ['height' => 0, 'unit' => 'px'],
+        ['height' => 2001, 'unit' => 'px'],
+        ['height' => 101, 'unit' => 'vh'],
+        ['height' => '1.5', 'unit' => 'vh'],
+        ['height' => 20, 'unit' => 'rem'],
+    ] as $invalid) {
+        expect(fn () => $settings->update(['blocks' => [[
+            'type' => 'empty_space', ...$invalid,
+        ]]]))->toThrow(ValidationException::class);
+        expect($settings->fresh()->components())->toBe($defaults);
     }
+});
 
-    expect($identityReads)->toHaveCount(1)
-        ->and($presentation['section']->getKey())->toBe($block['page_id'])
-        ->and($presentation['posts'])->toBeEmpty()
-        ->and($renderer->presentation($block, $otherSettings))->toBeNull()
-        ->and($renderer->presentation([...$block, 'type' => 'exhibitions'], $settings))->toBeNull()
-        ->and($renderer->presentation([...$block, 'page_id' => 0], $settings))->toBeNull();
+it('creates an owned native child page for every embedded complete template and refuses foreign reassignment', function (string $componentType, string $pageType, string $template): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Embedded '.$componentType, 'embedded-'.str_replace('_', '-', $componentType));
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
+    $service = app(CustomPageEditorialService::class);
+    $ownedPages = app(CustomPageComponentPageService::class);
+    $name = 'Original '.$componentType;
 
-    $child = SiteSection::query()->findOrFail($block['page_id']);
-    $sections->updatePlacement($child, 'hidden', (int) $owner->getKey());
+    expect($service->addBlock($settings, [
+        'type' => $componentType, 'name' => $name, 'published' => false,
+    ]))->toBeTrue();
 
-    expect($renderer->assertValid($block, false, $settings)?->getKey())->toBe($child->getKey())
-        ->and($renderer->presentation($block, $settings))->toBeNull()
-        ->and(fn () => $renderer->assertValid($block, true, $settings))->toThrow(ValidationException::class);
+    $block = $settings->fresh()->components()[0];
+    $pageId = $block['page_id'];
+    $child = SiteSection::query()->findOrFail($pageId);
+    $slug = $child->getAttribute('slug');
+
+    expect($block['type'])->toBe($componentType)
+        ->and($block['name'])->toBe($name)
+        ->and($child->getAttribute('type'))->toBe($pageType)
+        ->and($child->getAttribute('template'))->toBe($template)
+        ->and((int) $child->getAttribute('parent_id'))->toBe((int) $section->getKey())
+        ->and($child->getAttribute('state'))->toBe('hidden')
+        ->and($ownedPages->resolve($settings->fresh(), $block)->getKey())->toBe($child->getKey());
+
+    // Every template keeps its own canonical editor and immutable slug.
+    $renamed = [...$block, 'name' => 'Renamed '.$componentType, 'published' => true];
+    expect($service->updateBlock($settings, 0, $componentType, $renamed))->toBeTrue();
+    expect($child->refresh()->getAttribute('title'))->toBe('Renamed '.$componentType)
+        ->and($child->getAttribute('state'))->toBe('published')
+        ->and($child->getAttribute('slug'))->toBe($slug)
+        ->and($settings->fresh()->components()[0]['page_id'])->toBe($pageId);
+
+    $renderer = app(CustomPageEmbeddedContent::class);
+    $owner = $settings->fresh();
+    $publishedBlock = $owner->components()[0];
+    $other = app(SiteSectionEditorialService::class)->createCustomPage('Foreign '.$componentType, 'foreign-'.str_replace('_', '-', $componentType));
+    $otherSettings = $other->customPageSetting()->firstOrFail();
+    expect($renderer->assertValid($publishedBlock, true, $owner)?->getKey())->toBe($pageId)
+        ->and($renderer->presentation($publishedBlock, $owner)['section']->getKey())->toBe($pageId)
+        ->and($renderer->presentation($publishedBlock, $otherSettings))->toBeNull()
+        ->and($renderer->presentation([...$publishedBlock, 'page_id' => $pageId + 99999], $owner))->toBeNull();
+
+    // Repeating the exact same edit is a no-op, not another publication edit.
+    expect($service->updateBlock(
+        $settings, 0, $componentType, $settings->fresh()->components()[0],
+    ))->toBeFalse();
+
+    $before = $settings->fresh()->components();
+    expect(fn () => $service->updateBlock($settings, 0, $componentType, [
+        ...$before[0], 'page_id' => $pageId + 99999,
+    ]))->toThrow(ValidationException::class, 'A component cannot be reassigned to another Page.');
+    expect($settings->fresh()->components())->toBe($before)
+        ->and($child->refresh()->getAttribute('title'))->toBe('Renamed '.$componentType);
+
+    expect(fn () => $service->addBlock($settings, [
+        'type' => $componentType, 'name' => 'Borrowed page', 'page_id' => $pageId,
+    ]))->toThrow(ValidationException::class, 'A new component creates its own child Page.');
+    expect($settings->fresh()->components())->toBe($before);
+    expect($service->updateBlock($settings, 0, $componentType, [...$before[0], 'published' => false]))->toBeTrue();
+    $owner = $settings->fresh();
+    $hiddenBlock = $owner->components()[0];
+    expect($renderer->assertValid($hiddenBlock, false, $owner)?->getKey())->toBe($pageId)
+        ->and($renderer->presentation($hiddenBlock, $owner))->toBeNull()
+        ->and(fn () => $renderer->assertValid($hiddenBlock, true, $owner))->toThrow(ValidationException::class);
+})->with([
+    'standard Gallery' => ['gallery', 'gallery', 'standard'],
+    'Hero Artworks' => ['hero_artworks', 'gallery', 'hero_artworks'],
+    'Blog' => ['blog', 'journal', 'blog'],
+    'Exhibitions' => ['exhibitions', 'journal', 'exhibitions'],
+]);
+
+it('refuses to delete an embedded Gallery while it still owns an Artwork and permits explicit safe removal', function (): void {
+    $section = app(SiteSectionEditorialService::class)
+        ->createCustomPage('Protected embedded Gallery', 'protected-embedded-gallery');
+    $settings = CustomPageSetting::query()
+        ->where('site_section_id', $section->getKey())->firstOrFail();
+    $service = app(CustomPageEditorialService::class);
+    $service->addBlock($settings, [
+        'type' => 'gallery', 'published' => false, 'name' => 'Gallery with Artwork',
+    ]);
+
+    $component = $settings->fresh()->components()[0];
+    $child = SiteSection::query()->findOrFail($component['page_id']);
+    $gallery = $child->artworkCategory()->firstOrFail();
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $gallery->getKey(),
+        'slug' => 'protected-embedded-work',
+        'title' => 'Protected embedded work',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+
+    $auditBefore = AuditEvent::query()->count();
+    expect(fn () => $service->deleteBlock($settings, 0, 'gallery'))
+        ->toThrow(ValidationException::class, 'This Gallery cannot be deleted while it is public or owns artwork or submenu Galleries.');
+    expect($settings->fresh()->components())->toBe([$component])
+        ->and(SiteSection::query()->whereKey($child->getKey())->exists())->toBeTrue()
+        ->and(Artwork::query()->whereKey($artwork->getKey())->exists())->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($auditBefore);
+
+    // Emptying the child Gallery explicitly permits deletion of only its
+    // owned Page/Category. No sibling or independent Page is affected.
+    $artwork->delete();
+    expect($service->deleteBlock($settings, 0, 'gallery'))->toBeTrue();
+    expect($settings->fresh()->components())->toBe([])
+        ->and(SiteSection::query()->whereKey($child->getKey())->exists())->toBeFalse()
+        ->and($gallery->newQuery()->whereKey($gallery->getKey())->exists())->toBeFalse();
 });

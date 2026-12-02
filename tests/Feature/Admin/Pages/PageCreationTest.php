@@ -13,7 +13,7 @@ use Livewire\Livewire;
 
 require_once __DIR__.'/PagesFixtures.php';
 
-it('suggests a public slug from a new page name without replacing manual edits', function (): void {
+it('generates a public slug at creation and preserves explicitly supplied slugs', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
@@ -21,9 +21,13 @@ it('suggests a public slug from a new page name without replacing manual edits',
     $component = Livewire::test(SitePages::class)
         ->mountAction('addPage')
         ->set('mountedActions.0.data.name', 'Über meine Arbeiten')
-        ->assertSet('mountedActions.0.data.slug', 'uber-meine-arbeiten');
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
 
-    $component
+    expect(SiteSection::query()->where('title', 'Über meine Arbeiten')->sole()->slug)->toBe('uber-meine-arbeiten');
+
+    $component->mountAction('addPage')
+        ->set('mountedActions.0.data.name', 'Initially suggested title')
         ->set('mountedActions.0.data.slug', 'my-own-url')
         ->set('mountedActions.0.data.name', 'Anderer Titel')
         ->assertSet('mountedActions.0.data.slug', 'my-own-url')
@@ -40,9 +44,11 @@ it('keeps generated page slugs within the allowed length and syntax', function (
 
     $component = Livewire::test(SitePages::class)
         ->mountAction('addPage')
-        ->set('mountedActions.0.data.name', str_repeat('Long Page ', 15));
+        ->set('mountedActions.0.data.name', str_repeat('Long Page ', 15))
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
 
-    $slug = $component->get('mountedActions.0.data.slug');
+    $slug = SiteSection::query()->where('title', trim(str_repeat('Long Page ', 15)))->sole()->slug;
     expect($slug)->toBeString()
         ->and(strlen($slug))->toBeLessThanOrEqual(80)
         ->and($slug)->toMatch('/^[a-z0-9]+(?:-[a-z0-9]+)*$/');

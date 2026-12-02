@@ -42,6 +42,12 @@ final class SiteSection extends Model
      */
     public const TYPE_GALLERY = 'gallery';
 
+    public static function defaultNavigationLabel(string $title): ?string
+    {
+        // A missing label uses the full title. The optional override has a shorter storage limit.
+        return mb_strlen($title) <= 120 ? $title : null;
+    }
+
     public const TYPE_NAVIGATION_GROUP = 'navigation_group';
 
     public const TYPE_CUSTOM = 'custom';
@@ -272,16 +278,19 @@ final class SiteSection extends Model
         return $this->hasMany(self::class, 'parent_id');
     }
 
+    /** @return BelongsTo<ArtworkCategory, $this> */
     public function artworkCategory(): BelongsTo
     {
         return $this->belongsTo(ArtworkCategory::class);
     }
 
+    /** @return HasOne<CustomPageSetting, $this> */
     public function customPageSetting(): HasOne
     {
         return $this->hasOne(CustomPageSetting::class);
     }
 
+    /** @return HasOne<JournalSetting, $this> */
     public function journalSetting(): HasOne
     {
         return $this->hasOne(JournalSetting::class);

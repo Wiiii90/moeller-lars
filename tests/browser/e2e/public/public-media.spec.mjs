@@ -90,7 +90,10 @@ test('keeps public Rich Text captions below images with real desktop wrap and mo
         return Number.parseFloat(css.lineHeight) / Number.parseFloat(css.fontSize);
     });
     expect(ratio).toBeCloseTo(2, 1);
-    await expect(page.locator('#content .rich-text [data-color="#245889"]')).toBeVisible();
+    const authoredColor = page.locator('#content .rich-text [data-color="#245889"]');
+    await expect(authoredColor).toBeVisible();
+    await expect(authoredColor).toHaveCSS('color', 'rgb(36, 88, 137)');
+    await expect(page.getByRole('img', { name: 'Browser workingOnly media' })).toHaveCount(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
     const narrow = await measure();
@@ -98,5 +101,17 @@ test('keeps public Rich Text captions below images with real desktop wrap and mo
     expect(narrow.captionTop).toBeGreaterThanOrEqual(narrow.imageBottom - 1);
     expect(narrow.captionWidth).toBeGreaterThan(0);
     await expect(caption).toBeVisible();
+    await expect(authoredColor).toHaveCSS('color', 'rgb(36, 88, 137)');
 });
 
+test('hidden committed pages are absent from anonymous navigation and cannot be opened directly', async ({ page }) => {
+    const response = await page.goto('/browser-public-spa-1');
+    expect(response.status()).toBe(200);
+    await expect(page.locator('#content')).toContainText('Public SPA content 1');
+
+    for (const path of ['/browser-fixture-page-1', '/browser-fixture-page-2']) {
+        await expect(page.locator(`[data-site-navigation] a[href$="${path}"]`)).toHaveCount(0);
+        const hidden = await page.request.get(path, { maxRedirects: 0 });
+        expect(hidden.status(), path).toBe(404);
+    }
+});

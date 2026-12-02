@@ -11,6 +11,7 @@
             data-rich-text-popover-key="{{ $getKey() }}"
             class="admin-rich-text-popover admin-rich-text-popover--storage"
             popover="manual"
+            wire:ignore.self
             x-on:change.stop
             x-on:click.outside="closeRichPanel('image')"
             x-on:keydown.escape.capture.stop.prevent="closeRichPanel('image')"

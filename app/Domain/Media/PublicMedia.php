@@ -2,6 +2,8 @@
 
 namespace App\Domain\Media;
 
+use App\Domain\Content\GalleryHeroCandidate;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SitePreviewContext;
@@ -277,7 +279,7 @@ class PublicMedia
         $settings = GalleryHeroSetting::query()
             ->whereHas('siteSection', fn (Builder $section) => $section
                 ->where('type', SiteSectionType::Gallery->value)
-                ->where('template', \App\Domain\Content\GalleryTemplate::HeroArtworks->value)
+                ->where('template', GalleryTemplate::HeroArtworks->value)
                 ->where('state', 'published'))
             ->get(['id', 'site_section_id', 'configuration']);
 
@@ -288,7 +290,7 @@ class PublicMedia
             $asset = MediaAsset::query()->with('variants')->find($mediaAssetId);
 
             return $asset instanceof MediaAsset
-                && \App\Domain\Content\GalleryHeroCandidate::mediaIsEligible($asset);
+                && GalleryHeroCandidate::mediaIsEligible($asset);
         }
 
         return false;
@@ -313,6 +315,7 @@ class PublicMedia
 
         $descriptions = Exhibition::query()
             ->where('state', 'published')
+            ->where('description_enabled', true)
             ->whereNotNull('description')
             ->whereHas('siteSection', fn ($section) => $section
                 ->where('type', SiteSectionType::Journal->value)

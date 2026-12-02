@@ -85,7 +85,7 @@ return new class extends Migration
             ->where('artwork_category_id', (int) $galleryId)->value('id');
 
         if ($id === null) {
-            throw new \RuntimeException('An embedded Gallery has no matching canonical source page.');
+            throw new RuntimeException('An embedded Gallery has no matching canonical source page.');
         }
 
         return [(int) $id];
@@ -120,7 +120,7 @@ return new class extends Migration
             }
         }
         if (count($matches) !== 1) {
-            throw new \RuntimeException('Embedded Hero Artworks requires one unambiguous existing Hero page for migration.');
+            throw new RuntimeException('Embedded Hero Artworks requires one unambiguous existing Hero page for migration.');
         }
 
         return $matches;
@@ -137,7 +137,7 @@ return new class extends Migration
             ->get(['id', 'site_section_id'])->keyBy('id');
 
         if ($rows->count() !== count($ids)) {
-            throw new \RuntimeException('An embedded Journal entry no longer exists; manual reconciliation is required.');
+            throw new RuntimeException('An embedded Journal entry no longer exists; manual reconciliation is required.');
         }
         $pages = [];
         foreach ($ids as $id) {

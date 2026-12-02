@@ -288,7 +288,7 @@ trait JournalWorkspaceStage
      * not the persisted BlogPost schema. Use the same projection for Public
      * Preview and Submit without discarding still-authored Stage draft values.
      *
-     * @param array<string, mixed> $form
+     * @param  array<string, mixed>  $form
      * @return array<string, mixed>
      */
     private function blogStagePayload(array $form): array
@@ -488,11 +488,9 @@ trait JournalWorkspaceStage
                 }
             });
         } catch (ValidationException $exception) {
-            if ($failedId !== null) {
-                $this->selectedJournalEntryId = $failedId;
-                $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
-                $this->publishJournalEditorPreview();
-            }
+            $this->selectedJournalEntryId = $failedId;
+            $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
+            $this->publishJournalEditorPreview();
             $this->notifyValidationFailure('Selected Journal changes were not submitted', $exception);
 
             return;

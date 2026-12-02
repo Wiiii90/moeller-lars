@@ -4,9 +4,9 @@ namespace App\Filament\Support;
 
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
-use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
+use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Media\MediaTypePolicy;
@@ -19,13 +19,24 @@ use Closure;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ViewField;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class ArtworkEditDialog
 {
+    public static function materialField(string $help): ViewField
+    {
+        return AdminControl::catalogCombo(
+            'medium', 'Material',
+            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
+            $help,
+        );
+    }
+
     /** @return array<string, mixed> */
     public function fill(Artwork $artwork): array
     {
@@ -36,6 +47,7 @@ final class ArtworkEditDialog
         $configuration = $gallery instanceof ArtworkCategory
             ? ArtworkInformation::effective($gallery, $artwork)
             : ArtworkInformation::defaults();
+
         return [
             ...ArtworkInformation::formValues($configuration),
             'title' => $artwork->getAttribute('title'),
@@ -69,10 +81,7 @@ final class ArtworkEditDialog
             $slug->unique('artworks', 'slug');
         }
 
-        $material = AdminControl::catalogCombo(
-            'medium',
-            'Material',
-            fn (): array => app(ArtworkMaterialPresetService::class)->orderedNames(),
+        $material = self::materialField(
             'Choose a saved material or enter a new name. New names are added when the Artwork is saved.',
         );
         if ($positionCount === null) {
@@ -195,6 +204,7 @@ final class ArtworkEditDialog
                         collapsible: true,
                         bodyColumns: ['default' => 1],
                         defaultEnabled: $creating ? true : null,
+                        saveDisabledValues: $creating,
                     )]),
 
                     ...(! $creating ? [$this->individualInformationPanel()] : []),
@@ -207,7 +217,7 @@ final class ArtworkEditDialog
     }
 
     /** One individually enabled override panel on the same Artwork edit path. */
-    private function individualInformationPanel(): \Filament\Schemas\Components\Group
+    private function individualInformationPanel(): Group
     {
         $fields = [];
         foreach (ArtworkInformation::FIELDS as $field => $fieldLabel) {

@@ -49,6 +49,7 @@ class Exhibition extends Model
         ];
     }
 
+    /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
@@ -60,6 +61,7 @@ class Exhibition extends Model
         return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
     }
 
+    /** @return HasMany<JournalEntryMedia, $this> */
     public function mediaUsages(): HasMany
     {
         return $this->hasMany(JournalEntryMedia::class)

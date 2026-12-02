@@ -5,19 +5,19 @@ namespace App\Filament\Pages;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicAppearance;
-use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\SocialLinks;
 use App\Filament\Support\AdminAngleControl;
 use App\Filament\Support\AdminColorControl;
 use App\Filament\Support\AdminColorStopList;
-use App\Filament\Support\Controls\AdminControl;
-use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
-use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\AdminRichText;
+use App\Filament\Support\AdminRowAction;
+use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\MediaAssetSelect;
@@ -28,8 +28,8 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Group;
@@ -37,8 +37,8 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 use Livewire\Attributes\Session;
+use Throwable;
 use UnitEnum;
 
 /**
@@ -234,7 +234,7 @@ final class General extends Page
         $data['frame_style'] = PublicAppearance::frameStyle($data['frame_style'] ?? null, fromStorage: true);
         $data['menu_type'] = PublicAppearance::menuType($data['menu_type'] ?? null);
         $data['menu_alignment'] = PublicAppearance::menuAlignment($data['menu_alignment'] ?? null);
-        $data['header_name_visible'] = $data['header_name_visible'] === null ? true : (bool) $data['header_name_visible'];
+        $data['header_name_visible'] = ($data['header_name_visible'] ?? true) ? '1' : '0';
         $data['header_name_text'] = PublicAppearance::headerText($data['header_name_text'] ?? null);
         $data['header_name_alignment'] = PublicAppearance::presentedHeaderAlignment($data['header_name_alignment'] ?? null, $data['header_name_position'] ?? null);
         $data['header_name_mobile_alignment'] = PublicAppearance::headerAlignment($data['header_name_mobile_alignment'] ?? null, 'header_name_mobile_alignment');
@@ -245,7 +245,7 @@ final class General extends Page
         $data['header_name_min_size'] = PublicAppearance::normalizeTitleMinSize($data['header_name_min_size'] ?? null);
         $data['header_divider_mode'] = PublicAppearance::headerDivider($data['header_divider_mode'] ?? null);
         $data['header_divider_color'] = PublicAppearance::normalizeColor($data['header_divider_color'] ?? null, 'header_divider_color');
-        $data['header_name_auto_scale'] = $data['header_name_auto_scale'] === null ? true : (bool) $data['header_name_auto_scale'];
+        $data['header_name_auto_scale'] = ($data['header_name_auto_scale'] ?? true) ? '1' : '0';
         $data['public_page_width'] = PublicAppearance::normalizePageWidth($data['public_page_width'] ?? null);
         $data['public_content_padding'] = PublicAppearance::normalizeContentPadding($data['public_content_padding'] ?? null);
 
@@ -346,7 +346,6 @@ final class General extends Page
                                             ->native()
                                             ->required()
                                             ->live()
-                                            ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
                                             ->afterStateUpdated(self::persist('header_name_visible')),
                                         TextInput::make('header_name_text')
                                             ->label('Text')
@@ -432,7 +431,6 @@ final class General extends Page
                                             ->native()
                                             ->required()
                                             ->live()
-                                            ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
                                             ->afterStateUpdated(self::persist('header_name_auto_scale')),
                                         TextInput::make('header_name_min_size')
                                             ->label('Minimum size')
@@ -1504,7 +1502,9 @@ final class General extends Page
         } catch (ValidationException $exception) {
             // Inline Filament error rows are not the Admin error surface.
             // Retain the editor document, including on an attempted tab switch.
-            $message = collect($exception->errors())->flatten()->filter('is_string')->unique()->implode(' ');
+            $message = collect($exception->errors())->flatten()
+                ->filter(static fn (mixed $message): bool => is_string($message))
+                ->unique()->implode(' ');
             app(AdminNotifier::class)->notification(
                 count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
                 $message !== '' ? $message : 'This setting could not be saved. Your changes remain in the editor.',

@@ -7,6 +7,7 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Models\Artwork;
 use App\Models\MediaAsset;
@@ -71,13 +72,16 @@ trait GalleryWorkspaceBatchActions
                             $artwork = Artwork::query()->find($id);
                             if (! $artwork instanceof Artwork) {
                                 $failed[] = (string) $row->getAttribute('title').': no longer available.';
+
                                 continue;
                             }
                             $usage = $artwork->artworkMedia()->where('role', 'primary')->with('mediaAsset')->first();
                             $asset = $usage?->getRelationValue('mediaAsset');
                             try {
                                 if ($asset instanceof MediaAsset && $asset->getAttribute('state') === 'available') {
-                                    app(MediaAssetEditorialService::class)->delete($asset, $artwork);
+                                    app(MediaAssetEditorialService::class)->delete($asset, new MediaDeletionOptions(
+                                        deleteArtworkIds: [$id],
+                                    ));
                                 } else {
                                     app(ArtworkDraftService::class)->delete($artwork);
                                 }
@@ -89,6 +93,7 @@ trait GalleryWorkspaceBatchActions
                                     report($exception);
                                     $deleted++;
                                     $cleanupPending++;
+
                                     continue;
                                 }
                                 if (! $exception instanceof ValidationException) {

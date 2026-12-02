@@ -29,15 +29,16 @@ it('rejects General requests after administrative access is lost', function (boo
 
 require_once __DIR__.'/GeneralFixtures.php';
 
-it('uses General directly and does not register retired Admin alias routes', function (): void {
-    expect(parse_url(General::getUrl(), PHP_URL_PATH))->toBe('/admin/general');
+it('uses General as the canonical singleton route with no global save action', function (): void {
+    expect(parse_url(General::getUrl(), PHP_URL_PATH))->toBe('/admin/general')
+        ->and(General::getNavigationItems()[0]->getUrl())->toBe(General::getUrl())
+        ->and(Route::has('filament.admin.resources.public-content-settings.edit'))->toBeFalse();
 
     $this->get(General::getUrl())
         ->assertOk()
         ->assertSee('General');
 
-    expect(Route::has('filament.admin.resources.public-content-settings.edit'))->toBeFalse()
-        ->and(Route::has('filament.admin.resources.custom-page-settings.edit'))->toBeFalse()
-        ->and(Route::has('filament.admin.resources.blog-posts.index'))->toBeFalse()
-        ->and(Route::has('filament.admin.resources.exhibitions.index'))->toBeFalse();
+    // The superseded resource is no longer an alternative write boundary.
+    $this->get('/admin/public-content-settings/'.PublicContentSetting::general()->getKey().'/edit')
+        ->assertNotFound();
 });
