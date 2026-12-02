@@ -449,3 +449,27 @@ it('limits one sender across changing addresses without a plain-text email cache
 
     expect(ContactMessage::query()->count())->toBe(6);
 });
+
+it('does not turn a successfully persisted Contact submission into an error when tracking is malformed', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@moeller-lars.de',
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
+        'analytics.matomo.base_url' => null,
+        'analytics.matomo.site_id' => 1,
+    ]);
+    Mail::fake();
+    enablePublishedContactForm();
+    $response = $this->from('/contact-test-page')->post('/contact', contactPayload())
+        ->assertRedirect('/contact-test-page')
+        ->assertSessionHas('contact_success', 'Your message was received.');
+    expect((string) $response->headers->get('Content-Security-Policy'))->toContain("connect-src 'self'");
+    expect(ContactMessage::query()->count())->toBe(1)
+        ->and(ContactMessage::query()->sole()->getAttribute('mail_delivery_status'))->toBe(ContactMessage::DELIVERY_DELIVERED);
+    Mail::assertSent(WebsiteContactMessage::class, 1);
+    $this->get('/contact-test-page')->assertOk()
+        ->assertSee('Your message was received.')
+        ->assertDontSee('data-matomo-tracking', false);
+});

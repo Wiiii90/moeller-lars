@@ -141,3 +141,50 @@ it('renders 50 percent Custom Page image size as CSP-authorized rules in Blade',
         ->not->toContain('--custom-page-image-width-narrow: 10rem;')
         ->not->toContain('style="--custom-page-image-width');
 });
+
+it('grants a single validated tracking origin only for an explicitly eligible public document', function (): void {
+    config([
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => false,
+        'analytics.matomo.reporting_enabled' => true,
+        'analytics.matomo.base_url' => 'https://analytics.example.test:8443/matomo',
+        'analytics.matomo.site_id' => 7,
+    ]);
+    $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false)
+        ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    config(['analytics.matomo.tracking_without_consent_approved' => true]);
+    $public = $this->get('/')->assertOk()
+        ->assertSee('data-matomo-tracking', false)
+        ->assertSee('data-matomo-site-id="7"', false)
+        ->assertHeader('Referrer-Policy', 'strict-origin');
+    $csp = (string) $public->headers->get('Content-Security-Policy');
+    expect(substr_count($csp, 'https://analytics.example.test:8443'))->toBe(3)
+        ->and($csp)->not->toContain("'unsafe-inline'")->not->toContain("'unsafe-eval'");
+    $preview = $this->actingAs(User::factory()->admin()->create(), 'web')
+        ->get('/preview')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    expect((string) $preview->headers->get('Content-Security-Policy'))
+        ->not->toContain('analytics.example.test')
+        ->toContain("frame-ancestors 'self'");
+});
+
+it('degrades malformed enabled tracking to the strict non-tracking public response', function (?string $url, int $siteId): void {
+    config([
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
+        'analytics.matomo.base_url' => $url,
+        'analytics.matomo.site_id' => $siteId,
+    ]);
+    $response = $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    $csp = (string) $response->headers->get('Content-Security-Policy');
+    expect($csp)->not->toContain('analytics.example.test')
+        ->not->toContain("'unsafe-inline'")
+        ->not->toContain("'unsafe-eval'")
+        ->toContain("connect-src 'self'");
+})->with([
+    'missing URL' => [null, 1],
+    'insecure URL' => ['http://analytics.example.test', 1],
+    'credentials' => ['https://private:secret@analytics.example.test', 1],
+    'query' => ['https://analytics.example.test?token=private', 1],
+    'fragment' => ['https://analytics.example.test#private', 1],
+    'invalid site' => ['https://analytics.example.test', 0],
+]);
