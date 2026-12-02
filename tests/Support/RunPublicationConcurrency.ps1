@@ -18,7 +18,16 @@ if ($linux) { $args = @($args | Select-Object -Skip 1) }
 $linux = $linux -or $QualificationSuite -in @('Browser', 'Analyse')
 $preflightOnly = $QualificationSuite -and $args.Count -eq 1 -and $args[0] -eq '-PreflightOnly'
 if ($preflightOnly) { $args = @() }
-if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
+# Explicit standalone diagnostic on the same isolated Browser server.
+# This mode does not execute or qualify any Playwright test cases.
+$navigationProbe = $QualificationSuite -eq 'Browser' -and $args.Count -eq 2 -and $args[0] -ceq '-NavigationProbe'
+if ($args -contains '-NavigationProbe' -and -not $navigationProbe) {
+    throw 'NavigationProbe requires Browser, one exact candidate SHA and no other arguments.'
+}
+if ($navigationProbe -and ($args[1] -cnotmatch '^[0-9a-f]{40}$' -or $env:MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY)) {
+    throw 'NavigationProbe requires a standalone explicitly approved candidate.'
+}
+if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly -and -not $navigationProbe) {
     # A real UI Commit publishes the entire snapshot. Never run multiple
     # projects (or a wildcard/all-project invocation) on one disposable seed.
     $projectOptions = @($args | Where-Object { $_ -eq '--project' -or $_ -like '--project=*' })
@@ -47,6 +56,7 @@ if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($gitRoot) -ne $repoPath) {
 $branch = git branch --show-current
 $sourceSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify qualification source.' }
+if ($navigationProbe -and $sourceSha -cne $args[1]) { throw 'NavigationProbe candidate does not match local HEAD.' }
 # The permanent manual release gate also verifies a filtered promotion branch.
 # A generic CI flag does not authorize an arbitrary branch or destructive test.
 $releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
@@ -210,7 +220,16 @@ try {
             throw 'Cannot establish owned browser runtime identity.'
         }
     }
-    if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
+    if ($navigationProbe) {
+        $probeSource = node tests/Support/qualification-source.mjs $sourceSha
+        if ($LASTEXITCODE -ne 0 -or -not $probeSource) { throw 'NavigationProbe source verification failed.' }
+        $probeFrontend = node scripts/check-vite-manifest.mjs --json
+        if ($LASTEXITCODE -ne 0 -or -not $probeFrontend) { throw 'NavigationProbe frontend verification failed.' }
+        $probeSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
+        $probeFrontend | Set-Content -LiteralPath (Join-Path $reportDirectory 'frontend-evidence.json') -Encoding utf8
+        Add-Content -LiteralPath $reportPath -Value 'Diagnostic only: no Playwright qualification or performance verdict.'
+    }
+    if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly -and -not $navigationProbe) {
         # Discover the actual locked CLI selection before allocating a database.
         # Compare stable test IDs, not short titles or a historical expected file.
         $expectedProject = $projectOptions[0].Substring('--project='.Length)
@@ -415,6 +434,18 @@ try {
                     'XSendFilePath /var/www/html/storage/app/private',
                     "XSendFilePath $containerRoot/storage/app/private"
                 )
+                if ($navigationProbe) {
+                    # Precreate host-owned files so the Linux owned-runtime cleanup
+                    # still recognizes the files opened by Apache and mod_php.
+                    foreach ($name in @('navigation-apache.log', 'navigation-php.jsonl')) {
+                        New-Item -ItemType File -Path (Join-Path $runtimeRoot $name) | Out-Null
+                    }
+                    $diagnosticVhost = @"
+    CustomLog "$containerRoot/navigation-apache.log" "%{X-Qualification-Probe}i %>s %D" "expr=%{HTTP:X-Qualification-Probe} =~ /^(pages|general|artwork)-(first|repeat)$/"
+    php_admin_value auto_prepend_file "$containerApp/tests/Support/NavigationTimingProbe.php"
+"@
+                    $vhost = $vhost.Replace('</VirtualHost>', "$diagnosticVhost`n</VirtualHost>")
+                }
                 Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
                 $containerArgs = Get-IsolatedContainerArguments
                 $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
@@ -430,59 +461,119 @@ try {
                     } catch { Start-Sleep -Seconds 1 }
                 }
                 if (-not $ready) {
-                    docker logs --tail 15 $browserServer
+                    if (-not $navigationProbe) { docker logs --tail 15 $browserServer }
                     throw 'The isolated browser server did not become ready.'
                 }
                 $login = Invoke-WebRequest "$browserUrl/admin/login" -TimeoutSec 60
                 if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
                     throw 'The isolated Admin login form did not become ready.'
                 }
-                if (-not $oldEnvironment.ContainsKey('PLAYWRIGHT_JSON_OUTPUT_FILE')) {
-                    $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
-                }
-                $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-results.json'
-                $browserOutput = Join-Path $reportDirectory 'test-results'
-                $browserStarted = [DateTime]::UtcNow
-                Write-Host "Running Browser checks; output is being written to $reportPath"
-                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser launch: starting Playwright CLI.'
-                # Retain discovery/global errors independently from test exit
-                # and resource cleanup. Pass filters directly without cmd.exe.
-                node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
-                    $line = [string]$_
-                    $line
-                    # Keep full failure diagnostics in the file; mirror only
-                    # the line reporter's progress and failure headings.
-                    $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
-                    if ($plain -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
-                        Write-Host $plain.Trim()
+                if ($navigationProbe) {
+                    $probeImage = docker inspect --format '{{.Image}}' $browserServer
+                    if ($LASTEXITCODE -ne 0 -or $probeImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Cannot identify probe image.' }
+                    Add-Content -LiteralPath $reportPath -Value "Navigation probe image: $probeImage; read-only checkout bind; independent runtime bind."
+                    try {
+                        node tests/Support/navigation-timing-probe.mjs (Join-Path $reportDirectory 'navigation-client.json') 2>&1 |
+                            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                        $browserExit = $LASTEXITCODE
+                    } finally {
+                        # Only purpose-written bounded scalar timing files.
+                        # Retain partial evidence even if the client timed out.
+                        $expectedTags = @('pages-first', 'pages-repeat', 'general-first', 'general-repeat', 'artwork-first', 'artwork-repeat')
+                        # Allow a bounded final log flush after response-body completion.
+                        $flushDeadline = [DateTime]::UtcNow.AddSeconds(3)
+                        do {
+                            $apacheLines = @(Get-Content -LiteralPath (Join-Path $runtimeRoot 'navigation-apache.log'))
+                            $phpLines = @(Get-Content -LiteralPath (Join-Path $runtimeRoot 'navigation-php.jsonl'))
+                            if ($apacheLines.Count -ge 6 -and $phpLines.Count -ge 6) { break }
+                            if ($browserExit -ne 0) { break }
+                            Start-Sleep -Milliseconds 100
+                        } while ([DateTime]::UtcNow -lt $flushDeadline)
+                        foreach ($name in @('navigation-apache.log', 'navigation-php.jsonl')) {
+                            $file = Get-Item -LiteralPath (Join-Path $runtimeRoot $name) -Force
+                            if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -gt 16384) {
+                                throw 'Unexpected navigation evidence file.'
+                            }
+                        }
+                        if ($apacheLines.Count -gt 6 -or $phpLines.Count -gt 6 -or
+                            @($apacheLines | Where-Object { $_ -cnotmatch '^(pages|general|artwork)-(first|repeat) [1-5][0-9]{2} [0-9]+$' }).Count -ne 0) {
+                            throw 'Unexpected navigation timing record.'
+                        }
+                        $phpPattern = '^\{"tag":"(pages|general|artwork)-(first|repeat)","status":(?:[1-5][0-9]{2}|false),"php_ms":[0-9.eE+-]+,"php_before_prepend_ms":(?:[0-9.eE+-]+|null),"cpu_ms":(?:[0-9.eE+-]+|null),"included_files":[0-9]+,"included_compiled_views":[0-9]+,"middleware_ms":(?:[0-9.eE+-]+|null),"sql_ms":(?:[0-9.eE+-]+|null),"phase_error":(?:true|false)\}$'
+                        if (@($phpLines | Where-Object { $_ -cnotmatch $phpPattern }).Count -ne 0) {
+                            throw 'Unexpected PHP navigation timing record.'
+                        }
+                        # Write validated snapshots, not arbitrary logs or files.
+                        Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-apache.log') -Value $apacheLines -Encoding utf8
+                        Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-php.jsonl') -Value $phpLines -Encoding utf8
+                        $phpRows = @($phpLines | ForEach-Object { ConvertFrom-Json -InputObject $_ })
+                        $apacheTags = @($apacheLines | ForEach-Object { ($_ -split ' ')[0] })
+                        $phpTags = @($phpRows | ForEach-Object { $_.tag })
+                        if ($browserExit -eq 0 -and (
+                            $apacheTags.Count -ne 6 -or $phpTags.Count -ne 6 -or
+                            @($apacheTags | Sort-Object -Unique).Count -ne 6 -or
+                            @($phpTags | Sort-Object -Unique).Count -ne 6 -or
+                            @($expectedTags | Where-Object { $_ -cnotin $apacheTags -or $_ -cnotin $phpTags }).Count -ne 0 -or
+                            @($phpRows | Where-Object { $_.status -ne 200 -or $_.phase_error -or $null -eq $_.middleware_ms -or $null -eq $_.sql_ms }).Count -ne 0 -or
+                            @($apacheLines | Where-Object { $_ -cnotmatch ' 200 ' }).Count -ne 0
+                        )) {
+                            $browserExit = 1
+                            Add-Content -LiteralPath $reportPath -Value 'Navigation diagnostic incomplete: missing or unsuccessful server phase evidence.'
+                        }
                     }
-                } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
-                $browserExit = $LASTEXITCODE
-                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser CLI exit code: $browserExit"
-                if (-not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
-                    throw 'Missing structured browser result; inspect browser startup diagnostics.'
-                }
-                $result = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
-                $actual = @(Get-QualificationBrowserCases $result.suites)
-                $actualIds = @($actual | ForEach-Object { $_.id })
-                if ($browserExit -eq 0 -and (
-                    $result.errors.Count -ne 0 -or $actual.Count -ne $discovered.Count -or
-                    @($actual | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' -or
-                        $_.status -cne 'expected' -or $_.attempts.Count -ne 1 -or $_.attempts[0].status -cne 'passed' }).Count -ne 0 -or
-                    @(Compare-Object -ReferenceObject $discoveredIds -DifferenceObject $actualIds -CaseSensitive).Count -ne 0
-                )) { throw 'Browser success does not match the discovered single-attempt passing case set.' }
-                if ($browserExit -eq 0) {
-                    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser result: all $($actual.Count) discovered cases passed exactly once."
-                }
-                if ($projectOptions[0] -eq '--project=profiling-chromium') {
-                    # Retain this run's fresh generated profiling report once.
-                    $profile = Get-Item -LiteralPath (Join-Path $repoPath 'artifacts/performance/admin-interactions.json') -ErrorAction SilentlyContinue
-                    if ($profile -and $profile.LastWriteTimeUtc -ge $browserStarted -and
-                        -not $profile.PSIsContainer -and -not ($profile.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
-                        -not ((Get-Item -LiteralPath $profile.DirectoryName -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                        Move-Item -LiteralPath $profile.FullName -Destination (Join-Path $reportDirectory 'admin-interactions.json')
-                    } elseif ($browserExit -eq 0) {
-                        throw 'Missing fresh Admin profiling measurements.'
+                    $afterSource = node tests/Support/qualification-source.mjs $sourceSha
+                    if ($LASTEXITCODE -ne 0 -or $afterSource -cne $probeSource) { throw 'NavigationProbe source identity changed.' }
+                    $afterFrontend = node scripts/check-vite-manifest.mjs --json
+                    if ($LASTEXITCODE -ne 0 -or $afterFrontend -cne $probeFrontend) { throw 'NavigationProbe frontend identity changed.' }
+                    Add-Content -LiteralPath $reportPath -Value "Diagnostic client/server evidence exit code: $browserExit (not a browser test verdict)."
+                } else {
+                    if (-not $oldEnvironment.ContainsKey('PLAYWRIGHT_JSON_OUTPUT_FILE')) {
+                        $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+                    }
+                    $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-results.json'
+                    $browserOutput = Join-Path $reportDirectory 'test-results'
+                    $browserStarted = [DateTime]::UtcNow
+                    Write-Host "Running Browser checks; output is being written to $reportPath"
+                    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser launch: starting Playwright CLI.'
+                    # Retain discovery/global errors independently from test exit
+                    # and resource cleanup. Pass filters directly without cmd.exe.
+                    node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
+                        $line = [string]$_
+                        $line
+                        # Keep full failure diagnostics in the file; mirror only
+                        # the line reporter's progress and failure headings.
+                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                        if ($plain -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+                            Write-Host $plain.Trim()
+                        }
+                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                    $browserExit = $LASTEXITCODE
+                    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser CLI exit code: $browserExit"
+                    if (-not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+                        throw 'Missing structured browser result; inspect browser startup diagnostics.'
+                    }
+                    $result = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+                    $actual = @(Get-QualificationBrowserCases $result.suites)
+                    $actualIds = @($actual | ForEach-Object { $_.id })
+                    if ($browserExit -eq 0 -and (
+                        $result.errors.Count -ne 0 -or $actual.Count -ne $discovered.Count -or
+                        @($actual | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' -or
+                            $_.status -cne 'expected' -or $_.attempts.Count -ne 1 -or $_.attempts[0].status -cne 'passed' }).Count -ne 0 -or
+                        @(Compare-Object -ReferenceObject $discoveredIds -DifferenceObject $actualIds -CaseSensitive).Count -ne 0
+                    )) { throw 'Browser success does not match the discovered single-attempt passing case set.' }
+                    if ($browserExit -eq 0) {
+                        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser result: all $($actual.Count) discovered cases passed exactly once."
+                    }
+                    if ($projectOptions[0] -eq '--project=profiling-chromium') {
+                        # Retain this run's fresh generated profiling report once.
+                        $profile = Get-Item -LiteralPath (Join-Path $repoPath 'artifacts/performance/admin-interactions.json') -ErrorAction SilentlyContinue
+                        if ($profile -and $profile.LastWriteTimeUtc -ge $browserStarted -and
+                            -not $profile.PSIsContainer -and -not ($profile.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                            -not ((Get-Item -LiteralPath $profile.DirectoryName -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                            Move-Item -LiteralPath $profile.FullName -Destination (Join-Path $reportDirectory 'admin-interactions.json')
+                        } elseif ($browserExit -eq 0) {
+                            throw 'Missing fresh Admin profiling measurements.'
+                        }
                     }
                 }
             } else {
@@ -516,7 +607,11 @@ try {
         } elseif ($concurrencyExit -eq 0) { throw 'Missing structured Publication concurrency result.' }
     }
     $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration', 'Coverage')) { $pestExit } elseif (-not $QualificationSuite) { $concurrencyExit } else { $LASTEXITCODE }
-    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
+    if ($navigationProbe) {
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Diagnostic exit code: $testExit; no test verdict."
+    } else {
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
+    }
 } catch {
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value @(
         ('Qualification aborted: '+$_.Exception.Message)
