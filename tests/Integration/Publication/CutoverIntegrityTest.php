@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Migration\CutoverIntegrityService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationSnapshot;
@@ -13,6 +14,8 @@ it('records all publication tables, actor and immutable history evidence without
     $actor = User::factory()->admin()->create();
     $this->actingAs($actor, 'web');
     $publication = app(PublicationService::class);
+    $page = app(SiteSectionEditorialService::class)->createCustomPage('Cutover reference fixture', 'cutover-reference-fixture');
+    $settings = $page->customPageSetting()->firstOrFail();
     DB::table('public_content_settings')->update(['header_name_text' => 'Frozen LIVE']);
     $checkpoint = $publication->commit($actor, 'Frozen LIVE');
     expect($checkpoint)->not->toBeNull();
@@ -43,12 +46,37 @@ it('records all publication tables, actor and immutable history evidence without
         ->and($after['actor_evidence'])->toBe($before['actor_evidence'])
         ->and($after['tables']['public'])->toBe($before['tables']['public']);
 
-    $homeId = DB::table('committed.site_sections')->where('is_home', true)->value('id');
-    DB::table('committed.custom_page_settings')->where('site_section_id', $homeId)->update([
-        'blocks' => json_encode([['type' => 'image', 'published' => false, 'media_asset_id' => 987654]], JSON_THROW_ON_ERROR),
-    ]);
-    $references = $service->inspect()['current_references'];
-    expect($references['public']['unavailable_stored_media_ids'])->toBe([])
+    $workingSettings = DB::table('public.custom_page_settings')->where('site_section_id', $page->id);
+    $committedSettings = DB::table('committed.custom_page_settings')->where('site_section_id', $page->id);
+    expect($workingSettings->count())->toBe(1)
+        ->and($committedSettings->count())->toBe(1)
+        ->and($committedSettings->value('id'))->toBe($settings->id);
+    $workingBlocks = $workingSettings->value('blocks');
+    $invalidBlocks = [[
+        'id' => '00000000-0000-4000-8000-000000000001',
+        'type' => 'image',
+        'published' => false,
+        'media_asset_id' => 987654,
+    ]];
+    expect($committedSettings->update([
+        'blocks' => json_encode($invalidBlocks, JSON_THROW_ON_ERROR),
+    ]))->toBe(1);
+    // PostgreSQL JSONB does not preserve object key order.
+    $storedBlocks = json_decode($committedSettings->value('blocks'), true, flags: JSON_THROW_ON_ERROR);
+    expect($storedBlocks)->toHaveCount(1)
+        ->and($storedBlocks[0])->toHaveCount(4)
+        ->and($storedBlocks[0]['id'])->toBe($invalidBlocks[0]['id'])
+        ->and($storedBlocks[0]['type'])->toBe('image')
+        ->and($storedBlocks[0]['published'])->toBeFalse()
+        ->and($storedBlocks[0]['media_asset_id'])->toBe(987654)
+        ->and($workingSettings->value('blocks'))->toBe($workingBlocks);
+
+    $referenceEvidence = $service->inspect();
+    $references = $referenceEvidence['current_references'];
+    expect($referenceEvidence['ok'])->toBeFalse()
+        ->and($referenceEvidence['tables']['public'])->toBe($before['tables']['public'])
+        ->and($referenceEvidence['history'])->toBe($before['history'])
+        ->and($references['public']['unavailable_stored_media_ids'])->toBe([])
         ->and($references['committed']['unavailable_stored_media_ids'])->toBe([987654]);
 });
 

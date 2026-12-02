@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Content\ExhibitionDate;
-use App\Domain\Migration\LegacyPublicCvImporter;
 use Carbon\CarbonImmutable;
 
 it('retains authored year month and day precision without inventing calendar components', function (mixed $source, ?string $expected): void {
@@ -84,18 +83,43 @@ it('formats the authored precision and protects unknown temporal certainty', fun
 });
 
 it('can losslessly map every factual Exhibition row in the legacy public Vita inventory', function (): void {
-    $source = new LegacyPublicCvImporter;
+    $inventory = json_decode(
+        file_get_contents(dirname(__DIR__, 3).'/docs/migration/legacy-vita-rows.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+    expect($inventory['legacy_source'])->toBe('legacy-public-vita')
+        ->and($inventory['rows'])->toHaveCount(31)
+        ->and(array_column($inventory['rows'], 'legacy_id'))->toBe(range(1, 31));
+
+    foreach ($inventory['rows'] as $row) {
+        expect($row)->toHaveKeys(['legacy_id', 'section', 'year_text', 'starts_on', 'ends_on']);
+    }
     $rows = array_values(array_filter(
-        $source->expectedRows(),
+        $inventory['rows'],
         static fn (array $row): bool => $row['section'] === 'Exhibitions',
     ));
-    expect($rows)->not->toBeEmpty();
+    expect(array_column($rows, 'legacy_id'))->toBe(range(3, 31));
+
+    // Only the five originally unstructured date expressions need explicit
+    // projected expectations; structured values must remain byte-identical.
+    $unstructured = [
+        3 => ['starts_on' => '2010', 'ends_on' => '2013'],
+        4 => ['starts_on' => '2012', 'ends_on' => null],
+        6 => ['starts_on' => '2014-06', 'ends_on' => null],
+        7 => ['starts_on' => '2014-06', 'ends_on' => null],
+        13 => ['starts_on' => '2016-12', 'ends_on' => null],
+    ];
     foreach ($rows as $row) {
         $mapped = ExhibitionDate::fromLegacy(
             $row['starts_on'],
             $row['ends_on'],
             $row['year_text'],
         );
+        expect($mapped)->toBe($unstructured[$row['legacy_id']] ?? [
+            'starts_on' => $row['starts_on'],
+            'ends_on' => $row['ends_on'],
+        ]);
         expect($mapped['starts_on'])->not->toBeNull();
         expect(ExhibitionDate::validRange($mapped['starts_on'], $mapped['ends_on']))->toBeTrue();
         expect(ExhibitionDate::display($mapped['starts_on'], $mapped['ends_on'], 'de-DE'))->not->toBeNull();

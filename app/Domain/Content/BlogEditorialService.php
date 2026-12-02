@@ -170,14 +170,15 @@ final class BlogEditorialService
                 throw ValidationException::withMessages(['post' => 'Unpublish or cancel the schedule before deleting this Blog post.']);
             }
             $postId = (int) $fresh->getKey();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
+            $sectionId = $fresh->getAttribute('site_section_id');
             $fresh->delete();
             if ($fresh->getAttribute('custom_page_module_id') === null) {
                 $this->order->compactAfterDeletion($fresh);
             }
-            $this->audit->record($actor, 'blog_post.deleted', 'blog_post', $postId, [
-                'site_section_id' => $sectionId,
-            ]);
+            $this->audit->record(
+                $actor, 'blog_post.deleted', 'blog_post', $postId,
+                $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+            );
         });
     }
 
@@ -202,7 +203,11 @@ final class BlogEditorialService
         if (in_array((string) $post->getAttribute('state'), ['published', 'scheduled'], true)) {
             $this->media->assertPublicReady($post);
         }
-        $this->audit->record($actor, 'blog_post.created', 'blog_post', $post->getKey(), ['site_section_id' => (int) $post->getAttribute('site_section_id')]);
+        $sectionId = $post->getAttribute('site_section_id');
+        $this->audit->record(
+            $actor, 'blog_post.created', 'blog_post', $post->getKey(),
+            $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+        );
 
         return $post->fresh(['mediaUsages.mediaAsset']);
     }

@@ -123,3 +123,40 @@ export async function observeAdminNotifications(page) {
   });
   return () => page.evaluate(() => window.__adminTestNotifications);
 }
+
+/** Verify the real session-backed Gallery Grid preference, without changing it. */
+export async function expectGalleryGridMode(page, grid) {
+  const option = page.getByRole('group', { name: 'Artwork view', exact: true })
+    .getByRole('button', { name: 'Grid', exact: true });
+  await expect(option, 'Gallery Grid preference must survive a completed update and reload')
+    .toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.gallery-workspace__result-surface')).toHaveAttribute('data-admin-view-mode', 'grid');
+  await expect(grid).toBeVisible();
+}
+
+/** Use the actual hydrated view switch and wait for its persisted update. */
+export async function selectGalleryGrid(page, grid) {
+  const surface = page.locator('.gallery-workspace__result-surface');
+  // The server-rendered aria-pressed value is visible before Alpine has
+  // installed the entangled view switch. Do not lose the real click to
+  // that hydration window, particularly on slower device projects.
+  await expect.poll(() => surface.evaluate(element => {
+    const owner = element.closest('[wire\\:id]');
+    const id = owner?.getAttribute('wire:id');
+    const mode = window.Alpine?.$data?.(element)?.viewMode;
+    const wire = id ? window.Livewire?.find?.(id) : null;
+    return typeof mode === 'string' && wire?.$get('viewMode') === mode
+      && element.dataset.adminViewMode === mode;
+  }), { message: 'Gallery view switch must have its live Alpine/Livewire owner' }).toBe(true);
+  const option = page.getByRole('group', { name: 'Artwork view', exact: true })
+    .getByRole('button', { name: 'Grid', exact: true });
+  if (await option.getAttribute('aria-pressed') !== 'true') {
+    const [response] = await Promise.all([
+      page.waitForResponse(result => updatesLivewireField(result.request(), 'viewMode')),
+      option.click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
+  }
+  await expectGalleryGridMode(page, grid);
+}

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
     adminDialogWindow, callsLivewireMethod, createCustomPage, findCustomPage,
-    observeAdminNotifications, prepareNewRichTextEditor, signIn, submitNewRichTextComponent, updatesLivewireField,
+    expectGalleryGridMode, observeAdminNotifications, prepareNewRichTextEditor, selectGalleryGrid, signIn, submitNewRichTextComponent, updatesLivewireField,
 } from '../../support/admin.mjs';
 
 // Real Commit promotes the entire snapshot, including the seeder's deliberate
@@ -246,17 +246,40 @@ test('Gallery Working reorder reaches Preview first and anonymous Public card or
     await expect(galleryLink).toHaveAttribute('href', /\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/);
     await galleryLink.click();
     await expect(page).toHaveURL(/\/admin\/pages\/gallery\/\d+(?:[/?#]|$)/, { timeout: 30_000 });
-    const gridOption = page.getByRole('group', { name: 'Artwork view', exact: true }).getByRole('button', { name: 'Grid', exact: true });
-    await gridOption.click();
-    await expect(gridOption).toHaveAttribute('aria-pressed', 'true');
     const grid = page.getByRole('region', { name: 'Artwork sequence for Browser Sort Gallery' });
+    await selectGalleryGrid(page, grid);
     const gridOrder = () => grid.getByRole('button', { name: /^Preview Browser Sort Artwork/ }).evaluateAll(
         nodes => nodes.map(node => node.getAttribute('aria-label').replace(/^Preview /, ''))
     );
     await expect.poll(gridOrder).toEqual(original);
-    await grid.getByRole('button', { name: 'Move ' + original[1] + ' earlier', exact: true }).click();
+    const card = grid.getByRole('article').filter({
+        has: page.getByRole('button', { name: 'Preview ' + original[1], exact: true }),
+    });
+    const id = Number(await card.getAttribute('wire:sort:item'));
+    expect(Number.isSafeInteger(id) && id > 0).toBe(true);
+    const move = card.getByRole('button', { name: 'Move ' + original[1] + ' earlier', exact: true });
+    await expect(move).toBeEnabled();
+    const feedback = await observeAdminNotifications(page);
+    const ownerId = await grid.evaluate(element => element.closest('[wire\\:id]')?.getAttribute('wire:id'));
+    expect(ownerId).toBeTruthy();
+    const [response] = await Promise.all([
+        page.waitForResponse(result => {
+            const request = result.request();
+            if (!callsLivewireMethod(request, 'moveArtwork', 'up')) return false;
+            return request.postDataJSON().components.some(component =>
+                JSON.parse(component.snapshot).memo.id === ownerId &&
+                (component.calls ?? []).some(call =>
+                    call.method === 'moveArtwork' && call.params?.[0] === id && call.params?.[1] === 'up'));
+        }),
+        move.click(),
+    ]);
+    expect(response.ok()).toBe(true);
+    expect(await response.finished()).toBeNull();
     await expect.poll(gridOrder).toEqual(reordered);
+    await expect.poll(async () => (await feedback()).filter(message => message.status === 'success').length).toBe(1);
+    expect((await feedback()).filter(message => message.status === 'danger')).toEqual([]);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expectGalleryGridMode(page, grid);
     await expect.poll(gridOrder).toEqual(reordered);
 
     await authenticatedPreview(page, previewPath, 200, preview => assertCards(preview, reordered));

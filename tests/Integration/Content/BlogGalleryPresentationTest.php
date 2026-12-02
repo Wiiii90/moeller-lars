@@ -5,6 +5,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
+use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -105,4 +106,50 @@ it('keeps an authored Blog gallery presentation in Working until Commit and rest
 
     expect($committedPresentation())->toBe('mosaic')
         ->and($publication->hasPendingChanges())->toBeFalse();
+});
+
+it('records Blog creation and deletion for retained module and ordinary Journal owners', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $sections = app(SiteSectionEditorialService::class);
+    $page = $sections->createCustomPage('Retained Blog module', 'retained-blog-module');
+    $module = $page->customPageSetting()->firstOrFail()->modules()->create(['type' => 'blog']);
+    $section = $sections->createJournal('Ordinary Blog owner', 'ordinary-blog-owner', JournalTemplate::Blog->value);
+    $editor = app(BlogEditorialService::class);
+    $local = $editor->createDraft(['custom_page_module_id' => $module->id, 'title' => 'Local post']);
+    $ordinary = $editor->createDraft(['site_section_id' => $section->id, 'title' => 'Ordinary post']);
+    expect($local->site_section_id)->toBeNull()
+        ->and($local->custom_page_module_id)->toBe($module->id)
+        ->and($ordinary->site_section_id)->toBe($section->id)
+        ->and($ordinary->custom_page_module_id)->toBeNull();
+
+    foreach ([$local, $ordinary] as $post) {
+        $auditFor = static fn () => AuditEvent::query()->where('entity_type', 'blog_post')
+            ->where('entity_id', $post->id)->orderBy('id')->get();
+        $events = $auditFor();
+        expect($events->pluck('action')->all())->toBe(['blog_post.created']);
+        if ($post->site_section_id === null) {
+            expect((array) $events->sole()->metadata)->not->toHaveKey('site_section_id');
+        } else {
+            expect($events->sole()->metadata['site_section_id'])->toBe($section->id);
+        }
+
+        $published = $editor->publish($post);
+        $before = $published->fresh()->getAttributes();
+        $beforeEvents = $auditFor()->modelKeys();
+        expect(fn () => $editor->delete($published))->toThrow(ValidationException::class);
+        expect($post->fresh()->getAttributes())->toBe($before)
+            ->and($auditFor()->modelKeys())->toBe($beforeEvents);
+
+        $editor->delete($editor->unpublish($published));
+        expect($post->fresh())->toBeNull();
+        $events = $auditFor();
+        expect($events->pluck('action')->all())->toBe([
+            'blog_post.created', 'blog_post.published', 'blog_post.unpublished', 'blog_post.deleted',
+        ]);
+        if ($post->site_section_id === null) {
+            expect((array) $events->last()->metadata)->not->toHaveKey('site_section_id');
+        } else {
+            expect($events->last()->metadata['site_section_id'])->toBe($section->id);
+        }
+    }
 });
