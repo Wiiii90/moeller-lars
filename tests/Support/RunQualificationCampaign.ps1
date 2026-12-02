@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Candidate,
-    [Parameter(Mandatory)][ValidateSet('FeatureRepair', 'Full')][string]$Scope
+    [Parameter(Mandatory)][ValidateSet('Full')][string]$Scope
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,28 +15,38 @@ $repoPath = (Get-Location).Path
 $runner = Join-Path $repoPath 'tests/Support/RunPublicationConcurrency.ps1'
 $sessionRunner = Join-Path $repoPath 'tests/Support/RunPublicSessionConcurrency.ps1'
 $pwsh = (Get-Process -Id $PID).Path
+$script:sourceEvidence = $null
+$script:frontendEvidence = $null
+if (-not $IsWindows) { throw 'The full campaign requires the existing Windows host Public Session runner.' }
 
 function Assert-Candidate {
     $branch = git branch --show-current
-    if ($LASTEXITCODE -ne 0 -or $branch -ne 'testing') { throw 'Use the existing testing worktree.' }
+    if ($LASTEXITCODE -ne 0 -or $branch -notin @('dev', 'testing')) { throw 'Use the approved dev or testing worktree.' }
     $root = git rev-parse --show-toplevel
     if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($root) -ne $repoPath) {
-        throw 'Run from the root of the testing worktree.'
+        throw 'Run from the root of the approved worktree.'
     }
     $head = git rev-parse HEAD
     if ($LASTEXITCODE -ne 0 -or $head -ne $Candidate) { throw 'The local HEAD differs from the explicitly approved candidate.' }
-    $dirty = git status --porcelain --untracked-files=no
-    if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'The candidate has tracked changes; do not reset or overwrite them.' }
+    $source = node tests/Support/qualification-source.mjs $Candidate
+    if ($LASTEXITCODE -ne 0 -or -not $source) { throw 'Prepared source verification failed.' }
+    if ($null -eq $script:sourceEvidence) { $script:sourceEvidence = $source }
+    elseif ($source -cne $script:sourceEvidence) { throw 'Prepared source or locked/generated Filament assets changed.' }
+    if ($null -ne $script:frontendEvidence) {
+        $frontend = node scripts/check-vite-manifest.mjs --json
+        if ($LASTEXITCODE -ne 0 -or $frontend -cne $script:frontendEvidence) { throw 'Prepared frontend outputs changed.' }
+    }
 }
 
 Assert-Candidate
 if (-not (Test-Path -LiteralPath 'vendor/autoload.php')) { throw 'Locked PHP dependencies must be prepared before qualification.' }
-if ($Scope -eq 'Full' -and -not (Test-Path -LiteralPath 'node_modules/@playwright/test/package.json')) {
+if (-not (Test-Path -LiteralPath 'node_modules/@playwright/test/package.json')) {
     throw 'Locked JavaScript dependencies and configured browser binaries must be prepared before qualification.'
 }
 
 . (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
 $campaignRoot = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "campaign-$([guid]::NewGuid().ToString('N'))"
+$script:sourceEvidence | Set-Content -LiteralPath (Join-Path $campaignRoot 'source-evidence.json') -Encoding utf8
 $results = [Collections.Generic.List[object]]::new()
 $manifest = @{
     candidate = $Candidate
@@ -54,7 +64,7 @@ Write-Host "Candidate: $Candidate"
 Write-Host "Campaign evidence: $campaignRoot"
 
 function Invoke-Stage {
-    param([string]$Name, [string]$Executable, [string[]]$Arguments, [string]$BrowserProject = '')
+    param([string]$Name, [string]$Executable, [string[]]$Arguments, [string]$BrowserProject = '', [switch]$Isolated, [switch]$Pest, [switch]$Schema)
     Assert-Candidate
     $stageRoot = Join-Path $campaignRoot $Name
     New-Item -ItemType Directory -Path $stageRoot | Out-Null
@@ -95,6 +105,22 @@ function Invoke-Stage {
         Add-Content -LiteralPath $log -Value 'Missing fresh structured Playwright result.'
         $code = 1
     }
+    if ($Isolated -and $code -eq 0) {
+        $qualification = Join-Path $stageRoot 'qualification.log'
+        if (-not (Test-Path -LiteralPath $qualification -PathType Leaf) -or
+            -not (Select-String -LiteralPath $qualification -Pattern '^Cleanup: owned containers? and runtime removed\.$' -Quiet)) {
+            Add-Content -LiteralPath $log -Value 'Missing positive owned-runtime cleanup evidence.'
+            $code = 1
+        }
+    }
+    if ($Pest -and $code -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $stageRoot 'pest-results.xml') -PathType Leaf)) {
+        Add-Content -LiteralPath $log -Value 'Missing structured Pest result.'
+        $code = 1
+    }
+    if ($Schema -and $code -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $stageRoot 'postgresql-catalog.json') -PathType Leaf)) {
+        Add-Content -LiteralPath $log -Value 'Missing retained physical PostgreSQL catalog.'
+        $code = 1
+    }
     if ($BrowserProject -eq 'profiling-chromium') {
         $profile = Get-Item -LiteralPath (Join-Path $stageRoot 'admin-interactions.json') -ErrorAction SilentlyContinue
         if ($code -eq 0 -and (-not $profile -or $profile.LastWriteTimeUtc -lt $started)) {
@@ -123,48 +149,58 @@ function Invoke-IsolatedSuite {
     param([string]$Name, [string]$Suite, [string[]]$Targets = @())
     return Invoke-Stage -Name $Name -Executable $pwsh -Arguments (
         @('-NoProfile', '-File', $runner, '-QualificationSuite', $Suite, '-Linux') + $Targets
-    )
+    ) -Isolated -Pest:($Suite -in @('Unit', 'Integration', 'Migration', 'Feature')) -Schema:($Suite -eq 'Schema')
 }
 
-if ($Scope -eq 'FeatureRepair') {
-    $targets = @(
-        'tests/Feature/Public/Media/OriginalAccessTest.php'
-        'tests/Feature/Public/Seo/SeoRoutesTest.php'
-        'tests/Feature/Admin/ContactEditingTest.php'
-        'tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php'
-        'tests/Feature/Public/Contact/ContactWorkflowTest.php'
-        'tests/Feature/Public/SitePageHeadingTest.php'
-        'tests/Feature/Public/Publication/CommittedPublicReadTest.php'
-        'tests/Feature/Admin/Gallery'
-        'tests/Feature/Admin/General'
-        'tests/Feature/Admin/Pages'
-        '--compact'
-        '--fail-on-warning'
-    )
-    $null = Invoke-IsolatedSuite -Name 'feature-repair' -Suite Feature -Targets $targets
+# Complete locked audits are independent of one another. An unavailable
+# registry is not a pass and no dependency-executing stage follows a failed audit.
+$phpAudit = Invoke-Stage -Name 'audit-php' -Executable 'composer' -Arguments @('audit', '--locked', '--no-interaction', '--format=json')
+$jsAudit = Invoke-Stage -Name 'audit-frontend' -Executable 'npm.cmd' -Arguments @('audit', '--package-lock-only', '--include=dev', '--audit-level=info', '--json')
+if ($phpAudit -ne 0 -or $jsAudit -ne 0) {
+    $manifest.blocked_reason = 'Locked dependency audit failed or was unavailable; resolve and review the exact locks before qualification.'
 } else {
+    $strictPest = @('--compact', '--fail-on-warning', '--fail-on-empty-test-suite', '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete')
     $null = Invoke-Stage -Name 'javascript' -Executable 'npm.cmd' -Arguments @('run', 'test:js')
     $build = Invoke-Stage -Name 'build' -Executable 'npm.cmd' -Arguments @('run', 'build')
-    $null = Invoke-IsolatedSuite -Name 'unit' -Suite Unit -Targets @('--compact', '--fail-on-warning')
-    $null = Invoke-IsolatedSuite -Name 'integration' -Suite Integration -Targets @('--exclude-group=concurrency', '--compact', '--fail-on-warning')
-    $null = Invoke-IsolatedSuite -Name 'migration' -Suite Migration -Targets @('--compact', '--fail-on-warning')
-    $null = Invoke-IsolatedSuite -Name 'schema' -Suite Schema
-    $null = Invoke-IsolatedSuite -Name 'feature' -Suite Feature -Targets @('--compact', '--fail-on-warning')
-    $null = Invoke-Stage -Name 'publication-concurrency' -Executable $pwsh -Arguments @('-NoProfile', '-File', $runner, '-Linux', '--compact', '--fail-on-warning')
-    $null = Invoke-Stage -Name 'public-session-concurrency' -Executable $pwsh -Arguments @('-NoProfile', '-File', $sessionRunner, '--compact', '--fail-on-warning')
-    $null = Invoke-IsolatedSuite -Name 'phpstan' -Suite Analyse
+    if ($build -eq 0) {
+        $build = Invoke-Stage -Name 'frontend-manifest' -Executable 'node' -Arguments @('scripts/check-vite-manifest.mjs')
+        if ($build -eq 0) {
+            $script:frontendEvidence = node scripts/check-vite-manifest.mjs --json
+            if ($LASTEXITCODE -ne 0 -or -not $script:frontendEvidence) { throw 'Cannot retain generated frontend evidence.' }
+            $script:frontendEvidence | Set-Content -LiteralPath (Join-Path $campaignRoot 'frontend-evidence.json') -Encoding utf8
+        }
+    }
+    $base = Invoke-Stage -Name 'canonical-media-base' -Executable 'docker' -Arguments @('build', '--target', 'php-base-build', '--tag', 'moeller-lars-local-preview:latest', '.')
+    if ($base -eq 0) {
+        $null = Invoke-IsolatedSuite -Name 'unit' -Suite Unit -Targets $strictPest
+        $null = Invoke-IsolatedSuite -Name 'integration' -Suite Integration -Targets (@('--exclude-group=concurrency') + $strictPest)
+        $null = Invoke-IsolatedSuite -Name 'migration' -Suite Migration -Targets $strictPest
+        $null = Invoke-IsolatedSuite -Name 'schema' -Suite Schema
+        $null = Invoke-IsolatedSuite -Name 'feature' -Suite Feature -Targets $strictPest
+        $null = Invoke-Stage -Name 'publication-concurrency' -Executable $pwsh -Arguments (@('-NoProfile', '-File', $runner, '-Linux') + $strictPest) -Isolated -Pest
+        $null = Invoke-IsolatedSuite -Name 'phpstan' -Suite Analyse
+    } else {
+        foreach ($stage in @('unit', 'integration', 'migration', 'schema', 'feature', 'publication-concurrency', 'phpstan')) {
+            $results.Add([pscustomobject]@{ stage = $stage; exit_code = $null; status = 'blocked'; reason = 'Canonical PHP/media base build failed' })
+        }
+        Save-Manifest
+    }
+    $null = Invoke-Stage -Name 'public-session-concurrency' -Executable $pwsh -Arguments (@('-NoProfile', '-File', $sessionRunner) + $strictPest) -Isolated -Pest
     $null = Invoke-Stage -Name 'pint' -Executable 'php' -Arguments @('vendor/bin/pint', '--test')
     foreach ($project in @('component-chromium', 'e2e-chromium', 'e2e-webkit-desktop', 'e2e-webkit-mobile', 'e2e-chromium-mobile', 'profiling-chromium', 'e2e-chromium-publication')) {
-        if ($build -ne 0) {
-            $results.Add([pscustomobject]@{ stage = $project; exit_code = $null; status = 'blocked'; reason = 'Build failed' })
+        if ($build -ne 0 -or $base -ne 0) {
+            $results.Add([pscustomobject]@{ stage = $project; exit_code = $null; status = 'blocked'; reason = 'Frontend or canonical PHP/media base build failed' })
             Save-Manifest
             continue
         }
         $null = Invoke-Stage -Name $project -Executable $pwsh -Arguments @(
             '-NoProfile', '-File', $runner, '-QualificationSuite', 'Browser', "--project=$project"
-        ) -BrowserProject $project
+        ) -BrowserProject $project -Isolated
     }
 }
+# Source-only Docs checks are independent of database and dependency audit results.
+$null = Invoke-Stage -Name 'documentation-links' -Executable 'php' -Arguments @('scripts/check-documentation-links.php', '--check')
+$null = Invoke-Stage -Name 'architecture-routes' -Executable 'php' -Arguments @('scripts/check-architecture-routes.php', '--check')
 $manifest.finished_utc = [DateTime]::UtcNow.ToString('o')
 Save-Manifest
 $results | Format-Table stage, status, exit_code, seconds -AutoSize
