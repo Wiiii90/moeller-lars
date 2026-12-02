@@ -60,7 +60,7 @@ function importedTypes(string $expression): array
     $prefix = '';
     if (preg_match('/^([^{}]+)\{([^{}]+)\}$/', $expression, $group)) {
         $prefix = rtrim(trim($group[1]), '\\').'\\';
-        $expression = $group[2];
+        $expression = rtrim(trim($group[2]), ',');
     }
     $targets = [];
     foreach (explode(',', $expression) as $part) {

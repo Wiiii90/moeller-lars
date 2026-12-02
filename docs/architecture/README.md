@@ -25,7 +25,7 @@ These are **explanations of focused systems**. A dependency in an import graph, 
 | [Class/import diagram catalog](class-import-diagrams.md) | Searching **structural** references or candidate cycles | Not a behavioral architecture and not proof of reachable code |
 | [Eloquent relationship catalog](eloquent-relations.md) | Exploring declared ORM relationships | Does not establish deployed PostgreSQL keys |
 | [Source-derived lifecycles](lifecycles.md) | Guards and transitions for specific entity families | Static extraction; review real domain methods |
-| [UI surfaces](ui-surfaces.md) | Finding Filament/Livewire components, actions and their domain targets | Old snapshots and source-discovered declarations may not match dynamic runtime |
+| [UI surfaces](ui-surfaces.md) | Finding Filament/Livewire components, actions and their domain targets | Source-discovered declarations may not match dynamic runtime |
 | [Architecture coverage and evidence map](completion-criteria.md) | Determining which areas have source evidence, which checks actually ran and what is still open | Historical evidence and cutover requirements must not be relabeled as current |
 
 For exact persistent domain meaning, [data model](../DATA-MODEL.md) and the relevant product/feature contract own current requirements; these catalogs are reference material.

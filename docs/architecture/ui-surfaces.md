@@ -1,8 +1,8 @@
 # Filament and Livewire composition: source-pinned inventory and current boundaries
 
-This technical reference separates a **historically generated UI inventory** from source-checked current orchestration. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; an older generated graph is evidence of its **own checkout**, not a runtime model of today's `dev`.
+This technical reference combines the current generated UI inventory with source-checked orchestration; historical observations are explicitly labeled. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; a source-composition graph does not establish a runtime route or permission model.
 
-**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers **have not been regenerated at the current `dev` HEAD**; no browser, database or native generator was executed for the present reconciliation.
+**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers are historical. The operator's native `--write`/`--check` at `dev@9cae29e7bc01b17877781331568f28942163dd6c` on 2 December 2026 confirmed **9 Filament Pages, 23 Concerns, 3 Livewire components, 23 trait uses and 68 literal Actions**. The refreshed [UI inventory](generated/ui-surfaces.json) and [composition graph](generated/ui-composition.mmd) await publication. No browser or database execution is implied.
 
 ## Historical Page declarations and routes
 
@@ -55,7 +55,7 @@ php scripts/generate-architecture-ui-surfaces.php --write
 php scripts/generate-architecture-ui-surfaces.php --check
 ```
 
-These commands are a **future authorized, isolated Docs verification procedure**; they were **not run in this review**. Any regenerated artifacts must use the exact reconciled frozen `dev` source during the separately authorized pre-transfer gate. The obsolete 37-unit/26-edge/72-Action catalog was superseded at its earlier revision; the retained 34-unit catalog is still dated, not current.
+The operator executed both commands successfully against the 2 December source above. The previous 34-unit catalog is historical; the generated outputs must be transferred and checked on the accepted candidate. The actual registered routes, interaction and diagram rendering remain separate gates.
 
 ## Pages Edit: title, navigation label and true no-op
 
@@ -142,10 +142,10 @@ The full source-level race investigation at earlier `dev@45ec3a0d` and historic 
 3. **General social concurrent update:** mount two editors with distinct expected `social_links` revisions; the canonical service must compare expected state under row lock and report an actual conflict without a false success.
 4. **Custom Page same-type stale identity:** distinguish full-snapshot guarded mounted Edit from positional Type Change, direct state, Table Placement and selection commands; assert target ID, domain rollback and Audit/Notification counts across two sessions. Do **not** retest the removed Image-child/Home component controllers as if current.
 
-The completed historical nine-workspace breadth trace is not a completeness proof of the current application. Current Livewire and Filament registration involves dynamic framework code outside that source selection. A verified contemporary full inventory is a distinct, **user-authorized final Docs gate**, not an excuse to run unrestricted generators now.
+The completed historical nine-workspace breadth trace is not a completeness proof of the current application. Current Livewire and Filament registration involves dynamic framework code outside that source selection. The contemporary native inventory was regenerated as recorded above; its source-only scope does not replace the registered-route and interaction gates.
 
 ## Source-reviewed Admin composition after the pinned inventory
 
 Later source changes incorporated the shared [`AdminRichText`](../../app/Filament/Support/AdminRichText.php) and `RichTextEditorPlugin`, native Storage media selection, [Admin language/RegionalFormats](../admin/ui.md), unified Admin controls, native Stage and Live Preview, [Gallery/Artwork editing](../admin/dialogs.md#gallery-artwork-editcreate-and-materials) and [Exhibition field/date semantics](../content/exhibitions.md). The [cross-feature composition reference](cross-feature-compositions.md) records specific shared risks without becoming a second normative UI manual.
 
-Current Gallery and Journal editing, General Appearance, Dashboard release communication and nested modal ownership have continued to evolve since that historical audit. Source-gated contracts must be followed at their owning documents; old generated UI counts and former Home component diagrams must **not** be presented as a fresh source inventory. This historical evidence does not establish a browser acceptance or a successful native generator/check run.
+Current Gallery and Journal editing, General Appearance, Dashboard release communication and nested modal ownership have continued to evolve since that historical audit. Source-gated contracts must be followed at their owning documents; old generated UI counts and former Home component diagrams must **not** be presented as a fresh source inventory. This historical evidence does not establish browser acceptance. Current native generator/check evidence is recorded at the beginning of this file.
