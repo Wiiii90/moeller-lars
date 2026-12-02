@@ -117,6 +117,8 @@ Any agent or worker that changes PHP must treat Pint as a pre-push gate, not as 
 
 `composer test` remains available for running all PHP tests together when a disposable test database context is already established. The durable layer ownership, placement rules and browser-testing direction are defined in [TESTING.md](testing.md).
 
+The current [release workflow](../../.github/workflows/release.yml) also runs `composer audit --locked --no-interaction`. Its ordinary verify/coverage jobs do not constitute the positively identified dedicated Schema/catalog, concurrency, seeded browser/actual-device or representative artist-state recovery qualifications; dedicated concurrency cases require their own runner markers. Source-confirmed release issue at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`: the Vite manifest check expects separate `resources/css/admin/auth.css` and `resources/css/admin/table-flow.css` entries, but [vite.config.js](../../vite.config.js) declares the consolidated `resources/css/admin.css` entry. [Testing-1's closure handoff](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7334032510) identifies this mismatch; review the actual manifest and canonical consumer contract before release, not by reviving obsolete entrypoints or silently removing verification. The same handoff records `npm ci` reporting five vulnerabilities (three high, two critical) on the unchanged lockfile. Exact affected packages/advisories and exposure remain unverified; require authorized dependency triage before release, not speculative upgrades. No release run is claimed here.
+
 Browser/product acceptance remains separate evidence.
 
 ## Runtime interface
