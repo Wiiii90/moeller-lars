@@ -1,9 +1,14 @@
 <?php
 
+use App\Domain\Analytics\MatomoReportingClient;
 use App\Filament\Pages\Analytics;
+use App\Http\Middleware\DeferMatomoReporting;
+use App\Jobs\RefreshMatomoReporting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
@@ -147,3 +152,94 @@ it('rejects mounted analytics requests after logout or loss of administrative ac
 
     $component->set('search', 'Private report')->assertForbidden();
 })->with(['guest' => true, 'revoked admin' => false]);
+
+function configuredReportingClient(): MatomoReportingClient
+{
+    config([
+        'analytics.matomo.reporting_enabled' => true,
+        'analytics.matomo.tracking_enabled' => false,
+        'analytics.matomo.base_url' => 'https://analytics.example.test/matomo',
+        'analytics.matomo.site_id' => 1,
+        'analytics.matomo.api_token' => 'reporting-fixture-one',
+        'analytics.matomo.report_timeout_seconds' => 5,
+        'analytics.matomo.report_cache_seconds' => 600,
+        'analytics.matomo.report_stale_seconds' => 86400,
+    ]);
+
+    return app(MatomoReportingClient::class);
+}
+
+it('does not share reports or pending refreshes across endpoint credential or date changes', function (): void {
+    $client = configuredReportingClient();
+    Http::fake(['*' => Http::response([], 503)]);
+    $identity = $client->cacheIdentity();
+    $key = MatomoReportingClient::cacheKey($identity, '30d', 'fresh');
+    $oldReport = [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'metrics' => ['nb_visits' => 17],
+        'report_availability' => [],
+    ];
+    Cache::put($key, $oldReport, 600);
+    expect($client->report()['metrics']['nb_visits'])->toBe(17);
+    Http::assertNothingSent();
+
+    config(['analytics.matomo.base_url' => 'https://other.example.test/matomo']);
+    expect($client->cacheIdentity())->not->toBe($identity)
+        ->and($client->report()['status'])->toBe('unavailable');
+    Http::assertSentCount(1);
+
+    $other = $client->cacheIdentity();
+    $otherKey = MatomoReportingClient::cacheKey($other, '30d', 'fresh');
+    Cache::put($otherKey, [...$oldReport, 'metrics' => ['nb_visits' => 29]], 600);
+    expect($client->report()['metrics']['nb_visits'])->toBe(29);
+    $refreshKey = MatomoReportingClient::cacheKey($identity, '30d', 'refreshing');
+    Cache::put($refreshKey, true, 30);
+    (new RefreshMatomoReporting($identity, '30d'))->handle($client);
+    expect(Cache::has($refreshKey))->toBeFalse()
+        ->and(Cache::get($otherKey)['metrics']['nb_visits'])->toBe(29);
+    Http::assertSentCount(1);
+
+    config(['analytics.matomo.api_token' => 'reporting-fixture-two']);
+    expect($client->cacheIdentity())->not->toBe($other)
+        ->and($client->cacheIdentity('2026-01-01'))->not->toBe($client->cacheIdentity('2026-01-02'));
+    expect($client->report()['status'])->toBe('unavailable');
+    Http::assertSentCount(2);
+
+    config(['analytics.matomo.api_token' => null]);
+    expect($client->report()['status'])->toBe('unavailable');
+    config(['analytics.matomo.reporting_enabled' => false]);
+    expect($client->report()['status'])->toBe('disabled');
+    Http::assertSentCount(2);
+});
+
+it('does not replay a downstream request when a fresh report exists and the action fails', function (): void {
+    $client = configuredReportingClient();
+    Cache::put(MatomoReportingClient::cacheKey($client->cacheIdentity(), '30d', 'fresh'), [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'report_availability' => [],
+    ], 60);
+    $attempts = 0;
+    $middleware = app(DeferMatomoReporting::class);
+    expect(function () use ($middleware, &$attempts): void {
+        $middleware->handle(Request::create('/admin/analytics'), function () use (&$attempts) {
+            $attempts++;
+            throw new RuntimeException('actual action failure');
+        });
+    })->toThrow(RuntimeException::class, 'actual action failure');
+    expect($attempts)->toBe(1);
+});
+
+it('preserves the completed response when scheduling the optional report refresh fails', function (): void {
+    $client = configuredReportingClient();
+    $identity = $client->cacheIdentity();
+    Cache::shouldReceive('get')->with(MatomoReportingClient::cacheKey($identity, '30d', 'fresh'))->once()->andReturnNull();
+    Cache::shouldReceive('get')->with(MatomoReportingClient::cacheKey($identity, '30d', 'stale'))->once()->andReturnNull();
+    Cache::shouldReceive('put')->once();
+    Cache::shouldReceive('add')->once()->andThrow(new RuntimeException('cache unavailable'));
+    $response = app(DeferMatomoReporting::class)->handle(Request::create('/admin/analytics'),
+        static fn () => response('editorial response', 200));
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getContent())->toBe('editorial response');
+});
