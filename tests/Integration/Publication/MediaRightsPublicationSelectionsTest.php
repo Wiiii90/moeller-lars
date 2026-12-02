@@ -245,4 +245,11 @@ it('checks selected historical rights bytes independently of runtime delivery fl
         $disk->put($key, $bytes);
     }
     expect($integrity->retainedEvidence())->toBe($before);
+
+    // Correct bytes alone cannot establish a valid rights selection.
+    DB::table('media_rights_artifact_selections')
+        ->where('scope_key', 'checkpoint:409')->update(['media_asset_id' => 902]);
+    $wrongOwner = $integrity->retainedEvidence();
+    expect($wrongOwner['ok'])->toBeFalse()
+        ->and($wrongOwner['failures'][0]['issues'])->toContain('retained_owner_invalid');
 });

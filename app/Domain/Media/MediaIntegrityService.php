@@ -130,7 +130,10 @@ class MediaIntegrityService
                 WHERE variant.table_name = 'media_variants'
                 UNION ALL
                 SELECT artifact.storage_key, artifact.sha256, artifact.byte_size::text, artifact.mime_type,
-                    true, artifact.id IS NULL
+                    true, (artifact.id IS NULL
+                        OR artifact.media_asset_id IS DISTINCT FROM selection.media_asset_id
+                        OR artifact.role IS DISTINCT FROM selection.role
+                        OR (selection.role = 'original' AND selection.source_id IS DISTINCT FROM selection.media_asset_id))
                 FROM public.media_rights_artifact_selections selection
                 LEFT JOIN public.media_rights_artifacts artifact ON artifact.id = selection.media_rights_artifact_id
             )
@@ -138,7 +141,7 @@ class MediaIntegrityService
                 bool_or(COALESCE(required, true)) AS required, bool_or(missing_owner) AS missing_owner
             FROM retained
             GROUP BY storage_key, sha256, byte_size, mime_type
-            ORDER BY storage_key, sha256, byte_size, mime_type
+            ORDER BY storage_key COLLATE "C", sha256 COLLATE "C", byte_size COLLATE "C", mime_type COLLATE "C"
             SQL);
 
         foreach ($rows as $row) {
@@ -152,7 +155,7 @@ class MediaIntegrityService
             // Never normalize a corrupt historical key into a different file.
             $issues = [];
             if ($row->missing_owner) {
-                $issues[] = 'retained_owner_missing';
+                $issues[] = 'retained_owner_invalid';
             }
             if ((! str_starts_with($key, 'originals/') && ! str_starts_with($key, 'variants/'))
                 || str_contains($key, '\\') || preg_match('/[\x00-\x1f\x7f]/', $key)
