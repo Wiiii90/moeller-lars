@@ -2,8 +2,8 @@
     "format": "eloquent-relationships-v1",
     "scope": "Exact Eloquent relations declared in app/Models/*.php; not database foreign-key evidence.",
     "counts": {
-        "models": 30,
-        "relations": 58
+        "models": 29,
+        "relations": 56
     },
     "models": [
         {
@@ -57,10 +57,6 @@
         {
             "name": "CustomPageSetting",
             "path": "app/Models/CustomPageSetting.php"
-        },
-        {
-            "name": "CvEntry",
-            "path": "app/Models/CvEntry.php"
         },
         {
             "name": "DailyMetric",
@@ -353,14 +349,6 @@
             "line": 89
         },
         {
-            "model": "CvEntry",
-            "method": "imageMediaAsset",
-            "kind": "belongsTo",
-            "target": "MediaAsset",
-            "path": "app/Models/CvEntry.php",
-            "line": 35
-        },
-        {
             "model": "Exhibition",
             "method": "customPageModule",
             "kind": "belongsTo",
@@ -446,15 +434,7 @@
             "kind": "belongsToMany",
             "target": "Artwork",
             "path": "app/Models/MediaAsset.php",
-            "line": 80
-        },
-        {
-            "model": "MediaAsset",
-            "method": "cvEntries",
-            "kind": "hasMany",
-            "target": "CvEntry",
-            "path": "app/Models/MediaAsset.php",
-            "line": 65
+            "line": 75
         },
         {
             "model": "MediaAsset",
@@ -462,7 +442,7 @@
             "kind": "hasMany",
             "target": "JournalEntryMedia",
             "path": "app/Models/MediaAsset.php",
-            "line": 75
+            "line": 70
         },
         {
             "model": "MediaAsset",
@@ -470,7 +450,7 @@
             "kind": "hasMany",
             "target": "PublicContentSetting",
             "path": "app/Models/MediaAsset.php",
-            "line": 70
+            "line": 65
         },
         {
             "model": "MediaAsset",
