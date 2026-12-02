@@ -44,8 +44,6 @@ final class ExhibitionEditorialService
                 ...$this->resolveDirectoryNames($payload),
                 'site_section_id' => $sectionId,
                 'custom_page_module_id' => $moduleId,
-                'position' => $moduleId === null ? (int) ($payload['position'] ?? 0)
-                    : ((int) Exhibition::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1,
                 'state' => 'draft',
                 'archived_from_state' => null,
                 'published_at' => null,
