@@ -1,48 +1,75 @@
-# Testing Worker 1 — controlled source-mount comparison
+# Testing Worker 1 — final focused native Browser source mode
 
-Active lease 13 on testing; assignment [#34 7359084340](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7359084340). Exact measured Dev 705ed0df779bef7e1e3a718090914d6f8aecbc78, native qualification-f41d6dd941ce4f4baa148c355ba47ced, canonical image sha256:311200d4146125366593a98766378bd1b33200a40585d57c5f3cc522d47e1165. Prior second-round 14-path corrections integrated at 705ed0df, no rework. T2/T3 not newly assigned. No CI, Codex, deployment, protected data, dependency reinstall, Dev/main edits, whole-campaign repetition, unapproved native runs or retirement.
+Active lease 13, testing; assignment [#34 7360983609](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7360983609). Exact measured Dev 1c8bad1cbd052f87cc0e0fc099640e564bc214b8; canonical app image sha256:311200d4146125366593a98766378bd1b33200a40585d57c5f3cc522d47e1165, PostgreSQL image sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3. Prior second-round 14-path corrections integrated at 705ed0df, five-path diagnostic integrated at 1c8bad1c. No CI, Codex, deployment, dependency reinstall, Dev/main edits, protected data, new lease, whole campaign or unapproved execution. T2/T3 not newly assigned.
 
-## Native evidence and decision
+## Native diagnostic disposition — closed
 
-Six successful HTTP 200 diagnostic GETs, phase_error false, exit0, owned cleanup, prior JS evidence 3/3; not browser qualification. TTFB ms first/repeat: Pages 8893/2547, General 9693/3944, anonymous Artwork 6304/474. PHP wall almost all elapsed; first request SQL 21–55ms (<1%), CPU ~6–8.4%. Login 26.821s. Strong evidence of non-CPU/non-SQL waiting, not proof of Windows bind causation. No speculative app or timeout change.
+Org verified A/B both six complete HTTP200, phase_error false, exit0, input hash 4e1104d4257b991a01bb81093dd98ae9f84438d2f3163608b93a7bb0fa35a400 (19758 files), same source/images and read-only app, Windows writable runtime v9fs in both, app v9fs versus Docker ext2/ext3, owned cleanup and B source volume removal. Source/frontend checks passed both arms; exact files not separately supplied. TTFB ms A->B: Pages first 9579->5667, repeat 2762->602; General first 9618->5224, repeat 3744->733; Artwork first 5897->3878, repeat 578->203. Sum 32178->16307 (-49.3%); repeated 7084->1538 (4.61x); login 25861->17814. PHP wall tracks Apache/client; SQL almost unchanged. Strong measured source-mount overhead in test environment, not every timeout, runtime-mount causality, cold OS or production-speed proof. No further A/B or runtime experiment; actual mobile/Public/Commit/profiling behavior not yet qualified.
 
-Choose native local Docker volume for read-only app/vendor/assets only, rather than a second client stack or WSL setup (no verified Linux client toolchain). Keep Windows client, original independent writable runtime bind (including compiled views, cache, sessions), vhost bind, seed, database isolation, requests, budgets and app image unchanged. This isolates a useful first dimension of the mount hypothesis; it does not test the independent runtime mount's effect. Source copying/hashing warms filesystem caches and changes metadata/permission semantics, first/repeat means first tagged GET after readiness/login, not cold OS/OPcache. A single sequential pair supports a bounded source-mount/environment inference, not general production speed or proof of a particular filesystem syscall.
+## Final source slice — READY
 
-## Source scope READY
+Published 383490e5a15e36e2fcfc9ca55433c8091b057bdc and f11058927250f1e64895146877a16808e2ea10a0:
+- tests/Support/RunPublicationConcurrency.ps1 — 6987398ee20a6b4d5a609cb400cb92ca5b7214ee
+- tests/Support/TestQualificationPhpArguments.ps1 — 7ce4dd375f72fa704577789ee33a5a5366d0bcf5
 
-Commits ac02173ac4ed6bedba465dbf3825e6e99362ae10, 43243985861a9e9bcfd8d679d3123ad4d8f4f7ac, 6bd76fbd3407fbee176eda87a1a110ee01790063; five permanent paths, no app code, docs, locks, generated assets, other worker files or ordinary Playwright config/assertion changes.
+Existing runner, explicit standalone Windows Browser -NativeSourceVolume <exact SHA> -Image sha256:<id> --project=<one configured project> [file/grep selectors]. Reject wrong suite/client/commit/image, campaign stage, combined probe/runner arguments, config/timeout/worker/retry overrides. Keep ordinary bind mode and prior diagnostic behavior available unchanged in substance; no automatic A/B. Original one-project/zero-retry/forbid-only guard, real locked Playwright discovery and execution, case-ID/expected status/single-attempt result validation, profiling evidence and actual tests preserved. Reuse verified staging helper, same existing source/frontend/full SHA256 input guards, offline owned local volume, readonly app/vendor/assets, independent writable runtime bind, pinned existing app/DB images, existing migrations/seed/effective PDO isolation. Inspect actual image and mounts/filesystem, retain browser-source.json (format browser-native-source-v1, project, candidate, images, input digest/count, actual FS types/read-only/writable markers, verified_after), distinct from navigation-comparison.json. Reverify host source/frontend/complete manifest and readonly volume before final test exit, even on ordinary nonzero case result where structured output exists; abort/provenance failure remains partial, no pass. Existing owned teardown/removal verification unchanged.
 
-- Existing runner only: explicit standalone Browser -NavigationProbe <SHA> -SourceMount Bind|Volume -Image <sha256:id> on same Windows client. Original normal Browser discovery, zero retries, old two-argument probe, Pest flags, DB/PDO preflight, seed and runtime guards retained. Require actual existing canonical app image identity and pin by ID for staging, migration, seed and Apache; pin current prepared PostgreSQL image ID and record it in each arm. No build/pull/install required. Reject comparison flags outside probe, wrong SHA, non-Windows, inherited campaign path.
-- Full host byte manifest opt-in on existing qualification-source.mjs: all tracked bytes, complete prepared vendor and public/build, generated analytics map, including empty vendor/build directories. Existing source/Filament and frontend checks before/after; reject unexpected ignored app inputs, env variants, public/hot, public/storage and maintenance file; exclude ignored runtime, root env, .git, node_modules, backup data, existing bootstrap cache (runner overrides Laravel cache paths). Hash includes locks and all vendor/asset bytes, not just versions; same prepared bytes as previous installation, not an independent upstream distribution audit. Manifest local only in owned temporary runtime, retain SHA/count.
-- New offline PHP staging helper copies only validated ordinary manifest entries into positively unique empty token-labelled local volume, no network/DB/env/dependency execution, source/input binds read-only, no writable root filesystem or added capabilities. Hash each actual staged file against host manifest, preserve executable bits, verify exact files/directories, reject links, extra/missing/tampered entries and nonempty runtime mountpoint. Verify staged volume read-only before and after the probe. Same app path inside container; actual Apache inspect requires exactly app read-only bind/volume, independently writable runtime bind, readonly vhost bind; retain actual stat filesystem types, source/image/manifest identities, not raw mount paths. Remove only matching local volume after actors stop, confirm absent, retain original owned-runtime cleanup. Failure aborts, never reuses/deletes unrelated volume.
-- Existing pure PowerShell AST regression covers source mount args and pinned comparison image (no Docker invocation); existing JS qualification-evidence test covers full hash manifest, extra ignored input/env/hot rejection. Actual local checks: exact PHP final blob 8ea3a34d and Node initial blob 4321891b hash-confirmed, syntax passed, 32/32 synthetic file/manifest/staging checks passed (byte/hash/empty dirs, runtime/cache exclusion, changes, symlink, traversal, prohibited path, tamper, extra file/dir, nonempty volume/runtime). Final Node blob d645bec1 hash-confirmed and syntax/baseline/ignored maintenance rejection/restored baseline checked. Owned synthetic fixture removed. Not executed actual Windows PowerShell, Docker volume, nested mounts or native browser; no Docker/pwsh here. Authored committed JS/PowerShell regression not claimed as executed.
+Deliberately retain one invocation-owned volume per project: current stage's exact empty runtime mountpoint, token label and teardown bind to each independent disposable seed. Reusing across independently invoked child processes would require new shared lifecycle/trust or large restructuring of the canonical runner, not justified by this bounded correction. Three copies still cost time; avoid empty/invalid selections before copy, remove duplicate complete pre-read in actual test mode (copy already validates every staged hash/file/directory, post-read retained). Diagnostic comparison retains original extra pre-read. No dependency rebuild or reinstall, external shared volume or new orchestrator. Progress labels for hashing/copy/recheck.
 
-## Exact source handoff at 6bd76fbd3407fbee176eda87a1a110ee01790063
+Actual checks on exact published final blobs: 18/18 static/source assertions (byte identity of existing project/retry/reporter guard, mount args, strict Pest args, actual discovery, CLI/result matching, readiness, positive DB/PDO verification, cleanup/redaction; exactly two changed files, active lease and Dev unchanged; SHA rejection before allocation, discovery before staging, staging before DB, post verification before final exit, distinct provenance, shared image branch and redundancy rule). Existing stage and JS helper untouched; earlier native A/B actually verified them. Added pure PS AST regression for valid/default/filtered selections, 13 rejection cases, pinned PHP image and existing mount/strict/exit checks. No pwsh/docker/complete native checkout here; new PS regression and actual browser mode not executed. No new runtime pass or qualification claim.
 
-- tests/Support/RunPublicationConcurrency.ps1 — fe9f18ac518d9489dadd70e7a1586ec927e677ac
-- tests/Support/NavigationSourceStage.php — 8ea3a34d41c6aa79d2d296064610f34ae2b08504
-- tests/Support/qualification-source.mjs — d645bec1e17ad4f235bf002dc193778745e261bc
-- tests/Support/TestQualificationPhpArguments.ps1 — e1a6be62b02bd6ba39dda7302c5b809d706df671
-- tests/js/qualification-evidence.test.mjs — fcf48f195bd974fdc3666908ce3ebf2877ff28ed
+## Exact bounded native plan for Org review (not execution authorization)
 
-## Org-reviewed native procedure (not user execution authorization)
-
-Org selectively transfers only five paths and freezes exact new candidate. Reuse existing dedicated isolated qualification clone; no main checkout or concurrent load, no dependency rebuild/install. Before measurement require prepared same locked source/frontend and image, pure TestQualificationPhpArguments.ps1 and node --test tests/js/qualification-evidence.test.mjs. Run one fresh A and one fresh B at identical approved SHA (the earlier six records are historical, not the exact new pair). Existing canonical image must still be the exact ID above; if unavailable or changed, stop for Org disposition instead of silently rebuilding. In approved clone, using Windows PowerShell:
+Org selectively transfer only the two scripts, pin new candidate in the existing isolated clone, same prepared locks/vendor/Node/frontend and images above. No concurrent PHP/browser/other load, no whole campaign. Verify exact HEAD and existing prepared image IDs; run pure regression and JS evidence first, require success. Keep original strict switches. No user reupload requested. Commands below use Windows pwsh, not the persistent application checkout.
 
 ```powershell
 $approved = '<Org-approved full integrated candidate SHA>'
 $image = 'sha256:311200d4146125366593a98766378bd1b33200a40585d57c5f3cc522d47e1165'
+$dbImage = 'sha256:2d2b8998d31037bf721cfdf764d76ba74171b4fab3431b7f72c27c56ddbdf9e3'
 $runner = 'tests/Support/RunPublicationConcurrency.ps1'
-pwsh -NoProfile -File $runner -QualificationSuite Browser -NavigationProbe $approved -SourceMount Bind -Image $image
-# Stop on nonzero; retain partial evidence. A is the printed qualification directory.
-# Read A/navigation-comparison.json, verify complete native result + cleanup.
-# Before B check unchanged manifest and PostgreSQL image against A:
-$a = Get-Content -LiteralPath (Join-Path $A 'navigation-comparison.json') -Raw | ConvertFrom-Json
-$inputs = node tests/Support/qualification-source.mjs $approved --navigation-inputs
-if ($LASTEXITCODE -ne 0) { throw 'Comparison input verification failed.' }
-$hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([string]$inputs))).ToLowerInvariant()
-if ($hash -cne $a.inputs_sha256 -or (docker image inspect --format '{{.Id}}' postgres:17) -cne $a.database_image -or $LASTEXITCODE -ne 0) { throw 'Comparison inputs or PostgreSQL image changed.' }
-pwsh -NoProfile -File $runner -QualificationSuite Browser -NavigationProbe $approved -SourceMount Volume -Image $image
+if ((git rev-parse HEAD) -cne $approved -or $LASTEXITCODE -ne 0) { throw 'Wrong qualification candidate.' }
+if ((docker image inspect --format '{{.Id}}' moeller-lars-local-preview:latest) -cne $image -or $LASTEXITCODE -ne 0) { throw 'Canonical image mismatch.' }
+if ((docker image inspect --format '{{.Id}}' postgres:17) -cne $dbImage -or $LASTEXITCODE -ne 0) { throw 'PostgreSQL image mismatch.' }
+pwsh -NoProfile -File tests/Support/TestQualificationPhpArguments.ps1
+if ($LASTEXITCODE -ne 0) { throw 'Runner argument regression failed.' }
+node --test tests/js/qualification-evidence.test.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Source/evidence regression failed.' }
+$strict = @('--compact','--fail-on-warning','--fail-on-empty-test-suite','--fail-on-skipped','--fail-on-risky','--fail-on-incomplete')
 ```
 
-Set $A to exact fresh A evidence directory printed by runner, not old report; B likewise exact printed path. Stop on nonzero, no retry/parallel tasks. For each retain navigation-comparison.json, navigation-client.json, navigation-apache.log, navigation-php.jsonl, source-evidence.json, frontend-evidence.json, qualification.log. Require exit0 and 6 exact matching tags/HTTP 200 complete/no phase error, verified_after true, same candidate/app_image/database_image/inputs_sha256/input_files, source/frontend evidence byte-equal, app_mount bind vs volume and read_only true, runtime_mount bind/writable true and same runtime filesystem type, client Windows, both owned cleanup and B owned volume removal. Use actual filesystem types; no asserted ext4 until evidence. Compare TTFB, PHP wall, CPU, SQL, middleware, first/repeat. If B materially improves consistent with source transport effect, still not product acceptance or independent runtime-mount causality; if unchanged, remaining Windows runtime path still plausible, no automatic new alternate harness. If either fails/identity mismatch, pair invalid; report exact limitation. Org owns next timing disposition and targeted browser gate; targeted PHP corrections can proceed independently in separate sequential invocation. Preserve source-specific successful evidence (previous round 835/840 PHP; Migration/concurrency/Analyse/Pint and selected Admin passed), earlier focused scope in worker history ba15de0b. Actual browser acceptance, artist-state recovery, main/image/ingress release remain separate.
+PHP: three independent isolated invocations, exact files; preserve structured JUnit and verify selected case identity/count and owned cleanup. Locked PHPUnit 12.5.33 TestSuiteBuilder accepts multiple positional files; locked Pest 4.7.8 NameFilterIterator matches printable class::description, so Feature filter keeps all existing Journal ordering cases and the two directly affected Exhibition editor cases. No broader suite reruns.
+
+```powershell
+pwsh -NoProfile -File $runner -QualificationSuite Unit -Linux tests/Unit/Content/ExhibitionDateTest.php @strict
+pwsh -NoProfile -File $runner -QualificationSuite Integration -Linux tests/Integration/Content/ExhibitionEditorialTest.php tests/Integration/Content/BlogGalleryPresentationTest.php tests/Integration/Publication/CutoverIntegrityTest.php --exclude-group=concurrency @strict
+pwsh -NoProfile -File $runner -QualificationSuite Feature -Linux tests/Feature/Admin/Journal/JournalOrderingTest.php tests/Feature/Admin/Journal/ExhibitionEditingTest.php '--filter=JournalOrderingTest::|ExhibitionEditingTest::.*(?:round-trips formatted Exhibition descriptions|previews unsaved new Exhibition details)' @strict
+```
+
+Changed-file Pint only (native prepared PHP), not entire suite. If Org requires affected application static analysis, existing Analyse mode accepts only canonical configuration, so the one canonical Analyse invocation is the available gate, not a bespoke filtered config.
+
+```powershell
+$changedPhp = @(
+  'app/Domain/Content/BlogEditorialService.php',
+  'app/Domain/Content/ExhibitionEditorialService.php',
+  'tests/Unit/Content/ExhibitionDateTest.php',
+  'tests/Integration/Content/ExhibitionEditorialTest.php',
+  'tests/Integration/Content/BlogGalleryPresentationTest.php',
+  'tests/Integration/Publication/CutoverIntegrityTest.php',
+  'tests/Feature/Admin/Journal/JournalOrderingTest.php',
+  'tests/Support/NavigationTimingProbe.php',
+  'tests/Support/NavigationSourceStage.php'
+)
+php vendor/bin/pint --test @changedPhp
+# Canonical analysis if required by Org:
+# pwsh -NoProfile -File $runner -QualificationSuite Analyse
+```
+
+Actual Browser: exactly three independent sequential invocations, no diagnostic probe. Mobile selects existing Artwork fit and two Gallery tests (3 discovered); publication all three real Commit cases; profiling one representative case. This also covers the modified Gallery helper via native mobile and publication, no whole desktop/WebKit repeat absent new evidence. Before each, same candidate/image inputs; verify each actual report. No timeout or retry override.
+
+```powershell
+pwsh -NoProfile -File $runner -QualificationSuite Browser -NativeSourceVolume $approved -Image $image --project=e2e-chromium-mobile artwork-fit.spec.mjs gallery-ordering.spec.mjs
+pwsh -NoProfile -File $runner -QualificationSuite Browser -NativeSourceVolume $approved -Image $image --project=e2e-chromium-publication
+pwsh -NoProfile -File $runner -QualificationSuite Browser -NativeSourceVolume $approved -Image $image --project=profiling-chromium
+```
+
+These are separate invocations, not a blind unattended script. Capture each exit and actual printed report directory; inspect any failure before proceeding. Any isolation, source/image/cleanup or guard failure blocks the affected run; independent genuine test failures can be retained while other safe approved cases proceed sequentially. For Browser require browser-source.json verified_after true, exact project/SHA/images, same full input digest/count across all three, local volume read-only app, runtime bind writable and same filesystem type, actual discovery/results IDs and expected passing single attempt, no skip/retry, profiling actual flows, qualification.log and both runtime and volume cleanup. Preserve partial records for nonzero/timeout. Do not equate faster probe with pass. Prior Migration/concurrency/Analyse/Pint and selected Admin passes remain source-specific; final integrated acceptance, artist-state backup/restore/upgrade/rollback, real devices and image/ingress release remain distinct. All independently actionable source work complete; Org reviewed transfer and real native focused verdict outstanding.
