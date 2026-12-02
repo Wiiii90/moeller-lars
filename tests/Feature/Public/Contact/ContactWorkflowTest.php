@@ -473,3 +473,27 @@ it('does not turn a successfully persisted Contact submission into an error when
         ->assertSee('Your message was received.')
         ->assertDontSee('data-matomo-tracking', false);
 });
+
+it('retains the received message without attempting a structurally unconfigured SMTP transport', function (array $invalid): void {
+    config(array_replace([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@example.test',
+        'mail.mailers.smtp.url' => null,
+        'mail.mailers.smtp.host' => 'smtp.example.test',
+        'mail.mailers.smtp.port' => 587,
+        'mail.mailers.smtp.scheme' => 'smtp',
+    ], $invalid));
+    Mail::fake();
+    enablePublishedContactForm();
+    expect(app(\App\Domain\Contact\ContactDeliveryReadiness::class)->snapshot()['ready'])->toBeFalse();
+    $this->post('/contact', contactPayload())
+        ->assertRedirect()
+        ->assertSessionHas('contact_success', 'Your message was received.');
+    Mail::assertNothingSent();
+    expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_UNAVAILABLE);
+})->with([
+    'missing host' => [['mail.mailers.smtp.host' => '']],
+    'invalid port' => [['mail.mailers.smtp.port' => 0]],
+    'wrong URL scheme' => [['mail.mailers.smtp.url' => 'https://smtp.example.test']],
+]);

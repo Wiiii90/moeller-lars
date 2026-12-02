@@ -82,7 +82,17 @@ final class ContactDeliveryReadiness
             return false;
         }
 
-        if (in_array($transport, ['smtp', 'sendmail', 'mailgun', 'ses', 'ses-v2', 'postmark', 'resend'], true)) {
+        if ($transport === 'smtp') {
+            return $this->smtpConfigured($configuration);
+        }
+
+        if ($transport === 'sendmail') {
+            $path = $configuration['path'] ?? null;
+
+            return is_string($path) && trim($path) !== '';
+        }
+
+        if (in_array($transport, ['mailgun', 'ses', 'ses-v2', 'postmark', 'resend'], true)) {
             return true;
         }
 
@@ -102,5 +112,32 @@ final class ContactDeliveryReadiness
         }
 
         return true;
+    }
+    /** Configuration checks only: no connections, delivery or remote readiness implied.
+     *
+     * @param array<string,mixed> $configuration
+     */
+    private function smtpConfigured(array $configuration): bool
+    {
+        $url = $configuration['url'] ?? null;
+        if ($url !== null && $url !== '') {
+            if (! is_string($url)) {
+                return false;
+            }
+            $parts = parse_url($url);
+            if (! is_array($parts) || ! in_array($parts['scheme'] ?? null, ['smtp', 'smtps'], true)) {
+                return false;
+            }
+            $configuration = array_replace($configuration, $parts);
+        }
+
+        $host = $configuration['host'] ?? null;
+        $port = $configuration['port'] ?? null;
+        $scheme = $configuration['scheme'] ?? null;
+
+        return is_string($host) && trim($host) !== ''
+            && preg_match('/[\\s\\x00-\\x1f\\x7f]/', $host) !== 1
+            && filter_var($port, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]) !== false
+            && ($scheme === null || in_array($scheme, ['smtp', 'smtps'], true));
     }
 }
