@@ -42,6 +42,14 @@ it('records all publication tables, actor and immutable history evidence without
         ->and($after['history'])->toBe($before['history'])
         ->and($after['actor_evidence'])->toBe($before['actor_evidence'])
         ->and($after['tables']['public'])->toBe($before['tables']['public']);
+
+    $homeId = DB::table('committed.site_sections')->where('is_home', true)->value('id');
+    DB::table('committed.custom_page_settings')->where('site_section_id', $homeId)->update([
+        'blocks' => json_encode([['type' => 'image', 'published' => false, 'media_asset_id' => 987654]], JSON_THROW_ON_ERROR),
+    ]);
+    $references = $service->inspect()['current_references'];
+    expect($references['public']['unavailable_stored_media_ids'])->toBe([])
+        ->and($references['committed']['unavailable_stored_media_ids'])->toBe([987654]);
 });
 
 it('refuses cutover evidence without the explicit frozen-copy assertion', function (): void {

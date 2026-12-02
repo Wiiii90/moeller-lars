@@ -434,6 +434,7 @@ Artisan::command('cutover:verify {database : Expected isolated database name} {-
 
     $result = DB::transaction(function () use ($integrity): array {
         DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        DB::statement("SET LOCAL TIME ZONE 'UTC'");
         if ((string) DB::scalar('SELECT current_database()') !== (string) $this->argument('database')) {
             throw new RuntimeException('Unexpected effective cutover evidence database.');
         }
