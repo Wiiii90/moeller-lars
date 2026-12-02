@@ -36,6 +36,8 @@ Color, link, caption and spacing popovers **use the editor passed by the native 
 
 **Integrated morph boundary (`dev@430bcd97`):** the shared Rich Text popover layer and link, image-caption, color and spacing picker views protect their native client-owned popup roots with `wire:ignore.self`. This preserves root attributes during Livewire morphing; it does not freeze all child content, replace the native Tiptap editor or add another persistence channel. Keep the resolved connected editor scope and existing close/commit semantics.
 
+**Caption reference lifetime (`dev@3aa227d2`):** Filament 5.12.1 can hide its floating image toolbar when the separate caption input receives focus. The existing editor-owned caption popover retains the selected image position and falls back to the visible portion of that same connected image when the toolbar is no longer visible. Invalid, removed, foreign or clipped-out references close the existing panel. The existing geometry observer and disposal lifecycle remain the owner; no second popover or mutation channel. The native resize/focus and exact selected-image persistence regression is authored; corrected browser execution remains pending.
+
 ## Editor transport
 
 Filament maintains a single structured Tiptap document for links, images, nested lists and tables. Deep nested editor updates exceed Livewire's former default dot-path depth of 10; `config/livewire.php` permits depth 24 while preserving the framework's other request-size, call-count and component-count limits. This extends valid transport depth, **not** editor authorization, HTML sanitization or persistence ownership.
