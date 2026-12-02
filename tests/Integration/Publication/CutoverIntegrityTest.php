@@ -62,7 +62,13 @@ it('records all publication tables, actor and immutable history evidence without
         'blocks' => json_encode($invalidBlocks, JSON_THROW_ON_ERROR),
     ]))->toBe(1);
     // PostgreSQL JSONB does not preserve object key order.
-    expect(json_decode($committedSettings->value('blocks'), true, flags: JSON_THROW_ON_ERROR))->toEqual($invalidBlocks)
+    $storedBlocks = json_decode($committedSettings->value('blocks'), true, flags: JSON_THROW_ON_ERROR);
+    expect($storedBlocks)->toHaveCount(1)
+        ->and($storedBlocks[0])->toHaveCount(4)
+        ->and($storedBlocks[0]['id'])->toBe($invalidBlocks[0]['id'])
+        ->and($storedBlocks[0]['type'])->toBe('image')
+        ->and($storedBlocks[0]['published'])->toBeFalse()
+        ->and($storedBlocks[0]['media_asset_id'])->toBe(987654)
         ->and($workingSettings->value('blocks'))->toBe($workingBlocks);
 
     $referenceEvidence = $service->inspect();

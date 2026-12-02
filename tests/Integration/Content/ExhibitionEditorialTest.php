@@ -10,6 +10,7 @@ use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 it('creates and orders module-owned Exhibitions without a retired manual rank', function (): void {
     $this->actingAs(User::factory()->admin()->create());
@@ -21,11 +22,13 @@ it('creates and orders module-owned Exhibitions without a retired manual rank', 
         'custom_page_module_id' => $module->id,
         'title' => 'Earlier entry',
         'starts_on' => '2020-06-01',
+        'map_enabled' => false,
     ]);
     $second = $editor->createDraft([
         'custom_page_module_id' => $module->id,
         'title' => 'Later entry',
         'starts_on' => '2021-06-01',
+        'map_enabled' => false,
     ]);
 
     expect($first->site_section_id)->toBeNull()
@@ -36,7 +39,12 @@ it('creates and orders module-owned Exhibitions without a retired manual rank', 
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Ordinary Exhibition owner', 'ordinary-exhibition-owner', JournalTemplate::Exhibitions->value,
     );
-    $ordinary = $editor->createDraft(['site_section_id' => $section->id, 'title' => 'Ordinary entry']);
+    $ordinary = $editor->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Ordinary entry',
+        'starts_on' => '2022-06-01',
+        'map_enabled' => false,
+    ]);
     expect($ordinary->site_section_id)->toBe($section->id)
         ->and($ordinary->custom_page_module_id)->toBeNull();
 
@@ -51,10 +59,19 @@ it('creates and orders module-owned Exhibitions without a retired manual rank', 
             expect($events->sole()->metadata['site_section_id'])->toBe($section->id);
         }
 
-        $editor->delete($entry);
+        $published = $editor->publish($entry);
+        $before = $published->fresh()->getAttributes();
+        $beforeEvents = $auditFor()->modelKeys();
+        expect(fn () => $editor->delete($published))->toThrow(ValidationException::class);
+        expect($entry->fresh()->getAttributes())->toBe($before)
+            ->and($auditFor()->modelKeys())->toBe($beforeEvents);
+
+        $editor->delete($editor->unpublish($published));
         expect($entry->fresh())->toBeNull();
         $events = $auditFor();
-        expect($events->pluck('action')->all())->toBe(['exhibition.created', 'exhibition.deleted']);
+        expect($events->pluck('action')->all())->toBe([
+            'exhibition.created', 'exhibition.published', 'exhibition.unpublished', 'exhibition.deleted',
+        ]);
         if ($entry->site_section_id === null) {
             expect((array) $events->last()->metadata)->not->toHaveKey('site_section_id');
         } else {

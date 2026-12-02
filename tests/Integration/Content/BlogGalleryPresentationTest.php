@@ -133,10 +133,19 @@ it('records Blog creation and deletion for retained module and ordinary Journal 
             expect($events->sole()->metadata['site_section_id'])->toBe($section->id);
         }
 
-        $editor->delete($post);
+        $published = $editor->publish($post);
+        $before = $published->fresh()->getAttributes();
+        $beforeEvents = $auditFor()->modelKeys();
+        expect(fn () => $editor->delete($published))->toThrow(ValidationException::class);
+        expect($post->fresh()->getAttributes())->toBe($before)
+            ->and($auditFor()->modelKeys())->toBe($beforeEvents);
+
+        $editor->delete($editor->unpublish($published));
         expect($post->fresh())->toBeNull();
         $events = $auditFor();
-        expect($events->pluck('action')->all())->toBe(['blog_post.created', 'blog_post.deleted']);
+        expect($events->pluck('action')->all())->toBe([
+            'blog_post.created', 'blog_post.published', 'blog_post.unpublished', 'blog_post.deleted',
+        ]);
         if ($post->site_section_id === null) {
             expect((array) $events->last()->metadata)->not->toHaveKey('site_section_id');
         } else {
