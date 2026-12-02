@@ -82,6 +82,38 @@ test('public CSP authorizes real styles and scripts across SPA navigation and ba
     expect(await page.evaluate(() => window.__spaDocumentIdentity)).toBe('retained');
     expect(await authorizedPublicStyles(page, initialNonce)).toBeCloseTo(secondWidth, 0);
     states.push(await publicStyleState(page, 'forward', initialNonce));
+
+    // Livewire 4.4.9 also stores a snapshot when pushing a fragment within
+    // the same document. Exercise that history path without fetching a new
+    // page or replacing the existing content tree.
+    const fragmentRequests = [];
+    const recordFragmentRequest = request => {
+        if (new URL(request.url()).pathname === '/browser-public-spa-2'
+            && ['fetch', 'xhr', 'document'].includes(request.resourceType())) {
+            fragmentRequests.push(request.url());
+        }
+    };
+    page.on('request', recordFragmentRequest);
+    await page.evaluate(() => {
+        window.__fragmentContentNode = document.querySelector('#content');
+        window.__publicNavigationStage = 'fragment';
+        window.Livewire.navigate('/browser-public-spa-2#content');
+    });
+    await expect(page).toHaveURL(/\/browser-public-spa-2#content$/);
+    for (const [stage, direction, url] of [
+        ['fragment-back', 'goBack', /\/browser-public-spa-2$/],
+        ['fragment-forward', 'goForward', /\/browser-public-spa-2#content$/],
+    ]) {
+        await page.evaluate(value => { window.__publicNavigationStage = value; }, stage);
+        await page[direction]();
+        await expect(page).toHaveURL(url);
+        expect(await page.evaluate(() => window.__fragmentContentNode === document.querySelector('#content'))).toBe(true);
+        expect(await authorizedPublicStyles(page, initialNonce)).toBeCloseTo(secondWidth, 0);
+        await expect(page.locator('#nprogress')).toHaveCount(0);
+        states.push(await publicStyleState(page, stage, initialNonce));
+    }
+    page.off('request', recordFragmentRequest);
+    expect(fragmentRequests).toEqual([]);
     // Only the component image scale differs; General's shell settings are shared.
     expect(states[1].layout).toEqual(states[0].layout);
     expect(states[2].layout).toEqual(states[0].layout);

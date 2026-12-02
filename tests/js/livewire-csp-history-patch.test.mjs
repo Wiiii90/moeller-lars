@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'nod
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
+import { createHash } from 'node:crypto';
 
 const root = resolve(import.meta.dirname, '../..');
 const script = readFileSync(join(root, 'scripts/patch-livewire-csp-history.php'), 'utf8');
@@ -43,7 +44,7 @@ function fixture(callback) {
         mkdirSync(dist, { recursive: true });
         mkdirSync(join(directory, 'scripts'));
         writeFileSync(join(directory, 'scripts/patch-livewire-csp-history.php'), script);
-        const lock = { packages: [{ name: 'livewire/livewire', version: 'v4.4.0' }] };
+        const lock = { packages: [{ name: 'livewire/livewire', version: 'v4.4.9' }] };
         writeFileSync(join(directory, 'composer.lock'), JSON.stringify(lock));
         for (const file of ['livewire.csp.js', 'livewire.csp.min.js']) {
             const current = readFileSync(join(root, 'vendor/livewire/livewire/dist', file), 'utf8');
@@ -52,6 +53,7 @@ function fixture(callback) {
                 : current;
             writeFileSync(join(dist, file), original);
         }
+        writeFileSync(join(dist, 'livewire.js'), 'unchanged-admin-debug');
         writeFileSync(join(dist, 'livewire.min.js'), 'unchanged-admin-runtime');
         writeFileSync(join(dist, 'manifest.json'), '{"/livewire.js":"original"}');
         const apply = () => spawnSync('php', [join(directory, 'scripts/patch-livewire-csp-history.php')], { encoding: 'utf8' });
@@ -66,23 +68,39 @@ test('public debug and production bundle patch is idempotent and leaves the Admi
     assert.equal(first.status, 0, first.stderr);
     const before = ['livewire.csp.js', 'livewire.csp.min.js', 'manifest.json'].map(file => readFileSync(join(dist, file), 'utf8'));
     for (const bundle of before.slice(0, 2)) {
-        assert.equal(bundle.split('serializeCspHistoryDocument()').length - 1, 3);
+        assert.equal(bundle.split('serializeCspHistoryDocument()').length - 1, 4);
         assert.equal(bundle.includes('document.documentElement.outerHTML'), false);
     }
+    const expectedCacheVersion = createHash('sha256').update(before[0]).update(before[1]).digest('hex').slice(0, 8);
+    assert.equal(JSON.parse(before[2])['/livewire.js'], expectedCacheVersion);
+    assert.notEqual(expectedCacheVersion, 'original');
     assert.equal(apply().status, 0);
     assert.deepEqual(['livewire.csp.js', 'livewire.csp.min.js', 'manifest.json'].map(file => readFileSync(join(dist, file), 'utf8')), before);
+    assert.equal(readFileSync(join(dist, 'livewire.js'), 'utf8'), 'unchanged-admin-debug');
     assert.equal(readFileSync(join(dist, 'livewire.min.js'), 'utf8'), 'unchanged-admin-runtime');
 }));
 
 test('unreviewed Livewire versions or modified upstream assets fail before writing any bundle', () => fixture(({ directory, dist, lock, apply }) => {
     const debug = readFileSync(join(dist, 'livewire.csp.js'), 'utf8');
-    lock.packages[0].version = 'v4.5.0';
+    const manifest = readFileSync(join(dist, 'manifest.json'), 'utf8');
+    const minified = readFileSync(join(dist, 'livewire.csp.min.js'), 'utf8');
+    lock.packages[0].version = 'v4.4.0';
     writeFileSync(join(directory, 'composer.lock'), JSON.stringify(lock));
     assert.notEqual(apply().status, 0);
     assert.equal(readFileSync(join(dist, 'livewire.csp.js'), 'utf8'), debug);
-    lock.packages[0].version = 'v4.4.0';
+    assert.equal(readFileSync(join(dist, 'livewire.csp.min.js'), 'utf8'), minified);
+    assert.equal(readFileSync(join(dist, 'manifest.json'), 'utf8'), manifest);
+    lock.packages[0].version = 'v4.4.9';
     writeFileSync(join(directory, 'composer.lock'), JSON.stringify(lock));
     writeFileSync(join(dist, 'livewire.csp.min.js'), 'unreviewed upstream source');
     assert.notEqual(apply().status, 0);
     assert.equal(readFileSync(join(dist, 'livewire.csp.js'), 'utf8'), debug);
+    assert.equal(readFileSync(join(dist, 'livewire.csp.min.js'), 'utf8'), 'unreviewed upstream source');
+    assert.equal(readFileSync(join(dist, 'manifest.json'), 'utf8'), manifest);
+    writeFileSync(join(dist, 'livewire.csp.min.js'), minified);
+    writeFileSync(join(dist, 'manifest.json'), '{}');
+    assert.notEqual(apply().status, 0);
+    assert.equal(readFileSync(join(dist, 'livewire.csp.js'), 'utf8'), debug);
+    assert.equal(readFileSync(join(dist, 'livewire.csp.min.js'), 'utf8'), minified);
+    assert.equal(readFileSync(join(dist, 'manifest.json'), 'utf8'), '{}');
 }));
