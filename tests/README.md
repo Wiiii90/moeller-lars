@@ -1,14 +1,10 @@
 # Test suites — canonical testing branch
 
-**Active preparatory phase:** The 2026-11-09 stabilization exception has ended. `dev` is active and owns application behavior; Testing owns the canonical test suite and fixtures on `testing`, based on pinned Dev source snapshots. A snapshot sync is not a passed test. The next complete qualification requires a user-declared Dev freeze, positively isolated execution, registered Testing Worker review and explicit selective-transfer approval. No application fixes on Testing without new explicit authorization.
-
-Tests protect observable domain/product behavior and durable invariants, not repair history or implementation spellings. **`testing` is the authoritative curated suite**; `dev` carries ongoing application features but Dev workers no longer create or maintain tests. The current production changes are periodically merged into `testing` while preserving canonical test deletions and refactors. Only an explicitly authorized, isolated qualification and user-directed promotion puts the curated suite back on `dev` before cutover; `main` is a separate release step.
+Testing curates the canonical test suite and fixtures on `testing`; `dev` contains the last owner-approved integrated application and test source. Protect observable behavior and durable invariants, not repair history or implementation spellings. Test ownership stays with Testing; Dev workers do not maintain a second suite. Source integration is a reviewed selective transfer, never an unfiltered history merge or implicit release authorization.
 
 ## Source reconciliation and final gate
 
-Review the cumulative `dev` source changes since the last accepted integration, including framework/library changes, shared components, migrations and test configuration. Reconsider and consolidate the whole affected suite rather than adding branch-specific regressions. Preparatory reconciliation may run in parallel with Dev.
-
-Final Codex/native qualification requires **a user-declared Dev freeze**, a verified exact candidate, a positively isolated disposable database/filesystem, owner-reviewed results and explicit approval before selective transfer. While Dev is active, correct obsolete tests and fixtures only on Testing; send confirmed application defects to the owning Dev worker. New Dev commits require source reconciliation and proportionate follow-up checks at the appropriate gate. Never infer browser/user acceptance from authored test code.
+Review cumulative relevant changes since the last accepted integration, including shared components, dependencies, migrations and configuration. Consolidate the existing affected tests before adding cases. The owner defines freeze, exact candidate, execution scope and transfer approval. No Codex for Testing, no automatic CI, no broad rerun solely to reproduce previously passing cases, no protected-data operations. Repair application defects on testing only under specific stabilization authority; refer out-of-scope defects to Org. Keep actual test evidence tied to the executed source and verify the integrated tree separately. A transferred source tree is not a newly executed qualification; final integrated verification, native-device/manual acceptance, representative artist-data recovery and main/image release remain distinct gates.
 
 ## Layers
 
@@ -31,18 +27,15 @@ composer test:integration
 composer test:feature
 composer test:migration
 npm run test:js
-npm run test:browser:component
-npm run test:browser:e2e
-npm run test:browser:profile
-npm run test:browser
-npx playwright test --config=playwright.config.mjs --project=e2e-webkit-desktop --project=e2e-webkit-mobile
 composer analyse
 composer lint
 ```
 
+These are underlying suite entrypoints, not authorization or standalone safe database commands. Use the guarded runners below for qualification; do not run the all-project browser command or combine projects against one seeded database.
+
 **Database safety:** Only run Integration/Feature/Migration or seeded browser tests in a positively verified disposable PostgreSQL environment with isolated application storage, cache, sessions, media and PHP temporary directories. `Tests\\TestCase` and `LocalPreviewDatabaseGuard` must not be bypassed. The persistent local preview database is never a test target; CI environment flags alone are not proof of isolation.
 
-The WebKit desktop/mobile projects reuse the existing Gallery ordering, media delivery, mobile menu and desktop public navigation tests. Playwright WebKit is **not** proof that native Safari passed on macOS or iOS. That requires a separate real-device acceptance check with versions and observed results recorded.
+The configured WebKit projects reuse canonical scenarios: Gallery ordering, artwork/media delivery, public navigation/menu and desktop Rich Text editing; Chromium mobile covers its configured Gallery and artwork-fit scenarios. Playwright WebKit is **not** proof that native Safari passed on macOS or iOS. That requires a separate real-device acceptance check with versions and observed results recorded.
 
 Two special PostgreSQL-17/tmpfs concurrency suites need their dedicated Windows PowerShell isolation runners, from an authorized `dev` or `testing` checkout:
 
@@ -73,9 +66,9 @@ Docs Worker 3 owns the read-only physical inventory/ER diagram; Testing owns exe
 
 ## Coverage and CI
 
-The number of passing tests or PHPUnit assertions is **not a code-coverage percentage**. For a PHP `app/` line-coverage measurement use Pest with an enabled PCOV/Xdebug coverage driver and an isolated database. The canonical `release.yml` workflow measures and reports a combined PHP line-coverage baseline on pull requests to `main` and on `main`; there is currently **no percentage threshold**. JavaScript and browser tests are not included in that PHP number.
+A passing test or assertion count is **not code coverage**. PHP `app/` line coverage requires an enabled PCOV/Xdebug driver, a verified disposable database and the measured Clover report. The retained `release.yml` reports a PHP baseline on main; no percentage threshold is configured. Browser and JavaScript tests and the separately run concurrency scenarios are not included in that PHP number.
 
-During preparatory Testing work, source and test code can be reconciled without triggering GitHub Actions or a final qualification run. The user separately authorizes an isolated final test campaign after freezing `dev`; the curated tests, permitted support, and approved stabilization changes are later transferred into `dev` with explicit approval. `main` promotion is independent.
+Permanent delivery workflows are `release.yml`, `preview.yml` and `runtime-image-smoke.yml`. On the integrated Dev tree they are manually dispatched, not an automatic test trigger; verify the destination branch's actual definitions before promotion. The temporary diagnostic browser workflow is removed. Ordinary release verification is not the independent full qualification campaign; its normal Pest integration/coverage runs skip the dedicated concurrency scenarios without their verified runner contexts, and it does not run the seeded browser projects. Check build manifest consumers, PHP/runtime dependencies, test isolation, skipped tests and dependency audits against the actual candidate before release. Never auto-upgrade locks from a generic audit count. No new CI or release execution without explicit approval.
 
 ## Regression policy
 
@@ -90,11 +83,11 @@ Canonical strategy: [docs/operations/testing.md](../docs/operations/testing.md).
 
 The three real Admin-to-Public Commit scenarios run exclusively in `e2e-chromium-publication`, with a fresh disposable seed separate from the six other browser projects. Browser qualification requires exactly one literal `--project=<configured-project>` per invocation (except `-PreflightOnly`). The Full campaign runs all seven separately; never publish the deliberate Working-only privacy fixtures in the baseline Public test database.
 
-For an explicitly approved candidate, from the existing clean `testing` worktree, use the one-command campaign coordinator (`RunQualificationCampaign.ps1`). Supply the exact approved 40-character local commit with `-Candidate` and `-Scope FeatureRepair` for the previous affected Feature group, or `-Scope Full` for the final full gate. The coordinator does not update branches, install dependencies, create a database itself, invoke CI, or deploy. It calls the existing isolated runners and records the exact SHA, lock-file hashes, per-stage exit codes, console and underlying runner logs, Playwright results and profiling evidence under the single ignored checkout-relative `artifacts/qualification/` evidence root, one campaign directory with one subdirectory per stage. Independent stages continue after failures; a failed build blocks browser stages. Review every result, warnings, skips and actual installed dependency/build parity before claiming acceptance.
+For an explicitly approved candidate, from the existing clean `testing` worktree, use the one-command campaign coordinator (`RunQualificationCampaign.ps1`). Supply the exact approved 40-character local commit with `-Candidate` and `-Scope Full` only for an authorized complete gate. `FeatureRepair` selects a fixed historical Feature repair group, not a general affected-test selector; use the existing individual suite runner for an explicitly selected new case. The coordinator does not update branches, install dependencies, create a database itself, invoke CI, or deploy. It calls the existing isolated runners and records the exact SHA, lock-file hashes, per-stage exit codes, console and underlying runner logs, Playwright results and profiling evidence under the single ignored checkout-relative `artifacts/qualification/` evidence root, one campaign directory with one subdirectory per stage. Independent stages continue after failures; a failed build blocks browser stages. Review every result, warnings, skips and actual installed dependency/build parity before claiming acceptance.
 
 For a short isolation-only check (no migrations, seeding or test cases), use `-QualificationSuite Browser -PreflightOnly` with the existing runner. It checks the Browser container's actual www-data PHP environment, exact runtime marker, independent cluster and disabled persistent/destructive flags; successful proof still does not qualify Browser tests. Every qualification container explicitly overrides inherited Preview mode; do not modify the preview image or host environment files.
 
-For individual authorized local Windows qualification stages, use the existing PostgreSQL runner's explicit suite mode:
+For individual authorized qualification stages, use the existing PostgreSQL runner's explicit suite mode on a supported host. The full campaign currently requires a clean testing worktree and the Windows-path Public Session runner; Linux container mode refers to the PHP actor, not automatic support for every host:
 
 ```powershell
 & .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Unit -Linux --compact --fail-on-warning
@@ -142,7 +135,10 @@ the locally built runtime image with libvips, ExifTool and FFmpeg, mounts the
 checkout read-only, and verifies the new database through the application's
 effective connection before starting a regular Pest suite.
 
-Run seeded browser projects with `npm run build` followed by
-`.\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Browser`.
-Browser mode starts Apache on a loopback port and seeds media as Apache's
-worker user. Install Chromium and WebKit for the locked Playwright version.
+Prepare the locked frontend build and configured browser binaries for an approved candidate. Run exactly one seeded browser project per invocation, for example:
+
+```powershell
+& .\tests\Support\RunPublicationConcurrency.ps1 -QualificationSuite Browser --project=e2e-webkit-desktop --retries=0
+```
+
+Browser mode starts canonical Apache on a loopback port and seeds media as Apache's worker user. A targeted selection must match the intended real Playwright discovery, including the exact test titles/project; retain structured attempts, errors and independent cleanup evidence. Do not run every project on one seed.

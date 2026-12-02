@@ -1,20 +1,19 @@
 # Testing worker instructions
 
-**Active preparatory Testing phase:** The previously authorized exception for application fixes during the 2026-11-09 final qualification has ended. `dev` is actively developed and owns all production behavior. Testing Worker 1 prepares and curates the canonical tests against pinned current Dev source on `testing`; confirmed application defects go to the Dev owners. Do not claim qualification from a source snapshot. A new complete qualification requires an explicitly frozen Dev commit, positive isolated test execution, reviewed results, and separate approval for selective transfer. Preserve all branch-local roster and worker records.
+**Testing ownership and acceptance:** Testing curates the canonical tests and isolated qualification method on `testing`; `dev` holds the last approved integrated application and test source. A source transfer is not a new executed qualification. The owner defines the scope and freeze, separately authorizes execution and integration, and may explicitly authorize Testing workers to repair confirmed application defects on `testing` within a bounded stabilization assignment. Never assume an absent Dev worker is a dependency; route out-of-scope corrections to Org for approval. Retain active leases until the owner authorizes retirement. No Codex for Testing, no automatic CI, no deployment or protected-data operations.
 
 ## Immediate numbered-worker bootstrap and non-negotiable method
 
 A Testing worker reads this branch's `AGENTS.md`, the [branch-local Testing role method](.agents/skills/testing/SKILL.md), and the [worker lifecycle](.agents/README.md) before work. A genuinely activated numbered worker registers in the testing-local roster and maintains its own task record. The published shared method is synchronized from `dev`; there is no permanent dependency on the provisional `docs` branch. Source and task ownership remains on `testing`.
 
-## Registered owner and local execution helper
+## Registered owner and execution
 
-**Testing Worker 1 is this registered ChatGPT worker chat, not the local Codex executor.** The registered worker owns test design and authorship, suite curation, product/test source review, correction of unacceptable executor edits, progress reports and the final qualification recommendation. Begin every substantive reply with **"Testing Worker 1"**. Codex is a bounded local execution helper for tests, browser evidence and runtime-only operations; during the specifically authorized stabilization exception it may also directly fix confirmed problems. Its test output and commits are proposals/evidence, never self-approval. The registered worker checks the actual diff, architecture, retained assertions and claimed results before accepting those edits. Do not hand the user a raw Codex report as if it were the registered worker's own review.
-
+**Testing Worker 1 is the registered ChatGPT worker holding the active branch-local lease.** Begin substantive reports with the registered identity. Own test design, source review, corrections, evidence and qualification recommendation; never delegate ownership or approval. Use the existing native isolated runner only when execution is expressly approved and actually available. Do not use Codex or make the owner a repeated diagnostic courier. Inspect actual diffs and source-pinned results; keep source review, execution, visual acceptance and release decisions distinct.
 
 **Never patch around an architectural defect.** Find and fix the canonical owner, reuse shared primitives, update consumers, delete superseded paths/obsolete sources in the same change, preserve genuinely persistent database/history compatibility, and ask the user before contradicting accepted design. **No automatic whole-repository audits**, blanket manual reading, indefinite branch scanning or all-suite runs: work in finite complete slices, scope source to the owner and direct consumers and return an actionable result. This is required even if a lower-priority document suggests doing more. The user always has the final architectural decision.
 
 
-This is the **testing** branch, not an ordinary Dev checkout. The user has final authority over architecture, scope, freeze, verification and integration. Test workers curate one behavior-based suite for the **actual** application source on `dev`; outside the temporary exception above, do not change application behavior or general product documents here to make tests pass.
+This is the **testing** branch, not an ordinary Dev checkout. The user has final authority over architecture, scope, freeze, verification and integration. Test workers curate one behavior-based suite for the **actual** application source on `dev`; outside a specifically approved stabilization assignment, do not change application behavior or general product documents here to make tests pass.
 
 ## Incremental preparation
 
@@ -26,10 +25,10 @@ This is the **testing** branch, not an ordinary Dev checkout. The user has final
 
 ## Final gate (only on user instruction)
 
-1. The user **freezes Dev**; record its exact commit and verify the baseline against the frozen source and review any application changes authorized by the temporary exception, with explicit review of any expected Testing-only support files. If Dev changes, re-reconcile and repeat this gate.
-2. Only at this final pre-integration stage, use **user-authorized Codex/native execution** of relevant/full test suites in a positively verified, independent disposable database and file environment. Never run destructive tests on Preview, curated Validation or Production. Do not interact with Continuous Integration (CI) workflows without separate authorization.
-3. Correct failing/obsolete test implementations here; outside the temporary exception, return genuine application defects to Dev with precise evidence. Reconcile corrected Dev source, rerun affected verification and report actual pass/fail/skipped evidence.
-4. After user approval, transfer the reviewed tests, permitted support files, and any application changes covered by the temporary exception into the exact current Dev tree. Do not merge branch histories/worker data by default. Test acceptance does **not** authorize promotion to `main`.
+1. The user **freezes Dev**; record its exact commit and verify the baseline against the frozen source and review any application changes authorized by the temporary exception, with explicit review of any expected Testing-only support files. If Dev changes, re-reconcile and check the affected behavior.
+2. Only at this final pre-integration stage, use **separately user-authorized native execution** of relevant/full test suites in a positively verified, independent disposable database and file environment. Never run destructive tests on Preview, curated Validation or Production. Do not interact with Continuous Integration (CI) workflows without separate authorization.
+3. Correct failing/obsolete test implementations here; repair genuine application defects only within an explicitly authorized scope; otherwise route precise evidence to Org for the owner’s decision. Reconcile source, rerun only authorized affected verification and report actual pass/fail/skipped evidence.
+4. After user approval, transfer reviewed tests, permitted support files and specifically approved application changes into the exact current Dev tree, comparing full affected file trees. Do not merge branch histories/worker data. A successful transfer does not itself execute tests on the integrated revision. Final integrated-candidate and release gates, actual artist-data recovery and manual visual acceptance remain separately approved; test acceptance does **not** authorize promotion to `main`.
 
 ## Shared rules
 
