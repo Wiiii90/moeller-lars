@@ -11,10 +11,13 @@ image="$1"
 candidate="$2"
 image_id=$(docker image inspect --format '{{.Id}}' "$image")
 [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_id")" == "$candidate" ]]
-token=$(php -r 'echo bin2hex(random_bytes(16));')
+random=$(docker run --rm --network none --entrypoint php "$image_id" -r 'echo bin2hex(random_bytes(48));')
+[[ "$random" =~ ^[0-9a-f]{96}$ ]]
+token="${random:0:32}"
 name="moeller-release-smoke-$token"
 database="smoke_$token"
-password=$(php -r 'echo bin2hex(random_bytes(32));')
+password="${random:32:64}"
+unset random
 network_id=
 db=
 app=
@@ -45,7 +48,8 @@ db=$(docker run -d --name "$name-db" --network "$network_id" --network-alias dat
     --env "POSTGRES_DB=$database" --env "POSTGRES_USER=$database" --env "POSTGRES_PASSWORD=$password" postgres:17)
 
 [[ "$(docker inspect --format '{{len .Mounts}}' "$db")" == 0 ]]
-[[ "$(docker inspect --format '{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$db")" != '<no value>' ]]
+tmpfs=$(docker inspect --format '{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$db")
+[[ -n "$tmpfs" && "$tmpfs" != '<no value>' ]]
 [[ "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$db")" == 0 ]]
 [[ "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$db")" == 1 ]]
 ready=false
@@ -81,7 +85,7 @@ assert_app_isolated() {
     local id="$1"
     [[ "$(docker inspect --format '{{len .Mounts}}' "$id")" == 0 ]]
     [[ "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$id")" == 0 ]]
-    [[ "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$id")" == 1 ]]
+    [[ "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$id")" == "$network_id" || "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$id")" == "$name" ]]
     [[ "$(docker inspect --format '{{.Image}}' "$id")" == "$image_id" ]]
 }
 # Verify the actual Laravel/PDO connection in this exact production image before
