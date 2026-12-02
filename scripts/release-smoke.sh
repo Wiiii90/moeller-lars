@@ -8,9 +8,20 @@ fi
 base_url="${1%/}"
 expected_sha="$2"
 
-php artisan migrate:status --pending=1 --no-interaction >/dev/null
-php artisan runtime:check-config --no-interaction >/dev/null
-php artisan media:measure-capacity --require-ready --no-interaction >/dev/null
+# Match the HTTP PHP actor, including writable cache and Storage paths.
+artisan_as_web_user() {
+    if [ "$(id -u)" = "0" ]; then
+        runuser -u www-data -- php artisan "$@"
+    elif [ "$(id -u)" = "$(id -u www-data)" ]; then
+        php artisan "$@"
+    else
+        echo "Release smoke requires the application PHP actor." >&2
+        return 73
+    fi
+}
+artisan_as_web_user migrate:status --pending=1 --no-interaction >/dev/null
+artisan_as_web_user runtime:check-config --no-interaction >/dev/null
+artisan_as_web_user media:measure-capacity --require-ready --no-interaction >/dev/null
 
 marker=$(mktemp)
 trap 'rm -f -- "$marker"' EXIT
@@ -33,6 +44,10 @@ if [ "$status" != "200" ]; then
     echo "The ingress health endpoint did not return HTTP 200." >&2
     exit 1
 fi
-curl --fail --silent --show-error --max-time 30 "$base_url/" >/dev/null
+status=$(curl --fail --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "$base_url/")
+if [ "$status" != "200" ]; then
+    echo "The ingress public home endpoint did not return HTTP 200." >&2
+    exit 1
+fi
 
 echo "Release smoke checks passed (source marker, pending migrations, configuration, measured quota and HTTP)."
