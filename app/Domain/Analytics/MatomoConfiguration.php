@@ -92,7 +92,7 @@ final class MatomoConfiguration
     public function siteId(): int
     {
         $value = config('analytics.matomo.site_id');
-        if (filter_var($value, FILTER_VALIDATE_INT) === false || (int) $value < 1) {
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT) === false || (int) $value < 1) {
             throw new LogicException('MATOMO_SITE_ID must be a positive integer when Matomo is enabled.');
         }
 
@@ -111,31 +111,31 @@ final class MatomoConfiguration
 
     public function timeoutSeconds(): int
     {
-        $value = (int) config('analytics.matomo.report_timeout_seconds');
-        if ($value < 1 || $value > 30) {
+        $value = config('analytics.matomo.report_timeout_seconds');
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 30]]) === false) {
             throw new LogicException('MATOMO_REPORT_TIMEOUT_SECONDS must be between 1 and 30.');
         }
 
-        return $value;
+        return (int) $value;
     }
 
     public function reportCacheSeconds(): int
     {
-        $value = (int) config('analytics.matomo.report_cache_seconds');
-        if ($value < 1 || $value > 3600) {
+        $value = config('analytics.matomo.report_cache_seconds');
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 3600]]) === false) {
             throw new LogicException('MATOMO_REPORT_CACHE_SECONDS must be between 1 and 3600.');
         }
 
-        return $value;
+        return (int) $value;
     }
 
     public function reportStaleSeconds(): int
     {
-        $value = (int) config('analytics.matomo.report_stale_seconds');
-        if ($value < 60 || $value > 604800) {
+        $value = config('analytics.matomo.report_stale_seconds');
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 60, 'max_range' => 604800]]) === false) {
             throw new LogicException('MATOMO_REPORT_STALE_SECONDS must be between 60 and 604800.');
         }
 
-        return $value;
+        return (int) $value;
     }
 }
