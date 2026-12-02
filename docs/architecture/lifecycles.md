@@ -64,7 +64,7 @@ The independent [`ExhibitionDate::temporalState()`](../../app/Domain/Content/Exh
 
 Temporal status does not mutate Exhibition editorial state. A Published Exhibition can be Past; a Draft can be Upcoming. `vernissage_at` is an independent opening fact (full date/time or time-only `HH:mm`), and the public opening label does not automatically expire after that instant. Description, Gallery, Map, directory snapshots and individual Hide switches are **separate presentation axes**, owned by [Exhibition Editorial](../content/exhibitions.md) and [Journal Lifecycle](journal-content-lifecycle.md).
 
-## 3. Artwork: canonical Publish and an incomplete Undo inverse
+## 3. Artwork: canonical Publish and Undo
 
 ```mermaid
 stateDiagram-v2
@@ -77,7 +77,7 @@ Gallery row/Edit/selected Actions call [`ArtworkPublicationService::publish()`](
 
 [`MediaAssetEditorialService`](../../app/Domain/Media/MediaAssetEditorialService.php) can detach a primary, unpublish its Artwork and remove Gallery presentation while retaining unrelated shared Assets. Media deletion does not itself commit LIVE.
 
-**Current source defect distinct from the drawn state transition:** [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) republish-Undo calls `ArtworkEditorialService::publish()`, which still references **undefined `ArtworkPublicationService::mediaReady()`** on the reviewed source. The active service has `readiness()` and `mediaReadinessProblem()`. Therefore the inverse is **not proven functional** by the normal Gallery arrow and can fail before its intended readiness check. The older documentation characterized this as a mere difference in ALT/thumbnail predicates, which is not the current immediate failure. The [Artwork publication trace](artwork-gallery-publication.md#current-undo-to-publish-source-defect) and [Import investigation](import-boundaries.md#current-artwork-undo-publish-call-site-defect) own the required Dev fix and isolated tests.
+**Integrated source correction (`dev@430bcd97`):** [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) now calls `ArtworkPublicationService::publish()` or `unpublish()` for the inverse. The same arrows and readiness owner apply to regular Gallery mutations and eligible lifecycle Undo; the former undefined `mediaReady()` call is removed. Undo additionally requires the receipt actor/state/lock checks and verifies the restored state before consuming the receipt. See the [Artwork Undo sequence](artwork-gallery-publication.md#artwork-undo-uses-canonical-publish). This is a source-reconciled transition, not a new runtime qualification.
 
 ## 4. SiteSection and the protected Home Page
 

@@ -19,31 +19,9 @@ The old generator's directed source-import graph included a strongly connected c
 
 Do not silently regenerate or relabel the old [JSON graph](generated/app-source-audit.json) as current without the separate native frozen-source Docs gate.
 
-## Current Artwork Undo publish call-site defect
+## Artwork publication dependency boundary
 
-Two actual Artwork publication paths exist, but the Undo inverse calls a **removed method**:
-
-1. Gallery row, Edit header and batch Actions use [ArtworkPublicationService::publish()](../../app/Domain/Artwork/ArtworkPublicationService.php). `readiness(Artwork,bool)` / `mediaReadinessProblem(MediaAsset,?string)` accept either Asset ALT or Primary ALT override and require a verified WebP **Image Thumbnail** for Image or **Video Poster** for Video, including correct private file bytes. Title/slug, one Primary, valid MIME and Gallery state are also required.
-2. [AdminUndoService::undo()](../../app/Domain/Admin/AdminUndoService.php) routes `artwork.unpublished` through [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) to [ArtworkEditorialService::publish()](../../app/Domain/Artwork/ArtworkEditorialService.php). This calls **`ArtworkPublicationService::mediaReady($mediaAsset,$altOverride)`**, which **is not defined** in the current `ArtworkPublicationService`. That class instead provides `mediaReadinessProblem()` and `readiness()`.
-
-When a Primary Asset exists, PHP attempts the missing method before the intended validation or mutation. This is a **source-level unsupported method call**, more immediate than the older historical finding of different ALT/thumbnail predicates. A thrown error should roll back the enclosing Undo transaction, but actual framework response, receipt retention, Audit and user-visible feedback require runtime tests. The original matrix that claimed a successful Asset-ALT Undo and merely stricter Video/override-ALT Undo predates this refactor and **cannot be asserted as current behavior**.
-
-### Negative and positive cases for canonical publish readiness
-
-Assume a title/slug, one valid Primary Asset, a publishable Gallery and a current eligible receipt where appropriate.
-
-| Primary media | Normal Gallery Publish | Current Undo inverse | Required fixed behavior |
-| --- | --- | --- | --- |
-| Image, Asset ALT, valid WebP | Allowed | Invokes **missing method** | Re-publish succeeds, receipt consumed once |
-| Image, ALT override only, valid WebP | Allowed | Same missing method | Same accepted ALT rule as normal Publish |
-| Video, valid ALT and **Video Poster** | Allowed | Same missing method | Poster is valid; Image thumbnail not required |
-| Video without Poster | Rejected | Same missing method with Asset | Both paths reject cleanly after fix |
-| Image with no valid/correct-sized WebP | Rejected | Same missing method with Asset | Both reject and preserve old state/receipt |
-| Unsupported MIME or no ALT | Rejected | Same missing method when Asset present | Domain validation, no success |
-| No valid Primary or stale receipt | Rejected or missing target | Earlier eligibility guards may reject | No wrong-target write, no new receipt |
-| Already published/no-op | No new Publish Audit | Not a valid Undo case without expected state | No duplicate feedback or event |
-
-A Dev-owned correction must reuse the **single canonical publication readiness** rather than preserve an undefined method, add another heuristic, or retrofit history-only additional-media Undo. It must keep Publication advisory lock before receipt row lock, domain rollback, `withoutReceipts()`, one Audit change and expected state semantics.
+At `dev@430bcd97`, both the Gallery Actions and [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) use [ArtworkPublicationService](../../app/Domain/Artwork/ArtworkPublicationService.php) for Publish/Unpublish. The historical divergent `ArtworkEditorialService::publish()` path and undefined `mediaReady()` invocation at `dev@750f5154` are superseded, not a current unresolved defect. No parallel readiness owner is needed. The [Artwork publication contract](artwork-gallery-publication.md#artwork-undo-uses-canonical-publish) owns the current gate, Undo sequence and exact regression references; the [Activity Undo contract](activity-undo-lifecycle.md) owns receipt/lock/rollback semantics.
 
 ## Other source-derived boundaries
 

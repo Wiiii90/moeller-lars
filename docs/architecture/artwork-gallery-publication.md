@@ -30,19 +30,44 @@ Current Standard Gallery index uses **six server-rendered cards per batch** via 
 
 `assertUniquePositions()` rejects duplicate visible Artwork positions instead of silently sorting by unrelated ID. [GalleryPresentation](../../app/Domain/Artwork/GalleryPresentation.php) governs Manual/Newest, edge navigation, Artwork page enablement, Caption and rights, Layout fit, separators and surface overrides. Disabled Artwork-detail Pages redirect bookmarked URLs to the Gallery. [PublicMedia](../../app/Domain/Media/PublicMedia.php) separately authorizes public original/variant/rights assets by eligible LIVE references, not mere Working usage. The protected Stage Preview cannot authorize otherwise private originals for public delivery.
 
-## Current Undo-to-Publish source defect
+## Artwork Undo uses canonical publish
 
-The inverse for `artwork.unpublished` is `artwork.published`. [AdminUndoService::undo()](../../app/Domain/Admin/AdminUndoService.php) verifies the actor, receipt eligibility, state and Publication lock; [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) then calls **`ArtworkEditorialService::publish()`**, not the normal Gallery publish owner.
+At `dev@430bcd97`, [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) dispatches both `artwork.published` and `artwork.unpublished` to **ArtworkPublicationService**. The previously divergent `ArtworkEditorialService::publish()` and its invalid `mediaReady()` call have been removed from the current path; see the [historical defect trace](https://github.com/Wiiii90/moeller-lars/blob/750f5154ccf0d9dec73e09d3d5a6ebf26c90f5e6/app/Domain/Artwork/ArtworkEditorialService.php). Normal Gallery republish and Undo now use the same readiness gate, including verified Image Thumbnail / Video Poster and usage ALT override.
 
-Still present at `dev@750f5154`, `ArtworkEditorialService::publish()` calls **`ArtworkPublicationService::mediaReady(asset, altOverride)`** for a present primary Asset. But `ArtworkPublicationService` declares only **`readiness()` and `mediaReadinessProblem()`**, with **no `mediaReady()`**. Thus a source-level method-resolution error can occur before any intended inverse validation or state write. Older documentation claimed a merely stricter ALT/thumbnail rule and predicted certain successful Undo cases; those claims no longer match the source. Existing Integration test declarations also directly call the affected `ArtworkEditorialService::publish()` method; the source discrepancy is therefore not limited to the UI Undo entrypoint. This discrepancy was **not executed in PHP** here.
+```mermaid
+sequenceDiagram
+    participant UI as Authorized Activity action
+    participant U as AdminUndoService
+    participant DB as PostgreSQL Working
+    participant R as AdminLifecycleRegistry
+    participant P as ArtworkPublicationService
+    participant A as AdminAuditService
+    UI->>U: undo(receiptId)
+    U->>DB: Begin; Publication advisory lock; lock receipt and target
+    U->>U: Verify eligibility, actor and expected after_state
+    U->>R: applyInverse(target, artwork.published)
+    R->>P: publish(Artwork)
+    P->>DB: Reload Gallery, Primary asset and variants
+    alt Canonical readiness satisfied
+        P->>DB: Save published; preserve first publication timestamp
+        P->>A: Record artwork.published within withoutReceipts
+        P-->>U: Refreshed Artwork
+        U->>U: Verify restored before_state
+        U->>DB: Set undone_at; commit
+        U-->>UI: Applied inverse
+    else Validation, state or audit failure
+        U->>DB: Rollback state, audit and receipt change
+        U-->>UI: Error; no successful Undo
+    end
+```
 
-The correction belongs to a separately leased Dev worker: regular Gallery publish and Undo republish must share **one existing canonical readiness and publish owner**, while retaining receipt-state checks, `AdminUndoContext::withoutReceipts()`, state/Audit semantics, rollback and error feedback. No third UI-only readiness flag or separate media Undo mechanism. The full method-call analysis and test matrix are in [Import Boundaries](import-boundaries.md#current-artwork-undo-publish-call-site-defect).
+This selected lifecycle inverse omits the separate atomic snapshot and ordering Undo paths. The canonical service checks readiness before its nested state/Audit transaction; its normal publish path does not by itself establish full multi-row serialization against concurrent Gallery/media changes. Undo holds the outer Publication and target/receipt locks and suppresses new receipts, then verifies the restored state before marking the receipt consumed. [Activity Undo](activity-undo-lifecycle.md) owns the full lock and notification contract. Source correction verified; no new execution or artist acceptance inferred.
 
 ## Isolated negative cases — not run
 
 | Case | Expected source requirement or test goal |
 | --- | --- |
-| Image with Asset ALT and valid WebP thumbnail | Normal Publish ready; Undo must work after fixing missing method |
+| Image with Asset ALT and valid WebP thumbnail | Normal Publish and an eligible Undo use the same canonical gate |
 | Image with only Primary ALT override | Same readiness semantics as Asset ALT; no accidental stricter Undo |
 | Video with valid Poster but no Image thumbnail | Normal Publish ready; Undo should use Video Poster policy |
 | Missing/corrupt Image thumbnail or Video Poster | Normal Publish rejects, no fabricated file or success |
@@ -52,6 +77,6 @@ The correction belongs to a separately leased Dev worker: regular Gallery publis
 | Same Gallery visible positions duplicate | Invariant error, not arbitrary fallback |
 | Concurrent Media delete / Gallery hide / Artwork publish | Test interleavings before claiming safe row-lock serialization |
 | Legacy CustomPageModule Gallery association without published Site Section | Check actual intended historical compatibility and Public route independently |
-| Eligible `artwork.unpublished` receipt Undo | Fix removed `mediaReady()` reference, assert proper restored state, one Audit/Notification and receipt consumption |
+| Eligible `artwork.unpublished` receipt Undo | Verify restored state, Audit/Notification and receipt consumption using the repaired canonical service |
 
-[ArtworkPublicationTest](../../tests/Integration/Artwork/ArtworkPublicationTest.php) now additionally declares the projection's valid-preview, missing-ALT-with-thumbnail, ordinary missing-ALT-without-thumbnail, and missing-variant-bytes cases; these assertions were **read, not executed**. No Dev code, tests, CI, database or browser was altered by this Docs worker.
+[ArtworkPublicationTest](../../tests/Integration/Artwork/ArtworkPublicationTest.php) now includes `rejects publication for the precise missing readiness prerequisite without changing state or Activity`, `publishes a video only when its canonical poster is stored and keeps the image-thumbnail kind distinct` and `shares the verified preview with Gallery readiness without weakening the publication gate`. [GalleryPublicationTest](../../tests/Feature/Admin/Gallery/GalleryPublicationTest.php) contains `rolls back a batch publication when one selected artwork is not publishable` and no-op/batch notification cases. These integrated assertions are not a new execution of Dev or evidence that every receipt/concurrency case above was exercised. See [Org's accepted executable transfer](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351).
