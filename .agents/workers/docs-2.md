@@ -17,3 +17,8 @@ Owner-authorized complete documentation cycle: domain UML, behavior/interface sp
 ## Next
 
 Finish bounded integrated-source checks in own Gallery/Artwork/Journal lifecycle and media behavioral owners, verify retained/generated structured artifact and final local links/English/diagram source. Coordinate shared ownership and native/render gate with Docs-1; no full completion claim until those concrete outputs and checks are accounted for. Physical catalog/artist-data recovery remains separate. No Testing branch/Dev edits or new workflows.
+
+### Integrated lifecycle and structured inventory reconciliation
+
+- Artwork Undo now dispatches to canonical ArtworkPublicationService; obsolete missing-method/current-defect wording replaced in Artwork publication, Import boundaries and Lifecycles, with a source-based Undo sequence and exact integrated Gallery/Artwork test references. PublicMedia now excludes disabled Exhibition Description references; Journal lifecycle links the integrated OriginalAccessTest dataset. Hidden stored Description readiness remains distinct and unchanged. Contact preflight old Home path fixed; ancestor-policy concern remains a source-only finding. No new test/runtime claim.
+- Replaced retired six-type structured-components.json in place with a curated 11-type normalized field inventory at exact integrated Dev, including native Home identity, typed Page ownership, flat Layout/area references, constraints and stable-ID sorting. Source/manual inventory, not generated executable schema; historical version remains in Git. Link/diagram syntax/render and final transfer gates remain distinct.
