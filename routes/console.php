@@ -8,6 +8,7 @@ use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Media\MediaRightsWorkingPreparation;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\ResumableMediaUploadService;
+use App\Domain\Migration\CutoverIntegrityService;
 use App\Domain\Migration\LegacyArtworkManifestImporter;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Models\MediaAsset;
@@ -390,7 +391,7 @@ Artisan::command('admin:provision {--name=} {--email=}', function () {
     $this->info('Admin account created.');
 })->purpose('Create the first explicitly authorized administration account');
 
-Artisan::command('media:verify', function (MediaIntegrityService $integrity) {
+Artisan::command('media:verify {--retained : Also verify Committed, historical and selected rights files}', function (MediaIntegrityService $integrity) {
     $checked = 0;
     $failures = [];
 
@@ -411,10 +412,39 @@ Artisan::command('media:verify', function (MediaIntegrityService $integrity) {
         'failures' => $failures,
     ];
 
+    if ($this->option('retained')) {
+        $result['retained'] = $integrity->retainedEvidence();
+        $result['ok'] = $result['ok'] && $result['retained']['ok'];
+    }
+
     $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
     return $result['ok'] ? 0 : 1;
 })->purpose('Verify stored media files against database integrity metadata');
+
+// This command produces evidence only. A matching database name and an
+// explicit frozen-copy assertion are required; neither authorizes restore,
+// migration, cleanup or access to protected Validation/Production.
+Artisan::command('cutover:verify {database : Expected isolated database name} {--frozen-copy : Confirm independently isolated frozen database and media copy}', function (CutoverIntegrityService $integrity): int {
+    if (! $this->option('frozen-copy') || DB::transactionLevel() !== 0 || DB::connection()->getDriverName() !== 'pgsql') {
+        $this->error('Cutover evidence requires an independently isolated frozen PostgreSQL copy and a fresh transaction.');
+
+        return 1;
+    }
+
+    $result = DB::transaction(function () use ($integrity): array {
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        if ((string) DB::scalar('SELECT current_database()') !== (string) $this->argument('database')) {
+            throw new RuntimeException('Unexpected effective cutover evidence database.');
+        }
+
+        return $integrity->inspect();
+    });
+
+    $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+    return $result['ok'] ? 0 : 1;
+})->purpose('Inspect a frozen isolated cutover copy without writing database or media');
 
 Artisan::command('legacy:import-artworks {manifest} {media-root}', function (LegacyArtworkManifestImporter $importer) {
     $result = $importer->import(
