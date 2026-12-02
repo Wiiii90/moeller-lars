@@ -34,13 +34,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
-          test "$CANDIDATE" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git branch --show-current)" = testing
-          test -z "$(git status --porcelain --untracked-files=no)"
-          test ! -e .env
-          test ! -e .env.testing
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]] || { echo 'Candidate must be the full 40-character commit SHA.'; exit 1; }
+          python3 .github/scripts/verify-qualification-checkout.py source
+          command -v pwsh
+          docker version --format '{{.Server.Version}}'
+          pwsh -NoLogo -NoProfile -Command 'foreach ($name in @("RunPublicationConcurrency.ps1", "QualificationEvidence.ps1")) { $tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Get-Location).Path "tests/Support/$name"), [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count -ne 0) { $errors | Write-Output; exit 1 } }; Write-Output "Qualification PowerShell scripts parsed successfully."'
 
       - uses: actions/setup-node@v7
         with:
@@ -52,6 +50,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends acl
+          command -v setfacl
           docker build --file Dockerfile --target php-base-build --tag moeller-lars-local-preview:latest .
           docker run --rm --entrypoint cat composer:2 /usr/bin/composer > "$RUNNER_TEMP/moeller-composer"
           docker run --rm --user "$(id -u):$(id -g)" --workdir /var/www/html \
@@ -65,13 +64,19 @@ jobs:
             --env MOELLER_LARS_PERSISTENT_PREVIEW=0 \
             --entrypoint php moeller-lars-local-preview:latest \
             /tmp/composer.phar install --no-interaction --no-progress --prefer-dist
+          # Filament's canonical Composer scripts publish locked vendor bytes
+          # into tracked generated asset paths. Verify provenance and preserve
+          # the exact generated hashes; never reset them or permit app changes.
+          python3 .github/scripts/verify-qualification-checkout.py published
           npm ci --ignore-scripts
           npm run build
+          python3 .github/scripts/verify-qualification-checkout.py prepare
           npx playwright install --with-deps chromium webkit
-          test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test -z "$(git status --porcelain --untracked-files=no)"
-          test ! -e .env
-          test ! -e .env.testing
+          python3 .github/scripts/verify-qualification-checkout.py check
+          docker run --rm --user www-data --workdir /var/www/html \
+            --mount "type=bind,source=$PWD,target=/var/www/html,readonly" \
+            --entrypoint sh moeller-lars-local-preview:latest -ec 'test -r public/build/manifest.json; test -r public/js/filament/support/support.js; php -r '"'"'require "vendor/autoload.php"; foreach (["pdo_pgsql", "gd", "simplexml", "intl"] as $extension) { if (!extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: ".$extension.PHP_EOL); exit(1); } } if (!password_verify("fixture", password_hash("fixture", PASSWORD_BCRYPT, ["cost"=>4]))) { exit(1); } echo "PHP dependency and hashing preflight passed.".PHP_EOL;'"'"''
+          echo 'Provisioning and prepared-source integrity checks passed.'
 
       - name: Execute only residual browser and newly changed domain cases
         shell: bash
@@ -82,14 +87,14 @@ jobs:
           printf '%s\n' "QUALIFICATION_ROOT=$root" >> "$GITHUB_ENV"
           printf '%s\n' "$CANDIDATE" > "$root/candidate.txt"
           sha256sum composer.lock package-lock.json > "$root/lock-sha256.txt"
+          cp "$RUNNER_TEMP/moeller-prepared-assets.json" "$root/prepared-assets.json"
           desktop='General keeps the same Preview frame through autosaves, tab switches and shared device controls|Exhibitions: chronological rows remain stable across filtering and pagination without manual reorder controls|Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity|independent editors reject a genuinely stale Rich Text save|closed picker openings and forged selections cannot insert an image|each native Storage selection inserts exactly one image and the saved editor retains the caption|two Rich Text component editors keep independent Storage image selections across reopening'
           webkit='independent editors reject a genuinely stale Rich Text save|each native Storage selection inserts exactly one image and the saved editor retains the caption|Rich Text toolbar edits a real table and persists colors, spacing and undo/redo after reopening'
           mobile='Gallery native handle drag persists Working order with one feedback and silent boundaries'
           failed=0
           run_stage() {
             local project="$1" filter="$2" expected="$3" code=0
-            test "$(git rev-parse HEAD)" = "$CANDIDATE"
-            test -z "$(git status --porcelain --untracked-files=no)"
+            python3 .github/scripts/verify-qualification-checkout.py check
             local stage="$root/$project"
             mkdir "$stage"
             printf '%s\n' "$expected" > "$stage/expected-count.txt"
@@ -102,13 +107,11 @@ jobs:
                 > "$stage/console.log" 2>&1 || code=$?
             printf '%s\n' "$code" > "$stage/exit-code.txt"
             if [[ "$code" != 0 ]]; then failed=1; fi
-            test "$(git rev-parse HEAD)" = "$CANDIDATE"
-            test -z "$(git status --porcelain --untracked-files=no)"
+            python3 .github/scripts/verify-qualification-checkout.py check
           }
           run_pest() {
             local name="$1" suite="$2" filter="$3" code=0
-            test "$(git rev-parse HEAD)" = "$CANDIDATE"
-            test -z "$(git status --porcelain --untracked-files=no)"
+            python3 .github/scripts/verify-qualification-checkout.py check
             local stage="$root/$name"
             mkdir "$stage"
             MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" \
@@ -117,8 +120,7 @@ jobs:
                 > "$stage/console.log" 2>&1 || code=$?
             printf '%s\n' "$code" > "$stage/exit-code.txt"
             if [[ "$code" != 0 ]]; then failed=1; fi
-            test "$(git rev-parse HEAD)" = "$CANDIDATE"
-            test -z "$(git status --porcelain --untracked-files=no)"
+            python3 .github/scripts/verify-qualification-checkout.py check
           }
           # Three actual changed assertions from Testing-3, not green suites.
           run_pest integration Integration 'releases a component to the page without losing content or unrelated siblings'
@@ -139,6 +141,7 @@ jobs:
           root = Path(os.environ["QUALIFICATION_ROOT"])
           output = root / "review"
           output.mkdir()
+          (output / "prepared-assets.json").write_bytes((root / "prepared-assets.json").read_bytes())
           result = {"candidate": os.environ["CANDIDATE"],
                     "locks": (root / "lock-sha256.txt").read_text().splitlines(),
                     "stages": []}
