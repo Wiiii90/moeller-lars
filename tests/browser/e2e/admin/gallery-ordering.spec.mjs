@@ -124,8 +124,8 @@ test.beforeEach(async ({ page }) => {
         await expect.poll(() => resultSurface(page).evaluate(surface => {
             const owner = surface.closest('[wire\\:id]');
             const id = owner?.getAttribute('wire:id');
-            const mode = window.Alpine?.$data(surface)?.viewMode;
-            const wire = id ? window.Livewire?.find(id) : null;
+            const mode = window.Alpine?.$data?.(surface)?.viewMode;
+            const wire = id ? window.Livewire?.find?.(id) : null;
             return typeof mode === 'string' && wire?.$get('viewMode') === mode
                 && surface.dataset.adminViewMode === mode;
         }), { message: 'Gallery view switch must have its live Alpine/Livewire owner' }).toBe(true);

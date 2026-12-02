@@ -326,6 +326,7 @@ final class AdminRichText
                                 const editor = shell?.__artistRichEditor
                                 const position = this.captionImagePosition
                                 if (!editor || editor.isDestroyed || !Number.isInteger(position)
+                                    || position < 0 || position >= editor.state.doc.content.size
                                     || editor.state.doc.nodeAt(position)?.type.name !== 'image') return null
 
                                 const image = editor.view.nodeDOM(position)
@@ -348,11 +349,11 @@ final class AdminRichText
                                 // Filament's native floating image toolbar hides when focus
                                 // leaves it for the caption input. The image remains the
                                 // semantic owner even when the button is removed from DOM.
-                                const caption = this.activeRichPanel === 'caption'
-                                    ? this.visibleRichReference(this.captionAnchor()) : null
-                                if (this.activeRichPanel === 'caption' && !caption) return null
+                                const isCaption = this.activeRichPanel === 'caption'
+                                const caption = isCaption ? this.visibleRichReference(this.captionAnchor()) : null
+                                if (isCaption && !caption) return null
 
-                                if (this.visibleRichReference(anchor)) {
+                                if (isCaption ? this.visibleRichReference(anchor) : anchor?.isConnected) {
                                     const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
                                     return { bounds: toolbar.getBoundingClientRect(), anchorBounds: anchor.getBoundingClientRect() }
                                 }
@@ -445,6 +446,18 @@ final class AdminRichText
                             repositionRichPanel() {
                                 if (!this.activeRichPanel) return
                                 const anchor = this.richPanelAnchor
+                                if (this.activeRichPanel !== 'caption') {
+                                    if (!anchor?.isConnected) { this.closeRichPanel(); return }
+                                    const scrollport = anchor.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                                    if (scrollport) {
+                                        const bounds = anchor.getBoundingClientRect()
+                                        const area = scrollport.getBoundingClientRect()
+                                        if (bounds.bottom <= area.top || bounds.top >= area.bottom) {
+                                            this.closeRichPanel()
+                                            return
+                                        }
+                                    }
+                                }
                                 const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
                                 if (panel?.matches(':popover-open') && !this.positionRichPanel(panel, anchor)) {
                                     this.closeRichPanel()
