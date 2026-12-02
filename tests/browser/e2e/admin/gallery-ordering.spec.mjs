@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signIn, updatesLivewireField } from '../../support/admin.mjs';
+import { expectGalleryGridMode, selectGalleryGrid, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 test.use({ viewport: { width: 1800, height: 1200 } });
@@ -39,21 +39,10 @@ const card = (page, artwork) => grid(page).getByRole('article').filter({
 });
 const handle = (page, artwork) => card(page, artwork).getByRole('button', { name: `Drag ${artwork.title} to reorder`, exact: true });
 const events = page => page.evaluate(() => window.galleryOrderFeedback.length);
-const gridOption = page => page.getByRole('group', { name: 'Artwork view', exact: true })
-    .getByRole('button', { name: 'Grid', exact: true });
-const resultSurface = page => page.locator('.gallery-workspace__result-surface');
-
-async function expectGridMode(page) {
-    await expect(gridOption(page), 'Gallery Grid preference must survive a completed update and reload')
-        .toHaveAttribute('aria-pressed', 'true');
-    await expect(resultSurface(page)).toHaveAttribute('data-admin-view-mode', 'grid');
-    await expect(grid(page)).toBeVisible();
-}
-
 async function reloadGrid(page, state) {
     await test.step('Reload and verify persisted Grid mode and artwork order', async () => {
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
-        await expectGridMode(page);
+        await expectGalleryGridMode(page, grid(page));
         await projection(page, state);
         expect(snapshot()).toEqual(state);
     });
@@ -118,27 +107,7 @@ test.beforeEach(async ({ page }) => {
     // Alpine updates the button and result surface immediately. That alone
     // does not prove Livewire's session-backed preference has been written.
     await test.step('Select Grid and await the actual preference update', async () => {
-        // The server-rendered aria-pressed value is visible before Alpine has
-        // installed the entangled view switch. Do not lose the real click to
-        // that hydration window, particularly on slower device projects.
-        await expect.poll(() => resultSurface(page).evaluate(surface => {
-            const owner = surface.closest('[wire\\:id]');
-            const id = owner?.getAttribute('wire:id');
-            const mode = window.Alpine?.$data?.(surface)?.viewMode;
-            const wire = id ? window.Livewire?.find?.(id) : null;
-            return typeof mode === 'string' && wire?.$get('viewMode') === mode
-                && surface.dataset.adminViewMode === mode;
-        }), { message: 'Gallery view switch must have its live Alpine/Livewire owner' }).toBe(true);
-        const option = gridOption(page);
-        if (await option.getAttribute('aria-pressed') !== 'true') {
-            const [response] = await Promise.all([
-                page.waitForResponse(result => updatesLivewireField(result.request(), 'viewMode')),
-                option.click(),
-            ]);
-            expect(response.ok()).toBe(true);
-            expect(await response.finished()).toBeNull();
-        }
-        await expectGridMode(page);
+        await selectGalleryGrid(page, grid(page));
     });
     await projection(page, state);
     const images = grid(page).locator('img');

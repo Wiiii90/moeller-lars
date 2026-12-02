@@ -17,7 +17,6 @@ use App\Models\SiteSection;
 use App\Models\User;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 
@@ -179,12 +178,36 @@ it('rolls back every Blog position when reorder auditing fails', function (): vo
 it('refuses to reorder entries from another Blog', function (): void {
     [$section, $entries] = journalOrderingFixture('blog');
     $other = app(SiteSectionEditorialService::class)->createJournal('Other Journal', 'other-journal', 'blog');
-    $before = AuditEvent::query()->count();
-    expect(fn () => Livewire::test(JournalWorkspace::class, ['section' => $other->id])
-        ->call('sortPost', $entries[0]->id, 2))
-        ->toThrow(ModelNotFoundException::class);
-    expect($entries[0]->fresh()->position)->toBe(1)->and(AuditEvent::query()->count())->toBe($before)
-        ->and(AdminNotification::query()->count())->toBe(0);
+    $otherEntries = collect(range(1, 3))->map(fn (int $position): BlogPost => BlogPost::query()->create([
+        'site_section_id' => $other->id,
+        'title' => 'Other entry '.$position,
+        'state' => 'draft',
+        'position' => $position,
+    ]));
+    app(AdminActivityNotificationContext::class)->discard();
+
+    $positions = static fn (): array => BlogPost::query()
+        ->whereIn('site_section_id', [$section->id, $other->id])
+        ->orderBy('site_section_id')->orderBy('position')->orderBy('id')
+        ->get(['id', 'site_section_id', 'position'])->toArray();
+    $editor = Livewire::test(JournalWorkspace::class, ['section' => $other->id])->assertStatus(200);
+    expect($editor->instance()->canDragSort())->toBeTrue()
+        ->and($editor->get('sectionId'))->toBe((int) $other->id)
+        ->and($editor->get('total'))->toBe(3)
+        ->and($otherEntries->pluck('id')->all())->not->toContain($entries[0]->id);
+    $before = $positions();
+    expect($before)->toHaveCount(6);
+    $audits = AuditEvent::query()->count();
+    $notifications = AdminNotification::query()->count();
+
+    // Livewire's RequestBroker retains normal handling for ModelNotFoundException.
+    // The scoped lookup must reject a valid ID and index with HTTP 404, not
+    // silently return from the eligibility guard or change either Journal.
+    $editor->call('sortPost', $entries[0]->id, 2)->assertStatus(404);
+
+    expect($positions())->toBe($before)
+        ->and(AuditEvent::query()->count())->toBe($audits)
+        ->and(AdminNotification::query()->count())->toBe($notifications);
 });
 
 it('keeps published Journal entries when deletion is requested', function (string $template): void {
