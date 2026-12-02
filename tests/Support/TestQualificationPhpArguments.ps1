@@ -24,7 +24,7 @@ function Assert-Arguments {
 $runtimeRoot = 'C:/owned runtime'
 $containerRoot = '/var/www/html/storage/framework/testing/owned'
 $phpOptions = @('-d', 'memory_limit=512M')
-$strict = @('--fail-on-warning', '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete', '--fail-on-empty-test-suite')
+$strict = @('--compact', '--fail-on-warning', '--fail-on-empty-test-suite', '--fail-on-skipped', '--fail-on-risky', '--fail-on-incomplete')
 $tail = @('--cache-directory', "$runtimeRoot/phpunit-cache", '--log-junit', "$runtimeRoot/pest-results.xml")
 foreach ($suite in @('Unit', 'Feature', 'Migration', 'Integration')) {
     Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite $suite -Runtime $runtimeRoot -Additional $strict) `
@@ -32,6 +32,8 @@ foreach ($suite in @('Unit', 'Feature', 'Migration', 'Integration')) {
 }
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite Coverage -Runtime $runtimeRoot -Additional $strict) `
     -Expected (@('vendor/bin/pest', '--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency') + $tail + $strict)
+Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite Integration -Runtime $runtimeRoot -Additional (@('--exclude-group=concurrency') + $strict)) `
+    -Expected (@('vendor/bin/pest', '--testsuite=Integration') + $tail + @('--exclude-group=concurrency') + $strict)
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Runtime $runtimeRoot) `
     -Expected (@('vendor/bin/pest', 'tests/Integration/Publication/PublicationConcurrencyTest.php') + $tail)
 
