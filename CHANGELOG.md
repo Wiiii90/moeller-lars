@@ -3,6 +3,13 @@
 Technical release notes are maintained in `resources/release-notes/versions/`
 and displayed in the Dashboard. This index does not duplicate their content.
 
+## Current milestone candidate
+
+- [v0.4.0 — Publication and editorial workspace](resources/release-notes/versions/v0.4.0.md) — candidate prepared **2026-12-02**
+- [Artist-facing announcement](resources/release-notes/announcements/v0-4-0.md)
+
+The candidate preparation date is distinct from the actual publication, tag or Production deployment date. Integrated qualification remains pending.
+
 ## Historical pre-release milestones
 
 - [v0.3.0 — Admin and editorial foundation](resources/release-notes/versions/v0.3.0.md) — completed **2026-09-18**
@@ -32,5 +39,5 @@ changes belong to future milestones until a specific candidate is approved.
   Announcement (for milestones), exact release SHA and Dashboard index agree.
   Checks can validate this contract; they must not publish drafts automatically.
 
-The current [pre-release Announcement](resources/release-notes/announcements/pre-release.md)
+The original [pre-release Announcement](resources/release-notes/announcements/pre-release.md)
 introduces the administration before the first Production cutover.
