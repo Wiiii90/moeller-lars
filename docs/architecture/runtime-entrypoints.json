@@ -1,7 +1,7 @@
 {
   "format": "http-entrypoints-v1",
-  "source_code_ref": "cbc3f5adb0c2fe942fd079ed8272af311d8c40b7",
-  "scope": "21 explicitly declared routes/web.php GET/POST routes, including the TDM-Reservation discovery endpoint and one named public CSP-safe Livewire asset closure; excludes dynamically registered Filament/package routes.",
+  "source_code_ref": "9cae29e7bc01b17877781331568f28942163dd6c",
+  "scope": "32 literal GET/POST declarations in routes/web.php, including the public CSP asset closure, protected Preview and authenticated resumable Admin uploads; excludes dynamically registered Filament/package routes.",
   "routes": [
     {
       "method": "GET",
@@ -10,7 +10,7 @@
       "action": "show",
       "group": "public-baseline",
       "source": "routes/web.php",
-      "line": 16
+      "line": 18
     },
     {
       "method": "POST",
@@ -19,7 +19,7 @@
       "action": "submit",
       "group": "public-baseline",
       "source": "routes/web.php",
-      "line": 17
+      "line": 19
     },
     {
       "method": "GET",
@@ -28,7 +28,7 @@
       "action": "sitemap",
       "group": "public-baseline",
       "source": "routes/web.php",
-      "line": 20
+      "line": 22
     },
     {
       "method": "GET",
@@ -37,7 +37,7 @@
       "action": "robots",
       "group": "public-baseline",
       "source": "routes/web.php",
-      "line": 21
+      "line": 23
     },
     {
       "method": "GET",
@@ -46,7 +46,7 @@
       "action": "tdmReservation",
       "group": "public-baseline",
       "source": "routes/web.php",
-      "line": 22
+      "line": 24
     },
     {
       "method": "GET",
@@ -58,7 +58,7 @@
       "route_name": "public.livewire.csp",
       "group": "public-asset",
       "source": "routes/web.php",
-      "line": 27
+      "line": 29
     },
     {
       "method": "GET",
@@ -67,25 +67,52 @@
       "action": "show",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 45
+      "line": 47
     },
     {
       "method": "GET",
-      "path": "/preview/media/original/{mediaAsset}",
+      "path": "/preview/media/original/{mediaAsset}/{revision?}",
       "controller": "AdminMediaController",
       "action": "original",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 46
+      "line": 48
     },
     {
       "method": "GET",
-      "path": "/preview/media/variant/{mediaVariant}",
+      "path": "/preview/media/variant/{mediaVariant}/{revision?}",
       "controller": "AdminMediaController",
       "action": "variant",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 47
+      "line": 49
+    },
+    {
+      "method": "GET",
+      "path": "/preview/gallery-stage/{gallery}/{token}",
+      "controller": "StagedArtworkPreviewController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 51
+    },
+    {
+      "method": "GET",
+      "path": "/preview/journal-stage/{section}/{token}",
+      "controller": "StagedJournalPreviewController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 53
+    },
+    {
+      "method": "GET",
+      "path": "/preview/custom-page-stage/{section}/{token}",
+      "controller": "PublicSiteSectionController",
+      "action": "stagedCustomPage",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 55
     },
     {
       "method": "GET",
@@ -94,7 +121,16 @@
       "action": "show",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 50
+      "line": 57
+    },
+    {
+      "method": "GET",
+      "path": "/preview/journal-entries/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "homeJournalEntry",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 58
     },
     {
       "method": "GET",
@@ -103,7 +139,7 @@
       "action": "journalEntry",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 51
+      "line": 61
     },
     {
       "method": "GET",
@@ -112,7 +148,61 @@
       "action": "show",
       "group": "artist-preview",
       "source": "routes/web.php",
-      "line": 54
+      "line": 64
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/start",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "start",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 75
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/failure",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "reportFailure",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 76
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/chunk",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "chunk",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 78
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/finish",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "finish",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 80
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-upload/{id}/status",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "status",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 82
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/cancel",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "cancel",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 84
     },
     {
       "method": "GET",
@@ -121,7 +211,7 @@
       "action": "original",
       "group": "admin-media",
       "source": "routes/web.php",
-      "line": 59
+      "line": 88
     },
     {
       "method": "GET",
@@ -130,7 +220,7 @@
       "action": "variant",
       "group": "admin-media",
       "source": "routes/web.php",
-      "line": 61
+      "line": 90
     },
     {
       "method": "GET",
@@ -139,7 +229,7 @@
       "action": "download",
       "group": "admin-media",
       "source": "routes/web.php",
-      "line": 64
+      "line": 92
     },
     {
       "method": "GET",
@@ -148,25 +238,25 @@
       "action": "downloadSelected",
       "group": "admin-media",
       "source": "routes/web.php",
-      "line": 66
+      "line": 94
     },
     {
       "method": "GET",
-      "path": "/media/original/{mediaAsset}",
+      "path": "/media/original/{mediaAsset}/{revision?}",
       "controller": "PublicMediaController",
       "action": "original",
       "group": "public-media",
       "source": "routes/web.php",
-      "line": 69
+      "line": 97
     },
     {
       "method": "GET",
-      "path": "/media/variant/{mediaVariant}",
+      "path": "/media/variant/{mediaVariant}/{revision?}",
       "controller": "PublicMediaController",
       "action": "variant",
       "group": "public-media",
       "source": "routes/web.php",
-      "line": 70
+      "line": 98
     },
     {
       "method": "GET",
@@ -175,7 +265,16 @@
       "action": "show",
       "group": "public-content",
       "source": "routes/web.php",
-      "line": 75
+      "line": 102
+    },
+    {
+      "method": "GET",
+      "path": "/journal-entries/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "homeJournalEntry",
+      "group": "public-content",
+      "source": "routes/web.php",
+      "line": 103
     },
     {
       "method": "GET",
@@ -184,7 +283,7 @@
       "action": "journalEntry",
       "group": "public-content",
       "source": "routes/web.php",
-      "line": 76
+      "line": 106
     },
     {
       "method": "GET",
@@ -193,7 +292,7 @@
       "action": "show",
       "group": "public-content",
       "source": "routes/web.php",
-      "line": 79
+      "line": 109
     }
   ]
 }
