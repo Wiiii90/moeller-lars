@@ -32,20 +32,25 @@ final class DeferMatomoReporting
             $staleKey = MatomoReportingClient::cacheKey($identity, $preset, 'stale');
             $fresh = Cache::get($freshKey);
 
-            if (MatomoReportingClient::isCurrentReport($fresh)) {
-                return $next($request);
+            $needsRefresh = ! MatomoReportingClient::isCurrentReport($fresh);
+            if ($needsRefresh) {
+                $stale = Cache::get($staleKey);
+                Cache::put(
+                    $freshKey,
+                    MatomoReportingClient::isCurrentReport($stale)
+                        ? $this->staleForImmediateDisplay($stale)
+                        : $this->loadingReport(),
+                    60,
+                );
             }
-
-            $stale = Cache::get($staleKey);
-            Cache::put(
-                $freshKey,
-                MatomoReportingClient::isCurrentReport($stale)
-                    ? $this->staleForImmediateDisplay($stale)
-                    : $this->loadingReport(),
-                60,
-            );
         } catch (Throwable) {
             // Reporting/cache configuration must never make the artist admin fatal.
+            return $next($request);
+        }
+
+        // Never execute the downstream request inside the cache exception
+        // handler: a failing application action must not be replayed.
+        if (! $needsRefresh) {
             return $next($request);
         }
 

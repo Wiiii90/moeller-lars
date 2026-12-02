@@ -93,8 +93,8 @@ final class MatomoReportingClient
             }
         } catch (ConnectionException) {
             return ['status' => 'unavailable', 'message' => 'Matomo Reporting API is unreachable.'];
-        } catch (LogicException|RuntimeException $exception) {
-            return ['status' => 'unavailable', 'message' => $exception->getMessage()];
+        } catch (LogicException|RuntimeException) {
+            return ['status' => 'unavailable', 'message' => 'Matomo reporting configuration or aggregate data is unavailable.'];
         } catch (Throwable) {
             return ['status' => 'unavailable', 'message' => 'Matomo Reporting API failed unexpectedly.'];
         }
@@ -603,6 +603,8 @@ final class MatomoReportingClient
             }
         }
 
-        return preg_replace('/[?#].*$/', '', $label) ?: $label;
+        $safe = preg_replace('/[?#].*$/', '', $label);
+
+        return is_string($safe) && $safe !== '' ? $safe : 'Unknown';
     }
 }

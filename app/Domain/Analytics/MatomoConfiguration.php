@@ -34,7 +34,7 @@ final class MatomoConfiguration
         try {
             $baseUrl = $this->baseUrl();
             $parts = parse_url($baseUrl);
-            if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https') {
+            if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https' || ! is_string($parts['host'] ?? null)) {
                 return null;
             }
 
