@@ -54,7 +54,9 @@ RUN set -eu; \
     tar -xzf /tmp/image-exiftool.tar.gz -C /opt; \
     rm /tmp/image-exiftool.tar.gz; \
     test "$(exiftool -ver)" = "$EXIFTOOL_VERSION"; \
-    exiftool -listw | grep -qw DataMining
+    exiftool -listw > /tmp/exiftool-writable-tags; \
+    grep -qw DataMining /tmp/exiftool-writable-tags; \
+    rm /tmp/exiftool-writable-tags
 
 COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/zz-moeller-lars-runtime.ini
 COPY docker/apache-mpm.conf /etc/apache2/mods-available/mpm_prefork.conf
