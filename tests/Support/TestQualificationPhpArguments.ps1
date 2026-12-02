@@ -6,7 +6,7 @@ $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot 'RunPublicationConcurrency.ps1'), [ref]$tokens, [ref]$errors)
 if ($errors.Count -ne 0) { throw ($errors | Out-String) }
-foreach ($name in @('Get-QualificationPestArguments', 'Invoke-QualificationPhp', 'Get-IsolatedContainerArguments')) {
+foreach ($name in @('Get-QualificationPestArguments', 'Invoke-QualificationPhp', 'Get-IsolatedContainerArguments', 'Get-NativeSourceVolumeOptions')) {
     $definition = $ast.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -21,6 +21,38 @@ function Assert-Arguments {
         if ($Actual[$i] -cne $Expected[$i]) { throw "Argument mismatch at index $i" }
     }
 }
+$candidate = 'a' * 40
+$imageId = 'sha256:' + ('b' * 64)
+$nativeArguments = @('-NativeSourceVolume', $candidate, '-Image', $imageId, '--project=e2e-chromium-mobile', 'artwork-fit.spec.mjs', 'gallery-ordering.spec.mjs')
+$native = Get-NativeSourceVolumeOptions -Suite Browser -Arguments $nativeArguments -WindowsClient $true -CampaignStage $false
+if ($native.Candidate -cne $candidate -or $native.Image -cne $imageId) { throw 'Native source identity lost.' }
+Assert-Arguments -Actual $native.Arguments -Expected @('--project=e2e-chromium-mobile', 'artwork-fit.spec.mjs', 'gallery-ordering.spec.mjs')
+if ($null -ne (Get-NativeSourceVolumeOptions -Suite Browser -Arguments @('--project=profiling-chromium') -WindowsClient $true -CampaignStage $false)) {
+    throw 'Ordinary Browser was changed to opt-in source staging.'
+}
+function Assert-NativeSourceRejected {
+    param([string]$Suite, [string[]]$Arguments, [bool]$WindowsClient = $true, [bool]$CampaignStage = $false)
+    $rejected = $false
+    try { $null = Get-NativeSourceVolumeOptions -Suite $Suite -Arguments $Arguments -WindowsClient $WindowsClient -CampaignStage $CampaignStage }
+    catch { $rejected = $true }
+    if (-not $rejected) { throw 'Invalid native source selection was accepted.' }
+}
+Assert-NativeSourceRejected -Suite Unit -Arguments $nativeArguments
+Assert-NativeSourceRejected -Suite Browser -Arguments $nativeArguments -WindowsClient $false
+Assert-NativeSourceRejected -Suite Browser -Arguments $nativeArguments -CampaignStage $true
+Assert-NativeSourceRejected -Suite Browser -Arguments @('-NativeSourceVolume', 'wrong', '-Image', $imageId, '--project=profiling-chromium')
+Assert-NativeSourceRejected -Suite Browser -Arguments @('-NativeSourceVolume', $candidate, '-Image', 'latest', '--project=profiling-chromium')
+Assert-NativeSourceRejected -Suite Browser -Arguments @('-NativeSourceVolume', $candidate, '-Image', $imageId)
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('-NavigationProbe', $candidate))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('-NativeSourceVolume', $candidate))
+Assert-NativeSourceRejected -Suite Browser -Arguments @('--project=profiling-chromium', '-NativeSourceVolume', $candidate, '-Image', $imageId)
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--timeout=180000'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--config=alternate.mjs'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--workers=4'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--retries=1'))
+$filteredNative = Get-NativeSourceVolumeOptions -Suite Browser -Arguments @('-NativeSourceVolume', $candidate, '-Image', $imageId, '--project=profiling-chromium', '--grep=representative admin', '--retries=0', '--forbid-only') -WindowsClient $true -CampaignStage $false
+Assert-Arguments -Actual $filteredNative.Arguments -Expected @('--project=profiling-chromium', '--grep=representative admin', '--retries=0', '--forbid-only')
+
 $runtimeRoot = 'C:/owned runtime'
 $containerRoot = '/var/www/html/storage/framework/testing/owned'
 $phpOptions = @('-d', 'memory_limit=512M')
@@ -44,7 +76,7 @@ $rootEnvironmentFiles = @()
 $values = @{}
 $sourceVolume = 'owned-navigation-source'
 $sourceVolumeOwned = $false
-$navigationComparison = $false
+$pinnedBrowserInputs = $false
 $bindArguments = @('--network', 'container:owned', '--workdir', $containerApp,
     '--mount', "type=bind,source=$repoPath,target=$containerApp,readonly",
     '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
@@ -79,7 +111,7 @@ Assert-Arguments -Actual $captured -Expected @(
     '-d', "sys_temp_dir=$containerRoot/php-temp", '-d', "upload_tmp_dir=$containerRoot/php-upload",
     "$containerRoot/script.php", '--strict', "$containerRoot/a b.xml"
 )
-$navigationComparison = $true
+$pinnedBrowserInputs = $true
 $probeExpectedImage = 'sha256:' + ('a' * 64)
 Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate', '--force')
 if ($LASTEXITCODE -ne 23) { throw 'Comparison container failure was swallowed' }
