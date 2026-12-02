@@ -20,7 +20,7 @@ The legacy implementation is not reused as target runtime code. Authentication, 
 
 ### Vita source accounting
 
-The reviewed Vita textual source contains exactly **31 source rows**.
+The reviewed Vita textual source contains exactly **31 source rows**. The [normalized source inventory](legacy-vita-rows.json) retains original source ordinals, fields, source commit/blob, path and batch; these are not current target primary keys. Reconcile every source row and portrait through approved dispositions and the [cutover evidence contract](cutover-integrity.md).
 
 Approved migration accounting remains:
 
@@ -29,7 +29,7 @@ Approved migration accounting remains:
 - no duplication of Exhibition rows as public CV entries;
 - the portrait relationship/provenance remains reconciled by source identity, byte size and SHA-256.
 
-The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type. The former `cv_entries` table was retired by a forward migration; the retained source row definitions and compatibility model are not an active store. See [legacy tooling limitations](invariants.md#validation-output) before attempting replay or validation.
+The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type. The former `cv_entries` table was retired by a forward migration. The old model, initial CV importer, profile resolver and manifest validator are now removed from current application code. Historical source evidence is not an active store or a command to rerun.
 
 ## Legacy workshop
 
