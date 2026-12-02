@@ -68,7 +68,7 @@ These are declaration counts from the original audit, not service call frequenci
 
 ## Current maintenance and reproduction
 
-**Selected application source:** `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283`. A complete native extraction at this revision has not been performed by this Docs worker. The old graphs are outstanding maintenance work and must not be used as evidence of completion.
+**Selected application source:** `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. A complete native extraction at this revision has not been performed by this Docs worker. The old graphs are outstanding maintenance work and must not be used as evidence of completion.
 
 | Evidence | Maintained owner / method |
 | --- | --- |

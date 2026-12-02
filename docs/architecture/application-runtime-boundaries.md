@@ -21,6 +21,46 @@
 
 The `.dockerignore` keeps sensitive local environment files, private originals and unrelated development material out of normal build context. Actual secrets, persistent original files, backup/restore roots, HTTPS ingress and cache retention belong to the separately operated platform. A built image alone does not establish a deployed SHA or final secure runtime.
 
+## Deployment view: application contract versus platform placement
+
+This deployment view uses the integrated application source `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. The [Dockerfile](../../Dockerfile), [Compose file](../../compose.yaml), Apache configuration and production entrypoint are unchanged from the earlier inspected runtime source. It separates the **declared local Preview topology** from the **required deployed Release interface**. It does not assert actual server names, container network placement, running worker count or enabled integrations.
+
+```mermaid
+flowchart TB
+    subgraph Local["Local workstation — declared Preview profile"]
+        LB["Local browser"]
+        LP["Preview container<br/>127.0.0.1:8001 to HTTP 8080<br/>Boot: forward migration and capacity measurement"]
+        LW["Optional media-rights queue worker<br/>Same Preview image"]
+        LD[("Persistent PostgreSQL 17 volume")]
+        LF[("Persistent private-media mount")]
+        LB -->|HTTP| LP
+        LP -->|SQL| LD
+        LP -->|Private files| LF
+        LW -->|Database queue| LD
+        LW -->|Rights preparation| LF
+    end
+    subgraph Release["Deployed Release — required platform contract"]
+        User["Public or authenticated browser"]
+        Edge["Platform-managed HTTPS ingress"]
+        App["Exact immutable release image<br/>Apache/PHP HTTP 8080<br/>Boot does not migrate"]
+        Worker["Optional separately operated rights worker"]
+        DB[("Environment-specific PostgreSQL")]
+        Media[("Environment-specific private media")]
+        Operator["Authorized release / recovery operator"]
+        User -->|HTTPS| Edge
+        Edge -->|HTTP| App
+        App -->|SQL| DB
+        App -->|Authorized file access| Media
+        Worker -. "When configured: database queue" .-> DB
+        Worker -. "When configured: preparation" .-> Media
+        Operator -->|"Explicit forward migration; verify SHA and digest"| App
+        Operator -->|"Matching backup / isolated recovery verification"| DB
+        Operator -->|"Matching backup / original-byte verification"| Media
+    end
+```
+
+Validation and Production are distinct environment instances of the Release contract; they must not share writable authoritative application persistence. Their actual topology, secrets, monitoring, retention and backup orchestration belong to the [server boundary](../operations/server-boundary.md). Neither the Preview diagram nor the Release interface is a license to run a database command against artist data. See the [system container view](../ARCHITECTURE.md#container-view-c4-level-2) for the corresponding logical runtime boundaries.
+
 ## Production fail-closed boot and feature-flag mismatch
 
 The [production entrypoint](../../docker/production-entrypoint.sh) requires nonempty `APP_KEY`/`APP_URL`/PostgreSQL connection credentials, `APP_ENV=production`, an **HTTPS** `APP_URL`, `DB_CONNECTION=pgsql`, `SESSION_SECURE_COOKIE=true` and `MEDIA_DISK=local`. Missing/wrong required configuration exits **78**, while unavailable/unwritable Laravel framework/log/private-media/cache paths exit **73**. Those exits precede launching Apache. A successful entrypoint only establishes these particular checks, not that migrations/SMTP/CSP/rights have been accepted.

@@ -4,6 +4,21 @@ This is the **short entry for architectural completeness and evidence**, not a s
 
 **Evidence boundary:** This is a current **navigation and verification** guide, not an old-run inventory. Source-versioned audit drafts and detailed test inventories were removed from the working tree; their original content remains recoverable in Git history (e.g. prior documentation commit `2404b774`). An old reported defect or test cannot be assumed current or executed.
 
+## Current integrated evidence and remaining gates
+
+**Application baseline:** `dev@430bcd9746a253ce75b577a668c4508b81aed6f8` (2 December 2026). The [owner-authorized integration record](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351) identifies accepted Testing `ed34649e2b7587382b6aecba1d8f61f917d2354c`, final positive WebKit run `46797333202` / artifact `15563894416`, and the separately verified executable-path transfer. The earlier failed clean migration belongs to the superseded candidate; the historical backfill is repaired in source. Neither the accepted targeted runs nor the transfer establishes a freshly executed integrated Dev qualification.
+
+| Deliverable | Evidence and remaining boundary |
+| --- | --- |
+| System context, container, web component and deployment views | [Architecture](../ARCHITECTURE.md) and [runtime](application-runtime-boundaries.md) explain the integrated application contract; actual platform topology and deployment are separate. |
+| Domain UML, lifecycles, behavioral and interface contracts | Existing focused owners and source-linked test assertions reconciled; exact execution claims stay with the Testing evidence. |
+| Logical data model, source-derived dictionary and Eloquent/recovery graphs | [Data Model](../DATA-MODEL.md), [Schema Evolution](schema-evolution.md), [Eloquent](eloquent-relations.md) and [Working operations](publication-working-operations.md); do not infer installed constraints from declarations. |
+| Physical catalog and ER | The disposable exporter/capture path is present, but no complete verified catalog file from an accepted run is available. Actual artist-state backup/recovery remains separate. |
+| Structural source inventories and native verification | Selected call graph, ORM and curated recovery diagrams are reconciled; older class/import, source-symbol and UI inventories require native regeneration or justified removal. A remote source review is not a native generator/checker or rendered diagram result. |
+| Release and final qualification | The permanent release gate still refers to obsolete split Admin Vite entries; exact npm advisories behind the reported audit counts are not established. See [Release](../operations/release.md). No new CI, dependency upgrades, deployment or history changes are implied. |
+
+The source-based documentation may be selectively integrated after path and reference review, while explicitly retaining the evidence gaps above. Do not mark the entire maintenance cycle, final release or recovery complete merely because reviewed permanent prose was transferred.
+
 ## Why source counts are insufficient
 
 Architecture completeness is about explaining what crosses a boundary and what protects it: entrypoints, authoritative state, publication/preview visibility, persistence, errors/no-ops, permissions, locks, recovery and consumer behavior. File counts, class-import diagrams, ORM relationship extraction and existing assertions are **different evidence types**. They do not establish real execution, PostgreSQL foreign keys, UI behavior or user acceptance. The original extraction grouped nine explanatory diagrams and 34 source-reference artifacts; they remain pinned to their generator source, not refreshed test evidence.

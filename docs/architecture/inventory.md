@@ -2,7 +2,7 @@
 
 This reference identifies the source inventory methods and the engineering boundaries they support. It is not a second application specification. Use [system architecture](../ARCHITECTURE.md), [Data Model](../DATA-MODEL.md) and the [architecture index](README.md) for the maintained design.
 
-**Selected application source:** `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` (owner-declared freeze, 1 December 2026). The current native exhaustive symbol/relationship inventory and derived diagrams still require the authorized complete maintenance batch. Do not equate older path counts with current code coverage.
+**Selected application source:** `dev@430bcd9746a253ce75b577a668c4508b81aed6f8` (owner-approved executable Testing integration, 2 December 2026). The current native exhaustive symbol/relationship inventory and derived diagrams still require the authorized complete maintenance batch. Do not equate older path counts with current code coverage.
 
 ## 1. Domain modules and authoritative owners
 
@@ -28,7 +28,7 @@ The [Data Model](../DATA-MODEL.md) now distinguishes the four native Page/node t
 
 `PublicationSnapshot::TABLES` defines the **16 current** tracked application tables at the selected source. [Schema evolution](schema-evolution.md#current-16-table-workinglive-set) owns their exact membership and restore order. The original 15-member set, including the retired `home_presentation_settings`, is historical; it must not be used as the current comparison or SQL inventory. `CvEntry` is a retained compatibility class, not an active `cv_entries` table. `history_payloads`, `publication_version_row_manifests` and the `publication_version_rows` View demonstrate why physical persistence cannot be inferred from Model declarations alone.
 
-The [physical schema and ER qualification](schema-evolution.md#physical-schema-and-er-qualification) owns the actual installed columns, foreign keys, cardinalities, indexes, constraints and Working/LIVE parity. A source scan cannot establish those facts. The frozen candidate's reported clean migration failure must be resolved and an authorized isolated complete catalog captured before physical qualification.
+The [physical schema and ER qualification](schema-evolution.md#physical-schema-and-er-qualification) owns the actual installed columns, foreign keys, cardinalities, indexes, constraints and Working/LIVE parity. A source scan cannot establish those facts. The original candidate's clean migration failure has been corrected in the integrated historical backfill; the reported positive isolated migration evidence belongs to the accepted Testing revisions. An actual source-pinned complete catalog is still missing. See the [physical schema qualification](schema-evolution.md#physical-schema-and-er-qualification).
 
 ## 3. HTTP and browser entrypoints
 
