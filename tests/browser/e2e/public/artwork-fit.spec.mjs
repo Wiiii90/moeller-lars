@@ -36,8 +36,76 @@ async function measure(page) {
     });
 }
 
+// Keep the real pointer action and existing URL assertion. If a transition
+// stalls, distinguish no observed request, slow headers/body, HTTP failure
+// and a response that arrived without a completed navigation. Cache hits
+// need not fetch again: request evidence is diagnostic, not a success condition.
+async function followArtworkLink(page, link, target, step, viewport) {
+    const origin = new URL(page.url());
+    const destination = new URL(target, origin);
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    const records = new Map();
+    let truncated = false;
+    let pageErrors = 0;
+    let clickReturnedMs = null;
+
+    const record = request => {
+        if (!['document', 'fetch', 'xhr'].includes(request.resourceType())) return null;
+        const url = new URL(request.url());
+        if (url.origin !== destination.origin || url.pathname !== destination.pathname) return null;
+        if (!records.has(request)) {
+            if (records.size >= 8) {
+                truncated = true;
+                return null;
+            }
+            records.set(request, { resource: request.resourceType(), navigation: request.isNavigationRequest() });
+        }
+        return records.get(request);
+    };
+    const stamp = (request, field) => {
+        const item = record(request);
+        if (item) item[field] = elapsed();
+    };
+    const listeners = [
+        ['request', request => stamp(request, 'requestMs')],
+        ['response', response => {
+            const item = record(response.request());
+            if (item) {
+                item.status = response.status();
+                item.responseMs = elapsed();
+            }
+        }],
+        ['requestfinished', request => stamp(request, 'finishedMs')],
+        ['requestfailed', request => stamp(request, 'failedMs')],
+        ['pageerror', () => { pageErrors += 1; }],
+    ];
+    for (const [event, listener] of listeners) page.on(event, listener);
+
+    try {
+        await link.click();
+        clickReturnedMs = elapsed();
+        await expect(page).toHaveURL(new RegExp(target + '$'));
+    } catch (error) {
+        const current = new URL(page.url());
+        // Fixed fixture step and timings only; no URLs, bodies, headers or
+        // arbitrary runtime error strings in the additional attachment.
+        await test.info().attach('artwork-fit-navigation', {
+            body: JSON.stringify({
+                step, viewport, clickReturnedMs, elapsedMs: elapsed(),
+                stillAtOrigin: current.origin === origin.origin && current.pathname === origin.pathname,
+                atDestination: current.origin === destination.origin && current.pathname === destination.pathname,
+                requests: [...records.values()], truncated, pageErrors,
+            }, null, 2),
+            contentType: 'application/json',
+        });
+        throw error;
+    } finally {
+        for (const [event, listener] of listeners) page.off(event, listener);
+    }
+}
+
 async function fitted(page, artwork, baseline, orientation) {
-    await expect(page).toHaveURL(new RegExp(artwork.url + '$'));
     const image = page.locator('.artwork-detail__image');
     await expect(image).toBeVisible();
     await expect(image).toHaveAttribute('data-artwork-image-state', 'ready');
@@ -80,7 +148,7 @@ test('Artwork fits both orientations inside the General Page, with aligned infor
         const baseline = await shell(page);
         expect(baseline.page).toBeGreaterThan(0);
         expect(baseline.menu).toBeGreaterThan(0);
-        await page.getByRole('link', { name: landscape.title, exact: true }).click();
+        await followArtworkLink(page, page.getByRole('link', { name: landscape.title, exact: true }), landscape.url, 'landscape', size);
         const wide = await fitted(page, landscape, baseline, 'landscape');
         // On tall screens the short metadata fits in the initial viewport;
         // the longer authored description remains a separate readable track.
@@ -96,13 +164,12 @@ test('Artwork fits both orientations inside the General Page, with aligned infor
         });
         expect(Math.abs(text.width - text.articleWidth)).toBeLessThanOrEqual(1);
         expect(Math.abs(text.x - text.articleX)).toBeLessThanOrEqual(1);
-        await page.getByRole('link', { name: 'Next artwork', exact: true }).click();
+        await followArtworkLink(page, page.getByRole('link', { name: 'Next artwork', exact: true }), portrait.url, 'portrait', size);
         const tall = await fitted(page, portrait, baseline, 'portrait');
         if (size.height >= 844) expect(tall.footer.bottom).toBeLessThanOrEqual(tall.viewport.height + 1);
         heights.push({ viewport: size.height, image: tall.image.height });
 
-        await page.getByRole('link', { name: 'Back to Browser Gallery gallery' }).click();
-        await expect(page).toHaveURL(new RegExp(gallery.url + '$'));
+        await followArtworkLink(page, page.getByRole('link', { name: 'Back to Browser Gallery gallery' }), gallery.url, 'gallery-return', size);
         await expect(page.locator('.artwork-card').first()).toBeVisible();
         await expect.poll(async () => {
             const actual = await shell(page);
