@@ -25,7 +25,7 @@
             <link rel="icon" href="{{ app(\App\Domain\Media\PublicMedia::class)->variantUrl($faviconVariant) }}" type="{{ $faviconVariant->mime_type }}">
         @endif
         @php
-            $matomoTracking = $isPreview ? null : app(\App\Domain\Analytics\MatomoConfiguration::class)->browserTracking();
+            $matomoTracking = $isPreview ? null : request()->attributes->get(\App\Http\Middleware\SecurityHeaders::MATOMO_TRACKING_ATTRIBUTE);
         @endphp
         @if ($matomoTracking !== null)
             <meta

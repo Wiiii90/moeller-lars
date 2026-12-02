@@ -6,17 +6,61 @@ use LogicException;
 
 final class MatomoConfiguration
 {
-    /** @return array{base_url:string,site_id:int}|null */
+    public function trackingRequested(): bool
+    {
+        return (bool) config('analytics.matomo.tracking_enabled');
+    }
+
+    public function trackingAllowed(): bool
+    {
+        // No consent UI has been accepted. An operator must explicitly
+        // confirm that this deployment may track without prior consent.
+        return $this->trackingRequested()
+            && (bool) config('analytics.matomo.tracking_without_consent_approved');
+    }
+
+    public function reportingEnabled(): bool
+    {
+        return (bool) config('analytics.matomo.reporting_enabled');
+    }
+
+    /** @return array{base_url:string,site_id:int,origin:string}|null */
     public function browserTracking(): ?array
     {
-        if (! (bool) config('analytics.matomo.tracking_enabled')) {
+        if (! $this->trackingAllowed()) {
             return null;
         }
 
-        return [
-            'base_url' => $this->baseUrl(),
-            'site_id' => $this->siteId(),
-        ];
+        try {
+            $baseUrl = $this->baseUrl();
+            $parts = parse_url($baseUrl);
+            if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https') {
+                return null;
+            }
+
+            return [
+                'base_url' => $baseUrl,
+                'site_id' => $this->siteId(),
+                'origin' => 'https://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : ''),
+            ];
+        } catch (LogicException) {
+            // Invalid optional analytics must not break rendering or a
+            // response after an editorial/contact side effect.
+            return null;
+        }
+    }
+
+    public function reportingIdentity(): string
+    {
+        // Validate before reading even a previously successful cache entry.
+        $baseUrl = $this->baseUrl();
+        $siteId = $this->siteId();
+        $token = $this->apiToken();
+        $this->timeoutSeconds();
+        $this->reportCacheSeconds();
+        $this->reportStaleSeconds();
+
+        return hash_hmac('sha256', json_encode([$baseUrl, $siteId, $token], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     public function baseUrl(): string
@@ -27,10 +71,16 @@ final class MatomoConfiguration
         }
 
         $url = rtrim(trim($value), '/');
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-        $host = parse_url($url, PHP_URL_HOST);
-        if (! in_array($scheme, ['http', 'https'], true) || ! is_string($host) || $host === '') {
-            throw new LogicException('MATOMO_BASE_URL must be an absolute HTTP(S) URL.');
+        $parts = parse_url($url);
+        $scheme = is_array($parts) ? ($parts['scheme'] ?? null) : null;
+        $host = is_array($parts) ? ($parts['host'] ?? null) : null;
+        if (! in_array($scheme, ['http', 'https'], true)
+            || ! is_string($host)
+            || filter_var($url, FILTER_VALIDATE_URL) === false
+            || preg_match('/[\\s\\x00-\\x1f\\x7f]/', $url) === 1
+            || str_contains($url, chr(92))
+            || array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($parts ?: [])) !== []) {
+            throw new LogicException('MATOMO_BASE_URL must be an absolute HTTP(S) endpoint without credentials, query or fragment.');
         }
         if (app()->environment('production') && $scheme !== 'https') {
             throw new LogicException('Production MATOMO_BASE_URL must use HTTPS.');
