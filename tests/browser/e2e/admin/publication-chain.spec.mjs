@@ -39,10 +39,17 @@ async function commitThroughSidebar(page) {
     const state = commitState(page);
     await expect(state).toHaveCount(1);
     await expect(state).toHaveAttribute('data-publication-commit', 'enabled');
+    const action = state.getByRole('link', { name: 'Commit', exact: true });
+    // The accessible native sidebar label is part of the application contract.
+    // Fail on a missing control before starting an unrelated response timer.
+    await expect(action).toHaveCount(1);
+    await expect(action).toBeVisible();
     const feedback = await observeAdminNotifications(page);
-    const result = page.waitForResponse(response => callsLivewireMethod(response.request(), 'commitPublication'));
-    await state.getByRole('link', { name: 'Commit', exact: true }).click();
-    expect((await result).ok()).toBe(true);
+    const [result] = await Promise.all([
+        page.waitForResponse(response => callsLivewireMethod(response.request(), 'commitPublication')),
+        action.click(),
+    ]);
+    expect(result.ok()).toBe(true);
     await expect(state).toHaveAttribute('data-publication-commit', 'disabled', { timeout: 30_000 });
     await expect.poll(async () => (await feedback()).some(message => message.status === 'success')).toBe(true);
     expect((await feedback()).filter(message => message.status === 'danger')).toEqual([]);
