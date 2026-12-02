@@ -1,6 +1,6 @@
 # Analytics contract
 
-This document defines the application boundary for privacy-conscious analytics. Matomo runtime/topology is owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform); this repository owns tracking integration, reporting behavior and application-local operational aggregates. Current implementation observations were source-checked at `dev@47f1b084a80f05b12407bcfa42e439e8dcec447b`; they do not establish active deployment flags, actual reporting availability or legal/privacy acceptance.
+This document defines the application boundary for privacy-conscious analytics. Matomo runtime/topology is owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform); this repository owns tracking integration, reporting behavior and application-local operational aggregates. Current implementation observations were source-checked at `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`; they do not establish active deployment flags, actual reporting availability or legal/privacy acceptance.
 
 ## Source of truth
 
