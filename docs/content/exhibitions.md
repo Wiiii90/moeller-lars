@@ -1,6 +1,6 @@
 # Exhibition editorial contract
 
-**Source evidence:** Venue/Organizer inheritance, override and Hide controls, date-free Vernissage values, Stage preview and the shared calendar were inspected against `dev@14a3713e402936a5f047c720e89a5852571db752` (1 December 2026); earlier historical migration and gallery-ordering sections retain their previously pinned source review. No database migration, browser, native test or public runtime operation was executed in this Docs workstream.
+**Source evidence:** Venue/Organizer inheritance, override and Hide controls, date-free Vernissage values, Stage preview and the shared calendar were inspected against `dev@14a3713e402936a5f047c720e89a5852571db752` (1 December 2026); earlier historical migration and gallery-ordering sections retain their previously pinned source review. No database migration, browser, native test or public runtime operation was executed in this Docs workstream. The integrated Testing source retains the date-free/non-expiring Vernissage, protected Stage-only unsaved target and seven Override/Hide contracts; the older Testing documentation about `show_vernissage`, expiry, general draft Preview and per-field Publish icons is superseded. The accepted executable transfer is documented in [Issue #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351); it is not a new integrated-candidate run.
 
 The Exhibitions Journal uses the canonical `Exhibition` model,
 `ExhibitionEditorialService`, `JournalEntryEditorSchema` and public
