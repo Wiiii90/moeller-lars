@@ -46,12 +46,22 @@ function verifyNavigationStage(string $source, string $stage, string $manifestFi
     }
 
     $expected = [];
+    $expectedDirectories = [];
+    $recordDirectory = static function (string $directory) use (&$expectedDirectories): void {
+        while ($directory !== '.') {
+            $expectedDirectories[$directory] = true;
+            $directory = dirname($directory);
+        }
+    };
     foreach ($manifest['directories'] as $directory) {
         requireStage(is_string($directory) && relativeStagePath($directory)
             && (str_starts_with($directory, 'vendor/') || $directory === 'vendor'
                 || str_starts_with($directory, 'public/build/') || $directory === 'public/build'),
             'Unexpected input directory.');
-        requireStage(is_dir($source.'/'.$directory) && realpath($source.'/'.$directory) === $source.'/'.$directory, 'Redirected source directory.');
+        if ($copy) {
+            requireStage(is_dir($source.'/'.$directory) && realpath($source.'/'.$directory) === $source.'/'.$directory, 'Redirected source directory.');
+        }
+        $recordDirectory($directory);
         stageDirectory($stage, $directory, $copy);
     }
     foreach ($manifest['files'] as $entry) {
@@ -65,12 +75,15 @@ function verifyNavigationStage(string $source, string $stage, string $manifestFi
         $expected[$path] = $hash;
         $input = $source.'/'.$path;
         $output = $stage.'/'.$path;
-        requireStage(is_file($input) && realpath($input) === $input && hash_file('sha256', $input) === $hash, 'Original source byte mismatch.');
         $parent = dirname($path);
         if ($parent !== '.') {
+            $recordDirectory($parent);
             stageDirectory($stage, $parent, $copy);
         }
         if ($copy) {
+            requireStage(is_file($input) && realpath($input) === $input, 'Redirected or missing source file.');
+            // Verify the actual copied bytes against the independently hashed
+            // host manifest, not just against a second read of the source.
             requireStage(! file_exists($output) && ! is_link($output) && copy($input, $output), 'Cannot copy input file.');
             requireStage(chmod($output, 0644 | (fileperms($input) & 0111)), 'Cannot preserve executable bits.');
         }
@@ -80,25 +93,34 @@ function verifyNavigationStage(string $source, string $stage, string $manifestFi
         'resources/views/filament/generated/analytics-world-map.blade.php'] as $required) {
         requireStage(isset($expected[$required]), 'Missing mandatory comparison input.');
     }
+    $recordDirectory($runtime);
     stageDirectory($stage, $runtime, $copy);
     requireStage(scandir($stage.'/'.$runtime) === ['.', '..'], 'Runtime mountpoint is not empty.');
 
     // Verify the exact file set, including unexpected or redirected entries.
     $actual = [];
+    $actualDirectories = [];
     $iterator = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($stage, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::SELF_FIRST,
     );
     foreach ($iterator as $item) {
         requireStage(! $item->isLink() && ($item->isDir() || $item->isFile()), 'Unexpected staged entry.');
+        $relative = substr($item->getPathname(), strlen($stage) + 1);
         if ($item->isFile()) {
-            $actual[] = substr($item->getPathname(), strlen($stage) + 1);
+            $actual[] = $relative;
+        } else {
+            $actualDirectories[] = $relative;
         }
     }
     sort($actual, SORT_STRING);
     $expectedPaths = array_keys($expected);
     sort($expectedPaths, SORT_STRING);
     requireStage($actual === $expectedPaths, 'Staged file set differs from manifest.');
+    sort($actualDirectories, SORT_STRING);
+    $expectedDirectoryPaths = array_keys($expectedDirectories);
+    sort($expectedDirectoryPaths, SORT_STRING);
+    requireStage($actualDirectories === $expectedDirectoryPaths, 'Staged directory set differs from manifest.');
 
     return [
         'candidate' => $manifest['candidate'],

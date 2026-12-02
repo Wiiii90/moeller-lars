@@ -538,12 +538,20 @@ try {
                         $runtimeMounts.Count -ne 1 -or $runtimeMounts[0].Type -cne 'bind' -or $runtimeMounts[0].RW -ne $true) {
                         throw 'Comparison server mount contract mismatch.'
                     }
+                    # Inspect actual Linux filesystem types, without retaining
+                    # mount source paths or the container inspection document.
+                    $filesystemTypes = @(docker exec $browserServer stat -f -c '%T' $containerApp $containerRoot)
+                    if ($LASTEXITCODE -ne 0 -or $filesystemTypes.Count -ne 2 -or
+                        @($filesystemTypes | Where-Object { $_ -cnotmatch '^[A-Za-z0-9._/-]{1,48}$' }).Count -ne 0) {
+                        throw 'Cannot identify comparison filesystem types.'
+                    }
                     $comparisonEvidence = [ordered]@{
                         format = 'navigation-source-comparison-v1'; candidate = $sourceSha
                         app_image = $probeExpectedImage; database_image = $probeDatabaseImage
                         inputs_sha256 = $probeInputHash; input_files = $probeInputCount
                         app_mount = $expectedType; app_read_only = $true; runtime_mount = 'bind'
                         runtime_writable = $true; client = 'Windows'; verified_after = $false
+                        app_filesystem = $filesystemTypes[0]; runtime_filesystem = $filesystemTypes[1]
                     }
                     $comparisonEvidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-comparison.json') -Encoding utf8
                 }
