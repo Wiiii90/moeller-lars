@@ -253,7 +253,7 @@ test('Gallery Working reorder reaches Preview first and anonymous Public card or
     );
     await expect.poll(gridOrder).toEqual(original);
     const card = grid.getByRole('article').filter({
-        has: grid.getByRole('button', { name: 'Preview ' + original[1], exact: true }),
+        has: page.getByRole('button', { name: 'Preview ' + original[1], exact: true }),
     });
     const id = Number(await card.getAttribute('wire:sort:item'));
     expect(Number.isSafeInteger(id) && id > 0).toBe(true);
