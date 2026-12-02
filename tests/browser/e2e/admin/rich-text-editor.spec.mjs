@@ -348,7 +348,41 @@ test('Rich Text toolbar edits a real table and persists colors, spacing and undo
     await hex.press('Enter');
     await expect(editable.locator('[data-color="#3265ac"]')).toHaveCount(1);
 
-    await shell.getByRole('button', { name: 'Line spacing', exact: true }).click();
+    // Directly switch tools: do not dismiss the color panel, force a
+    // click, or substitute keyboard activation to hide a pointer defect.
+    const spacingTool = shell.getByRole('button', { name: 'Line spacing', exact: true });
+    try {
+        await spacingTool.click();
+    } catch (error) {
+        // Retain only structural geometry in the sanitized failure message.
+        // No document text, field values, cookies or session data.
+        const geometry = await spacingTool.evaluate(target => {
+            const rect = element => {
+                if (!element) return null;
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return { x, y, width, height };
+            };
+            const bounds = target.getBoundingClientRect();
+            const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            const editor = target.closest('.admin-rich-text-editor-shell');
+            const colorTool = editor?.querySelector('[aria-label="Text color"]');
+            const colorPanel = editor?.querySelector('.admin-rich-text-popover[aria-label="Text color"]');
+            return {
+                viewport: { width: innerWidth, height: innerHeight },
+                spacing: rect(target),
+                colorTool: rect(colorTool),
+                colorPanel: rect(colorPanel),
+                colorPanelOpen: colorPanel?.matches(':popover-open') ?? false,
+                scrollport: rect(target.closest('.fi-modal-content, .admin-visual-stage__field-scroll')),
+                hitTag: hit?.tagName ?? null,
+                hitInsideColorPanel: Boolean(colorPanel?.contains(hit)),
+                hitInsideTarget: Boolean(target.contains(hit)),
+            };
+        }, undefined, { timeout: 2000 }).catch(() => null);
+        throw new Error(error.message + '\nRich Text toolbar hit-test geometry: ' + JSON.stringify(geometry), { cause: error });
+    }
+    await expect(panel(modal, 'Text color')).toBeHidden();
+    await expect(visiblePanels(modal)).toHaveCount(1);
     await panel(modal, 'Line spacing').getByRole('combobox', { name: 'Line spacing' })
         .selectOption('2.0');
     await expect(editable.locator('[data-artist-line-spacing="2.0"]')).toHaveCount(1);
