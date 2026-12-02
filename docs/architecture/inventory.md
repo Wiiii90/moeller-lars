@@ -2,7 +2,7 @@
 
 This reference identifies the source inventory methods and the engineering boundaries they support. It is not a second application specification. Use [system architecture](../ARCHITECTURE.md), [Data Model](../DATA-MODEL.md) and the [architecture index](README.md) for the maintained design.
 
-**Selected application source:** `dev@9cae29e7bc01b17877781331568f28942163dd6c` (2 December 2026). Native operator inventory and relationship checks reported 295 PHP files/types, 29 models, 162 migrations and 801 structural edges without skipped files. Generated outputs await integration. These are source measurements, not runtime coverage.
+**Selected application source:** `dev@9cae29e7bc01b17877781331568f28942163dd6c` (2 December 2026). Native operator inventory and relationship checks reported 295 PHP files/types, 29 models, 162 migrations and 801 structural edges without skipped files. Generated outputs are published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. These are source measurements, not runtime coverage.
 
 ## 1. Domain modules and authoritative owners
 

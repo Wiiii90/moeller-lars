@@ -2,7 +2,7 @@
 
 This technical reference combines the current generated UI inventory with source-checked orchestration; historical observations are explicitly labeled. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; a source-composition graph does not establish a runtime route or permission model.
 
-**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers are historical. The operator's native `--write`/`--check` at `dev@9cae29e7bc01b17877781331568f28942163dd6c` on 2 December 2026 confirmed **9 Filament Pages, 23 Concerns, 3 Livewire components, 23 trait uses and 68 literal Actions**. The refreshed [UI inventory](generated/ui-surfaces.json) and [composition graph](generated/ui-composition.mmd) await publication. No browser or database execution is implied.
+**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers are historical. The operator's native `--write`/`--check` at `dev@9cae29e7bc01b17877781331568f28942163dd6c` on 2 December 2026 confirmed **9 Filament Pages, 23 Concerns, 3 Livewire components, 23 trait uses and 68 literal Actions**. The refreshed [UI inventory](generated/ui-surfaces.json) and [composition graph](generated/ui-composition.mmd) were published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. No browser or database execution is implied.
 
 ## Historical Page declarations and routes
 
@@ -55,7 +55,7 @@ php scripts/generate-architecture-ui-surfaces.php --write
 php scripts/generate-architecture-ui-surfaces.php --check
 ```
 
-The operator executed both commands successfully against the 2 December source above. The previous 34-unit catalog is historical; the generated outputs must be transferred and checked on the accepted candidate. The actual registered routes, interaction and diagram rendering remain separate gates.
+The operator executed both commands successfully against the 2 December source above. The previous 34-unit catalog is historical; the generated outputs were transferred and will be rechecked in the full qualification. The actual registered routes, interaction and diagram rendering remain separate gates.
 
 ## Pages Edit: title, navigation label and true no-op
 

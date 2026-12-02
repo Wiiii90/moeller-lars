@@ -2,7 +2,7 @@
 
 **Current source-only reconciliation:** `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), read from [`routes/web.php`](../../routes/web.php), [`bootstrap/app.php`](../../bootstrap/app.php), [`AdminPanelProvider`](../../app/Providers/Filament/AdminPanelProvider.php), [`AppServiceProvider`](../../app/Providers/AppServiceProvider.php), [`User`](../../app/Models/User.php), and [`resources/js/app.js`](../../resources/js/app.js). This is **not** an executed Laravel route list, authentication test or browser/network capture.
 
-**Current curated artifact:** [`runtime-entrypoints.json`](runtime-entrypoints.json) has been reconciled against `dev@9cae29e7bc01b17877781331568f28942163dd6c` with 32 literal GET/POST declarations, source lines, controllers/actions and the named Public Livewire-CSP closure. The checker now accounts for the protected Preview and authenticated Admin upload prefixes. The previous native 21-route check is historical; the corrected 32-route catalog requires a native check on the selected source.
+**Current curated artifact:** [`runtime-entrypoints.json`](runtime-entrypoints.json) has been reconciled against `dev@9cae29e7bc01b17877781331568f28942163dd6c` with 32 literal GET/POST declarations, source lines, controllers/actions and the named Public Livewire-CSP closure. The checker now accounts for the protected Preview and authenticated Admin upload prefixes. The previous native 21-route check is historical; the corrected 32-route catalog passed the operator's native check on 2 December 2026 after the prefix correction.
 
 ## Current literal Web route map
 
@@ -83,4 +83,4 @@ php scripts/check-architecture-routes.php --self-test
 php scripts/check-architecture-routes.php --check
 ```
 
-The operator's 2 December native check at 9cae29e7 reported 32 source declarations versus the old 21-row manifest. The source-reconciled replacement and prefix correction above address that known mismatch; their native check remains pending. Independent authenticated HTTP, contact, Preview, TDM/CSP headers, media bytes/Range, Laravel dynamic route list, SPA Back/Forward, MFA and proxy behavior still require their own isolated tests. No CI, deployment or connected Production/Validation data access was performed.
+The operator's 2 December native check at 9cae29e7 reported 32 source declarations versus the old 21-row manifest. The source-reconciled replacement and prefix correction above address that known mismatch; the subsequent native check passed: 32 literal routes across all seven groups, with the corrected six-route upload group and ten-route Preview group. Independent authenticated HTTP, contact, Preview, TDM/CSP headers, media bytes/Range, Laravel dynamic route list, SPA Back/Forward, MFA and proxy behavior still require their own isolated tests. No CI, deployment or connected Production/Validation data access was performed.
