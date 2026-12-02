@@ -1,6 +1,6 @@
 # Analytics contract
 
-This document defines the application boundary for privacy-conscious analytics. Matomo runtime/topology is owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform); this repository owns tracking integration, reporting behavior and application-local operational aggregates.
+This document defines the application boundary for privacy-conscious analytics. Matomo runtime/topology is owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform); this repository owns tracking integration, reporting behavior and application-local operational aggregates. Current implementation observations were source-checked at `dev@47f1b084a80f05b12407bcfa42e439e8dcec447b`; they do not establish active deployment flags, actual reporting availability or legal/privacy acceptance.
 
 ## Source of truth
 
@@ -28,13 +28,15 @@ MATOMO_REPORTING_ENABLED=true
 
 with a restricted read-only Reporting API identity. This allows dashboard review without recording Validation browser traffic as Production human traffic.
 
-Reporting credentials/tokens remain server-side secrets and are never exposed to browser code or committed to Git.
+The two flags independently fall back to the legacy `MATOMO_ENABLED` only when their respective current setting is absent. [MatomoConfiguration](../../app/Domain/Analytics/MatomoConfiguration.php) validates an absolute base URL, a positive Site ID and, for server reporting, a nonempty API token. Production requires HTTPS; Public content security policy (CSP) additionally requires an HTTPS origin for enabled tracking. The production entrypoint still tests only the legacy enable flag: see the [runtime boot discrepancy](../architecture/application-runtime-boundaries.md#matomo-boot-validation-versus-current-feature-flags).
+
+Reporting credentials/tokens remain server-side secrets and must never be exposed to browser code or committed to Git. The public layout emits the base URL and Site ID only when browser tracking is configured and the request is not an artist Preview; `resources/js/matomo.js` then loads the tracker and enables link tracking and a 15-second heartbeat. This is separate from the protected Validation environment's runtime tracking flag.
 
 ## Failure isolation
 
 A Matomo **network outage or Reporting API failure** must not prevent public page rendering, Contact submission correctness, admin authentication, ordinary editorial work or Media/Storage/Page operations. Reporting uses bounded timeouts and caching; failures may produce unavailable/stale metrics without taking down the admin dashboard.
 
-A malformed **enabled tracking configuration** is different. At inspected `dev@11f7e101`, `SecurityHeaders` rejects an absent/invalid/non-HTTPS Matomo origin while constructing Public CSP **after** the downstream request handler. An authorized Contact POST can therefore persist or send a message before its HTTP response fails. This is a [source-only negative case](../architecture/public-security-privacy-boundaries.md#7-fachlicher-source-abschluss-public-read-csp-und-auslieferungsgrenzen), not observed Production behavior or acceptable failure isolation. Configuration preflight, retry/deduplication and actual HTTP tests remain open on `dev`/`testing`; weakening the strict CSP is not a fix.
+A malformed **enabled tracking configuration** is different. Reconfirmed in current `SecurityHeaders`: it rejects an absent/invalid/non-HTTPS Matomo origin while constructing Public CSP **after** the downstream request handler. A valid Contact POST can therefore persist or send a message before its HTTP response fails. This is a [source-only negative case](../architecture/public-security-privacy-boundaries.md#2-response-headers-strict-public-csp-and-protected-preview), not observed Production behavior or acceptable failure isolation. The layout also validates tracking configuration before emitting it. Configuration preflight and actual HTTP regression tests remain open on `dev`/`testing`; weakening the strict CSP is not a fix.
 
 ## Human event taxonomy
 
@@ -75,7 +77,9 @@ Supported aggregate reporting includes, where Matomo provides it:
 - downloads/outbound links/site search where available;
 - artist interaction events and content attention.
 
-The Behavior detail view projects the behavior sections already included in the normal bulk Reporting API response; switching to that report does not add another Matomo request.
+[MatomoReportingClient](../../app/Domain/Analytics/MatomoReportingClient.php) sends one bounded `API.getBulkRequest` form POST with the server-side token per live range fetch. Its schema-versioned fresh/stale cache is keyed by Site ID and range preset. Defaults are a five-second request timeout, 600-second fresh cache and 86,400-second stale cache (configurable within the validation bounds in MatomoConfiguration). A fresh hit avoids a remote request; on live failure a compatible retained stale report is returned as stale, otherwise reporting becomes unavailable. Disabled reporting does not fetch reports. The current visit summary is required; individual missing optional reports are recorded in `report_availability` and warnings, not presented as observed zeroes.
+
+The seven detail views (Content, Geography, Acquisition, Behavior, Interactions, Artwork and Technology), search and pagination project the already loaded report. Changing the range reloads it; switching detail views does not issue another Matomo request. Detail tables support 25, 50 and 100 rows per page of the returned bounded aggregate set, not unbounded remote browsing. For environment changes, do not transfer the disposable reporting cache or assume a Site ID identifies the same Matomo instance: cache keys do not incorporate the base URL. Clear/rebuild this state through the approved environment transition rather than treating a cached result as proof of the new connection.
 
 Human analytics and local operational health remain visually/conceptually distinct.
 
@@ -84,7 +88,7 @@ Matomo may not provide every metric for every arbitrary range. In particular, ra
 ## Data minimization
 
 - No clear-IP visitor list in the artist admin.
-- Query strings are removed/reduced before public-path labels are displayed where they could contain unnecessary data.
+- Reporting labels are normalized for display: content URLs become paths, external URLs become host/path, and ordinary nonempty suffixes beginning with `?` or `#` are stripped where the normalizer can do so. This is not a universal secret scrubber or collection-time filter. The browser tracker currently passes `window.location.href` as the custom URL; the actual tracker/server-side exclusion of unnecessary query parameters and other personal data must be verified before an enabled rollout. Do not equate dashboard label sanitization with Matomo retention or anonymization.
 - Do not add fingerprinting to improve device/user accuracy.
 - Raw IP/user-agent/security logs, when operationally required, remain in bounded infrastructure logging rather than being copied into editorial analytics tables.
 - Contact form data is not analytics payload.

@@ -34,16 +34,16 @@ Meaningful legacy ALT semantics are preserved where valid, but current runtime a
 
 ## Rich Text media canonicalization
 
-Current canonical Rich Text embedded-image syntax is Markdown `media:<id>` through `RichTextMediaReference`.
+Canonical embedded-image identity is the `MediaAsset` ID, not a second upload or a URL. `RichTextMediaReference` recognizes both retained Markdown `media:<id>` images and current visual HTML image nodes with numeric `data-id`. `RichTextDocument::forEditor()` converts historical Markdown to visual editor content without rewriting stored content merely on open. The [Rich Text contract](../content/rich-text.md) owns current rendering and editorial behavior.
 
 Legacy Journal inline-media runtime tokens/roles are migration evidence only.
 
-Forward Journal canonicalization must:
+The historical forward Journal inline-role/token canonicalization must:
 
 - recognize only the exact reviewed legacy token form;
 - resolve each token unambiguously to its canonical MediaAsset;
 - abort on missing/duplicate/unresolved/orphan evidence;
-- replace occurrences with central Markdown references;
+- replace occurrences with the source-era central Markdown references (still readable by the current application);
 - remove legacy inline Journal media rows after successful resolution;
 - verify no runtime inline role/token remains;
 - preserve structured Cover/Gallery usages independently.
@@ -56,7 +56,7 @@ Legacy Gallery display order is reconciled into explicit target positions. Equal
 
 When authoritative ordering cannot be established, migration records an explicit reviewed/editorial exception. After import, **artist-approved persisted Validation order** is the final target even when intentionally different from historical Legacy order.
 
-The Home candidate/winner for the reviewed snapshot reconciles with approved source behavior while current runtime uses explicit Gallery eligibility and Artwork date/tie-break semantics.
+The legacy Home winner is source-era accounting (`featured_on_home`), not a runtime selector. Current protected Home can render any allowed Page type; Hero Artworks uses the configured source/ranking/display strategy independently of that marker.
 
 ## Vita/CV and Exhibition source accounting
 
@@ -140,9 +140,9 @@ Migration preserves reviewed contact/profile data while normalizing it into:
 
 ## Canonical Site Node projection
 
-Runtime types are Home, Gallery, Journal, Custom Page and Navigation Node.
+Runtime types are Gallery, Journal, Custom Page and Navigation Node. Home is a protected `SiteSection` identity (`is_home`), not a fifth type; it must render a public page, remain published and top-level, have no slug, and cannot be deleted. A Standard Gallery requires its Artwork collection; Hero Artworks Galleries do not imply an additional imported Artwork collection.
 
-Reconciliation requires exactly one Home; one matching Gallery Site Node per migrated Gallery persistence row; valid Gallery hierarchy; Custom Page placement for migrated CV/Vita; Journal Blog/Exhibitions placement/settings/ownership; structural-only Navigation Nodes where required; no standalone Contact node requirement.
+Reconciliation requires exactly one Home; one matching Standard Gallery Site Node per migrated Gallery persistence row; valid Gallery hierarchy; Custom Page placement for migrated CV/Vita; Journal Blog/Exhibitions placement/settings/ownership; structural-only Navigation Nodes where required; no standalone Contact node requirement. A component-owned editor Page is identified by its owning Custom Page's persisted component reference, not a second ownership flag. Ordinary child Pages and component-owned editor children must not be conflated when verifying hierarchy. See the [data model](../DATA-MODEL.md) for the current model.
 
 ## Custom Page and Journal integrity
 
@@ -154,7 +154,7 @@ Missing required settings are not repaired at read time through silent fallback 
 
 ## Fresh import versus protected canonical data
 
-A clean-database Legacy import remains repeatable for source/provenance rehearsal; it is **not** the required Production-content source once the artist has curated Validation.
+A clean, isolated Legacy import is a useful historical source/provenance rehearsal only with compatible source-era schema/tooling or an explicitly corrected current importer. It is **not** the required Production-content source once the artist has curated Validation. The current legacy command compatibility blockers are listed under [Validation output](#validation-output).
 
 Once reviewed data exists in protected Validation/Production:
 
@@ -177,21 +177,7 @@ Historical migrations must preserve the schema/domain contract that existed when
 
 This rule keeps clean-database reconstruction deterministic without treating old migrations as runtime authority.
 
-**Known current violation (not an exception to the rule):** the historical
-[`2026_09_15_000001_add_restorable_publication_versions.php`](../../database/migrations/2026_09_15_000001_add_restorable_publication_versions.php)
-imports `App\Domain\Publication\PublicationSnapshot` and uses the
-mutable current `PublicationSnapshot::TABLES` in `up()`-time snapshot
-backfill, `schemaHash()` and `snapshotHash()`. The original Publication
-migration had **16** tracked tables (including retired `cv_entries`),
-whereas the current runtime constant has **15**. Thus this historical
-step does **not** currently satisfy the self-containment invariant.
-This is a source-confirmed **migration-evolution risk**, not evidence
-that a particular `migrate:fresh` run failed. Do not patch historical
-tables on the `docs` workstream or change snapshot/hash values by
-guessing; a separately authorized and isolated migrated PostgreSQL
-reconstruction must establish the correct historical behavior first.
-See [schema evolution](../architecture/schema-evolution.md#konkreter-quellenkonflikt-noch-nicht-bereinigt).
-
+**Resolved source violation:** The [September restorable-version migration](../../database/migrations/2026_09_15_000001_add_restorable_publication_versions.php) now defines its original ordered `TRACKED_TABLES` locally and uses it for row capture and both hashes at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. Its former dependency on mutable runtime membership caused the original frozen clean-migration failure. The [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) owns the exact failure, integrated repair and scoped Testing evidence. Do not modify recorded history or infer an executed integrated qualification or actual artist-state recovery.
 
 ## Legacy evidence and internal schema retirement
 
@@ -205,15 +191,23 @@ Historical migrations continue to mention `blog_settings` because they must reco
 
 Legacy PHP/query URLs are evidence, not blanket compatibility surface.
 
-Current typed routes include Home `/`, Gallery/Journal/Custom `/{section-slug}`, Journal entry `/{section-slug}/{entry-slug}`, Artwork `/artworks/{slug}`; Navigation Nodes have no public URL.
+Current typed routes include Home `/`, Gallery/Journal/Custom `/{section-slug}`, Blog entry `/{section-slug}/{entry-id}`, Home Blog entry `/journal-entries/{entry-id}` and Artwork `/artworks/{slug}`; Group Nodes have no public Page URL. `PublicSiteSectionController` resolves numeric Blog IDs first, falls back to retained historical slugs within the selected Blog Journal, and redirects successful noncanonical requests to the numeric identity. Exhibitions use their Journal Page rather than this Blog detail route. Current routing and public eligibility remain owned by the [Public website contract](../public/site.md), not by the legacy route inventory.
 
 No standalone Contact route is required merely because legacy content had Contact semantics.
 
 ## Validation output
 
-`php artisan legacy:validate <manifest>` is read-only reconciliation for the reviewed source snapshot. It makes counts, checksum/provenance, ordering, Site Node projection, Vita/CV/Exhibition accounting, route checks, warnings and reviewed exceptions visible.
+The existing `php artisan legacy:validate <manifest>` command aggregates the historical manifest comparison, portrait comparison and SiteSection projection checks. Its intended scope includes source/target counts, field/order equality, same-date groups, original checksum/provenance and the legacy Home marker. Its JSON result contains source/target counts and errors, not an HTTP/browser crawl or a complete reconciliation of reviewed artist exceptions.
 
-No unexplained discrepancy is silently normalized; a deliberately approved Validation edit is a reviewed source-to-final difference rather than automatically a failed source import.
+**Remaining tooling compatibility boundaries (rechecked at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`; not executed):**
+
+- [CV retirement migration](../../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) drops `public.cv_entries` and `committed.cv_entries` after converting applicable historical CV lists. Yet [LegacyMigrationValidator](../../app/Domain/Migration/LegacyMigrationValidator.php) queries `cv_entries` directly; [LegacyProfileTargetResolver](../../app/Domain/Migration/LegacyProfileTargetResolver.php) resolves portrait ownership via the retained `CvEntry` model/table. [LegacyPublicCvImporter](../../app/Domain/Migration/LegacyPublicCvImporter.php) also requires that retired table and updates obsolete `vita`/`exhibitions` SiteSection types. On a schema with retirement applied, these paths cannot be treated as compatible current-schema import/validation.
+- [SiteSectionMigrationValidator](../../app/Domain/Migration/SiteSectionMigrationValidator.php) now counts protected Home by `is_home`, selects only Standard Galleries for category mapping, and resolves parents among all Site Sections. It still rejects a Standard Gallery whose parent itself has a parent and requires exactly one Standard Gallery per category; this narrower legacy projection is not a comprehensive current hierarchy integrity check. The removed constant and Hero-without-category defects are corrected.
+- The manifest validator compares each migrated Gallery's original `show_on_home` to **every** Hero configuration and enforces exact source-era fields, positions and batch counts. That is historical replay comparison, not approval of independent Hero choices or subsequent artist-curated changes. Its `home` output compares the historical marker, not the rendered root.
+
+Before depending on a current-schema Legacy replay/validator result for a cutover gate, the Dev/Testing owners must reconcile the obsolete commands against the actual schema and verify in an isolated compatible database. Do not revive removed tables, constants or parallel runtime stores simply to make the old command pass. No execution of the remaining Legacy import/validation paths is claimed; the SiteSection repair is integrated source.
+
+For the approved Validation-derived target, retain source accounting and explicitly reviewed source-to-final deltas; no unexplained discrepancy is silently normalized. The source-era exact equality check is neither sufficient nor an appropriate automatic rejection of approved edits. The [migration plan](plan.md) and [#209](https://github.com/Wiiii90/moeller-lars/issues/209) own the independent target reconciliation gate.
 
 ## Acceptance boundary
 
@@ -232,5 +226,5 @@ Secrets/private dumps/authoritative private media must not appear in Git, migrat
 
 ## Artist-curated Validation protection (current source boundary)
 
-The current forward migration sources for rights artifacts, Gallery settings and Global Public Appearance were reviewed at `dev@434975e1bd09`; **the migrations were not run** in this documentation update. Local synthetic data are not a substitute for the artist's curated Validation content. Validation may hold cutover-relevant originals, editorial fields and Publication history: no reset, recreation, test seed, destructive backfill or migration execution without a separately approved deployment/cutover plan and verified backups. A physical `pg_catalog` audit is to run only against a distinct freshly migrated disposable PostgreSQL database. This clarifies the existing cutover invariant; it is not a new permission to operate on Validation.
+The earlier forward migration source review for rights artifacts, Gallery settings and Global Public Appearance was pinned to `dev@434975e1bd09`. The site identity, route, Rich Text reference and historical Publication-backfill corrections above were source-checked at `dev@280b3e4bee1a42f1f2075f4106b8b71293e38070`; **no migration was run** in either documentation review. Local synthetic data are not a substitute for the artist's curated Validation content. Validation may hold cutover-relevant originals, editorial fields and Publication history: no reset, recreation, test seed, destructive backfill or migration execution without a separately approved deployment/cutover plan and verified backups. A physical `pg_catalog` audit is to run only against a distinct freshly migrated disposable PostgreSQL database. This clarifies the existing cutover invariant; it is not a new permission to operate on Validation.
 

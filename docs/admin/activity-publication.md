@@ -23,11 +23,23 @@ The publication boundary defines where an Activity is shown:
 - only current, uncommitted Activities may expose individual Undo;
 - committed Activities never expose individual Undo; historical reversal happens only through whole-Commit Restore/Revert.
 
+### Editorial edit display groups (current source)
+
+**Current source through `dev@8ffcc2b1` (1 December 2026):** The existing [`AdminActivityFeed`](../../app/Filament/Support/AdminActivityFeed.php) still projects **one logical Activity row for each eligible non-ordering Audit**, including its own ID, canonical Change/Details and optional safe Undo receipt. [`AdminActivityPresentation::editGroupKey()`](../../app/Domain/Admin/AdminActivityPresentation.php) provides **presentation-only** grouping for `*.updated`/`*.slug_changed` actions with an actual actor, entity type and entity ID. [`Activity::getViewData()`](../../app/Filament/Pages/Activity.php) calls `adjacentGroups(activity, 'edit_group_key')` on the **already filtered and paginated** current Activity rows. **Only consecutive** edits of the same actor/object form one visible collapsed group; an unrelated action, different object or actor, and a page/filter boundary interrupt the group. Grouping does **not** infer a fixed time window and does **not** rewrite or delete the underlying `audit_events`.
+
+[`activity.blade.php`](../../resources/views/filament/pages/activity.blade.php) renders a group header with one canonical short target title and **count of actual member Activities**. Header Details expands/collapses the members; **header Undo is disabled** because there is no one invented group inverse. Each expanded member retains its **own** Details, valid Undo eligibility, actor/time and Publication state. The header checkbox toggles **the individual visible Audit IDs** with mixed/fully-selected state; selection-based Undo remains the existing per-receipt action rather than one fabricated atomic group rollback. Showing a group does not make an otherwise ineligible receipt valid.
+
+**This is different from the persisted Ordering projection immediately below.** Repeated Drag/Move commands use their real contiguous Ordering scope/actor/Before→After chain, with one stored representative and sometimes one net Undo receipt; a series of field edits merely shares one on-screen summary. Activity calendar/timeline and Commit linkage count the genuine underlying events **after canonical Ordering folding**, not one extra event per collapsed edit group. The [Notification contract](notifications.md#dashboard-notification-grouping-adjacent-identity-not-a-time-window-guess) owns a separately rendered, similarly adjacent mailbox grouping policy; it is **not** the Activity database or an automatic Notification write.
+
+**Acceptance not executed:** adjacent versus interrupted edits, same label on different objects, mixed actors, filtered/page boundaries, zero/one/many Undo receipts, group-select indeterminate state and affected member detail/undo after a Commit. Browser/DB checks remain Testing-owned.
+
 ### Ordering Activity grouping
 
 Ordering can generate many persisted mutations during one editing sequence. To avoid hundreds of rows for routine reordering, ordering events are structurally grouped by actor, action and stable ordering scope.
 
 The grouping is state-continuous and publication-bounded, never timer-, debounce- or burst-based:
+
+**Frozen-source precision:** the projector locks the latest projection for the same scope and action, then requires matching actor, exact Before→After continuity and an uncommitted last Audit event. Unlike display grouping, unrelated Activity rows outside that scope/action do not automatically interrupt this chain.
 
 - the projection stores the canonical starting and latest ordering sequences plus the number of raw reorder operations;
 - the latest event in the projection represents that whole ordering Activity in the current Activity view and later inside Commit details;
@@ -38,22 +50,6 @@ The grouping is state-continuous and publication-bounded, never timer-, debounce
 - an ordering Undo receipt exists only when applying the projection inverse would currently change state safely. A grouped identity Activity remains visible but naturally has nothing to Undo.
 
 The projection never rewrites or deletes `audit_events`; it only controls how multiple raw ordering mutations are represented as one visible Activity.
-
-
-### Ordinary editorial-edit grouping
-
-Unlike the ordering-specific stored projection above, successive eligible
-editorial edits of one object by the same actor are grouped **only for reading**
-in the current Activity table. Different fields may belong to the same
-consecutive group, but an intervening unrelated event breaks the sequence.
-There is no timer threshold, and every original Audit event is preserved.
-
-The collapsed row can expand into ordinary Activity rows within the existing
-table columns. Each child retains its own Details, eligible Undo receipt and
-selection identity; group selection selects only the underlying event ids.
-The group header does **not** perform a blanket Undo. The separately governed
-ordering projection, publication boundaries, and immutable Commit history
-remain unchanged.
 
 Activity uses the shared `AdminActivityFeed` read model. Its visible projection has four explicit semantic fields before the ordinary actor/time/publication context:
 
@@ -83,7 +79,7 @@ Calendar and clock are not decorative secondary controls.
 - Clicking a calendar day applies the actual Activity/Commit date filter for the active view.
 - Clicking an hour applies that hour in addition to the selected date.
 - Date/Time are reflected in the normal filter toolbar and can be cleared there.
-- The Activity timeline counts the same logical current Activities shown by the table, including grouped ordering Activities rather than raw reorder-event volume.
+- The Activity timeline counts **real logical current Audit Activities**, including one representative per stored Ordering projection rather than raw reorder-event volume; collapsing several ordinary editorial edits into one **display group** does not change that underlying count.
 - Calendar density retains year context so selecting one day does not collapse the visualization itself.
 
 The top visualization and publication stage is shared context for the active Activity/Commits view. Switching views must not create a second Activity page or a parallel publication surface.
@@ -111,9 +107,7 @@ committed.*    = current LIVE state
 
 `PublicationSnapshot::TABLES` is the closed current tracked-table set. Publication delta is the row-level semantic difference between those two states, ignoring framework-only `created_at`/`updated_at` differences.
 
-`PublicationService::pendingSummary()` is the source of truth for **Pending changes**, and `PublicationService::hasPendingChanges()` derives from that same Working-vs-LIVE comparison with a short-circuit query. Audit-event count is forensic context and must never be used as publication truth.
-
-Commit copies full-row differences into Committed within the existing transaction, deleting changed/removed rows in reverse dependency order and inserting changed/new rows in forward order. It does not truncate Committed; complete historical snapshots and the semantic no-op rule are retained. The canonical mutation buffer and `AttachPublicationState` response header provide the final pending state for ordinary edits and Commit alike, with one browser event for Sidebar and Activity. A failed status read or post-transaction cleanup/notification must not misreport a successful publication as failed. These are current source contracts, not executed multi-session or browser acceptance.
+`PublicationService::pendingSummary()` counts the tracked **Pending changes** for detailed display. `PublicationService::hasPendingChanges()` uses **one short-circuit database query** over the same `PublicationSnapshot::ROW_DIFFERENCE_SQL` across all tracked Working-vs-LIVE tables, rather than recalculating the entire summary for a Boolean control. **Both also account for the separately versioned Media Rights selection pending count.** These two readers must agree on semantic publication state; the Audit-event count is forensic context, never publication truth.
 
 Historical migrations must not import `PublicationSnapshot::TABLES` or other mutable runtime publication constants to define their own past behavior. A migration freezes the publication tables/entity types that existed when that migration was introduced; later changes to the current publication contract are applied by later forward migrations. **Current compliance is not complete:** a known preexisting use of the mutable constant in the September 15 restorable-versions migration is documented under [migration invariants](../migration/invariants.md#historical-migration-self-containment). This is a source-verified outstanding issue, not a reason to rewrite historical migrations without a safe reconstruction.
 
@@ -212,7 +206,7 @@ Restore replaces all current staged work. The confirmation copy must say so expl
 
 `Revert commit` is intentionally available only for the current LIVE Commit and only when its parent is a compatible retained snapshot.
 
-It stages that parent snapshot as Working state. It does not delete the current Commit and it does not publish automatically. Activity passes the confirmed LIVE checkpoint identifier to the domain service, which checks that identifier against current LIVE under the publication lock before replacing Working; a stale selection is rejected.
+It stages that parent snapshot as Working state. It does not delete the current Commit and it does not publish automatically.
 
 Given:
 
@@ -252,7 +246,7 @@ They must not be collapsed into one generic Undo button.
 
 Publication snapshots refer to canonical media rather than copying binaries; the **checkpoint history/recovery root** must remain protected while restorable, and `Free storage` must not erase permanent Commit metadata or the current LIVE/Working restoration source.
 
-The **single media reference, logical deletion, physical cleanup and queued-retry contract** is [MEDIA.md](../media.md#deletion-and-cleanup), backed by its [one source/coverage matrix](../architecture/media-reference-and-cleanup.md#fachlicher-abschluss-reader-symmetrie-zustandsfilter-und-schutzwurzeln). Publication does not define a second media walker or independent physical-file deletion policy.
+The **single media reference, logical deletion, physical cleanup and queued-retry contract** is [MEDIA.md](../media.md#deletion-and-cleanup), backed by its [one source/coverage matrix](../architecture/media-reference-and-cleanup.md#physical-deletion-live-history-working-and-ownership-checks). Publication does not define a second media walker or independent physical-file deletion policy.
 
 ### Optional rights revisions and cleanup outbox (source dev@434975e1bd09)
 
@@ -270,7 +264,7 @@ Those events target the concrete publication Commit when possible and link to th
 
 ## Transactions and locks
 
-Commit, Reset, Restore and Revert use the shared publication advisory lock. Replacement of tracked Working/LIVE tables happens transactionally. Commit must re-evaluate the Working/LIVE difference under that lock; it also takes explicit `SHARE` table locks on tracked Working tables. The **Revert current commit** contract additionally requires that the **specific LIVE head confirmed in the UI** and its parent be read or revalidated **under that same serialization boundary** before Working is replaced. A successful `can_revert` recheck alone is insufficient: the selected checkpoint ID must remain the expected target at the Domain mutation boundary. The present `Activity::performRevertCurrentCommit()` forwards no confirmed checkpoint ID; `PublicationVersionService::stageRevertOfCurrent()` reads LIVE/Parent before the lock and checks only parent restorability after it. These are **two separate source-confirmed target/lock gaps**, not accepted correct behavior. Staging is global Working state; the first successful later Commit consumes the stored context, so a separate stale-source *after* such a Commit is **not** inferred without another specific source path. See the [canonical source/interleaving closure](../architecture/publication-working-operations.md#fachlicher-abschluss-bestätigtes-revert-ziel-locks-und-zweiphasiger-commit).
+Commit, Reset, Restore and Revert use the shared publication advisory lock. Replacement of tracked Working/LIVE tables happens transactionally. Commit must re-evaluate the Working/LIVE difference under that lock; it also takes explicit `SHARE` table locks on tracked Working tables. **Current Revert source (reviewed at `dev@869f5340`) closes the two earlier target/lock gaps:** `Activity::performRevertCurrentCommit(int $confirmedCheckpointId)` forwards the specifically confirmed LIVE Commit identity, and `PublicationVersionService::stageRevertOfCurrent($actor, $expectedLiveCheckpointId)` acquires the common advisory lock **before** resolving LIVE and its parent. If the confirmed ID no longer matches LIVE under lock, it raises a validation error **without replacing Working**. The parent must still be a compatible restorable snapshot. The older source-pinned [Revert interleaving investigation](../architecture/publication-working-operations.md#historical-revert-race-target-selected-before-locking) describes the pre-fix state and must not be used as the current implementation verdict. Staging remains global Working state; a later successful Commit consumes the context. Actual parallel PostgreSQL-session and UI/browser acceptance remain distinct from this source correction.
 
 Unsafe partial restore is not acceptable. If schema validation, FK constraints or snapshot hydration fail, the transaction rolls back rather than using `CASCADE`, silently skipping rows or publishing partial state.
 

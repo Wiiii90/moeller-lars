@@ -2,8 +2,8 @@
     "format": "eloquent-relationships-v1",
     "scope": "Exact Eloquent relations declared in app/Models/*.php; not database foreign-key evidence.",
     "counts": {
-        "models": 26,
-        "relations": 48
+        "models": 30,
+        "relations": 58
     },
     "models": [
         {
@@ -51,6 +51,10 @@
             "path": "app/Models/ContactMessage.php"
         },
         {
+            "name": "CustomPageModule",
+            "path": "app/Models/CustomPageModule.php"
+        },
+        {
             "name": "CustomPageSetting",
             "path": "app/Models/CustomPageSetting.php"
         },
@@ -67,8 +71,16 @@
             "path": "app/Models/Exhibition.php"
         },
         {
-            "name": "HomePresentationSetting",
-            "path": "app/Models/HomePresentationSetting.php"
+            "name": "ExhibitionOrganizerPreset",
+            "path": "app/Models/ExhibitionOrganizerPreset.php"
+        },
+        {
+            "name": "ExhibitionVenuePreset",
+            "path": "app/Models/ExhibitionVenuePreset.php"
+        },
+        {
+            "name": "GalleryHeroSetting",
+            "path": "app/Models/GalleryHeroSetting.php"
         },
         {
             "name": "JournalEntryMedia",
@@ -81,6 +93,10 @@
         {
             "name": "MediaAsset",
             "path": "app/Models/MediaAsset.php"
+        },
+        {
+            "name": "MediaRightsArtifact",
+            "path": "app/Models/MediaRightsArtifact.php"
         },
         {
             "name": "MediaVariant",
@@ -150,7 +166,7 @@
             "kind": "belongsTo",
             "target": "AuditEvent",
             "path": "app/Models/AdminNotification.php",
-            "line": 53
+            "line": 54
         },
         {
             "model": "AdminNotification",
@@ -158,7 +174,7 @@
             "kind": "belongsTo",
             "target": "PublicationCheckpoint",
             "path": "app/Models/AdminNotification.php",
-            "line": 58
+            "line": 59
         },
         {
             "model": "AdminNotification",
@@ -174,7 +190,7 @@
             "kind": "hasMany",
             "target": "ArtworkMedia",
             "path": "app/Models/Artwork.php",
-            "line": 62
+            "line": 50
         },
         {
             "model": "Artwork",
@@ -182,7 +198,7 @@
             "kind": "belongsTo",
             "target": "ArtworkCategory",
             "path": "app/Models/Artwork.php",
-            "line": 57
+            "line": 45
         },
         {
             "model": "Artwork",
@@ -190,7 +206,7 @@
             "kind": "belongsToMany",
             "target": "MediaAsset",
             "path": "app/Models/Artwork.php",
-            "line": 67
+            "line": 55
         },
         {
             "model": "ArtworkCategory",
@@ -198,7 +214,7 @@
             "kind": "hasMany",
             "target": "Artwork",
             "path": "app/Models/ArtworkCategory.php",
-            "line": 32
+            "line": 40
         },
         {
             "model": "ArtworkCategory",
@@ -206,7 +222,7 @@
             "kind": "hasOne",
             "target": "SiteSection",
             "path": "app/Models/ArtworkCategory.php",
-            "line": 27
+            "line": 35
         },
         {
             "model": "ArtworkMedia",
@@ -230,7 +246,7 @@
             "kind": "hasOne",
             "target": "AdminActivityOrderingEvent",
             "path": "app/Models/AuditEvent.php",
-            "line": 43
+            "line": 44
         },
         {
             "model": "AuditEvent",
@@ -246,7 +262,15 @@
             "kind": "hasOne",
             "target": "PublicationCheckpointEvent",
             "path": "app/Models/AuditEvent.php",
-            "line": 48
+            "line": 49
+        },
+        {
+            "model": "BlogPost",
+            "method": "customPageModule",
+            "kind": "belongsTo",
+            "target": "CustomPageModule",
+            "path": "app/Models/BlogPost.php",
+            "line": 46
         },
         {
             "model": "BlogPost",
@@ -254,7 +278,7 @@
             "kind": "hasMany",
             "target": "JournalEntryMedia",
             "path": "app/Models/BlogPost.php",
-            "line": 42
+            "line": 52
         },
         {
             "model": "BlogPost",
@@ -262,7 +286,63 @@
             "kind": "belongsTo",
             "target": "SiteSection",
             "path": "app/Models/BlogPost.php",
-            "line": 37
+            "line": 40
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "artworkCategory",
+            "kind": "belongsTo",
+            "target": "ArtworkCategory",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 26
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "customPageSetting",
+            "kind": "belongsTo",
+            "target": "CustomPageSetting",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 20
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "exhibitions",
+            "kind": "hasMany",
+            "target": "Exhibition",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 38
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "heroSetting",
+            "kind": "hasOne",
+            "target": "GalleryHeroSetting",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 44
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "journalSetting",
+            "kind": "hasOne",
+            "target": "JournalSetting",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 50
+        },
+        {
+            "model": "CustomPageModule",
+            "method": "posts",
+            "kind": "hasMany",
+            "target": "BlogPost",
+            "path": "app/Models/CustomPageModule.php",
+            "line": 32
+        },
+        {
+            "model": "CustomPageSetting",
+            "method": "modules",
+            "kind": "hasMany",
+            "target": "CustomPageModule",
+            "path": "app/Models/CustomPageSetting.php",
+            "line": 95
         },
         {
             "model": "CustomPageSetting",
@@ -270,7 +350,7 @@
             "kind": "belongsTo",
             "target": "SiteSection",
             "path": "app/Models/CustomPageSetting.php",
-            "line": 62
+            "line": 89
         },
         {
             "model": "CvEntry",
@@ -282,11 +362,19 @@
         },
         {
             "model": "Exhibition",
+            "method": "customPageModule",
+            "kind": "belongsTo",
+            "target": "CustomPageModule",
+            "path": "app/Models/Exhibition.php",
+            "line": 61
+        },
+        {
+            "model": "Exhibition",
             "method": "mediaUsages",
             "kind": "hasMany",
             "target": "JournalEntryMedia",
             "path": "app/Models/Exhibition.php",
-            "line": 46
+            "line": 67
         },
         {
             "model": "Exhibition",
@@ -294,23 +382,23 @@
             "kind": "belongsTo",
             "target": "SiteSection",
             "path": "app/Models/Exhibition.php",
-            "line": 41
+            "line": 55
         },
         {
-            "model": "HomePresentationSetting",
+            "model": "GalleryHeroSetting",
+            "method": "customPageModule",
+            "kind": "belongsTo",
+            "target": "CustomPageModule",
+            "path": "app/Models/GalleryHeroSetting.php",
+            "line": 32
+        },
+        {
+            "model": "GalleryHeroSetting",
             "method": "siteSection",
             "kind": "belongsTo",
             "target": "SiteSection",
-            "path": "app/Models/HomePresentationSetting.php",
-            "line": 27
-        },
-        {
-            "model": "HomePresentationSetting",
-            "method": "skipTargetSection",
-            "kind": "belongsTo",
-            "target": "SiteSection",
-            "path": "app/Models/HomePresentationSetting.php",
-            "line": 33
+            "path": "app/Models/GalleryHeroSetting.php",
+            "line": 26
         },
         {
             "model": "JournalEntryMedia",
@@ -318,7 +406,7 @@
             "kind": "belongsTo",
             "target": "BlogPost",
             "path": "app/Models/JournalEntryMedia.php",
-            "line": 24
+            "line": 51
         },
         {
             "model": "JournalEntryMedia",
@@ -326,7 +414,7 @@
             "kind": "belongsTo",
             "target": "Exhibition",
             "path": "app/Models/JournalEntryMedia.php",
-            "line": 29
+            "line": 56
         },
         {
             "model": "JournalEntryMedia",
@@ -334,7 +422,15 @@
             "kind": "belongsTo",
             "target": "MediaAsset",
             "path": "app/Models/JournalEntryMedia.php",
-            "line": 34
+            "line": 61
+        },
+        {
+            "model": "JournalSetting",
+            "method": "customPageModule",
+            "kind": "belongsTo",
+            "target": "CustomPageModule",
+            "path": "app/Models/JournalSetting.php",
+            "line": 32
         },
         {
             "model": "JournalSetting",
@@ -342,7 +438,7 @@
             "kind": "belongsTo",
             "target": "SiteSection",
             "path": "app/Models/JournalSetting.php",
-            "line": 17
+            "line": 26
         },
         {
             "model": "MediaAsset",
@@ -350,7 +446,7 @@
             "kind": "belongsToMany",
             "target": "Artwork",
             "path": "app/Models/MediaAsset.php",
-            "line": 77
+            "line": 80
         },
         {
             "model": "MediaAsset",
@@ -358,7 +454,7 @@
             "kind": "hasMany",
             "target": "CvEntry",
             "path": "app/Models/MediaAsset.php",
-            "line": 62
+            "line": 65
         },
         {
             "model": "MediaAsset",
@@ -366,7 +462,7 @@
             "kind": "hasMany",
             "target": "JournalEntryMedia",
             "path": "app/Models/MediaAsset.php",
-            "line": 72
+            "line": 75
         },
         {
             "model": "MediaAsset",
@@ -374,7 +470,7 @@
             "kind": "hasMany",
             "target": "PublicContentSetting",
             "path": "app/Models/MediaAsset.php",
-            "line": 67
+            "line": 70
         },
         {
             "model": "MediaAsset",
@@ -382,7 +478,7 @@
             "kind": "hasMany",
             "target": "MediaVariant",
             "path": "app/Models/MediaAsset.php",
-            "line": 57
+            "line": 60
         },
         {
             "model": "MediaVariant",
@@ -398,7 +494,7 @@
             "kind": "belongsTo",
             "target": "MediaAsset",
             "path": "app/Models/PublicContentSetting.php",
-            "line": 114
+            "line": 221
         },
         {
             "model": "PublicationCheckpoint",
@@ -454,7 +550,7 @@
             "kind": "belongsTo",
             "target": "ArtworkCategory",
             "path": "app/Models/SiteSection.php",
-            "line": 209
+            "line": 284
         },
         {
             "model": "SiteSection",
@@ -462,7 +558,7 @@
             "kind": "hasMany",
             "target": "SiteSection",
             "path": "app/Models/SiteSection.php",
-            "line": 204
+            "line": 278
         },
         {
             "model": "SiteSection",
@@ -470,7 +566,7 @@
             "kind": "hasOne",
             "target": "CustomPageSetting",
             "path": "app/Models/SiteSection.php",
-            "line": 214
+            "line": 290
         },
         {
             "model": "SiteSection",
@@ -478,7 +574,7 @@
             "kind": "hasOne",
             "target": "JournalSetting",
             "path": "app/Models/SiteSection.php",
-            "line": 219
+            "line": 296
         },
         {
             "model": "SiteSection",
@@ -486,7 +582,7 @@
             "kind": "belongsTo",
             "target": "SiteSection",
             "path": "app/Models/SiteSection.php",
-            "line": 199
+            "line": 273
         },
         {
             "model": "User",
@@ -494,7 +590,7 @@
             "kind": "hasMany",
             "target": "AuditEvent",
             "path": "app/Models/User.php",
-            "line": 51
+            "line": 56
         }
     ]
 }

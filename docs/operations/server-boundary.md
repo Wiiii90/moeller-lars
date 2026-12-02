@@ -96,7 +96,7 @@ Authoritative application state consists of:
 - PostgreSQL editorial/domain data;
 - canonical original media.
 
-Generated media variants may be backed up conservatively but are conceptually rebuildable.
+Canonical required image thumbnails/video posters and any selected or retained immutable rights artifacts are recovery-critical whenever referenced by the restored state. Preserve matching files and registry/checkpoint identity, or verify an explicitly reviewed recovery method before activation. Do not treat them as disposable caches merely because they were generated; the current application has no public-request regeneration fallback. The [release recovery contract](release.md#restore-verification) owns the application verification gate.
 
 Recovery must attach database and media from a consistent recoverable state to an explicitly identified application release and then run the application-level verification described in [RELEASE.md](release.md).
 

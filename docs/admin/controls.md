@@ -8,10 +8,6 @@ There is one visual control language. A field may be rendered by Filament or by 
 
 Do not create page-local input/select/checkbox/toggle styling when the shared control contract fits.
 
-**Settings-only convenience panel:** Personal workflow preferences are grouped in `AdminPanelControl::settings('Convenience Settings', [...])` as the **last** section of an actual Settings dialog. The component shares the existing square PanelControl frame, native label typography and disclosure; its individual preferences use the same compact **checkboxes** as the Gallery Stage panels, not another toggle style. It lays out two checkboxes side-by-side when the dialog is wide enough. A disclosure is not a master enable switch: the individual already-persisted settings remain independent and functional. The dashboard's notification deletion preference, Pages' delete confirmation/auto-publish preferences, Custom Pages' component delete confirmation/auto-publish preferences and Gallery's deletion/Submit-time auto-publish preferences are existing eligible owners. Use the concise `Delete without confirmation` label consistently. Gallery deletion is a per-administrator opt-in for single Working Artwork deletion only, defaults off and preserves original Storage media; bulk deletion keeps confirmation. Gallery auto-publish defaults on, applies only on Submit to publication-ready Artworks (including batch and Add Artwork), and leaves unfinished Artworks as drafts; upload alone never publishes. **Do not copy this panel into any Stage.** Do not add a merely decorative or nonfunctional panel to any Settings dialog without a real, owner-validated convenience setting. Public visibility, publication readiness and the protection against deletion of published content are domain rules, not presentation switches: changes to those policies require an explicit, end-to-end feature decision rather than adding an inert toggle.
-
-**PanelControl inline contract (mandatory):** In `AdminPanelControl`, ordinary one-line text and native select fields have their semantic label **beside** the editable value, rather than a stacked uppercase label and a second input row. `AdminPanelControl::make()` enables this by default; `AdminControl` marks the eligible one-line controls. Checkbox/dependency rows, Rich Text, textarea, complex compound editors and specialized popovers keep their own suitable geometry, validation and native interaction. Use `AdminPanelControl::inlineFields([$alignment, $divider])` for two equal-width controls, or `inlineFields([$heading, $alignment, $divider], leadingHalf: true)` for the one-half/one-quarter/one-quarter heading configuration. These proportions belong to the shared panel-body container, with responsive 3-to-2-to-1-row changes based on actual **panel width**, not page-local viewport breakpoints. Retain the single panel disclosure/toggle owner; never replicate label/input markup or geometry in a page-specific override. Browser-check the disabled/collapsed state and select keyboard accessibility.
-
 ## Filament adapter
 
 Use `App\Filament\Support\Controls\AdminControl` for ordinary fields in admin schemas:
@@ -34,46 +30,35 @@ The factory returns native Filament fields. Filament continues to own state, val
 
 New project-owned schema code should prefer the factory helpers when they express the field clearly because ownership is explicit. Direct core Filament construction is not a second visual language and does not require a page-local styling path; use `AdminControl::decorate()` only for a field type that is outside the globally registered set.
 
-The shared `AdminHelp::label()` composition keeps the bulb next to the last word of the label even when the preceding text wraps. Use that owner for all label-attached Help rather than a separate full-width icon column; toolbar Help keeps its existing separate action slot. The trailing-checkbox variant uses the shared Boolean grid with the label before the checkbox (for example `Hide [checkbox]`), without changing ordinary checkbox ordering.
-
 Boolean fields are part of the same grammar: Checkbox/Toggle and their labels share one vertical field axis; framework default top offsets must not create a second alignment system. Required Select fields keep validation semantics but do not allow their neutral placeholder as a selectable state. In an Edit dialog persisted required state is already populated, so the UI suppresses required-star decoration without weakening validation. Optional semantic null states such as a page parent of `Top level` remain available when the domain explicitly supports them.
-
-The canonical Boolean switch is the compact two-chamber `admin-split-toggle`, attached globally by `AdminControl::decorateToggle()` even to directly constructed Filament Toggle fields. Its single visual owner is `resources/css/admin/controls.css`; the rectangular track retains the shared theme accent, restrained border, hover/press feedback and visibly disabled appearance. `AdminPanelControl` uses that switch as the top-level feature gate while its dependent options remain ordinary checkboxes and fields. Disabled panel options remain inspectable through the independent disclosure but are not editable. Filament's native state, keyboard and accessibility behavior remains the interaction owner; do not introduce a second toggle renderer or page-local switch styles. Browser and keyboard acceptance must be verified against the actual running application.
 
 ## Specialized canonical controls
 
 These are intentionally specialized and remain canonical:
 
 - `MediaAssetSelect` for reusable Storage media selection;
-- `AdminControl::catalogCombo()` for editable Materials, Organizer and Venue directories;
-- `AdminPartialDateControl` for Artwork dates and all three Exhibition dates; the date/time variant adds Vernissage clock-time entry without a second calendar;
+- `AdminControl::catalogCombo()` for the one reusable editable Organizer/Venue/Artwork Material suggestion control, with directory/preset creation owned by the existing editorial save;
 - `AdminRichText` for rich text plus canonical Storage media insertion;
-- `AdminColorControl` for the General appearance color workflow.
+- `AdminColorControl` for the General appearance color workflow;
+- `AdminPartialDateControl` for the shared Year / Month / Exact Day calendar and the Vernissage date-time variant.
 
 Do not create alternative media pickers, rich-text editors, material selectors or color controls for one page.
-
-The shared partial-date picker uses one teleported Alpine panel and one
-native change bridge. Cross-picker opening events identify the owning Alpine
-root (`$root`), not the expression's clicked element (`$el`), so the sender
-does not close itself. Shared Help dismisses on the same opening event;
-its inline quoted attributes must not contain unescaped matching quotes.
-The empty field reads **Choose date**. The top-right shared circular X
-clears a populated value and closes the panel, with no change event for
-an unchanged empty value. Date-only modes retain Month / year; the four-mode
-Vernissage variant abbreviates that tab to M/Y. Actual browser behavior
-remains subject to the focused acceptance checks.
 
 ## Rich Text and reusable media selection
 
 The single editable visual surface is `AdminRichText`, using Filament's RichEditor/Tiptap and the shared `RichTextEditorPlugin` for Journal, Home, Custom Pages and nested text. **[Editorial Rich Text](../content/rich-text.md)** owns supported HTML/legacy Markdown, image placement, inline link editing, caption, safe rendering, toolbar behavior, and the existing Edit-dialog blur/save boundary; this control contract owns only shared field/control geometry. Do **not** reintroduce MarkdownEditor-specific insertion panels, a generic Attach Files upload, a nested LinkAction modal, another editor store, a special per-page image picker or a second autosave timer.
 
-`MediaAssetSelect` is the single reusable Storage query/selection owner for Gallery, Journal, Home, Custom Pages, Rich Text and site icon. Both identifier-backed and relationship-backed selectors expose **all** eligible available Storage media without a silent first-page or search-result cap. With an empty search, options are ordered by newest upload first (creation date, then identifier); a filename/ALT search uses filename order. Filtering remains server-side. The shared MediaAssetPicker loads a bounded initial batch of 16 options on opening/search and subsequent batches of up to 30 as the list is scrolled. No eligible result is silently capped. The same canonical preview reader validates thumbnails/posters; the option query fetches only the relevant label columns and preview candidates. Browser-native lazy image loading remains in place. The optional visual contact-sheet overlay has a fixed preferred width of 544px (336px for the plain list), clamped only by available viewport width, with non-collapsing column tracks and intrinsic row heights. Internal list scroll and incremental results must not reposition or resize the anchored overlay; external anchor movement is coalesced per animation frame. The native top layer keeps the overlay outside Stage/dialog clipping, and Filament retains field state and selection/save ownership. The Rich Text toolbar panel must close with that same Select on insertion, Cancel/X, Escape or click-away, without closing the owning Edit dialog. A media reference never grants separate filesystem ownership; **[Media](../media.md)** defines ingestion, eligibility and deletion. Real focus/popup/blur/browser acceptance is separate from the reviewed code.
+`MediaAssetSelect` is the one reusable Storage query/selection owner for Gallery, Journal, native Home, Custom Pages, Rich Text and Site icon. **Current source through `dev@8ffcc2b1` (1 December 2026):** `makeId()` and relationship-backed `make()` use the same [`MediaAssetPicker`](../../app/Filament/Support/MediaAssetPicker.php), retaining Filament's state binding, validation, relationship and saved change callbacks. **Only the options transport is paged** via the existing exposed renderless `loadMediaPage(offset,search)` method: **16 matching assets on initial open/new search**, then **30 per additional page**; `hasMore`/scroll demand continue without a total list limit. The current [`MediaAssetSelect::pageOptions()`](../../app/Filament/Support/MediaAssetSelect.php) fetches only the minimal Asset fields plus **available canonical WebP thumbnail/poster candidates**, leaving `MediaPreviewVariant` responsible for actual preview integrity and uniqueness. A selected value can separately resolve its canonical label by ID. Empty search sorts newest first; bounded filename/ALT text search sorts by filename. Do **not** restore eager full-library preload or mistake the initial 16 as an all-results cap.
+
+The single top-layer **native `popover="manual"`** escapes Stage, table and modal scroll clipping while keeping one Filament/Alpine field state. It has a **stable preferred width of 544 px for visual options or 336 px for compact**, independently of trigger width or the number of loaded images, bounded to the available viewport. Vertical placement is clamped above/below the trigger; loaded options grow **within the fixed list scrollport**, not over the trigger edge. The current `schedulePosition()` coalesces window scroll/resize with one pending `requestAnimationFrame` and ignores scrolling **inside the option panel**. It closes when the trigger leaves its visible Stage/dialog scrollport and cancels pending positioning on close, preventing a stale top-layer popup. Demand-based next pages load only if the list has no overflow or scroll approaches the end; a short initial viewport may be filled once, but proximity of the bottom row alone must not trigger unbounded eager fetches. The list exposes `aria-busy` and explicit Retry on request failure. The integrated picker also treats the nearest open native popover as a valid trigger scrollport, not just Stage or modal content. This keeps the Storage selector anchored within its owning Rich Text popup instead of testing an unrelated outer scroll boundary.
+
+Choosing or clearing an asset emits one completed change only when the selected value actually changed: Live fields use the existing state-updated callback, and non-Live Edit dialogs use the native semantic `change`. Typing in the search field does **not** persist an Asset choice. The Rich Text toolbar must dismiss the picker on insertion, Cancel/X, Escape and click-away without closing its owning Edit dialog. A reference never grants separate filesystem ownership; [Media](../media.md) owns ingestion, public eligibility and deletion. Browser acceptance is **still open** for intermittent slow first-open, variable-width menus, clipped previews, options loading, keyboard/focus, popup positioning on nested scroll and save/reopen. Source changes are not measured performance or actual browser regression results.
 
 ## Session-scoped Admin presentation state (source `dev@671d8214e060`)
 
 For small, explicit **Livewire-owned** workspace preferences, use its native `#[Session]` attribute: report mode, page size, stable status/type choices on Pages, Gallery, Home, Journal, Custom Page, Storage, Analytics and Dashboard. Restore must validate allowed values and must **never** retain record selections, free-text searches, unsaved editor data, pagination cursors or map targets. Keep the distinct owners: **Storage list/grid/dense view mode is now a validated native Livewire `#[Session]` property** (changed on `dev@9f56660c`, with the former `admin_storage_view` cookie and Cookie queue removed), Activity query-string state, Dashboard user notification preference and Sidebar presentation. This session behavior applies to view mode, not selection, free-text search or pending mutations. Earlier `dev@b289a9102a3b` contains authored `WorkspacePresentationSessionTest.php` coverage, **not executed** in this Docs pass; the new Storage change likewise has **not** been browser- or runtime-accepted here.
 
-The shared `x-admin.stage-switcher` stores only explicitly allowlisted reversible presentation choices in the **current browser tab's session storage**: its active pane and optional parent-managed state. General uses the same owner for the selected Appearance tab and Preview desktop/mobile choice; restore does not send a Livewire mutation or remount its preview frame. This is not a generic license to persist every search filter, transient popup, scroll position, unsaved form field or private session across devices. One shared owner eliminates page-local persistence implementations.
+The shared `x-admin.stage-switcher` stores only explicitly allowlisted reversible presentation choices in the **current browser tab's session storage**: its active pane and optional parent-managed state. General uses the same owner for selected Appearance tab and Preview desktop/mobile choice; restore does not send a Livewire mutation or remount its preview frame. An inactive tab cannot determine the expanded pane's height. This is not a generic license to persist every search filter, transient popup, scroll position, unsaved form field or private session across devices. One shared owner eliminates page-local persistence implementations.
 
 **Edit field event boundary:** `AdminDialog::edit()` is the owner of the ordinary native semantic `change` path; selected Filament controls and date pickers that do not produce the expected parent event may bridge through the shared `AdminControl` adapter to the *same mounted Edit Action*, not install a second autosave executor. Native Select selection/closing semantics remain owned by Filament; do not force an ad hoc synthetic event into every Select or remount a picker on color change. `ExhibitionEditorialService` handles per-field audit/notification eligibility and the Gallery Media table uses the existing shared table/repeater. Verify changed/no-op/validation failure and close/reopen in real Livewire before claiming acceptance.
 
@@ -82,6 +67,40 @@ The shared `x-admin.stage-switcher` stores only explicitly allowlisted reversibl
 Workspace searches, filters, pager controls and compact inline controls may remain native HTML where Filament state is not useful. They must use the shared admin field classes owned by `resources/css/admin/data-workspace.css`, `resources/css/admin/forms.css` and `resources/css/admin/task-surfaces.css` rather than page-local control styling. Table-level direct editors use the shared `admin-inline-select` / `admin-inline-input` geometry; static values aligned with those controls use `admin-inline-control-value`.
 
 A native control is not a separate design system. It is another renderer of this contract.
+
+### Shared partial-date and time calendar
+
+*Source boundary: `dev@4b11f949` (1 December 2026), including the time-only Vernissage mode and the simplified Clear/placeholder presentation.*
+
+`App\\Filament\\Support\\AdminPartialDateControl` uses one project-owned Blade field and `resources/js/admin-partial-date.js` for Year (`YYYY`), Month/Year (`YYYY-MM`) and Exact Day (`YYYY-MM-DD`). These are **three precision choices in one canonical stored date string**, not parallel date fields or a separate persisted `precision` property. The same renderer supplies an opening-date-plus-time variant for Vernissage, and also a **Time only** mode that saves an `HH:mm` local wall-clock value **without a date**. Full date/time values use the configured Admin timezone and regional time display, not a guessed browser timezone. The standalone clock-only form is never converted into a timestamp or shifted by a timezone offset; display may use the configured 12/24-hour style. Date-only values remain the existing canonical ISO precision strings.
+
+The shared calendar is an Alpine-controlled panel **teleported to `body`**, with `x-show`, explicit open state, and measured viewport positioning outside the Stage scrollport and Filament dialog. It is **not** a native HTML `popover="manual"` calendar; the shared Admin Help tooltip retains its *own* native top-layer popover but yields when a date calendar opens. Reuse this one owner for Stage, Selected and mounted Edit dialogs instead of adding local overlays, duplicate date-state models or ad hoc z-index patches. A completed picker choice or valid Hour/Minute change dispatches the same existing semantic change path to the mounted editor action; there is **no separate Apply button** or second autosave mechanism. The Time-only mode is available only in the date/time variant, not the Starts/Ends precision fields. **Clear date** (or **Clear date and time**) is now the shared gray X icon button in the **top-right picker header**, beside the precision/mode choices, rather than a bottom footer button; it is disabled when the value is empty. The closed trigger's neutral placeholder is the concise **Choose date**, not the previous lengthy date/time instruction. Do not revive the removed footer, an Apply action, or a feature-specific Clear control. Popup opening, focus, outside-click/ESC, scroll positioning, time-zone edge cases and dialog interaction still require real browser testing; source inspection and value-only JS tests cannot certify the click-to-open behavior.
+
+**Task-state owner (source `dev@478bccc1`):** The shared `x-admin.clear-filters` follows the actual active Search/Filter fields and is disabled when every corresponding value is already neutral; workspaces must not create a second, always-clickable Reset. Repeater action rails, responsive columns and media choice subtitles (ALT plus dimensions on one line) reuse the shared table/control grammar.
+
+### One shared Help lifecycle
+
+**Source checked through `dev@586fa887` (1 December 2026):** `AdminHelp::label()` and `resources/views/components/admin/help.blade.php` are the canonical label-affordance and popover owners for General, Catalogs, the shared date field and Stage/toolbar help. The wrapper has a distinct text span and **one identical 1rem Help bulb glyph**, drawn in the current 20×20 SVG coordinate system; do not retain the former `.78rem` glyph or competing per-field SVGs. Label placement centers the bulb on the **first actual line** even for a wrapping label, with its hit height tied to `1lh` and visual overflow permitted without increasing the label row. Toolbar placement sizes only its *hit target* to the existing action/control slot without enlarging the glyph. The Help content is a native browser top-layer `popover="manual"`, **not** a teleported Alpine calendar or page-local tooltip. It opens on hover, focus or click; click pins it, pointer leave uses delayed close so the Help body can be read, and only one Help is foreground at once. Escape, click-away, focus leaving, another Help/date calendar opening and a trigger scrolled outside its visible/clipped frame all dismiss it. The panel is viewport-positioned before its first visible frame, follows scrolling, and must not be clipped by a Stage field-scroll owner. Inserting a quoted CSS selector with unescaped double quotes into Help's existing double-quoted `x-data` attribute is invalid HTML and can corrupt the entire Admin surface; use quote-safe selectors at this exact owner. Help content may be nontrivial but stays **on demand**, never permanently displayed under an editing field. This is verified source behavior, **not** browser/hover/keyboard acceptance.
+
+### Artwork Material combobox and creation boundary
+
+**Current source through `dev@8ffcc2b1` (1 December 2026):** The old `ArtworkMaterialSelect` class is **removed**. [`ArtworkEditDialog::schema()`](../../app/Filament/Support/ArtworkEditDialog.php) now uses the shared `AdminControl::catalogCombo('medium', 'Material', ...)` for both submitted Artwork Create and existing mounted Edit; selected/staged compact forms reuse that same field. It obtains stored material names through [`ArtworkMaterialPresetService::orderedNames()`](../../app/Domain/Artwork/ArtworkMaterialPresetService.php) (a sorted name-only SQL projection, **not** an eagerly loaded collection of preset Models), filters those literal names as the artist types, provides one arrow to show all saved entries, and permits a new typed name without a separate Create Material dialog. `maxlength=240` and the existing Material validation apply.
+
+**Render-time options (`dev@b20f2dc4`):** `AdminControl::catalogCombo()` accepts either a list or a deferred callback returning a list. It resolves that callback inside the field's `viewData` closure, filters non-string entries, deduplicates and reindexes the option list before rendering. Artwork Material passes the name-only `orderedNames()` query as a callback; Organizer and Venue likewise pass their separate alphabetically ordered, name-only queries. Constructing a form schema for a non-rendering Action therefore does not itself query those directories. A subsequent render can see a newly saved name through the same option source. This does not imply a cross-request cache, zero database reads per actual render, or per-keystroke server search.
+
+The shared [`admin-catalog-combo.blade.php`](../../resources/views/filament/forms/components/admin-catalog-combo.blade.php) teleports its listbox to `body` and resolves the **actual listbox ID** when detecting outside clicks or blur. The one live text value now uses native Alpine `x-model`, and the popup caches its serialized option source, re-parsing only after **that source actually changes**. It positions against a **bounded predicted list height** instead of measuring an unconstrained rendered list during every scroll. Option labels use escaped `x-text` and are the **literal stored names**, with no second decoded-label map or alternate display identity. It keeps focus on its input when a saved suggestion is chosen, supports Arrow keys/Enter/Escape and removes teleported options when the native Edit Action closes; a popup from a previous Edit must not float over the Gallery Stage. The independent Material field emits one semantic change through its **existing form owner** when its value is truly changed. The Organizer/Venue pair is different: its parent marks `data-admin-catalog-batch` and emits **one** change only after leaving both inputs, not between them. Do not blanket-apply that two-field batch to the standalone Material control.
+
+**Integrated catalog owner identity (`dev@430bcd97`):** the option-list ID is derived from the Livewire component ID and full field state path; the input and trigger point to that same ID via `aria-controls`. A click inside the teleported list dispatches `catalog-select` to the corresponding owner element, where the owner's `choose()` handler updates the field. The popup does not rely on an Alpine `$id()` evaluated in the transplanted scope or call a possibly detached `choose()` handler. Preserve the existing one-change/paired-row commit boundary. The integrated [dialog lifecycle browser spec](../../tests/browser/e2e/admin/dialog-lifecycle.spec.mjs) covers paired catalog selection, popup ownership and close without a detached listbox; the accepted Testing result is distinct from new Dev execution.
+
+**Persistence is not triggered by typing or opening the popup.** [`ArtworkDraftService::resolveMaterialName()`](../../app/Domain/Artwork/ArtworkDraftService.php) calls `ArtworkMaterialPresetService::resolveName()` **inside an actual Artwork Create or Edit domain transaction**. Create retains its explicit Submit boundary; the current mounted Edit uses the existing **discrete change autosave**, so an unknown name can legitimately be created when that edit change is saved (not necessarily when X closes the dialog). An unchanged historical medium value must **not** resurrect a previously deleted preset. Existing names are matched case-insensitively in the Domain. Although the **current dropdown displays raw stored names rather than decoding HTML entities**, manually entering a uniquely decoded legacy equivalent can still resolve to its **original stored identity** through `ArtworkMaterialPresetService::resolveName()`; ambiguous decoded matches are rejected. Only a genuinely new name gets a new directory row and `artwork_material_preset.created` Audit; no keystroke-level preset or parallel autosave channel exists.
+
+[Gallery Materials viewer](dialogs.md#gallery-artwork-editcreate-and-materials) retains separate explicit Add/Rename/Delete operations. Source code is not browser proof: test new typed Material in Create/Stage/Selected/Edit, reopen, duplicate names, legacy entities, cross-dialog popup closure, consecutive Organizer/Venue selection and Audit/Notification counts. A Dev change to postpone Edit material creation **until closing the dialog** would be a different persistence contract requiring an explicit reliable close/commit owner; it is **not** a feature this source review may claim.
+
+### Exhibition Organizer and Venue catalog commit
+
+**Current source through `dev@a4dbd85e`:** Organizer and Venue use one `AdminControl::catalogCombo()` family with a native editable text field, server-provided saved names, type-to-search suggestions and an Alpine listbox teleported to the document body. The shared `JournalEntryEditorSchema::directoryFieldsRow()` deliberately marks the **pair as one batch**. Each input updates its own entangled form state; selecting an Organizer and immediately moving to Venue must **not** dispatch a Livewire save/preview response between focus changes, because that response could morph away the newly opened Venue listbox.
+
+The combobox tracks actual value changes and sets the row's dirty flag. **One semantic `change` event is dispatched when focus exits the entire Organizer/Venue row**, using the existing Stage/Selected/Edit form change owner; Create still only maintains a draft until its explicit Submit. The existing `AdminCatalogCombo` control does **not** create a second autosave API, duplicate directory state, independent validation store or a new saved catalog record on every character. The teleported suggestion list is checked using its actual document ID for click-away/blur, not a local Alpine ref that may be outside the parent DOM. Picking an option refocuses the associated combobox before committing and maintains keyboard Escape/Enter/Arrow handling. Save-time `ExhibitionEditorialService` may create an unknown name through its canonical directory service; it is not an implicit form-level `Create Organizer` request. Actual user interaction, back-to-back choices and persistence/reopen acceptance remain unexecuted here.
 
 ### Toolbar interaction states
 
@@ -108,61 +127,7 @@ change ordinary table row Actions, Selection popup actions or dialog buttons.
 - Storage View-specific hover/active fills are obsolete; its native
   `aria-pressed` state participates in the shared toolbar grammar.
 
-**One Select design, distinct interaction owners:** Ordinary native single-selects
-use the shared Admin picker rules in `resources/css/admin/layouts.css`.
-They apply under the entire `html.fi` Filament Admin, including
-portal-mounted Create/Edit and Account Settings dialogs outside
-`.admin-workspace`. Chromium's `appearance: base-select` popup is
-progressive enhancement; unsupported browsers keep their operating-system
-picker, not a custom replacement. Searchable Filament Selects retain
-Filament's option/search/focus lifecycle and use the common
-`.fi-select-input-dropdown` appearance in
-`resources/css/admin/controls.css`. The editable catalog combobox shares the same popup shell, option geometry,
-hover/selection surface and scrollbar treatment; it retains its own free-text
-input and listbox lifecycle. Selecting a known entry or entering a new name
-uses the existing editorial save boundary (Stage Submit, Create Submit or
-ordinary Edit autosave), never a separate close-time write. The option
-supplier is evaluated when the field renders, not when its schema is built.
-The client reuses unchanged serialized option data and filters locally.
-Organizer and Venue synchronize once on leaving their shared row; unchanged
-historical names do not recreate removed catalog entries during unrelated
-saves. The Material editor retains the stored spelling of legacy encoded
-names; public presentation continues to decode them. The small page-size
-chooser retains its existing listbox behavior in `resources/css/admin/data-workspace.css`.
-`MediaAssetSelect` is intentionally specialized. These are not
-interchangeable DOM renderers, but share one visual language; do not
-introduce another dropdown abstraction or replace a native field with an
-action menu just to match its color.
-
-The existing Admin control token owner defines
-`--admin-select-option-inset`, option row padding/minimum height,
-selected/hover surface, group label background and group padding once.
-Native and searchable options, including the page-size choice, have the
-same `.1875rem` horizontal hover inset at both popup edges and a
-consistent top/bottom breathing gap. A grouped `optgroup` keeps its
-full-width heading and separator flush, while options are symmetrically
-inset and the gaps around each group's first/last item are balanced.
-The device chooser in `x-admin.live-preview` remains a **real** grouped
-native Select with decorative, non-intercepting device icons; its popup
-keeps a stable `18rem` width subject to the viewport limit. Never hide
-the actual option picker behind an invisible interception layer, set its
-intrinsic option font size to zero or produce a second generated popup.
-Opening a dropdown must never add document height, change the page
-scrollbar, call window scrolling APIs or reserve layout space for the
-popup. Source review alone does not verify the open menu in every
-supported browser.
-
-## Select placeholder policy — no implicit "Select an option"
-
-All Admin single-select fields must show an actual value from the supported
-option set when a value is available. **Never add an automatic "Select an
-option" placeholder**, including in create/edit dialogs and Stage settings.
-The canonical `AdminControl` / Filament `Select` default is an empty,
-nonselectable placeholder, not a prompt. A field may explicitly opt into
-visible placeholder copy **only when the artist requests it for that field**.
-Optional empty state and real options retain their domain semantics; do not
-introduce an artificial selectable value or alter validation to display a hint.
-This requirement applies equally to Stage and Settings dialogs.
+Native single-selects and pager selects stay on one native render path. Shared CSS in `resources/css/admin/layouts.css`, `resources/css/admin/data-workspace.css` and `resources/css/admin/task-surfaces.css` owns their trigger, typography and popup theming; Chromium's customizable-select surface is progressive enhancement only. Do not add a JavaScript-generated replacement select, duplicate popup DOM or a second presentation path. Opening a dropdown must never add document height, change the page scrollbar, call window scrolling APIs or reserve layout space for the popup.
 
 ## Persistence semantics
 
@@ -236,10 +201,6 @@ Responsive metric presentation does not replace the underlying ruler. A visible 
 
 Before changing a toolbar, verify the longest content, its intrinsic minimum, the ruler subdivision chosen for it and the remaining Search allocation. Do not choose spans by screenshot appearance. If the shared primitive cannot represent the required composition, extend the shared primitive rather than bypassing it locally.
 
-### Popup contour and scrolling
-
-Searchable Selects, Rich Text tool panels, shared Help, date/color controls and other admin popovers use the same small outer corner radius as the canonical dialog window. Popup scrolling must remain functional through wheel, trackpad, touch and keyboard, while the popup's own scrollbar track/thumb is hidden. This **does not** apply to the scrolling body of a blocking task dialog or the document scrollbar/lock contract; those retain the existing separate dialog lifecycle and visibility rules. Define transient popup frame and scrollbar styling once in the shared Admin controls stylesheet and keep individual widget dimensions and interaction in their established owners.
-
 ## Dialog ownership
 
 Dialog content uses the same controls as route-backed forms. Dialog width, header actions and lifecycle are owned by `docs/admin/dialogs.md`; controls do not implement their own dialog chrome.
@@ -257,9 +218,13 @@ The shared contract must preserve:
 
 Do not replace framework semantics merely to match presentation.
 
-## Public Appearance controls (source to dev@2ad31502ea4e)
+## Public Appearance controls
 
-General uses the shared `AdminPanelControl` for five independently enabled paints: Background, Title color, Menu background, Divider color and Page background. Disabled panels start collapsed but remain inspectable; controls inside are unavailable until enabled. Type and ordinary one-line parameters use the shared inline field grammar. Solid uses the existing ColorPicker beside Type. Gradients use the Materials directory row grammar: one empty color/position entry at the top with the canonical Plus, followed by saved color and position fields of equal width and the canonical icon-only Delete row action. Filament retains the native item state and registered delete handlers. No row boxes, backgrounds or standalone Add button. Angle/Shape and Repeating share equal halves; Center X and Center Y always share a separate row. Positions determine order, including coincident stops for hard edges; two to twelve stops are permitted. No separate table or dialog-only gradient editor remains.
+**Current source through `dev@a76840e2` (1 December 2026):** General reuses **one** `AdminPanelControl::make()` for five independently enabled paint fields: **Background** (Global), **Title color** (Title), **Menu background** and **Divider color** (Menu), and **Page background** (Page). Off by default where no explicit paint was configured, the PanelControl disclosure starts collapsed but remains independently expandable; its body fields are disabled while the paint is off. This is the existing rectangular, non-pill PanelControl with a trailing enable checkbox and shared Help/label grammar, not five parallel custom widgets. The first Global row shares Site icon and Frame style with equal tracks, with a compact native Storage icon selector; the former More Space setting and extra Stage-expansion action have **been removed**.
 
-`AdminAngleControl` retains direct numeric editing and the rotary popover teleported outside the scrolling Stage. It is unavailable while its paint panel is disabled. `PublicAppearance` remains the single validator for paint modes, colors, angles, positions and repeat parameters. Opening General must not eagerly persist legacy two-color values as JSON. Disabling a paint preserves its selected type and parameters; see [public appearance rendering](../public/site.md#global-public-appearance-surfaces). Browser acceptance remains outstanding.
+`AdminPanelControl::inlineFields()` and the global Admin Control adapters keep ordinary one-line Type, numeric and native Select values **beside** their semantic label instead of stacking a second uppercase field heading over the value. Solid uses the existing `AdminColorControl` / native Filament `ColorPicker`, not a bespoke palette. For Linear/Radial/Conic the current shared `appearanceColorStops()` presents a **non-table native Repeater**: color and numeric percentage on each compact row, native delete action, and **Add color**. There are **2–12** stops; positions determine the gradient order, including coincident positions for hard edges. Do **not** restore the former `x-admin.table` color-stop interface, duplicate hidden inputs or a second color dialog.
+
+`AdminAngleControl` remains the existing editable numeric value with one teleported rotary popover (Linear/Conic only). Radial uses Shape, and Radial/Conic use Center X/Y. Repeating can expose a typed repeat span. **Transparent** is offered only for Page background and is not a fifth gradient family. All values use the **single `PublicAppearance` validator**, normalized colors/modes/positions/repeat dimensions and the existing per-field persistence and semantic change path; do not emit one save for every intermediate drag sample.
+
+Disabling a paint writes the existing mode field as `off:<mode>` and preserves its selected mode, color, stops and parameters. Re-enabling returns to that mode; legacy null mode or old Solid title/divider color retains its historical presentation until explicitly changed. Merely opening General must **not** write inferred default stops or null-to-Solid changes. The Public editor never becomes a second Livewire persistence store and the iframe refreshes only on a real persisted change. [Public rendering](../public/site.md#global-public-appearance-surfaces) owns the CSS/nounced LIVE/Preview boundary; browser acceptance of color popovers, dialog focus, cross-tab Select stability and scaled Preview is still outstanding.
 

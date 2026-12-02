@@ -21,13 +21,14 @@ Non-negotiable principles:
 
 ## Site structure
 
-The editable site uses five runtime node concepts:
+The editable site uses four native node types:
 
-- **Home**
-- **Gallery**
-- **Journal** — Blog or Exhibitions active template
+- **Gallery** — Standard or Hero Artworks
+- **Journal** — Blog or Exhibitions
 - **Custom Page**
-- **Navigation Node**
+- **Group Node** — navigation only
+
+Home is the protected published root Page (`is_home`) at `/`, using Gallery, Journal or Custom Page; it is not an independent node type. Embedded Gallery and Journal components reference actual owned Pages rather than creating duplicate content stores. See the [Data model](DATA-MODEL.md#site-structure).
 
 CV/Vita is structured Custom Page/CV content. Contact is a reusable structured component, not a standalone Contact node/admin destination.
 
@@ -43,7 +44,7 @@ Canonical responsibilities:
 
 1. **Dashboard** — concise real overview, not Pages/Gallery duplication.
 2. **Pages** — typed site structure, hierarchy, ordering, navigation and publication.
-3. **Home** — singleton presentation configuration and relevant Home-specific editorial data.
+3. **Home** — protected root Page using its native Gallery, Journal or Custom Page editor; no separate Home store.
 4. **Gallery / Artworks** — visual artwork workspace, metadata/media/publication/order/assignment.
 5. **Journals** — Blog/Exhibitions workspaces and settings.
 6. **Custom Pages** — safe structured composition including CV/Vita and reusable Contact.
@@ -52,7 +53,7 @@ Canonical responsibilities:
 9. **Analytics** — privacy-conscious Matomo reporting plus clearly separate operational aggregates.
 10. **Activity** — durable admin/editorial history.
 
-Persistent Preview / future logical Commit / Settings utilities may exist at shell level, but normal form persistence is independent of logical Commit/checkpoint concepts.
+Authenticated Preview and explicit Commit are separate from ordinary form persistence: edits change Working, Preview reads authorized editorial state, and Commit promotes eligible changes to LIVE. See [Publication](architecture/publication.md).
 
 ## Admin interaction principles
 
@@ -78,17 +79,17 @@ Browser acceptance may reject a technically functioning implementation for poor/
 
 ## Central Rich Text contract
 
-Current Rich Text surfaces share:
+Current Rich Text surfaces share one visual editor and rendering boundary:
 
 ```text
-AdminRichText / Filament MarkdownEditor
-  -> Markdown
-  -> RichTextMediaReference
+AdminRichText / Filament RichEditor (Tiptap)
+  -> visual HTML with canonical MediaAsset IDs
+  -> RichTextDocument / RichTextMediaReference
   -> SafeRichTextRenderer
-  -> public HTML
+  -> safe public HTML
 ```
 
-Canonical embedded Storage media image references use `media:<id>`. Do not create editor-specific parallel upload/image syntax or resurrect legacy Journal RichEditor/TipTap runtime behavior.
+Retained Markdown with `media:<id>` remains readable; the editor converts it to visual HTML with stable image `data-id` values for editing, without rewriting stored content on open. Do not introduce parallel editor or upload/reference technologies. The [Rich Text contract](content/rich-text.md) owns the exact representation and rendering behavior.
 
 ## Media
 
@@ -99,7 +100,7 @@ Canonical embedded Storage media image references use `media:<id>`. Do not creat
 - protected preview does not create another asset type or publish draft content;
 - structured Journal Cover/Gallery uses Storage media ALT at runtime;
 - disabled Exhibition Gallery remains stored/referenced but is not publicly deliverable as Gallery media;
-- generated variants are rebuildable and never replace the original as authority.
+- canonical originals are authoritative; required available thumbnail/poster variants and retained immutable rights artifacts must satisfy their delivery and recovery contracts. Do not rely on request-time regeneration as a substitute for restoring required files.
 
 An Artwork may temporarily be unassigned from a Gallery when lifecycle permits; detaching preserves Artwork/MediaAsset relationships.
 

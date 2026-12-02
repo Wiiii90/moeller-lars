@@ -10,7 +10,7 @@ Canonical verification/release workflow:
 .github/workflows/release.yml
 ```
 
-**Manual execution only (user-approved, 2026-10-26):** `release.yml`, `browser-profile.yml`, and `runtime-image-smoke.yml` use only `workflow_dispatch`. Ordinary pushes to `dev` or `main` and pull requests no longer start their jobs. CI must be expressly requested by the user; a coding commit, merge approval, or documentation change does not authorize a workflow dispatch or run inspection. From the Actions interface, explicitly choose the intended branch or exact release source before starting a workflow. In `release.yml`, verification runs for the selected branch, while the immutable release image and associated status reporting remain additionally restricted to a **manual dispatch on `main`** and successful verification. This manual trigger change does not itself publish an image or promote to `main`. The disposable PostgreSQL service is marked with `MOELLER_LARS_DISPOSABLE_TEST_DATABASE=1` inside GitHub Actions.
+**Manual execution only (user-approved, 2026-10-26):** `release.yml`, `runtime-image-smoke.yml` and `preview.yml` use only `workflow_dispatch`. The temporary/legacy `browser-profile.yml` and diagnostic helper were removed after the authorized Testing transfer (2 December 2026); no further diagnostic CI is authorized by that cleanup. Ordinary pushes to `dev` or `main` and pull requests no longer start their jobs. CI must be expressly requested by the user; a coding commit, merge approval, or documentation change does not authorize a workflow dispatch or run inspection. From the Actions interface, explicitly choose the intended branch or exact release source before starting a workflow. In `release.yml`, verification runs for the selected branch, while the immutable release image and associated status reporting remain additionally restricted to a **manual dispatch on `main`** and successful verification. This manual trigger change does not itself publish an image or promote to `main`. The disposable PostgreSQL service is marked with `MOELLER_LARS_DISPOSABLE_TEST_DATABASE=1` inside GitHub Actions.
 
 Rapid protected-Validation browser workflow:
 
@@ -49,18 +49,18 @@ Do not trigger verification merely to inspect a CSS/Blade/editorial-workspace it
 **One-time mandatory pre-promotion reminder — public Git history:** Before the **next** user-approved transfer or push to protected `main`, the responsible release/Docs worker **must explicitly remind the user** that the formerly tracked public `docs/adr/ADR-0001-APPLICATION-STACK.md` and `docs/adr/ADR-0002-HOSTING-COST-BASELINE.md` are still present in prior Git commits (and, at the time this task was deferred, in the old `main` tip). The user intentionally deferred cleanup to this event. **Pause ordinary promotion until the user decides/authorizes the one-time repository-wide history cleanup.** This is not a routine documentation commit or Pull Request: coordinate worker freeze, private backup, complete inventory of reachable sensitive paths/content, Git-history filtering of all relevant branches/tags and relevant commit metadata, protection-aware controlled force updates, cleanup of stale refs/caches where GitHub permits, fresh clone/reconciliation instructions, and reinstatement/verification of all protections. A normal promotion Pull Request alone does **not** erase old commits. Never silently weaken branch protection, rewrite shared history, run verification or deploy without separate authorization. After the user confirms completion or explicitly cancels this one-time action, **delete this reminder paragraph**; do not make a new file or permanent special workflow.
 
 
-When an exact `dev` candidate has browser/product acceptance and is intended to become the release candidate:
+When an exact integrated `dev` candidate has browser/product acceptance and the owner authorizes promotion:
 
-1. finish durable documentation and acceptance-issue bookkeeping on that exact integration line;
-2. create a temporary promotion branch `chore/promote-<short-dev-sha>-to-main` from the exact accepted `dev` SHA;
-3. open the protected-main PR from that temporary branch to `main`; never use permanent `dev` itself as the PR head;
-4. merge only after the required PR gates pass, then allow/delete only the temporary promotion branch;
-5. verify after merge that permanent `dev` still exists and that the intended accepted `dev` commits are reachable from the resulting `main`; reconcile concurrent branch advances without force/reset or history loss;
-6. let the canonical `release.yml` verification on `main` qualify and publish the image for that exact `main` SHA;
-7. deploy isolated Validation from that exact `main` SHA/immutable image digest through the `server-platform` contract;
-8. verify `/app-release.json`, health, migrations/media and the remaining Validation/RC checks against the deployed candidate.
+1. Finish durable documentation, curated test/refactor integration and acceptance-issue/release-note reconciliation against the accepted Dev source. The historical v0.4 milestone closeout does not qualify a later candidate.
+2. Complete the outstanding separately authorized history-sanitization gate above before promotion.
+3. Build a reviewed **filtered release export on the current protected `main` base** with the accepted application, tests and permanent documentation; do not make worker-bearing Dev history a parent. The shared [branch integration boundary](../../.agents/README.md#branch-integration--prevent-temporary-files-from-escaping) governs exclusions. Preserve target-local policy rather than importing a foreign `AGENTS.md`.
+4. Review the complete tree differences against the exact accepted Dev source, including every excluded branch-local path and intentional target-local difference. Run the existing guard in an authorized checkout: `php scripts/check-branch-transfer.php --base=<full-main-HEAD> --candidate=<full-export-SHA> --target=main`. Check the resulting tree and introduced history for worker/Org coordination data and other private material. The guard checks the introduced range, not all previously reachable history; it does not replace the separate history-sanitization gate.
+5. Put the checked export on the temporary promotion branch `chore/promote-<short-dev-sha>-to-main` and open its protected-main Pull Request (PR). Never use permanent `dev` itself as the PR head. Review required protection checks and obtain any separate manual workflow authorization; a PR or merge does not start verification automatically.
+6. Merge the reviewed promotion only after required gates pass. Verify the resulting main tree matches the reviewed export and permanent Dev still exists. Do not require worker-bearing Dev commits to become ancestors of main; preserve the accepted source SHA and actual export/main SHA as distinct provenance.
+7. With separate explicit authorization, dispatch canonical `release.yml` on the intended main revision; confirm the run source and exact immutable image digest before using the artifact.
+8. With separate explicit deployment authorization, update protected Validation from that final main release image, preserving editorial data. Verify release identity, health, migrations/media and remaining release-candidate checks.
 
-The temporary promotion branch exists specifically because merged PR head branches may be automatically deleted by repository settings. Permanent `dev` must never be exposed to that cleanup path.
+The temporary promotion branch prevents automatic merged-PR head deletion from affecting permanent Dev. It must carry the filtered candidate rather than unrestricted Dev ancestry.
 
 Do not rebuild the same release candidate from a different branch after promotion. A branch/SHA preview can be useful before `main`, but it is not the release-qualified artifact used for final candidate Validation.
 
@@ -117,6 +117,8 @@ Any agent or worker that changes PHP must treat Pint as a pre-push gate, not as 
 
 `composer test` remains available for running all PHP tests together when a disposable test database context is already established. The durable layer ownership, placement rules and browser-testing direction are defined in [TESTING.md](testing.md).
 
+The current [release workflow](../../.github/workflows/release.yml) also runs `composer audit --locked --no-interaction`. Its ordinary verify/coverage jobs do not constitute the positively identified dedicated Schema/catalog, concurrency, seeded browser/actual-device or representative artist-state recovery qualifications; dedicated concurrency cases require their own runner markers. Source-confirmed release issue at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`: the Vite manifest check expects separate `resources/css/admin/auth.css` and `resources/css/admin/table-flow.css` entries, but [vite.config.js](../../vite.config.js) declares the consolidated `resources/css/admin.css` entry. [Testing-1's closure handoff](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7334032510) identifies this mismatch; review the actual manifest and canonical consumer contract before release, not by reviving obsolete entrypoints or silently removing verification. The same handoff records `npm ci` reporting five vulnerabilities (three high, two critical) on the unchanged lockfile. Exact affected packages/advisories and exposure remain unverified; require authorized dependency triage before release, not speculative upgrades. No release run is claimed here.
+
 Browser/product acceptance remains separate evidence.
 
 ## Runtime interface
@@ -146,16 +148,9 @@ uses narrow static checks and browser review instead.
 
 ## Media/runtime envelope
 
-Current application media ceilings:
+The [Media upload and capacity contract](../media.md#upload-limits-and-capacity) owns the current admission rules and supported formats. Protected runtime must supply a valid measurable `MEDIA_STORAGE_QUOTA_BYTES` allowance for new resumable transfers and sufficient private staging/physical space. The resumable request body is bounded to 16 MiB per chunk; the separate Livewire temporary-file path has a 512 MiB per-file rule. Do not treat either transport constraint as the former per-type original-byte configuration or as a guarantee that a large file can be finalized. Verify the actual ingress request limits, processing envelope, canonical derivative generation and authoritative whole-site admission on the exact candidate. Consumer support may be narrower than the Storage format policy.
 
-- `MEDIA_IMAGE_MAX_BYTES` — default **64 MiB**;
-- `MEDIA_VIDEO_MAX_BYTES` — default **150 MiB**;
-- `MEDIA_AUDIO_MAX_BYTES` — default 100 MiB;
-- `MEDIA_STORAGE_QUOTA_BYTES` — operator/platform-injected whole-site logical allowance when configured; admission accounts for canonical originals, generated variants and logical persistent application/database data rather than raw PostgreSQL physical-file size.
-
-The canonical media policy supports validated image/video/audio content. Consumer support remains narrower where appropriate.
-
-**Rights delivery is a separately authorized rollout**, not an automatic consequence of an application build. `MEDIA_RIGHTS_PREPARATION_ENABLED` and `MEDIA_RIGHTS_DELIVERY_ENABLED` default to false. Before enabling delivery, verify the optional schema migration, queued/offline preparation and worker isolation, both historical/current canonical image thumbnails, full-quality rights artifact integrity, and `MediaRightsPublicationSelections` readiness for **every** publicly eligible Working image under the existing Publication preflight. Review history/Undo retention, operator backups, image rights/metadata and public HTTP/cache behavior with isolated execution before Validation or Production. This is a release gate, not a new second media or publication subsystem. See [canonical rights implementation](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo).
+**Rights delivery is a separately authorized rollout**, not an automatic consequence of an application build. `MEDIA_RIGHTS_PREPARATION_ENABLED` and `MEDIA_RIGHTS_DELIVERY_ENABLED` default to false. Before enabling delivery, verify the optional schema migration, queued/offline preparation and worker isolation, the single current `public-v2` libvips thumbnail contract, with verified explicit legacy conversion where required, full-quality rights artifact integrity, and `MediaRightsPublicationSelections` readiness for **every** publicly eligible Working image under the existing Publication preflight. Review history/Undo retention, operator backups, image rights/metadata and public HTTP/cache behavior with isolated execution before Validation or Production. This is a release gate, not a new second media or publication subsystem. See [canonical rights implementation](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo).
 
 ## Release notes and Dashboard announcements
 
@@ -165,7 +160,7 @@ Before **approving** a candidate, review the release version/date/SHA, manifest 
 
 ## Current media/appearance schema qualification for cutover
 
-The current `dev@434975e1bd09` sources introduce optional rights artifact registry/selections, Gallery sorting/captions/video sound and Public Appearance surface/header/frame migrations. They need explicit **forward-only compatibility review** against Working, Committed, historical checkpoints, originals, video posters and rights artifacts on an isolated restored copy before any separately approved protected Validation deployment. The artist is actively preparing cutover-relevant data on Validation; it must not be treated as disposable despite synthetic data in local development. This source-only docs update did not run migration, preview, CI, database export, application test or deployment. See [Migration invariants](../migration/invariants.md) and [schema evolution](../architecture/schema-evolution.md).
+The [migration plan](../migration/plan.md#forward-migration-qualification) owns the exact-candidate forward compatibility gate and protected editorial data boundary. Review the [schema evolution trace](../architecture/schema-evolution.md) for historical/source evidence, including optional rights artifacts and Gallery/Appearance changes. No source-only review establishes deployed migration state or authorizes a rehearsal on protected Validation.
 
 ## Database migrations
 
@@ -173,6 +168,8 @@ The current `dev@434975e1bd09` sources introduce optional rights artifact regist
 - forward migration command: `php artisan migrate --force`;
 - migration execution is a deliberate deployment/preview step, not an implicit app-container startup side effect;
 - migration failure blocks activation of that candidate.
+
+The original 1 December frozen Dev failed the historical Publication backfill. The accepted repair and additional checkpoint-restore fixes were transferred to `dev@430bcd9746a253ce75b577a668c4508b81aed6f8` on 2 December. Known residual tests were resolved across pinned Testing revisions, including the last WebKit case; the transfer is not a fresh all-green integrated run. See the [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) for exact revisions and evidence. No release approval, physical catalog or protected-environment migration follows from those results; the actual integrated candidate must be qualified.
 
 Data migrations may be intentionally forward-only. Rollback can require restoring the matching recoverable database/media state rather than `migrate:rollback`.
 
@@ -187,10 +184,7 @@ Authoritative non-reproducible state:
 
 For the initial Production cutover, the approved and frozen **artist-curated protected Validation content plus matching originals** are the intended data source. Restore/reconstruct them independently into Production after explicit environment-specific sanitation and verify. Ordinary Validation preview deployments must not reset editorial work; old Legacy remains provenance rather than a new mandatory final import. See [MIGRATION-PLAN.md](../migration/plan.md#6-protected-validation-and-editorial-authority) and [#209](https://github.com/Wiiii90/moeller-lars/issues/209).
 
-Generated/rebuildable state:
-
-- media variants;
-- Laravel caches/views and other disposable runtime caches.
+Recovery-critical generated state is distinct from disposable caches. Preserve the canonical required image thumbnails, video posters and any selected/retained rights artifacts with their matching registry, Publication and recovery state, or establish an explicitly verified recovery method that reproduces the required identity and bytes. A new arbitrary derivative is not interchangeable with an immutable referenced revision. Laravel caches/views and other disposable runtime caches can be rebuilt. See the [Media contract](../media.md) for the current variant and cleanup rules.
 
 The platform chooses actual Production/Validation mount paths.
 
@@ -225,37 +219,45 @@ Password input remains interactive/hidden and is not accepted as a command-line 
 
 ## Workers and scheduling
 
-Core application operation currently requires no permanent queue worker/application scheduler. Contact delivery and administrator password-reset mail are synchronous; scheduled Blog visibility derives from persisted timestamps.
+**Source checked at `dev@f93688ced0ee8145f29c3e4a7819151883c875dd` (not a deployed-runtime check).** Contact delivery and administrator password-reset mail are synchronous; scheduled Blog visibility derives from persisted timestamps and does not require a separate publish job.
 
-If a future feature requires workers/scheduler, update this document and `server-platform` integration together.
+**Optional media-rights queue.** Rights preparation is disabled by default. When authorized and enabled, `PrepareMediaRightsImage` and `PrepareMediaRightsBatch` explicitly use the Laravel database connection and `media-rights` queue. Image preparation runs after successful ingest/commit or relevant rights changes; batch preparation is bounded to 20 image IDs per pass. The local Preview helper starts the existing dedicated worker using the same application image and its matching database/private media volume. Its configured retry interval is 240 seconds, beyond the image job's 180-second timeout (three attempts). Do not equate starting the worker with enabling preparation, enabling public delivery or confirming a prepared revision. The [rights contract](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo) owns artifact/Publication semantics. Before any authorized enabled rollout, verify platform worker supervision, isolation, compatible timeout/retry behavior, failed-job recovery and actual queue completion.
+
+**Daily maintenance.** [Console declarations](../../routes/console.php) register two daily tasks with overlap prevention and single-server execution:
+
+- `media:uploads:prune` reclaims private upload sessions expired after 48 hours, not canonical media originals.
+- `contact:purge --apply` deletes database Contact messages older than 180 days through `ContactMessageRetentionService`; the manual command without `--apply` only previews eligibility. Mailboxes and off-site backups are separate retention boundaries.
+
+These declarations do not start an application scheduler by themselves. Actual periodic execution depends on the platform invoking Laravel's scheduler; verify it and its lock/cache prerequisites in the authorized target environment. Do not run these destructive maintenance commands against protected data as a Docs or test check. Confirm retention behavior independently for database messages, mail and backups before claiming the privacy policy is operational.
 
 ## Validation checks
 
-The [source-based application-runtime analysis](../architecture/application-runtime-boundaries.md#release-marker-im-image-vs-öffentlich-erwarteter-pfad) distinguishes the SHA marker **inside the built image** from a publicly reachable `/app-release.json` URL: the Dockerfile currently writes `/app-release.json` outside Apache's public DocumentRoot and defines no corresponding Laravel route. HTTP delivery may be platform-owned and requires evidence from the actual ingress. Likewise, the [Matomo boot-guard flag difference](../architecture/application-runtime-boundaries.md#matomo-tracking-flag-vs-entrypoint-guard) remains a source observation, not an executed failure. Neither observation relaxes the following acceptance requirements.
+The [source-based application-runtime analysis](../architecture/application-runtime-boundaries.md#release-marker-location-versus-public-url) distinguishes the SHA marker **inside the built image** from a publicly reachable `/app-release.json` URL: the Dockerfile currently writes `/app-release.json` outside Apache's public DocumentRoot and defines no corresponding Laravel route. HTTP delivery may be platform-owned and requires evidence from the actual ingress. Likewise, the [Matomo boot-guard flag difference](../architecture/application-runtime-boundaries.md#matomo-boot-validation-versus-current-feature-flags) remains a source observation, not an executed failure. Neither observation relaxes the following acceptance requirements.
 
 For an exact deployed candidate:
 
-1. verify `/app-release.json` expected Git SHA;
-2. confirm `/up`;
-3. inspect/apply required forward migrations;
-4. run `php artisan media:verify`;
-5. run `legacy:validate` only when frozen migration data is part of the gate;
-6. run application smoke contract;
-7. perform required public/admin browser acceptance;
-8. when authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional MFA enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs.
+1. Record the approved source identity, actual immutable image digest and the deployed release marker; verify that the expected 40-character Git SHA is returned by `/app-release.json` through the intended ingress. Do not equate image metadata with the HTTP response. A missing/mismatched marker requires a platform/application boundary investigation, not silent acceptance.
+2. Confirm `/up` and inspect the database migration state. Apply only the required forward migrations through the separately authorized deployment procedure against the explicitly identified target database; verify the resulting state before activation.
+3. Run `php artisan media:verify` and classify the reported per-asset failures. In current source the command walks the application MediaAsset catalog, checks recorded size, SHA-256 checksum and content MIME of originals/variants, and requires usable previews for available images/videos. It emits JSON with `ok`, `checked` and `failures`, returning a nonzero exit on failure. Missing logically deleted or stale files can be permitted by the integrity checker; a green result alone does not establish that every retained LIVE/History reference, selected rights artifact or uncatalogued physical file is accounted for. Verify those boundaries separately for recovery.
+4. Reconcile frozen Legacy provenance when it is part of the gate, distinguishing approved artist changes from unexplained discrepancies. The [legacy tooling compatibility findings](../migration/invariants.md#validation-output) block relying on the existing `legacy:validate <manifest>` against the current migrated schema until Dev/Testing reconcile and qualify it in isolation. Do not run it as a blanket required command on protected artist data or substitute it for the #209 approved-target reconciliation.
+5. Run the existing [release smoke script](../../scripts/release-smoke.sh). Its scope is migration-status command execution and successful HTTP responses for `/up` and `/`; it does not assert release-marker identity, that every migration is applied, media integrity or complete browser behavior.
+6. Verify current tracking/reporting configuration independently, including the actual startup/response behavior where the current Matomo flags and legacy boot guard differ.
+7. Perform required public/admin browser acceptance, and the actual runtime checks for storage admission, required maintenance, Contact delivery, Analytics and optional rights rollout applicable to the candidate.
+8. When authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional multi-factor authentication (MFA) enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs. The initial Production candidate additionally requires the full [#39](https://github.com/Wiiii90/moeller-lars/issues/39) authentication/runtime proof irrespective of whether the last code diff touched those files.
 
-CI, migrations and health are evidence; none alone is complete product acceptance.
+**Evidence boundary:** Source cross-check through `dev@f93688ced0ee8145f29c3e4a7819151883c875dd`; no deployed marker, health, migration, media, smoke or browser result was produced by this review. Continuous Integration (CI), migrations and health are distinct evidence; none alone is complete product acceptance.
 
 ## Restore verification
 
-After platform restore orchestration attaches a consistent recoverable DB/media point:
+After platform restore orchestration attaches a consistent recoverable database/media point to an isolated target:
 
-1. keep target out of public service;
-2. attach exact application release;
-3. inspect migration state;
-4. run media verification;
-5. run application smoke checks;
-6. regenerate/verify required derivatives before activation.
+1. Keep the target out of public service and verify its identity and isolation.
+2. Attach the exact compatible application release; inspect migration state before any separately approved forward migration.
+3. Verify originals, canonical required thumbnails/video posters and retained/selected rights artifacts against their registry and checkpoint identity; run media verification and check LIVE/Working/history references separately.
+4. Run the application smoke and relevant functional/runtime checks, including the approved editorial/data reconciliation when preparing the cutover target.
+5. A missing mandatory preview or selected immutable artifact blocks activation until recovered from matching backup or an explicitly reviewed recovery procedure. No public-request regeneration or retired one-time thumbnail conversion service is an accepted fallback.
+
+Preserve a recoverable pre-change state and the evidence of this isolated restoration before activating the target.
 
 ## Rollback
 

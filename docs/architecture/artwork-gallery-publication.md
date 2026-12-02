@@ -1,87 +1,82 @@
-# Gallery / Artwork: Veröffentlichung, öffentliche Eligibility und Undo-Inverse
+# Gallery and Artwork publication: readiness, public delivery and Undo
 
-**Quellstand:** `dev@470f2daa900f2d68db9c7e5fe2b227db20e44bc7` (bereits in `docs`). Diese Architekturanalyse ist **deskriptiv**; die normative Artist-Gallery-/Viewer-Regel steht im [Public-Vertrag](../public/site.md), Admin-Dialogaktion im [Dialog-Vertrag](../admin/dialogs.md). Die genaue alternative Publish-Guard-Fallmatrix besitzt [`import-boundaries.md`](import-boundaries.md) und wird hier **nicht** dupliziert. Keine hier ausgeführten PHP-/DB-/Browser-/Viewer-Tests.
+**Source-only review:** prior full trace at `dev@12dc2689152ccb010a22a51141a06483bad583bf` (1 December 2026); readiness projection, variant reader, Undo call site and authored regression follow-up rechecked at `dev@750f5154ccf0d9dec73e09d3d5a6ebf26c90f5e6`. Inspected [ArtworkPublicationService](../../app/Domain/Artwork/ArtworkPublicationService.php), [GalleryWorkspaceDataProjection](../../app/Filament/Pages/Concerns/GalleryWorkspaceDataProjection.php), [Gallery row actions](../../app/Filament/Pages/Concerns/GalleryWorkspaceArtworkActions.php), [Gallery batch actions](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php), [ArtworkEditorialService](../../app/Domain/Artwork/ArtworkEditorialService.php), [AdminLifecycleRegistry](../../app/Domain/Admin/AdminLifecycleRegistry.php), [PublicArtworkQuery](../../app/Domain/Artwork/PublicArtworkQuery.php) and [PublicArtworkController](../../app/Http/Controllers/PublicArtworkController.php). No PHP, PostgreSQL, HTTP or browser test was executed here.
 
-## 1. Admin-Einstieg → Readiness → Domain-Mutation
+This descriptive trace does not replace the normative [Public Gallery](../public/site.md#gallery-delivery-and-loading), [Admin Dialogs](../admin/dialogs.md#gallery-artwork-editcreate-and-materials), [Activity and Undo](activity-undo-lifecycle.md), [Media](../media.md) or [Publication](publication.md) contracts.
 
-[`GalleryWorkspaceReadinessSupport::isReadyToPublish()`](../../app/Filament/Pages/Concerns/GalleryWorkspaceReadinessSupport.php) prüft vor der UI-Darstellung: sichtbarer Artwork-`title` und `slug`, genau **ein** primäres ArtworkMedia, existierendes MediaAsset, [`ArtworkPublicationService::mediaReady()`](../../app/Domain/Artwork/ArtworkPublicationService.php) und **published Gallery SiteSection**. Die abgeleitete Readiness-Zeile wählt eigene Erklärlabels (z. B. »Primary media ambiguous«, »ALT text required«, »Gallery must be published«). Diese UI-Heuristik ist **keine alleinige Publikationsautorisierung**.
+## One current Gallery readiness and publish owner
 
-Einzelaktionen laufen über [`GalleryWorkspaceArtworkActions::publishArtworkInGallery()`](../../app/Filament/Pages/Concerns/GalleryWorkspaceArtworkActions.php), das sich sowohl von der Tabellenzeile als auch aus dem Edit-Header nutzen lässt. Es liest das Artwork neu, ruft den **gleichen** `ArtworkPublicationService::publish()` auf und sendet bei `ValidationException` eine Gefahr-/Fehlernotification, ohne Erfolg zu melden. Nach Domain-Erfolg lädt es die Workspace-Projektion neu; ein `Artwork published`-Erfolg erfolgt nur beim **Statuswechsel**, nicht beim No-op. `unpublishArtworkAction()` nutzt `ArtworkPublicationService::unpublish()` nach Bestätigung und ebenfalls Changed-Guard für den Erfolg.
+The old `GalleryWorkspaceReadinessSupport` concern no longer exists. Current [GalleryWorkspaceDataProjection](../../app/Filament/Pages/Concerns/GalleryWorkspaceDataProjection.php) calls `ArtworkPublicationService::readiness(artwork, galleryPublished, includePreview: true)` once per loaded Artwork, reusing its returned `asset`, `preview`, `media_problem` and `publication_problem` to derive thumbnails, labels, `is_ready` and Preview eligibility. The loaded primary usage is evaluated once; the canonical variant reader is not called a second time just to project the thumbnail. With missing alternative text (ALT), the projection may still return a valid thumbnail while reporting the media/publication problem; ordinary readiness without `includePreview` skips that unnecessary preview lookup. Missing or truncated variant bytes still reject readiness. These are UI projections, not independent publication authorization. This reduces duplicate work **within one Artwork projection**, not all repeated database or storage access across a large Gallery. The actual Publish/submit gate separately reloads its source data. The actual row, Edit header and bulk Publish Actions call `ArtworkPublicationService::publish()`, which reloads Artwork, Gallery Site Section, Primary media and variants before applying its validation.
 
-Die Domain-Publish-Methode lädt Artwork, Category/SiteSection, Primärrelation und MediaAsset inkl. Variants erneut. Sie verlangt publizierte Gallery-SiteSection, genau **eine** Primary-Usage, verfügbares MediaAsset und gültigen Medienguard. `mediaReady()` akzeptiert nichtleeren **Asset-ALT oder primäres `alt_text_override`**; zulässiges Video benötigt keinen Image-Thumbnail; unterstütztes Image verlangt **genau eine verfügbare** Thumbnail-Variante mit dem aktuellen Transformprofil. Anschließend speichert sie innerhalb einer `DB::transaction` `state=published` und setzt `published_at` nur, wenn vorher null; ein `artwork.published`-Audit entsteht **nur bei vorher nicht Published**. Die Readiness wird **vor** dieser Transaktion aus zuvor geladenen Relations gelesen; eine ausdrückliche `lockForUpdate()`-Kette über Artwork/Media/Category ist hier nicht vorhanden. Eine vollständig serialisierte Publish-vs-Media-Delete-/Gallery-Status-Interleaving-Garantie darf daher aus der bloßen Transaktion **nicht** behauptet werden.
+**Media readiness requirements:** nonempty title and slug, exactly one primary `ArtworkMedia` relation, an available supported visual MediaAsset, and nonblank ALT from either the Asset or the primary usage override. An Image requires exactly one suitable [MediaPreviewVariant::imageThumbnail()](../../app/Domain/Media/MediaPreviewVariant.php); a Video requires a **Video Poster**, not an Image thumbnail. The canonical preview reader checks its private bytes and recorded length rather than accepting an available database row alone. `isPublishable()` normally demands a published Gallery Site Section; a source-era `CustomPageModule` Gallery-association fallback is still present. That old module guard is not a license to invent a new Gallery editor or skip downstream public Site Section checks.
 
-[`GalleryWorkspaceBatchActions::publishSelectedArtworksAction()`](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php) kapselt die komplette ausgewählte Artwork-Iteration **in einer äußeren `DB::transaction`**. Jeder Publish hat seine eigene innere Transaction, die in Laravel auf derselben Verbindung als verschachtelter Savepoint/Transaktionsstand wirkt. Eine `ValidationException` an einer Position verlässt die äußere Transaction und unterbricht die Auswahl; vorherige DB-Schritte werden zurückgerollt. Es ist **kein** per-Element-success/skip-Verfahren. Ein erfolgreiches Batch notifiziert einmal zusammengefasst bei `changed > 0`. Unpublish Selected folgt demselben äußeren Transaktions-Ansatz. Das unterscheidet sich ausdrücklich vom [Activity Selection Undo](activity-undo-lifecycle.md#eine-einzelne-activity-aktion-vs-ausgewähltes-batch), das einzelne Undo-Transaktionen nacheinander ausführt und ValidationFailures teilweise überspringt.
+`ArtworkPublicationService::publish()` changes the state to `published`, retains an existing `published_at`, and records `artwork.published` Audit only when the former state differed. The readiness graph is read **before** its database transaction, without a complete row-locking chain across the Asset, Gallery and Artwork. That alone cannot prove serialization against concurrent Asset deletion or Gallery unpublication.
+
+## Individual and selected batch actions
+
+[GalleryWorkspaceArtworkActions::publishArtworkInGallery()](../../app/Filament/Pages/Concerns/GalleryWorkspaceArtworkActions.php) is reused by row and Edit header. Validation failures produce no false success; success feedback follows a genuine state change and refreshes the canonical projection. Unpublish delegates to `ArtworkPublicationService::unpublish()` and records `artwork.unpublished` only for a state change.
+
+[GalleryWorkspaceBatchActions](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php) wraps all selected Publish/Unpublish rows in **one outer SQL transaction**, with each service's nested transaction on the same connection. A propagated validation error rolls back earlier rows and Audits from that batch. The single summary success notification counts only changed Artworks. This is different from selected Activity Undo, which uses **one transaction per eligible receipt**, permitting earlier successful receipts even when a later one is skipped.
+
+Every editorial mutation remains Working until an explicit [Publication Commit](publication.md#explicit-commit); a Gallery Publish action alone does not publish LIVE.
+
+## Public Gallery, detail Viewer and private Stage Preview
+
+[PublicArtworkQuery::availablePresentationQuery()](../../app/Domain/Artwork/PublicArtworkQuery.php) requires exactly one Primary relation, an eligible available Image/Video, ALT, and—for Images—one available WebP thumbnail **row**. The Video branch does not explicitly check the Poster; nor does that SQL query prove the thumbnail file exists. This is a row-selection filter, **not** the complete file-byte readiness implemented by `ArtworkPublicationService::mediaReadinessProblem()`.
+
+`publicQuery()` always demands `Artwork.state=published`, including when protected Preview reads Working. The ordinary Gallery also demands a published Site Section; Public GET/HEAD uses LIVE through [UseCommittedPublicState](../../app/Http/Middleware/UseCommittedPublicState.php). An unfinished Working draft is not silently made part of the ordinary public-like Gallery sequence. Instead, [StagedArtworkPreviewController](../../app/Http/Controllers/StagedArtworkPreviewController.php) shows New/Selected draft inputs and suitable media **in memory only** for an authenticated Stage token, without creating or publishing an Artwork.
+
+Current Standard Gallery index uses **six server-rendered cards per batch** via `PublicArtworkQuery::categoryBatch()` with a lightweight full ID/position outline. [PublicArtworkController::categoryForSection()](../../app/Http/Controllers/PublicArtworkController.php) returns subsequent chunks on the same route through `gallery_page` and `X-Gallery-Chunk`. The **full Gallery Viewer list** is obtained on demand through `gallery_viewer=1` plus `X-Gallery-Viewer=1`. Conversely, the individual `PublicArtworkController::show()` detail route still supplies the complete eligible Gallery sequence to its own Viewer. Do not copy the full-detail sequence behavior onto the incremental index.
+
+`assertUniquePositions()` rejects duplicate visible Artwork positions instead of silently sorting by unrelated ID. [GalleryPresentation](../../app/Domain/Artwork/GalleryPresentation.php) governs Manual/Newest, edge navigation, Artwork page enablement, Caption and rights, Layout fit, separators and surface overrides. Disabled Artwork-detail Pages redirect bookmarked URLs to the Gallery. [PublicMedia](../../app/Domain/Media/PublicMedia.php) separately authorizes public original/variant/rights assets by eligible LIVE references, not mere Working usage. The protected Stage Preview cannot authorize otherwise private originals for public delivery.
+
+## Artwork Undo uses canonical publish
+
+At `dev@430bcd97`, [AdminLifecycleRegistry::applyInverse()](../../app/Domain/Admin/AdminLifecycleRegistry.php) dispatches both `artwork.published` and `artwork.unpublished` to **ArtworkPublicationService**. The previously divergent `ArtworkEditorialService::publish()` and its invalid `mediaReady()` call have been removed from the current path; see the [historical defect trace](https://github.com/Wiiii90/moeller-lars/blob/750f5154ccf0d9dec73e09d3d5a6ebf26c90f5e6/app/Domain/Artwork/ArtworkEditorialService.php). Normal Gallery republish and Undo now use the same readiness gate, including verified Image Thumbnail / Video Poster and usage ALT override.
 
 ```mermaid
 sequenceDiagram
-    actor A as Admin
-    participant G as Gallery Action/Readiness
+    participant UI as Authorized Activity action
+    participant U as AdminUndoService
+    participant DB as PostgreSQL Working
+    participant R as AdminLifecycleRegistry
     participant P as ArtworkPublicationService
-    participant M as Artwork/PrimaryMedia
-    participant H as AdminAuditService
-    participant V as AdminNotifier
-    A->>G: Publish (row or Edit header)
-    G->>P: publish(fresh artwork)
-    P->>M: primary count + Gallery published + asset state + alt/thumbnail or video
-    alt guard fails
-        P-->>G: ValidationException
-        G->>V: danger / unchanged
-    else already published
-        P->>M: state still published, published_at kept
-        P-->>G: unchanged status
-        G->>G: reload workspace
-    else ready
-        P->>M: DB transaction: state published
-        P->>H: artwork.published
-        P-->>G: published
-        G->>G: reload workspace
-        G->>V: Artwork published
+    participant A as AdminAuditService
+    UI->>U: undo(receiptId)
+    U->>DB: Begin; Publication advisory lock; lock receipt and target
+    U->>U: Verify eligibility, actor and expected after_state
+    U->>R: applyInverse(target, artwork.published)
+    R->>P: publish(Artwork)
+    P->>DB: Reload Gallery, Primary asset and variants
+    alt Canonical readiness satisfied
+        P->>DB: Save published; preserve first publication timestamp
+        P->>A: Record artwork.published within withoutReceipts
+        P-->>U: Refreshed Artwork
+        U->>U: Verify restored before_state
+        U->>DB: Set undone_at; commit
+        U-->>UI: Applied inverse
+    else Validation, state or audit failure
+        U->>DB: Rollback state, audit and receipt change
+        U-->>UI: Error; no successful Undo
     end
 ```
 
-## 2. Öffentlicher Lesepfad: kein blindes `state=published`
+This selected lifecycle inverse omits the separate atomic snapshot and ordering Undo paths. The canonical service checks readiness before its nested state/Audit transaction; its normal publish path does not by itself establish full multi-row serialization against concurrent Gallery/media changes. Undo holds the outer Publication and target/receipt locks and suppresses new receipts, then verifies the restored state before marking the receipt consumed. [Activity Undo](activity-undo-lifecycle.md) owns the full lock and notification contract. Source correction verified; no new execution or artist acceptance inferred.
 
-[`PublicArtworkQuery::publicQuery()`](../../app/Domain/Artwork/PublicArtworkQuery.php) ist der gemeinsame öffentliche/Preview-Karten- und Detail-Query. Er verlangt in beiden Kontexten genau **eine** Primärrelation sowie ein verfügbares Image/Video mit geeigneter ALT-Quelle; bei Bild muss exakt **eine** passende verfügbare Thumbnail-Variante existieren. Ein unvollständiger Draft bleibt im Admin bearbeitbar, ist aber **auch in Preview** nicht zwingend als öffentliches Artwork renderbar.
+## Isolated negative cases — not run
 
-- In **normalem Public** filtert der Query `Artwork.state=published` und für die Gallery-Ansicht die `category.siteSection.state=published`; GET/HEAD liest über [`UseCommittedPublicState`](../../app/Http/Middleware/UseCommittedPublicState.php) den LIVE-Kontext. Die Reihenfolge der Gallery bleibt `position`, bei doppelten sichtbaren Positionen wirft `PublicArtworkQuery::category()` einen LogicException-Invariantfehler statt heimlich eine willkürliche Reihenfolge zu wählen.
-- In **Admin-Preview** darf der Query neben Published auch nicht archivierte Drafts anzeigen, **wenn** sie die Medien-Renderbedingungen erfüllen. `ProtectArtistPreview` authentisiert vorab, und der SiteSection-Read schließt die allgemeine Publication-Filterung aus, nicht die Medienqualitäts-Guards. Preview liefert Medien über die authentisierten Preview-/AdminMedia-Routen.
-- [`PublicArtworkController::show()`](../../app/Http/Controllers/PublicArtworkController.php) lädt per `publishedBySlug()`, prüft anschließend vorhandene passende Gallery-SiteSection und übergibt `viewerArtworks = PublicArtworkQuery::category(category.slug)` an [`pages/artworks/show.blade.php`](../../resources/views/pages/artworks/show.blade.php). Viewer-Reihenfolge und Details basieren dadurch auf demselben Query mit den gleichen allgemeinen Eligibility-Guards; dies beweist noch **keine** Browser-Einhaltung aller Keyboard-/Zoom-/Prefetch-Verträge.
-- [`PublicMedia::isPublicAsset()`](../../app/Domain/Media/PublicMedia.php) entscheidet davon getrennt, ob ein MediaAsset über aktuelle **öffentlich berechtigte** Inhalte ausgeliefert werden darf. Für primäre ArtworkMedia verlangt es einen veröffentlichten Artwork-Status und eine veröffentlichte Gallery-SiteSection; für Varianten zusätzlich `MediaVariant.state=available`. Der Controller prüft außerdem Existenz/Lesbarkeit der Datei und liefert sie mit Cache-/ETag-/X-Sendfile-Headern aus. **Eine Preview-URL oder bloß persistierte ArtworkMedia-Referenz erteilt keine globale Media-Public-Freigabe.**
+| Case | Expected source requirement or test goal |
+| --- | --- |
+| Image with Asset ALT and valid WebP thumbnail | Normal Publish and an eligible Undo use the same canonical gate |
+| Image with only Primary ALT override | Same readiness semantics as Asset ALT; no accidental stricter Undo |
+| Video with valid Poster but no Image thumbnail | Normal Publish ready; Undo should use Video Poster policy |
+| Missing/corrupt Image thumbnail or Video Poster | Normal Publish rejects, no fabricated file or success |
+| Bulk with invalid media on later selected row | One outer transaction rolls back earlier writes/Audits |
+| Nonarchived Working draft in Stage | Private in-memory preview, not a Public Gallery card |
+| Standard Gallery with seven or more Artworks | Six initial cards, next-page chunk, full Viewer manifest only on demand |
+| Same Gallery visible positions duplicate | Invariant error, not arbitrary fallback |
+| Concurrent Media delete / Gallery hide / Artwork publish | Test interleavings before claiming safe row-lock serialization |
+| Legacy CustomPageModule Gallery association without published Site Section | Check actual intended historical compatibility and Public route independently |
+| Eligible `artwork.unpublished` receipt Undo | Verify restored state, Audit/Notification and receipt consumption using the repaired canonical service |
 
-## 3. Unpublish → Audit-/Receipt-Undo → abweichender Publish-Owner
-
-Reguläres Gallery-Unpublish nutzt `ArtworkPublicationService::unpublish()`, setzt `state=draft` und schreibt `artwork.unpublished` nur nach einem echten Statuswechsel. Ein verfügbarer [`AdminActionReceipt`](../../app/Models/AdminActionReceipt.php) für diesen AuditEvent kann vor Commit, Ablauf oder anderweitiger Target-Änderung individuell rückgängig gemacht werden. [`AdminUndoService::undo()`](../../app/Domain/Admin/AdminUndoService.php) sperrt Receipt und gegebenenfalls Artwork, prüft Eigentümer, Event-Commit-Link, Ablauf und `after_state` und delegiert die Inverse `artwork.published` über [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) an **`ArtworkEditorialService::publish()`** – **nicht** an `ArtworkPublicationService`.
-
-Diese zweite Publish-Methode verlangt ebenfalls Published Gallery, genau eine Primary-Usage und verfügbares MediaAsset, prüft aber **nichtleeren `MediaAsset.alt_text` selbst** sowie **genau eine passende verfügbare Thumbnail-Variante unabhängig von Video/ALT-Override**. Für zulässiges Video ohne Thumbnail oder Artwork mit nur ALT-Override kann deshalb der reguläre Gallery-Publish erfolgreich sein, während die spätere Rücknahme einer Unpublication am engeren Guard scheitert. Die bereits belegte [MIME-/ALT-Negativmatrix](import-boundaries.md#negativfallmatrix-für-eine-kanonische-publish-readiness) bleibt die zentrale Quelle für alle konkreten Permutationen.
-
-**Auf Erfolg:** Die Domain-Inverse setzt die erwartete `before_state`, `AdminUndoService` verifiziert den Zustand, markiert das Receipt als `undone_at` und zeichnet die inversen Audits ohne neue Undo-Receipt-Kette auf. **Auf Guard-Fehler:** `ValidationException` bricht die einzelne Undo-DB-Transaktion ab; es darf weder `undone_at` noch eine erfolgreiche Publikation behauptet werden. UI-Notification und ein realer Datenbank-/Browser-Nachweis des Video-/ALT-Falls sind weiterhin ausdrücklich offen.
-
-## 4. Quell-/Runtime-Negativfälle und angestrebter Owner
-
-| Fall | Source-Erwartung | Noch auszuführende Verifikation |
-| --- | --- | --- |
-| Publish einer nicht Published Gallery-SiteSection | Domain-ValidationException; keine neue Publication-Mutation | Admin-Fehler-Notification; kein Audit/Receipt |
-| Video mit erlaubtem ALT-Override, ohne Thumbnail | `ArtworkPublicationService` kann Publish erlauben; Undo-Inverse kann an `ArtworkEditorialService` scheitern | Integrierter Media-/Undo-/Receipt-Test |
-| Image mit ALT nur im Primary Override, gültigem Thumbnail | Gallery-Publish bereit, alternative Domain-Publish-Methode nicht | Einheitliche Readiness nach künftigem Dev-Fix |
-| Bereits publiziertes Artwork erneut publish | Kein neuer `artwork.published`-Audit und kein UI-Success bei unverändertem Status | Aktuelle Zielversion und Notification-Counts |
-| Eine ungültige Media-Row mitten im Gallery-Batch | Äußere Transaction verwirft DB-Mutationen der gesamten Auswahl | Mehrere DB-Sessions, Audits und Inbox-Counts |
-| Unvollständiger Draft unter Preview | Kann wegen Primary-/ALT-/Thumbnail-Readmodel auch in Preview nicht gerendert werden | Preview-Status, Gallery-Karten/Details, Medienzugriff |
-| Zwei sichtbare Artwork-Positionen gleich | `PublicArtworkQuery::category()` wirft Invariantfehler | Datenmigration/Restore/Browser-Ausgabe prüfen |
-| Publish parallel zu Media-Löschung/Gallery-Hide | Guard-Relationen vor eigentlicher Domain-Transaction, keine umfassende `lockForUpdate`-Recheck-Kette nachgewiesen | Isolierte Concurrent-Session-Tests; nicht als bestätigter Race-Verlust deklarieren |
-
-**Quellen der vorhandenen Tests, nicht ausgeführt:** [`ArtworkPublicationTest.php`](../../tests/Integration/Artwork/ArtworkPublicationTest.php), [`GalleryWorkspaceTest.php`](https://github.com/Wiiii90/moeller-lars/blob/470f2daa900f2d68db9c7e5fe2b227db20e44bc7/tests/Feature/Admin/Gallery/GalleryWorkspaceTest.php), [`AdminGalleryMediaLifecycleArchitectureTest.php`](https://github.com/Wiiii90/moeller-lars/blob/470f2daa900f2d68db9c7e5fe2b227db20e44bc7/tests/Architecture/Admin/AdminGalleryMediaLifecycleArchitectureTest.php). Die Nutzerabnahme des vollen Artwork Viewers ist ein davon getrennter Public-Browservertrag.
-
-Der fachliche zukünftige Root-Fix gehört zu **einer** gemeinsamen Domain-Publish-Readiness (kein drittes UI-Flag und keine zweite Undo-Heuristik). Dieser Architekturzweig ändert weder Publish-Code noch dessen Tests, setzt kein CI in Gang und markiert diesen Quellenbefund nicht als bereits produktiv reproduzierten Fehler.
-
-## Gallery-/Artwork-Vertrag (Teilflächen bis dev@2ad31502ea4e)
-
-**Neue Artwork-Home-Auswahl:** `artworks.exclude_from_home` ist ein eigener, standardmäßig falscher Guard der Home-Kandidatenquery und verändert weder die Gallery-Publication noch den gespeicherten Home-Auswahlpool. Explizit ausgewählte IDs bleiben erhalten, falls ein Artwork vorübergehend für Home ausgeschlossen ist; dadurch entsteht kein neuer `featured_on_home`-Schalter. Gallery-`show_on_home` und vorhandene Veröffentlichungs-/Media-Readiness bleiben zusätzliche Voraussetzungen.
-
-**Primärmedium und Upload:** Gallery und Voll-Editor dürfen `ArtworkPrimaryMediaService::replaceAsset()` nur für **unveröffentlichte** Artworks verwenden; der Service sperrt das Artwork, prüft exakt eine Primary-Zuordnung und verbietet Ersetzen im Zustand `published`. Canonical Ingest prüft Originalidentität und darf vorhandene gesunde Storage-Assets wiederverwenden. Ein identischer Upload erzeugt daher nicht automatisch ein zweites Original, ist aber kein Grund, die Artwork-Draft-Erstellung oder deren Primary-Link zu überspringen. Gallery-Create verknüpft Artwork und Primärmedium in einem transaktionalen DB-Pfad; die Storage-Datei behält ihren eigenständigen Lebenszyklus. Die geänderten Assertions sind nur *authored*, nicht in diesem Docs-Durchlauf ausgeführt.
-
-
-
-`GalleryPresentation` ist der gemeinsame Source-Owner für Gallery-Sortierung (Manual oder jüngstes Werksdatum), Endnavigation (Disabled/Hidden/Cyclic), Artwork-Divider (None und `DividerVariant`), Caption-Sichtbarkeit und -Seitenwechsel, Landscape-/Portrait-Detailoption, die ausschließlich Artwork-Detailseiten betreffende Surface-Übersteuerung sowie die Erlaubnis des Video-Tons. `GalleryEditorialService`/der Gallery-Workspace speichern diese Entscheidungen im Working-Zustand, die zugehörigen Migrationen ergänzen `artwork_categories` und `committed.artwork_categories`. Der Public-Reader verwendet dieselbe Sortierung; ein manueller Move bei aktivem Datumssortiermodus ist kein zulässiger alternativer Sortierpfad. `artwork_page_surface_mode` ist ausdrücklich dreistufig (`inherit`/`joined`/`separate`) und wird durch `GalleryPresentation::artworkPageDividerOverride()` in `pages/artworks/show.blade.php` ausschließlich an das bestehende Layout übergeben. Indexseiten und andere Gallerien bleiben bei General. Preview liest Working, öffentlich sichtbare Seiten Committed. `portrait_detail_enabled` wirkt nur auf Portrait-Bilddetails, nicht auf Video oder die Landscape-Verbreiterung.
-
-`ArtworkDraftService` löscht einen noch unveröffentlichten Artwork-Entwurf transaktional mit seinen Zuordnungen und Audit. Optionale Medienlöschung ist separat durch Referenzschutz und die dauerhafte Cleanup-Outbox begrenzt; `ArtworkPrimaryMediaService::detachPrimary()` trennt das primäre Medium eines unveröffentlichten Entwurfs nachvollziehbar, löscht damit aber keine Storage-Bytes. Die konkrete Public-Caption bleibt `artwork-caption.blade.php` (erste Zeile Titel/Jahr, zweite Zeile Maße/Material); eine Gallery kann zusätzliche Datei-Credits und effektive Copyright-Hinweise unabhängig zuschalten. Das ist Quellbeobachtung, keine Künstler-/Browserabnahme.
-
+[ArtworkPublicationTest](../../tests/Integration/Artwork/ArtworkPublicationTest.php) now includes `rejects publication for the precise missing readiness prerequisite without changing state or Activity`, `publishes a video only when its canonical poster is stored and keeps the image-thumbnail kind distinct` and `shares the verified preview with Gallery readiness without weakening the publication gate`. [GalleryPublicationTest](../../tests/Feature/Admin/Gallery/GalleryPublicationTest.php) contains `rolls back a batch publication when one selected artwork is not publishable` and no-op/batch notification cases. These integrated assertions are not a new execution of Dev or evidence that every receipt/concurrency case above was exercised. See [Org's accepted executable transfer](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351).
