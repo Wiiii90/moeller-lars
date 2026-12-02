@@ -316,7 +316,9 @@ try {
                 # Explicit clean forward chain on this proven empty cluster.
                 # Do not bypass historical migrations or seed over their failures.
                 Write-Output "Schema qualification source: $(git rev-parse HEAD)"
-                if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
+                $schemaSource = node tests/Support/qualification-source.mjs $sourceSha
+                if ($LASTEXITCODE -ne 0) { throw 'Schema qualification source verification failed.' }
+                $schemaSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
                 Invoke-QualificationPhp artisan migrate --force
                 if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
                 Invoke-QualificationPhp artisan migrate:status --pending=1

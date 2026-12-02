@@ -58,59 +58,11 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Verify Vite manifest contract
+      - name: Verify prepared source and frontend contract
         run: |
           set -euo pipefail
-          node --input-type=commonjs <<'NODE'
-          const assert = require('node:assert/strict');
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const root = fs.realpathSync('public/build');
-          const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
-          assert(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Invalid Vite manifest');
-
-          // The entry keys are the Laravel/Filament asset consumer contract, not
-          // individual CSS partials imported by the single Admin stylesheet.
-          const required = {
-            'resources/css/admin.css': '.css',
-            'resources/js/app.js': '.js',
-            'resources/js/admin-viz.js': '.js',
-            'resources/js/admin-password-tools.js': '.js',
-            'resources/js/artist-rich-image.js': '.js',
-            'resources/js/artist-rich-spacing.js': '.js',
-          };
-          function output(file) {
-            assert(typeof file === 'string' && file.length && !path.isAbsolute(file), 'Invalid Vite output path');
-            const resolved = fs.realpathSync(path.resolve(root, file));
-            const relative = path.relative(root, resolved);
-            assert(relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative), 'Vite output escapes build root: ' + file);
-            const stat = fs.statSync(resolved);
-            assert(stat.isFile(), 'Vite output is not a file: ' + file);
-            return stat;
-          }
-          for (const [key, extension] of Object.entries(required)) {
-            assert(Object.hasOwn(manifest, key), 'Missing Vite entry: ' + key);
-            const entry = manifest[key];
-            assert(entry && typeof entry.file === 'string' && entry.file.endsWith(extension), 'Invalid Vite entry: ' + key);
-            assert(output(entry.file).size > 0, 'Empty Vite entry: ' + key);
-          }
-          for (const [key, entry] of Object.entries(manifest)) {
-            assert(entry && typeof entry === 'object', 'Invalid manifest record: ' + key);
-            output(entry.file);
-            for (const kind of ['css', 'assets', 'imports', 'dynamicImports']) {
-              const values = entry[kind] ?? [];
-              assert(Array.isArray(values), 'Invalid manifest ' + kind + ': ' + key);
-              for (const value of values) {
-                if (kind === 'imports' || kind === 'dynamicImports') {
-                  assert(typeof value === 'string' && Object.hasOwn(manifest, value), 'Missing imported manifest chunk: ' + value);
-                } else {
-                  output(value);
-                }
-              }
-            }
-          }
-          console.log('Verified six canonical Vite entries and all referenced build outputs.');
-          NODE
+          node tests/Support/qualification-source.mjs "$GITHUB_SHA" > "$RUNNER_TEMP/moeller-source-evidence.json"
+          node scripts/check-vite-manifest.mjs --json > "$RUNNER_TEMP/moeller-frontend-evidence.json"
 
       # Each invocation provisions and verifies its own PostgreSQL 17 tmpfs
       # and read-only source / writable isolated runtime before Pest starts.
@@ -152,7 +104,8 @@ jobs:
           tool_container=$(docker create "$image")
           trap 'docker rm "$tool_container" >/dev/null' EXIT
           docker cp "$tool_container:$exiftool_path/." "$tool_root"
-          "$tool_root/exiftool" -listw | grep -qw DataMining
+          "$tool_root/exiftool" -listw > "$tool_root/writable-tags.txt"
+          grep -qw DataMining "$tool_root/writable-tags.txt"
           echo "$tool_root" >> "$GITHUB_PATH"
 
       - name: Measure PHP line coverage for release qualification
@@ -163,6 +116,14 @@ jobs:
           mkdir -p "$stage"
           MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Coverage --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
           php -r '$report = simplexml_load_file($argv[1]); if (!$report || !isset($report->project->metrics)) { fwrite(STDERR, "Missing Clover project metrics\n"); exit(1); } $metrics = $report->project->metrics; $total = (int) $metrics["statements"]; $covered = (int) $metrics["coveredstatements"]; if ($total < 1) { fwrite(STDERR, "No coverable statements in report\n"); exit(1); } $summary = sprintf("PHP app/ line coverage: %.2f%% (%d/%d executable statements; standard PHP suites, specialized concurrency runners excluded)", $covered * 100 / $total, $covered, $total); echo $summary, PHP_EOL; file_put_contents(getenv("GITHUB_STEP_SUMMARY"), "\n### PHP coverage\n\n".$summary."\n", FILE_APPEND);' "$stage/coverage.xml"
+
+      - name: Verify unchanged qualified source and generated outputs
+        run: |
+          set -euo pipefail
+          node tests/Support/qualification-source.mjs "$GITHUB_SHA" > "$RUNNER_TEMP/moeller-source-final.json"
+          node scripts/check-vite-manifest.mjs --json > "$RUNNER_TEMP/moeller-frontend-final.json"
+          cmp "$RUNNER_TEMP/moeller-source-evidence.json" "$RUNNER_TEMP/moeller-source-final.json"
+          cmp "$RUNNER_TEMP/moeller-frontend-evidence.json" "$RUNNER_TEMP/moeller-frontend-final.json"
 
   release-image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
