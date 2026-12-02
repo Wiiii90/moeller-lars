@@ -243,3 +243,22 @@ it('preserves the completed response when scheduling the optional report refresh
     expect($response->getStatusCode())->toBe(200)
         ->and($response->getContent())->toBe('editorial response');
 });
+
+it('rejects malformed reporting numeric configuration before reading cached reports', function (string $key, mixed $value): void {
+    $client = configuredReportingClient();
+    Http::preventStrayRequests();
+    Cache::put(MatomoReportingClient::cacheKey($client->cacheIdentity(), '30d', 'fresh'), [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'report_availability' => [],
+        'metrics' => ['nb_visits' => 17],
+    ], 60);
+    config([$key => $value]);
+    expect($client->report()['status'])->toBe('unavailable');
+    Http::assertNothingSent();
+})->with([
+    ['analytics.matomo.site_id', true],
+    ['analytics.matomo.report_timeout_seconds', '5seconds'],
+    ['analytics.matomo.report_cache_seconds', 60.5],
+    ['analytics.matomo.report_stale_seconds', '86400seconds'],
+]);
