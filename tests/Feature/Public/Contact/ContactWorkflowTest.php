@@ -497,3 +497,25 @@ it('retains the received message without attempting a structurally unconfigured 
     'invalid port' => [['mail.mailers.smtp.port' => 0]],
     'wrong URL scheme' => [['mail.mailers.smtp.url' => 'https://smtp.example.test']],
 ]);
+
+it('accepts a Contact form on the native Custom Page Home', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@example.test',
+    ]);
+    Mail::fake();
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $home = SiteSection::query()->where('is_home', true)->sole();
+    $page = app(\App\Domain\Content\SiteSectionEditorialService::class)
+        ->convertType($home, \App\Domain\Content\SiteSectionType::CustomPage->value);
+    $page->customPageSetting()->firstOrFail()->update(['blocks' => contactComponentBlocks()]);
+    commitContactWorkingState();
+    auth('web')->logout();
+
+    $this->get('/')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())
+        ->assertRedirect()->assertSessionHas('contact_success', 'Your message was received.');
+    Mail::assertSent(WebsiteContactMessage::class, 1);
+    expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_DELIVERED);
+});
