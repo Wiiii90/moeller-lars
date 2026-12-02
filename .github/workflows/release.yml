@@ -64,7 +64,12 @@ jobs:
         run: echo "APP_KEY=$(php artisan key:generate --show)" >> "$GITHUB_ENV"
 
       - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --no-audit
+
+      # Audit the entire locked dependency graph, including build tools.
+      # Do not silently continue after a high/critical finding or registry error.
+      - name: Audit locked frontend dependencies
+        run: npm audit --include=dev --audit-level=high
 
       - name: Build frontend
         run: npm run build
@@ -72,8 +77,56 @@ jobs:
       - name: Verify Vite manifest contract
         run: |
           set -euo pipefail
-          grep -F '"resources/css/admin/auth.css"' public/build/manifest.json >/dev/null
-          grep -F '"resources/css/admin/table-flow.css"' public/build/manifest.json >/dev/null
+          node --input-type=commonjs <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const root = fs.realpathSync('public/build');
+          const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+          assert(manifest && typeof manifest === 'object' && !Array.isArray(manifest), 'Invalid Vite manifest');
+
+          // The entry keys are the Laravel/Filament asset consumer contract, not
+          // individual CSS partials imported by the single Admin stylesheet.
+          const required = {
+            'resources/css/admin.css': '.css',
+            'resources/js/app.js': '.js',
+            'resources/js/admin-viz.js': '.js',
+            'resources/js/admin-password-tools.js': '.js',
+            'resources/js/artist-rich-image.js': '.js',
+            'resources/js/artist-rich-spacing.js': '.js',
+          };
+          function output(file) {
+            assert(typeof file === 'string' && file.length && !path.isAbsolute(file), 'Invalid Vite output path');
+            const resolved = fs.realpathSync(path.resolve(root, file));
+            const relative = path.relative(root, resolved);
+            assert(relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative), 'Vite output escapes build root: ' + file);
+            const stat = fs.statSync(resolved);
+            assert(stat.isFile(), 'Vite output is not a file: ' + file);
+            return stat;
+          }
+          for (const [key, extension] of Object.entries(required)) {
+            assert(Object.hasOwn(manifest, key), 'Missing Vite entry: ' + key);
+            const entry = manifest[key];
+            assert(entry && typeof entry.file === 'string' && entry.file.endsWith(extension), 'Invalid Vite entry: ' + key);
+            assert(output(entry.file).size > 0, 'Empty Vite entry: ' + key);
+          }
+          for (const [key, entry] of Object.entries(manifest)) {
+            assert(entry && typeof entry === 'object', 'Invalid manifest record: ' + key);
+            output(entry.file);
+            for (const kind of ['css', 'assets', 'imports', 'dynamicImports']) {
+              const values = entry[kind] ?? [];
+              assert(Array.isArray(values), 'Invalid manifest ' + kind + ': ' + key);
+              for (const value of values) {
+                if (kind === 'imports' || kind === 'dynamicImports') {
+                  assert(typeof value === 'string' && Object.hasOwn(manifest, value), 'Missing imported manifest chunk: ' + value);
+                } else {
+                  output(value);
+                }
+              }
+            }
+          }
+          console.log('Verified six canonical Vite entries and all referenced build outputs.');
+          NODE
 
       - name: Run Unit tests
         run: composer test:unit
