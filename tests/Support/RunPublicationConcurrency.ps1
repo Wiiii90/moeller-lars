@@ -126,8 +126,27 @@ $passwordValue = [guid]::NewGuid().ToString('N')
 $oldEnvironment = @{}
 $createdContainer = $false
 $browserServer = $null
+$runtimeIdentity = $null
+$hostUid = $null
+$apacheUid = $null
+# Reject redirected ancestors before creating or mounting anything.
+$canonicalParent = Join-Path $repoPath 'storage/framework/testing'
+foreach ($directory in @($repoPath, (Join-Path $repoPath 'storage'), (Join-Path $repoPath 'storage/framework'), $canonicalParent)) {
+    $item = Get-Item -LiteralPath $directory -Force
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Qualification runtime ancestor must be an ordinary directory.'
+    }
+}
 New-Item -ItemType Directory -Path $runtimeRoot | Out-Null
 try {
+    if ($IsLinux -and $QualificationSuite -eq 'Browser') {
+        $hostUid = id -u
+        if ($LASTEXITCODE -ne 0 -or $hostUid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
+        $runtimeIdentity = stat -c '%d:%i:%u' -- $runtimeRoot
+        if ($LASTEXITCODE -ne 0 -or $runtimeIdentity -notmatch "^\d+:\d+:${hostUid}$") {
+            throw 'Cannot establish owned browser runtime identity.'
+        }
+    }
     $ports = @('--publish', '127.0.0.1::5432')
     if ($QualificationSuite -eq 'Browser') { $ports += @('--publish', '127.0.0.1::8080') }
     $containerId = docker run -d --name $containerName @ports --tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1073741824' --env "POSTGRES_DB=$databaseName" --env "POSTGRES_USER=$databaseName" --env "POSTGRES_PASSWORD=$passwordValue" postgres:17
@@ -208,8 +227,6 @@ try {
     if ($IsLinux -and $QualificationSuite -eq 'Browser') {
         # Linux bind mounts retain real ownership and permissions.
         # Grant only the isolated runtime, never the source checkout.
-        $hostUid = id -u
-        if ($LASTEXITCODE -ne 0 -or $hostUid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
         $apacheUid = docker run --rm --entrypoint id moeller-lars-local-preview:latest -u www-data
         if ($LASTEXITCODE -ne 0 -or $apacheUid -notmatch '^\d+$') { throw 'Cannot identify Apache runtime user.' }
         foreach ($directory in @((Get-Item -LiteralPath $runtimeRoot)) + @(Get-ChildItem -LiteralPath $runtimeRoot -Directory -Recurse)) {
@@ -322,7 +339,9 @@ try {
                 $browserOutput = Join-Path $reportDirectory 'test-results'
                 $browserStarted = [DateTime]::UtcNow
                 Write-Host "Running Browser checks; output is being written to $reportPath"
-                # Pass Playwright filters directly, without cmd.exe parsing regex operators.
+                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser launch: starting Playwright CLI.'
+                # Retain discovery/global errors independently from test exit
+                # and resource cleanup. Pass filters directly without cmd.exe.
                 node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --reporter=line,json --output $browserOutput 2>&1 | ForEach-Object {
                     $line = [string]$_
                     $line
@@ -334,8 +353,9 @@ try {
                     }
                 } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
                 $browserExit = $LASTEXITCODE
-                if ($browserExit -eq 0 -and -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
-                    throw 'Missing structured browser result.'
+                Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser CLI exit code: $browserExit"
+                if (-not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+                    throw 'Missing structured browser result; inspect sanitized browser startup diagnostics.'
                 }
                 if ($projectOptions[0] -eq '--project=profiling-chromium') {
                     # Retain this run's fresh generated profiling report once.
@@ -388,12 +408,56 @@ try {
         }
         if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
         $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
-        $allowedRoot = (Resolve-Path -LiteralPath (Join-Path $repoPath 'storage/framework/testing')).Path + [IO.Path]::DirectorySeparatorChar
+        $allowedRoot = (Resolve-Path -LiteralPath $canonicalParent).Path
         $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
-        if (-not $resolvedRoot.StartsWith($allowedRoot, $comparison) -or (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
-            throw 'Cleanup target failed containment/reparse verification; preserved for inspection.'
+        $expectedRoot = Join-Path $allowedRoot "concurrency-$token"
+        foreach ($directory in @($repoPath, (Join-Path $repoPath 'storage'), (Join-Path $repoPath 'storage/framework'), $canonicalParent, $resolvedRoot)) {
+            $item = Get-Item -LiteralPath $directory -Force
+            if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Cleanup target or ancestor is not an ordinary directory.'
+            }
         }
-        Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
+        if (-not [string]::Equals($resolvedRoot, $expectedRoot, $comparison)) {
+            throw 'Cleanup target is not the exact owned runtime.'
+        }
+        if ($IsLinux -and $QualificationSuite -eq 'Browser' -and $runtimeIdentity -and $apacheUid) {
+            # Flysystem intentionally creates private media directories with
+            # mode 0700, masking inherited host ACL rights. Do not chmod them
+            # or broaden media access. Once all actors have stopped, mount
+            # ONLY this invocation's runtime into an offline cleanup process.
+            $currentIdentity = stat -c '%d:%i:%u' -- $resolvedRoot
+            if ($LASTEXITCODE -ne 0 -or $currentIdentity -cne $runtimeIdentity) {
+                throw 'Browser runtime identity changed; refusing cleanup.'
+            }
+            $cleanupScript = @'
+set -eu
+root=/qualification-runtime
+[ "$(stat -c '%d:%i:%u' -- "$root")" = "$1" ] || exit 21
+# The bind excludes submounts. Reject links, special files, hardlinked
+# regular files and unexpected owners before removing any descendant.
+unexpected=$(find "$root" -xdev -mindepth 1 \( ! -type d ! -type f -o -type f -links +1 -o ! -uid "$2" ! -uid "$3" \) -print -quit)
+[ -z "$unexpected" ] || exit 22
+find "$root" -xdev -mindepth 1 -depth -delete
+[ -z "$(find "$root" -xdev -mindepth 1 -print -quit)" ] || exit 23
+'@
+            $cleanupScript = $cleanupScript -replace '\r\n', [string][char]10
+            $cleanupArgs = @('run', '--rm', '--network', 'none', '--read-only', '--user', '0:0',
+                '--cap-drop', 'ALL', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER',
+                '--security-opt', 'no-new-privileges', '--entrypoint', 'sh',
+                '--mount', "type=bind,source=$resolvedRoot,target=/qualification-runtime,bind-recursive=disabled",
+                'moeller-lars-local-preview:latest', '-ec', $cleanupScript, 'cleanup', $runtimeIdentity, $hostUid, $apacheUid)
+            docker @cleanupArgs
+            if ($LASTEXITCODE -ne 0) { throw "Owned browser runtime cleanup rejected (exit $LASTEXITCODE); preserved for inspection." }
+            $currentIdentity = stat -c '%d:%i:%u' -- $resolvedRoot
+            if ($LASTEXITCODE -ne 0 -or $currentIdentity -cne $runtimeIdentity) { throw 'Cleanup runtime identity changed.' }
+            [IO.Directory]::Delete($resolvedRoot, $false)
+        } else {
+            if (Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+                throw 'Cleanup target failed reparse verification; preserved for inspection.'
+            }
+            Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
+        }
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Cleanup: owned containers and runtime removed.'
     } catch {
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Cleanup failed: '+$_.Exception.Message)
         throw
