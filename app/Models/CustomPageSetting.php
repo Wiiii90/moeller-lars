@@ -463,6 +463,38 @@ final class CustomPageSetting extends Model
         return $editorDraftIndex !== null && self::containsEditorDraft($block, $editorDraftIndex);
     }
 
+    /**
+     * Traverse the same projected visibility boundary as the public renderer.
+     * An unpublished Layout suppresses its entire subtree unless the protected
+     * Stage is explicitly presenting the selected draft.
+     *
+     * @param  list<array<string,mixed>>  $blocks
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public static function visibleComponents(array $blocks, ?int $editorDraftIndex = null): \Generator
+    {
+        yield from self::visibleProjectedComponents(self::layoutProjection($blocks), $editorDraftIndex);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $nodes
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private static function visibleProjectedComponents(array $nodes, ?int $editorDraftIndex): \Generator
+    {
+        foreach ($nodes as $node) {
+            if (! self::componentVisibleInPresentation($node, $editorDraftIndex)) {
+                continue;
+            }
+            yield $node;
+            if (($node['type'] ?? null) === 'layout') {
+                foreach ($node['areas'] ?? [] as $area) {
+                    yield from self::visibleProjectedComponents($area['blocks'] ?? [], $editorDraftIndex);
+                }
+            }
+        }
+    }
+
     /** @param array<string,mixed> $block */
     private static function containsEditorDraft(array $block, int $index): bool
     {
