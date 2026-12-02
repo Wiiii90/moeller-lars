@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { adminDialogWindow, callsLivewireMethod, createCustomPage, isLivewireUpdateUrl, observeAdminNotifications, prepareNewRichTextEditor, signIn, submitNewRichTextComponent, updatesLivewireField } from '../../support/admin.mjs';
 
@@ -64,6 +65,40 @@ async function finishEditorFocus(page, modal, editable) {
 
 const panel = (modal, label) => modal.getByRole('group', { name: label, exact: true });
 const visiblePanels = modal => modal.locator('.admin-rich-text-popover:visible');
+
+// Read the same independently verified disposable database as the ordering
+// tests. A canonical Activity notification can replace the action's fallback
+// title, so identify the actual saved page and audit rather than the wording.
+function colorSaveState(section) {
+    expect(Number.isSafeInteger(section) && section > 0).toBe(true);
+    expect(process.env.MOELLER_LARS_PERSISTENT_PREVIEW).toBe('0');
+    expect(process.env.MOELLER_LARS_DISPOSABLE_TEST_DATABASE).toBe('1');
+    const container = process.env.PLAYWRIGHT_DATABASE_CONTAINER;
+    const database = process.env.PLAYWRIGHT_DATABASE_NAME;
+    const user = process.env.PLAYWRIGHT_DATABASE_USER;
+    expect(container).toMatch(/^[a-f0-9]{64}$/);
+    expect(database).toMatch(/^concurrency_[a-f0-9]{32}$/);
+    expect(user).toBe(database);
+    const query = `select json_build_object(
+        'working', (select blocks from public.custom_page_settings where site_section_id=${section}),
+        'committed', (select blocks from committed.custom_page_settings where site_section_id=${section}),
+        'audits', coalesce((select json_agg(a.id order by a.id) from audit_events a
+            where a.entity_type='site_section' and a.entity_id=${section}
+            and a.action='site_section.updated'), '[]'::json),
+        'notifications', coalesce((select json_agg(n order by n.id) from (
+            select n.id, n.source_id, n.status
+            from admin_notifications n join audit_events a
+                on n.source_id='activity:' || a.id::text and n.user_id=a.admin_user_id
+            where a.entity_type='site_section' and a.entity_id=${section}
+                and a.action='site_section.updated'
+        ) n), '[]'::json)
+    )`;
+    return JSON.parse(execFileSync('docker', [
+        'exec', '-e', 'PGOPTIONS=-c default_transaction_read_only=on',
+        container, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1',
+        '-U', user, '-d', database, '-c', query,
+    ], { encoding: 'utf8', timeout: 5000 }).trim());
+}
 
 // Storage now loads bounded option pages. Search for the seeded file instead
 // of assuming it is among the first entries ordered by upload time.
@@ -390,16 +425,54 @@ test('Rich Text toolbar edits a real table and persists colors, spacing and undo
     }, undefined, { timeout: 2000 }).catch(() => null);
     await expect(hex).toBeVisible();
     const opened = await readGeometry();
+    const sectionPath = new URL(page.url()).pathname.match(/^\/admin\/pages\/custom\/(\d+)\/?$/);
+    expect(sectionPath).not.toBeNull();
+    const section = Number(sectionPath[1]);
+    const before = colorSaveState(section);
+    expect(before.working).toHaveLength(1);
+    const block = before.working[0];
+    expect(block.type).toBe('text');
+    expect(block.body).not.toContain('#3265ac');
     const feedback = await observeAdminNotifications(page);
     let afterSave = null;
     try {
-        await hex.fill('#3265ac');
-        await hex.press('Enter');
+        const [response] = await Promise.all([
+            page.waitForResponse(result => callsLivewireMethod(result.request(), 'callMountedAction'),
+                { timeout: 15_000 }),
+            (async () => {
+                await hex.fill('#3265ac');
+                await hex.press('Enter');
+            })(),
+        ]);
+        expect(response.ok()).toBe(true);
+        expect(await response.finished()).toBeNull();
         await expect(editable.locator('[data-color="#3265ac"]')).toHaveCount(1);
-        // Color application is an actual Edit autosave, not just a local
-        // Tiptap mark. Verify the canonical notification before switching.
-        await expect.poll(async () => (await feedback()).some(message =>
-            message.status === 'success' && message.title === 'Component saved')).toBe(true);
+
+        // A single real editorial change creates one audit and one canonical
+        // Activity notification. The fallback "Component saved" title is
+        // intentionally replaced by the audit-derived headline. Match the
+        // actual mutation and its notification identity, not display text.
+        const newAudits = state => state.audits.filter(id => !before.audits.includes(id));
+        await expect.poll(() => {
+            const state = colorSaveState(section);
+            return {
+                savedColor: state.working?.find(item => item.id === block.id)?.body?.includes('#3265ac') ?? false,
+                newAudits: newAudits(state).length,
+            };
+        }, { message: 'Color must be persisted with exactly one new page update audit', timeout: 15_000 })
+            .toEqual({ savedColor: true, newAudits: 1 });
+        const saved = colorSaveState(section);
+        expect(saved.committed).toEqual(before.committed);
+        expect(saved.working).toHaveLength(1);
+        expect(saved.working[0].id).toBe(block.id);
+        const auditId = newAudits(saved)[0];
+        const notifications = saved.notifications.filter(item => item.source_id === 'activity:' + auditId);
+        expect(notifications).toHaveLength(1);
+        expect(notifications[0].status).toBe('success');
+        await expect.poll(async () => (await feedback()).filter(message =>
+            message.notification_id === notifications[0].id && message.status === 'success').length,
+        { message: 'The exact audit-linked success notification must reach the browser' }).toBe(1);
+        expect((await feedback()).filter(message => message.status === 'danger')).toEqual([]);
         afterSave = await readGeometry();
         // A successful switch must not be a false pass caused by closing the
         // old tool on autosave or repositioning. It must remain available.
