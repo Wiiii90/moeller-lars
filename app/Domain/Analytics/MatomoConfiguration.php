@@ -16,7 +16,7 @@ final class MatomoConfiguration
         // No consent UI has been accepted. An operator must explicitly
         // confirm that this deployment may track without prior consent.
         return $this->trackingRequested()
-            && (bool) config('analytics.matomo.tracking_without_consent_approved');
+            && config('analytics.matomo.tracking_without_consent_approved') === true;
     }
 
     public function reportingEnabled(): bool
