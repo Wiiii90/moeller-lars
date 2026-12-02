@@ -20,13 +20,26 @@ $preflightOnly = $QualificationSuite -and $args.Count -eq 1 -and $args[0] -eq '-
 if ($preflightOnly) { $args = @() }
 # Explicit standalone diagnostic on the same isolated Browser server.
 # This mode does not execute or qualify any Playwright test cases.
-$navigationProbe = $QualificationSuite -eq 'Browser' -and $args.Count -eq 2 -and $args[0] -ceq '-NavigationProbe'
+$navigationComparison = $QualificationSuite -eq 'Browser' -and $args.Count -eq 6 -and
+    $args[0] -ceq '-NavigationProbe' -and $args[2] -ceq '-SourceMount' -and
+    $args[3] -cin @('Bind', 'Volume') -and $args[4] -ceq '-Image' -and
+    $args[5] -cmatch '^sha256:[0-9a-f]{64}$'
+$navigationProbe = $QualificationSuite -eq 'Browser' -and $args[0] -ceq '-NavigationProbe' -and
+    ($args.Count -eq 2 -or $navigationComparison)
 if ($args -contains '-NavigationProbe' -and -not $navigationProbe) {
-    throw 'NavigationProbe requires Browser, one exact candidate SHA and no other arguments.'
+    throw 'NavigationProbe requires Browser and one exact candidate SHA; comparison additionally requires -SourceMount Bind|Volume -Image sha256:<id>.'
 }
 if ($navigationProbe -and ($args[1] -cnotmatch '^[0-9a-f]{40}$' -or $env:MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY)) {
     throw 'NavigationProbe requires a standalone explicitly approved candidate.'
 }
+if (($args -contains '-SourceMount' -or $args -contains '-Image') -and -not $navigationComparison) {
+    throw 'Comparison options are exclusive to the standalone NavigationProbe.'
+}
+if ($navigationComparison -and -not $IsWindows) {
+    throw 'The controlled source-mount comparison requires the same Windows client for both arms.'
+}
+$probeExpectedImage = if ($navigationComparison) { $args[5] } else { $null }
+$probeSourceMount = if ($navigationComparison) { $args[3] } else { 'Bind' }
 if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly -and -not $navigationProbe) {
     # A real UI Commit publishes the entire snapshot. Never run multiple
     # projects (or a wildcard/all-project invocation) on one disposable seed.
@@ -85,8 +98,13 @@ if ($QualificationSuite) {
     }
 }
 function Get-IsolatedContainerArguments {
+    $appMount = if ($sourceVolumeOwned) {
+        "type=volume,source=$sourceVolume,target=$containerApp,readonly,volume-nocopy"
+    } else {
+        "type=bind,source=$repoPath,target=$containerApp,readonly"
+    }
     $options = @('--network', "container:$containerId", '--workdir', $containerApp,
-        '--mount', "type=bind,source=$repoPath,target=$containerApp,readonly",
+        '--mount', $appMount,
         '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
     # Hide existing application environment files inside the disposable Linux
     # container only. The checkout and its original files remain untouched.
@@ -172,7 +190,8 @@ function Invoke-QualificationPhp {
         $containerArgs += @('--user', "${uid}:${gid}")
     }
     [string[]]$linuxArgs = @($PhpArguments | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
-    docker run --rm --entrypoint php @containerArgs moeller-lars-local-preview:latest `
+    $image = if ($navigationComparison) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
+    docker run --rm --entrypoint php @containerArgs $image `
         -d memory_limit=512M -d variables_order=EGPCS `
         -d "sys_temp_dir=$containerRoot/php-temp" -d "upload_tmp_dir=$containerRoot/php-upload" @linuxArgs
 }
@@ -199,7 +218,36 @@ $passwordValue = [guid]::NewGuid().ToString('N')
 $oldEnvironment = @{}
 $createdContainer = $false
 $browserServer = $null
+$sourceVolume = "moeller-navigation-source-$token"
+$sourceVolumeOwned = $false
 $runtimeIdentity = $null
+function Assert-NavigationVolume {
+    $volumeJson = docker volume inspect $sourceVolume
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect owned navigation source volume.' }
+    $volume = @($volumeJson | ConvertFrom-Json)[0]
+    if ($volume.Name -cne $sourceVolume -or $volume.Driver -cne 'local' -or $volume.Scope -cne 'local' -or
+        $volume.Labels.'org.moeller-lars.qualification' -cne $token -or
+        ($volume.Options -and @($volume.Options.PSObject.Properties).Count -ne 0)) {
+        throw 'Navigation source volume identity mismatch.'
+    }
+}
+function Invoke-NavigationStage {
+    param([ValidateSet('copy', 'verify')][string]$Mode)
+    Assert-NavigationVolume
+    $stageMount = "type=volume,source=$sourceVolume,target=/qualification-stage,volume-nocopy"
+    if ($Mode -eq 'verify') { $stageMount += ',readonly' }
+    $result = docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges `
+        --entrypoint php `
+        --mount "type=bind,source=$repoPath,target=/qualification-source,readonly" `
+        --mount "type=bind,source=$runtimeRoot,target=/qualification-inputs,readonly" `
+        --mount $stageMount $probeExpectedImage `
+        /qualification-source/tests/Support/NavigationSourceStage.php $Mode $relativeRoot
+    if ($LASTEXITCODE -ne 0) { throw 'Offline navigation staging failed.' }
+    $stageEvidence = $result | ConvertFrom-Json
+    if ($stageEvidence.candidate -cne $sourceSha -or $stageEvidence.manifest_sha256 -cne $probeInputHash -or
+        $stageEvidence.files -ne $probeInputCount) { throw 'Navigation staging evidence differs from host inputs.' }
+}
+
 $hostUid = $null
 $apacheUid = $null
 # Reject redirected ancestors before creating or mounting anything.
@@ -228,6 +276,33 @@ try {
         $probeSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
         $probeFrontend | Set-Content -LiteralPath (Join-Path $reportDirectory 'frontend-evidence.json') -Encoding utf8
         Add-Content -LiteralPath $reportPath -Value 'Diagnostic only: no Playwright qualification or performance verdict.'
+        if ($navigationComparison) {
+            $localImage = docker image inspect --format '{{.Id}}' moeller-lars-local-preview:latest
+            if ($LASTEXITCODE -ne 0 -or $localImage -cne $probeExpectedImage) { throw 'Comparison requires the exact prepared canonical image.' }
+            $probeDatabaseImage = docker image inspect --format '{{.Id}}' postgres:17
+            if ($LASTEXITCODE -ne 0 -or $probeDatabaseImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Comparison requires the existing prepared PostgreSQL image.' }
+            $probeInputJson = node tests/Support/qualification-source.mjs $sourceSha --navigation-inputs
+            if ($LASTEXITCODE -ne 0 -or -not $probeInputJson) { throw 'Comparison input verification failed.' }
+            $probeInputs = $probeInputJson | ConvertFrom-Json
+            if ($probeInputs.format -cne 'navigation-inputs-v1' -or $probeInputs.candidate -cne $sourceSha -or $probeInputs.files.Count -lt 1) {
+                throw 'Invalid comparison input manifest.'
+            }
+            $probeInputCount = $probeInputs.files.Count
+            $probeInputPath = Join-Path $runtimeRoot 'navigation-inputs.json'
+            [IO.File]::WriteAllText($probeInputPath, [string]$probeInputJson)
+            $probeInputHash = (Get-FileHash -LiteralPath $probeInputPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($probeSourceMount -eq 'Volume') {
+                $existingVolumes = @(docker volume ls --format '{{.Name}}' --filter "name=$sourceVolume")
+                if ($LASTEXITCODE -ne 0 -or $sourceVolume -cin $existingVolumes) { throw 'Unexpected pre-existing navigation volume.' }
+                $createdVolume = docker volume create --driver local --label "org.moeller-lars.qualification=$token" $sourceVolume
+                if ($LASTEXITCODE -ne 0 -or $createdVolume -cne $sourceVolume) { throw 'Cannot create unique navigation source volume.' }
+                Assert-NavigationVolume
+                $sourceVolumeOwned = $true
+                Invoke-NavigationStage -Mode copy
+                Invoke-NavigationStage -Mode verify
+            }
+            Add-Content -LiteralPath $reportPath -Value "Comparison inputs: $probeInputCount files; manifest $probeInputHash; source $probeSourceMount; runtime host bind unchanged."
+        }
     }
     if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly -and -not $navigationProbe) {
         # Discover the actual locked CLI selection before allocating a database.
@@ -269,10 +344,12 @@ try {
     }
     $ports = @('--publish', '127.0.0.1::5432')
     if ($QualificationSuite -eq 'Browser') { $ports += @('--publish', '127.0.0.1::8080') }
-    $containerId = docker run -d --name $containerName @ports --tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1073741824' --env "POSTGRES_DB=$databaseName" --env "POSTGRES_USER=$databaseName" --env "POSTGRES_PASSWORD=$passwordValue" postgres:17
+    $databaseImage = if ($navigationComparison) { $probeDatabaseImage } else { 'postgres:17' }
+    $containerId = docker run -d --name $containerName @ports --tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1073741824' --env "POSTGRES_DB=$databaseName" --env "POSTGRES_USER=$databaseName" --env "POSTGRES_PASSWORD=$passwordValue" $databaseImage
     if ($LASTEXITCODE -ne 0) { throw 'Disposable PostgreSQL launch failed.' }
     $createdContainer = $true
     $details = (docker inspect $containerId | ConvertFrom-Json)[0]
+    if ($navigationComparison -and $details.Image -cne $probeDatabaseImage) { throw 'Comparison PostgreSQL image changed.' }
     $binding = $details.NetworkSettings.Ports.'5432/tcp'[0]
     if ($details.Mounts.Count -ne 0 -or -not $details.HostConfig.Tmpfs.'/var/lib/postgresql/data' -or $binding.HostIp -ne '127.0.0.1') {
         throw 'Disposable PostgreSQL isolation mismatch.'
@@ -448,10 +525,42 @@ try {
                 }
                 Set-Content -LiteralPath "$runtimeRoot/browser-vhost.conf" -Value $vhost -Encoding ascii
                 $containerArgs = Get-IsolatedContainerArguments
+                $browserImage = if ($navigationComparison) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
                 $browserServer = docker run -d --entrypoint apache2-foreground @containerArgs `
                     --mount "type=bind,source=$runtimeRoot/browser-vhost.conf,target=/etc/apache2/sites-available/000-default.conf,readonly" `
-                    moeller-lars-local-preview:latest
+                    $browserImage
                 if ($LASTEXITCODE -ne 0) { throw 'Unable to start isolated Apache.' }
+                if ($navigationComparison) {
+                    $server = (docker inspect $browserServer | ConvertFrom-Json)[0]
+                    if ($LASTEXITCODE -ne 0 -or $server.Image -cne $probeExpectedImage) { throw 'Comparison Apache image changed.' }
+                    $appMounts = @($server.Mounts | Where-Object { $_.Destination -ceq $containerApp })
+                    $runtimeMounts = @($server.Mounts | Where-Object { $_.Destination -ceq $containerRoot })
+                    $expectedType = if ($sourceVolumeOwned) { 'volume' } else { 'bind' }
+                    $vhostMounts = @($server.Mounts | Where-Object { $_.Destination -ceq '/etc/apache2/sites-available/000-default.conf' })
+                    if ($server.Mounts.Count -ne 3 -or
+                        $appMounts.Count -ne 1 -or $appMounts[0].Type -cne $expectedType -or $appMounts[0].RW -ne $false -or
+                        ($sourceVolumeOwned -and $appMounts[0].Name -cne $sourceVolume) -or
+                        $runtimeMounts.Count -ne 1 -or $runtimeMounts[0].Type -cne 'bind' -or $runtimeMounts[0].RW -ne $true -or
+                        $vhostMounts.Count -ne 1 -or $vhostMounts[0].Type -cne 'bind' -or $vhostMounts[0].RW -ne $false) {
+                        throw 'Comparison server mount contract mismatch.'
+                    }
+                    # Inspect actual Linux filesystem types, without retaining
+                    # mount source paths or the container inspection document.
+                    $filesystemTypes = @(docker exec $browserServer stat -f -c '%T' $containerApp $containerRoot)
+                    if ($LASTEXITCODE -ne 0 -or $filesystemTypes.Count -ne 2 -or
+                        @($filesystemTypes | Where-Object { $_ -cnotmatch '^[A-Za-z0-9._/-]{1,48}$' }).Count -ne 0) {
+                        throw 'Cannot identify comparison filesystem types.'
+                    }
+                    $comparisonEvidence = [ordered]@{
+                        format = 'navigation-source-comparison-v1'; candidate = $sourceSha
+                        app_image = $probeExpectedImage; database_image = $probeDatabaseImage
+                        inputs_sha256 = $probeInputHash; input_files = $probeInputCount
+                        app_mount = $expectedType; app_read_only = $true; runtime_mount = 'bind'
+                        runtime_writable = $true; client = 'Windows'; verified_after = $false
+                        app_filesystem = $filesystemTypes[0]; runtime_filesystem = $filesystemTypes[1]
+                    }
+                    $comparisonEvidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-comparison.json') -Encoding utf8
+                }
                 $ready = $false
                 for ($attempt = 0; $attempt -lt 30; $attempt++) {
 
@@ -544,6 +653,13 @@ try {
                     if ($LASTEXITCODE -ne 0 -or $afterSource -cne $probeSource) { throw 'NavigationProbe source identity changed.' }
                     $afterFrontend = node scripts/check-vite-manifest.mjs --json
                     if ($LASTEXITCODE -ne 0 -or $afterFrontend -cne $probeFrontend) { throw 'NavigationProbe frontend identity changed.' }
+                    if ($navigationComparison) {
+                        $afterInputs = node tests/Support/qualification-source.mjs $sourceSha --navigation-inputs
+                        if ($LASTEXITCODE -ne 0 -or $afterInputs -cne $probeInputJson) { throw 'Comparison input identity changed.' }
+                        if ($sourceVolumeOwned) { Invoke-NavigationStage -Mode verify }
+                        $comparisonEvidence.verified_after = $true
+                        $comparisonEvidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-comparison.json') -Encoding utf8
+                    }
                     Add-Content -LiteralPath $reportPath -Value "Diagnostic client/server evidence exit code: $browserExit (not a browser test verdict)."
                 } else {
                     if (-not $oldEnvironment.ContainsKey('PLAYWRIGHT_JSON_OUTPUT_FILE')) {
@@ -652,6 +768,17 @@ try {
             if ($LASTEXITCODE -ne 0) { $cleanupFailed = $true }
         }
         if ($cleanupFailed) { throw 'Owned container cleanup failed; runtime preserved for inspection.' }
+        if ($sourceVolumeOwned) {
+            Assert-NavigationVolume
+            docker volume rm $sourceVolume | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Owned navigation source volume cleanup failed; runtime preserved for inspection.' }
+            $remainingVolumes = @(docker volume ls --format '{{.Name}}' --filter "name=$sourceVolume")
+            if ($LASTEXITCODE -ne 0 -or $sourceVolume -cin $remainingVolumes) {
+                throw 'Cannot confirm owned navigation source volume removal; runtime preserved for inspection.'
+            }
+            $sourceVolumeOwned = $false
+            Add-Content -LiteralPath $reportPath -Value 'Cleanup: owned navigation source volume removed.'
+        }
         $resolvedRoot = (Resolve-Path -LiteralPath $runtimeRoot).Path
         $allowedRoot = (Resolve-Path -LiteralPath $canonicalParent).Path
         $comparison = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
