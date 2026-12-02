@@ -113,9 +113,11 @@ final class ContactDeliveryReadiness
 
         return true;
     }
-    /** Configuration checks only: no connections, delivery or remote readiness implied.
+
+    /**
+     * Configuration checks only: no connections, delivery or remote readiness implied.
      *
-     * @param array<string,mixed> $configuration
+     * @param  array<string,mixed>  $configuration
      */
     private function smtpConfigured(array $configuration): bool
     {
