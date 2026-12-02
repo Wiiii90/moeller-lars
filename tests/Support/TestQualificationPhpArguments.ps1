@@ -46,6 +46,12 @@ Assert-NativeSourceRejected -Suite Browser -Arguments @('-NativeSourceVolume', $
 Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('-NavigationProbe', $candidate))
 Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('-NativeSourceVolume', $candidate))
 Assert-NativeSourceRejected -Suite Browser -Arguments @('--project=profiling-chromium', '-NativeSourceVolume', $candidate, '-Image', $imageId)
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--timeout=180000'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--config=alternate.mjs'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--workers=4'))
+Assert-NativeSourceRejected -Suite Browser -Arguments ($nativeArguments + @('--retries=1'))
+$filteredNative = Get-NativeSourceVolumeOptions -Suite Browser -Arguments @('-NativeSourceVolume', $candidate, '-Image', $imageId, '--project=profiling-chromium', '--grep=representative admin', '--retries=0', '--forbid-only') -WindowsClient $true -CampaignStage $false
+Assert-Arguments -Actual $filteredNative.Arguments -Expected @('--project=profiling-chromium', '--grep=representative admin', '--retries=0', '--forbid-only')
 
 $runtimeRoot = 'C:/owned runtime'
 $containerRoot = '/var/www/html/storage/framework/testing/owned'

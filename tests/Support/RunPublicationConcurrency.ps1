@@ -43,8 +43,10 @@ function Get-NativeSourceVolumeOptions {
         throw 'NativeSourceVolume requires a standalone Windows Browser run, exact candidate SHA, -Image sha256:<id>, and one project.'
     }
     [string[]]$remaining = @($Arguments | Select-Object -Skip 4)
-    if ($remaining | Where-Object { $_ -match '^-(?:NativeSourceVolume|NavigationProbe|SourceMount|Image|PreflightOnly|Linux|QualificationSuite)(?:=|$)' }) {
-        throw 'Unexpected runner option in NativeSourceVolume Playwright selection.'
+    # The focused native mode accepts only project/case selection, never
+    # replacement config, timeouts, worker counts or execution overrides.
+    if ($remaining | Where-Object { $_ -match '^-' -and $_ -cnotmatch '^--(?:project|grep)=[^-].+$' -and $_ -cnotin @('--retries=0', '--forbid-only') }) {
+        throw 'NativeSourceVolume accepts only explicit project, file and grep selectors; execution settings remain canonical.'
     }
     return [pscustomobject]@{ Candidate = $Arguments[1]; Image = $Arguments[3]; Arguments = $remaining }
 }
@@ -290,10 +292,11 @@ try {
         }
     }
     if ($navigationProbe -or $nativeSourceVolume) {
+        Write-Host 'Verifying prepared Browser source and generated frontend.'
         $probeSource = node tests/Support/qualification-source.mjs $sourceSha
-        if ($LASTEXITCODE -ne 0 -or -not $probeSource) { throw 'NavigationProbe source verification failed.' }
+        if ($LASTEXITCODE -ne 0 -or -not $probeSource) { throw 'Prepared Browser source verification failed.' }
         $probeFrontend = node scripts/check-vite-manifest.mjs --json
-        if ($LASTEXITCODE -ne 0 -or -not $probeFrontend) { throw 'NavigationProbe frontend verification failed.' }
+        if ($LASTEXITCODE -ne 0 -or -not $probeFrontend) { throw 'Prepared Browser frontend verification failed.' }
         $probeSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
         $probeFrontend | Set-Content -LiteralPath (Join-Path $reportDirectory 'frontend-evidence.json') -Encoding utf8
         if ($navigationProbe) {
@@ -342,11 +345,12 @@ try {
     }
     if ($pinnedBrowserInputs) {
         $localImage = docker image inspect --format '{{.Id}}' moeller-lars-local-preview:latest
-        if ($LASTEXITCODE -ne 0 -or $localImage -cne $probeExpectedImage) { throw 'Comparison requires the exact prepared canonical image.' }
+        if ($LASTEXITCODE -ne 0 -or $localImage -cne $probeExpectedImage) { throw 'Pinned Browser mode requires the exact prepared canonical image.' }
         $probeDatabaseImage = docker image inspect --format '{{.Id}}' postgres:17
-        if ($LASTEXITCODE -ne 0 -or $probeDatabaseImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Comparison requires the existing prepared PostgreSQL image.' }
+        if ($LASTEXITCODE -ne 0 -or $probeDatabaseImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Pinned Browser mode requires the existing prepared PostgreSQL image.' }
+        Write-Host 'Hashing complete prepared Browser application/vendor/build inputs.'
         $probeInputJson = node tests/Support/qualification-source.mjs $sourceSha --navigation-inputs
-        if ($LASTEXITCODE -ne 0 -or -not $probeInputJson) { throw 'Comparison input verification failed.' }
+        if ($LASTEXITCODE -ne 0 -or -not $probeInputJson) { throw 'Pinned Browser input verification failed.' }
         $probeInputs = $probeInputJson | ConvertFrom-Json
         if ($probeInputs.format -cne 'navigation-inputs-v1' -or $probeInputs.candidate -cne $sourceSha -or $probeInputs.files.Count -lt 1) {
             throw 'Invalid comparison input manifest.'
@@ -735,12 +739,13 @@ try {
                 }
                 if ($navigationProbe -or $nativeSourceVolume) {
                     $afterSource = node tests/Support/qualification-source.mjs $sourceSha
-                    if ($LASTEXITCODE -ne 0 -or $afterSource -cne $probeSource) { throw 'NavigationProbe source identity changed.' }
+                    if ($LASTEXITCODE -ne 0 -or $afterSource -cne $probeSource) { throw 'Prepared Browser source identity changed.' }
                     $afterFrontend = node scripts/check-vite-manifest.mjs --json
-                    if ($LASTEXITCODE -ne 0 -or $afterFrontend -cne $probeFrontend) { throw 'NavigationProbe frontend identity changed.' }
+                    if ($LASTEXITCODE -ne 0 -or $afterFrontend -cne $probeFrontend) { throw 'Prepared Browser frontend identity changed.' }
                     if ($pinnedBrowserInputs) {
+                        Write-Host 'Rechecking host and staged Browser input identity before cleanup.'
                         $afterInputs = node tests/Support/qualification-source.mjs $sourceSha --navigation-inputs
-                        if ($LASTEXITCODE -ne 0 -or $afterInputs -cne $probeInputJson) { throw 'Comparison input identity changed.' }
+                        if ($LASTEXITCODE -ne 0 -or $afterInputs -cne $probeInputJson) { throw 'Pinned Browser input identity changed.' }
                         if ($sourceVolumeOwned) { Invoke-NavigationStage -Mode verify }
                         $comparisonEvidence.verified_after = $true
                         $comparisonEvidence | ConvertTo-Json | Set-Content -LiteralPath $mountEvidencePath -Encoding utf8
