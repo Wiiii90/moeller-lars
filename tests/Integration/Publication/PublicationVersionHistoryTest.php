@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Publication\PublicationService;
+use App\Domain\Publication\PublicationSnapshot;
 use App\Domain\Publication\PublicationVersionService;
 use App\Models\AuditEvent;
 use App\Models\PublicationCheckpoint;
@@ -27,6 +28,48 @@ it('creates immutable SHA-256 commits with retained restorable snapshots', funct
         ->and(DB::table('publication_version_rows')->where('publication_checkpoint_id', $checkpoint->getKey())->count())->toBeGreaterThan(0)
         ->and(publicationVersionDisclaimer('committed'))->toBe('Version A')
         ->and(app(PublicationVersionService::class)->isRestorable($checkpoint))->toBeTrue();
+});
+
+it('detects LIVE checkpoint divergence in any publication table without modifying Working or history', function (): void {
+    $actor = User::factory()->admin()->create();
+    publicationVersionSetDisclaimer('Approved LIVE legal text');
+    $checkpoint = app(PublicationService::class)->commit($actor, 'Approved state');
+    expect($checkpoint)->not->toBeNull();
+
+    $versions = app(PublicationVersionService::class);
+    $expected = array_fill_keys(PublicationSnapshot::TABLES, 0);
+    $original = $checkpoint->getAttributes();
+    $before = $versions->verifyCheckpointReadOnly($checkpoint);
+    expect($before['committed_differences_by_table'])->toBe($expected)
+        ->and($before['working_differences_by_table'])->toBe($expected)
+        ->and($before['differences_from_working'])->toBe(0);
+
+    DB::table('committed.public_content_settings')
+        ->where('id', publicationVersionSettingId())->update(['legal_disclaimer' => 'Unexpected LIVE divergence']);
+    $expected['public_content_settings'] = 1;
+    $after = $versions->verifyCheckpointReadOnly($checkpoint);
+    expect($after['committed_differences_by_table'])->toBe($expected)
+        ->and($after['differences_from_working'])->toBe(0)
+        ->and(publicationVersionDisclaimer())->toBe('Approved LIVE legal text')
+        ->and($checkpoint->fresh()->getAttributes())->toBe($original);
+});
+
+it('fails closed when a current-schema checkpoint has extra unhashed table rows', function (): void {
+    $actor = User::factory()->admin()->create();
+    publicationVersionSetDisclaimer('Protected known tables');
+    $checkpoint = app(PublicationService::class)->commit($actor, 'Known snapshot');
+    expect($checkpoint)->not->toBeNull();
+
+    DB::table('publication_version_rows')->insert([
+        'publication_checkpoint_id' => $checkpoint->id,
+        'table_name' => 'unknown_extra_table',
+        'row_key' => '1',
+        'payload' => '{"id":1}',
+    ]);
+    $versions = app(PublicationVersionService::class);
+    expect($versions->isRestorable($checkpoint->fresh()))->toBeFalse()
+        ->and(fn () => $versions->verifyCheckpointReadOnly($checkpoint->fresh()))->toThrow(ValidationException::class)
+        ->and(publicationVersionDisclaimer())->toBe('Protected known tables');
 });
 
 it('keeps publication commit history permanent at the database boundary', function (): void {

@@ -60,11 +60,6 @@ class MediaAsset extends Model
         return $this->hasMany(MediaVariant::class);
     }
 
-    public function cvEntries(): HasMany
-    {
-        return $this->hasMany(CvEntry::class, 'image_media_asset_id');
-    }
-
     public function siteIdentitySettings(): HasMany
     {
         return $this->hasMany(PublicContentSetting::class, 'favicon_media_asset_id');

@@ -6,8 +6,8 @@ trap {
 }
 $QualificationSuite = $null
 if ($args.Count -gt 0 -and $args[0] -eq '-QualificationSuite') {
-    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Unit', 'Migration', 'Integration', 'Feature', 'Browser', 'Analyse')) {
-        throw 'Specify Schema, Unit, Migration, Integration, Feature, Browser, or Analyse after -QualificationSuite.'
+    if ($args.Count -lt 2 -or $args[1] -notin @('Schema', 'Unit', 'Migration', 'Integration', 'Feature', 'Browser', 'Analyse', 'Coverage')) {
+        throw 'Specify Schema, Unit, Migration, Integration, Feature, Browser, Analyse, or Coverage after -QualificationSuite.'
     }
     $QualificationSuite = $args[1]
     $args = @($args | Select-Object -Skip 2)
@@ -31,19 +31,37 @@ if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
     if ($projectOptions.Count -ne 1 -or $projectOptions[0] -cnotin $allowedProjects) {
         throw 'Browser qualification requires exactly one explicit --project=<configured-project>; use the campaign for independent seeds.'
     }
-    if ($args | Where-Object { $_ -match '^--(?:reporter|output)(?:=|$)' }) {
-        throw 'Browser qualification manages its own evidence directory and reporters.'
+    if ($args | Where-Object { $_ -match '^--(?:reporter|output|list|repeat-each|shard|last-failed)(?:=|$)' -or ($_ -match '^--retries(?:=|$)' -and $_ -cne '--retries=0') }) {
+        throw 'Browser qualification owns discovery, one-attempt execution, evidence and reporters.'
     }
+    $args = @($args | Where-Object { $_ -cne '--retries=0' -and $_ -cne '--forbid-only' }) + @('--retries=0', '--forbid-only')
 }
 if ($QualificationSuite -eq 'Analyse' -and $args.Count -gt 0) {
     throw 'Analyse uses the canonical PHPStan configuration with an isolated cache; extra arguments are not accepted.'
 }
 $repoPath = (Get-Location).Path
 $gitRoot = git rev-parse --show-toplevel
-if ($LASTEXITCODE -ne 0 -or (git branch --show-current) -notin @('dev', 'testing') -or [IO.Path]::GetFullPath($gitRoot) -ne $repoPath) {
-    throw 'Run from the root of the dev or testing checkout; only disposable PostgreSQL and isolated runtime paths are permitted.'
+if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($gitRoot) -ne $repoPath) {
+    throw 'Run from the root of the explicitly approved checkout.'
 }
-$ciQualification = $env:CI -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -eq 'refs/heads/testing'
+$branch = git branch --show-current
+$sourceSha = git rev-parse HEAD
+if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify qualification source.' }
+# The permanent manual release gate also verifies a filtered promotion branch.
+# A generic CI flag does not authorize an arbitrary branch or destructive test.
+$releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
+    $env:GITHUB_REF -eq "refs/heads/$branch" -and $env:GITHUB_SHA -eq $sourceSha -and
+    $env:GITHUB_WORKFLOW_REF -eq "$($env:GITHUB_REPOSITORY)/.github/workflows/release.yml@$($env:GITHUB_REF)" -and
+    $QualificationSuite -in @('Unit', 'Integration', 'Migration', 'Feature', 'Analyse', 'Coverage')
+if ($branch -notin @('dev', 'testing') -and -not $releaseVerify) {
+    throw 'Use dev/testing or the exact approved permanent release workflow checkout.'
+}
+if ($QualificationSuite -eq 'Coverage' -and $linux) {
+    throw 'Coverage requires the configured native PHP coverage driver, not the application image.'
+}
+if ($releaseVerify -and ($branch -eq '' -or (Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
+    throw 'Release verification requires the exact branch checkout without application environment files.'
+}
 $rootEnvironmentFiles = @()
 if ($QualificationSuite) {
     $rootEnvironmentFiles = @(Get-ChildItem -LiteralPath $repoPath -Force | Where-Object { $_.Name -in @('.env', '.env.testing') })
@@ -87,8 +105,8 @@ function Invoke-QualificationPhp {
     $containerArgs = Get-IsolatedContainerArguments
     if ($QualificationSuite -eq 'Browser') {
         $containerArgs += @('--user', 'www-data')
-    } elseif ($ciQualification -and $IsLinux) {
-        # Targeted Pest tests use the host identity, so their isolated
+    } elseif ($IsLinux) {
+        # Linux PHP actors use the host identity, so their isolated
         # runtime and reports remain readable and removable by the runner.
         $uid = id -u
         if ($LASTEXITCODE -ne 0 -or $uid -notmatch '^\d+$') { throw 'Cannot identify qualification host user.' }
@@ -103,8 +121,6 @@ function Invoke-QualificationPhp {
 }
 
 $token = [guid]::NewGuid().ToString('N')
-$sourceSha = git rev-parse HEAD
-if ($LASTEXITCODE -ne 0) { throw 'Cannot identify qualification source.' }
 . (Join-Path $PSScriptRoot 'QualificationEvidence.ps1')
 $reportDirectory = New-QualificationEvidenceDirectory -RepoPath $repoPath -Name "qualification-$token" -UseCampaignStage
 $reportPath = Join-Path $reportDirectory 'qualification.log'
@@ -147,14 +163,10 @@ try {
             throw 'Cannot establish owned browser runtime identity.'
         }
     }
-    if ($ciQualification -and $QualificationSuite -eq 'Browser') {
-        # Discover with the exact native argument vector used for execution.
-        # No browser, database container, migrations, seed or test body yet.
-        $expectedTitles = @(Get-Content -LiteralPath (Join-Path $reportDirectory 'expected-titles.json') -Raw | ConvertFrom-Json)
+    if ($QualificationSuite -eq 'Browser' -and -not $preflightOnly) {
+        # Discover the actual locked CLI selection before allocating a database.
+        # Compare stable test IDs, not short titles or a historical expected file.
         $expectedProject = $projectOptions[0].Substring('--project='.Length)
-        if ($expectedTitles.Count -eq 0 -or @($expectedTitles | Sort-Object -CaseSensitive -Unique).Count -ne $expectedTitles.Count) {
-            throw 'Invalid expected browser case titles.'
-        }
         $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
         $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-discovery.json'
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser discovery: starting locked Playwright CLI --list.'
@@ -165,25 +177,29 @@ try {
         if ($discoveryExit -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
             throw 'Playwright CLI discovery failed; no database or tests started.'
         }
-        $discovery = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
-        function Get-DiscoveredBrowserCases($suites) {
+        function Get-QualificationBrowserCases($suites) {
             foreach ($suite in $suites) {
                 foreach ($spec in $suite.specs) {
                     foreach ($test in $spec.tests) {
-                        [pscustomobject]@{ title = $spec.title; project = $test.projectName; expectedStatus = $test.expectedStatus }
+                        [pscustomobject]@{
+                            id = $spec.id; title = $spec.title; file = $spec.file
+                            project = $test.projectName; expectedStatus = $test.expectedStatus
+                            status = $test.status; attempts = @($test.results)
+                        }
                     }
                 }
-                if ($suite.suites) { Get-DiscoveredBrowserCases $suite.suites }
+                if ($suite.suites) { Get-QualificationBrowserCases $suite.suites }
             }
         }
-        $discovered = @(Get-DiscoveredBrowserCases $discovery.suites)
-        $actualTitles = @($discovered | ForEach-Object { $_.title })
-        if ($discovery.errors.Count -ne 0 -or $discovered.Count -ne $expectedTitles.Count -or
-            @($discovered | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' }).Count -ne 0 -or
-            @(Compare-Object -ReferenceObject $expectedTitles -DifferenceObject $actualTitles -CaseSensitive).Count -ne 0) {
-            throw 'Playwright CLI discovered a different test set; no database or tests started.'
+        $discovery = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+        $discovered = @(Get-QualificationBrowserCases $discovery.suites)
+        $discoveredIds = @($discovered | ForEach-Object { $_.id })
+        if ($discovery.errors.Count -ne 0 -or $discovered.Count -eq 0 -or
+            @($discovered | Where-Object { -not $_.id -or $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' }).Count -ne 0 -or
+            @($discoveredIds | Sort-Object -CaseSensitive -Unique).Count -ne $discovered.Count) {
+            throw 'Playwright discovery contains no tests, unexpected project/status, duplicate ID or global error.'
         }
-        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery: verified exact $($discovered.Count) expected cases for $expectedProject."
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery: $($discovered.Count) distinct expected cases for $expectedProject."
     }
     $ports = @('--publish', '127.0.0.1::5432')
     if ($QualificationSuite -eq 'Browser') { $ports += @('--publish', '127.0.0.1::8080') }
@@ -300,11 +316,13 @@ try {
                 # Explicit clean forward chain on this proven empty cluster.
                 # Do not bypass historical migrations or seed over their failures.
                 Write-Output "Schema qualification source: $(git rev-parse HEAD)"
-                if (git status --porcelain --untracked-files=no) { throw 'Schema qualification requires a clean tracked checkout.' }
+                $schemaSource = node tests/Support/qualification-source.mjs $sourceSha
+                if ($LASTEXITCODE -ne 0) { throw 'Schema qualification source verification failed.' }
+                $schemaSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
                 Invoke-QualificationPhp artisan migrate --force
                 if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
-                Invoke-QualificationPhp artisan migrate:status
-                if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed.' }
+                Invoke-QualificationPhp artisan migrate:status --pending=1
+                if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed or migrations remain pending.' }
                 # Run the Docs-owned exporter in the disposable runtime so the
                 # checkout stays read-only and the physical catalog is retained.
                 $catalogPort = if ($linux) { '5432' } else { $binding.HostPort }
@@ -395,7 +413,19 @@ try {
                 $browserExit = $LASTEXITCODE
                 Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser CLI exit code: $browserExit"
                 if (-not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
-                    throw 'Missing structured browser result; inspect sanitized browser startup diagnostics.'
+                    throw 'Missing structured browser result; inspect browser startup diagnostics.'
+                }
+                $result = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+                $actual = @(Get-QualificationBrowserCases $result.suites)
+                $actualIds = @($actual | ForEach-Object { $_.id })
+                if ($browserExit -eq 0 -and (
+                    $result.errors.Count -ne 0 -or $actual.Count -ne $discovered.Count -or
+                    @($actual | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' -or
+                        $_.status -cne 'expected' -or $_.attempts.Count -ne 1 -or $_.attempts[0].status -cne 'passed' }).Count -ne 0 -or
+                    @(Compare-Object -ReferenceObject $discoveredIds -DifferenceObject $actualIds -CaseSensitive).Count -ne 0
+                )) { throw 'Browser success does not match the discovered single-attempt passing case set.' }
+                if ($browserExit -eq 0) {
+                    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser result: all $($actual.Count) discovered cases passed exactly once."
                 }
                 if ($projectOptions[0] -eq '--project=profiling-chromium') {
                     # Retain this run's fresh generated profiling report once.
@@ -410,26 +440,36 @@ try {
                 }
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
-                $junitArguments = @()
-                if ($ciQualification) { $junitArguments = @('--log-junit', "$runtimeRoot/pest-results.xml") }
-                Invoke-QualificationPhp vendor/bin/pest "--testsuite=$QualificationSuite" --cache-directory "$runtimeRoot/phpunit-cache" @junitArguments @args 2>&1 |
+                $suiteArgs = if ($QualificationSuite -eq 'Coverage') {
+                    @('--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency')
+                } else { @("--testsuite=$QualificationSuite") }
+                Invoke-QualificationPhp vendor/bin/pest @suiteArgs --cache-directory "$runtimeRoot/phpunit-cache" --log-junit "$runtimeRoot/pest-results.xml" @args 2>&1 |
                     ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
                 $pestExit = $LASTEXITCODE
-                if ($ciQualification) {
-                    $junit = Join-Path $runtimeRoot 'pest-results.xml'
-                    if (Test-Path -LiteralPath $junit -PathType Leaf) {
-                        Copy-Item -LiteralPath $junit -Destination $reportDirectory
-                    } elseif ($pestExit -eq 0) { throw 'Missing structured Pest result.' }
+                $junit = Join-Path $runtimeRoot 'pest-results.xml'
+                if (Test-Path -LiteralPath $junit -PathType Leaf) {
+                    Copy-Item -LiteralPath $junit -Destination $reportDirectory
+                } elseif ($pestExit -eq 0) { throw 'Missing structured Pest result.' }
+                if ($QualificationSuite -eq 'Coverage') {
+                    $coverage = Join-Path $runtimeRoot 'coverage.xml'
+                    if (Test-Path -LiteralPath $coverage -PathType Leaf) {
+                        Copy-Item -LiteralPath $coverage -Destination $reportDirectory
+                    } elseif ($pestExit -eq 0) { throw 'Missing measured Clover coverage.' }
                 }
             }
         }
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
         Write-Host "Running Publication concurrency checks; output is being written to $reportPath"
-        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" --log-junit "$runtimeRoot/pest-results.xml" @args 2>&1 |
             ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        $concurrencyExit = $LASTEXITCODE
+        $junit = Join-Path $runtimeRoot 'pest-results.xml'
+        if (Test-Path -LiteralPath $junit -PathType Leaf) {
+            Copy-Item -LiteralPath $junit -Destination $reportDirectory
+        } elseif ($concurrencyExit -eq 0) { throw 'Missing structured Publication concurrency result.' }
     }
-    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration')) { $pestExit } else { $LASTEXITCODE }
+    $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration', 'Coverage')) { $pestExit } elseif (-not $QualificationSuite) { $concurrencyExit } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } catch {
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Qualification aborted: '+$_.Exception.Message)
@@ -502,20 +542,18 @@ find "$root" -xdev -mindepth 1 -depth -delete
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Cleanup failed: '+$_.Exception.Message)
         throw
     } finally {
-        # Never expose this run's generated credentials in CI review evidence.
-        if ($ciQualification) {
-            $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
-            foreach ($name in @('qualification.log', 'playwright-results.json', 'playwright-discovery.json', 'pest-results.xml')) {
-                $file = Join-Path $reportDirectory $name
-                if (Test-Path -LiteralPath $file -PathType Leaf) {
-                    $content = Get-Content -LiteralPath $file -Raw
-                    if ($null -ne $content) {
-                        foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
-                        Set-Content -LiteralPath $file -Encoding utf8 -Value $content
-                    }
+        # Retain local structured diagnostics, but redact generated credentials.
+        # No retired workflow-specific review-safe marker or upload contract.
+        $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
+        foreach ($name in @('qualification.log', 'playwright-results.json', 'playwright-discovery.json', 'pest-results.xml')) {
+            $file = Join-Path $reportDirectory $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                $content = Get-Content -LiteralPath $file -Raw
+                if ($null -ne $content) {
+                    foreach ($secret in $secrets) { $content = $content.Replace([string]$secret, '[redacted]') }
+                    Set-Content -LiteralPath $file -Encoding utf8 -Value $content
                 }
             }
-            New-Item -ItemType File -Path (Join-Path $reportDirectory 'review-safe') | Out-Null
         }
     }
 }

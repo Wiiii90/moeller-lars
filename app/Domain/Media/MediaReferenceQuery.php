@@ -15,6 +15,7 @@ use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 final class MediaReferenceQuery
 {
@@ -74,6 +75,34 @@ final class MediaReferenceQuery
         $this->apply($query, true);
 
         return $query->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /**
+     * Offline integrity evidence for canonical stored references, including
+     * hidden/inactive content. Unlike referencedIds(), this also detects a
+     * missing or logically deleted asset row. Use a fresh instance per scope.
+     *
+     * @return list<int>
+     */
+    public function unavailableStoredReferenceIds(): array
+    {
+        $ids = $this->directContentMediaIds();
+        foreach ([
+            ['artwork_media', 'media_asset_id'],
+            ['journal_entry_media', 'media_asset_id'],
+            ['public_content_settings', 'favicon_media_asset_id'],
+        ] as [$table, $column]) {
+            foreach (DB::table($table)->whereNotNull($column)->distinct()->pluck($column) as $id) {
+                $ids[] = (int) $id;
+            }
+        }
+        $ids = array_values(array_unique($ids));
+        $available = MediaAsset::query()->whereIn('id', $ids)
+            ->where('state', 'available')->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+        $unavailable = array_values(array_diff($ids, $available));
+        sort($unavailable, SORT_NUMERIC);
+
+        return $unavailable;
     }
 
     public function isReferenced(MediaAsset $asset): bool

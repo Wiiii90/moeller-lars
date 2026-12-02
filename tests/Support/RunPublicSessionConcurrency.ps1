@@ -86,9 +86,13 @@ try {
         throw 'Missing positive verification/fixture evidence; no HTTP tests may start.'
     }
     Get-Content "$runtimeRoot/verified.json"
-    php -d variables_order=EGPCS -d "sys_temp_dir=$runtimeRoot/php-temp" -d "upload_tmp_dir=$runtimeRoot/php-upload" vendor/bin/pest tests/Integration/Publication/PublicSessionConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" @args 2>&1 |
+    php -d variables_order=EGPCS -d "sys_temp_dir=$runtimeRoot/php-temp" -d "upload_tmp_dir=$runtimeRoot/php-upload" vendor/bin/pest tests/Integration/Publication/PublicSessionConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" --log-junit "$runtimeRoot/pest-results.xml" @args 2>&1 |
         ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     $testExit = $LASTEXITCODE
+    $junit = Join-Path $runtimeRoot 'pest-results.xml'
+    if (Test-Path -LiteralPath $junit -PathType Leaf) {
+        Copy-Item -LiteralPath $junit -Destination $reportDirectory
+    } elseif ($testExit -eq 0) { throw 'Missing structured Public Session result.' }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } finally {
     foreach ($entry in $oldEnvironment.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process') }
@@ -107,6 +111,7 @@ try {
         Get-Content -LiteralPath $_.FullName | Out-File -LiteralPath $reportPath -Append -Encoding utf8
     }
     Remove-Item -LiteralPath $resolvedRoot -Recurse -Force
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Cleanup: owned container and runtime removed.'
 }
 Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {
     if ($_.Length -gt 500) { Write-Output ($_.Substring(0, 500) + ' ... (see log)') }

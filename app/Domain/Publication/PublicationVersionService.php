@@ -234,12 +234,11 @@ SQL;
     }
 
     /**
-     * Non-destructive verification of a checkpoint against today's schema.
-     * Runs the same schema projection and full row-difference calculation used
-     * by Stage Version, but does not truncate Working, restore file rights,
-     * enqueue cleanup, or change publication history.
+     * Verify the same immutable snapshot and projection as Stage Version.
+     * Report each table independently, including Committed for the LIVE
+     * checkpoint; approved Working changes are differences, not corruption.
      *
-     * @return array{checkpoint_id:int, historical_date_projection:bool, differences_from_working:int, committed_artwork_differences:?int}
+     * @return array{checkpoint_id:int, historical_date_projection:bool, differences_from_working:int, working_differences_by_table:array<string,int>, working_rights_differences:int, committed_differences_by_table:?array<string,int>}
      */
     public function verifyCheckpointReadOnly(PublicationCheckpoint $checkpoint): array
     {
@@ -247,33 +246,20 @@ SQL;
         $checkpoint->refresh();
         $this->assertRestorable($checkpoint);
 
-        $committedArtworkDifferences = null;
-        if ($this->currentLiveCheckpoint()?->getKey() === $checkpoint->getKey()) {
-            // The current LIVE checkpoint must represent Committed exactly.
-            // A nonzero result identifies a failed or incomplete historical
-            // Artwork conversion without changing any database state.
-            $payload = $this->versionPayloadExpression($checkpoint, 'artworks');
-            $row = DB::selectOne(
-                "WITH target AS (
-                    SELECT (jsonb_populate_record(NULL::committed.artworks, {$payload})).*
-                    FROM publication_version_rows AS version_row
-                    WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = 'artworks'
-                )
-                SELECT COUNT(*)::int AS aggregate
-                FROM committed.artworks AS working
-                FULL OUTER JOIN target AS committed USING (id)
-                WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
-                [(int) $checkpoint->getKey()],
-            );
-            $committedArtworkDifferences = (int) ($row->aggregate ?? -1);
-        }
+        $workingDifferences = $this->checkpointDifferencesByTable($checkpoint, 'public');
+        $rightsDifferences = $this->rightsSelections->pendingCount($checkpoint);
+        $committedDifferences = $this->currentLiveCheckpoint()?->getKey() === $checkpoint->getKey()
+            ? $this->checkpointDifferencesByTable($checkpoint, 'committed')
+            : null;
 
         return [
             'checkpoint_id' => (int) $checkpoint->getKey(),
             'historical_date_projection' => $this->hasOldArtworkDates($checkpoint)
                 || $this->hasOldExhibitionDates($checkpoint),
-            'differences_from_working' => $this->pendingCountAgainstCheckpoint($checkpoint),
-            'committed_artwork_differences' => $committedArtworkDifferences,
+            'differences_from_working' => array_sum($workingDifferences) + $rightsDifferences,
+            'working_differences_by_table' => $workingDifferences,
+            'working_rights_differences' => $rightsDifferences,
+            'committed_differences_by_table' => $committedDifferences,
         ];
     }
 
@@ -485,23 +471,34 @@ SQL;
 
     private function pendingCountAgainstCheckpoint(PublicationCheckpoint $checkpoint): int
     {
-        $total = 0;
+        return array_sum($this->checkpointDifferencesByTable($checkpoint, 'public'))
+            + $this->rightsSelections->pendingCount($checkpoint);
+    }
 
+    /** @return array<string,int> */
+    private function checkpointDifferencesByTable(PublicationCheckpoint $checkpoint, string $schema): array
+    {
+        if (! in_array($schema, ['public', 'committed'], true)) {
+            throw new \InvalidArgumentException('Unsupported publication snapshot schema.');
+        }
+
+        $differences = [];
         foreach (PublicationSnapshot::TABLES as $table) {
             if ($table === 'exhibitions' && $this->hasOldExhibitionDates($checkpoint)) {
-                $total += $this->historicalExhibitionDifferences($checkpoint);
+                $differences[$table] = $this->historicalExhibitionDifferences($checkpoint, $schema);
 
                 continue;
             }
+
             $payload = $this->versionPayloadExpression($checkpoint, $table);
             $row = DB::selectOne(
-                "WITH target AS (SELECT (jsonb_populate_record(NULL::public.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?) SELECT COUNT(*)::int AS aggregate FROM public.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
+                "WITH target AS (SELECT (jsonb_populate_record(NULL::{$schema}.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?) SELECT COUNT(*)::int AS aggregate FROM {$schema}.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
                 [(int) $checkpoint->getKey(), $table],
             );
-            $total += (int) ($row->aggregate ?? 0);
+            $differences[$table] = (int) ($row->aggregate ?? 0);
         }
 
-        return $total + $this->rightsSelections->pendingCount($checkpoint);
+        return $differences;
     }
 
     /**
@@ -804,7 +801,7 @@ SQL,
     }
 
     /** Compare the canonical current rows against the immutable original shape. */
-    private function historicalExhibitionDifferences(PublicationCheckpoint $checkpoint): int
+    private function historicalExhibitionDifferences(PublicationCheckpoint $checkpoint, string $schema): int
     {
         $expected = [];
         foreach ($this->historicalExhibitionRows($checkpoint) as $row) {
@@ -822,7 +819,7 @@ SQL,
         }
 
         $current = [];
-        foreach (DB::select("SELECT id::text AS row_key, (to_jsonb(source) - 'created_at' - 'updated_at')::text AS payload FROM public.exhibitions AS source") as $row) {
+        foreach (DB::select("SELECT id::text AS row_key, (to_jsonb(source) - 'created_at' - 'updated_at')::text AS payload FROM {$schema}.exhibitions AS source") as $row) {
             $decoded = json_decode((string) $row->payload, true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($decoded)) {
                 throw new \RuntimeException('Canonical Exhibition snapshot is not a JSON object.');
@@ -905,6 +902,14 @@ SQL, [$checkpointId]);
         }
 
         try {
+            // Extra rows are not part of the canonical hash sequence and
+            // must never be accepted as part of a restorable checkpoint.
+            if (DB::table('publication_version_rows')
+                ->where('publication_checkpoint_id', $checkpoint->getKey())
+                ->whereNotIn('table_name', PublicationSnapshot::TABLES)
+                ->exists()) {
+                return false;
+            }
             $hash = hash_init('sha256');
             foreach (PublicationSnapshot::TABLES as $table) {
                 hash_update($hash, "table:{$table}\n");

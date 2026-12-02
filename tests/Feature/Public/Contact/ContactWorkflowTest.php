@@ -29,7 +29,7 @@ function contactComponentBlocks(bool $formPublished = true, bool $emailPublished
     ]];
 }
 
-function enablePublishedContactForm(): void
+function enablePublishedContactForm(?array $blocks = null, string $slug = 'contact-test-page'): CustomPageSetting
 {
     $position = ((int) (SiteSection::query()->whereNull('parent_id')->max('position') ?? 0)) + 10;
 
@@ -38,7 +38,7 @@ function enablePublishedContactForm(): void
         'template' => null,
         'title' => 'Contact test page',
         'navigation_label' => 'Contact test page',
-        'slug' => 'contact-test-page',
+        'slug' => $slug,
         'state' => 'published',
         'position' => $position,
         'parent_id' => null,
@@ -47,9 +47,11 @@ function enablePublishedContactForm(): void
 
     $settings = new CustomPageSetting;
     $settings->setAttribute('site_section_id', $section->id);
-    $settings->setAttribute('blocks', contactComponentBlocks());
+    $settings->setAttribute('blocks', $blocks ?? contactComponentBlocks());
     $settings->save();
     commitContactWorkingState();
+
+    return $settings;
 }
 
 function contactPayload(array $overrides = []): array
@@ -306,6 +308,61 @@ it('keeps accepting public Contact submissions until disabling the form is commi
     Mail::assertSent(WebsiteContactMessage::class, 1);
 });
 
+it('uses Committed ancestor Layout visibility for Contact submissions and restores eligibility when republished', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@moeller-lars.de',
+    ]);
+    Mail::fake();
+    $layout = CustomPageSetting::layoutBlock(true, columns: 1);
+    $contact = [...contactComponentBlocks()[0], 'layout_area_id' => $layout['areas'][0]['id']];
+    $settings = enablePublishedContactForm([$layout, $contact]);
+
+    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
+
+    $blocks = $settings->fresh()->components();
+    $blocks[0]['published'] = false;
+    $settings->update(['blocks' => $blocks]);
+    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
+
+    commitContactWorkingState();
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())->assertNotFound();
+    expect(ContactMessage::query()->count())->toBe(2);
+    Mail::assertSent(WebsiteContactMessage::class, 2);
+    expect($settings->fresh()->components()[1]['published'])->toBeTrue();
+
+    $blocks[0]['published'] = true;
+    $settings->update(['blocks' => $blocks]);
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
+    commitContactWorkingState();
+    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
+    expect(ContactMessage::query()->count())->toBe(3);
+    Mail::assertSent(WebsiteContactMessage::class, 3);
+});
+
+it('keeps the global Contact endpoint available when a different published form is eligible', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@moeller-lars.de',
+    ]);
+    Mail::fake();
+    $layout = CustomPageSetting::layoutBlock(false, columns: 1);
+    enablePublishedContactForm([$layout, [...contactComponentBlocks()[0], 'layout_area_id' => $layout['areas'][0]['id']]]);
+    enablePublishedContactForm(slug: 'other-contact-page');
+
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
+    $this->get('/other-contact-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
+    expect(ContactMessage::query()->count())->toBe(1);
+    Mail::assertSent(WebsiteContactMessage::class, 1);
+});
+
 it('requires an enabled Contact component on a published Custom Page', function (): void {
     Mail::fake();
 
@@ -391,4 +448,74 @@ it('limits one sender across changing addresses without a plain-text email cache
         ]))->assertTooManyRequests();
 
     expect(ContactMessage::query()->count())->toBe(6);
+});
+
+it('does not turn a successfully persisted Contact submission into an error when tracking is malformed', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@moeller-lars.de',
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
+        'analytics.matomo.base_url' => null,
+        'analytics.matomo.site_id' => 1,
+    ]);
+    Mail::fake();
+    enablePublishedContactForm();
+    $response = $this->from('/contact-test-page')->post('/contact', contactPayload())
+        ->assertRedirect('/contact-test-page')
+        ->assertSessionHas('contact_success', 'Your message was received.');
+    expect((string) $response->headers->get('Content-Security-Policy'))->toContain("connect-src 'self'");
+    expect(ContactMessage::query()->count())->toBe(1)
+        ->and(ContactMessage::query()->sole()->getAttribute('mail_delivery_status'))->toBe(ContactMessage::DELIVERY_DELIVERED);
+    Mail::assertSent(WebsiteContactMessage::class, 1);
+    $this->get('/contact-test-page')->assertOk()
+        ->assertSee('Your message was received.')
+        ->assertDontSee('data-matomo-tracking', false);
+});
+
+it('retains the received message without attempting a structurally unconfigured SMTP transport', function (array $invalid): void {
+    config(array_replace([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@example.test',
+        'mail.mailers.smtp.url' => null,
+        'mail.mailers.smtp.host' => 'smtp.example.test',
+        'mail.mailers.smtp.port' => 587,
+        'mail.mailers.smtp.scheme' => 'smtp',
+    ], $invalid));
+    Mail::fake();
+    enablePublishedContactForm();
+    expect(app(\App\Domain\Contact\ContactDeliveryReadiness::class)->snapshot()['ready'])->toBeFalse();
+    $this->post('/contact', contactPayload())
+        ->assertRedirect()
+        ->assertSessionHas('contact_success', 'Your message was received.');
+    Mail::assertNothingSent();
+    expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_UNAVAILABLE);
+})->with([
+    'missing host' => [['mail.mailers.smtp.host' => '']],
+    'invalid port' => [['mail.mailers.smtp.port' => 0]],
+    'wrong URL scheme' => [['mail.mailers.smtp.url' => 'https://smtp.example.test']],
+]);
+
+it('accepts a Contact form on the native Custom Page Home', function (): void {
+    config([
+        'contact.recipient' => 'artist@example.test',
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@example.test',
+    ]);
+    Mail::fake();
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $home = SiteSection::query()->where('is_home', true)->sole();
+    $page = app(\App\Domain\Content\SiteSectionEditorialService::class)
+        ->convertType($home, \App\Domain\Content\SiteSectionType::CustomPage->value);
+    $page->customPageSetting()->firstOrFail()->update(['blocks' => contactComponentBlocks()]);
+    commitContactWorkingState();
+    auth('web')->logout();
+
+    $this->get('/')->assertOk()->assertSee('class="contact-form"', false);
+    $this->post('/contact', contactPayload())
+        ->assertRedirect()->assertSessionHas('contact_success', 'Your message was received.');
+    Mail::assertSent(WebsiteContactMessage::class, 1);
+    expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_DELIVERED);
 });

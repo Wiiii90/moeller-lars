@@ -819,13 +819,9 @@ final class JournalWorkspace extends Page
         $editAction = $isPost ? 'editPost' : 'editExhibition';
         $actions = [];
         if ($isPost) {
-            $orderedIds = BlogPost::query()
-                ->where('site_section_id', $this->sectionId)
-                ->orderBy('position')->orderBy('id')->pluck('id')
-                ->map(static fn (mixed $value): int => (int) $value)->all();
-            $index = array_search($id, $orderedIds, true);
+            $availability = app(JournalEntryOrderService::class)->movementAvailability($entry);
             foreach (['up' => AdminRowAction::MoveUp, 'down' => AdminRowAction::MoveDown] as $direction => $role) {
-                $canMove = $index !== false && ($direction === 'up' ? $index > 0 : $index < count($orderedIds) - 1);
+                $canMove = $availability[$direction];
                 $actions[] = AdminDialog::headerAction('dialogMove'.ucfirst($direction), $role, function () use ($id, $direction, $editAction, $target): void {
                     $this->movePost($id, $direction);
                     $this->replaceMountedAction($editAction, $target);

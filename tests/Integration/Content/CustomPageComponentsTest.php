@@ -433,3 +433,23 @@ it('refuses to delete an embedded Gallery while it still owns an Artwork and per
         ->and(SiteSection::query()->whereKey($child->getKey())->exists())->toBeFalse()
         ->and($gallery->newQuery()->whereKey($gallery->getKey())->exists())->toBeFalse();
 });
+
+it('validates changed component edits and keeps unchanged edits silent', function (): void {
+    $section = app(SiteSectionEditorialService::class)->createCustomPage('Edit validation', 'edit-validation');
+    $settings = CustomPageSetting::query()->where('site_section_id', $section->getKey())->firstOrFail();
+    $service = app(CustomPageEditorialService::class);
+    $service->addBlock($settings, ['type' => 'text', 'published' => false, 'body' => 'Original']);
+    $block = $settings->fresh()->components()[0];
+    $before = AuditEvent::query()->count();
+
+    expect($service->updateBlock($settings, 0, 'text', $block))->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($before);
+    expect(fn () => $service->updateBlock($settings, 0, 'text', [...$block, 'layout_area_id' => 'missing-area']))
+        ->toThrow(ValidationException::class);
+    expect($settings->fresh()->components()[0])->toBe($block)
+        ->and(AuditEvent::query()->count())->toBe($before);
+
+    expect($service->updateBlock($settings, 0, 'text', [...$block, 'body' => 'Edited']))->toBeTrue()
+        ->and($settings->fresh()->components()[0]['body'])->toBe('Edited')
+        ->and(AuditEvent::query()->count())->toBe($before + 1);
+});

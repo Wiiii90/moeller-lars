@@ -123,28 +123,15 @@ final class CustomPageEmbeddedContent
             return [];
         }
         $resolved = [];
-        $visit = function (array $nodes) use (&$visit, &$resolved, $editorDraftIndex, $owner): void {
-            foreach ($nodes as $node) {
-                if (! is_array($node) || ! CustomPageSetting::componentVisibleInPresentation($node, $editorDraftIndex)) {
-                    continue;
-                }
-                if (($node['type'] ?? null) === 'layout') {
-                    foreach ($node['areas'] ?? [] as $area) {
-                        $visit($area['blocks'] ?? []);
-                    }
-
-                    continue;
-                }
-                if (! in_array($node['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                    continue;
-                }
-                $presentation = $this->presentation($node, $owner);
-                if ($presentation !== null) {
-                    $resolved[(int) $node['_root_index']] = $presentation;
-                }
+        foreach (CustomPageSetting::visibleComponents($blocks, $editorDraftIndex) as $node) {
+            if (! in_array($node['type'] ?? null, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                continue;
             }
-        };
-        $visit(CustomPageSetting::layoutProjection($blocks));
+            $presentation = $this->presentation($node, $owner);
+            if ($presentation !== null) {
+                $resolved[(int) $node['_root_index']] = $presentation;
+            }
+        }
 
         return $resolved;
     }

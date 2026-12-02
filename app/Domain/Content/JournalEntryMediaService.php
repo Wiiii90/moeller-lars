@@ -130,7 +130,13 @@ final class JournalEntryMediaService
 
         $source = $this->source($entry);
         if ($source !== '') {
-            $this->richText->assertValid($source, allowEmbeddedMedia: true, requirePublicMedia: true);
+            // Hidden Exhibition descriptions still retain valid Storage references.
+            // Only rendered content needs public ALT and thumbnail readiness.
+            $this->richText->assertValid(
+                $source,
+                allowEmbeddedMedia: true,
+                requirePublicMedia: ! ($entry instanceof Exhibition) || (bool) $entry->getAttribute('description_enabled'),
+            );
         }
     }
 

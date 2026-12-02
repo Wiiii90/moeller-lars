@@ -428,3 +428,21 @@ it('keeps canonical Blog ranks and unfiltered state metrics across filtered page
         ->toBe(array_fill_keys(array_keys($expected), 0))
         ->and($emptyEditor->get('posts'))->toBe([]);
 });
+
+it('reads Blog movement availability from the persisted timeline without changing it', function (): void {
+    [$section, $entries] = journalOrderingFixture('blog');
+    $order = app(JournalEntryOrderService::class);
+    $before = AuditEvent::query()->count();
+    expect($order->movementAvailability($entries[0]))->toBe(['up' => false, 'down' => true])
+        ->and($order->movementAvailability($entries[1]))->toBe(['up' => true, 'down' => true])
+        ->and($order->movementAvailability($entries[2]))->toBe(['up' => true, 'down' => false])
+        ->and(AuditEvent::query()->count())->toBe($before);
+
+    expect($order->moveToPosition($entries[0], 2))->toBeTrue();
+    // The original model still carries its old position.
+    expect($order->movementAvailability($entries[0]))->toBe(['up' => true, 'down' => false])
+        ->and($order->canMove($entries[0], 'down'))->toBeFalse()
+        ->and(AuditEvent::query()->count())->toBe($before + 1);
+    $entries[1]->delete();
+    expect($order->movementAvailability($entries[1]))->toBe(['up' => false, 'down' => false]);
+});

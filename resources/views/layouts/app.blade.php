@@ -9,6 +9,7 @@
     // through @yield rather than encoding authored ampersands a second time.
     $pageTitle = trim($__env->yieldContent('title'));
     $siteTitle = \App\Domain\Content\PublicAppearance::DEFAULT_HEADER_TEXT;
+    $matomoTracking = $isPreview ? null : request()->attributes->get(\App\Http\Middleware\SecurityHeaders::MATOMO_TRACKING_ATTRIBUTE);
 @endphp
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
@@ -23,16 +24,6 @@
         @endif
         @if ($faviconVariant !== null)
             <link rel="icon" href="{{ app(\App\Domain\Media\PublicMedia::class)->variantUrl($faviconVariant) }}" type="{{ $faviconVariant->mime_type }}">
-        @endif
-        @php
-            $matomoTracking = $isPreview ? null : app(\App\Domain\Analytics\MatomoConfiguration::class)->browserTracking();
-        @endphp
-        @if ($matomoTracking !== null)
-            <meta
-                data-matomo-tracking
-                data-matomo-base-url="{{ $matomoTracking['base_url'] }}"
-                data-matomo-site-id="{{ $matomoTracking['site_id'] }}"
-            >
         @endif
         {{-- All public CSS is bundled in the single app.js Vite entry. --}}
         @vite('resources/js/app.js')
@@ -63,7 +54,12 @@
              forbidden inline style attributes. --}}
         @stack('public-component-styles')
     </head>
-    <body class="public-site public-site--frame-{{ $publicFrameStyle }}">
+    <body class="public-site public-site--frame-{{ $publicFrameStyle }}"
+        @if ($matomoTracking !== null)
+            data-matomo-tracking
+            data-matomo-base-url="{{ $matomoTracking['base_url'] }}"
+            data-matomo-site-id="{{ $matomoTracking['site_id'] }}"
+        @endif>
         @if ($isPreview)
             <div
                 class="public-preview-badge"

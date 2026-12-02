@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Media\MediaRightsArtifactRevision;
 use App\Domain\Publication\MediaRightsPublicationSelections;
 use App\Domain\Publication\PublicationService;
@@ -8,6 +9,7 @@ use App\Models\MediaRightsArtifact;
 use App\Models\MediaVariant;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -200,4 +202,54 @@ it('rejects a stale rights-file selection after the asset copyright facts change
     $asset->setAttribute('file_creator', 'Different photographer');
     expect(fn () => $selections->selectedForWorking($asset))
         ->toThrow(RuntimeException::class, 'out of date');
+});
+
+it('checks selected historical rights bytes independently of runtime delivery flags', function (): void {
+    Storage::fake('retained-rights-evidence');
+    config()->set('media.disk', 'retained-rights-evidence');
+    config()->set('media.rights_preparation_enabled', true);
+    $selections = app(MediaRightsPublicationSelections::class);
+    $bytes = UploadedFile::fake()->image('rights.jpg', 10, 10)->get();
+    $key = 'variants/rights/'.str_repeat('a', 64).'.jpg';
+    $disk = Storage::disk(config('media.disk'));
+    $disk->put($key, $bytes);
+    $artifact = MediaRightsArtifact::query()->create([
+        'media_asset_id' => 901,
+        'role' => 'original',
+        'revision' => str_repeat('a', 64),
+        'storage_key' => $key,
+        'source_sha256' => str_repeat('b', 64),
+        'sha256' => hash('sha256', $bytes),
+        'byte_size' => strlen($bytes),
+        'mime_type' => 'image/jpeg',
+        'created_at' => now(),
+    ]);
+    $selections->selectWorking($artifact, 'original', 901);
+    $checkpoint = new PublicationCheckpoint;
+    $checkpoint->setRawAttributes(['id' => 409], true);
+    $selections->captureCheckpoint($checkpoint);
+    $selections->restoreWorking(null);
+    config()->set('media.rights_preparation_enabled', false);
+    config()->set('media.rights_delivery_enabled', false);
+
+    $integrity = app(MediaIntegrityService::class);
+    $before = $integrity->retainedEvidence();
+    expect($before['ok'])->toBeTrue()->and($before['required'])->toBe(1);
+    $disk->put($key, str_repeat('x', strlen($bytes)));
+    try {
+        $after = $integrity->retainedEvidence();
+        expect($after['ok'])->toBeFalse()
+            ->and($after['failures'][0]['key'])->toBe($key)
+            ->and($after['failures'][0]['issues'])->toContain('retained:checksum_mismatch');
+    } finally {
+        $disk->put($key, $bytes);
+    }
+    expect($integrity->retainedEvidence())->toBe($before);
+
+    // Correct bytes alone cannot establish a valid rights selection.
+    DB::table('media_rights_artifact_selections')
+        ->where('scope_key', 'checkpoint:409')->update(['media_asset_id' => 902]);
+    $wrongOwner = $integrity->retainedEvidence();
+    expect($wrongOwner['ok'])->toBeFalse()
+        ->and($wrongOwner['failures'][0]['issues'])->toContain('retained_owner_invalid');
 });

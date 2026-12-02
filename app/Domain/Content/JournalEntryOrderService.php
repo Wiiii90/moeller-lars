@@ -62,15 +62,36 @@ final class JournalEntryOrderService
 
     public function canMove(Model $record, string $direction): bool
     {
-        $this->assertSupported($record);
         $this->assertDirection($direction);
-        $ids = $record->newQuery()
-            ->where('site_section_id', $this->sectionId($record))
-            ->orderBy('position')->orderBy('id')
-            ->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-        $index = array_search((int) $record->getKey(), $ids, true);
 
-        return $index !== false && ($direction === 'up' ? $index > 0 : $index < count($ids) - 1);
+        return $this->movementAvailability($record)[$direction];
+    }
+
+    /** @return array{up:bool,down:bool} */
+    public function movementAvailability(Model $record): array
+    {
+        $this->assertSupported($record);
+        $scope = $record->newQuery()->where('site_section_id', $this->sectionId($record));
+        $fresh = (clone $scope)->whereKey($record->getKey())->first(['id', 'position']);
+        if ($fresh === null) {
+            return ['up' => false, 'down' => false];
+        }
+
+        // Availability is a read of the current timeline, not a mutation or a
+        // materialization of every ID. Preserve the canonical position/id order.
+        $position = $fresh->getAttribute('position');
+        $id = $fresh->getKey();
+        $available = [];
+        foreach (['up' => '<', 'down' => '>'] as $direction => $operator) {
+            $available[$direction] = (clone $scope)->where(function ($query) use ($operator, $position, $id): void {
+                $query->where('position', $operator, $position)
+                    ->orWhere(function ($tie) use ($operator, $position, $id): void {
+                        $tie->where('position', $position)->where('id', $operator, $id);
+                    });
+            })->exists();
+        }
+
+        return ['up' => $available['up'], 'down' => $available['down']];
     }
 
     public function move(Model $record, string $direction): bool

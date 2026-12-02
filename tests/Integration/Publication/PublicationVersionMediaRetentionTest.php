@@ -3,6 +3,7 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaIngestService;
+use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
@@ -193,4 +194,33 @@ it('releases original bytes only after the final recoverable source is explicitl
     foreach (array_keys($fixture['bytes']) as $key) {
         expect(Storage::disk(config('media.disk'))->exists($key))->toBeFalse();
     }
+});
+
+it('verifies historical-only originals and previews even after Working and LIVE deletion', function (): void {
+    $fixture = publicationImageFixture();
+    $actor = auth()->user();
+    $publication = app(PublicationService::class);
+    $publication->commit($actor, 'Retained media evidence');
+    app(MediaAssetEditorialService::class)->delete($fixture['asset']);
+    $publication->commit($actor, 'Deleted current state');
+    expect($fixture['asset']->fresh()->state)->toBe('deleted')
+        ->and(DB::table('committed.media_assets')->where('id', $fixture['asset']->id)->value('state'))->toBe('deleted');
+
+    $integrity = app(MediaIntegrityService::class);
+    $before = $integrity->retainedEvidence();
+    expect($before['ok'])->toBeTrue()
+        ->and($before['required'])->toBe(2)
+        ->and($before['verified'])->toBe(2);
+    $disk = Storage::disk(config('media.disk'));
+    $key = $fixture['asset']->storage_key;
+    $disk->delete($key);
+    try {
+        $missing = $integrity->retainedEvidence();
+        expect($missing['ok'])->toBeFalse()
+            ->and($missing['manifest_sha256'])->toBe($before['manifest_sha256'])
+            ->and($missing['failures'])->toContain(['key' => $key, 'issues' => ['retained:missing']]);
+    } finally {
+        $disk->put($key, $fixture['bytes'][$key]);
+    }
+    expect($integrity->retainedEvidence())->toBe($before);
 });
