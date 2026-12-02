@@ -21,18 +21,34 @@ $support = array_values(array_filter(
     static fn (array $package): bool => ($package['name'] ?? null) === 'filament/support',
 ));
 
-if (count($support) !== 1 || $support[0]['version'] !== 'v5.7.6') {
+// Keep the current staged version usable until the coordinated lock update.
+$reviewed = [
+    'v5.7.6' => ['039c3594d527f39f311c3bb9d44632045f6dc033', ['nr', 'kr', 'Ns', 'js', 'qo']],
+    'v5.12.1' => ['c88d2447cef8f238dfdc8e030214c1067931beab', ['ui', 'Ui', 'cc', 'fc', 'Cs']],
+];
+
+if (count($support) !== 1 || ! isset($reviewed[$support[0]['version']])) {
     fwrite(STDERR, "Filament modal scroll-lock patch: unsupported filament/support version. Review the upstream implementation before upgrading.\n");
     exit(1);
 }
 
-$original = <<<'JS'
-var nr=0,kr=null,Ns=()=>{if(nr===0){let e=document.documentElement.style.overflow,t=document.documentElement.style.paddingRight,r=window.innerWidth-document.documentElement.clientWidth,n=window.getComputedStyle(document.documentElement).scrollbarGutter;document.documentElement.style.overflow="hidden",n&&n!=="auto"?kr=()=>{document.documentElement.style.overflow=e}:(document.documentElement.style.paddingRight=`${r}px`,kr=()=>{document.documentElement.style.overflow=e,document.documentElement.style.paddingRight=t})}nr++},js=()=>{nr!==0&&(nr--,nr===0&&(kr?.(),kr=null))},qo=
-JS;
+[$reviewedBlob, $symbols] = $reviewed[$support[0]['version']];
 
-$replacement = <<<'JS'
-var nr=0,kr=null,Ns=()=>{
-    if(nr===0){
+// The native acquire/release implementation is unchanged semantically in
+// 5.12.1; only its distributed identifiers differ. Preserve the surrounding
+// native modal lifecycle (including the new destruction and focus guards).
+$original = match ($support[0]['version']) {
+    'v5.7.6' => <<<'JS'
+var nr=0,kr=null,Ns=()=>{if(nr===0){let e=document.documentElement.style.overflow,t=document.documentElement.style.paddingRight,r=window.innerWidth-document.documentElement.clientWidth,n=window.getComputedStyle(document.documentElement).scrollbarGutter;document.documentElement.style.overflow="hidden",n&&n!=="auto"?kr=()=>{document.documentElement.style.overflow=e}:(document.documentElement.style.paddingRight=`${r}px`,kr=()=>{document.documentElement.style.overflow=e,document.documentElement.style.paddingRight=t})}nr++},js=()=>{nr!==0&&(nr--,nr===0&&(kr?.(),kr=null))},qo=
+JS,
+    'v5.12.1' => <<<'JS'
+var ui=0,Ui=null,cc=()=>{if(ui===0){let t=document.documentElement.style.overflow,e=document.documentElement.style.paddingRight,r=window.innerWidth-document.documentElement.clientWidth,n=window.getComputedStyle(document.documentElement).scrollbarGutter;document.documentElement.style.overflow="hidden",n&&n!=="auto"?Ui=()=>{document.documentElement.style.overflow=t}:(document.documentElement.style.paddingRight=`${r}px`,Ui=()=>{document.documentElement.style.overflow=t,document.documentElement.style.paddingRight=e})}ui++},fc=()=>{ui!==0&&(ui--,ui===0&&(Ui?.(),Ui=null))},Cs=
+JS,
+};
+
+$template = <<<'JS'
+var __LOCK_COUNT__=0,__RESTORE_SCROLL__=null,__ACQUIRE_SCROLL__=()=>{
+    if(__LOCK_COUNT__===0){
         const root=document.documentElement;
         const body=document.body;
         const x=window.scrollX;
@@ -54,7 +70,7 @@ var nr=0,kr=null,Ns=()=>{
         // document-height change (and a one-frame width/scroll jump on close).
         if(!hadVerticalScrollbar){
             root.style.overflow="hidden";
-            kr=()=>{root.style.overflow=original.rootOverflow;root.style.overflowX=original.rootOverflowX;root.style.overflowY=original.rootOverflowY};
+            __RESTORE_SCROLL__=()=>{root.style.overflow=original.rootOverflow;root.style.overflowX=original.rootOverflowX;root.style.overflowY=original.rootOverflowY};
         }else{
             const holdPosition=()=>{
                 if(window.scrollX!==x||window.scrollY!==y){
@@ -69,7 +85,7 @@ var nr=0,kr=null,Ns=()=>{
             body.style.left=`-${x}px`;
             body.style.width="100%";
             window.addEventListener("scroll",holdPosition,{passive:true});
-            kr=()=>{
+            __RESTORE_SCROLL__=()=>{
                 window.removeEventListener("scroll",holdPosition);
                 root.style.overflow=original.rootOverflow;
                 root.style.overflowX=original.rootOverflowX;
@@ -83,13 +99,18 @@ var nr=0,kr=null,Ns=()=>{
             };
         }
     }
-    nr++;
-},js=()=>{
-    if(nr===0)return;
-    nr--;
-    if(nr===0){kr?.();kr=null}
-},qo=
+    __LOCK_COUNT__++;
+},__RELEASE_SCROLL__=()=>{
+    if(__LOCK_COUNT__===0)return;
+    __LOCK_COUNT__--;
+    if(__LOCK_COUNT__===0){__RESTORE_SCROLL__?.();__RESTORE_SCROLL__=null}
+},__NEXT_DECLARATION__=
 JS;
+
+$replacement = strtr($template, array_combine(
+    ['__LOCK_COUNT__', '__RESTORE_SCROLL__', '__ACQUIRE_SCROLL__', '__RELEASE_SCROLL__', '__NEXT_DECLARATION__'],
+    $symbols,
+));
 
 $bundle = @file_get_contents($bundlePath);
 if ($bundle === false) {
@@ -97,13 +118,22 @@ if ($bundle === false) {
     exit(1);
 }
 
-if (substr_count($bundle, $replacement) === 1 && ! str_contains($bundle, $original)) {
+$alreadyPatched = substr_count($bundle, $replacement) === 1 && ! str_contains($bundle, $original);
+$pristine = $alreadyPatched ? str_replace($replacement, $original, $bundle) : $bundle;
+$gitBlob = static fn (string $bytes): string => sha1('blob '.strlen($bytes)."\0".$bytes);
+
+if ($gitBlob($pristine) !== $reviewedBlob) {
+    fwrite(STDERR, "Filament modal scroll-lock patch: unreviewed vendor runtime bytes; refusing to patch.\n");
+    exit(1);
+}
+
+if ($alreadyPatched) {
     echo "Filament modal scroll-lock patch already applied.\n";
     exit(0);
 }
 
 if (substr_count($bundle, $original) !== 1 || str_contains($bundle, $replacement)) {
-    fwrite(STDERR, "Filament modal scroll-lock patch: upstream runtime differs from the reviewed 5.7.6 implementation; refusing to patch.\n");
+    fwrite(STDERR, "Filament modal scroll-lock patch: upstream runtime differs from the reviewed implementation; refusing to patch.\n");
     exit(1);
 }
 

@@ -7,18 +7,18 @@ const patch = readFileSync(
     new URL('../../scripts/patch-filament-scroll-lock.php', import.meta.url),
     'utf8',
 );
-const source = patch.split("$replacement = <<<'JS'\n")[1]?.split('\nJS;')[0];
+const source = patch.split("$template = <<<'JS'\n")[1]?.split('\nJS;')[0];
 
-assert.ok(source?.endsWith(',qo='), 'Versioned replacement source must exist');
+assert.ok(source?.endsWith(',__NEXT_DECLARATION__='), 'Versioned replacement source must exist');
 
-function modalLock({ height, viewportHeight, scrollY = 0 }) {
-    const originalRoot = { overflow: '', overflowX: '', overflowY: '', minHeight: '' };
-    const originalBody = { position: '', top: '', left: '', width: '' };
+function modalLock({ height, viewportHeight, scrollY = 0, scrollX = 0, rootStyle = {}, bodyStyle = {} }) {
+    const originalRoot = { overflow: '', overflowX: '', overflowY: '', minHeight: '', ...rootStyle };
+    const originalBody = { position: '', top: '', left: '', width: '', ...bodyStyle };
     const root = { style: { ...originalRoot }, scrollHeight: height, clientHeight: viewportHeight };
     const body = { style: { ...originalBody } };
     const listeners = new Map();
     const window = {
-        scrollX: 0,
+        scrollX,
         scrollY,
         addEventListener(name, listener) { listeners.set(name, listener); },
         removeEventListener(name, listener) {
@@ -27,9 +27,9 @@ function modalLock({ height, viewportHeight, scrollY = 0 }) {
         scrollTo({ left, top }) { this.scrollX = left; this.scrollY = top; },
     };
     const environment = { document: { documentElement: root, body }, window };
-    const sourceWithoutNextDeclaration = source.slice(0, -',qo='.length);
+    const sourceWithoutNextDeclaration = source.slice(0, -',__NEXT_DECLARATION__='.length);
     const { acquire, release } = runInNewContext(
-        `${sourceWithoutNextDeclaration}; ({ acquire: Ns, release: js })`,
+        `${sourceWithoutNextDeclaration}; ({ acquire: __ACQUIRE_SCROLL__, release: __RELEASE_SCROLL__ })`,
         environment,
     );
 
@@ -94,5 +94,38 @@ test('nested Filament modals release the shared lock only after the last close',
     assert.equal(state.listeners.size, 1);
     state.release();
     assert.deepEqual(state.body.style, state.originalBody);
+    assert.equal(state.listeners.size, 0);
+});
+
+test('unmatched releases and subsequent acquisitions preserve original inline styles and scroll coordinates', () => {
+    const state = modalLock({
+        height: 2400,
+        viewportHeight: 800,
+        scrollX: 12,
+        scrollY: 450,
+        rootStyle: { overflow: 'auto', overflowX: 'auto', overflowY: 'scroll', minHeight: '100px' },
+        bodyStyle: { position: 'relative', top: '2px', left: '3px', width: '95%' },
+    });
+    state.release();
+    state.acquire();
+    state.acquire();
+    state.window.scrollX = 99;
+    state.window.scrollY = 800;
+    state.listeners.get('scroll')();
+    assert.equal(state.window.scrollX, 12);
+    assert.equal(state.window.scrollY, 450);
+    state.release();
+    assert.equal(state.listeners.size, 1);
+    state.release();
+    state.release();
+    assert.deepEqual(state.root.style, state.originalRoot);
+    assert.deepEqual(state.body.style, state.originalBody);
+    assert.equal(state.listeners.size, 0);
+
+    state.window.scrollY = 700;
+    state.acquire();
+    assert.equal(state.body.style.top, '-700px');
+    state.release();
+    assert.equal(state.window.scrollY, 700);
     assert.equal(state.listeners.size, 0);
 });
