@@ -1,6 +1,6 @@
 # PostgreSQL schema evolution, publication parity and migration history
 
-**Source-only cross-check:** `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` (2 December 2026), including [`PublicationSnapshot`](../../app/Domain/Publication/PublicationSnapshot.php), the historical Aug/Sept Publication migrations, [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php), current Site Section/Artwork/Exhibition models, and the 1 December Artwork and Vernissage forward migrations. This is a **technical record of intended schema evolution**, not an executed `migrate:fresh`, `pg_catalog` inspection, deployment approval or proof that Production/Validation has applied these migrations.
+**Source-only cross-check:** `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` (2 December 2026), including [`PublicationSnapshot`](../../app/Domain/Publication/PublicationSnapshot.php), the historical Aug/Sept Publication migrations, [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php), current Site Section/Artwork/Exhibition models, and the 1 December Artwork and Vernissage forward migrations. The source-evolution sections are a **technical record of intended schema evolution**. The separately pinned [observed physical catalog projection](#physical-schema-and-er-qualification) comes from an actual isolated Schema stage, not a Docs-run migration, deployment approval or proof that Production/Validation has applied these migrations.
 
 The product's canonical owners are [Publication](publication.md), [Activity and Publication](../admin/activity-publication.md), [Structured Components](structured-components.md), [Exhibition Editorial](../content/exhibitions.md), [Media](../media.md) and the [Migration Invariants](../migration/invariants.md). The history here is deliberately not a replacement for their runtime/UX contracts.
 
@@ -9,7 +9,7 @@ The product's canonical owners are [Publication](publication.md), [Activity and 
 | Evidence layer | Owner | Valid conclusion |
 | --- | --- | --- |
 | **Forward migrations** | `database/migrations/*.php` executed in exact filename order | What the application **intends to create/change**; a historical frozen list must not be retroactively rewritten to match a later model |
-| **Actual PostgreSQL catalog** | `pg_catalog` of an **isolated fully migrated disposable DB**, with explicit schema parity checks | Current physical tables, views, FKs, indexes, constraints, triggers and installed migration status; not established by this Docs review |
+| **Actual PostgreSQL catalog** | `pg_catalog` of an **isolated fully migrated disposable DB**, with explicit schema parity checks | Current physical tables, views, FKs, indexes, constraints, triggers and installed migration status; observed relationship projection at the pinned isolated qualification below; full catalog detail remains a distinct review |
 | **Runtime Publication tracked set** | [`PublicationSnapshot::TABLES`](../../app/Domain/Publication/PublicationSnapshot.php) | **16 current Working/LIVE application tables**; never confuse their exact identity with all SQL tables or the original 16-table migration |
 | **Eloquent API** | [Models and relations](eloquent-relations.md) | Current relations/casts and editorial assumptions, not proof of every JSON reference, SQL constraint or historical row compatibility |
 | **History and compatibility** | [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php) and historical migrations | Explicitly recognized source-era payload projections; no arbitrary schema adaptation or implicit restore eligibility |
@@ -38,7 +38,7 @@ The listed order belongs to snapshot hashing/capture. `PublicationSnapshot::REST
 
 **15 September 2026 — restorable versions:** [migration](../../database/migrations/2026_09_15_000001_add_restorable_publication_versions.php) creates source-era version rows/lineage and makes the latest then-existing checkpoint restorable. The original implementation incorrectly consulted the later mutable runtime `PublicationSnapshot::TABLES` for row capture and both hashes; the original/current 16-member sets differ. The original frozen Dev `ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` failed clean migration at missing `committed.custom_page_modules`. The repaired Testing `d626db16c19835e20d7c5333bcd47c98f760aa60` reported a successful isolated migration. The repair is now **integrated** at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`: its private `TRACKED_TABLES` exactly preserves the August membership and order for backfill, schema and snapshot hash. This is a reviewed historical self-containment correction, not a rewrite of existing checkpoint payloads. Do not change the local historical set to today's runtime set.
 
-**Qualification provenance (2 December 2026):** [authorized integration, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351) records accepted Testing source `ed34649e2b7587382b6aecba1d8f61f917d2354c` transferred without foreign worker ancestry; temporary diagnostic CI removed. [targeted database evidence, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7330617991) records actual targeted Migration 2/2 and Integration 1/1 at `f11939aab2fd34cbb75ad219a5a0a9a97d1e40ef`, including historical Exhibition override and time-only Vernissage restoration, distinct PostgreSQL 17.12 disposable clusters and successful individual cases. The final residual WebKit case passed at ed34649e ([last residual case, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333394753)). The earlier 13/18 campaign at e6e629d8 and focused follow-ups close the known residuals across source revisions; **not an executed all-green integrated qualification**. Full installed catalog and representative artist-state recovery remain independent evidence requirements. Docs did not rerun tests.
+**Qualification provenance (2 December 2026):** [authorized integration, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351) records accepted Testing source `ed34649e2b7587382b6aecba1d8f61f917d2354c` transferred without foreign worker ancestry; temporary diagnostic CI removed. [targeted database evidence, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7330617991) records actual targeted Migration 2/2 and Integration 1/1 at `f11939aab2fd34cbb75ad219a5a0a9a97d1e40ef`, including historical Exhibition override and time-only Vernissage restoration, distinct PostgreSQL 17.12 disposable clusters and successful individual cases. The final residual WebKit case passed at ed34649e ([last residual case, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333394753)). The earlier 13/18 campaign at e6e629d8 and focused follow-ups close the known residuals across source revisions; **not an executed all-green integrated qualification**. The later isolated Schema stage and its physical relationship projection are documented below; representative artist-state recovery and full catalog-detail review remain independent evidence requirements. Docs did not rerun tests.
 
 **16 September 2026 — legacy CV retirement:** [`2026_09_16_235901_finalize_legacy_cv_retirement.php`](../../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) migrates provable former CV content toward `custom_page_settings`, then drops `cv_entries` in both Working and Committed. It occurs **after** the September 15 historical version backfill. Modern reads must use the current structured page model; an old CV table is not a live editorial source.
 
@@ -219,19 +219,35 @@ The [Migration Plan](../migration/plan.md#6-protected-validation-and-editorial-a
 3. **Forward 1 December migration and History:** test both working/committed columns, existing full timestamps, time-only Vernissage `HH:mm`, 12/24-hour display, restore/hash compatibility, Artwork Description default true and hidden-text Public behavior. A PHP model test without executed PostgreSQL DDL is insufficient.
 4. **Known historical restoration:** restore only source-era checkpoints that pass `schema_hash`/payload validation. Old HomePresentation data can remain inspectable yet intentionally un-restorable; avoid implicit data loss or inventing a parallel Home store.
 5. **Committed reader and concurrency:** verify actual HTTP GET/HEAD scope, schema-aware router bindings and separate Preview access, concurrent Commit/Restore/Revert with advisory locks, shared Media Rights revisions and publication/cleanup rollback boundaries.
-6. **Deployment and release:** only after explicit user-approved freeze/cutover may the operator validate configured secrets, disk ownership, media hashes, mail, SEO, CSP/TDM, browser and recovery. No database or generated catalog run was executed by this Docs session.
+6. **Deployment and release:** only after explicit user-approved freeze/cutover may the operator validate configured secrets, disk ownership, media hashes, mail, SEO, CSP/TDM, browser and recovery. No database or catalog export was executed by this Docs session; the later operator's isolated evidence is recorded below.
 
 ## Physical schema and ER qualification
 
-**Reconciliation baseline:** `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`. Reviewed current Publication table/restore lists, the existing catalog exporter, selected original DDL and History migrations, the Exhibition/CustomPageModule models and version/cleanup services. No installed PostgreSQL catalog, representative data or physical storage statistic was accessed. The following is the pre-cutover verification method, not an installed-schema result.
+**Physical evidence baseline:** `dev@997f7af4f71a5839722e5ddc68946caf7c6010a6` (2 December 2026), successful isolated Schema stage in campaign `campaign-e6ab492113454edc9948dde7624928e1`. The [actual catalog handoff, #34](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7352571349) contains the complete relation and enforced foreign-key (FK) projection derived by Org from the retained `schema/postgresql-catalog.json`, format `postgresql-schema-catalog-v1`, 576583 bytes, SHA-256 `96c01383c69bb999c0288ab6108d174165784c57888f73d18e838687ae71aa60`. The [campaign disposition](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7352223527) records a passing Schema stage but not a passing Full qualification. This worker inspected the projection, not the raw 957-column export or a database connection. All 162 migration paths and blob identities and the exporter blob match the later integrated source `dev@3aa227d236f2191211e565a6fce1535f3ada3987` (complete non-truncated Git trees). Therefore the diagram remains migration-source applicable to that revision, without claiming a fresh export or an actual upgrade.
+
+### Observed physical catalog summary
+
+| Catalog section | `public` | `committed` | Total |
+| --- | ---: | ---: | ---: |
+| Tables | 49 | 16 | 65 |
+| Views | 1 | 0 | 1 |
+| Column rows (including view) | 610 | 347 | 957 |
+| Primary keys | 49 | 16 | 65 |
+| Unique constraints | 42 | 19 | 61 |
+| Check constraints | 63 | 54 | 117 |
+| Foreign keys | 49 | 0 | 49 |
+| Indexes | 169 | 69 | 238 |
+| Non-internal triggers | 11 | 0 | 11 |
+
+All 49 enforced foreign keys are within `public`; there are **no enforced foreign keys in `committed` or across schemas**. The committed table set exactly matches the current 16-table Publication tracked set. This proves relation membership and FK boundaries of the migrated disposable catalog, not identical column definitions or integrity constraints across schemas, actual retained rows, migration ledger contents, or deployed schema parity.
 
 ### Reproducible catalog evidence
 
 Use the existing [PostgreSQL exporter](../../scripts/export-architecture-postgres.php) on the **same positively identified disposable, fully migrated PostgreSQL 17 database** used for the authorized frozen-candidate Testing qualification. Do not start a parallel test database or run migrations from Docs. Record the full frozen application SHA, exact PostgreSQL version, source migration filenames and applied status, isolation attestation, export timestamp and resulting artifact hashes. Keep credentials, DSN values, host paths and row contents out of Git. Require a quiescent schema during export; a read-only transaction does not itself guarantee a single repeatable-read catalog snapshot or prove the target is disposable.
 
-The existing exporter accepts `--summary`, `--write` and `--check`, with explicit `ARCH_DOC_DB_DISPOSABLE=1` opt-in and separate `ARCH_DOC_DB_DSN`, `ARCH_DOC_DB_USER` and `ARCH_DOC_DB_PASSWORD` environment configuration. The opt-in is a guard, not independently verified isolation. `--summary` reports section counts; `--write` writes `docs/architecture/generated/postgresql-catalog.json` and `postgresql-fk-graph.mmd`; `--check` compares generated bytes against a new read. No such output is claimed or linked until it exists and is reviewed.
+The existing exporter accepts `--summary`, `--write` and `--check`, with explicit `ARCH_DOC_DB_DISPOSABLE=1` opt-in and separate `ARCH_DOC_DB_DSN`, `ARCH_DOC_DB_USER` and `ARCH_DOC_DB_PASSWORD` environment configuration. The opt-in is a guard, not independently verified isolation. `--summary` reports section counts; `--write` writes `docs/architecture/generated/postgresql-catalog.json` and `postgresql-fk-graph.mmd`; `--check` compares generated bytes against a new read. These are runtime output paths, not committed artifacts; the actual retained catalog evidence is identified above.
 
-**Catalog handoff:** the integrated [Schema runner](../../tests/Support/RunPublicationConcurrency.ps1) now copies the existing exporter to the isolated writable runtime, runs `--write`, and copies `postgresql-catalog.json` into the report directory before teardown. It does not publish the catalog into Git or copy the generated FK diagram to the report directory. Earlier summary-only results do not contain the full catalog. Testing-3 reviewed the targeted successful Schema stage and owns the actual data-recovery evidence handoff with Docs-3. Testing-3 explicitly confirmed in [the closure handoff](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7334051725) that no full source-pinned catalog is available to that worker. Recover an already retained sanitized catalog with exact source SHA, migration status and database identity if available; otherwise capture it only during a separately authorized isolated qualification/recovery rehearsal. Do not start a new CI/run or retain a database to recreate it. The original migration defect is repaired on Dev; the remaining catalog gate is the actual full exported evidence and provenance, not a known unrepaired migration failure. No installed catalog is asserted until its contents are inspected. The exact final integrated-candidate and artist-data recovery gates remain separate.
+**Catalog handoff:** the integrated [Schema runner](../../tests/Support/RunPublicationConcurrency.ps1) copies the exporter into the isolated writable runtime, runs `--write`, and retains `postgresql-catalog.json` in the report directory before teardown. The successful 2 December export was inspected by Org and its complete relationship projection is incorporated below. The raw catalog remains in retained qualification evidence, not copied into Git; the exporter-generated directed FK graph was not retained by the runner. Do not start a parallel catalog run solely to redraw this projection. The raw export is needed for any additional column/default/index/check/trigger-detail analysis that the handoff does not establish. Exact server version, applied migration ledger, catalog capture timestamp and any supplemental observations must be obtained from the retained evidence rather than inferred from earlier runs.
 
 The exporter selects ordinary/partitioned tables and views/materialized views in `public` and `committed`, column definitions from `information_schema`, constraint/index definitions, ordinary view definitions and non-internal triggers. It does **not** export the migration ledger, server version, role/privilege coverage, full type modifiers, sequences, internal constraint-trigger state, index validity/use statistics or materialized-view definitions. The generated flowchart is a directed FK inventory, not cardinality analysis. Supplement missing metadata with bounded read-only catalog observations in the authorized qualification.
 
@@ -252,7 +268,7 @@ The runtime `PublicationVersionService::schemaHash()` hashes selected **Working 
 
 ### Source-backed database verification coverage
 
-These are exact existing test owners at the integrated Dev source, not a declaration that these tests ran on the final candidate. The independently required physical catalog remains a separate proof.
+These are exact existing test owners at the integrated Dev source, not a declaration that these tests ran on the final candidate. The observed physical relationship projection above is separate proof; these test owners are not substitutes for full catalog-detail or runtime data verification.
 
 | Integrity contract | Existing test owner and relevant assertion | Remaining evidence |
 | --- | --- | --- |
@@ -273,18 +289,147 @@ Testing owns executable coverage and any additional qualification cases. Do not 
 
 ### Physical ER presentation
 
-The final reader-facing ER model belongs to the existing schema/model documentation, not a second manual. Retain the machine-readable catalog and its FK graph as supporting evidence only if useful. Organize the readable diagram into coherent domain views, derived from the same verified catalog:
+The following entity-relationship (ER) views are derived from the actual catalog projection cited above, **not** from Eloquent relationships or the six logical diagrams in the [Data Model](../DATA-MODEL.md#logical-entity-relationships). They cover all 65 physical tables and all 49 enforced FK edges; the one SQL view is described separately. Entity identifiers use `schema__relation` to represent the exact schema-qualified name `schema.relation`. Read each edge from referenced parent (left) to referencing child (right): the left endpoint is exactly one for a required FK or zero/one for a nullable FK; the right endpoint is zero/one for a globally unique referencing column or zero/many otherwise. All FK targets are `id`; edge labels give the referencing column and its actual ON DELETE action. The solid identifying edge is the FK that is also the referencing table's primary key; dashed edges are non-identifying. Parent existence requirements beyond FK enforcement, deferred constraints, checks, triggers, and application policy are not implied by an edge. A nullable FK may have a more restrictive conditional CHECK; role-specific partial unique indexes do not establish global one-to-one cardinality.
 
-| Domain view | Starting scope (source-derived, not installed inventory) |
+#### Public: editorial, composition, media and rights
+
+```mermaid
+erDiagram
+    public__artwork_categories |o..o{ public__artwork_categories : "parent_id / RESTRICT"
+    public__artworks ||..o{ public__artwork_media : "artwork_id / RESTRICT"
+    public__media_assets ||..o{ public__artwork_media : "media_asset_id / RESTRICT"
+    public__artwork_categories |o..o{ public__artworks : "artwork_category_id / RESTRICT"
+    public__media_assets |o..o{ public__blog_posts : "cover_media_asset_id / RESTRICT"
+    public__custom_page_modules |o..o{ public__blog_posts : "custom_page_module_id / CASCADE"
+    public__site_sections |o..o{ public__blog_posts : "site_section_id / RESTRICT"
+    public__artwork_categories |o..o| public__custom_page_modules : "artwork_category_id / RESTRICT"
+    public__custom_page_settings ||..o{ public__custom_page_modules : "custom_page_setting_id / CASCADE"
+    public__site_sections ||..o| public__custom_page_settings : "site_section_id / CASCADE"
+    public__exhibitions ||..o{ public__exhibition_media : "exhibition_id / CASCADE"
+    public__media_assets ||..o{ public__exhibition_media : "media_asset_id / RESTRICT"
+    public__custom_page_modules |o..o{ public__exhibitions : "custom_page_module_id / CASCADE"
+    public__site_sections |o..o{ public__exhibitions : "site_section_id / RESTRICT"
+    public__custom_page_modules |o..o| public__gallery_hero_settings : "custom_page_module_id / CASCADE"
+    public__site_sections |o..o| public__gallery_hero_settings : "site_section_id / CASCADE"
+    public__blog_posts |o..o{ public__journal_entry_media : "blog_post_id / CASCADE"
+    public__exhibitions |o..o{ public__journal_entry_media : "exhibition_id / CASCADE"
+    public__media_assets ||..o{ public__journal_entry_media : "media_asset_id / RESTRICT"
+    public__custom_page_modules |o..o| public__journal_settings : "custom_page_module_id / CASCADE"
+    public__site_sections |o..o| public__journal_settings : "site_section_id / CASCADE"
+    public__media_rights_artifacts ||..o{ public__media_rights_artifact_selections : "media_rights_artifact_id / RESTRICT"
+    public__media_assets ||..o{ public__media_variants : "media_asset_id / RESTRICT"
+    public__media_assets |o..o{ public__public_content_settings : "favicon_media_asset_id / RESTRICT"
+    public__artwork_categories |o..o| public__site_sections : "artwork_category_id / RESTRICT"
+    public__site_sections |o..o{ public__site_sections : "parent_id / RESTRICT"
+```
+
+The schema retains both Page and legacy module ownership paths, and both Journal and historical Exhibition media usages. Two independently optional physical FK edges do not express exclusive-or ownership or editorial readiness; the logical rules remain in the Data Model and canonical contracts. The physical rights-selection FK targets the immutable artifact registry; JSON selections and historical protection are not additional SQL edges.
+
+#### Public: history, audit, activity and account associations
+
+```mermaid
+erDiagram
+    public__users ||..o{ public__admin_action_receipts : "admin_user_id / CASCADE"
+    public__audit_events ||..o| public__admin_action_receipts : "audit_event_id / RESTRICT"
+    public__history_payloads |o..o{ public__admin_action_receipts : "snapshot_payload_id / RESTRICT"
+    public__users ||..o{ public__admin_action_stats : "admin_user_id / CASCADE"
+    public__audit_events ||--o| public__admin_activity_ordering_events : "audit_event_id / RESTRICT"
+    public__admin_activity_ordering_projections ||..o{ public__admin_activity_ordering_events : "projection_id / CASCADE"
+    public__users |o..o{ public__admin_activity_ordering_projections : "admin_user_id / SET NULL"
+    public__audit_events ||..o{ public__admin_activity_ordering_projections : "first_audit_event_id / RESTRICT"
+    public__audit_events ||..o| public__admin_activity_ordering_projections : "last_audit_event_id / RESTRICT"
+    public__audit_events |o..o{ public__admin_notifications : "audit_event_id / SET NULL"
+    public__publication_checkpoints |o..o{ public__admin_notifications : "publication_checkpoint_id / SET NULL"
+    public__users ||..o{ public__admin_notifications : "user_id / CASCADE"
+    public__users |o..o{ public__audit_events : "admin_user_id / SET NULL"
+    public__users ||..o{ public__dashboard_feed_pins : "user_id / CASCADE"
+    public__users ||..o{ public__dashboard_feed_release_states : "user_id / CASCADE"
+    public__audit_events ||..o| public__publication_checkpoint_events : "audit_event_id / RESTRICT"
+    public__publication_checkpoints ||..o{ public__publication_checkpoint_events : "publication_checkpoint_id / CASCADE"
+    public__users |o..o{ public__publication_checkpoints : "admin_user_id / SET NULL"
+    public__publication_checkpoints |o..o{ public__publication_checkpoints : "parent_publication_checkpoint_id / SET NULL"
+    public__publication_checkpoints |o..o{ public__publication_checkpoints : "source_publication_checkpoint_id / SET NULL"
+    public__history_payloads ||..o{ public__publication_version_row_manifests : "payload_id / RESTRICT"
+    public__publication_checkpoints ||..o{ public__publication_version_row_manifests : "publication_checkpoint_id / CASCADE"
+    public__publication_checkpoints |o..o{ public__publication_working_context : "source_publication_checkpoint_id / SET NULL"
+```
+
+Self-edges of checkpoints denote distinct parent and source references; first and last Audit references have different uniqueness. The physical ON DELETE SET NULL action is not permission to delete historical actors: immutable-history triggers and application policy still apply. The schema contains no FK from an arbitrary audit entity ID, receipt snapshot content or manifest row key to each domain row.
+
+#### Public: tables without any enforced foreign-key edge
+
+```mermaid
+erDiagram
+    public__artwork_material_presets
+    public__cache
+    public__cache_locks
+    public__contact_messages
+    public__daily_metrics
+    public__exhibition_organizer_presets
+    public__exhibition_venue_presets
+    public__failed_jobs
+    public__job_batches
+    public__jobs
+    public__migrations
+    public__password_reset_tokens
+    public__publication_media_cleanups
+    public__pulse_aggregates
+    public__pulse_entries
+    public__pulse_values
+    public__redirects
+    public__sessions
+```
+
+These 18 tables have no incoming or outgoing enforced foreign key in the exported projection. Their application associations, such as durable media cleanup, user sessions, independent directory presets and telemetry, must not be invented as SQL FKs.
+
+#### Committed: isolated physical publication tables
+
+```mermaid
+erDiagram
+    committed__artwork_categories
+    committed__artwork_media
+    committed__artworks
+    committed__blog_posts
+    committed__custom_page_modules
+    committed__custom_page_settings
+    committed__exhibition_media
+    committed__exhibitions
+    committed__gallery_hero_settings
+    committed__journal_entry_media
+    committed__journal_settings
+    committed__media_assets
+    committed__media_variants
+    committed__public_content_settings
+    committed__redirects
+    committed__site_sections
+```
+
+All 16 are physical tables with primary keys and no installed FK in this schema. Logical editorial relationships and service-controlled snapshot copying remain applicable, but must not be drawn as installed foreign-key constraints or as cross-schema links. Their 19 unique and 54 check constraints remain real; absence of FK enforcement is not absence of constraints.
+
+#### Physical keys, view and triggers
+
+All 65 tables have primary key `id` except `public.admin_activity_ordering_events(audit_event_id)`, `public.cache(key)`, `public.cache_locks(key)` and `public.password_reset_tokens(email)`. Globally unique referencing columns are represented by zero/one child endpoints; conditional uniqueness on primary Artwork media, Exhibition hero, Journal cover and available media variants constrains subsets only. The projection is not a full list of all composite unique keys, column types, defaults or check predicates.
+
+`public.publication_version_rows` is the single ordinary SQL view, not a 66th table. It joins `public.publication_version_row_manifests` to `public.history_payloads` on manifest `payload_id` = payload `id` and projects manifest `id`, `publication_checkpoint_id`, `table_name`, `row_key` and payload `payload`. The underlying manifest FK is already represented in the history ER view. The following dashed arrows are view read dependencies, **not** extra foreign keys:
+
+```mermaid
+flowchart LR
+    V["public.publication_version_rows (view)"] -. reads .-> M["public.publication_version_row_manifests"]
+    V -. reads .-> P["public.history_payloads"]
+```
+
+All 11 exported non-internal triggers are on public relations:
+
+| Relation | Trigger names |
 | --- | --- |
-| Site composition and editorial ownership | `site_sections`, `artwork_categories`, `custom_page_settings`, `journal_settings`, `gallery_hero_settings`, retained `custom_page_modules`, `blog_posts`, `exhibitions` |
-| Artwork, reusable media and rights | `artworks`, `artwork_media`, `media_assets`, `media_variants`, `journal_entry_media`, retained `exhibition_media`, rights artifact registry/selections |
-| Publication, audit and recovery | Working/LIVE pairs, checkpoints, audit associations, manifests, shared history payloads, Undo receipts, cleanup and user attribution; show the version-row View as a View, not a second base table |
-| Runtime and supporting records | Authentication, Contact, notifications, catalog directories, jobs/cache/telemetry and remaining installed objects, grouped separately from the editorial ER view |
+| `admin_action_receipts` | `admin_action_receipts_attach_history_payload`, `admin_action_receipts_gc_history_payload`, `admin_action_receipts_measure_logical_bytes`, `admin_action_receipts_prune_budget_after_insert`, `admin_action_receipts_prune_expired_before_insert` |
+| `audit_events` | `audit_events_append_only` |
+| `history_payloads` | `history_payloads_prevent_update` |
+| `publication_checkpoints` | `publication_checkpoints_prevent_delete` |
+| `publication_version_row_manifests` | `publication_version_row_manifests_gc_history_payload` |
+| `publication_version_rows` (view) | `publication_version_rows_delete_instead`, `publication_version_rows_insert_instead` |
 
-Use schema-qualified entity names, PK/FK/unique attributes and crow's-foot endpoint cardinalities/optionality **only where installed constraints support them**. For a mandatory non-null FK a child references exactly one parent; a nullable FK generally permits no parent. Composite FK nullability and MATCH rules require explicit examination. The parent-to-child minimum is normally zero unless another verified rule requires a child; the maximum is one only when the referencing column tuple is constrained unique over the applicable rows. Partial uniqueness is conditional, not universal. Eloquent `hasOne` alone does not establish one-to-one SQL cardinality. A join table's many-to-many meaning follows its verified keys and role/position constraints; do not hide those constraints behind a direct edge. Label domain-only or JSON relationships as logical and show them separately from physical FK edges. Diagram source SHA, catalog identity and verification state must match the installed schema being described.
-
-At preparation time the historical Eloquent diagram remains source-declaration evidence and **no current physical ER cardinalities have been certified**. The final diagram must follow the actual export and supplemental catalog review after the freeze rather than inventing physical relationships now.
+Trigger names are catalog observations, not proof of function bodies, enabled state or actual execution. Use the existing History, Publication and recovery contracts for behavior and the retained raw evidence for exact definitions. The physical ER views are authored from the complete catalog projection; their relation/edge cardinalities were checked against that projection. Native Mermaid rendering and full raw-column, constraint, index, function, migration-ledger and representative upgraded-copy review are not claimed. Neither a synthetic catalog nor these diagrams demonstrate artist-state recovery, current Production/Validation state, or a release pass.
 
 ### Retained compatibility objects and index candidates
 
