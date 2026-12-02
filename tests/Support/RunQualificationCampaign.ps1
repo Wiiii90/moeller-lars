@@ -201,6 +201,11 @@ if ($phpAudit -ne 0 -or $jsAudit -ne 0) {
 # Source-only Docs checks are independent of database and dependency audit results.
 $null = Invoke-Stage -Name 'documentation-links' -Executable 'php' -Arguments @('scripts/check-documentation-links.php', '--check')
 $null = Invoke-Stage -Name 'architecture-routes' -Executable 'php' -Arguments @('scripts/check-architecture-routes.php', '--check')
+# All existing source-derived generators support a non-mutating --check.
+# Docs owners regenerate and review stale artifacts before candidate freeze.
+foreach ($generator in @('inventory', 'relations', 'eloquent', 'import-diagrams', 'call-graph', 'lifecycles', 'ui-surfaces', 'working-operations')) {
+    $null = Invoke-Stage -Name "architecture-$generator" -Executable 'php' -Arguments @("scripts/generate-architecture-$generator.php", '--check')
+}
 $manifest.finished_utc = [DateTime]::UtcNow.ToString('o')
 Save-Manifest
 $results | Format-Table stage, status, exit_code, seconds -AutoSize
