@@ -2,142 +2,225 @@
 flowchart LR
     T1["Domain/Admin/AdminAuditService"]
     T2["Domain/Admin/AdminOrderingState"]
-    T3["Domain/Artwork/PublicArtworkQuery"]
-    T4["Domain/Content/BlogEditorialService"]
-    T5["Domain/Content/CanonicalMediaImageRenderer"]
-    T6["Domain/Content/CanonicalUrl"]
-    T7["Domain/Content/CustomPageEditorialService"]
-    T8["Domain/Content/DividerVariant"]
-    T9["Domain/Content/ExhibitionAddressNormalizer"]
-    T10["Domain/Content/ExhibitionEditorialService"]
-    T11["Domain/Content/ExhibitionGeocodingService"]
-    T12["Domain/Content/ExhibitionGeocodingUnavailable"]
-    T13["Domain/Content/ExhibitionMapAddress"]
-    T14["Domain/Content/ExhibitionMapPresentation"]
-    T15["Domain/Content/HistoricalCustomPageBlockCanonicalizer"]
-    T16["Domain/Content/HomeHeroConfigurationService"]
-    T17["Domain/Content/HomeHeroResolver"]
-    T18["Domain/Content/HomePresentationEditorialService"]
-    T19["Domain/Content/HomePresentationResolver"]
-    T20["Domain/Content/HomeRoutingSettingsService"]
-    T21["Domain/Content/HomeTemplate"]
-    T22["Domain/Content/JournalEntryMediaService"]
-    T23["Domain/Content/JournalEntryOrderService"]
-    T24["Domain/Content/JournalMediaRenderer"]
-    T25["Domain/Content/JournalMosaicColumns"]
-    T26["Domain/Content/JournalSettingsService"]
-    T27["Domain/Content/JournalTemplate"]
-    T28["Domain/Content/NominatimRequestThrottle"]
-    T29["Domain/Content/PublicAppearance"]
-    T30["Domain/Content/PublicNavigationService"]
-    T31["Domain/Content/PublicSiteContext"]
-    T32["Domain/Content/RichTextMediaReference"]
-    T33["Domain/Content/SafeLinkPolicy"]
-    T34["Domain/Content/SafeRichTextRenderer"]
-    T35["Domain/Content/SitePageHeading"]
-    T36["Domain/Content/SitePreviewContext"]
-    T37["Domain/Content/SiteSectionEditorialService"]
-    T38["Domain/Content/SiteSectionIdentityService"]
-    T39["Domain/Content/SiteSectionOrderService"]
-    T40["Domain/Content/SiteSectionPathPolicy"]
-    T41["Domain/Content/SiteSectionType"]
-    T42["Domain/Content/SocialLinks"]
-    T43["Domain/Content/UnsafeRichTextException"]
-    T44["Domain/Media/MediaTypePolicy"]
-    T45["Domain/Media/PublicMedia"]
-    T46["Models/Artwork"]
-    T47["Models/ArtworkCategory"]
-    T48["Models/BlogPost"]
-    T49["Models/CustomPageSetting"]
-    T50["Models/Exhibition"]
-    T51["Models/HomePresentationSetting"]
-    T52["Models/JournalEntryMedia"]
-    T53["Models/JournalSetting"]
-    T54["Models/MediaAsset"]
-    T55["Models/MediaVariant"]
-    T56["Models/PublicContentSetting"]
-    T57["Models/Redirect"]
-    T58["Models/SiteSection"]
-    T59["Models/User"]
-    T60["Routing/SiteNodeRoute"]
-    T4 -->|import| T1
-    T4 -->|import| T48
-    T4 -->|import| T58
-    T4 -->|import| T59
-    T5 -->|import| T45
-    T5 -->|import| T54
-    T7 -->|import| T1
-    T7 -->|import| T2
-    T7 -->|import| T49
-    T10 -->|import| T1
-    T10 -->|import| T50
-    T10 -->|import| T58
-    T14 -->|import| T50
+    T3["Domain/Artwork/ArtworkDate"]
+    T4["Domain/Artwork/ArtworkDimensions"]
+    T5["Domain/Artwork/ArtworkSort"]
+    T6["Domain/Artwork/GalleryEditorialService"]
+    T7["Domain/Artwork/GalleryPresentation"]
+    T8["Domain/Artwork/PublicArtworkQuery"]
+    T9["Domain/Content/ArtistImageLayout"]
+    T10["Domain/Content/ArtistTextSpacing"]
+    T11["Domain/Content/BlogEditorialService"]
+    T12["Domain/Content/CanonicalMediaImageRenderer"]
+    T13["Domain/Content/CanonicalUrl"]
+    T14["Domain/Content/ContactSocialProfileCascade"]
+    T15["Domain/Content/CustomPageComponentPageService"]
+    T16["Domain/Content/CustomPageEditorialService"]
+    T17["Domain/Content/CustomPageEmbeddedContent"]
+    T18["Domain/Content/DividerVariant"]
+    T19["Domain/Content/EditorialComponentConversion"]
+    T20["Domain/Content/ExhibitionAddressNormalizer"]
+    T21["Domain/Content/ExhibitionChronology"]
+    T22["Domain/Content/ExhibitionDate"]
+    T23["Domain/Content/ExhibitionDirectoryService"]
+    T24["Domain/Content/ExhibitionEditorialService"]
+    T25["Domain/Content/ExhibitionGeocodingService"]
+    T26["Domain/Content/ExhibitionGeocodingUnavailable"]
+    T27["Domain/Content/ExhibitionMapAddress"]
+    T28["Domain/Content/ExhibitionMapPresentation"]
+    T29["Domain/Content/ExhibitionVernissage"]
+    T30["Domain/Content/GalleryHeroArtworkOverrides"]
+    T31["Domain/Content/GalleryHeroCandidate"]
+    T32["Domain/Content/GalleryHeroConfigurationService"]
+    T33["Domain/Content/GalleryHeroDummyGalleryMembership"]
+    T34["Domain/Content/GalleryHeroPresentationResolver"]
+    T35["Domain/Content/GalleryHeroResolver"]
+    T36["Domain/Content/GalleryTemplate"]
+    T37["Domain/Content/HistoricalCustomPageBlockCanonicalizer"]
+    T38["Domain/Content/JournalEntryMediaService"]
+    T39["Domain/Content/JournalEntryOrderService"]
+    T40["Domain/Content/JournalMediaRenderer"]
+    T41["Domain/Content/JournalMosaicColumns"]
+    T42["Domain/Content/JournalSettingsService"]
+    T43["Domain/Content/JournalTemplate"]
+    T44["Domain/Content/LayoutColumnWidths"]
+    T45["Domain/Content/NominatimRequestThrottle"]
+    T46["Domain/Content/PreviewDeviceProfiles"]
+    T47["Domain/Content/PublicAppearance"]
+    T48["Domain/Content/PublicImageViewer"]
+    T49["Domain/Content/PublicLegalContent"]
+    T50["Domain/Content/PublicNavigationService"]
+    T51["Domain/Content/PublicSiteContext"]
+    T52["Domain/Content/RegionalFormats"]
+    T53["Domain/Content/RichTextDocument"]
+    T54["Domain/Content/RichTextMediaReference"]
+    T55["Domain/Content/SafeLinkPolicy"]
+    T56["Domain/Content/SafeRichTextRenderer"]
+    T57["Domain/Content/SitePageHeading"]
+    T58["Domain/Content/SitePreviewContext"]
+    T59["Domain/Content/SiteSectionConversionWorkflows"]
+    T60["Domain/Content/SiteSectionCreationDefaults"]
+    T61["Domain/Content/SiteSectionEditorialService"]
+    T62["Domain/Content/SiteSectionIdentityService"]
+    T63["Domain/Content/SiteSectionOrderService"]
+    T64["Domain/Content/SiteSectionPathPolicy"]
+    T65["Domain/Content/SiteSectionType"]
+    T66["Domain/Content/SocialLinks"]
+    T67["Domain/Content/UnsafeRichTextException"]
+    T68["Domain/Media/MediaPreviewVariant"]
+    T69["Domain/Media/MediaTypePolicy"]
+    T70["Domain/Media/PublicMedia"]
+    T71["Filament/Support/RichTextEditorPlugin"]
+    T72["Http/Middleware/SecurityHeaders"]
+    T73["Models/Artwork"]
+    T74["Models/ArtworkCategory"]
+    T75["Models/BlogPost"]
+    T76["Models/CustomPageModule"]
+    T77["Models/CustomPageSetting"]
+    T78["Models/Exhibition"]
+    T79["Models/ExhibitionOrganizerPreset"]
+    T80["Models/ExhibitionVenuePreset"]
+    T81["Models/GalleryHeroSetting"]
+    T82["Models/JournalEntryMedia"]
+    T83["Models/JournalSetting"]
+    T84["Models/MediaAsset"]
+    T85["Models/MediaVariant"]
+    T86["Models/PublicContentSetting"]
+    T87["Models/Redirect"]
+    T88["Models/SiteSection"]
+    T89["Models/User"]
+    T90["Routing/SiteNodeRoute"]
+    T11 -->|import| T1
+    T11 -->|import| T75
+    T11 -->|import| T76
+    T11 -->|import| T88
+    T11 -->|import| T89
+    T12 -->|import| T70
+    T12 -->|import| T84
+    T14 -->|import| T1
+    T14 -->|import| T77
+    T15 -->|import| T1
+    T15 -->|import| T6
+    T15 -->|import| T77
+    T15 -->|import| T88
     T16 -->|import| T1
-    T16 -->|import| T3
-    T16 -->|import| T51
-    T17 -->|import| T3
-    T17 -->|import| T46
-    T17 -->|import| T51
-    T18 -->|import| T1
-    T18 -->|import| T2
-    T18 -->|import| T3
-    T18 -->|import| T49
-    T18 -->|import| T51
-    T19 -->|import| T45
-    T19 -->|import| T51
-    T19 -->|import| T54
-    T19 -->|import| T56
-    T19 -->|import| T58
-    T19 -->|import| T60
-    T20 -->|import| T1
-    T20 -->|import| T51
-    T20 -->|import| T58
-    T20 -->|import| T60
-    T22 -->|import| T1
-    T22 -->|import| T44
-    T22 -->|import| T45
-    T22 -->|import| T48
-    T22 -->|import| T50
-    T22 -->|import| T52
-    T22 -->|import| T54
+    T16 -->|import| T2
+    T16 -->|import| T77
+    T17 -->|import| T7
+    T17 -->|import| T8
+    T17 -->|import| T70
+    T17 -->|import| T75
+    T17 -->|import| T77
+    T17 -->|import| T78
+    T17 -->|import| T88
+    T17 -->|import| T90
+    T19 -->|import| T77
+    T21 -->|import| T78
     T23 -->|import| T1
-    T23 -->|import| T48
-    T23 -->|import| T50
-    T23 -->|import| T58
-    T24 -->|import| T45
-    T24 -->|import| T52
-    T24 -->|import| T54
-    T25 -->|import| T52
-    T25 -->|import| T54
-    T26 -->|import| T1
-    T26 -->|import| T58
-    T29 -->|import| T56
-    T30 -->|import| T58
-    T30 -->|import| T60
-    T31 -->|import| T45
-    T31 -->|import| T54
-    T31 -->|import| T55
-    T31 -->|import| T56
-    T34 -->|import| T45
-    T34 -->|import| T54
-    T35 -->|import| T58
-    T36 -->|import| T58
-    T36 -->|import| T60
-    T37 -->|import| T1
-    T37 -->|import| T47
-    T37 -->|import| T48
-    T37 -->|import| T49
-    T37 -->|import| T50
-    T37 -->|import| T53
-    T37 -->|import| T57
-    T37 -->|import| T58
+    T23 -->|import| T79
+    T23 -->|import| T80
+    T24 -->|import| T1
+    T24 -->|import| T76
+    T24 -->|import| T78
+    T24 -->|import| T88
+    T28 -->|import| T78
+    T30 -->|import| T3
+    T30 -->|import| T4
+    T30 -->|import| T73
+    T30 -->|import| T74
+    T30 -->|import| T81
+    T31 -->|import| T68
+    T31 -->|import| T69
+    T31 -->|import| T73
+    T31 -->|import| T74
+    T31 -->|import| T84
+    T31 -->|import| T85
+    T32 -->|import| T1
+    T32 -->|import| T5
+    T32 -->|import| T7
+    T32 -->|import| T74
+    T32 -->|import| T81
+    T33 -->|import| T8
+    T33 -->|import| T73
+    T33 -->|import| T81
+    T33 -->|import| T84
+    T34 -->|import| T70
+    T34 -->|import| T76
+    T34 -->|import| T81
+    T34 -->|import| T88
+    T35 -->|import| T8
+    T35 -->|import| T73
+    T35 -->|import| T81
+    T35 -->|import| T84
     T38 -->|import| T1
-    T38 -->|import| T53
-    T38 -->|import| T57
-    T38 -->|import| T58
+    T38 -->|import| T69
+    T38 -->|import| T70
+    T38 -->|import| T75
+    T38 -->|import| T78
+    T38 -->|import| T82
+    T38 -->|import| T84
+    T38 -->|import| T89
     T39 -->|import| T1
-    T39 -->|import| T56
-    T39 -->|import| T58
-    T40 -->|import| T57
-    T40 -->|import| T58
+    T39 -->|import| T75
+    T39 -->|import| T88
+    T40 -->|import| T68
+    T40 -->|import| T69
+    T40 -->|import| T70
+    T40 -->|import| T72
+    T40 -->|import| T75
+    T40 -->|import| T78
+    T40 -->|import| T82
+    T40 -->|import| T83
+    T40 -->|import| T84
+    T41 -->|import| T82
+    T41 -->|import| T84
+    T42 -->|import| T1
+    T42 -->|import| T83
+    T42 -->|import| T88
+    T47 -->|import| T86
+    T48 -->|import| T70
+    T48 -->|import| T84
+    T49 -->|import| T86
+    T50 -->|import| T77
+    T50 -->|import| T88
+    T50 -->|import| T90
+    T51 -->|import| T70
+    T51 -->|import| T84
+    T51 -->|import| T85
+    T51 -->|import| T86
+    T52 -->|import| T86
+    T56 -->|import| T70
+    T56 -->|import| T71
+    T56 -->|import| T72
+    T56 -->|import| T84
+    T57 -->|import| T86
+    T57 -->|import| T88
+    T58 -->|import| T88
+    T58 -->|import| T90
+    T59 -->|import| T74
+    T59 -->|import| T75
+    T59 -->|import| T77
+    T59 -->|import| T78
+    T59 -->|import| T81
+    T59 -->|import| T83
+    T59 -->|import| T88
+    T60 -->|import| T74
+    T60 -->|import| T88
+    T61 -->|import| T1
+    T61 -->|import| T74
+    T61 -->|import| T75
+    T61 -->|import| T77
+    T61 -->|import| T78
+    T61 -->|import| T83
+    T61 -->|import| T87
+    T61 -->|import| T88
+    T62 -->|import| T1
+    T62 -->|import| T74
+    T62 -->|import| T83
+    T62 -->|import| T87
+    T62 -->|import| T88
+    T63 -->|import| T1
+    T63 -->|import| T77
+    T63 -->|import| T88
+    T64 -->|import| T87
+    T64 -->|import| T88
