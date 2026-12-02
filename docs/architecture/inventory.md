@@ -2,7 +2,7 @@
 
 This reference identifies the source inventory methods and the engineering boundaries they support. It is not a second application specification. Use [system architecture](../ARCHITECTURE.md), [Data Model](../DATA-MODEL.md) and the [architecture index](README.md) for the maintained design.
 
-**Selected application source:** `dev@430bcd9746a253ce75b577a668c4508b81aed6f8` (owner-approved executable Testing integration, 2 December 2026). The current native exhaustive symbol/relationship inventory and derived diagrams still require the authorized complete maintenance batch. Do not equate older path counts with current code coverage.
+**Selected application source:** `dev@9cae29e7bc01b17877781331568f28942163dd6c` (2 December 2026). Native operator inventory and relationship checks reported 295 PHP files/types, 29 models, 162 migrations and 801 structural edges without skipped files. Generated outputs await integration. These are source measurements, not runtime coverage.
 
 ## 1. Domain modules and authoritative owners
 
@@ -26,7 +26,7 @@ Filament, HTTP controllers and middleware, and Livewire are entrypoints/adapters
 
 The [Data Model](../DATA-MODEL.md) now distinguishes the four native Page/node types, Gallery and Journal templates, protected Home identity, component-owned Pages, independent media usages and publication/history state. The [Eloquent relationship catalog](eloquent-relations.md) describes selected declarations and their limitations. Neither the old 26-model inventory nor a Model class name establishes current physical table presence.
 
-`PublicationSnapshot::TABLES` defines the **16 current** tracked application tables at the selected source. [Schema evolution](schema-evolution.md#current-16-table-workinglive-set) owns their exact membership and restore order. The original 15-member set, including the retired `home_presentation_settings`, is historical; it must not be used as the current comparison or SQL inventory. `CvEntry` is a retained compatibility class, not an active `cv_entries` table. `history_payloads`, `publication_version_row_manifests` and the `publication_version_rows` View demonstrate why physical persistence cannot be inferred from Model declarations alone.
+`PublicationSnapshot::TABLES` defines the **16 current** tracked application tables at the selected source. [Schema evolution](schema-evolution.md#current-16-table-workinglive-set) owns their exact membership and restore order. The original 15-member set, including the retired `home_presentation_settings`, is historical; it must not be used as the current comparison or SQL inventory. The retired `CvEntry` compatibility class and its obsolete import/validation paths have been removed; `cv_entries` is not an active table. `history_payloads`, `publication_version_row_manifests` and the `publication_version_rows` View demonstrate why physical persistence cannot be inferred from Model declarations alone.
 
 The [physical schema and ER qualification](schema-evolution.md#physical-schema-and-er-qualification) owns the actual installed columns, foreign keys, cardinalities, indexes, constraints and Working/LIVE parity. A source scan cannot establish those facts. The original candidate's clean migration failure has been corrected in the integrated historical backfill; the reported positive isolated migration evidence belongs to the accepted Testing revisions. An actual source-pinned complete catalog is still missing. See the [physical schema qualification](schema-evolution.md#physical-schema-and-er-qualification).
 
@@ -46,7 +46,7 @@ The later native extraction at `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c` r
 | --- | --- |
 | [PHP symbols](generated/php-symbols.json) | [Inventory generator](../../scripts/generate-architecture-inventory.php): PHP tokenizer, declared types, fully qualified names, source anchors, imports and migration paths |
 | [PHP relationships](generated/php-relationships.json), [module relationships](generated/module-relationships.mmd) | [Relations generator](../../scripts/generate-architecture-relations.php): explicit inheritance/interface/trait, constructor, Eloquent and service-locator references; not runtime call frequency |
-| [Class import diagrams](class-import-diagrams.md) | Import-only source inventory, derived from the separately recorded input |
+| [Class import diagrams](class-import-diagrams.md) | Import-only diagrams derived from the current native symbol inventory; historical audit remains separately identified |
 | [Lifecycles](lifecycles.md), [lifecycle input](lifecycles.json) | [Lifecycle generator](../../scripts/generate-architecture-lifecycles.php): curated states and source-anchored transitions, including distinct persisted and time-dependent predicates |
 | [Publication call sites](admin-publication-calls.md), [call-site input](admin-publication-calls.json), [call-site diagram](generated/admin-publication-calls.mmd) | Selected explicit methods and anchors, not an exhaustive runtime call graph |
 
@@ -56,4 +56,4 @@ The initial lifecycle artifact recorded five models and 35 transitions; the orig
 
 The source inventory must be updated as part of the [complete maintenance cycle](../../.agents/skills/docs/SKILL.md#complete-maintenance-cycles-and-current-diagrams). Use the existing generators and check modes in an authorized coherent isolated checkout of the exact selected source. Review their actual coverage, source identity and all retained outputs; update or remove obsolete duplicates and reconcile their consumers. Preserve needed historical evidence through Git rather than a second current inventory. The current [coverage and verification map](completion-criteria.md) owns the completion criteria.
 
-A named class, import, route declaration, SQL migration or authored test is not a verified runtime behavior. The generator and physical database gates remain separate. This Docs pass did not run native generators, tests, database operations or CI.
+A named class, import, route declaration, SQL migration or authored test is not a verified runtime behavior. The generator and physical database gates remain separate. The operator's native source checks above are recorded separately from pending physical catalog, diagram render and application qualification. No database or CI execution by this Docs pass.

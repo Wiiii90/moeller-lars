@@ -21,7 +21,7 @@ These are **explanations of focused systems**. A dependency in an import graph, 
 
 | Reference | Use it for | Evidence caveat |
 | --- | --- | --- |
-| [Application inventory](inventory.md) and [PHP source audit](php-source-audit.md) | Finding modules/types and the extraction boundary | Old source snapshots; use fresh code for a current change |
+| [Application inventory](inventory.md) and [PHP source audit](php-source-audit.md) | Finding modules/types and the extraction boundary | Native source inventories; historical audits are separately identified |
 | [Class/import diagram catalog](class-import-diagrams.md) | Searching **structural** references or candidate cycles | Not a behavioral architecture and not proof of reachable code |
 | [Eloquent relationship catalog](eloquent-relations.md) | Exploring declared ORM relationships | Does not establish deployed PostgreSQL keys |
 | [Source-derived lifecycles](lifecycles.md) | Guards and transitions for specific entity families | Static extraction; review real domain methods |
@@ -32,7 +32,7 @@ For exact persistent domain meaning, [data model](../DATA-MODEL.md) and the rele
 
 ## Generated and historical material
 
-The [generated directory](generated) contains machine-extracted route, class/import, model-relation, lifecycle and UI artifacts. Many currently remain built against **older `docs` source**, notably `docs@8c9bd0a0` / `docs@317d255e` during 19 October 2026. These are outstanding maintenance work: each retained diagram or inventory must be updated or removed in a complete documentation cycle, not merely labeled historical. Preserve necessary historical evidence by exact Git revision. The generator version and reproducibility limits are source-pinned in the individual [source audit](php-source-audit.md) and [compact evidence map](completion-criteria.md). Removed dated run logs remain in Git history; do not treat them as current implementation evidence.
+The [generated directory](generated) contains machine-extracted route, class/import, model-relation, lifecycle and UI artifacts. The operator refreshed native inventories and UI composition for the 2 December Dev source; the route catalog and import generator were then reconciled to the current source. Native recheck, generated-file integration and actual diagram rendering remain necessary. The October import audit is explicitly historical, not the current diagram input. Preserve necessary historical evidence by exact Git revision. The generator version and reproducibility limits are source-pinned in the individual [source audit](php-source-audit.md) and [compact evidence map](completion-criteria.md). Removed dated run logs remain in Git history; do not treat them as current implementation evidence.
 
 **Historical source import, not today's checkout:** `dev@0200407133ce4696817271d2141fceaca82f8aff` was imported into `docs` at two-parent `docs@a9ac270a` on 25 October 2026. That remains an event in repository history, **not** the current state of `dev`, `docs` or a claim that today's Docs branch contains all subsequent application changes. Later focused Docs reconciliations inspect actual `dev` files remotely and state their exact reviewed SHA; **they do not implicitly merge application code into Docs or regenerate historic inventories**. The current head and verification scope must be obtained afresh for any new change.
 

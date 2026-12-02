@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Deterministic class-import diagrams from a versioned PHP source audit.
+ * Deterministic class/module import diagrams from the native PHP symbol inventory.
  * No Laravel bootstrap, database, external network or CI.
  */
 $root = dirname(__DIR__);
@@ -12,45 +12,106 @@ if (count($argv) > 2 || ! in_array($mode, ['--summary', '--write', '--check'], t
     fwrite(STDERR, "Usage: php scripts/generate-architecture-import-diagrams.php [--write|--check]\n");
     exit(2);
 }
-$input = file_get_contents($root.'/docs/architecture/generated/app-source-audit.json');
+$input = file_get_contents($root.'/docs/architecture/generated/php-symbols.json');
 if (! is_string($input)) {
-    throw new RuntimeException('Missing full source audit');
+    throw new RuntimeException('Missing native PHP symbol inventory');
 }
 $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
-if (($data['format'] ?? null) !== 'remote-php-source-audit-v1') {
+if (($data['format'] ?? null) !== 'php-symbol-inventory-v1') {
     throw new RuntimeException('Wrong source format');
 }
-$records = $data['records'] ?? [];
-$imports = $data['imports'] ?? [];
-if (count($records) !== ($data['counts']['files'] ?? -1)
-    || count($imports) !== ($data['counts']['internal_import_declarations'] ?? -1)) {
-    throw new RuntimeException('Source-audit count mismatch');
+$records = $data['php_files'] ?? [];
+if (count($records) !== ($data['counts']['application_php_files'] ?? -1)) {
+    throw new RuntimeException('Native inventory count mismatch');
 }
 $owners = [];
 $modules = [];
+$types = [];
 foreach ($records as $record) {
     $path = $record['path'];
     if (! is_string($path) || ! str_starts_with($path, 'app/') || ! str_ends_with($path, '.php') || isset($owners[$path])) {
         throw new RuntimeException('Invalid/duplicate source path');
     }
-    if (count($record['definitions']) !== 1) {
+    if (count($record['types']) !== 1) {
         throw new RuntimeException("Ambiguous source: {$path}");
     }
+    $fqn = strtolower($record['types'][0]['fqn']);
+    if (isset($types[$fqn])) {
+        throw new RuntimeException("Duplicate declared type: {$fqn}");
+    }
+    $types[$fqn] = $path;
     $parts = explode('/', $path);
     $module = $parts[1] === 'Domain' ? implode('/', array_slice($parts, 1, 2)) : $parts[1];
     $owners[$path] = $module;
     $modules[$module][] = $path;
 }
+
+/**
+ * Expand namespace-scope use expressions from the native tokenizer.
+ * Function/constant imports are not type edges. Alias names do not change targets.
+ *
+ * @return list<string>
+ */
+function importedTypes(string $expression): array
+{
+    if (preg_match('/^(function|const)\s/i', $expression)) {
+        return [];
+    }
+    $prefix = '';
+    if (preg_match('/^([^{}]+)\{([^{}]+)\}$/', $expression, $group)) {
+        $prefix = rtrim(trim($group[1]), '\\').'\\';
+        $expression = $group[2];
+    }
+    $targets = [];
+    foreach (explode(',', $expression) as $part) {
+        $part = trim($part);
+        if (preg_match('/^(function|const)\s/i', $part)) {
+            continue;
+        }
+        $names = preg_split('/\s+as\s+/i', $part);
+        $target = ltrim($prefix.trim($names[0]), '\\');
+        if (count($names) > 2 || $target === '') {
+            throw new RuntimeException("Unsupported import expression: {$part}");
+        }
+        foreach (explode('\\', $target) as $segment) {
+            if (! preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $segment)) {
+                throw new RuntimeException("Unsupported type import: {$target}");
+            }
+        }
+        $targets[] = $target;
+    }
+
+    return $targets;
+}
+
 ksort($modules, SORT_STRING);
 $groupEdges = array_fill_keys(array_keys($modules), []);
-foreach ($imports as $edge) {
-    $from = $edge['from'] ?? null;
-    $to = $edge['to'] ?? null;
-    if (! is_string($from) || ! is_string($to) || ! isset($owners[$from], $owners[$to])
-        || $edge['fromModule'] !== $owners[$from] || $edge['toModule'] !== $owners[$to]) {
-        throw new RuntimeException('Broken import source or target');
+$unresolved = [];
+$crossImports = [];
+$edgeCount = 0;
+foreach ($records as $record) {
+    $from = $record['path'];
+    foreach ($record['imports'] as $expression) {
+        foreach (importedTypes($expression) as $target) {
+            if (! str_starts_with(strtolower($target), 'app\\')) {
+                continue;
+            }
+            $to = $types[strtolower($target)] ?? null;
+            if ($to === null) {
+                // A namespace alias can be legitimate; do not fabricate a type edge.
+                $unresolved[] = ['source' => $from, 'import' => $target];
+
+                continue;
+            }
+            $fromModule = $owners[$from];
+            $toModule = $owners[$to];
+            $groupEdges[$fromModule][] = ['from' => $from, 'to' => $to];
+            $edgeCount++;
+            if ($fromModule !== $toModule) {
+                $crossImports[$fromModule][$toModule] = ($crossImports[$fromModule][$toModule] ?? 0) + 1;
+            }
+        }
     }
-    $groupEdges[$owners[$from]][] = ['from' => $from, 'to' => $to];
 }
 $output = $root.'/docs/architecture/generated/class-imports';
 $files = [];
@@ -100,5 +161,28 @@ if ($mode === '--check') {
         }
     }
 }
-echo json_encode(['source_files' => count($owners), 'import_edges' => count($imports),
-    'module_diagrams' => count($files)], JSON_THROW_ON_ERROR)."\n";
+// The existing aggregate diagram is another view of these same current edges.
+$moduleIds = array_combine(array_keys($modules), array_map(static fn (int $n): string => 'M'.$n, range(1, count($modules))));
+$aggregate = ['%% Import declarations only; NOT actual runtime calls, invocations or instantiated dependencies.', 'flowchart LR'];
+foreach ($moduleIds as $module => $id) {
+    $aggregate[] = '    '.$id.'["'.$module.'"]';
+}
+ksort($crossImports, SORT_STRING);
+foreach ($crossImports as $from => $targets) {
+    ksort($targets, SORT_STRING);
+    foreach ($targets as $to => $count) {
+        $aggregate[] = '    '.$moduleIds[$from].' -->|'.$count.' imports| '.$moduleIds[$to];
+    }
+}
+$aggregateContent = implode("\n", $aggregate)."\n";
+$aggregatePath = $root.'/docs/architecture/generated/app-module-imports.mmd';
+if ($mode === '--write') {
+    if (file_put_contents($aggregatePath, $aggregateContent) === false) {
+        throw new RuntimeException('Cannot write module import diagram');
+    }
+} elseif ($mode === '--check' && (! is_file($aggregatePath) || file_get_contents($aggregatePath) !== $aggregateContent)) {
+    fwrite(STDERR, "Missing/stale aggregate module import diagram\n");
+    exit(1);
+}
+echo json_encode(['source_files' => count($owners), 'import_edges' => $edgeCount,
+    'module_diagrams' => count($files), 'unresolved_app_imports' => $unresolved], JSON_THROW_ON_ERROR)."\n";
