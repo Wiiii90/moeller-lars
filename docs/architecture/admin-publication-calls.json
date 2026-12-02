@@ -1,7 +1,7 @@
 {
   "format": "curated-method-calls-v1",
-  "source_code_ref": "ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283",
-  "scope": "Selected source-anchored direct calls in five Admin/Publication service implementations, including Commit rights/buffer boundaries, Undo branches and representative Restore calls. Not exhaustive; repeated operations and dynamic framework dispatch have separate traces.",
+  "source_code_ref": "430bcd9746a253ce75b577a668c4508b81aed6f8",
+  "scope": "Selected source-anchored direct calls in six Admin/Publication service implementations, including Commit rights/buffer boundaries, Undo lifecycle delegation and representative Restore calls. Not exhaustive.",
   "edges": [
     {
       "from": "AdminAuditService",
@@ -168,7 +168,7 @@
       "to": "PublicationSchemaGuard",
       "method": "assertParity",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 94,
+      "line": 102,
       "anchor": "$this->schemaGuard->assertParity()"
     },
     {
@@ -176,7 +176,7 @@
       "to": "PublicationMediaCleanupService",
       "method": "queueAbandonedWorkingMedia",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 101,
+      "line": 109,
       "anchor": "$this->mediaCleanup->queueAbandonedWorkingMedia()"
     },
     {
@@ -184,7 +184,7 @@
       "to": "PublicationMediaCleanupService",
       "method": "drain",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 115,
+      "line": 123,
       "anchor": "$this->mediaCleanup->drain()"
     },
     {
@@ -192,7 +192,7 @@
       "to": "AdminAuditService",
       "method": "record",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 105,
+      "line": 113,
       "anchor": "$this->audit->record("
     },
     {
@@ -248,8 +248,40 @@
       "to": "MediaRightsPublicationSelections",
       "method": "restoreWorking",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 103,
+      "line": 111,
       "anchor": "$this->rightsSelections->restoreWorking($checkpoint)"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ArtworkPublicationService",
+      "method": "publish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 79,
+      "anchor": "$this->container->make(ArtworkPublicationService::class)->publish($this->artwork($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ArtworkPublicationService",
+      "method": "unpublish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 80,
+      "anchor": "$this->container->make(ArtworkPublicationService::class)->unpublish($this->artwork($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ExhibitionEditorialService",
+      "method": "publish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 81,
+      "anchor": "$this->container->make(ExhibitionEditorialService::class)->publish($this->exhibition($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ExhibitionEditorialService",
+      "method": "unpublish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 82,
+      "anchor": "$this->container->make(ExhibitionEditorialService::class)->unpublish($this->exhibition($target))"
     }
   ]
 }
