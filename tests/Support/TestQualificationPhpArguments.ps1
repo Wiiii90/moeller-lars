@@ -6,7 +6,7 @@ $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot 'RunPublicationConcurrency.ps1'), [ref]$tokens, [ref]$errors)
 if ($errors.Count -ne 0) { throw ($errors | Out-String) }
-foreach ($name in @('Get-QualificationPestArguments', 'Invoke-QualificationPhp')) {
+foreach ($name in @('Get-QualificationPestArguments', 'Invoke-QualificationPhp', 'Get-IsolatedContainerArguments')) {
     $definition = $ast.FindAll({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
@@ -37,6 +37,25 @@ Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite Integration -Ru
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Runtime $runtimeRoot) `
     -Expected (@('vendor/bin/pest', 'tests/Integration/Publication/PublicationConcurrencyTest.php') + $tail)
 
+$repoPath = 'C:/owned checkout'
+$containerApp = '/var/www/html'
+$containerId = 'owned'
+$rootEnvironmentFiles = @()
+$values = @{}
+$sourceVolume = 'owned-navigation-source'
+$sourceVolumeOwned = $false
+$navigationComparison = $false
+$bindArguments = @('--network', 'container:owned', '--workdir', $containerApp,
+    '--mount', "type=bind,source=$repoPath,target=$containerApp,readonly",
+    '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
+Assert-Arguments -Actual @(Get-IsolatedContainerArguments) -Expected $bindArguments
+$sourceVolumeOwned = $true
+$volumeArguments = @('--network', 'container:owned', '--workdir', $containerApp,
+    '--mount', "type=volume,source=$sourceVolume,target=$containerApp,readonly,volume-nocopy",
+    '--mount', "type=bind,source=$runtimeRoot,target=$containerRoot")
+Assert-Arguments -Actual @(Get-IsolatedContainerArguments) -Expected $volumeArguments
+$sourceVolumeOwned = $false
+
 function php { $script:captured = @($args); $global:LASTEXITCODE = 17 }
 function docker { $script:captured = @($args); $global:LASTEXITCODE = 23 }
 function Get-IsolatedContainerArguments { @('--network', 'container:owned') }
@@ -59,6 +78,16 @@ Assert-Arguments -Actual $captured -Expected @(
     'moeller-lars-local-preview:latest', '-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS',
     '-d', "sys_temp_dir=$containerRoot/php-temp", '-d', "upload_tmp_dir=$containerRoot/php-upload",
     "$containerRoot/script.php", '--strict', "$containerRoot/a b.xml"
+)
+$navigationComparison = $true
+$probeExpectedImage = 'sha256:' + ('a' * 64)
+Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate', '--force')
+if ($LASTEXITCODE -ne 23) { throw 'Comparison container failure was swallowed' }
+Assert-Arguments -Actual $captured -Expected @(
+    'run', '--rm', '--entrypoint', 'php', '--network', 'container:owned', '--user', 'www-data',
+    $probeExpectedImage, '-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS',
+    '-d', "sys_temp_dir=$containerRoot/php-temp", '-d', "upload_tmp_dir=$containerRoot/php-upload",
+    'artisan', 'migrate', '--force'
 )
 Write-Host 'Qualification PHP argument regression passed.'
 exit 0

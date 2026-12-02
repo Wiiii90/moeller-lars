@@ -101,7 +101,7 @@ if (process.argv[3] === '--navigation-inputs') {
     const ignored = names('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--',
         'app', 'bootstrap', 'config', 'database', 'lang', 'public', 'resources', 'routes');
     assert(ignored.every(name => paths.has(name) || cacheFiles.has(name)), 'Unexpected ignored application input');
-    for (const relative of ['public/hot', 'public/storage']) {
+    for (const relative of ['public/hot', 'public/storage', 'storage/framework/maintenance.php']) {
         assert(!fs.lstatSync(path.join(root, relative), { throwIfNoEntry: false }), 'Unexpected public runtime path');
     }
     const files = [...paths].sort().map(relative => {

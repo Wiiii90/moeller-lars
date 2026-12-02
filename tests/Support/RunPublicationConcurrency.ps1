@@ -32,6 +32,9 @@ if ($args -contains '-NavigationProbe' -and -not $navigationProbe) {
 if ($navigationProbe -and ($args[1] -cnotmatch '^[0-9a-f]{40}$' -or $env:MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY)) {
     throw 'NavigationProbe requires a standalone explicitly approved candidate.'
 }
+if (($args -contains '-SourceMount' -or $args -contains '-Image') -and -not $navigationComparison) {
+    throw 'Comparison options are exclusive to the standalone NavigationProbe.'
+}
 if ($navigationComparison -and -not $IsWindows) {
     throw 'The controlled source-mount comparison requires the same Windows client for both arms.'
 }
@@ -533,9 +536,12 @@ try {
                     $appMounts = @($server.Mounts | Where-Object { $_.Destination -ceq $containerApp })
                     $runtimeMounts = @($server.Mounts | Where-Object { $_.Destination -ceq $containerRoot })
                     $expectedType = if ($sourceVolumeOwned) { 'volume' } else { 'bind' }
-                    if ($appMounts.Count -ne 1 -or $appMounts[0].Type -cne $expectedType -or $appMounts[0].RW -ne $false -or
+                    $vhostMounts = @($server.Mounts | Where-Object { $_.Destination -ceq '/etc/apache2/sites-available/000-default.conf' })
+                    if ($server.Mounts.Count -ne 3 -or
+                        $appMounts.Count -ne 1 -or $appMounts[0].Type -cne $expectedType -or $appMounts[0].RW -ne $false -or
                         ($sourceVolumeOwned -and $appMounts[0].Name -cne $sourceVolume) -or
-                        $runtimeMounts.Count -ne 1 -or $runtimeMounts[0].Type -cne 'bind' -or $runtimeMounts[0].RW -ne $true) {
+                        $runtimeMounts.Count -ne 1 -or $runtimeMounts[0].Type -cne 'bind' -or $runtimeMounts[0].RW -ne $true -or
+                        $vhostMounts.Count -ne 1 -or $vhostMounts[0].Type -cne 'bind' -or $vhostMounts[0].RW -ne $false) {
                         throw 'Comparison server mount contract mismatch.'
                     }
                     # Inspect actual Linux filesystem types, without retaining
@@ -766,6 +772,10 @@ try {
             Assert-NavigationVolume
             docker volume rm $sourceVolume | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Owned navigation source volume cleanup failed; runtime preserved for inspection.' }
+            $remainingVolumes = @(docker volume ls --format '{{.Name}}' --filter "name=$sourceVolume")
+            if ($LASTEXITCODE -ne 0 -or $sourceVolume -cin $remainingVolumes) {
+                throw 'Cannot confirm owned navigation source volume removal; runtime preserved for inspection.'
+            }
             $sourceVolumeOwned = $false
             Add-Content -LiteralPath $reportPath -Value 'Cleanup: owned navigation source volume removed.'
         }
