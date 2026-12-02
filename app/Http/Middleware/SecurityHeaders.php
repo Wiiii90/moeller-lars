@@ -37,7 +37,7 @@ final class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', $isArtistPreviewRequest ? 'SAMEORIGIN' : 'DENY');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->headers->set('Referrer-Policy', $tracking !== null ? 'strict-origin' : 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
         // Public content and media reserve text/data mining rights, independently of CSP.
