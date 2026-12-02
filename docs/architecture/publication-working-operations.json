@@ -1,6 +1,6 @@
 {
   "format": "publication-working-operations-v1",
-  "code_ref": "430bcd9746a253ce75b577a668c4508b81aed6f8",
+  "code_ref": "56b4afb8d62996478ed06f83b54951f7ce08ac46",
   "scope": "Curated, source-anchored UI-to-domain operations at the integrated Dev revision; not a runtime trace. Native generator and Mermaid rendering still require final verification.",
   "flows": [
     {
@@ -89,7 +89,7 @@
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 412,
+          "line": 398,
           "anchor": "$this->canonicalizeRestoredCustomPageSettings();"
         },
         {

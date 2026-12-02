@@ -60,7 +60,7 @@ The legacy Home winner is source-era accounting (`featured_on_home`), not a runt
 
 ## Vita/CV and Exhibition source accounting
 
-Reviewed legacy Vita textual inventory contains exactly **31 source rows**:
+Reviewed legacy Vita textual inventory contains exactly **31 source rows**, retained with original ordinals in [legacy-vita-rows.json](legacy-vita-rows.json):
 
 - **2 Biography/CV source rows**;
 - **29 Exhibition rows**.
@@ -154,7 +154,7 @@ Missing required settings are not repaired at read time through silent fallback 
 
 ## Fresh import versus protected canonical data
 
-A clean, isolated Legacy import is a useful historical source/provenance rehearsal only with compatible source-era schema/tooling or an explicitly corrected current importer. It is **not** the required Production-content source once the artist has curated Validation. The current legacy command compatibility blockers are listed under [Validation output](#validation-output).
+A clean, isolated Legacy import is a useful historical source/provenance rehearsal only with compatible source-era schema/tooling or an explicitly corrected current importer. It is **not** the required Production-content source once the artist has curated Validation. Retired commands and the surviving initial artwork importer are distinguished under [Validation output](#validation-output).
 
 Once reviewed data exists in protected Validation/Production:
 
@@ -197,17 +197,11 @@ No standalone Contact route is required merely because legacy content had Contac
 
 ## Validation output
 
-The existing `php artisan legacy:validate <manifest>` command aggregates the historical manifest comparison, portrait comparison and SiteSection projection checks. Its intended scope includes source/target counts, field/order equality, same-date groups, original checksum/provenance and the legacy Home marker. Its JSON result contains source/target counts and errors, not an HTTP/browser crawl or a complete reconciliation of reviewed artist exceptions.
+At `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`, the obsolete `legacy:import-public-cv` and `legacy:validate` commands and their CV/profile import/resolver/validation classes are removed, together with the obsolete CvEntry model and inverse MediaAsset relation. The [September CV retirement](../../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) remains in the historical forward chain. Do not revive these runtime paths. The original source ordinals, field data, source commit/blob and batch are retained in the [31 normalized Vita rows](legacy-vita-rows.json); original portrait/media evidence and explicit artist dispositions are still required. These are source identities, not guaranteed target IDs or a fixed live row count.
 
-**Remaining tooling compatibility boundaries (rechecked at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`; not executed):**
+The independent `legacy:import-artworks {manifest} {media-root}` is retained for a reviewed initial artwork import into an empty compatible target, not for modifying the artist's current database. Historical exact-import comparison cannot accept or reject subsequent artist decisions automatically.
 
-- [CV retirement migration](../../database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php) drops `public.cv_entries` and `committed.cv_entries` after converting applicable historical CV lists. Yet [LegacyMigrationValidator](../../app/Domain/Migration/LegacyMigrationValidator.php) queries `cv_entries` directly; [LegacyProfileTargetResolver](../../app/Domain/Migration/LegacyProfileTargetResolver.php) resolves portrait ownership via the retained `CvEntry` model/table. [LegacyPublicCvImporter](../../app/Domain/Migration/LegacyPublicCvImporter.php) also requires that retired table and updates obsolete `vita`/`exhibitions` SiteSection types. On a schema with retirement applied, these paths cannot be treated as compatible current-schema import/validation.
-- [SiteSectionMigrationValidator](../../app/Domain/Migration/SiteSectionMigrationValidator.php) now counts protected Home by `is_home`, selects only Standard Galleries for category mapping, and resolves parents among all Site Sections. It still rejects a Standard Gallery whose parent itself has a parent and requires exactly one Standard Gallery per category; this narrower legacy projection is not a comprehensive current hierarchy integrity check. The removed constant and Hero-without-category defects are corrected.
-- The manifest validator compares each migrated Gallery's original `show_on_home` to **every** Hero configuration and enforces exact source-era fields, positions and batch counts. That is historical replay comparison, not approval of independent Hero choices or subsequent artist-curated changes. Its `home` output compares the historical marker, not the rendered root.
-
-Before depending on a current-schema Legacy replay/validator result for a cutover gate, the Dev/Testing owners must reconcile the obsolete commands against the actual schema and verify in an isolated compatible database. Do not revive removed tables, constants or parallel runtime stores simply to make the old command pass. No execution of the remaining Legacy import/validation paths is claimed; the SiteSection repair is integrated source.
-
-For the approved Validation-derived target, retain source accounting and explicitly reviewed source-to-final deltas; no unexplained discrepancy is silently normalized. The source-era exact equality check is neither sufficient nor an appropriate automatic rejection of approved edits. The [migration plan](plan.md) and [#209](https://github.com/Wiiii90/moeller-lars/issues/209) own the independent target reconciliation gate.
+The new [CutoverIntegrityService](../../app/Domain/Migration/CutoverIntegrityService.php) uses the current SiteSection validator (exactly one protected Home by is_home, Standard Gallery/category bijection and existing parent lookup; still limited to one parent level for Standard), separate current Working/LIVE stored-reference checks, all 16 tables per schema, immutable history fingerprints, linked actor identity and retained media verification. The validator is not an exhaustive hierarchy or UI/route acceptance test. `cutover:verify` reports all checkpoint eligibility classifications and detailed **current LIVE** projected comparison, not a trial restore of every historical checkpoint. See [Cutover integrity and recovery evidence](cutover-integrity.md) for exact report semantics, isolation and actual recovery gates. No current-source execution is claimed here.
 
 ## Acceptance boundary
 
