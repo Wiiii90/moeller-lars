@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { adminDialogWindow, signIn } from '../../support/admin.mjs';
+import { adminDialogWindow, callsLivewireMethod, createCustomPage, findCustomPage, isLivewireUpdateUrl, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
@@ -40,6 +41,85 @@ test('admin create dialog closes with Escape and can be opened again', async ({ 
   await expect(heading).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(heading).toBeHidden();
+});
+
+test('native Edit close remains clickable during blur autosave and the saved value survives reopening', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+  const title = 'Modal close ' + randomUUID();
+  const next = title + ' revised';
+  await createCustomPage(page, title, 'modal-close-' + randomUUID());
+  const openEdit = name => page.getByRole('row').filter({
+    has: page.getByRole('link', { name, exact: true }),
+  }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await openEdit(title);
+  const dialog = adminDialogWindow(page, 'Edit page');
+  await expect(dialog).toBeVisible();
+  const input = dialog.getByRole('textbox', { name: 'Name', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  const responses = [];
+  const observeResponse = response => {
+    for (const method of ['callMountedAction', 'unmountAction']) {
+      if (callsLivewireMethod(response.request(), method)) responses.push({ method, response });
+    }
+  };
+  page.on('response', observeResponse);
+
+  // Hold the real blur-triggered autosave request before it reaches the
+  // server. The pointer release must reach the native X while Livewire is
+  // busy, rather than waiting for loading to finish and masking the bug.
+  let releaseSave;
+  const gate = new Promise(resolve => { releaseSave = resolve; });
+  let held = false;
+  const intercept = async route => {
+    if (!held && callsLivewireMethod(route.request(), 'callMountedAction')) {
+      held = true;
+      await gate;
+    }
+    await route.continue();
+  };
+  await page.route(isLivewireUpdateUrl, intercept);
+  let pointerDown = false;
+  try {
+    await input.fill(next);
+    await expect(input).toBeFocused();
+    const bounds = await close.boundingBox();
+    expect(bounds).not.toBeNull();
+    const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    pointerDown = true;
+    await expect.poll(() => held, { message: 'Pointer down must start the native blur autosave' }).toBe(true);
+    await expect(close).toBeEnabled();
+    await expect.poll(() => close.evaluate((button, point) =>
+      button.contains(document.elementFromPoint(point.x, point.y)), point
+    ), { message: 'The X must still receive the real pointer release during autosave' }).toBe(true);
+    await page.mouse.up();
+    pointerDown = false;
+    await expect(dialog).toBeHidden();
+  } finally {
+    releaseSave();
+    if (pointerDown) await page.mouse.up();
+    await page.unroute(isLivewireUpdateUrl, intercept);
+  }
+
+  try {
+    for (const method of ['callMountedAction', 'unmountAction']) {
+      await expect.poll(() => responses.filter(item => item.method === method).length).toBe(1);
+      const result = responses.find(item => item.method === method).response;
+      expect(result.ok()).toBe(true);
+      expect(await result.finished()).toBeNull();
+    }
+    await expect(dialog).toBeHidden();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await findCustomPage(page, next);
+    await openEdit(next);
+    await expect(input).toHaveValue(next);
+    await close.click();
+    await expect(dialog).toBeHidden();
+  } finally {
+    page.off('response', observeResponse);
+  }
 });
 
 test('the page is scrollable again after dismissing an open modal', async ({ page }) => {
