@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import { once } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { measureGet } from '../Support/navigation-timing-probe.mjs';
 
 const sourceCheck = fileURLToPath(new URL('../Support/qualification-source.mjs', import.meta.url));
 const manifestCheck = fileURLToPath(new URL('../../scripts/check-vite-manifest.mjs', import.meta.url));
@@ -100,3 +103,78 @@ test('Vite evidence verifies canonical entries, referenced files, containment an
     write(map, 'generated map');
     assert.equal(check().status, 0);
 }));
+
+test('navigation evidence separates response, body and deadline without following redirects or leaking credentials', async () => {
+    const seen = [];
+    const server = http.createServer((request, response) => {
+        seen.push({
+            path: request.url,
+            tag: request.headers['x-qualification-probe'],
+            cookie: request.headers.cookie,
+            navigate: request.headers['x-livewire-navigate'],
+        });
+        if (request.url === '/redirect') {
+            response.writeHead(302, { Location: '/never' });
+            response.end();
+        } else if (request.url === '/deadline') {
+            // Keep the request open; the actual client deadline must abort it.
+        } else if (request.url === '/partial') {
+            response.writeHead(200, { 'Content-Length': 100 });
+            response.flushHeaders();
+            response.write('partial');
+            setTimeout(() => response.destroy(), 10);
+        } else if (request.url === '/body-deadline') {
+            response.writeHead(200, { 'Content-Length': 100 });
+            response.flushHeaders();
+        } else {
+            response.writeHead(200);
+            response.flushHeaders();
+            response.end('synthetic response');
+        }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+        const origin = 'http://127.0.0.1:' + server.address().port;
+        const request = (pathname, authenticated, tag = 'pages-first', limit = 1000) =>
+            measureGet(origin, { pathname, authenticated }, tag, 'fixture=secret', limit);
+        const admin = await request('/admin/pages', true);
+        assert.equal(admin.outcome, 'complete');
+        assert.equal(admin.status, 200);
+        assert.ok(admin.ttfb_ms >= 0 && admin.elapsed_ms >= admin.ttfb_ms);
+        assert.equal(seen.at(-1).cookie, 'fixture=secret');
+        assert.equal(seen.at(-1).tag, 'pages-first');
+        assert.equal(seen.at(-1).navigate, undefined);
+        assert.ok(!JSON.stringify(admin).includes('secret'));
+
+        const publicPage = await request('/artworks/browser-artwork-1', false, 'artwork-first');
+        assert.equal(publicPage.status, 200);
+        assert.equal(seen.at(-1).cookie, undefined);
+        assert.equal(seen.at(-1).navigate, '1');
+
+        const redirect = await request('/redirect', true);
+        assert.equal(redirect.status, 302);
+        assert.equal(redirect.outcome, 'complete');
+        assert.ok(!seen.some(item => item.path === '/never'));
+
+        const deadline = await request('/deadline', false, 'artwork-repeat', 250);
+        assert.equal(deadline.outcome, 'deadline');
+        assert.equal(deadline.status, null);
+        assert.equal(deadline.ttfb_ms, null);
+
+        const partial = await request('/partial', false);
+        assert.equal(partial.outcome, 'body_error');
+        assert.equal(partial.status, 200);
+        assert.notEqual(partial.ttfb_ms, null);
+
+        const bodyDeadline = await request('/body-deadline', false, 'artwork-repeat', 250);
+        assert.equal(bodyDeadline.outcome, 'deadline');
+        assert.equal(bodyDeadline.status, 200);
+        assert.notEqual(bodyDeadline.ttfb_ms, null);
+    } finally {
+        const closed = once(server, 'close');
+        server.close();
+        server.closeAllConnections();
+        await closed;
+    }
+});

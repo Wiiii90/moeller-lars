@@ -34,6 +34,7 @@ export function measureGet(origin, route, tag, cookie, limit) {
         };
         const headers = { Accept: 'text/html', 'X-Qualification-Probe': tag };
         if (route.authenticated) headers.Cookie = cookie;
+        else headers['X-Livewire-Navigate'] = '1'; // Match the locked Public SPA fetch contract.
         const request = http.get(new URL(route.pathname, origin), {
             headers, signal, agent: false,
         }, response => {

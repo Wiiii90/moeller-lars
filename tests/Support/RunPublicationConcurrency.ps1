@@ -472,6 +472,7 @@ try {
                     $probeImage = docker inspect --format '{{.Image}}' $browserServer
                     if ($LASTEXITCODE -ne 0 -or $probeImage -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Cannot identify probe image.' }
                     Add-Content -LiteralPath $reportPath -Value "Navigation probe image: $probeImage; read-only checkout bind; independent runtime bind."
+                    $browserExit = 1
                     try {
                         node tests/Support/navigation-timing-probe.mjs (Join-Path $reportDirectory 'navigation-client.json') 2>&1 |
                             ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
@@ -480,21 +481,39 @@ try {
                         # Only purpose-written bounded scalar timing files.
                         # Retain partial evidence even if the client timed out.
                         $expectedTags = @('pages-first', 'pages-repeat', 'general-first', 'general-repeat', 'artwork-first', 'artwork-repeat')
-                        # Allow a bounded final log flush after response-body completion.
-                        $flushDeadline = [DateTime]::UtcNow.AddSeconds(3)
+                        $clientFile = Get-Item -LiteralPath (Join-Path $reportDirectory 'navigation-client.json') -Force -ErrorAction SilentlyContinue
+                        $clientTags = @()
+                        if ($clientFile) {
+                            if ($clientFile.PSIsContainer -or ($clientFile.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $clientFile.Length -gt 16384) {
+                                throw 'Unexpected navigation client evidence file.'
+                            }
+                            $client = Get-Content -LiteralPath $clientFile.FullName -Raw | ConvertFrom-Json
+                            $clientTags = @($client.requests | ForEach-Object { $_.tag })
+                            if ($client.kind -cne 'isolated-navigation-diagnostic-v1' -or $clientTags.Count -gt 6 -or
+                                @($clientTags | Where-Object { $_ -cnotin $expectedTags }).Count -ne 0 -or
+                                @($clientTags | Sort-Object -Unique).Count -ne $clientTags.Count) {
+                                throw 'Unexpected navigation client evidence.'
+                            }
+                            if ($browserExit -eq 0 -and ($client.complete -ne $true -or $clientTags.Count -ne 6 -or
+                                @($client.requests | Where-Object { $_.status -ne 200 -or $_.outcome -cne 'complete' }).Count -ne 0)) {
+                                $browserExit = 1
+                            }
+                        } else { $browserExit = 1 }
+                        # Give the already-issued requests a short final evidence
+                        # window, even on a client deadline. Never send another.
+                        $flushDeadline = [DateTime]::UtcNow.AddSeconds(5)
                         do {
+                            foreach ($name in @('navigation-apache.log', 'navigation-php.jsonl')) {
+                                $file = Get-Item -LiteralPath (Join-Path $runtimeRoot $name) -Force
+                                if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -gt 16384) {
+                                    throw 'Unexpected navigation evidence file.'
+                                }
+                            }
                             $apacheLines = @(Get-Content -LiteralPath (Join-Path $runtimeRoot 'navigation-apache.log'))
                             $phpLines = @(Get-Content -LiteralPath (Join-Path $runtimeRoot 'navigation-php.jsonl'))
-                            if ($apacheLines.Count -ge 6 -and $phpLines.Count -ge 6) { break }
-                            if ($browserExit -ne 0) { break }
+                            if ($apacheLines.Count -ge $clientTags.Count -and $phpLines.Count -ge $clientTags.Count) { break }
                             Start-Sleep -Milliseconds 100
                         } while ([DateTime]::UtcNow -lt $flushDeadline)
-                        foreach ($name in @('navigation-apache.log', 'navigation-php.jsonl')) {
-                            $file = Get-Item -LiteralPath (Join-Path $runtimeRoot $name) -Force
-                            if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -gt 16384) {
-                                throw 'Unexpected navigation evidence file.'
-                            }
-                        }
                         if ($apacheLines.Count -gt 6 -or $phpLines.Count -gt 6 -or
                             @($apacheLines | Where-Object { $_ -cnotmatch '^(pages|general|artwork)-(first|repeat) [1-5][0-9]{2} [0-9]+$' }).Count -ne 0) {
                             throw 'Unexpected navigation timing record.'
@@ -504,8 +523,8 @@ try {
                             throw 'Unexpected PHP navigation timing record.'
                         }
                         # Write validated snapshots, not arbitrary logs or files.
-                        Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-apache.log') -Value $apacheLines -Encoding utf8
-                        Set-Content -LiteralPath (Join-Path $reportDirectory 'navigation-php.jsonl') -Value $phpLines -Encoding utf8
+                        [IO.File]::WriteAllLines((Join-Path $reportDirectory 'navigation-apache.log'), [string[]]$apacheLines)
+                        [IO.File]::WriteAllLines((Join-Path $reportDirectory 'navigation-php.jsonl'), [string[]]$phpLines)
                         $phpRows = @($phpLines | ForEach-Object { ConvertFrom-Json -InputObject $_ })
                         $apacheTags = @($apacheLines | ForEach-Object { ($_ -split ' ')[0] })
                         $phpTags = @($phpRows | ForEach-Object { $_.tag })
