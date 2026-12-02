@@ -1,7 +1,9 @@
 # Testing Worker 3 — R01 Public CSP history closeout
 
-- Branch testing, lease 10 active. Owner-authorized assignment #34 7346785711, release v0.4.0; source baseline dev@12db94d9b706ec6f37a7e7df958a4a9b2b36441c. Prior R04/R07/R10 source transfer at dev 56b4afb8 is complete; do not repeat it. No CI, Codex, deployment, history rewrite, protected data access or lock/manifests edits. Testing-1 owns shared Composer hooks and dependency handoff.
+- Branch testing, lease 14 active. Owner-authorized assignment #34 7346785711, release v0.4.0; source baseline dev@12db94d9b706ec6f37a7e7df958a4a9b2b36441c. Prior R04/R07/R10 source transfer at dev 56b4afb8 is complete; do not repeat it. No CI, Codex, deployment, history rewrite, protected data access or lock/manifests edits. Testing-1 owns shared Composer hooks and dependency handoff.
 - Status: R01 assigned patch source READY, not R01 dependency closure or runtime qualification. Commit 4be0615f2089e131096cadf1651d1e35ff9b2c29 on testing; changed only scripts/patch-livewire-csp-history.php (blob cda85b80818afa173b7eabe45daf7494c25cf1c5), tests/js/livewire-csp-history-patch.test.mjs (49858acce9fb0448f6dc7a766bcf103bf720b075), tests/browser/e2e/public/public-spa-navigation.spec.mjs (6abac319274a273e58de5ec7d68db12d7a0485c3).
+
+- Numbered-slot takeover on 2026-12-02; prior evidence and assignment retained for handoff. Activation alone does not authorize new execution or integration.
 
 ## Exact vendor review and fix
 
