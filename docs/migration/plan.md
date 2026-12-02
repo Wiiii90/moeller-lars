@@ -145,8 +145,8 @@ For an exact candidate SHA:
 3. update isolated Validation through platform contract;
 4. verify `/app-release.json` identity;
 5. apply required forward migrations;
-6. run `php artisan media:verify`;
-7. run `legacy:validate` when frozen migration dataset is part of the gate;
+6. verify media, including retained original/variant/rights bytes, using `media:verify --retained` on the isolated copy;
+7. record the [current cutover integrity report and approved source reconciliation](cutover-integrity.md) when frozen migration data is part of the gate; the initial CV import and exact-import validator are retired;
 8. run smoke checks;
 9. perform required public/admin browser acceptance;
 10. classify blockers before cutover consideration.

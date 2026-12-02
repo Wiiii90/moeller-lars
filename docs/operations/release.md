@@ -238,8 +238,8 @@ For an exact deployed candidate:
 1. verify `/app-release.json` expected Git SHA;
 2. confirm `/up`;
 3. inspect/apply required forward migrations;
-4. run `php artisan media:verify`;
-5. run `legacy:validate` only when frozen migration data is part of the gate;
+4. verify media integrity; include `media:verify --retained` in the separately authorized frozen-copy gate;
+5. follow the [cutover integrity contract](../migration/cutover-integrity.md) on an independently isolated frozen copy when migration data is part of the gate, including explicit historical source accounting and an actual recovery rehearsal; never rerun the retired CV importer or initial exact-import validator;
 6. run application smoke contract;
 7. perform required public/admin browser acceptance;
 8. when authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional MFA enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs.

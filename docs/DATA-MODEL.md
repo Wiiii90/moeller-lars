@@ -158,7 +158,7 @@ The historical `exhibition_media` table is no longer a runtime domain model or r
 
 CV/Vita and Contact are not fixed runtime SiteSection types.
 
-Current CV/Vita composition is built from **Custom Page structured components** (including List and Rich Text), not active `CvEntry` rows. The `CvEntry` PHP model survives as a historical import/compatibility artifact; forward migration `2026_09_16_235901_finalize_legacy_cv_retirement.php` removed `cv_entries` from both `public` and `committed`. Its historical `imageMediaAsset()` relation must not be misread as a current SQL foreign key or an active CV editor. See [structured components](architecture/structured-components.md) and [schema evolution](architecture/schema-evolution.md).
+Current CV/Vita composition is built from **Custom Page structured components** (including List and Rich Text), not active `CvEntry` rows. Forward migration `2026_09_16_235901_finalize_legacy_cv_retirement.php` removed `cv_entries` from both `public` and `committed`; the obsolete `CvEntry` runtime model, relation, CV importer and exact-import validator have been retired. Historical source identities survive in the [normalized Vita inventory](migration/legacy-vita-rows.json), not in a recreated CV table or guessed current IDs. See [structured components](architecture/structured-components.md) and [schema evolution](architecture/schema-evolution.md).
 
 Contact is a reusable structured component with bounded child kinds such as public email, social links and Contact form. Global identity/recipient values remain owned by General/runtime contracts rather than duplicated per child row.
 
@@ -184,7 +184,7 @@ Generated derivative of one canonical original. Variants are rebuildable and nev
 
 ### Canonical reference model
 
-Current structured references include Artwork, Journal Cover/Gallery, Custom/Home Image and List components, and site identity. The former CV direct-image relationship is a historical `CvEntry` artifact only, not a current active SQL reference.
+Current structured references include Artwork, Journal Cover/Gallery, Custom/Home Image and List components, and site identity. The former CV direct-image relationship is historical migration provenance only, not a current model relation or active SQL reference.
 
 Rich Text references use Markdown `media:<id>` and are discovered by `RichTextMediaReference`/`MediaReferenceQuery`.
 

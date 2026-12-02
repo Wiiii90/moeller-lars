@@ -211,7 +211,7 @@ No standalone Contact route is required merely because legacy content had Contac
 
 ## Validation output
 
-`php artisan legacy:validate <manifest>` is read-only reconciliation for the reviewed source snapshot. It makes counts, checksum/provenance, ordering, Site Node projection, Vita/CV/Exhibition accounting, route checks, warnings and reviewed exceptions visible.
+The retired initial `legacy:validate` command expected `cv_entries` and Exhibition manual positions, which no longer exist. Historical source facts remain in the original manifest and [normalized Vita inventory](legacy-vita-rows.json). Reconcile all source identities, original bytes and approved editorial dispositions independently; do not infer missing current IDs. Use the [current read-only cutover integrity contract](cutover-integrity.md) on the separately approved frozen copy for current-schema checks, and retain actual route and editorial acceptance evidence separately.
 
 No unexplained discrepancy is silently normalized; a deliberately approved Validation edit is a reviewed source-to-final difference rather than automatically a failed source import.
 
