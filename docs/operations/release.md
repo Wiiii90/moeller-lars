@@ -81,45 +81,22 @@ Worker integration and branch deletion follow `AGENTS.md`. A protected Validatio
 
 ## Verification gates
 
-The canonical verification job covers, in order:
+**Integrated source:** `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` (2 December 2026); subsequent dependency-only correction `dev@12db94d9b706ec6f37a7e7df958a4a9b2b36441c`. [Org's R01/R08 assignment](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7346785711) and the [registry-connected dependency report](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7346403601) separate source integration, actual audit results and still-unqualified final source.
 
-- Composer dependency installation and locked dependency security audit;
-- frontend dependency installation, generated analytics map and Vite production build;
-- Vite manifest contract verification;
-- Pest Unit tests;
-- Pest Integration tests;
-- Pest Feature tests;
-- Pest Migration tests;
-- PHPStan/Larastan static analysis;
-- Pint formatting verification;
-- JavaScript tests through Node's built-in test runner.
+The manually dispatched [release workflow](../../.github/workflows/release.yml) has these blocking verification stages:
 
-For an expressly authorized **manual release verification on `main`**, combined PHP `app/` line coverage is measured with PCOV and reported as a percentage plus covered/coverable statements. There is no invented baseline or arbitrary threshold; this number excludes JS, Chromium and separate multi-process PostgreSQL/HTTP concurrency runs.
+1. Set up PHP 8.3 and Node 22. Audit **both locked graphs**, including development/build dependencies, before installation: `composer audit --locked --no-interaction --format=json` and `npm audit --package-lock-only --include=dev --audit-level=info --json`. A failed or unavailable audit is not acceptance.
+2. Install PHP dependencies with the project's hooks, install the exact frontend lock with `npm ci --ignore-scripts --no-audit`, build the canonical Docker `php-base-build` media/PHP base, then `npm run build`.
+3. [Source verifier](../../tests/Support/qualification-source.mjs) records the exact SHA, lock hashes and published Filament asset hashes against prepared vendor bytes; [manifest verifier](../../scripts/check-vite-manifest.mjs) requires the six current Vite entry keys (`resources/css/admin.css`, `resources/js/app.js`, `admin-viz.js`, `admin-password-tools.js`, `artist-rich-image.js`, `artist-rich-spacing.js` under `resources/js/`). It validates nonempty entry files, referenced chunks/assets inside the build root, and the generated Analytics world map; it records their hashes. The obsolete split CSS manifest entries are no longer required.
+4. Use the existing `RunPublicationConcurrency.ps1` Linux isolated qualification runner for Unit, Integration (excluding the dedicated concurrency group), Feature and Migration separately. Each uses independently verified disposable PostgreSQL 17 and private runtime paths. Warnings, empty suites, skipped/risky/incomplete tests are blocking. The same runner's Analyse mode performs PHPStan. Pint and JavaScript tests follow.
+5. On `main` only, verify PCOV and native media tools, reuse the canonical base's ExifTool distribution, and measure PHP line coverage in its own verified cluster using the Coverage suite (excludes dedicated concurrency). Report covered/coverable executable statements and percentage, without inventing a threshold.
+6. Recompute the source and frontend evidence and compare byte-for-byte before accepting the verification job.
 
-All verification steps are blocking. PHPStan has no `continue-on-error` escape hatch, and the project does not use a broad PHPStan baseline or ignore set to hide application debt. Test warnings and static-analysis failures are repaired at their source rather than suppressed to obtain a green workflow.
+The release-image job requires successful verification and the `main` ref; it publishes the exact Git SHA image with provenance/SBOM, recording its immutable digest. The separate `release/image` status describes verification and image publication, not deployment. No workflow is triggered by documentation or ordinary pushes. All blocking steps are fail-fast; later stages not reached are not passing results. The [Testing strategy](testing.md) and [suite contract](../../tests/README.md) own the full isolated campaign, actual discovery, dedicated concurrency, seven separately seeded browser projects, physical catalog and native Docs checks. None of these is replaced by ordinary release verification or main-only coverage.
 
-The **four current Pest layers** (Unit, Integration, Feature, Migration) are intentionally separate verification steps so failures are attributed to their owning layer. The job is fail-fast: if an earlier blocking step fails, later verification steps are skipped for that run and must be observed on the next green-through-that-point run.
+**Security gate remains open (R01):** the reported trusted resolution at `dev@12db94d9b706ec6f37a7e7df958a4a9b2b36441c` reduced npm from five affected package records to zero and Composer from 51 to 25 package/advisory records across eight production packages (seven Filament packages at 5.7.6 and Livewire 4.4.0). The separate Filament 5.12.1 / Livewire 4.4.9 resolution reported zero Composer records but failed three existing exact-version patch guards (modal close, scroll lock, CSP history). It is not the integrated lock. Testing owns actual upstream asset review, strict guard adaptation or proven equivalent retirement, and one trusted compatible resolution. Require both complete locked audits, actual install/hooks/published asset verification, platform check, production build and targeted native interactions on the resulting lock; do not lower guards or waive a failed audit. The linked report describes exact advisories and earlier checks; Docs did not rerun them. Actual release workflow execution and final-candidate qualification remain pending.
 
-Commands used in disposable CI (not a recipe for the persistent local browser database):
-
-```sh
-composer test:unit
-composer test:integration
-composer test:feature
-composer test:migration
-composer analyse
-vendor/bin/pint --test
-npm run test:js
-npm run build
-```
-
-Any agent or worker that changes PHP must treat Pint as a pre-push gate, not as a CI-only check. Before committing/pushing the final PHP diff, run `vendor/bin/pint --test`. If it fails, run Pint to fix the affected PHP formatting, inspect that formatting diff, and rerun `vendor/bin/pint --test` before pushing. Do not use the remote CI run as the first place where PHP formatting is discovered.
-
-`composer test` remains available for running all PHP tests together when a disposable test database context is already established. The durable layer ownership, placement rules and browser-testing direction are defined in [TESTING.md](testing.md).
-
-The current [release workflow](../../.github/workflows/release.yml) also runs `composer audit --locked --no-interaction`. Its ordinary verify/coverage jobs do not constitute the positively identified dedicated Schema/catalog, concurrency, seeded browser/actual-device or representative artist-state recovery qualifications; dedicated concurrency cases require their own runner markers. Source-confirmed release issue at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`: the Vite manifest check expects separate `resources/css/admin/auth.css` and `resources/css/admin/table-flow.css` entries, but [vite.config.js](../../vite.config.js) declares the consolidated `resources/css/admin.css` entry. [Testing-1's closure handoff](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7334032510) identifies this mismatch; review the actual manifest and canonical consumer contract before release, not by reviving obsolete entrypoints or silently removing verification. The same handoff records `npm ci` reporting five vulnerabilities (three high, two critical) on the unchanged lockfile. Exact affected packages/advisories and exposure remain unverified; require authorized dependency triage before release, not speculative upgrades. No release run is claimed here.
-
-Browser/product acceptance remains separate evidence.
+PHP changes retain the project's Pint pre-push rule. No new diagnostic workflow, per-fix CI or dependency execution is implied by this contract.
 
 ## Runtime interface
 
@@ -167,7 +144,8 @@ The [migration plan](../migration/plan.md#forward-migration-qualification) owns 
 - database: PostgreSQL;
 - forward migration command: `php artisan migrate --force`;
 - migration execution is a deliberate deployment/preview step, not an implicit app-container startup side effect;
-- migration failure blocks activation of that candidate.
+- migration failure blocks activation of that candidate;
+- production Apache boot validates effective runtime configuration and refuses pending migrations using `migrate:status --pending=1`; the separate migration CLI container bypasses web-only schema/cache/Storage warmup after required environment validation.
 
 The original 1 December frozen Dev failed the historical Publication backfill. The accepted repair and additional checkpoint-restore fixes were transferred to `dev@430bcd9746a253ce75b577a668c4508b81aed6f8` on 2 December. Known residual tests were resolved across pinned Testing revisions, including the last WebKit case; the transfer is not a fresh all-green integrated run. See the [schema evolution trace](../architecture/schema-evolution.md#historical-publication-migrations-and-the-mutable-backfill-dependency) for exact revisions and evidence. No release approval, physical catalog or protected-environment migration follows from those results; the actual integrated candidate must be qualified.
 
@@ -202,10 +180,11 @@ Tracking and Reporting are independent:
 
 ```text
 MATOMO_TRACKING_ENABLED
+MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED
 MATOMO_REPORTING_ENABLED
 ```
 
-Validation may keep tracking disabled while using a restricted read-only Reporting identity. Reporting failure must not become a dependency for public rendering or ordinary admin editing.
+Validation may keep tracking disabled while using a restricted read-only Reporting identity. Tracking is disabled unless requested **and** tracking without prior consent is explicitly approved; no consent UI has been accepted. The effective Laravel `runtime:check-config` preflight checks only enabled integrations, without network access or secret values in errors. Reporting failure must not become a dependency for public rendering or ordinary admin editing. See the [analytics contract](analytics.md) for collection, cache and privacy boundaries. The production boot contract is described in [Runtime](../architecture/application-runtime-boundaries.md#matomo-boot-validation-versus-current-feature-flags).
 
 ## Administrator provisioning
 
@@ -232,20 +211,20 @@ These declarations do not start an application scheduler by themselves. Actual p
 
 ## Validation checks
 
-The [source-based application-runtime analysis](../architecture/application-runtime-boundaries.md#release-marker-location-versus-public-url) distinguishes the SHA marker **inside the built image** from a publicly reachable `/app-release.json` URL: the Dockerfile currently writes `/app-release.json` outside Apache's public DocumentRoot and defines no corresponding Laravel route. HTTP delivery may be platform-owned and requires evidence from the actual ingress. Likewise, the [Matomo boot-guard flag difference](../architecture/application-runtime-boundaries.md#matomo-boot-validation-versus-current-feature-flags) remains a source observation, not an executed failure. Neither observation relaxes the following acceptance requirements.
+The [runtime marker contract](../architecture/application-runtime-boundaries.md#release-marker-location-versus-public-url) now includes the exact Apache alias and no-store JSON response. Production boot and the independently approved release smoke test the application side; actual ingress, digest, isolated upgrade, media recovery, SMTP and editorial acceptance still require target evidence.
 
 For an exact deployed candidate:
 
 1. Record the approved source identity, actual immutable image digest and the deployed release marker; verify that the expected 40-character Git SHA is returned by `/app-release.json` through the intended ingress. Do not equate image metadata with the HTTP response. A missing/mismatched marker requires a platform/application boundary investigation, not silent acceptance.
 2. Confirm `/up` and inspect the database migration state. Apply only the required forward migrations through the separately authorized deployment procedure against the explicitly identified target database; verify the resulting state before activation.
 3. Run `php artisan media:verify` and classify the reported per-asset failures. In current source the command walks the application MediaAsset catalog, checks recorded size, SHA-256 checksum and content MIME of originals/variants, and requires usable previews for available images/videos. It emits JSON with `ok`, `checked` and `failures`, returning a nonzero exit on failure. Missing logically deleted or stale files can be permitted by the integrity checker; a green result alone does not establish that every retained LIVE/History reference, selected rights artifact or uncatalogued physical file is accounted for. Verify those boundaries separately for recovery.
-4. Reconcile frozen Legacy provenance when it is part of the gate, distinguishing approved artist changes from unexplained discrepancies. The [legacy tooling compatibility findings](../migration/invariants.md#validation-output) block relying on the existing `legacy:validate <manifest>` against the current migrated schema until Dev/Testing reconcile and qualify it in isolation. Do not run it as a blanket required command on protected artist data or substitute it for the #209 approved-target reconciliation.
-5. Run the existing [release smoke script](../../scripts/release-smoke.sh). Its scope is migration-status command execution and successful HTTP responses for `/up` and `/`; it does not assert release-marker identity, that every migration is applied, media integrity or complete browser behavior.
-6. Verify current tracking/reporting configuration independently, including the actual startup/response behavior where the current Matomo flags and legacy boot guard differ.
+4. Reconcile retained historical provenance and approved artist dispositions under [Migration Invariants](../migration/invariants.md). Retired legacy CV/profile import and validator entrypoints are not a current cutover gate; use the supported current-schema read-only evidence and independently frozen baseline, never a new import into curated data.
+5. In the approved application runtime run [release smoke](../../scripts/release-smoke.sh) with the intended ingress base URL and independently approved full SHA: `sh scripts/release-smoke.sh <ingress-base-url> <approved-full-SHA>`. It requires the PHP actor, no pending migrations, valid enabled integration configuration and a configured/measurable Storage quota; compares HTTP 200 marker JSON to the SHA and checks HTTP 200 `/up` and `/`. This refreshes the capacity cache; it is not read-only backup/recovery verification, actual mail delivery, full media integrity or browser acceptance.
+6. Verify current tracking approval, reporting configuration and independent readiness, including fail-closed boot for invalid enabled settings and non-blocking optional HTTP behavior. No configuration check alone proves remote analytics connectivity or privacy acceptance.
 7. Perform required public/admin browser acceptance, and the actual runtime checks for storage admission, required maintenance, Contact delivery, Analytics and optional rights rollout applicable to the candidate.
 8. When authentication/mail configuration changed, exercise administrator login, Account dialog, strict password policy/generator, optional multi-factor authentication (MFA) enable/challenge/disable and password-reset delivery in the target environment without logging secrets or reset URLs. The initial Production candidate additionally requires the full [#39](https://github.com/Wiiii90/moeller-lars/issues/39) authentication/runtime proof irrespective of whether the last code diff touched those files.
 
-**Evidence boundary:** Source cross-check through `dev@f93688ced0ee8145f29c3e4a7819151883c875dd`; no deployed marker, health, migration, media, smoke or browser result was produced by this review. Continuous Integration (CI), migrations and health are distinct evidence; none alone is complete product acceptance.
+**Evidence boundary:** Source cross-check through `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`; no deployed marker, health, migration, media, smoke or browser result was produced by this review. Continuous Integration (CI), migrations and health are distinct evidence; none alone is complete product acceptance.
 
 ## Restore verification
 
