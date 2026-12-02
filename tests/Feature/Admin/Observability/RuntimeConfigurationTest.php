@@ -7,6 +7,7 @@ it('checks only the prerequisites of effective enabled Matomo features before se
     Http::preventStrayRequests();
     config(array_replace([
         'analytics.matomo.tracking_enabled' => false,
+        'analytics.matomo.tracking_without_consent_approved' => false,
         'analytics.matomo.reporting_enabled' => false,
         'analytics.matomo.base_url' => 'https://analytics.example.test',
         'analytics.matomo.site_id' => 1,
@@ -27,17 +28,35 @@ it('checks only the prerequisites of effective enabled Matomo features before se
         'analytics.matomo.site_id' => 0,
         'analytics.matomo.api_token' => null,
     ], 0, 'disabled'],
+    'unapproved tracking does not block ordinary site boot' => [[
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.base_url' => null,
+        'analytics.matomo.site_id' => 0,
+    ], 0, 'tracking disabled: tracking without consent has not been approved'],
+    'approved browser tracking requires HTTPS even outside production' => [[
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
+        'analytics.matomo.base_url' => 'http://analytics.example.test',
+    ], 2, 'MATOMO_BASE_URL'],
+    'unapproved tracking does not waive enabled reporting checks' => [[
+        'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.reporting_enabled' => true,
+        'analytics.matomo.api_token' => null,
+    ], 2, 'MATOMO_API_TOKEN'],
     'tracking does not require reporting credentials' => [[
         'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.api_token' => null,
         'analytics.matomo.report_timeout_seconds' => 0,
     ], 0, 'configuration is valid'],
     'tracking requires an absolute URL' => [[
         'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.base_url' => '/analytics',
     ], 2, 'MATOMO_BASE_URL'],
     'tracking requires a valid site' => [[
         'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.site_id' => 0,
     ], 2, 'MATOMO_SITE_ID'],
     'reporting can run independently' => [[
@@ -61,6 +80,7 @@ it('checks only the prerequisites of effective enabled Matomo features before se
     ], 2, 'MATOMO_REPORT_STALE_SECONDS'],
     'both features enabled' => [[
         'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.reporting_enabled' => true,
     ], 0, 'configuration is valid'],
 ]);
@@ -69,6 +89,7 @@ it('rejects insecure enabled Matomo URLs in the effective production environment
     app()->instance('env', 'production');
     config([
         'analytics.matomo.tracking_enabled' => true,
+        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.reporting_enabled' => false,
         'analytics.matomo.base_url' => 'http://analytics.example.test',
         'analytics.matomo.site_id' => 1,
