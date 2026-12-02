@@ -1,7 +1,7 @@
 {
   "format": "publication-working-operations-v1",
-  "code_ref": "ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283",
-  "scope": "Curated, source-anchored UI-to-domain operations at the frozen Dev revision; not a runtime trace. Native generator and Mermaid rendering still require final verification.",
+  "code_ref": "430bcd9746a253ce75b577a668c4508b81aed6f8",
+  "scope": "Curated, source-anchored UI-to-domain operations at the integrated Dev revision; not a runtime trace. Native generator and Mermaid rendering still require final verification.",
   "flows": [
     {
       "id": "restore",
@@ -34,67 +34,67 @@
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 90,
+          "line": 98,
           "anchor": "public function stageVersion("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 93,
+          "line": 101,
           "anchor": "pg_advisory_xact_lock"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 94,
+          "line": 102,
           "anchor": "$this->schemaGuard->assertParity();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 97,
+          "line": 105,
           "anchor": "$checkpoint->refresh();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 98,
+          "line": 106,
           "anchor": "$this->assertRestorable($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 99,
+          "line": 107,
           "anchor": "$this->pendingCountAgainstCheckpoint($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 101,
+          "line": 109,
           "anchor": "$this->mediaCleanup->queueAbandonedWorkingMedia();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 102,
+          "line": 110,
           "anchor": "$this->replaceWorkingFromCheckpoint($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 103,
+          "line": 111,
           "anchor": "$this->rightsSelections->restoreWorking($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 104,
+          "line": 112,
           "anchor": "$this->setWorkingContext('restore',"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 107,
+          "line": 115,
           "anchor": "'publication.version_restored'"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 389,
+          "line": 412,
           "anchor": "$this->canonicalizeRestoredCustomPageSettings();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 115,
+          "line": 123,
           "anchor": "$this->mediaCleanup->drain();"
         },
         {
@@ -130,7 +130,12 @@
         "            V-->>UI: Publication warning",
         "        else Restorable (including zero difference)",
         "            V->>GC: Queue abandoned Working media",
-        "            V->>DB: Rebuild Working in dependency order; historical projection",
+        "            V->>DB: Rebuild Working in dependency order",
+        "            alt Current schema hash matches",
+        "                V->>DB: Use exact stored row payloads",
+        "            else Recognized compatible historical schema",
+        "                V->>DB: Apply explicit historical projections",
+        "            end",
         "            V->>RS: Restore target rights selections into Working",
         "            V->>DB: Set restore context to selected checkpoint",
         "            V->>A: publication.version_restored",
@@ -179,67 +184,67 @@
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 157,
+          "line": 165,
           "anchor": "public function stageRevertOfCurrent("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 160,
+          "line": 168,
           "anchor": "pg_advisory_xact_lock"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 161,
+          "line": 169,
           "anchor": "$this->schemaGuard->assertParity();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 162,
+          "line": 170,
           "anchor": "$live = $this->currentLiveCheckpoint();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 167,
+          "line": 175,
           "anchor": "&& (int) $live->getKey() !== $expectedLiveCheckpointId"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 173,
+          "line": 181,
           "anchor": "$parent = $live->parent()->first();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 178,
+          "line": 186,
           "anchor": "$this->assertRestorable($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 179,
+          "line": 187,
           "anchor": "$this->pendingCountAgainstCheckpoint($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 182,
+          "line": 190,
           "anchor": "$this->replaceWorkingFromCheckpoint($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 183,
+          "line": 191,
           "anchor": "$this->rightsSelections->restoreWorking($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 184,
+          "line": 192,
           "anchor": "$this->setWorkingContext('revert',"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 187,
+          "line": 195,
           "anchor": "'publication.commit_revert_staged'"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 196,
+          "line": 204,
           "anchor": "$this->mediaCleanup->drain();"
         },
         {
@@ -275,7 +280,12 @@
         "                V-->>UI: Publication warning",
         "            else Restorable parent",
         "                V->>GC: Queue abandoned Working media",
-        "                V->>DB: Rebuild Working from P",
+        "            V->>DB: Rebuild Working in dependency order",
+        "            alt Current schema hash matches",
+        "                V->>DB: Use exact stored row payloads",
+        "            else Recognized compatible historical schema",
+        "                V->>DB: Apply explicit historical projections",
+        "            end",
         "                V->>RS: Restore P rights selections",
         "                V->>DB: Set revert context source to H",
         "                V->>A: publication.commit_revert_staged; parent P metadata",
@@ -305,47 +315,47 @@
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 120,
+          "line": 128,
           "anchor": "public function resetStagedChanges("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 123,
+          "line": 131,
           "anchor": "pg_advisory_xact_lock"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 124,
+          "line": 132,
           "anchor": "$this->schemaGuard->assertParity();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 125,
+          "line": 133,
           "anchor": "$changed = $this->pendingCount();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 126,
+          "line": 134,
           "anchor": "if ($changed < 1) {"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 134,
+          "line": 142,
           "anchor": "$this->replaceWorkingFromSchema('committed');"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 141,
+          "line": 149,
           "anchor": "'publication.stage_reset'"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 149,
+          "line": 157,
           "anchor": "if ($changed > 0) {"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 150,
+          "line": 158,
           "anchor": "$this->mediaCleanup->drain();"
         },
         {

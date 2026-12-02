@@ -24,7 +24,12 @@ sequenceDiagram
                 V-->>UI: Publication warning
             else Restorable parent
                 V->>GC: Queue abandoned Working media
-                V->>DB: Rebuild Working from P
+            V->>DB: Rebuild Working in dependency order
+            alt Current schema hash matches
+                V->>DB: Use exact stored row payloads
+            else Recognized compatible historical schema
+                V->>DB: Apply explicit historical projections
+            end
                 V->>RS: Restore P rights selections
                 V->>DB: Set revert context source to H
                 V->>A: publication.commit_revert_staged; parent P metadata

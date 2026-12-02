@@ -19,7 +19,12 @@ sequenceDiagram
             V-->>UI: Publication warning
         else Restorable (including zero difference)
             V->>GC: Queue abandoned Working media
-            V->>DB: Rebuild Working in dependency order; historical projection
+            V->>DB: Rebuild Working in dependency order
+            alt Current schema hash matches
+                V->>DB: Use exact stored row payloads
+            else Recognized compatible historical schema
+                V->>DB: Apply explicit historical projections
+            end
             V->>RS: Restore target rights selections into Working
             V->>DB: Set restore context to selected checkpoint
             V->>A: publication.version_restored
