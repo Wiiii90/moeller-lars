@@ -32,12 +32,14 @@ RUN apt-get update \
         libzip-dev \
         perl \
         unzip \
+        util-linux \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd intl opcache pdo_pgsql zip \
     && a2enmod rewrite headers xsendfile \
     && command -v vipsthumbnail \
     && command -v ffmpeg \
     && command -v ffprobe \
+    && command -v runuser \
     && sed -ri 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
     && rm -rf /var/lib/apt/lists/*
 
@@ -95,7 +97,9 @@ COPY docker/production-entrypoint.sh /usr/local/bin/moeller-lars-entrypoint
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/private/originals storage/app/private/variants bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod +x /usr/local/bin/moeller-lars-entrypoint \
-    && printf '{"git_sha":"%s"}\n' "$APP_GIT_SHA" > /app-release.json
+    && printf '%s\n' "$APP_GIT_SHA" | grep -Eq '^[0-9a-f]{40}$' \
+    && printf '{"git_sha":"%s"}\n' "$APP_GIT_SHA" > /app-release.json \
+    && chmod 0444 /app-release.json
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD curl --fail --silent --show-error http://127.0.0.1:8080/up >/dev/null || exit 1

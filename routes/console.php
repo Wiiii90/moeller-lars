@@ -324,7 +324,7 @@ Artisan::command('media:rights:cleanup {--limit=10 : Maximum candidate count (1-
     }
 })->purpose('Preview or reclaim unreferenced rights copies without touching source media');
 
-Artisan::command('media:measure-capacity', function (MediaCapacityService $capacity) {
+Artisan::command('media:measure-capacity {--require-ready : Require a configured quota and successful measurement}', function (MediaCapacityService $capacity) {
     $capacity->forgetCachedSnapshot();
     $snapshot = $capacity->cachedSnapshot();
 
@@ -336,6 +336,16 @@ Artisan::command('media:measure-capacity', function (MediaCapacityService $capac
         'remaining_bytes' => $snapshot['remaining_bytes'] ?? null,
         'quota_bytes' => $snapshot['quota_bytes'] ?? null,
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+    if ($this->option('require-ready') && (
+        ! ($snapshot['configuration_valid'] ?? false)
+        || ! ($snapshot['configured'] ?? false)
+        || ! ($snapshot['measurement_available'] ?? false)
+    )) {
+        $this->error('Storage quota or capacity measurement is unavailable.');
+
+        return 1;
+    }
 
     return 0;
 })->purpose('Refresh the cached authoritative Storage capacity snapshot');
