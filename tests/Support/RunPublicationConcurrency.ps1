@@ -147,6 +147,44 @@ try {
             throw 'Cannot establish owned browser runtime identity.'
         }
     }
+    if ($ciQualification -and $QualificationSuite -eq 'Browser') {
+        # Discover with the exact native argument vector used for execution.
+        # No browser, database container, migrations, seed or test body yet.
+        $expectedTitles = @(Get-Content -LiteralPath (Join-Path $reportDirectory 'expected-titles.json') -Raw | ConvertFrom-Json)
+        $expectedProject = $projectOptions[0].Substring('--project='.Length)
+        if ($expectedTitles.Count -eq 0 -or @($expectedTitles | Sort-Object -CaseSensitive -Unique).Count -ne $expectedTitles.Count) {
+            throw 'Invalid expected browser case titles.'
+        }
+        $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+        $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-discovery.json'
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser discovery: starting locked Playwright CLI --list.'
+        node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --list --reporter=json --output (Join-Path $reportDirectory 'discovery-output') 2>&1 |
+            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        $discoveryExit = $LASTEXITCODE
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery exit code: $discoveryExit"
+        if ($discoveryExit -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
+            throw 'Playwright CLI discovery failed; no database or tests started.'
+        }
+        $discovery = Get-Content -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+        function Get-DiscoveredBrowserCases($suites) {
+            foreach ($suite in $suites) {
+                foreach ($spec in $suite.specs) {
+                    foreach ($test in $spec.tests) {
+                        [pscustomobject]@{ title = $spec.title; project = $test.projectName; expectedStatus = $test.expectedStatus }
+                    }
+                }
+                if ($suite.suites) { Get-DiscoveredBrowserCases $suite.suites }
+            }
+        }
+        $discovered = @(Get-DiscoveredBrowserCases $discovery.suites)
+        $actualTitles = @($discovered | ForEach-Object { $_.title })
+        if ($discovery.errors.Count -ne 0 -or $discovered.Count -ne $expectedTitles.Count -or
+            @($discovered | Where-Object { $_.project -cne $expectedProject -or $_.expectedStatus -cne 'passed' }).Count -ne 0 -or
+            @(Compare-Object -ReferenceObject $expectedTitles -DifferenceObject $actualTitles -CaseSensitive).Count -ne 0) {
+            throw 'Playwright CLI discovered a different test set; no database or tests started.'
+        }
+        Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery: verified exact $($discovered.Count) expected cases for $expectedProject."
+    }
     $ports = @('--publish', '127.0.0.1::5432')
     if ($QualificationSuite -eq 'Browser') { $ports += @('--publish', '127.0.0.1::8080') }
     $containerId = docker run -d --name $containerName @ports --tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1073741824' --env "POSTGRES_DB=$databaseName" --env "POSTGRES_USER=$databaseName" --env "POSTGRES_PASSWORD=$passwordValue" postgres:17
@@ -334,7 +372,9 @@ try {
                 if ($login.StatusCode -ne 200 -or $login.Content -notmatch 'type="password"') {
                     throw 'The isolated Admin login form did not become ready.'
                 }
-                $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+                if (-not $oldEnvironment.ContainsKey('PLAYWRIGHT_JSON_OUTPUT_FILE')) {
+                    $oldEnvironment['PLAYWRIGHT_JSON_OUTPUT_FILE'] = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_JSON_OUTPUT_FILE', 'Process')
+                }
                 $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-results.json'
                 $browserOutput = Join-Path $reportDirectory 'test-results'
                 $browserStarted = [DateTime]::UtcNow
@@ -465,7 +505,7 @@ find "$root" -xdev -mindepth 1 -depth -delete
         # Never expose this run's generated credentials in CI review evidence.
         if ($ciQualification) {
             $secrets = @($passwordValue, $values.PLAYWRIGHT_ADMIN_PASSWORD) | Where-Object { $_ }
-            foreach ($name in @('qualification.log', 'playwright-results.json', 'pest-results.xml')) {
+            foreach ($name in @('qualification.log', 'playwright-results.json', 'playwright-discovery.json', 'pest-results.xml')) {
                 $file = Join-Path $reportDirectory $name
                 if (Test-Path -LiteralPath $file -PathType Leaf) {
                     $content = Get-Content -LiteralPath $file -Raw

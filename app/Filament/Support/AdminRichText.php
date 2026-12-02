@@ -354,6 +354,45 @@ final class AdminRichText
                                 panel.style.top = (placeBelow ? belowTop : aboveBottom - height) + 'px'
                                 return true
                             },
+                            watchRichPanelGeometry(panel, anchor) {
+                                this.stopRichPanelGeometry()
+                                const shell = this.richShell()
+                                const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                let frame = null
+                                const schedule = () => {
+                                    if (frame !== null || !shell.isConnected || !this.activeRichPanel) return
+                                    frame = requestAnimationFrame(() => {
+                                        frame = null
+                                        if (shell.isConnected && this.activeRichPanel) this.repositionRichPanel()
+                                    })
+                                }
+                                const onMorph = ({ el, component }) => {
+                                    const root = el ?? component?.el
+                                    if (root instanceof Element && (root.contains(shell) || shell.contains(root))) schedule()
+                                }
+                                // Only an open panel subscribes. Livewire still updates all
+                                // descendants of the client-owned native popover root.
+                                const unsubscribe = [
+                                    window.Livewire.hook('morphed', onMorph),
+                                    window.Livewire.hook('island.morphed', onMorph),
+                                ]
+                                const observer = new ResizeObserver(schedule)
+                                observer.observe(toolbar)
+                                observer.observe(panel)
+                                shell.__artistRichPanelGeometryCleanup = () => {
+                                    unsubscribe.forEach(off => off())
+                                    observer.disconnect()
+                                    if (frame !== null) cancelAnimationFrame(frame)
+                                }
+                            },
+                            stopRichPanelGeometry() {
+                                const shell = this.richShell()
+                                shell?.__artistRichPanelGeometryCleanup?.()
+                                if (shell) delete shell.__artistRichPanelGeometryCleanup
+                            },
+                            destroy() {
+                                this.stopRichPanelGeometry()
+                            },
                             repositionRichPanel() {
                                 if (!this.activeRichPanel) return
                                 const anchor = this.richPanelAnchor
@@ -388,6 +427,7 @@ final class AdminRichText
                                         this.closeRichPanel(kind)
                                         return
                                     }
+                                    this.watchRichPanelGeometry(panel, this.richPanelAnchor)
                                     if (kind === 'link') this.richElement('richLinkUrl')?.focus({ preventScroll: true })
                                     if (kind === 'caption') this.richElement('richCaptionInput')?.focus({ preventScroll: true })
                                     if (kind === 'color' || kind === 'spacing') panel.focus({ preventScroll: true })
@@ -404,6 +444,7 @@ final class AdminRichText
                             closeRichPanel(kind = null) {
                                 if (kind !== null && kind !== this.activeRichPanel) return
                                 if (this.activeRichPanel === null) return
+                                this.stopRichPanelGeometry()
                                 const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
                                 if (this.activeRichPanel === 'image') {
                                     const opening = this.imageOpeningId

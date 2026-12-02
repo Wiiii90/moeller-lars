@@ -98,12 +98,16 @@ jobs:
             local stage="$root/$project"
             mkdir "$stage"
             printf '%s\n' "$expected" > "$stage/expected-count.txt"
+            # Keep original titles for identity checks. Encode literal colon
+            # before pwsh -File's parameter binding (no title renames).
+            python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split("|")))' "$filter" > "$stage/expected-titles.json"
+            local pattern="${filter//:/\\x3a}"
             # Every project creates and verifies its own PostgreSQL 17 tmpfs
             # cluster, isolated application runtime, seed and Apache server.
             # Do not publish raw console output or Playwright traces.
             MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" \
               pwsh -NoLogo -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 \
-                -QualificationSuite Browser "--project=$project" "--grep=($filter)$" --retries=0 "$@" \
+                -QualificationSuite Browser "--project=$project" "--grep=($pattern)$" --retries=0 "$@" \
                 > "$stage/console.log" 2>&1 || code=$?
             printf '%s\n' "$code" > "$stage/exit-code.txt"
             if [[ "$code" != 0 ]]; then failed=1; fi
@@ -147,6 +151,7 @@ jobs:
                       for test in spec.get("tests", []):
                           yield {"title": spec["title"], "file": spec.get("file"),
                                  "line": spec.get("line"), "status": test.get("status"),
+                                 "project": test.get("projectName"), "expected_status": test.get("expectedStatus"),
                                  "attempts": [{"status": attempt.get("status"),
                                                "duration_ms": attempt.get("duration"),
                                                "errors": [{"message": clean(err.get("message")),
@@ -160,7 +165,7 @@ jobs:
               if not log.exists() or not (stage / "review-safe").exists():
                   return diagnostics, verified
               for line in log.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-                  if line.startswith(("Source:", "Verified PostgreSQL:", "Browser launch:", "Browser CLI exit code:", "Qualification aborted:", "Cleanup:", "Cleanup failed:", "Test exit code:")):
+                  if line.startswith(("Source:", "Verified PostgreSQL:", "Browser discovery:", "Browser discovery exit code:", "Browser launch:", "Browser CLI exit code:", "Qualification aborted:", "Cleanup:", "Cleanup failed:", "Test exit code:")):
                       diagnostics.append(clean(line))
                   if line.startswith("{"):
                       try:
@@ -196,7 +201,19 @@ jobs:
               code = int(code_file.read_text()) if code_file.exists() else None
               report = stage / "playwright-results.json"
               diagnostics, verified = evidence(stage)
-              found, global_errors = [], []
+              found, global_errors, discovered, discovery_errors = [], [], [], []
+              expected_titles_file = stage / "expected-titles.json"
+              expected_titles = json.loads(expected_titles_file.read_text()) if expected_titles_file.exists() else []
+              discovery_file = stage / "playwright-discovery.json"
+              if discovery_file.exists() and (stage / "review-safe").exists():
+                  try:
+                      listing = json.loads(discovery_file.read_text(encoding="utf-8-sig"))
+                      discovered = [{"title": case["title"], "project": case["project"], "expected_status": case["expected_status"]}
+                                    for case in cases(listing.get("suites", []))]
+                      discovery_errors = [{"message": clean(err.get("message")), "stack": clean(err.get("stack"))}
+                                          for err in listing.get("errors", [])]
+                  except (ValueError, OSError):
+                      diagnostics.append("Structured browser discovery result could not be decoded.")
               if report.exists() and code is not None and (stage / "review-safe").exists():
                   try:
                       data = json.loads(report.read_text(encoding="utf-8-sig"))
@@ -205,17 +222,23 @@ jobs:
                                        for err in data.get("errors", [])]
                   except (ValueError, OSError):
                       diagnostics.append("Structured browser result could not be decoded.")
-              if len(found) != expected or global_errors:
+              if len(found) != expected or global_errors or len(discovered) != expected or discovery_errors:
                   diagnostics.extend(startup_diagnostics(stage))
               positive_preflight = len(verified) == 2 and verified[0].get("phase") == "verified" and all(
                   verified[1].get(key) is True for key in ("ok", "root_environment_isolated", "preview_disabled", "destructive_flags_disabled"))
               cleanup_ok = "Cleanup: owned containers and runtime removed." in diagnostics
-              passed = code == 0 and cleanup_ok and positive_preflight and not global_errors and len(found) == expected and all(
+              def exact_cases(items):
+                  return len(items) == expected == len(expected_titles) and sorted(case["title"] for case in items) == sorted(expected_titles) and all(
+                      case["project"] == project and case["expected_status"] == "passed" for case in items)
+              discovery_ok = not discovery_errors and exact_cases(discovered) and (
+                  f"Browser discovery: verified exact {expected} expected cases for {project}." in diagnostics)
+              passed = code == 0 and cleanup_ok and positive_preflight and discovery_ok and not global_errors and exact_cases(found) and all(
                   case["status"] == "expected" and len(case["attempts"]) == 1
                   and case["attempts"][0]["status"] == "passed" for case in found)
               result["stages"].append({"project": project, "exit_code": code, "expected": expected,
                   "cases": found, "passed": passed, "diagnostics": diagnostics, "preflight": verified,
-                  "global_errors": global_errors, "cleanup_ok": cleanup_ok})
+                  "global_errors": global_errors, "cleanup_ok": cleanup_ok,
+                  "discovery_ok": discovery_ok, "discovered": discovered, "discovery_errors": discovery_errors})
               ok = ok and passed
           (output / "results.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
