@@ -96,6 +96,34 @@ function Get-IsolatedContainerArguments {
     return $options
 }
 
+# Mirror only bounded, recognizable progress; the complete diagnostic output
+# still goes to the existing log. No native command is run by this filter.
+function Write-QualificationPhpProgress {
+    process {
+        $line = [string]$_
+        $line
+        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()' -and $plain.Length -le 240) {
+            Write-Host "[php-progress] $($plain.Trim())"
+        }
+    }
+}
+
+# Build an explicit list, including every strict caller switch. Array
+# subexpression at the call site preserves the single ordinary suite value.
+function Get-QualificationPestArguments {
+    param([string]$Suite, [string]$Runtime, [string[]]$Additional = @())
+
+    [string[]]$suiteArgs = @(if ($Suite -eq 'Coverage') {
+        '--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$Runtime/coverage.xml", '--exclude-group=concurrency'
+    } elseif ($Suite) {
+        "--testsuite=$Suite"
+    } else {
+        'tests/Integration/Publication/PublicationConcurrencyTest.php'
+    })
+    return @('vendor/bin/pest') + $suiteArgs + @('--cache-directory', "$Runtime/phpunit-cache", '--log-junit', "$Runtime/pest-results.xml") + $Additional
+}
+
 # Pass a complete explicit array across this boundary. In PowerShell, an
 # if-expression with one output collapses to a scalar; splatting that value
 # can expose individual System.Char values to the Linux path mapper.
@@ -107,7 +135,21 @@ function Invoke-QualificationPhp {
         return
     }
 
-    $containerArgs = Get-IsolatedContainerArguments
+    [string[]]$containerArgs = @(Get-IsolatedContainerArguments)
+    if ($PhpArguments[0] -ceq 'vendor/bin/pest') {
+        # The locked Pest mutate plugin constructs FileStore at
+        # vendor/pestphp/pest-plugin-mutate/.temp/pest-mutate-cache even for
+        # ordinary Pest invocations. Its package .temp directory is included
+        # in the distribution; overlay only that disposable cache workspace.
+        $mutateTemp = Join-Path $repoPath 'vendor/pestphp/pest-plugin-mutate/.temp'
+        foreach ($directory in @((Join-Path $repoPath 'vendor'), (Join-Path $repoPath 'vendor/pestphp'), (Split-Path -Parent $mutateTemp), $mutateTemp)) {
+            $item = Get-Item -LiteralPath $directory -Force
+            if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Pest mutation cache mount requires the ordinary locked package directory.'
+            }
+        }
+        $containerArgs += @('--mount', "type=bind,source=$runtimeRoot/pest-mutate-temp,target=$containerApp/vendor/pestphp/pest-plugin-mutate/.temp")
+    }
     if ($QualificationSuite -eq 'Browser') {
         $containerArgs += @('--user', 'www-data')
     } elseif ($IsLinux) {
@@ -176,14 +218,7 @@ try {
         $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-discovery.json'
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser discovery: starting locked Playwright CLI --list.'
         node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --list --reporter=json --output (Join-Path $reportDirectory 'discovery-output') 2>&1 |
-            ForEach-Object {
-                        $line = [string]$_
-                        $line
-                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
-                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
-                            Write-Host $plain.Trim()
-                        }
-                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         $discoveryExit = $LASTEXITCODE
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery exit code: $discoveryExit"
         if ($discoveryExit -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
@@ -286,7 +321,7 @@ try {
         $oldEnvironment[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key, 'Process')
         [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
     }
-    foreach ($directory in @('storage/app/private','storage/app/public','storage/framework/cache/data','storage/framework/sessions','storage/framework/views','storage/logs','bootstrap/cache','php-temp','php-upload','phpunit-cache')) {
+    foreach ($directory in @('storage/app/private','storage/app/public','storage/framework/cache/data','storage/framework/sessions','storage/framework/views','storage/logs','bootstrap/cache','php-temp','php-upload','phpunit-cache','pest-mutate-temp')) {
         New-Item -ItemType Directory -Force (Join-Path $runtimeRoot $directory) | Out-Null
     }
     New-Item -ItemType File "$runtimeRoot/.env.testing" | Out-Null
@@ -368,14 +403,7 @@ try {
                     "    tmpDir: $containerRoot/phpstan-cache"
                 )
                 Invoke-QualificationPhp -PhpArguments @('vendor/bin/phpstan', 'analyse', '--memory-limit=1G', '--configuration', $analysisConfig) 2>&1 |
-                    ForEach-Object {
-                        $line = [string]$_
-                        $line
-                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
-                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
-                            Write-Host $plain.Trim()
-                        }
-                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                    Write-QualificationPhpProgress | Out-File -LiteralPath $reportPath -Append -Encoding utf8
             } elseif ($QualificationSuite -eq 'Browser') {
                 Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate', '--force')
                 if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
@@ -459,18 +487,9 @@ try {
                 }
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
-                [string[]]$suiteArgs = @(if ($QualificationSuite -eq 'Coverage') {
-                    @('--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency')
-                } else { "--testsuite=$QualificationSuite" })
-                Invoke-QualificationPhp -PhpArguments (@('vendor/bin/pest') + $suiteArgs + @('--cache-directory', "$runtimeRoot/phpunit-cache", '--log-junit', "$runtimeRoot/pest-results.xml") + @($args)) 2>&1 |
-                    ForEach-Object {
-                        $line = [string]$_
-                        $line
-                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
-                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
-                            Write-Host $plain.Trim()
-                        }
-                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                [string[]]$pestArguments = @(Get-QualificationPestArguments -Suite $QualificationSuite -Runtime $runtimeRoot -Additional @($args))
+                Invoke-QualificationPhp -PhpArguments $pestArguments 2>&1 |
+                    Write-QualificationPhpProgress | Out-File -LiteralPath $reportPath -Append -Encoding utf8
                 $pestExit = $LASTEXITCODE
                 $junit = Join-Path $runtimeRoot 'pest-results.xml'
                 if (Test-Path -LiteralPath $junit -PathType Leaf) {
@@ -487,15 +506,9 @@ try {
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
         Write-Host "Running Publication concurrency checks; output is being written to $reportPath"
-        Invoke-QualificationPhp -PhpArguments (@('vendor/bin/pest', 'tests/Integration/Publication/PublicationConcurrencyTest.php', '--cache-directory', "$runtimeRoot/phpunit-cache", '--log-junit', "$runtimeRoot/pest-results.xml") + @($args)) 2>&1 |
-            ForEach-Object {
-                        $line = [string]$_
-                        $line
-                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
-                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
-                            Write-Host $plain.Trim()
-                        }
-                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        [string[]]$pestArguments = @(Get-QualificationPestArguments -Runtime $runtimeRoot -Additional @($args))
+        Invoke-QualificationPhp -PhpArguments $pestArguments 2>&1 |
+            Write-QualificationPhpProgress | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         $concurrencyExit = $LASTEXITCODE
         $junit = Join-Path $runtimeRoot 'pest-results.xml'
         if (Test-Path -LiteralPath $junit -PathType Leaf) {

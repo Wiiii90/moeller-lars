@@ -86,9 +86,11 @@ function Invoke-Stage {
         & $Executable @Arguments 2>&1 | ForEach-Object {
             $line = [string]$_
             $line
-            # The child runner already limits its visible Browser progress.
+            # The child runner already limits its visible Browser/PHP progress.
             # Forward those lines instead of hiding them in the stage log.
-            if ($BrowserProject -and $line -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+            if ($line -match '^\[php-progress\] ' -and $line.Length -le 260) {
+                Write-Host "[$Name] $line"
+            } elseif ($BrowserProject -and $line -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
                 Write-Host "[$Name] $line"
             }
         } | Out-File -LiteralPath $log -Encoding utf8
