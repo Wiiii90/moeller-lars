@@ -57,9 +57,10 @@ final class ExhibitionEditorialService
                 $entry->save();
             }
 
-            $this->audit->record($actor, 'exhibition.created', 'exhibition', $entry->getKey(), [
-                'site_section_id' => $sectionId,
-            ]);
+            $this->audit->record(
+                $actor, 'exhibition.created', 'exhibition', $entry->getKey(),
+                $sectionId === null ? [] : ['site_section_id' => $sectionId],
+            );
 
             return $entry->fresh(['mediaUsages.mediaAsset']);
         });
@@ -217,9 +218,12 @@ final class ExhibitionEditorialService
             }
 
             $id = (int) $fresh->getKey();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
+            $sectionId = $fresh->getAttribute('site_section_id');
             $fresh->delete();
-            $this->audit->record($actor, 'exhibition.deleted', 'exhibition', $id, ['site_section_id' => $sectionId]);
+            $this->audit->record(
+                $actor, 'exhibition.deleted', 'exhibition', $id,
+                $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+            );
         });
     }
 
