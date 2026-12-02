@@ -22,11 +22,16 @@ final class MatomoReportingClient
 
     public const PRESETS = ['today', '7d', '30d', '12m'];
 
-    public const CACHE_SCHEMA = 7;
+    public const CACHE_SCHEMA = 8;
 
-    public static function cacheKey(int $siteId, string $preset, string $freshness): string
+    public static function cacheKey(string $identity, string $preset, string $freshness): string
     {
-        return 'analytics:matomo:v'.self::CACHE_SCHEMA.":site:{$siteId}:{$preset}:{$freshness}";
+        return 'analytics:matomo:v'.self::CACHE_SCHEMA.":{$identity}:{$preset}:{$freshness}";
+    }
+
+    public function cacheIdentity(?string $date = null): string
+    {
+        return $this->configuration->reportingIdentity().':'.($date ?? now()->toDateString());
     }
 
     public static function isCurrentReport(mixed $report): bool
@@ -49,15 +54,16 @@ final class MatomoReportingClient
             throw new \InvalidArgumentException('Unsupported analytics range.');
         }
 
-        if (! (bool) config('analytics.matomo.reporting_enabled')) {
+        if (! $this->configuration->reportingEnabled()) {
             return ['status' => 'disabled', 'message' => 'Matomo reporting is disabled.'];
         }
 
         try {
             $siteId = $this->configuration->siteId();
             $range = $this->range($preset);
-            $freshKey = self::cacheKey($siteId, $preset, 'fresh');
-            $staleKey = self::cacheKey($siteId, $preset, 'stale');
+            $identity = $this->cacheIdentity($range['end']);
+            $freshKey = self::cacheKey($identity, $preset, 'fresh');
+            $staleKey = self::cacheKey($identity, $preset, 'stale');
 
             $cached = Cache::get($freshKey);
             if (self::isCurrentReport($cached)) {

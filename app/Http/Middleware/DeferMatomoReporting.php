@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Domain\Analytics\MatomoConfiguration;
 use App\Domain\Analytics\MatomoReportingClient;
 use App\Jobs\RefreshMatomoReporting;
 use Closure;
@@ -17,7 +16,7 @@ final class DeferMatomoReporting
 
     private const REFRESH_LOCK_SECONDS = 30;
 
-    public function __construct(private readonly MatomoConfiguration $configuration) {}
+    public function __construct(private readonly MatomoReportingClient $client) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -28,9 +27,9 @@ final class DeferMatomoReporting
         $preset = $this->requestedPreset($request);
 
         try {
-            $siteId = $this->configuration->siteId();
-            $freshKey = MatomoReportingClient::cacheKey($siteId, $preset, 'fresh');
-            $staleKey = MatomoReportingClient::cacheKey($siteId, $preset, 'stale');
+            $identity = $this->client->cacheIdentity();
+            $freshKey = MatomoReportingClient::cacheKey($identity, $preset, 'fresh');
+            $staleKey = MatomoReportingClient::cacheKey($identity, $preset, 'stale');
             $fresh = Cache::get($freshKey);
 
             if (MatomoReportingClient::isCurrentReport($fresh)) {
@@ -53,19 +52,27 @@ final class DeferMatomoReporting
         try {
             $response = $next($request);
         } catch (Throwable $exception) {
-            Cache::forget($freshKey);
+            try {
+                Cache::forget($freshKey);
+            } catch (Throwable) {
+                // Preserve the actual application exception.
+            }
 
             throw $exception;
         }
 
-        $refreshKey = MatomoReportingClient::cacheKey($siteId, $preset, 'refreshing');
-        if (Cache::add($refreshKey, true, self::REFRESH_LOCK_SECONDS)) {
-            try {
-                RefreshMatomoReporting::dispatch($siteId, $preset)
-                    ->onConnection('background');
-            } catch (Throwable) {
-                Cache::forget($refreshKey);
+        $refreshKey = MatomoReportingClient::cacheKey($identity, $preset, 'refreshing');
+        try {
+            if (Cache::add($refreshKey, true, self::REFRESH_LOCK_SECONDS)) {
+                try {
+                    RefreshMatomoReporting::dispatch($identity, $preset)
+                        ->onConnection('background');
+                } catch (Throwable) {
+                    Cache::forget($refreshKey);
+                }
             }
+        } catch (Throwable) {
+            // A failed cache/queue must not replace a completed response.
         }
 
         return $response;
