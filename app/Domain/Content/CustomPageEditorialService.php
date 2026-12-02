@@ -685,8 +685,11 @@ final class CustomPageEditorialService
         $before = AdminOrderingState::fingerprints($settings->components());
         $settings->fill(['blocks' => $blocks]);
         $settings->setAttribute('blocks', $settings->normalizedBlocks());
-        $settings->assertEditableComponents();
         if ($before === AdminOrderingState::fingerprints($settings->components())) {
+            // No saving event runs for an unchanged document. Validate it here;
+            // changed documents are validated by the model's saving hook.
+            $settings->assertEditableComponents();
+
             return false;
         }
 
