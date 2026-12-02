@@ -96,9 +96,14 @@ function Get-IsolatedContainerArguments {
     return $options
 }
 
+# Pass a complete explicit array across this boundary. In PowerShell, an
+# if-expression with one output collapses to a scalar; splatting that value
+# can expose individual System.Char values to the Linux path mapper.
 function Invoke-QualificationPhp {
+    param([Parameter(Mandatory)][string[]]$PhpArguments)
+
     if (-not $linux) {
-        php @phpOptions @args
+        php @phpOptions @PhpArguments
         return
     }
 
@@ -114,7 +119,7 @@ function Invoke-QualificationPhp {
         if ($LASTEXITCODE -ne 0 -or $gid -notmatch '^\d+$') { throw 'Cannot identify qualification host group.' }
         $containerArgs += @('--user', "${uid}:${gid}")
     }
-    $linuxArgs = @($args | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
+    [string[]]$linuxArgs = @($PhpArguments | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
     docker run --rm --entrypoint php @containerArgs moeller-lars-local-preview:latest `
         -d memory_limit=512M -d variables_order=EGPCS `
         -d "sys_temp_dir=$containerRoot/php-temp" -d "upload_tmp_dir=$containerRoot/php-upload" @linuxArgs
@@ -171,7 +176,14 @@ try {
         $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $reportDirectory 'playwright-discovery.json'
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value 'Browser discovery: starting locked Playwright CLI --list.'
         node node_modules/@playwright/test/cli.js test --config=playwright.config.mjs @args --list --reporter=json --output (Join-Path $reportDirectory 'discovery-output') 2>&1 |
-            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+            ForEach-Object {
+                        $line = [string]$_
+                        $line
+                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
+                            Write-Host $plain.Trim()
+                        }
+                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         $discoveryExit = $LASTEXITCODE
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Browser discovery exit code: $discoveryExit"
         if ($discoveryExit -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_JSON_OUTPUT_FILE -PathType Leaf)) {
@@ -290,7 +302,7 @@ try {
     }
     $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
-        $response = Invoke-QualificationPhp tests/Support/PublicationConcurrencyWorker.php '{"operation":"verify-qualification"}'
+        $response = Invoke-QualificationPhp -PhpArguments @('tests/Support/PublicationConcurrencyWorker.php', '{"operation":"verify-qualification"}')
         $preflightExit = $LASTEXITCODE
         Add-Content -LiteralPath $reportPath -Encoding utf8 -Value $response
         if ($preflightExit -ne 0) { Write-Output $response; throw 'Effective isolation verification failed.' }
@@ -319,9 +331,9 @@ try {
                 $schemaSource = node tests/Support/qualification-source.mjs $sourceSha
                 if ($LASTEXITCODE -ne 0) { throw 'Schema qualification source verification failed.' }
                 $schemaSource | Set-Content -LiteralPath (Join-Path $reportDirectory 'source-evidence.json') -Encoding utf8
-                Invoke-QualificationPhp artisan migrate --force
+                Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate', '--force')
                 if ($LASTEXITCODE -ne 0) { throw 'Clean forward migration chain failed; catalog verification blocked.' }
-                Invoke-QualificationPhp artisan migrate:status --pending=1
+                Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate:status', '--pending=1')
                 if ($LASTEXITCODE -ne 0) { throw 'Migration status verification failed or migrations remain pending.' }
                 # Run the Docs-owned exporter in the disposable runtime so the
                 # checkout stays read-only and the physical catalog is retained.
@@ -339,7 +351,7 @@ try {
                 $exporter = Join-Path $runtimeRoot 'scripts/export-architecture-postgres.php'
                 New-Item -ItemType Directory -Path (Split-Path -Parent $exporter) | Out-Null
                 Copy-Item -LiteralPath 'scripts/export-architecture-postgres.php' -Destination $exporter
-                Invoke-QualificationPhp "$runtimeRoot/scripts/export-architecture-postgres.php" --write
+                Invoke-QualificationPhp -PhpArguments @("$runtimeRoot/scripts/export-architecture-postgres.php", '--write')
                 if ($LASTEXITCODE -ne 0) { throw 'Read-only PostgreSQL catalog export failed.' }
                 $catalog = Join-Path $runtimeRoot 'docs/architecture/generated/postgresql-catalog.json'
                 Copy-Item -LiteralPath $catalog -Destination $reportDirectory
@@ -355,12 +367,19 @@ try {
                     'parameters:'
                     "    tmpDir: $containerRoot/phpstan-cache"
                 )
-                Invoke-QualificationPhp vendor/bin/phpstan analyse --memory-limit=1G --configuration $analysisConfig 2>&1 |
-                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                Invoke-QualificationPhp -PhpArguments @('vendor/bin/phpstan', 'analyse', '--memory-limit=1G', '--configuration', $analysisConfig) 2>&1 |
+                    ForEach-Object {
+                        $line = [string]$_
+                        $line
+                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
+                            Write-Host $plain.Trim()
+                        }
+                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
             } elseif ($QualificationSuite -eq 'Browser') {
-                Invoke-QualificationPhp artisan migrate --force
+                Invoke-QualificationPhp -PhpArguments @('artisan', 'migrate', '--force')
                 if ($LASTEXITCODE -ne 0) { throw 'Browser database migration failed.' }
-                Invoke-QualificationPhp artisan db:seed '--class=Database\Seeders\BrowserProfilingSeeder' --force
+                Invoke-QualificationPhp -PhpArguments @('artisan', 'db:seed', '--class=Database\Seeders\BrowserProfilingSeeder', '--force')
                 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $env:PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE)) {
                     throw 'Browser fixture preparation failed.'
                 }
@@ -440,11 +459,18 @@ try {
                 }
             } else {
                 Write-Host "Running $QualificationSuite checks; output is being written to $reportPath"
-                $suiteArgs = if ($QualificationSuite -eq 'Coverage') {
+                [string[]]$suiteArgs = @(if ($QualificationSuite -eq 'Coverage') {
                     @('--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency')
-                } else { @("--testsuite=$QualificationSuite") }
-                Invoke-QualificationPhp vendor/bin/pest @suiteArgs --cache-directory "$runtimeRoot/phpunit-cache" --log-junit "$runtimeRoot/pest-results.xml" @args 2>&1 |
-                    ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+                } else { "--testsuite=$QualificationSuite" })
+                Invoke-QualificationPhp -PhpArguments (@('vendor/bin/pest') + $suiteArgs + @('--cache-directory', "$runtimeRoot/phpunit-cache", '--log-junit', "$runtimeRoot/pest-results.xml") + @($args)) 2>&1 |
+                    ForEach-Object {
+                        $line = [string]$_
+                        $line
+                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
+                            Write-Host $plain.Trim()
+                        }
+                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
                 $pestExit = $LASTEXITCODE
                 $junit = Join-Path $runtimeRoot 'pest-results.xml'
                 if (Test-Path -LiteralPath $junit -PathType Leaf) {
@@ -461,8 +487,15 @@ try {
     } else {
         # Each worker verifies its own connection before enabling disposable flags.
         Write-Host "Running Publication concurrency checks; output is being written to $reportPath"
-        Invoke-QualificationPhp vendor/bin/pest tests/Integration/Publication/PublicationConcurrencyTest.php --cache-directory "$runtimeRoot/phpunit-cache" --log-junit "$runtimeRoot/pest-results.xml" @args 2>&1 |
-            ForEach-Object { [string]$_ } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
+        Invoke-QualificationPhp -PhpArguments (@('vendor/bin/pest', 'tests/Integration/Publication/PublicationConcurrencyTest.php', '--cache-directory', "$runtimeRoot/phpunit-cache", '--log-junit', "$runtimeRoot/pest-results.xml") + @($args)) 2>&1 |
+            ForEach-Object {
+                        $line = [string]$_
+                        $line
+                        $plain = $line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+                        if ($plain -match '^\s*(?:Tests:|Assertions:|Duration:|Time:|Memory:|\d+\s*/\s*\d+\s*\()') {
+                            Write-Host $plain.Trim()
+                        }
+                    } | Out-File -LiteralPath $reportPath -Append -Encoding utf8
         $concurrencyExit = $LASTEXITCODE
         $junit = Join-Path $runtimeRoot 'pest-results.xml'
         if (Test-Path -LiteralPath $junit -PathType Leaf) {
@@ -472,7 +505,12 @@ try {
     $testExit = if ($preflightOnly) { 0 } elseif ($QualificationSuite -eq 'Browser') { $browserExit } elseif ($QualificationSuite -in @('Unit', 'Feature', 'Integration', 'Migration', 'Coverage')) { $pestExit } elseif (-not $QualificationSuite) { $concurrencyExit } else { $LASTEXITCODE }
     Add-Content -LiteralPath $reportPath -Encoding utf8 -Value "Test exit code: $testExit"
 } catch {
-    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value ('Qualification aborted: '+$_.Exception.Message)
+    Add-Content -LiteralPath $reportPath -Encoding utf8 -Value @(
+        ('Qualification aborted: '+$_.Exception.Message)
+        ('Exception type: '+$_.Exception.GetType().FullName)
+        ('Script stack: '+$_.ScriptStackTrace)
+        ('Source line: '+$_.InvocationInfo.ScriptLineNumber)
+    )
     throw
 } finally {
     try {

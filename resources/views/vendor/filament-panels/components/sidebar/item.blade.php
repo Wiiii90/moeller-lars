@@ -9,6 +9,7 @@
     'first' => false,
     'grouped' => false,
     'icon' => null,
+    'label' => null,
     'last' => false,
     'shouldOpenUrlInNewTab' => false,
     'sidebarCollapsible' => true,
@@ -28,7 +29,12 @@
         ? 'admin.sidebar.pages-tree.root'
         : ($isSiteTreeNode ? 'admin.sidebar.pages-tree.site-section.'.$attributes->get('data-admin-site-section') : null);
     $startsOpen = $active || $activeChildItems;
-    $plainLabel = trim(strip_tags($slot->toHtml()));
+    // Filament 5.12 supplies the navigation label as a prop, not slot text.
+    $itemLabel = $label ?? $slot;
+    $labelHtml = $itemLabel instanceof \Illuminate\Contracts\Support\Htmlable
+        ? $itemLabel->toHtml()
+        : e($itemLabel);
+    $plainLabel = trim(html_entity_decode(strip_tags($labelHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     $displayIcon = ($active && $activeIcon) ? $activeIcon : $icon;
 @endphp
 
@@ -138,7 +144,7 @@
                     @endif
                     class="fi-sidebar-item-btn admin-sidebar-tree__node-label-link"
                 >
-                    <span class="fi-sidebar-item-label">{{ $slot }}</span>
+                    <span class="fi-sidebar-item-label">{{ $itemLabel }}</span>
 
                     @if (filled($badge))
                         <span class="fi-sidebar-item-badge-ctn">
@@ -153,7 +159,7 @@
                     @endif
                     class="fi-sidebar-item-btn admin-sidebar-tree__node-label-static"
                 >
-                    <span class="fi-sidebar-item-label">{{ $slot }}</span>
+                    <span class="fi-sidebar-item-label">{{ $itemLabel }}</span>
                 </span>
             @endif
         </div>
@@ -173,7 +179,7 @@
                             tooltip = $store.sidebar.isOpen
                                 ? false
                                 : {
-                                      content: @js($slot->toHtml()),
+                                      content: @js($labelHtml),
                                       placement: document.dir === 'rtl' ? 'left' : 'right',
                                       theme: $store.theme,
                                   }
@@ -215,7 +221,7 @@
                             x-transition:enter-end="fi-transition-enter-end"
                         @endif
                         class="fi-sidebar-item-label"
-                    >{{ $slot }}</span>
+                    >{{ $itemLabel }}</span>
 
                     @if (filled($badge))
                         <span
@@ -238,7 +244,7 @@
                     @if (filled($icon))
                         {{ \Filament\Support\generate_icon_html($icon, attributes: (new \Filament\Support\View\ComponentAttributeBag)->class(['fi-sidebar-item-icon']), size: \Filament\Support\Enums\IconSize::Large) }}
                     @endif
-                    <span class="fi-sidebar-item-label">{{ $slot }}</span>
+                    <span class="fi-sidebar-item-label">{{ $itemLabel }}</span>
                     <span class="admin-sidebar-tree__chevron admin-sidebar-tree__chevron--embedded" aria-hidden="true" x-bind:class="{ 'is-open': adminChildrenOpen }"></span>
                 </button>
             @else
@@ -246,7 +252,7 @@
                     @if (filled($icon))
                         {{ \Filament\Support\generate_icon_html($icon, attributes: (new \Filament\Support\View\ComponentAttributeBag)->class(['fi-sidebar-item-icon']), size: \Filament\Support\Enums\IconSize::Large) }}
                     @endif
-                    <span class="fi-sidebar-item-label">{{ $slot }}</span>
+                    <span class="fi-sidebar-item-label">{{ $itemLabel }}</span>
                 </span>
             @endif
 
@@ -277,7 +283,7 @@
         >
             @foreach ($childItems as $childItem)
                 @php
-                    $isChildItemChildItemsActive = $childItem->isChildItemsActive();
+                    $isChildItemChildItemsActive = $childItem->hasActiveChildItems();
                     $isChildActive = (! $isChildItemChildItemsActive) && $childItem->isActive();
                     $childItemActiveIcon = $childItem->getActiveIcon();
                     $childItemBadge = $childItem->getBadge();
@@ -300,13 +306,14 @@
                     :first="$loop->first"
                     grouped
                     :icon="$childItemIcon"
+                    :label="$childItem->getLabel()"
                     :last="$loop->last"
                     :should-open-url-in-new-tab="$shouldChildItemOpenUrlInNewTab"
                     sub-grouped
                     :sub-navigation="$subNavigation"
                     :url="$childItemUrl"
                     :attributes="\Filament\Support\prepare_inherited_attributes($childItemExtraAttributes)"
-                >{{ $childItem->getLabel() }}</x-filament-panels::sidebar.item>
+                />
             @endforeach
         </ul>
     @endif

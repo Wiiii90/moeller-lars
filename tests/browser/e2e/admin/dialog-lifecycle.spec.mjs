@@ -100,7 +100,9 @@ test('native Edit close remains clickable during blur autosave and the saved val
   } finally {
     releaseSave();
     if (pointerDown) await page.mouse.up();
-    await page.unroute(isLivewireUpdateUrl, intercept);
+    // Wait for the held handler to finish before removing its route. Removing
+    // an active route can let Playwright handle it a second time.
+    await page.unrouteAll({ behavior: 'wait' });
   }
 
   try {
