@@ -152,6 +152,8 @@ it('grants a single validated tracking origin only for an explicitly eligible pu
     ]);
     $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false)
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    config(['analytics.matomo.tracking_without_consent_approved' => 'unrecognized']);
+    $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
     config(['analytics.matomo.tracking_without_consent_approved' => true]);
     $public = $this->get('/')->assertOk()
         ->assertSee('data-matomo-tracking', false)
