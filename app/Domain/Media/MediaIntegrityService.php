@@ -195,7 +195,7 @@ class MediaIntegrityService
     }
 
     /**
-     * @param array<string, mixed> $record
+     * @param  array<string, mixed>  $record
      * @return list<string>
      */
     private function checkFile(mixed $disk, string $key, array $record, string $prefix): array

@@ -86,9 +86,11 @@ function Invoke-Stage {
         & $Executable @Arguments 2>&1 | ForEach-Object {
             $line = [string]$_
             $line
-            # The child runner already limits its visible Browser progress.
+            # The child runner already limits its visible Browser/PHP progress.
             # Forward those lines instead of hiding them in the stage log.
-            if ($BrowserProject -and $line -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
+            if ($line -match '^\[php-progress\] ' -and $line.Length -le 260) {
+                Write-Host "[$Name] $line"
+            } elseif ($BrowserProject -and $line -match '^\s*(?:Running \d+ tests? using \d+ workers?|\[\d+/\d+\]|\d+\) \[|\d+ (?:failed|passed|skipped|flaky)\b)') {
                 Write-Host "[$Name] $line"
             }
         } | Out-File -LiteralPath $log -Encoding utf8
@@ -152,6 +154,12 @@ function Invoke-IsolatedSuite {
     ) -Isolated -Pest:($Suite -in @('Unit', 'Integration', 'Migration', 'Feature')) -Schema:($Suite -eq 'Schema')
 }
 
+# This pure source regression invokes no native PHP, database or container.
+# Failure blocks only checks that use the shared PHP/Browser runner.
+$argumentCheck = Invoke-Stage -Name 'php-runner-arguments' -Executable $pwsh -Arguments @(
+    '-NoProfile', '-File', (Join-Path $repoPath 'tests/Support/TestQualificationPhpArguments.ps1')
+)
+
 # Complete locked audits are independent of one another. An unavailable
 # registry is not a pass and no dependency-executing stage follows a failed audit.
 $phpAudit = Invoke-Stage -Name 'audit-php' -Executable 'composer' -Arguments @('audit', '--locked', '--no-interaction', '--format=json')
@@ -171,7 +179,7 @@ if ($phpAudit -ne 0 -or $jsAudit -ne 0) {
         }
     }
     $base = Invoke-Stage -Name 'canonical-media-base' -Executable 'docker' -Arguments @('build', '--target', 'php-base-build', '--tag', 'moeller-lars-local-preview:latest', '.')
-    if ($base -eq 0) {
+    if ($base -eq 0 -and $argumentCheck -eq 0) {
         $null = Invoke-IsolatedSuite -Name 'unit' -Suite Unit -Targets $strictPest
         $null = Invoke-IsolatedSuite -Name 'integration' -Suite Integration -Targets (@('--exclude-group=concurrency') + $strictPest)
         $null = Invoke-IsolatedSuite -Name 'migration' -Suite Migration -Targets $strictPest
@@ -181,15 +189,15 @@ if ($phpAudit -ne 0 -or $jsAudit -ne 0) {
         $null = Invoke-IsolatedSuite -Name 'phpstan' -Suite Analyse
     } else {
         foreach ($stage in @('unit', 'integration', 'migration', 'schema', 'feature', 'publication-concurrency', 'phpstan')) {
-            $results.Add([pscustomobject]@{ stage = $stage; exit_code = $null; status = 'blocked'; reason = 'Canonical PHP/media base build failed' })
+            $results.Add([pscustomobject]@{ stage = $stage; exit_code = $null; status = 'blocked'; reason = 'Canonical PHP/media base build or PHP runner argument regression failed' })
         }
         Save-Manifest
     }
     $null = Invoke-Stage -Name 'public-session-concurrency' -Executable $pwsh -Arguments (@('-NoProfile', '-File', $sessionRunner) + $strictPest) -Isolated -Pest
     $null = Invoke-Stage -Name 'pint' -Executable 'php' -Arguments @('vendor/bin/pint', '--test')
     foreach ($project in @('component-chromium', 'e2e-chromium', 'e2e-webkit-desktop', 'e2e-webkit-mobile', 'e2e-chromium-mobile', 'profiling-chromium', 'e2e-chromium-publication')) {
-        if ($build -ne 0 -or $base -ne 0) {
-            $results.Add([pscustomobject]@{ stage = $project; exit_code = $null; status = 'blocked'; reason = 'Frontend or canonical PHP/media base build failed' })
+        if ($build -ne 0 -or $base -ne 0 -or $argumentCheck -ne 0) {
+            $results.Add([pscustomobject]@{ stage = $project; exit_code = $null; status = 'blocked'; reason = 'Frontend, canonical PHP/media base build or PHP runner argument regression failed' })
             Save-Manifest
             continue
         }

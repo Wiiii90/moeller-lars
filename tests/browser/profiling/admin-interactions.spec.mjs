@@ -12,6 +12,61 @@ test.setTimeout(90_000);
 
 test('representative admin operations finish without unexpected navigation or runtime errors', async ({ page }) => {
   const flows = [];
+  const setup = [];
+  // Setup is not part of the measured flows. Retain the timing of the
+  // document request even when DOMContentLoaded or login never completes.
+  async function prepare(name, action) {
+    const started = Date.now();
+    const documents = new Map();
+    const onRequest = request => {
+      if (!request.isNavigationRequest()) return;
+      try {
+        if (request.frame() !== page.mainFrame()) return;
+      } catch {
+        return;
+      }
+      if (documents.size < 8) documents.set(request, { status: null, finished: false, failed: false });
+    };
+    const onResponse = response => {
+      const entry = documents.get(response.request());
+      if (entry) entry.status = response.status();
+    };
+    const onFinished = request => {
+      const entry = documents.get(request);
+      if (entry) entry.finished = true;
+    };
+    const onFailed = request => {
+      const entry = documents.get(request);
+      if (entry) entry.failed = true;
+    };
+    page.on('request', onRequest);
+    page.on('response', onResponse);
+    page.on('requestfinished', onFinished);
+    page.on('requestfailed', onFailed);
+    let completed = false;
+    try {
+      await action();
+      completed = true;
+    } finally {
+      page.off('request', onRequest);
+      page.off('response', onResponse);
+      page.off('requestfinished', onFinished);
+      page.off('requestfailed', onFailed);
+      setup.push({
+        name,
+        completed,
+        duration_ms: Date.now() - started,
+        documents: [...documents].map(([request, entry]) => {
+          const timing = request.timing();
+          return {
+            ...entry,
+            response_start_ms: timing.responseStart,
+            response_end_ms: timing.responseEnd,
+          };
+        }),
+      });
+    }
+  }
   async function measure(name, action, verify) {
     const observed = [];
     const errors = [];
@@ -64,11 +119,15 @@ test('representative admin operations finish without unexpected navigation or ru
   }
 
   try {
-    await signIn(page);
-    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
-    await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('link', { name: 'Pages', exact: true }).first()).toBeVisible();
+    await prepare('sign_in', () => signIn(page));
+    await prepare('warm_pages', async () => {
+      await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
+    });
+    await prepare('warm_dashboard', async () => {
+      await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('link', { name: 'Pages', exact: true }).first()).toBeVisible();
+    });
     await measure('warmed_navigation_dashboard_to_pages',
       () => page.getByRole('link', { name: 'Pages', exact: true }).first().click(),
       () => expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible(),
@@ -80,14 +139,16 @@ test('representative admin operations finish without unexpected navigation or ru
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden();
 
-    await page.goto('/admin/activity', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+    await prepare('open_activity', async () => {
+      await page.goto('/admin/activity', { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+    });
     await measure('activity_to_commits',
       () => page.getByRole('button', { name: 'Commits', exact: true }).click(),
       () => expect(page.getByRole('button', { name: 'Commits', exact: true })).toHaveAttribute('aria-pressed', 'true'),
     );
   } finally {
     fs.mkdirSync(path.dirname(metricsFile), { recursive: true });
-    fs.writeFileSync(metricsFile, JSON.stringify({ flows }, null, 2));
+    fs.writeFileSync(metricsFile, JSON.stringify({ setup, flows }, null, 2));
   }
 });

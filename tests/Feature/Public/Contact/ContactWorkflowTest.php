@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Contact\ContactDeliveryReadiness;
+use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Content\SiteSectionType;
 use App\Domain\Publication\PublicationService;
 use App\Mail\WebsiteContactMessage;
 use App\Models\ContactMessage;
@@ -486,7 +489,7 @@ it('retains the received message without attempting a structurally unconfigured 
     ], $invalid));
     Mail::fake();
     enablePublishedContactForm();
-    expect(app(\App\Domain\Contact\ContactDeliveryReadiness::class)->snapshot()['ready'])->toBeFalse();
+    expect(app(ContactDeliveryReadiness::class)->snapshot()['ready'])->toBeFalse();
     $this->post('/contact', contactPayload())
         ->assertRedirect()
         ->assertSessionHas('contact_success', 'Your message was received.');
@@ -507,8 +510,8 @@ it('accepts a Contact form on the native Custom Page Home', function (): void {
     Mail::fake();
     $this->actingAs(User::factory()->admin()->create(), 'web');
     $home = SiteSection::query()->where('is_home', true)->sole();
-    $page = app(\App\Domain\Content\SiteSectionEditorialService::class)
-        ->convertType($home, \App\Domain\Content\SiteSectionType::CustomPage->value);
+    $page = app(SiteSectionEditorialService::class)
+        ->convertType($home, SiteSectionType::CustomPage->value);
     $page->customPageSetting()->firstOrFail()->update(['blocks' => contactComponentBlocks()]);
     commitContactWorkingState();
     auth('web')->logout();

@@ -71,39 +71,47 @@ test('native Edit close remains clickable during blur autosave and the saved val
   let releaseSave;
   const gate = new Promise(resolve => { releaseSave = resolve; });
   let held = false;
-  const intercept = async route => {
+  let heldHandler;
+  const intercept = route => {
     if (!held && callsLivewireMethod(route.request(), 'callMountedAction')) {
       held = true;
-      await gate;
+      heldHandler = gate.then(() => route.continue());
+      return heldHandler;
     }
-    await route.continue();
+    return route.continue();
   };
-  await page.route(isLivewireUpdateUrl, intercept);
-  let pointerDown = false;
   try {
-    await input.fill(next);
-    await expect(input).toBeFocused();
-    const bounds = await close.boundingBox();
-    expect(bounds).not.toBeNull();
-    const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-    await page.mouse.move(point.x, point.y);
-    await page.mouse.down();
-    pointerDown = true;
-    await expect.poll(() => held, { message: 'Pointer down must start the native blur autosave' }).toBe(true);
-    await expect(close).toBeEnabled();
-    await expect.poll(() => close.evaluate((button, point) =>
-      button.contains(document.elementFromPoint(point.x, point.y)), point
-    ), { message: 'The X must still receive the real pointer release during autosave' }).toBe(true);
-    await page.mouse.up();
-    pointerDown = false;
-    await expect(dialog).toBeHidden();
-  } finally {
-    releaseSave();
-    if (pointerDown) await page.mouse.up();
-    await page.unroute(isLivewireUpdateUrl, intercept);
-  }
+    await page.route(isLivewireUpdateUrl, intercept);
+    let pointerDown = false;
+    try {
+      await input.fill(next);
+      await expect(input).toBeFocused();
+      const bounds = await close.boundingBox();
+      expect(bounds).not.toBeNull();
+      const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      await page.mouse.move(point.x, point.y);
+      await page.mouse.down();
+      pointerDown = true;
+      await expect.poll(() => held, { message: 'Pointer down must start the native blur autosave' }).toBe(true);
+      await expect(close).toBeEnabled();
+      await expect.poll(() => close.evaluate((button, point) =>
+        button.contains(document.elementFromPoint(point.x, point.y)), point
+      ), { message: 'The X must still receive the real pointer release during autosave' }).toBe(true);
+      await page.mouse.up();
+      pointerDown = false;
+      await expect(dialog).toBeHidden();
+    } finally {
+      releaseSave();
+      try {
+        if (pointerDown && !page.isClosed()) await page.mouse.up();
+        if (heldHandler) await heldHandler;
+      } finally {
+        // This fresh page owns only this interception. Wait for any other
+        // in-flight Livewire handlers, including the queued unmount request.
+        if (!page.isClosed()) await page.unrouteAll({ behavior: 'wait' });
+      }
+    }
 
-  try {
     for (const method of ['callMountedAction', 'unmountAction']) {
       await expect.poll(() => responses.filter(item => item.method === method).length).toBe(1);
       const result = responses.find(item => item.method === method).response;
