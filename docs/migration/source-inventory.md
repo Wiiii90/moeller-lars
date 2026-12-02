@@ -20,7 +20,7 @@ The legacy implementation is not reused as target runtime code. Authentication, 
 
 ### Vita source accounting
 
-The reviewed Vita textual source contains exactly **31 source rows**.
+The reviewed Vita textual source contains exactly **31 source rows**. The [historical normalized Vita inventory](legacy-vita-rows.json) preserves the original import ordinals, fields, source and batch. These ordinals are historical source identities, not current Custom Page item or Exhibition primary keys. The retired initial CV import and exact-import validator are no longer application commands; reconcile each source row and portrait against the approved editorial snapshot and explicit dispositions instead. The external original manifest/media and historical import implementation remain provenance evidence; this inventory does not recreate or certify missing current mappings.
 
 Approved migration accounting remains:
 
