@@ -321,10 +321,18 @@ test('each native Storage selection inserts exactly one image and the saved edit
     await modal.getByRole('button', { name: 'Image caption', exact: true }).click();
     const caption = panel(modal, 'Image caption').getByRole('textbox', { name: 'Image caption' });
     await expect(caption).toBeFocused();
+    // Native toolbar focus may move to the separate caption popover. A real
+    // resize must reposition against its selected image, not close the panel
+    // simply because Filament has hidden or detached the floating toolbar.
+    await page.setViewportSize({ width: 1480, height: 820 });
+    await expect(caption).toBeFocused();
     await caption.fill('Studio image and detail');
+    await expect(caption).toHaveValue('Studio image and detail');
     await caption.press('Enter');
     await expect(visiblePanels(modal)).toHaveCount(0);
+    await expect(first).toHaveAttribute('data-artist-caption', 'Studio image and detail');
     await expect(editable.locator('img[data-artist-caption="Studio image and detail"]')).toHaveCount(1);
+    await expect(editable.locator('img[data-id]').nth(1)).not.toHaveAttribute('data-artist-caption', /.+/);
 
     await editable.locator('img[data-id]').first().click();
     await modal.getByRole('button', { name: 'Image caption', exact: true }).click();
@@ -361,6 +369,8 @@ test('each native Storage selection inserts exactly one image and the saved edit
 
     ({ modal, shell, editable } = await openExistingEditor(page));
     await expect(editable.locator('img[data-id]')).toHaveCount(2);
+    await expect(editable.locator('img[data-id]').first()).toHaveAttribute('data-artist-caption', 'Revised caption');
+    await expect(editable.locator('img[data-id]').nth(1)).not.toHaveAttribute('data-artist-caption', /.+/);
     await expect(editable.locator('img[data-artist-caption="Revised caption"]')).toHaveCount(1);
 
     // Removing the caption is an ordinary editor mutation, not an image deletion.

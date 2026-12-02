@@ -118,6 +118,17 @@ test.beforeEach(async ({ page }) => {
     // Alpine updates the button and result surface immediately. That alone
     // does not prove Livewire's session-backed preference has been written.
     await test.step('Select Grid and await the actual preference update', async () => {
+        // The server-rendered aria-pressed value is visible before Alpine has
+        // installed the entangled view switch. Do not lose the real click to
+        // that hydration window, particularly on slower device projects.
+        await expect.poll(() => resultSurface(page).evaluate(surface => {
+            const owner = surface.closest('[wire\\:id]');
+            const id = owner?.getAttribute('wire:id');
+            const mode = window.Alpine?.$data(surface)?.viewMode;
+            const wire = id ? window.Livewire?.find(id) : null;
+            return typeof mode === 'string' && wire?.$get('viewMode') === mode
+                && surface.dataset.adminViewMode === mode;
+        }), { message: 'Gallery view switch must have its live Alpine/Livewire owner' }).toBe(true);
         const option = gridOption(page);
         if (await option.getAttribute('aria-pressed') !== 'true') {
             const [response] = await Promise.all([

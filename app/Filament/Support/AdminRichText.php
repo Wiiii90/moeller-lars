@@ -321,13 +321,58 @@ final class AdminRichText
                                     image: 'richImagePicker',
                                 }
                             },
+                            captionAnchor() {
+                                const shell = this.richShell()
+                                const editor = shell?.__artistRichEditor
+                                const position = this.captionImagePosition
+                                if (!editor || editor.isDestroyed || !Number.isInteger(position)
+                                    || editor.state.doc.nodeAt(position)?.type.name !== 'image') return null
+
+                                const image = editor.view.nodeDOM(position)
+                                return image instanceof HTMLElement && image.isConnected && shell.contains(image)
+                                    ? image : null
+                            },
+                            visibleRichReference(element) {
+                                if (!element?.isConnected || getComputedStyle(element).visibility === 'hidden') return null
+                                const bounds = element.getBoundingClientRect()
+                                if (bounds.width <= 0 || bounds.height <= 0) return null
+                                const scrollport = element.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                                const area = scrollport?.getBoundingClientRect()
+                                const top = Math.max(0, bounds.top, area?.top ?? 0)
+                                const bottom = Math.min(window.innerHeight, bounds.bottom, area?.bottom ?? window.innerHeight)
+                                const left = Math.max(0, bounds.left, area?.left ?? 0)
+                                const right = Math.min(window.innerWidth, bounds.right, area?.right ?? window.innerWidth)
+                                return bottom > top && right > left ? { top, bottom, left, right } : null
+                            },
+                            richPanelReference(anchor) {
+                                // Filament's native floating image toolbar hides when focus
+                                // leaves it for the caption input. The image remains the
+                                // semantic owner even when the button is removed from DOM.
+                                const caption = this.activeRichPanel === 'caption'
+                                    ? this.visibleRichReference(this.captionAnchor()) : null
+                                if (this.activeRichPanel === 'caption' && !caption) return null
+
+                                if (this.visibleRichReference(anchor)) {
+                                    const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                    return { bounds: toolbar.getBoundingClientRect(), anchorBounds: anchor.getBoundingClientRect() }
+                                }
+
+                                if (!caption) return null
+                                // A visible portion of the selected image provides a stable
+                                // reference when the vendor toolbar no longer has a box.
+                                // Place beside its midpoint, not against a stale rectangle
+                                // or outside the owning editor's visible scrollport.
+                                const middle = caption.top + (caption.bottom - caption.top) / 2
+                                const reference = { top: middle, bottom: middle, left: caption.left }
+                                return { bounds: reference, anchorBounds: reference }
+                            },
                             positionRichPanel(panel, anchor) {
-                                if (!panel?.matches(':popover-open') || !anchor?.isConnected) return false
+                                if (!panel?.matches(':popover-open')) return false
+                                const reference = this.richPanelReference(anchor)
+                                if (!reference) return false
                                 // A wrapped toolbar occupies more than the clicked button's row.
                                 // Keep every tool reachable while a native panel is open.
-                                const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
-                                const bounds = toolbar.getBoundingClientRect()
-                                const anchorBounds = anchor.getBoundingClientRect()
+                                const { bounds, anchorBounds } = reference
                                 const inset = 8
                                 const gap = 6
                                 const belowTop = Math.max(inset, bounds.bottom + gap)
@@ -380,6 +425,8 @@ final class AdminRichText
                                 const observer = new ResizeObserver(schedule)
                                 observer.observe(toolbar)
                                 observer.observe(panel)
+                                const caption = this.activeRichPanel === 'caption' ? this.captionAnchor() : null
+                                if (caption && caption !== toolbar) observer.observe(caption)
                                 shell.__artistRichPanelGeometryCleanup = () => {
                                     disposed = true
                                     unsubscribe.forEach(off => off())
@@ -398,16 +445,6 @@ final class AdminRichText
                             repositionRichPanel() {
                                 if (!this.activeRichPanel) return
                                 const anchor = this.richPanelAnchor
-                                if (!anchor?.isConnected) { this.closeRichPanel(); return }
-                                const scrollport = anchor.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
-                                if (scrollport) {
-                                    const bounds = anchor.getBoundingClientRect()
-                                    const area = scrollport.getBoundingClientRect()
-                                    if (bounds.bottom <= area.top || bounds.top >= area.bottom) {
-                                        this.closeRichPanel()
-                                        return
-                                    }
-                                }
                                 const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
                                 if (panel?.matches(':popover-open') && !this.positionRichPanel(panel, anchor)) {
                                     this.closeRichPanel()
