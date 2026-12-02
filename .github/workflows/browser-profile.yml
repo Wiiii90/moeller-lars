@@ -88,7 +88,7 @@ jobs:
           printf '%s\n' "$CANDIDATE" > "$root/candidate.txt"
           sha256sum composer.lock package-lock.json > "$root/lock-sha256.txt"
           cp "$RUNNER_TEMP/moeller-prepared-assets.json" "$root/prepared-assets.json"
-          desktop='General keeps the same Preview frame through autosaves, tab switches and shared device controls|Exhibitions: chronological rows remain stable across filtering and pagination without manual reorder controls|Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity|independent editors reject a genuinely stale Rich Text save|closed picker openings and forged selections cannot insert an image|each native Storage selection inserts exactly one image and the saved editor retains the caption|two Rich Text component editors keep independent Storage image selections across reopening'
+          desktop='General keeps the same Preview frame through autosaves, tab switches and shared device controls|Exhibitions: chronological rows remain stable across filtering and pagination without manual reorder controls|Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity|independent editors reject a genuinely stale Rich Text save|closed picker openings and forged selections cannot insert an image|each native Storage selection inserts exactly one image and the saved editor retains the caption|two Rich Text component editors keep independent Storage image selections across reopening|one Rich Text popover remains active; Escape, outside click and focus preserve the owning edit dialog'
           webkit='Rich Text toolbar edits a real table and persists colors, spacing and undo/redo after reopening'
           failed=0
           run_stage() {
@@ -111,7 +111,7 @@ jobs:
           }
           # Prior run 46776335701 already proved the three domain cases,
           # mobile Gallery, and two WebKit Rich Text cases. Do not repeat.
-          run_stage e2e-chromium "$desktop" 7 \
+          run_stage e2e-chromium "$desktop" 8 \
             tests/browser/e2e/admin/general-appearance.spec.mjs \
             tests/browser/e2e/admin/journal-ordering.spec.mjs \
             tests/browser/e2e/admin/page-ordering.spec.mjs \
@@ -190,7 +190,7 @@ jobs:
                           selected.append(text[:1000])
               return selected[-30:]
           ok = True
-          for project, expected in [("e2e-chromium", 7), ("e2e-webkit-desktop", 1)]:
+          for project, expected in [("e2e-chromium", 8), ("e2e-webkit-desktop", 1)]:
               stage = root / project
               code_file = stage / "exit-code.txt"
               code = int(code_file.read_text()) if code_file.exists() else None
