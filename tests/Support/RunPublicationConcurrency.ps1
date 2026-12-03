@@ -108,9 +108,6 @@ $releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and ($releaseDispatch -or $rele
 if ($branch -notin @('dev', 'testing') -and -not $releaseVerify) {
     throw 'Use dev/testing or the exact approved permanent release workflow checkout.'
 }
-if ($QualificationSuite -eq 'Coverage' -and $linux) {
-    throw 'Coverage requires the configured native PHP coverage driver, not the application image.'
-}
 if ($releaseVerify -and ((Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
     throw 'Release verification requires the exact approved checkout without application environment files.'
 }
@@ -172,7 +169,9 @@ function Get-QualificationPestArguments {
     param([string]$Suite, [string]$Runtime, [string[]]$Additional = @())
 
     [string[]]$suiteArgs = @(if ($Suite -eq 'Coverage') {
-        '--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$Runtime/coverage.xml", '--exclude-group=concurrency'
+        # PHPUnit's Clover option enables collection directly. Pest's --coverage
+        # additionally serializes a large report into vendor/pestphp/pest/.temp.
+        "--coverage-clover=$Runtime/coverage.xml", '--exclude-group=concurrency'
     } elseif ($Suite) {
         "--testsuite=$Suite"
     } else {
@@ -219,9 +218,10 @@ function Invoke-QualificationPhp {
         $containerArgs += @('--user', "${uid}:${gid}")
     }
     [string[]]$linuxArgs = @($PhpArguments | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
-    $image = if ($pinnedBrowserInputs) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
+    $image = if ($QualificationSuite -eq 'Coverage') { 'moeller-lars-coverage:local' } elseif ($pinnedBrowserInputs) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
+    $memoryLimit = if ($QualificationSuite -eq 'Coverage') { '2G' } else { '512M' }
     docker run --rm --entrypoint php @containerArgs $image `
-        -d memory_limit=512M -d variables_order=EGPCS `
+        -d "memory_limit=$memoryLimit" -d variables_order=EGPCS `
         -d "sys_temp_dir=$containerRoot/php-temp" -d "upload_tmp_dir=$containerRoot/php-upload" @linuxArgs
 }
 
@@ -470,7 +470,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Unable to grant isolated runtime access to Apache and host cleanup.' }
         }
     }
-    $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
+    $memoryLimit = if ($QualificationSuite -eq 'Coverage') { '2G' } else { '512M' }
+    $phpOptions = @('-d', "memory_limit=$memoryLimit", '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
         $response = Invoke-QualificationPhp -PhpArguments @('tests/Support/PublicationConcurrencyWorker.php', '{"operation":"verify-qualification"}')
         $preflightExit = $LASTEXITCODE
