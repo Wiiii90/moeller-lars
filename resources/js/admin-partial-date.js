@@ -13,11 +13,12 @@ function formatDate(value, locale) {
     const parsed = parsedDate(value);
     if (!parsed) return 'Choose date';
     if (parsed.month === null) return String(parsed.year);
-    const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day ?? 1));
-    const options = parsed.day === null
-        ? { year: 'numeric', month: '2-digit', timeZone: 'UTC' }
-        : { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' };
-    return new Intl.DateTimeFormat(locale, options).format(date);
+    // Month/year separators are a fixed regional display contract, independent of ICU data.
+    if (parsed.day === null) return pad(parsed.month) + (locale === 'de-DE' ? '.' : '/') + parsed.year;
+    const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day));
+    return new Intl.DateTimeFormat(locale, {
+        year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC',
+    }).format(date);
 }
 
 function pad(value) {
