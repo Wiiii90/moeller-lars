@@ -5,7 +5,7 @@
         "application_php_files": 295,
         "declared_php_types": 295,
         "eloquent_model_files": 29,
-        "migration_php_files": 162
+        "migration_php_files": 163
     },
     "domain_module_file_counts": {
         "Admin": 26,
@@ -7749,6 +7749,7 @@
         "database/migrations/2026_12_01_000020_assign_custom_page_component_identities.php",
         "database/migrations/2026_12_01_000030_add_gallery_delete_without_confirmation_to_users.php",
         "database/migrations/2026_12_01_000040_add_artwork_description_visibility.php",
-        "database/migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php"
+        "database/migrations/2026_12_01_010000_allow_time_only_exhibition_vernissage.php",
+        "database/migrations/2026_12_03_000001_allow_optional_blog_body.php"
     ]
 }
