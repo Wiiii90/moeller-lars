@@ -4,104 +4,244 @@ namespace App\Domain\Admin;
 
 use App\Models\AdminNotification;
 use App\Models\User;
-use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Livewire\Component;
+use Livewire\Livewire;
+use Livewire\LivewireManager;
 
 final class AdminNotifier
 {
     /** @var list<string> */
     private const STATUSES = ['success', 'warning', 'danger', 'info'];
 
+    private const HEADER_NOTIFICATION_SESSION_KEY = 'admin.header.notification';
+
+    private const MAX_PENDING_NOTIFICATIONS = 9;
+
+    public function __construct(private readonly AdminActivityNotificationContext $notificationContext) {}
+
     /**
-     * Immediate feedback only. This deliberately does not persist an
-     * AdminNotification row.
+     * Immediate notification for the current admin action.
+     *
+     * Livewire requests dispatch directly to the project-owned header notification surface.
+     * Non-Livewire requests keep bounded pending notifications for the next admin page render.
      */
-    public function toast(
+    public function notification(
         string $title,
         ?string $body = null,
         string $status = 'info',
+        User|int|null $user = null,
+        ?string $sourceId = null,
+        array $context = [],
+        AdminNotificationActivity $activity = AdminNotificationActivity::Canonical,
     ): void {
         [$title, $body, $status] = $this->normalizeMessage($title, $body, $status);
+        $recipientId = $this->recipientId($user);
 
-        $notification = Notification::make()->title($title);
-        if ($body !== null) {
-            $notification->body($body);
-        }
-
-        match ($status) {
-            'success' => $notification->success(),
-            'warning' => $notification->warning(),
-            'danger' => $notification->danger(),
-            default => $notification->info(),
+        $activityMessages = match ($activity) {
+            AdminNotificationActivity::Independent => [],
+            AdminNotificationActivity::ActionSummary => $this->notificationContext->consumeRecorded(),
+            AdminNotificationActivity::Canonical => $status === 'success'
+                ? $this->notificationContext->consumeRecorded()
+                : [],
         };
 
-        $notification->send();
-    }
-
-    /**
-     * Persist information that deserves later attention. This method does not
-     * require a browser or a rendered Filament notification.
-     *
-     * Supported context keys:
-     * type, action_url, action_label, entity_type, entity_id,
-     * audit_event_id, publication_checkpoint_id, metadata.
-     *
-     * @param  array<string, mixed>  $context
-     */
-    public function inbox(
-        User|int $user,
-        string $sourceId,
-        string $title,
-        ?string $body = null,
-        string $status = 'info',
-        array $context = [],
-    ): AdminNotification {
-        $userId = $user instanceof User ? (int) $user->getKey() : $user;
-        if ($userId <= 0) {
-            throw new InvalidArgumentException('A valid admin notification recipient is required.');
+        if ($activity === AdminNotificationActivity::Canonical && $status !== 'success') {
+            $this->notificationContext->discard();
         }
 
-        $sourceId = trim($sourceId);
-        if ($sourceId === '') {
-            throw new InvalidArgumentException('A persistent admin notification requires a source id.');
+        if ($activityMessages !== []) {
+            $auditEventIds = array_map(
+                static fn (array $message): int => (int) $message['audit_event_id'],
+                $activityMessages,
+            );
+            $lastAuditEventId = $auditEventIds[count($auditEventIds) - 1];
+            $activityType = is_string($context['type'] ?? null) && trim((string) $context['type']) !== ''
+                ? trim((string) $context['type'])
+                : 'activity';
+            $context = [
+                ...$context,
+                'type' => $activityType,
+                'audit_event_id' => $lastAuditEventId,
+            ];
+
+            if ($activity === AdminNotificationActivity::Canonical && count($activityMessages) === 1) {
+                // A single ordinary success uses its factual Activity title.
+                // Keep authored details if the Activity has no detail text.
+                $message = $activityMessages[0];
+                $sourceId = 'activity:'.$lastAuditEventId;
+                $title = $message['headline'];
+                $body = $message['details'] !== null && $message['details'] !== ''
+                    ? $message['details']
+                    : $body;
+            } else {
+                // A logical action can partially succeed or affect many
+                // objects. Preserve its authored outcome, severity and all IDs.
+                $sourceId ??= 'activity:'.$lastAuditEventId;
+                $context['metadata'] = [
+                    ...(is_array($context['metadata'] ?? null) ? $context['metadata'] : []),
+                    'audit_event_ids' => $auditEventIds,
+                ];
+            }
         }
 
-        [$title, $body, $status] = $this->normalizeMessage($title, $body, $status);
-        $attributes = $this->normalizeContext($context);
-
-        return AdminNotification::query()->firstOrCreate(
-            [
-                'user_id' => $userId,
-                'source_id' => Str::limit($sourceId, 96, ''),
-            ],
-            [
-                'status' => $status,
-                'title' => $title,
-                'body' => $body,
-                ...$attributes,
-            ],
+        $this->recordAndSurface(
+            recipientId: $recipientId,
+            sourceId: $sourceId,
+            title: $title,
+            body: $body,
+            status: $status,
+            context: $context,
         );
     }
 
     /**
-     * Persist the notification and also show immediate feedback in the current
-     * request. Background jobs should normally use inbox() instead.
+     * @return list<array<string, mixed>>
+     */
+    public function pullPendingNotifications(): array
+    {
+        if (! request()->hasSession()) {
+            return [];
+        }
+
+        $pending = request()->session()->pull(self::HEADER_NOTIFICATION_SESSION_KEY, []);
+        if (! is_array($pending)) {
+            return [];
+        }
+
+        return array_values(array_map(
+            static fn (array $message): array => self::translatedSurfaceMessage($message),
+            array_filter($pending, static fn (mixed $message): bool => is_array($message)),
+        ));
+    }
+
+    /**
+     * Persist one canonical Notification and project the current Notification action into
+     * the admin shell when the recipient is the authenticated actor.
      *
      * @param  array<string, mixed>  $context
      */
-    public function both(
-        User|int $user,
-        string $sourceId,
+    private function recordAndSurface(
+        ?int $recipientId,
+        ?string $sourceId,
         string $title,
-        ?string $body = null,
-        string $status = 'info',
+        ?string $body,
+        string $status,
         array $context = [],
-    ): AdminNotification {
-        $notification = $this->inbox($user, $sourceId, $title, $body, $status, $context);
-        $this->toast($title, $body, $status);
+    ): void {
+        [$title, $body, $status] = $this->normalizeMessage($title, $body, $status);
 
-        return $notification;
+        $messageUuid = (string) Str::orderedUuid();
+        $sourceId = trim((string) $sourceId);
+        if ($sourceId === '') {
+            $sourceId = 'notification:'.$messageUuid;
+        }
+
+        $notification = null;
+
+        if ($recipientId !== null) {
+            $notification = AdminNotification::query()->firstOrCreate(
+                [
+                    'user_id' => $recipientId,
+                    'source_id' => Str::limit($sourceId, 96, ''),
+                ],
+                [
+                    'status' => $status,
+                    'title' => $title,
+                    'body' => $body,
+                    ...$this->normalizeContext($context),
+                ],
+            );
+
+        }
+
+        $message = [
+            'id' => $messageUuid,
+            'notification_id' => $notification instanceof AdminNotification
+                ? (int) $notification->getKey()
+                : null,
+            'title' => $title,
+            'body' => $body,
+            'status' => $status,
+        ];
+
+        $this->surfaceNotification($recipientId, $message);
+    }
+
+    /**
+     * @param  array{id:string,notification_id:?int,title:string,body:?string,status:string}  $message
+     */
+    private function surfaceNotification(?int $recipientId, array $message): void
+    {
+        if ($recipientId !== null && (int) (auth()->id() ?? 0) !== $recipientId) {
+            return;
+        }
+
+        if (Livewire::isLivewireRequest()) {
+            $component = app(LivewireManager::class)->current();
+
+            if ($component instanceof Component) {
+                $component->dispatch('admin-header-notification', notification: self::translatedSurfaceMessage($message));
+
+                return;
+            }
+        }
+
+        $this->storePendingNotification($message);
+    }
+
+    /** Visible translation only; the original notification is persisted in English. */
+    private static function translatedSurfaceMessage(array $message): array
+    {
+        return [
+            ...$message,
+            'title' => __((string) ($message['title'] ?? '')),
+            'body' => is_string($message['body'] ?? null) ? __($message['body']) : null,
+        ];
+    }
+
+    private function recipientId(User|int|null $user): ?int
+    {
+        if ($user instanceof User) {
+            $userId = (int) $user->getKey();
+
+            return $userId > 0 ? $userId : null;
+        }
+
+        if (is_int($user)) {
+            return $user > 0 ? $user : null;
+        }
+
+        $authenticated = Auth::guard('web')->user();
+        if (! $authenticated instanceof User || ! (bool) $authenticated->getAttribute('is_admin')) {
+            return null;
+        }
+
+        $userId = (int) $authenticated->getKey();
+
+        return $userId > 0 ? $userId : null;
+    }
+
+    /**
+     * @param  array{id:string,title:string,body:?string,status:string}  $message
+     */
+    private function storePendingNotification(array $message): void
+    {
+        if (! request()->hasSession()) {
+            return;
+        }
+
+        $pending = request()->session()->get(self::HEADER_NOTIFICATION_SESSION_KEY, []);
+        $pending = is_array($pending) ? array_values(array_filter($pending, 'is_array')) : [];
+
+        if (count($pending) >= self::MAX_PENDING_NOTIFICATIONS) {
+            $pending = array_slice($pending, -(self::MAX_PENDING_NOTIFICATIONS - 1));
+        }
+
+        $pending[] = $message;
+        request()->session()->put(self::HEADER_NOTIFICATION_SESSION_KEY, $pending);
     }
 
     /** @return array{0:string,1:?string,2:string} */

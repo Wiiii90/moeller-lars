@@ -98,15 +98,14 @@ class PublicContactController extends Controller
                 ->where('state', 'published'))
             ->get(['blocks'])
             ->contains(function (CustomPageSetting $settings): bool {
-                foreach ($settings->components() as $block) {
-                    if (($block['type'] ?? null) !== 'contact' || ! CustomPageSetting::componentPublished($block)) {
+                foreach (CustomPageSetting::visibleComponents($settings->components()) as $block) {
+                    if (($block['type'] ?? null) !== 'contact') {
                         continue;
                     }
 
                     foreach ($settings->contactChildren($block) as $child) {
                         if (($child['type'] ?? null) === 'contact_form'
-                            && CustomPageSetting::contactChildPublished($child)
-                            && ($child['form_state'] ?? 'enabled') === 'enabled') {
+                            && CustomPageSetting::contactChildPublished($child)) {
                             return true;
                         }
                     }

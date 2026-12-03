@@ -1,93 +1,88 @@
 /* Journal-specific content presentation only. Generic workspace/table/action/control geometry lives in shared admin modules. */
 
-.admin-section.journal-workspace__entries {
-    border-bottom: 0;
-}
-
-/* Journal keeps the complete icon + label action vocabulary visible. Both
- * variants keep the shared desktop floor; the Blog rail now uses its available
- * two-unit width instead of pushing the trailing actions off-canvas. */
+/* Journal keeps the complete semantic action vocabulary while the canonical
+ * responsive layer progressively removes labels/supportive columns as width
+ * decreases. The table itself never owns a fixed minimum-width floor. */
 .journal-table--blog,
 .journal-table--exhibitions {
-    min-width: 76rem !important;
+    min-width: 0 !important;
+    max-width: 100%;
 }
 
-/* Blog needs a wider action rail than Exhibitions: content ends on the 3/6
- * metric line, then Actions + trailing Selection own the final three units. */
-.journal-table--blog col:nth-child(4) {
-    width: var(--admin-table-one-unit);
+/* The shared table contract owns Blog Action rail and track widths together.
+ * Supporting data yields before it squeezes the identity track. */
+.journal-table--exhibitions {
+    --admin-row-actions-width: var(--admin-row-actions-edit-state-delete-width);
 }
 
-.journal-table--blog col:nth-child(6) {
-    width: var(--admin-table-half-unit);
+.journal-table col.journal-col--visual {
+    width: 4rem;
+}
+
+.journal-table--blog col.journal-col--identity {
+    width: auto;
+}
+
+.journal-table--blog col.journal-col--publication-date {
+    width: 7rem;
+}
+
+.journal-table--blog col.journal-col--status {
+    width: 6rem;
 }
 
 .journal-table col.journal-table__actions--blog {
-    width: calc(50% - var(--admin-table-selection-width));
+    width: var(--admin-row-actions-width);
 }
 
-/* Exhibitions keeps the colgroup's canonical four-content/two-utility split:
- * Schedule ends exactly on the 4/6 metric line and Actions + Selection own the
- * final two cells. Do not shift that boundary to a half-cell just to gain room. */
+.journal-table--exhibitions col.journal-col--identity {
+    width: auto;
+}
 
-.journal-table .admin-table__actions {
-    padding-left: .35rem !important;
+.journal-table--exhibitions col.journal-col--date {
+    width: 12.5rem;
+}
+
+.journal-table--exhibitions col.journal-col--timing {
+    width: 8rem;
+}
+
+.journal-table col.journal-table__actions--exhibitions {
+    width: var(--admin-row-actions-width);
+}
+
+/* Exhibition Date column retains the existing 64rem sizing boundary. */
+@container admin-table (max-width: 64rem) {
+    .journal-table--exhibitions col.journal-col--date {
+        width: 12.5rem;
+    }
+
+    .journal-table--blog col.journal-col--publication-date {
+        width: 11rem;
+    }
+}
+
+@container admin-table (max-width: 38rem) {
+    .journal-table--exhibitions {
+        --admin-row-actions-width: var(--admin-row-actions-edit-state-delete-compact-width);
+    }
+}
+
+/* Display identity metadata only when its separate supporting column yields. */
+@container admin-table (max-width: 54rem) {
+    .journal-table .admin-table__identity .admin-responsive-meta {
+        display: block;
+    }
+}
+
+@container admin-table (max-width: 38rem) {
+    .journal-table col.admin-table__col-drag {
+        width: 1.75rem;
+    }
 }
 
 .journal-row-actions {
-    display: grid !important;
-    width: 100%;
     min-width: 0;
-    gap: .06rem !important;
-}
-
-/* Blog has seven actions and deliberately owns three metric units. Each action
- * keeps its intrinsic label width while the spare rail space is distributed
- * evenly, so no action paints into the next slot. */
-.journal-row-actions--blog {
-    grid-template-columns: repeat(7, minmax(max-content, 1fr));
-    gap: .28rem !important;
-    justify-content: stretch;
-}
-
-.journal-row-actions--exhibitions {
-    grid-template-columns:
-        minmax(0, .88fr)
-        minmax(0, 1.08fr)
-        minmax(0, .7fr)
-        minmax(0, 1.18fr)
-        minmax(0, .76fr);
-}
-
-.journal-row-actions .admin-action {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    padding-inline: .08rem;
-    justify-content: flex-start !important;
-    overflow: visible;
-}
-
-.journal-row-actions .admin-action--with-icon {
-    gap: .16rem;
-}
-
-.journal-row-actions .admin-action--state {
-    min-width: 0;
-}
-
-.journal-row-actions .admin-action__label {
-    min-width: 0;
-    white-space: nowrap;
-}
-
-.journal-row-actions.journal-row-actions--blog .admin-action {
-    width: 100%;
-    padding-inline: .06rem;
-}
-
-.journal-row-actions.journal-row-actions--blog .admin-action--with-icon {
-    gap: .12rem;
 }
 
 /* Keep Blog rows on the same vertical rhythm as Exhibition rows. */
@@ -113,26 +108,47 @@
 }
 
 .journal-publication,
-.journal-schedule {
-    white-space: nowrap;
+.journal-date {
+    vertical-align: middle;
 }
 
-.journal-schedule em,
-.journal-schedule span {
+.journal-publication__date,
+.journal-date__range,
+.journal-date__vernissage {
     display: block;
-    overflow: hidden;
-    color: var(--admin-muted);
-    font-size: .72rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: var(--admin-font-size-table-support);
     line-height: 1.4;
+}
+
+.journal-publication__date,
+.journal-date__vernissage {
+    color: var(--admin-muted);
+}
+
+/* The complete structured range stays on one line while its Date column
+ * exists; the column yields to identity metadata at Narrow. */
+.journal-date__range {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-variant-numeric: tabular-nums;
+}
+
+.journal-date__vernissage {
+    white-space: nowrap;
+    overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.journal-schedule em {
-    font-weight: 400;
+.journal-date__vernissage,
+.journal-date__timing,
+.journal-publication__state {
+    margin-top: .17rem;
 }
 
-.journal-schedule em + span {
-    margin-top: .17rem;
+.journal-publication-date .journal-publication__date {
+    margin-top: 0;
 }
 
 .journal-state,
@@ -168,52 +184,102 @@
     font-weight: 600;
 }
 
-.journal-entry-editor__map {
+/* A catalog's draft and existing rows share the central Admin disclosure
+   and native field controls. This sheet owns only the five-field geometry
+   and catalog spacing. */
+.journal-directory {
+    container: journal-directory / inline-size;
+    min-width: 0;
+}
+.journal-directory__create {
+    margin-bottom: .45rem;
+}
+.journal-directory__entries { min-width: 0; }
+.journal-directory__fields {
     display: grid;
-    gap: .55rem;
-    width: 100%;
-    min-height: 14rem;
-    padding: .55rem;
-    border: 1px solid var(--admin-line);
-    background: var(--admin-subtle);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: .6rem;
+    row-gap: .6rem;
+    min-width: 0;
+    padding: .55rem 0 .8rem;
+}
+.journal-directory__field { min-width: 0; }
+.journal-directory__field--website,
+.journal-directory__field--street { grid-column: span 3; }
+.journal-directory__field--postal_code,
+.journal-directory__field--city,
+.journal-directory__field--country { grid-column: span 2; }
+@container journal-directory (max-width: 44rem) {
+    .journal-directory__field--website,
+    .journal-directory__field--street { grid-column: span 6; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city,
+    .journal-directory__field--country { grid-column: span 4; }
+}
+@container journal-directory (max-width: 27rem) {
+    .journal-directory__field--website,
+    .journal-directory__field--street { grid-column: span 12; }
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city,
+    .journal-directory__field--country { grid-column: span 4; }
+}
+@container journal-directory (max-width: 20rem) {
+    .journal-directory__field--postal_code,
+    .journal-directory__field--city { grid-column: span 6; }
+    .journal-directory__field--country { grid-column: span 12; }
 }
 
-.journal-entry-editor__map.is-empty {
-    min-height: 7rem;
-    place-items: center;
+
+
+/* Journal form rows are shared by Stage and Edit. The Dates row is always
+   three equal, shrinkable tracks, even inside a two-column Edit schema. */
+.journal-entry-date-row { min-width: 0; }
+.journal-entry-date-row:is(.fi-sc, .fi-sc-grid),
+.journal-entry-date-row > .fi-sc-grid,
+.journal-entry-date-row > .fi-sc { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.journal-entry-date-row .fi-fo-field { min-width: 0; }
+.admin-repeater-table--stage-gallery .admin-table__ordering-heading {
+    font-size: 0;
+}
+.admin-repeater-table--stage-gallery .admin-repeater-table__add-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.65rem;
+    min-height: 1.65rem;
+    padding: .2rem;
+}
+.admin-repeater-table--stage-gallery .admin-repeater-table__add-icon svg {
+    width: 1rem;
+    height: 1rem;
 }
 
-.journal-entry-editor__map.is-empty p {
-    margin: 0;
-    color: var(--admin-muted);
-    font-size: .74rem;
+/* Shared Stage/Edit row composition: preserve one-line field identity. */
+.journal-entry-heading-row,
+.journal-entry-directory-row { min-width: 0; }
+.journal-entry-heading-row :is(.admin-control-field, .fi-fo-field),
+.journal-entry-directory-row :is(.admin-control-field, .fi-fo-field) { min-width: 0; }
+.journal-entry-directory-row .fi-fo-field-label-content:not(:has(> .admin-form-label-with-help)),
+.journal-entry-directory-row .admin-form-label-with-help__text,
+.journal-entry-directory-row .fi-input {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
-
 .journal-entry-editor__map iframe {
     display: block;
     width: 100%;
-    min-height: 16rem;
+    height: min(22rem, 55vh);
+    min-height: 12rem;
     border: 0;
-    background: var(--admin-surface);
 }
 
-.journal-entry-editor__map.is-wide iframe {
-    aspect-ratio: 4 / 3;
+/* Selected directory names are read-only inherited reference values inside
+   the override panel; the editable canonical catalog combo remains above. */
+.journal-exhibition-detail-reference .fi-input,
+.journal-exhibition-detail--inherited .fi-input {
+    color: var(--admin-muted) !important;
 }
-
-.journal-entry-editor__map.is-square iframe {
-    aspect-ratio: 1 / 1;
-}
-
-.journal-entry-editor__map-meta {
-    display: flex;
-    gap: .75rem;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--admin-muted);
-    font-size: .72rem;
-}
-
-.journal-entry-editor__map-meta a {
-    color: var(--admin-text);
-}
+.journal-entry-editor__map { display: flex; justify-content: center; }
+.journal-entry-editor__map iframe { flex: 0 1 42rem; max-width: 100%; }

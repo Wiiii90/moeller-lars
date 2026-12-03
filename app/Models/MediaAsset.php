@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Content\RichTextDocument;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['storage_key', 'original_filename', 'mime_type', 'byte_size', 'sha256', 'state', 'alt_text', 'copyright_notice', 'copyright_notice_mode', 'credit', 'width', 'height', 'metadata', 'focal_point_x', 'focal_point_y', 'legacy_id', 'legacy_source', 'legacy_path', 'legacy_filename', 'legacy_byte_size', 'migration_batch_id', 'migrated_at'])]
+#[Fillable(['storage_key', 'original_filename', 'mime_type', 'byte_size', 'sha256', 'state', 'alt_text', 'copyright_notice', 'copyright_notice_mode', 'credit', 'file_creator', 'file_rights_holder', 'rights_usage_terms', 'license_inquiry_url', 'width', 'height', 'metadata', 'focal_point_x', 'focal_point_y', 'legacy_id', 'legacy_source', 'legacy_path', 'legacy_filename', 'legacy_byte_size', 'migration_batch_id', 'migrated_at'])]
 #[Guarded(['id'])]
 class MediaAsset extends Model
 {
@@ -39,7 +40,9 @@ class MediaAsset extends Model
         return match ((string) $this->getAttribute('copyright_notice_mode')) {
             self::COPYRIGHT_OVERRIDE => $this->normalCopyrightNotice($this->getAttribute('copyright_notice')),
             self::COPYRIGHT_NONE => null,
-            default => $this->normalCopyrightNotice(PublicContentSetting::general()->getAttribute('default_media_copyright_notice')),
+            default => $this->normalCopyrightNotice(RichTextDocument::plainText(
+                (string) (PublicContentSetting::general()->getAttribute('default_media_copyright_notice') ?? '')
+            )),
         };
     }
 
@@ -57,16 +60,6 @@ class MediaAsset extends Model
         return $this->hasMany(MediaVariant::class);
     }
 
-    public function cvEntries(): HasMany
-    {
-        return $this->hasMany(CvEntry::class, 'image_media_asset_id');
-    }
-
-    public function blogPosts(): HasMany
-    {
-        return $this->hasMany(BlogPost::class, 'cover_media_asset_id');
-    }
-
     public function siteIdentitySettings(): HasMany
     {
         return $this->hasMany(PublicContentSetting::class, 'favicon_media_asset_id');
@@ -80,19 +73,6 @@ class MediaAsset extends Model
     public function artworks(): BelongsToMany
     {
         return $this->belongsToMany(Artwork::class, 'artwork_media')
-            ->withPivot(['role', 'position', 'alt_text_override'])->withTimestamps();
-    }
-
-    /** Legacy compatibility only. */
-    public function exhibitionMedia(): HasMany
-    {
-        return $this->hasMany(ExhibitionMedia::class);
-    }
-
-    /** Legacy compatibility only. */
-    public function exhibitions(): BelongsToMany
-    {
-        return $this->belongsToMany(Exhibition::class, 'exhibition_media')
             ->withPivot(['role', 'position', 'alt_text_override'])->withTimestamps();
     }
 

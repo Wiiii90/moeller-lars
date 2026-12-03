@@ -2,41 +2,48 @@
 
 namespace App\Filament\Resources\MediaAssets\Pages;
 
+use App\Domain\Admin\AdminMediaUploadFeedback;
+use App\Domain\Admin\AdminNotificationActivity;
+use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaCapacityService;
-use App\Domain\Media\MediaIngestService;
+use App\Domain\Media\MediaDeletionOptions;
+use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Publication\MediaRightsPublicationSelections;
 use App\Filament\Resources\MediaAssets\MediaAssetResource;
 use App\Filament\Support\AdminForm;
+use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\Dialogs\InteractsWithAdminEditDialogAutosave;
 use App\Filament\Support\MediaReferenceCatalog;
 use App\Filament\Support\StorageWorkspaceOverview;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
+use App\Models\User;
 use DateTimeInterface;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Text;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
+use Livewire\Attributes\On;
+use Livewire\Attributes\Session;
 use Throwable;
 
 final class ListMediaAssets extends Page
 {
-    use InteractsWithAdminEditDialogAutosave;
-    use WithFileUploads;
-
     /** @var list<int> */
     private const PAGE_SIZES = [25, 50, 100];
 
@@ -44,10 +51,6 @@ final class ListMediaAssets extends Page
     private const VIEW_MODES = ['list', 'grid', 'dense'];
 
     private const DEFAULT_PAGE_SIZE = 50;
-
-    private const VIEW_COOKIE = 'admin_storage_view';
-
-    private const VIEW_COOKIE_MINUTES = 60 * 24 * 365;
 
     protected static string $resource = MediaAssetResource::class;
 
@@ -78,21 +81,22 @@ final class ListMediaAssets extends Page
 
     public string $type = 'all';
 
+    #[Session]
     public string $size = 'all';
 
     public string $usage = 'all';
 
+    #[Session]
     public string $state = 'available';
 
+    #[Session]
     public string $viewMode = 'list';
 
     public string $search = '';
 
-    /** @var list<TemporaryUploadedFile> */
-    public array $directMedia = [];
-
     public int $page = 1;
 
+    #[Session]
     public int $pageSize = self::DEFAULT_PAGE_SIZE;
 
     public int $total = 0;
@@ -107,9 +111,11 @@ final class ListMediaAssets extends Page
 
     public function mount(): void
     {
-        $storedView = request()->cookie(self::VIEW_COOKIE);
-        $this->viewMode = is_string($storedView) && in_array($storedView, self::VIEW_MODES, true)
-            ? $storedView
+        $this->pageSize = $this->normalizePageSize($this->pageSize);
+        $this->size = in_array($this->size, ['all', 'under-1-mb', '1-5-mb', '5-20-mb', '20-mb-plus'], true) ? $this->size : 'all';
+        $this->state = in_array($this->state, ['available', 'all', 'quarantined', 'deleted'], true) ? $this->state : 'available';
+        $this->viewMode = in_array($this->viewMode, self::VIEW_MODES, true)
+            ? $this->viewMode
             : 'list';
         $this->loadStorageOverview();
         $this->loadLibrary();
@@ -159,130 +165,34 @@ final class ListMediaAssets extends Page
         app(MediaCapacityService::class)->forgetCachedSnapshot();
         $this->loadStorageOverview(measure: true);
 
-        Notification::make()
-            ->title('Storage measurement refreshed')
-            ->success()
-            ->send();
-    }
-
-    /** @return array{summary:string,added:int,duplicates:int,failed:int} */
-    public function processDirectMedia(): array
-    {
-        $uploads = $this->directMedia;
-        $this->resetErrorBag('directMedia');
-
-        if ($uploads === []) {
-            $this->reset('directMedia');
-
-            return [
-                'summary' => 'Upload failed',
-                'added' => 0,
-                'duplicates' => 0,
-                'failed' => 1,
-            ];
-        }
-
-        $service = app(MediaIngestService::class);
-        $added = 0;
-        $duplicates = 0;
-        $failures = [];
-
-        foreach ($uploads as $upload) {
-            try {
-                $result = $service->ingestUnique($upload);
-                if ($result['duplicate']) {
-                    $duplicates++;
-                } else {
-                    $added++;
-                }
-            } catch (ValidationException $exception) {
-                $failures[] = [
-                    'filename' => $this->uploadFilename($upload),
-                    'message' => $this->uploadValidationMessage($exception),
-                ];
-            } catch (Throwable $exception) {
-                report($exception);
-                $failures[] = [
-                    'filename' => $this->uploadFilename($upload),
-                    'message' => 'The file could not be uploaded.',
-                ];
-            }
-        }
-
-        $failed = count($failures);
-        $total = count($uploads);
-        $this->reset('directMedia');
-
-        if ($added > 0) {
-            $this->page = 1;
-        }
-
-        $this->loadLibrary();
-        if ($added > 0) {
-            $this->refreshStorageOverviewAfterMutation();
-        }
-
-        if ($failures !== []) {
-            $details = array_map(
-                static fn (array $failure): string => $failure['filename'].' — '.$failure['message'],
-                array_slice($failures, 0, 4),
-            );
-            if ($failed > 4) {
-                $details[] = '+'.($failed - 4).' more';
-            }
-
-            $notification = Notification::make()
-                ->title(($added + $duplicates) > 0 ? 'Upload completed with issues' : 'Upload failed')
-                ->body(implode("\n", $details));
-
-            if (($added + $duplicates) > 0) {
-                $notification->warning();
-            } else {
-                $notification->danger();
-            }
-
-            $notification->send();
-        } elseif ($added > 0) {
-            Notification::make()
-                ->title($total === 1 ? 'File uploaded' : 'Files uploaded')
-                ->body($this->directUploadSummary($total, $added, $duplicates, 0))
-                ->success()
-                ->send();
-        } elseif ($duplicates > 0) {
-            Notification::make()
-                ->title('Already in Storage')
-                ->body($total === 1 ? null : $duplicates.' files already exist in Storage')
-                ->info()
-                ->send();
-        }
-
-        return [
-            'summary' => $this->directUploadSummary($total, $added, $duplicates, $failed),
-            'added' => $added,
-            'duplicates' => $duplicates,
-            'failed' => $failed,
-        ];
-    }
-
-    public function setViewMode(string $mode): void
-    {
-        if (! in_array($mode, self::VIEW_MODES, true)) {
-            return;
-        }
-
-        $this->normalizeSelection();
-        $this->viewMode = $mode;
-        Cookie::queue(
-            self::VIEW_COOKIE,
-            $mode,
-            self::VIEW_COOKIE_MINUTES,
-            '/admin',
-            null,
-            null,
-            true,
-            false,
-            'lax',
+        app(AdminNotifier::class)->notification(
+            title: 'Storage measurement refreshed',
+            status: 'success',
         );
+    }
+
+    #[On('storage-reclaimed')]
+    public function refreshAfterStorageReclaim(): void
+    {
+        $this->loadStorageOverview();
+    }
+
+    /** One canonical Storage upload result, both for the header/mailbox and inline status. */
+    public function notifyDirectMediaBatch(int $added, int $duplicates, int $failed, string $details = ''): string
+    {
+        $errors = trim($details) !== '' ? preg_split('/\\r?\\n/', trim($details)) : [];
+
+        return app(AdminMediaUploadFeedback::class)->batch(
+            $added, $duplicates, $failed, is_array($errors) ? $errors : [], 'storage',
+        );
+    }
+
+    /** Refresh the existing Storage library after canonical resumable ingest. */
+    public function refreshAfterResumableMediaUpload(): void
+    {
+        $this->page = 1;
+        $this->loadLibrary();
+        $this->refreshStorageOverviewAfterMutation();
     }
 
     public function toggleAssetSelection(int $assetId): void
@@ -379,7 +289,7 @@ final class ListMediaAssets extends Page
     {
         $action = Action::make('edit')
             ->label('Edit')
-            ->modalHeading(fn (array $arguments): string => 'Edit '.(string) $this->actionAsset($arguments)->getAttribute('original_filename'))
+            ->modalHeading('Edit file')
             ->fillForm(fn (array $arguments): array => $this->editFormData($this->actionAsset($arguments)))
             ->schema($this->mediaEditSchema())
             ->action(function (array $data, array $arguments): void {
@@ -394,22 +304,20 @@ final class ListMediaAssets extends Page
         $action = Action::make('delete')
             ->label('Delete')
             ->color('danger')
-            ->modalContent(fn (array $arguments): View => view(
-                'filament.resources.media-assets.partials.delete-dialog',
-                $this->deleteDialogData($this->actionAsset($arguments)),
-            ))
-            ->action(function (Action $action, array $arguments): void {
-                if (! $this->deleteAsset($this->actionAsset($arguments))) {
+            ->fillForm(fn (array $arguments): array => $this->deleteAssetFormData($this->assetReferences($this->actionAsset($arguments))))
+            ->schema(fn (array $arguments): array => $this->deleteAssetSchema($this->actionAsset($arguments)))
+            ->action(function (Action $action, array $data, array $arguments): void {
+                if (! $this->deleteAsset($this->actionAsset($arguments), $data)) {
                     $action->halt();
                 }
             });
 
         return AdminDialog::confirm(
             $action,
-            fn (array $arguments): string => 'Delete '.(string) $this->actionAsset($arguments)->getAttribute('original_filename').'?',
+            'Delete file?',
+            description: null, // The schema always describes the affected file and references.
             submitLabel: 'Delete',
             danger: true,
-            size: AdminDialogSize::Default,
         );
     }
 
@@ -418,26 +326,51 @@ final class ListMediaAssets extends Page
         $action = Action::make('deleteSelected')
             ->label('Delete selected')
             ->color('danger')
-            ->modalContent(fn (): View => view(
-                'filament.resources.media-assets.partials.delete-selected-dialog',
-                $this->deleteSelectedDialogData(),
-            ))
-            ->action(function (): void {
+            ->fillForm(fn (): array => $this->deleteSelectedFormData())
+            ->schema(fn (): array => $this->deleteSelectedSchema())
+            ->action(function (array $data): void {
                 $this->normalizeSelection();
                 $ids = $this->selectedAssets;
+                if (! hash_equals(
+                    $this->selectedFilesSnapshot($ids),
+                    (string) ($data['selection_snapshot'] ?? ''),
+                )) {
+                    throw ValidationException::withMessages([
+                        'media' => 'The selected Storage files changed. Reopen Delete to review them.',
+                    ]);
+                }
                 if ($ids === []) {
-                    Notification::make()->title('No files selected')->warning()->send();
+                    app(AdminNotifier::class)->notification(
+                        title: 'No files selected',
+                        status: 'warning',
+                    );
 
                     return;
                 }
 
-                /** @var EloquentCollection<int, MediaAsset> $records */
-                $records = MediaAsset::query()->whereIn('id', $ids)->get();
-                $recordsById = $records->keyBy(static fn (MediaAsset $asset): int => (int) $asset->getKey());
+                $catalog = app(MediaReferenceCatalog::class);
+                $recordsById = $this->selectedReferenceRecords($ids, $catalog);
+
+                // Review every file BEFORE starting the batch. Deleting one
+                // selected Artwork can legitimately remove an additional
+                // reference from a later file in the same batch.
+                $optionsById = [];
+                foreach ($ids as $id) {
+                    $asset = $recordsById->get($id);
+                    if (! $asset instanceof MediaAsset) {
+                        continue;
+                    }
+                    $optionsById[$id] = $this->deletionOptionsFromConfirmedForm($catalog->references($asset, $ids), [
+                        'reference_snapshot' => $data['reference_snapshots'][$id] ?? null,
+                        'delete_artworks' => $data['delete_artworks'][$id] ?? [],
+                    ]);
+                }
+
                 $service = app(MediaAssetEditorialService::class);
                 $deleted = 0;
                 $failed = [];
                 $remaining = [];
+                $confirmedChoices = [];
 
                 foreach ($ids as $id) {
                     $asset = $recordsById->get($id);
@@ -449,8 +382,13 @@ final class ListMediaAssets extends Page
                     }
 
                     try {
-                        $service->delete($asset);
-                        $deleted++;
+                        $options = $optionsById[$id];
+                        if ($service->delete($asset, $options)) {
+                            $deleted++;
+                            if ($options->reviewedPrimaryArtworkIds !== []) {
+                                $confirmedChoices[] = $options;
+                            }
+                        }
                     } catch (Throwable $exception) {
                         if (! $exception instanceof ValidationException) {
                             report($exception);
@@ -471,39 +409,61 @@ final class ListMediaAssets extends Page
                     }
                 }
 
+                $preferenceSaved = true;
+                if ($confirmedChoices !== []) {
+                    $preferenceSaved = $this->rememberArtworkDeletionChoice(new MediaDeletionOptions(
+                        deleteArtworkIds: array_merge(...array_map(
+                            static fn (MediaDeletionOptions $choice): array => $choice->deleteArtworkIds,
+                            $confirmedChoices,
+                        )),
+                        reviewedPrimaryArtworkIds: array_merge(...array_map(
+                            static fn (MediaDeletionOptions $choice): array => $choice->reviewedPrimaryArtworkIds ?? [],
+                            $confirmedChoices,
+                        )),
+                    ));
+                }
+
                 $this->selectedAssets = $this->normalizeSelectedAssets($remaining);
                 $this->loadLibrary();
                 if ($deleted > 0) {
                     $this->refreshStorageOverviewAfterMutation();
                 }
 
-                if ($failed !== []) {
+                if ($failed !== [] || ! $preferenceSaved) {
                     $details = array_slice(array_values(array_unique($failed)), 0, 4);
                     if (count($failed) > 4) {
                         $details[] = '+'.(count($failed) - 4).' more';
                     }
+                    if (! $preferenceSaved) {
+                        $details[] = 'The deletion preference could not be saved.';
+                    }
 
-                    Notification::make()
-                        ->title('Some selected files need attention')
-                        ->body($deleted.' deleted. '.implode(' ', $details))
-                        ->warning()
-                        ->send();
+                    app(AdminNotifier::class)->notification(
+                        title: 'Some selected files need attention',
+                        body: $deleted.' deleted. '.implode(' ', $details),
+                        status: 'warning',
+                        activity: $deleted > 0
+                            ? AdminNotificationActivity::ActionSummary
+                            : AdminNotificationActivity::Canonical,
+                    );
 
                     return;
                 }
 
-                Notification::make()
-                    ->title('Selected files deleted')
-                    ->success()
-                    ->send();
+                if ($deleted > 0) {
+                    app(AdminNotifier::class)->notification(
+                        title: 'Selected files deleted',
+                        status: 'success',
+                    );
+                }
             });
 
         return AdminDialog::confirm(
             $action,
-            'Delete selected files?',
+            'Delete files?',
+            description: null, // The schema always describes the selection and affected references.
             submitLabel: 'Delete',
             danger: true,
-            size: AdminDialogSize::Default,
         );
     }
 
@@ -519,6 +479,54 @@ final class ListMediaAssets extends Page
         $this->capacity = $overview['capacity'];
         $this->storageBreakdown = $overview['breakdown'];
         $this->storageAttention = $overview['attention'];
+
+        if ($measure) {
+            $this->notifyMeasuredStorageCondition();
+        }
+    }
+
+    private function notifyMeasuredStorageCondition(): void
+    {
+        $status = (string) ($this->capacity['status'] ?? '');
+        if (! in_array($status, ['near_capacity', 'full', 'unavailable'], true)) {
+            return;
+        }
+
+        $actor = auth()->user();
+        if (! $actor instanceof User) {
+            return;
+        }
+
+        $percent = $this->capacity['percent'] ?? null;
+        $body = match ($status) {
+            'near_capacity' => is_numeric($percent)
+                ? 'Site storage is at '.rtrim(rtrim(number_format((float) $percent, 1), '0'), '.').'% of the configured allowance.'
+                : 'Site storage is nearing the configured allowance.',
+            'full' => 'The site storage allowance is full. New uploads can be blocked until storage is reclaimed or the allowance is increased.',
+            default => 'The site storage allowance or current usage could not be measured reliably.',
+        };
+
+        try {
+            app(AdminNotifier::class)->notification(
+                user: $actor,
+                sourceId: 'storage-capacity:'.$status,
+                title: match ($status) {
+                    'near_capacity' => 'Storage nearing capacity',
+                    'full' => 'Storage allowance full',
+                    default => 'Storage measurement unavailable',
+                },
+                body: $body,
+                status: $status === 'near_capacity' ? 'warning' : 'danger',
+                context: [
+                    'type' => 'storage.capacity_'.$status,
+                    'action_url' => MediaAssetResource::getUrl('index'),
+                    'action_label' => 'Open Storage',
+                ],
+                activity: AdminNotificationActivity::Independent,
+            );
+        } catch (Throwable $notificationException) {
+            report($notificationException);
+        }
     }
 
     private function refreshStorageOverviewAfterMutation(): void
@@ -543,6 +551,7 @@ final class ListMediaAssets extends Page
         $this->page = min($this->page, $this->pages);
 
         $catalog->eagerLoad($query);
+        $query->with('variants');
 
         /** @var EloquentCollection<int, MediaAsset> $records */
         $records = $this->orderResults($query)
@@ -551,11 +560,7 @@ final class ListMediaAssets extends Page
 
         $this->assets = $records->map(function (MediaAsset $asset) use ($catalog): array {
             /** @var MediaVariant|null $thumbnail */
-            $thumbnail = $asset->getRelationValue('variants')->first(static function (MediaVariant $variant): bool {
-                return $variant->getAttribute('variant_kind') === MediaIngestService::THUMBNAIL_KIND
-                    && $variant->getAttribute('transform_profile') === MediaIngestService::TRANSFORM_PROFILE
-                    && $variant->getAttribute('state') === 'available';
-            });
+            $thumbnail = MediaPreviewVariant::preview($asset);
             $references = $catalog->references($asset);
             $mime = (string) $asset->getAttribute('mime_type');
             $createdAt = $asset->getAttribute('created_at');
@@ -613,6 +618,10 @@ final class ListMediaAssets extends Page
                     ->orWhere('alt_text', 'ilike', '%'.$term.'%')
                     ->orWhere('credit', 'ilike', '%'.$term.'%')
                     ->orWhere('copyright_notice', 'ilike', '%'.$term.'%')
+                    ->orWhere('file_creator', 'ilike', '%'.$term.'%')
+                    ->orWhere('file_rights_holder', 'ilike', '%'.$term.'%')
+                    ->orWhere('rights_usage_terms', 'ilike', '%'.$term.'%')
+                    ->orWhere('license_inquiry_url', 'ilike', '%'.$term.'%')
                     ->orWhere('mime_type', 'ilike', '%'.$term.'%');
             });
         }
@@ -757,46 +766,6 @@ final class ListMediaAssets extends Page
         return in_array($pageSize, self::PAGE_SIZES, true) ? $pageSize : self::DEFAULT_PAGE_SIZE;
     }
 
-    private function uploadFilename(TemporaryUploadedFile $upload): string
-    {
-        return basename(str_replace('\\', '/', $upload->getClientOriginalName()));
-    }
-
-    private function uploadValidationMessage(ValidationException $exception): string
-    {
-        $message = collect($exception->errors())->flatten()->first();
-
-        return is_string($message) ? $message : 'The file could not be uploaded.';
-    }
-
-    private function directUploadSummary(int $total, int $added, int $duplicates, int $failed): string
-    {
-        if ($total === 1) {
-            if ($added === 1) {
-                return '1 file added to Storage';
-            }
-
-            if ($duplicates === 1) {
-                return 'Already in Storage';
-            }
-
-            return '1 failed';
-        }
-
-        $parts = [];
-        if ($added > 0) {
-            $parts[] = $added.' '.($added === 1 ? 'file' : 'files').' added'.($duplicates === 0 && $failed === 0 ? ' to Storage' : '');
-        }
-        if ($duplicates > 0) {
-            $parts[] = $duplicates.' already in Storage';
-        }
-        if ($failed > 0) {
-            $parts[] = $failed.' failed';
-        }
-
-        return implode(' · ', $parts);
-    }
-
     private function validationMessage(ValidationException $exception): string
     {
         $message = collect($exception->errors())->flatten()->first();
@@ -812,10 +781,11 @@ final class ListMediaAssets extends Page
                 ->schema([
                     TextInput::make('alt_text')
                         ->label('Default ALT text')
-                        ->helperText('For images, describe the content and function. Individual usages may override this text.')
+                        ->hint(AdminHelp::make('ALT text help', 'A description for screen readers. It describes the actual photograph or video, not copyright.'))
                         ->maxLength(500)
                         ->nullable(),
                     TextInput::make('credit')
+                        ->hint(AdminHelp::make('Credit help', 'Visible attribution to the photographer or another contributor, for example: Photo: Jane Example. This is not the legal copyright notice.'))
                         ->maxLength(240)
                         ->nullable(),
                 ])
@@ -824,20 +794,44 @@ final class ListMediaAssets extends Page
                 ->schema([
                     Select::make('copyright_notice_mode')
                         ->label('Copyright notice')
+                        ->hint(AdminHelp::make('Copyright help', 'Legal notice about rights in this media file. Inherit the General default, enter an asset-specific notice, or intentionally display none.'))
                         ->options([
                             MediaAsset::COPYRIGHT_INHERIT => 'Inherit General default',
                             MediaAsset::COPYRIGHT_OVERRIDE => 'Use asset override',
                             MediaAsset::COPYRIGHT_NONE => 'No notice',
                         ])
-                        ->required()
-                        ->helperText('Inheritance is explicit. No notice suppresses the General default for this file.'),
+                        ->required(),
                     Textarea::make('copyright_notice')
                         ->label('Asset copyright override')
                         ->maxLength(500)
                         ->nullable()
-                        ->helperText('Used only when Copyright notice is set to Use asset override.')
                         ->columnSpanFull(),
                 ]),
+            AdminForm::section('Image rights and licensing')
+                ->schema([
+                    TextInput::make('file_creator')
+                        ->label('Photographer / file creator')
+                        ->hint(AdminHelp::make('File creator help', 'Who made this particular photograph or video? They may be different from the artist who made the depicted artwork.'))
+                        ->maxLength(240)
+                        ->nullable(),
+                    TextInput::make('file_rights_holder')
+                        ->label('Photo rights holder')
+                        ->hint(AdminHelp::make('Photo rights holder help', 'The person or organization entitled to license the photograph. This is not necessarily the photographer or artist.'))
+                        ->maxLength(240)
+                        ->nullable(),
+                    Textarea::make('rights_usage_terms')
+                        ->label('Specific usage terms')
+                        ->hint(AdminHelp::make('Usage terms help', 'Record permission details or restrictions agreed for this media file. Leave empty if none are specified.'))
+                        ->rows(3)
+                        ->nullable(),
+                    TextInput::make('license_inquiry_url')
+                        ->label('License / rights inquiry URL')
+                        ->hint(AdminHelp::make('License URL help', 'An optional HTTPS address where visitors can request rights information. It does not grant a license automatically.'))
+                        ->url()
+                        ->maxLength(2048)
+                        ->nullable(),
+                ])
+                ->columns(2),
         ];
     }
 
@@ -849,21 +843,34 @@ final class ListMediaAssets extends Page
             'credit' => $asset->getAttribute('credit'),
             'copyright_notice_mode' => $asset->getAttribute('copyright_notice_mode') ?: MediaAsset::COPYRIGHT_INHERIT,
             'copyright_notice' => $asset->getAttribute('copyright_notice'),
+            'file_creator' => $asset->getAttribute('file_creator'),
+            'file_rights_holder' => $asset->getAttribute('file_rights_holder'),
+            'rights_usage_terms' => $asset->getAttribute('rights_usage_terms'),
+            'license_inquiry_url' => $asset->getAttribute('license_inquiry_url'),
         ];
     }
 
     /** @param array<string, mixed> $data */
     private function saveMetadata(MediaAsset $asset, array $data): void
     {
-        app(MediaAssetEditorialService::class)->updateMetadata($asset, [
+        $updated = app(MediaAssetEditorialService::class)->updateMetadata($asset, [
             'alt_text' => $data['alt_text'] ?? null,
             'credit' => $data['credit'] ?? null,
             'copyright_notice_mode' => $data['copyright_notice_mode'] ?? MediaAsset::COPYRIGHT_INHERIT,
             'copyright_notice' => $data['copyright_notice'] ?? null,
+            'file_creator' => $data['file_creator'] ?? null,
+            'file_rights_holder' => $data['file_rights_holder'] ?? null,
+            'rights_usage_terms' => $data['rights_usage_terms'] ?? null,
+            'license_inquiry_url' => $data['license_inquiry_url'] ?? null,
         ]);
 
         $this->loadLibrary();
-        Notification::make()->title('File metadata saved')->success()->send();
+        if ($updated->wasChanged()) {
+            app(AdminNotifier::class)->notification(
+                title: 'File metadata saved',
+                status: 'success',
+            );
+        }
     }
 
     /**
@@ -903,7 +910,7 @@ final class ListMediaAssets extends Page
             ->iconButton()
             ->color('gray')
             ->extraAttributes(['class' => 'admin-dialog__header-action'])
-            ->modalHeading(fn (): string => 'Edit '.(string) $this->assetById($assetId)->getAttribute('original_filename'))
+            ->modalHeading('Edit file')
             ->fillForm(fn (): array => $this->editFormData($this->assetById($assetId)))
             ->schema($this->mediaEditSchema())
             ->action(function (array $data) use ($assetId): void {
@@ -931,12 +938,10 @@ final class ListMediaAssets extends Page
             ->iconButton()
             ->color('danger')
             ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
-            ->modalContent(fn (): View => view(
-                'filament.resources.media-assets.partials.delete-dialog',
-                $this->deleteDialogData($this->assetById($assetId)),
-            ))
-            ->action(function (Action $action) use ($assetId): void {
-                if (! $this->deleteAsset($this->assetById($assetId))) {
+            ->fillForm(fn (): array => $this->deleteAssetFormData($this->assetReferences($this->assetById($assetId))))
+            ->schema(fn (): array => $this->deleteAssetSchema($this->assetById($assetId)))
+            ->action(function (Action $action, array $data) use ($assetId): void {
+                if (! $this->deleteAsset($this->assetById($assetId), $data)) {
                     $action->halt();
                 }
             })
@@ -944,19 +949,25 @@ final class ListMediaAssets extends Page
 
         return AdminDialog::confirm(
             $action,
-            fn (): string => 'Delete '.(string) $this->assetById($assetId)->getAttribute('original_filename').'?',
+            'Delete file?',
+            description: null, // The schema always describes the affected file and references.
             submitLabel: 'Delete',
             danger: true,
-            size: AdminDialogSize::Default,
         );
     }
 
-    private function deleteAsset(MediaAsset $asset): bool
+    /** @param array<string, mixed> $data */
+    private function deleteAsset(MediaAsset $asset, array $data): bool
     {
         $assetId = (int) $asset->getKey();
+        $preferenceSaved = true;
 
         try {
-            app(MediaAssetEditorialService::class)->delete($asset);
+            $options = $this->deletionOptionsFromConfirmedForm($this->assetReferences($asset), $data);
+            $changed = app(MediaAssetEditorialService::class)->delete($asset, $options);
+            if ($changed && $options->reviewedPrimaryArtworkIds !== []) {
+                $preferenceSaved = $this->rememberArtworkDeletionChoice($options);
+            }
         } catch (Throwable $exception) {
             if (! $exception instanceof ValidationException) {
                 report($exception);
@@ -967,22 +978,39 @@ final class ListMediaAssets extends Page
                 $this->removeSelection($assetId);
                 $this->loadLibrary();
                 $this->refreshStorageOverviewAfterMutation();
-                Notification::make()
-                    ->title('File cleanup failed')
-                    ->body('The file was removed from Storage, but stored file cleanup could not be completed.')
-                    ->danger()
-                    ->send();
+                $actor = auth()->user();
+                if ($actor instanceof User) {
+                    try {
+                        app(AdminNotifier::class)->notification(
+                            user: $actor,
+                            sourceId: 'media-cleanup:asset-'.$assetId,
+                            title: 'File cleanup failed',
+                            body: 'The file was removed from Storage, but stored file cleanup could not be completed.',
+                            status: 'danger',
+                            context: [
+                                'type' => 'media.cleanup_failure',
+                                'action_url' => MediaAssetResource::getUrl('index'),
+                                'action_label' => 'Open Storage',
+                                'entity_type' => 'media_asset',
+                                'entity_id' => $assetId,
+                            ],
+                            activity: AdminNotificationActivity::ActionSummary,
+                        );
+                    } catch (Throwable $notificationException) {
+                        report($notificationException);
+                    }
+                }
 
                 return true;
             }
 
-            Notification::make()
-                ->title('File not deleted')
-                ->body($exception instanceof ValidationException
+            app(AdminNotifier::class)->notification(
+                title: 'File not deleted',
+                body: $exception instanceof ValidationException
                     ? $this->validationMessage($exception)
-                    : 'The file could not be deleted.')
-                ->danger()
-                ->send();
+                    : 'The file could not be deleted.',
+                status: 'danger',
+            );
 
             return false;
         }
@@ -990,64 +1018,281 @@ final class ListMediaAssets extends Page
         $this->removeSelection($assetId);
         $this->loadLibrary();
         $this->refreshStorageOverviewAfterMutation();
-        Notification::make()->title('File deleted')->success()->send();
+        if ($changed) {
+            app(AdminNotifier::class)->notification(
+                title: $preferenceSaved ? 'File deleted' : 'File deleted; preference not saved',
+                body: $preferenceSaved ? null : 'The deletion preference could not be saved.',
+                status: $preferenceSaved ? 'success' : 'warning',
+                activity: $preferenceSaved
+                    ? AdminNotificationActivity::Canonical
+                    : AdminNotificationActivity::ActionSummary,
+            );
+        }
 
         return true;
     }
 
-    /** @return array{references:list<array{type:string,label:string,url:?string}>} */
-    private function deleteDialogData(MediaAsset $asset): array
+    /**
+     * Referenced Artworks are listed using their existing catalog labels.
+     * Only a primary Artwork reference receives a nested deletion checkbox.
+     * Other references, including Journal/Custom Page/Hero, are always
+     * removed as references rather than deleting their owning content.
+     *
+     * @return list<mixed>
+     */
+    private function deleteAssetSchema(MediaAsset $asset): array
     {
-        return ['references' => $this->assetReferences($asset)];
+        $references = $this->assetReferences($asset);
+        $schema = [
+            Text::make($references === []
+                ? 'The file and generated variants will be removed.'
+                : 'Deleting this file will also remove the following media references.'),
+        ];
+
+        array_push($schema, ...$this->deletionReferenceFields($references, 'delete_artworks'));
+
+        $schema[] = Hidden::make('reference_snapshot');
+
+        return $schema;
     }
 
-    /** @return list<array{type:string,label:string,url:?string}> */
+    /**
+     * One reference/checkbox layout for single and bulk Storage deletion.
+     *
+     * @param  list<array<string,mixed>>  $references
+     * @return list<mixed>
+     */
+    private function deletionReferenceFields(array $references, string $checkboxPath): array
+    {
+        $fields = [];
+        $artworkIds = array_unique(array_filter(
+            array_column($references, 'primary_artwork_id'),
+            static fn (mixed $id): bool => is_int($id) && $id > 0,
+        ));
+        $artworkCheckboxLabel = count($artworkIds) > 1
+            ? 'Also delete Artwork(s)'
+            : 'Also delete Artwork';
+
+        foreach ($references as $reference) {
+            $row = [
+                Text::make(new HtmlString(
+                    '<strong>'.e($reference['type']).'</strong> <span>'.e($reference['label']).'</span>',
+                )),
+            ];
+
+            if (is_string($reference['impact'] ?? null) && $reference['impact'] !== '') {
+                $row[] = Text::make('Effect: '.$reference['impact']);
+            }
+
+            $artworkId = $reference['primary_artwork_id'] ?? null;
+            if (is_int($artworkId) && $artworkId > 0) {
+                $row[] = Checkbox::make($checkboxPath.'.'.$artworkId)
+                    ->label($artworkCheckboxLabel);
+            }
+            $fields[] = Group::make($row);
+        }
+
+        return $fields;
+    }
+
+    /** @return list<mixed> */
+    private function deleteSelectedSchema(): array
+    {
+        $ids = $this->normalizeSelectedAssets($this->selectedAssets);
+        $catalog = app(MediaReferenceCatalog::class);
+        $records = $this->selectedReferenceRecords($ids, $catalog);
+        $schema = [Text::make(count($ids).' selected files. Changes to referenced content are listed below.')];
+
+        foreach ($ids as $id) {
+            $asset = $records->get($id);
+            if (! $asset instanceof MediaAsset) {
+                continue;
+            }
+            $references = $catalog->references($asset, $ids);
+            $row = [
+                Text::make(new HtmlString('<strong>'.e((string) $asset->getAttribute('original_filename')).'</strong>')),
+            ];
+            if ($references === []) {
+                $row[] = Text::make('No content references.');
+            } else {
+                array_push($row, ...$this->deletionReferenceFields($references, 'delete_artworks.'.$id));
+            }
+            $row[] = Hidden::make('reference_snapshots.'.$id);
+            $schema[] = Group::make($row);
+        }
+        $schema[] = Hidden::make('selection_snapshot');
+
+        return $schema;
+    }
+
+    /** @return array<string,mixed> */
+    private function deleteSelectedFormData(): array
+    {
+        $ids = $this->normalizeSelectedAssets($this->selectedAssets);
+        $catalog = app(MediaReferenceCatalog::class);
+        $records = $this->selectedReferenceRecords($ids, $catalog);
+        $choices = [];
+        $snapshots = [];
+        foreach ($ids as $id) {
+            $asset = $records->get($id);
+            if (! $asset instanceof MediaAsset) {
+                continue;
+            }
+            $form = $this->deleteAssetFormData($catalog->references($asset, $ids));
+            $choices[$id] = $form['delete_artworks'];
+            $snapshots[$id] = $form['reference_snapshot'];
+        }
+
+        return [
+            'delete_artworks' => $choices,
+            'reference_snapshots' => $snapshots,
+            'selection_snapshot' => $this->selectedFilesSnapshot($ids),
+        ];
+    }
+
+    /** @param list<int> $ids */
+    private function selectedFilesSnapshot(array $ids): string
+    {
+        sort($ids);
+
+        return hash('sha256', json_encode($ids, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $references
+     * @return array<string,mixed>
+     */
+    private function deleteAssetFormData(array $references): array
+    {
+        $default = (bool) auth()->user()?->getAttribute('storage_delete_related_artworks');
+        $checked = [];
+        foreach ($references as $reference) {
+            $id = $reference['primary_artwork_id'] ?? null;
+            if (is_int($id) && $id > 0) {
+                $checked[$id] = $default;
+            }
+        }
+
+        return [
+            'delete_artworks' => $checked,
+            'reference_snapshot' => $this->referenceSnapshot($references),
+        ];
+    }
+
+    /**
+     * Validate the exact references the artist reviewed, not merely a posted
+     * checkbox name. The media owner then rechecks primary Artwork IDs again
+     * inside its locked deletion transaction.
+     *
+     * @param  list<array<string,mixed>>  $references
+     * @param  array<string,mixed>  $data
+     */
+    private function deletionOptionsFromConfirmedForm(array $references, array $data): MediaDeletionOptions
+    {
+        $snapshot = $data['reference_snapshot'] ?? null;
+        if (! is_string($snapshot)
+            || ! hash_equals($this->referenceSnapshot($references), $snapshot)) {
+            throw ValidationException::withMessages([
+                'media' => 'The media references changed. Reopen Delete to review the affected content.',
+            ]);
+        }
+
+        $primaryIds = [];
+        foreach ($references as $reference) {
+            $id = $reference['primary_artwork_id'] ?? null;
+            if (is_int($id) && $id > 0) {
+                $primaryIds[] = $id;
+            }
+        }
+        $primaryIds = array_values(array_unique($primaryIds));
+        sort($primaryIds);
+
+        $selected = $data['delete_artworks'] ?? [];
+        if (! is_array($selected)) {
+            throw ValidationException::withMessages(['media' => 'Invalid Artwork deletion choices.']);
+        }
+        $deleteIds = [];
+        foreach ($selected as $id => $checked) {
+            if (! is_numeric($id) || ! in_array((int) $id, $primaryIds, true)
+                || ! is_bool($checked)) {
+                throw ValidationException::withMessages(['media' => 'Invalid Artwork deletion choices.']);
+            }
+            if ($checked) {
+                $deleteIds[] = (int) $id;
+            }
+        }
+        sort($deleteIds);
+
+        return new MediaDeletionOptions(
+            deleteArtworkIds: $deleteIds,
+            reviewedPrimaryArtworkIds: $primaryIds,
+        );
+    }
+
+    /** @param list<array<string, mixed>> $references */
+    private function referenceSnapshot(array $references): string
+    {
+        $identities = array_map(
+            static fn (array $reference): string => json_encode($reference, JSON_THROW_ON_ERROR),
+            $references,
+        );
+        sort($identities, SORT_STRING);
+
+        return hash('sha256', json_encode($identities, JSON_THROW_ON_ERROR));
+    }
+
+    private function rememberArtworkDeletionChoice(MediaDeletionOptions $options): bool
+    {
+        // A mixed selection has a conservative unchecked default next time.
+        $remember = $options->deleteArtworkIds !== []
+            && count($options->deleteArtworkIds) === count($options->reviewedPrimaryArtworkIds ?? []);
+
+        $user = auth()->user();
+        if (! $user instanceof User
+            || (bool) $user->getAttribute('storage_delete_related_artworks') === $remember) {
+            return true;
+        }
+
+        try {
+            User::query()->whereKey($user->getKey())->update([
+                'storage_delete_related_artworks' => $remember,
+            ]);
+            $user->setAttribute('storage_delete_related_artworks', $remember);
+
+            return true;
+        } catch (Throwable $exception) {
+            // The caller reports the preference failure in the single result
+            // of the already committed deletion, without losing its Activity.
+            report($exception);
+
+            return false;
+        }
+    }
+
+    /**
+     * Each dialog phase uses a fresh Catalog and one batch of reference
+     * relations. Never reuse the preview snapshot during confirmation.
+     *
+     * @param  list<int>  $ids
+     * @return EloquentCollection<int, MediaAsset>
+     */
+    private function selectedReferenceRecords(array $ids, MediaReferenceCatalog $catalog): EloquentCollection
+    {
+        $query = MediaAsset::query()->whereIn('id', $ids);
+        $catalog->eagerLoad($query);
+
+        return $query->get()->keyBy('id');
+    }
+
+    /** @return list<array<string,mixed>> */
     private function assetReferences(MediaAsset $asset): array
     {
         $catalog = app(MediaReferenceCatalog::class);
         $catalog->loadAssetReferences($asset);
 
-        return $catalog->references($asset);
+        return $catalog->references($asset, [(int) $asset->getKey()]);
     }
 
-    /** @return array{selectedCount:int,referencedFileCount:int,referenceCount:int,references:list<array{filename:string,type:string,label:string}>} */
-    private function deleteSelectedDialogData(): array
-    {
-        $ids = $this->normalizeSelectedAssets($this->selectedAssets);
-        /** @var EloquentCollection<int, MediaAsset> $records */
-        $records = MediaAsset::query()->whereIn('id', $ids)->get();
-        $catalog = app(MediaReferenceCatalog::class);
-        $referencedFileCount = 0;
-        $references = [];
-
-        foreach ($records as $asset) {
-            $catalog->loadAssetReferences($asset);
-            $assetReferences = $catalog->references($asset);
-            if ($assetReferences !== []) {
-                $referencedFileCount++;
-            }
-
-            foreach ($assetReferences as $reference) {
-                $references[] = [
-                    'filename' => (string) $asset->getAttribute('original_filename'),
-                    'type' => $reference['type'],
-                    'label' => $reference['label'],
-                ];
-            }
-        }
-
-        return [
-            'selectedCount' => $records->count(),
-            'referencedFileCount' => $referencedFileCount,
-            'referenceCount' => count($references),
-            'references' => $references,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed>
-     */
     private function previewDialogData(array $arguments): array
     {
         $asset = $this->actionAsset($arguments);
@@ -1076,6 +1321,14 @@ final class ListMediaAssets extends Page
                 'credit' => (string) ($asset->getAttribute('credit') ?? ''),
                 'copyright_notice' => (string) ($asset->effectiveCopyrightNotice() ?? ''),
                 'copyright_source' => $asset->copyrightNoticeSourceLabel(),
+                'file_creator' => (string) ($asset->getAttribute('file_creator') ?? ''),
+                'file_rights_holder' => (string) ($asset->getAttribute('file_rights_holder') ?? ''),
+                'rights_usage_terms' => (string) ($asset->getAttribute('rights_usage_terms') ?? ''),
+                'license_inquiry_url' => (string) ($asset->getAttribute('license_inquiry_url') ?? ''),
+                'rights_file_status' => MediaTypePolicy::isImage($mime)
+                    ? app(MediaRightsPublicationSelections::class)
+                        ->workingAssetReadiness($asset)['label']
+                    : null,
                 'dimensions' => $asset->getAttribute('width') && $asset->getAttribute('height')
                     ? $asset->getAttribute('width').'×'.$asset->getAttribute('height')
                     : '—',
@@ -1097,15 +1350,15 @@ final class ListMediaAssets extends Page
             return $bytes.' B';
         }
         if ($bytes < 1024 * 1024) {
-            return number_format($bytes / 1024, 1).' KB';
+            return RegionalFormats::adminNumber($bytes / 1024, 1).' KB';
         }
         if ($bytes < 1024 * 1024 * 1024) {
-            return number_format($bytes / (1024 * 1024), 1).' MB';
+            return RegionalFormats::adminNumber($bytes / (1024 * 1024), 1).' MB';
         }
         if ($bytes < 1024 * 1024 * 1024 * 1024) {
-            return number_format($bytes / (1024 * 1024 * 1024), 2).' GB';
+            return RegionalFormats::adminNumber($bytes / (1024 * 1024 * 1024), 2).' GB';
         }
 
-        return number_format($bytes / (1024 * 1024 * 1024 * 1024), 2).' TB';
+        return RegionalFormats::adminNumber($bytes / (1024 * 1024 * 1024 * 1024), 2).' TB';
     }
 }

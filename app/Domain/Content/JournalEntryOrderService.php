@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\BlogPost;
-use App\Models\Exhibition;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -18,10 +17,10 @@ final class JournalEntryOrderService
     /**
      * Reserve the first canonical position for a newly-created Journal entry.
      *
-     * Journal lists are editorial timelines: new drafts/exhibitions should open
-     * at the top, while the explicit Move up/down controls remain the manual
-     * override afterwards. Existing rows are normalized through temporary
-     * positions first so the unique (site_section_id, position) indexes are
+     * Blog lists are editorial timelines: new drafts open at the top,
+     * while Move up/down remains a manual override. Existing rows are
+     * normalized through temporary positions first so the unique
+     * (site_section_id, position) indexes are
      * never violated and the sequence stays contiguous.
      */
     public function nextPosition(Model $model, int $siteSectionId): int
@@ -63,15 +62,36 @@ final class JournalEntryOrderService
 
     public function canMove(Model $record, string $direction): bool
     {
-        $this->assertSupported($record);
         $this->assertDirection($direction);
-        $ids = $record->newQuery()
-            ->where('site_section_id', $this->sectionId($record))
-            ->orderBy('position')->orderBy('id')
-            ->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-        $index = array_search((int) $record->getKey(), $ids, true);
 
-        return $index !== false && ($direction === 'up' ? $index > 0 : $index < count($ids) - 1);
+        return $this->movementAvailability($record)[$direction];
+    }
+
+    /** @return array{up:bool,down:bool} */
+    public function movementAvailability(Model $record): array
+    {
+        $this->assertSupported($record);
+        $scope = $record->newQuery()->where('site_section_id', $this->sectionId($record));
+        $fresh = (clone $scope)->whereKey($record->getKey())->first(['id', 'position']);
+        if ($fresh === null) {
+            return ['up' => false, 'down' => false];
+        }
+
+        // Availability is a read of the current timeline, not a mutation or a
+        // materialization of every ID. Preserve the canonical position/id order.
+        $position = $fresh->getAttribute('position');
+        $id = $fresh->getKey();
+        $available = [];
+        foreach (['up' => '<', 'down' => '>'] as $direction => $operator) {
+            $available[$direction] = (clone $scope)->where(function ($query) use ($operator, $position, $id): void {
+                $query->where('position', $operator, $position)
+                    ->orWhere(function ($tie) use ($operator, $position, $id): void {
+                        $tie->where('position', $position)->where('id', $operator, $id);
+                    });
+            })->exists();
+        }
+
+        return ['up' => $available['up'], 'down' => $available['down']];
     }
 
     public function move(Model $record, string $direction): bool
@@ -108,10 +128,10 @@ final class JournalEntryOrderService
             $records = $this->lockedRecords($record, $sectionId);
             $ordered = $records->values()->all();
             $from = $this->indexOf($ordered, (int) $record->getKey());
-            if ($from === null || $ordered === []) {
+            if ($from === null || $position < 0 || $position >= count($ordered)) {
                 return false;
             }
-            $to = min(max(0, $position), count($ordered) - 1);
+            $to = $position;
             if ($from === $to) {
                 return false;
             }
@@ -148,6 +168,44 @@ final class JournalEntryOrderService
     /** @param list<Model> $ordered */
     private function persistOrder(Model $record, Collection $records, array $ordered, int $sectionId, $actor): bool
     {
+        $beforeOrder = $records
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+        $afterOrder = array_map(static fn (Model $candidate): int => (int) $candidate->getKey(), $ordered);
+
+        if (! $this->writePositions($record, $records, $ordered)) {
+            return false;
+        }
+
+        $this->audit->recordOrdering(
+            $actor,
+            $record instanceof BlogPost ? 'blog_post.reordered' : 'exhibition.reordered',
+            $record instanceof BlogPost ? 'blog_post' : 'exhibition',
+            (int) $record->getKey(),
+            ($record instanceof BlogPost ? 'journal-blog:' : 'journal-exhibitions:').$sectionId,
+            $beforeOrder,
+            $afterOrder,
+            ['site_section_id' => $sectionId],
+        );
+
+        return true;
+    }
+
+    /** Compact the surviving sequence as part of the caller's logical deletion. */
+    public function compactAfterDeletion(Model $record): void
+    {
+        $this->assertSupported($record);
+        DB::transaction(function () use ($record): void {
+            $records = $this->lockedRecords($record, $this->sectionId($record));
+            $this->writePositions($record, $records, $records->values()->all());
+        });
+    }
+
+    /** @param list<Model> $ordered */
+    private function writePositions(Model $record, Collection $records, array $ordered): bool
+    {
         $changes = [];
         foreach ($ordered as $index => $candidate) {
             $position = $index + 1;
@@ -166,13 +224,6 @@ final class JournalEntryOrderService
         }
         foreach ($changes as [$candidate, $position]) {
             DB::table($record->getTable())->where('id', $candidate->getKey())->update(['position' => $position, 'updated_at' => now()]);
-            $this->audit->record(
-                $actor,
-                $candidate instanceof BlogPost ? 'blog_post.reordered' : 'exhibition.reordered',
-                $candidate instanceof BlogPost ? 'blog_post' : 'exhibition',
-                $candidate->getKey(),
-                ['position' => $position, 'site_section_id' => $sectionId],
-            );
         }
 
         return true;
@@ -180,8 +231,8 @@ final class JournalEntryOrderService
 
     private function assertSupported(Model $record): void
     {
-        if (! $record instanceof BlogPost && ! $record instanceof Exhibition) {
-            throw new InvalidArgumentException('Journal ordering supports BlogPost and Exhibition records only.');
+        if (! $record instanceof BlogPost) {
+            throw new InvalidArgumentException('Manual Journal ordering supports BlogPost records only.');
         }
     }
 

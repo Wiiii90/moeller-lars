@@ -9,12 +9,15 @@ use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 
 final class JournalEntryMediaService
 {
+    private const CAROUSEL_MINIMUM_ITEMS = 3;
+
     public function __construct(
         private readonly SafeRichTextRenderer $richText,
         private readonly PublicMedia $publicMedia,
@@ -33,11 +36,13 @@ final class JournalEntryMediaService
             ->values()
             ->map(fn (JournalEntryMedia $usage): array => [
                 'media_asset_id' => (int) $usage->getAttribute('media_asset_id'),
+                'video_controls_enabled' => $usage->videoControlsChoice(),
             ])
             ->all();
 
         return [
             'cover_media_asset_id' => $cover instanceof JournalEntryMedia ? (int) $cover->getAttribute('media_asset_id') : null,
+            'cover_video_controls_enabled' => $cover instanceof JournalEntryMedia ? $cover->videoControlsChoice() : 'inherit',
             'gallery_images' => $gallery,
         ];
     }
@@ -47,7 +52,8 @@ final class JournalEntryMediaService
     {
         $changed = false;
 
-        if (array_key_exists('cover_media_asset_id', $data) && $this->syncCover($entry, $data['cover_media_asset_id'])) {
+        if ((array_key_exists('cover_media_asset_id', $data) || array_key_exists('cover_video_controls_enabled', $data))
+            && $this->syncCover($entry, $data)) {
             $changed = true;
         }
         if (array_key_exists('gallery_images', $data) && $this->syncGallery($entry, $data['gallery_images'])) {
@@ -59,6 +65,50 @@ final class JournalEntryMediaService
         }
 
         return $changed;
+    }
+
+    /**
+     * Predict the same Carousel -> Slideshow transition that is enforced
+     * after media removal. A bulk Storage deletion supplies all selected
+     * asset IDs, so its confirmation shows the combined impact.
+     *
+     * @param  list<int>  $removedAssetIds
+     * @return array{before:int,after:int}|null
+     */
+    public function carouselFallbackAfterRemoving(BlogPost|Exhibition $entry, array $removedAssetIds): ?array
+    {
+        if ($entry->getAttribute('gallery_presentation') !== 'carousel') {
+            return null;
+        }
+
+        $mediaIds = $entry->mediaUsages()
+            ->where('role', JournalEntryMedia::ROLE_GALLERY)
+            ->pluck('media_asset_id')
+            ->map(static fn (mixed $id): int => (int) $id);
+
+        $before = $mediaIds->count();
+        $after = $removedAssetIds === []
+            ? $before
+            : $mediaIds->reject(static fn (int $id): bool => in_array($id, $removedAssetIds, true))->count();
+
+        return $after < self::CAROUSEL_MINIMUM_ITEMS
+            ? ['before' => $before, 'after' => $after]
+            : null;
+    }
+
+    /**
+     * A Carousel needs at least three persisted Gallery entries. Both the
+     * deletion preview and this mutation use the same minimum and predicate.
+     */
+    public function reconcileCarouselPresentation(BlogPost|Exhibition $entry): bool
+    {
+        if ($this->carouselFallbackAfterRemoving($entry, []) === null) {
+            return false;
+        }
+
+        $entry->setAttribute('gallery_presentation', 'slideshow');
+
+        return true;
     }
 
     public function assertPublicReady(BlogPost|Exhibition $entry): void
@@ -80,13 +130,21 @@ final class JournalEntryMediaService
 
         $source = $this->source($entry);
         if ($source !== '') {
-            $this->richText->assertValid($source, allowEmbeddedMedia: true, requirePublicMedia: true);
+            // Hidden Exhibition descriptions still retain valid Storage references.
+            // Only rendered content needs public ALT and thumbnail readiness.
+            $this->richText->assertValid(
+                $source,
+                allowEmbeddedMedia: true,
+                requirePublicMedia: ! ($entry instanceof Exhibition) || (bool) $entry->getAttribute('description_enabled'),
+            );
         }
     }
 
     public function detachAsset(MediaAsset $asset): void
     {
         $assetId = (int) $asset->getKey();
+        $actor = $this->audit->requireActor();
+
         /** @var EloquentCollection<int, JournalEntryMedia> $usages */
         $usages = JournalEntryMedia::query()
             ->where('media_asset_id', $assetId)
@@ -94,60 +152,125 @@ final class JournalEntryMediaService
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
-        $owners = [];
+
+        /** @var array<string, BlogPost|Exhibition> $structuredOwners */
+        $structuredOwners = [];
         foreach ($usages as $usage) {
             $entry = $usage->entry();
             if ($entry instanceof BlogPost) {
-                $owners['blog:'.$entry->getKey()] = $entry;
+                $structuredOwners['blog:'.$entry->getKey()] = $entry;
             } elseif ($entry instanceof Exhibition) {
-                $owners['exhibition:'.$entry->getKey()] = $entry;
+                $structuredOwners['exhibition:'.$entry->getKey()] = $entry;
             }
+
             $usage->delete();
         }
 
-        $actor = $this->audit->requireActor();
-        /** @var EloquentCollection<int, BlogPost> $posts */
-        $posts = BlogPost::query()->whereNotNull('body')->lockForUpdate()->get();
-        foreach ($posts as $post) {
-            $source = (string) $post->getAttribute('body');
-            if (! in_array($assetId, RichTextMediaReference::ids($source), true)) {
+        $processedBlogIds = [];
+        $processedExhibitionIds = [];
+
+        foreach ($structuredOwners as $entry) {
+            if ($entry instanceof BlogPost) {
+                $processedBlogIds[] = (int) $entry->getKey();
+                $this->removeBlogRichTextReference($entry, $assetId);
+                $this->normalizeGallery($entry);
+                $this->recordBlogMediaRemoval($entry, $actor);
+
                 continue;
             }
-            $clean = RichTextMediaReference::remove($source, $assetId);
-            $post->setAttribute('body', $clean === '' ? null : $clean);
-            $state = (string) $post->getAttribute('state');
-            if ($clean === '' && in_array($state, ['published', 'scheduled'], true)) {
-                $post->setAttribute('state', $state === 'published' ? 'unpublished' : 'draft');
-                $post->setAttribute('scheduled_at', null);
-                $this->audit->record(
-                    $actor,
-                    $state === 'published' ? 'blog_post.unpublished' : 'blog_post.restored_to_draft',
-                    'blog_post',
-                    $post->getKey(),
-                    ['reason' => 'referenced_rich_text_media_deleted'],
-                );
+
+            $processedExhibitionIds[] = (int) $entry->getKey();
+            $this->removeExhibitionRichTextReference($entry, $assetId);
+            $this->normalizeGallery($entry);
+            $this->audit->record(
+                $actor,
+                'exhibition.media_reference_removed',
+                'exhibition',
+                (int) $entry->getKey(),
+            );
+        }
+
+        /** @var EloquentCollection<int, BlogPost> $posts */
+        $posts = BlogPost::query()
+            ->whereNotNull('body')
+            ->when(
+                $processedBlogIds !== [],
+                static fn ($query) => $query->whereNotIn('id', $processedBlogIds),
+            )
+            ->lockForUpdate()
+            ->get();
+        foreach ($posts as $post) {
+            if (! $this->removeBlogRichTextReference($post, $assetId)) {
+                continue;
             }
-            $post->save();
+
+            $this->recordBlogMediaRemoval($post, $actor);
         }
 
         /** @var EloquentCollection<int, Exhibition> $exhibitions */
-        $exhibitions = Exhibition::query()->whereNotNull('description')->lockForUpdate()->get();
+        $exhibitions = Exhibition::query()
+            ->whereNotNull('description')
+            ->when(
+                $processedExhibitionIds !== [],
+                static fn ($query) => $query->whereNotIn('id', $processedExhibitionIds),
+            )
+            ->lockForUpdate()
+            ->get();
         foreach ($exhibitions as $exhibition) {
-            $source = (string) $exhibition->getAttribute('description');
-            if (! in_array($assetId, RichTextMediaReference::ids($source), true)) {
+            if (! $this->removeExhibitionRichTextReference($exhibition, $assetId)) {
                 continue;
             }
-            $clean = RichTextMediaReference::remove($source, $assetId);
-            $exhibition->setAttribute('description', $clean === '' ? null : $clean);
-            $exhibition->save();
-        }
 
-        foreach ($owners as $entry) {
-            $this->normalizeGallery($entry);
+            $this->audit->record(
+                $actor,
+                'exhibition.media_reference_removed',
+                'exhibition',
+                (int) $exhibition->getKey(),
+            );
         }
     }
 
-    private function syncCover(BlogPost|Exhibition $entry, mixed $value): bool
+    private function removeBlogRichTextReference(BlogPost $post, int $assetId): bool
+    {
+        $source = (string) ($post->getAttribute('body') ?? '');
+        if (! in_array($assetId, RichTextMediaReference::ids($source), true)) {
+            return false;
+        }
+
+        // An empty Blog body is valid in every publication state. Deleting its
+        // last Rich Text media must never silently unpublish or deschedule it.
+        $clean = RichTextMediaReference::remove($source, $assetId);
+        $post->setAttribute('body', $clean === '' ? null : $clean);
+        $post->save();
+
+        return true;
+    }
+
+    private function recordBlogMediaRemoval(BlogPost $post, User $actor): void
+    {
+        $this->audit->record(
+            $actor,
+            'blog_post.media_reference_removed',
+            'blog_post',
+            (int) $post->getKey(),
+        );
+    }
+
+    private function removeExhibitionRichTextReference(Exhibition $exhibition, int $assetId): bool
+    {
+        $source = (string) ($exhibition->getAttribute('description') ?? '');
+        if (! in_array($assetId, RichTextMediaReference::ids($source), true)) {
+            return false;
+        }
+
+        $clean = RichTextMediaReference::remove($source, $assetId);
+        $exhibition->setAttribute('description', $clean === '' ? null : $clean);
+        $exhibition->save();
+
+        return true;
+    }
+
+    private function syncCover(BlogPost|Exhibition $entry, array $data): bool
     {
         /** @var EloquentCollection<int, JournalEntryMedia> $current */
         $current = $entry->mediaUsages()
@@ -155,6 +278,11 @@ final class JournalEntryMediaService
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
+
+        $existing = $current->first();
+        $value = array_key_exists('cover_media_asset_id', $data)
+            ? $data['cover_media_asset_id']
+            : ($existing?->getAttribute('media_asset_id'));
 
         if ($value === null || $value === '') {
             if ($current->isEmpty()) {
@@ -170,16 +298,27 @@ final class JournalEntryMediaService
 
         $mediaAssetId = $this->mediaId($value, 'cover_media_asset_id');
         $this->assertMediaReady($mediaAssetId, 'cover_media_asset_id');
+        $controls = array_key_exists('cover_video_controls_enabled', $data)
+            ? $this->validatedVideoControls($data['cover_video_controls_enabled'], 'cover_video_controls_enabled')
+            : $existing?->videoControlsOverride();
+
         if ($current->count() === 1
-            && (int) $current->first()->getAttribute('media_asset_id') === $mediaAssetId
-            && (int) $current->first()->getAttribute('position') === 0) {
-            return false;
+            && (int) $existing->getAttribute('media_asset_id') === $mediaAssetId
+            && (int) $existing->getAttribute('position') === 0) {
+            if ($existing->videoControlsOverride() === $controls) {
+                return false;
+            }
+
+            $existing->setAttribute('video_controls_enabled', $controls);
+            $existing->save();
+
+            return true;
         }
 
         foreach ($current as $usage) {
             $usage->delete();
         }
-        $this->createUsage($entry, $mediaAssetId, JournalEntryMedia::ROLE_COVER, 0);
+        $this->createUsage($entry, $mediaAssetId, JournalEntryMedia::ROLE_COVER, 0, $controls);
 
         return true;
     }
@@ -190,16 +329,6 @@ final class JournalEntryMediaService
             throw ValidationException::withMessages(['gallery_images' => 'Gallery images are invalid.']);
         }
 
-        $desired = [];
-        foreach (array_values($value) as $row) {
-            if (! is_array($row)) {
-                throw ValidationException::withMessages(['gallery_images' => 'Gallery images are invalid.']);
-            }
-            $mediaAssetId = $this->mediaId($row['media_asset_id'] ?? null, 'gallery_images');
-            $this->assertMediaReady($mediaAssetId, 'gallery_images');
-            $desired[] = $mediaAssetId;
-        }
-
         /** @var EloquentCollection<int, JournalEntryMedia> $current */
         $current = $entry->mediaUsages()
             ->where('role', JournalEntryMedia::ROLE_GALLERY)
@@ -207,29 +336,92 @@ final class JournalEntryMediaService
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
+
+        $availableByMedia = [];
+        foreach ($current as $usage) {
+            $availableByMedia[(int) $usage->getAttribute('media_asset_id')][] = $usage;
+        }
+
+        $desired = [];
+        foreach (array_values($value) as $row) {
+            if (! is_array($row)) {
+                throw ValidationException::withMessages(['gallery_images' => 'Gallery images are invalid.']);
+            }
+            $mediaAssetId = $this->mediaId($row['media_asset_id'] ?? null, 'gallery_images');
+            $this->assertMediaReady($mediaAssetId, 'gallery_images');
+            $previous = isset($availableByMedia[$mediaAssetId]) && $availableByMedia[$mediaAssetId] !== []
+                ? array_shift($availableByMedia[$mediaAssetId])
+                : null;
+            $controls = array_key_exists('video_controls_enabled', $row)
+                ? $this->validatedVideoControls($row['video_controls_enabled'], 'gallery_images')
+                : $previous?->videoControlsOverride();
+
+            $desired[] = [
+                'media_asset_id' => $mediaAssetId,
+                'video_controls_enabled' => $controls,
+            ];
+        }
+
         $currentIds = $current
             ->map(static fn (JournalEntryMedia $usage): int => (int) $usage->getAttribute('media_asset_id'))
             ->values()
             ->all();
+        $desiredIds = array_column($desired, 'media_asset_id');
         $positionsAreCanonical = $current->values()->every(
             static fn (JournalEntryMedia $usage, int $index): bool => (int) $usage->getAttribute('position') === $index + 1,
         );
 
-        if ($currentIds === $desired && $positionsAreCanonical) {
-            return false;
+        if ($currentIds === $desiredIds && $positionsAreCanonical) {
+            $changed = false;
+            foreach ($current->values() as $index => $usage) {
+                $controls = $desired[$index]['video_controls_enabled'];
+                if ($usage->videoControlsOverride() === $controls) {
+                    continue;
+                }
+
+                $usage->setAttribute('video_controls_enabled', $controls);
+                $usage->save();
+                $changed = true;
+            }
+
+            return $changed;
         }
 
         foreach ($current as $usage) {
             $usage->delete();
         }
-        foreach ($desired as $index => $mediaAssetId) {
-            $this->createUsage($entry, $mediaAssetId, JournalEntryMedia::ROLE_GALLERY, $index + 1);
+        foreach ($desired as $index => $row) {
+            $this->createUsage(
+                $entry,
+                $row['media_asset_id'],
+                JournalEntryMedia::ROLE_GALLERY,
+                $index + 1,
+                $row['video_controls_enabled'],
+            );
         }
 
         return true;
     }
 
-    private function createUsage(BlogPost|Exhibition $entry, int $mediaAssetId, string $role, int $position): void
+    private function validatedVideoControls(mixed $value, string $field): ?bool
+    {
+        // Preserve compatibility with existing domain callers while the
+        // canonical editor uses the explicit three-way choice.
+        if (is_bool($value) || $value === null) {
+            return $value;
+        }
+
+        return match ($value) {
+            'show' => true,
+            'hide' => false,
+            'inherit' => null,
+            default => throw ValidationException::withMessages([
+                $field => 'Choose Journal default, Show or Hide for video playback controls.',
+            ]),
+        };
+    }
+
+    private function createUsage(BlogPost|Exhibition $entry, int $mediaAssetId, string $role, int $position, ?bool $controls = null): void
     {
         $usage = new JournalEntryMedia;
         $usage->fill([
@@ -238,6 +430,7 @@ final class JournalEntryMediaService
             'role' => $role,
             'position' => $position,
             'alt_text_override' => null,
+            'video_controls_enabled' => $controls,
         ]);
         $usage->save();
     }
@@ -262,6 +455,10 @@ final class JournalEntryMediaService
                 $usage->save();
             }
         }
+
+        if ($this->reconcileCarouselPresentation($entry)) {
+            $entry->save();
+        }
     }
 
     private function assertMediaReady(int $mediaAssetId, string $field): void
@@ -269,14 +466,17 @@ final class JournalEntryMediaService
         $asset = MediaAsset::query()->with('variants')->find($mediaAssetId);
         if (! $asset instanceof MediaAsset
             || $asset->getAttribute('state') !== 'available'
-            || ! MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))) {
-            throw ValidationException::withMessages([$field => 'Journal images must reference an available image in Media Files.']);
+            || (! MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))
+                && ! MediaTypePolicy::isVideo((string) $asset->getAttribute('mime_type')))) {
+            throw ValidationException::withMessages([$field => 'Journal media must reference an available image or video in Storage.']);
         }
         try {
             $this->publicMedia->altTextForAsset($asset);
-            $this->publicMedia->thumbnailVariantForAsset($asset);
+            if (MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))) {
+                $this->publicMedia->thumbnailVariantForAsset($asset);
+            }
         } catch (LogicException) {
-            throw ValidationException::withMessages([$field => 'Journal images require ALT text and an available public image variant.']);
+            throw ValidationException::withMessages([$field => 'Journal media requires ALT text; images also need a public thumbnail.']);
         }
     }
 
@@ -284,7 +484,7 @@ final class JournalEntryMediaService
     {
         $id = filter_var($value, FILTER_VALIDATE_INT);
         if ($id === false || $id <= 0) {
-            throw ValidationException::withMessages([$field => 'Choose an image from Media Files.']);
+            throw ValidationException::withMessages([$field => 'Choose an image or video from Storage.']);
         }
 
         return (int) $id;

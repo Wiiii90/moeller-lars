@@ -12,6 +12,15 @@
     --admin-control-label-size: .68rem;
     --admin-control-value-size: .78rem;
     --admin-control-text-inset: .25rem;
+    /* Shared popup geometry/paint for native, Filament and pager Selects.
+     * Each renderer keeps its own DOM and interaction behavior. */
+    --admin-select-option-inset: .1875rem;
+    --admin-select-option-padding-y: .45rem;
+    --admin-select-option-padding-x: .7rem;
+    --admin-select-option-min-height: 2rem;
+    --admin-select-selected-background: color-mix(in srgb, var(--admin-accent) 16%, var(--admin-control-popup-surface));
+    --admin-select-group-background: color-mix(in srgb, var(--admin-subtle) 75%, var(--admin-control-popup-surface));
+    --admin-select-group-label-padding: .35rem .85rem .3rem;
     --admin-control-popover-surface: #fff;
 }
 
@@ -25,7 +34,9 @@
 }
 
 .admin-control-field .fi-fo-field-label,
-.admin-control-field .fi-fo-field-label-content {
+.admin-control-field .fi-fo-field-label-content,
+.admin-form-controls .fi-fo-field-label,
+.admin-form-controls .fi-fo-field-label-content {
     color: var(--admin-control-label-color) !important;
     font-size: var(--admin-control-label-size) !important;
     font-weight: 700 !important;
@@ -34,18 +45,34 @@
     text-transform: uppercase;
 }
 
-.admin-control-field .fi-input-wrp {
+/* Keep accepted Chrome autofill suggestions without the browser's
+ * blue-grey filled rectangle obscuring the canonical Admin input surface. */
+.admin-control-field .fi-input:is(:-webkit-autofill, :autofill) {
+    -webkit-box-shadow: 0 0 0 1000px var(--admin-control-popover-surface) inset !important;
+    box-shadow: 0 0 0 1000px var(--admin-control-popover-surface) inset !important;
+    -webkit-text-fill-color: var(--admin-text) !important;
+    caret-color: var(--admin-text);
+}
+
+/* Sole owner of ordinary Filament input chrome. RichEditor also has the
+ * framework's fi-input-wrp class but owns a complete frame instead. */
+.admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor) {
+    box-sizing: border-box;
+    width: 100%;
     min-height: var(--admin-control-height);
     border: 0 !important;
     border-bottom: 1px solid var(--admin-control-border) !important;
     border-radius: 0 !important;
     background: transparent !important;
+    color: var(--admin-text);
     box-shadow: none !important;
     --tw-ring-shadow: 0 0 #0000 !important;
 }
 
-.admin-control-field .fi-input-wrp:focus-within {
+.admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor):focus-within,
+.admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor):has(.fi-select-input-btn[aria-expanded="true"]) {
     border-bottom-color: var(--admin-control-border-focus) !important;
+    outline: 0;
 }
 
 .admin-control-field .fi-input,
@@ -58,8 +85,23 @@
     font-size: var(--admin-control-value-size) !important;
 }
 
-.admin-control-field .fi-select-input-btn {
-    padding-inline: var(--admin-control-text-inset) !important;
+/* The select trigger retains space for its own caret. A selected, clearable
+ * value instead shows the X in that terminal control slot, not an X floating
+ * inward to leave room for a redundant caret. These rules apply to all native
+ * Filament searchable Selects through the existing AdminControl wrapper. */
+/* The shared Media picker renders its caret inside the trigger; only native
+ * Filament Select triggers reserve a separate terminal caret slot. */
+.admin-control-field .fi-select-input-btn:not(.admin-media-picker__trigger) {
+    padding-inline-start: var(--admin-control-text-inset) !important;
+    padding-inline-end: 2rem !important;
+}
+
+.admin-control-field .fi-select-input-ctn:has(.fi-select-input-value-remove-btn) .fi-select-input-btn {
+    background-image: none;
+}
+
+.admin-control-field .fi-select-input-value-remove-btn {
+    inset-inline-end: var(--admin-control-text-inset);
 }
 
 .admin-control-field .fi-select-input-placeholder {
@@ -72,17 +114,140 @@
     line-height: 1.45;
 }
 
+/* Security/MFA code fields participate in the same field grammar. Filament
+ * owns the six-digit behavior; the admin layer owns only its chrome. */
+.admin-control-field .fi-one-time-code-input-ctn {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    gap: .35rem;
+    align-items: center;
+}
+
+.admin-control-field .fi-one-time-code-input-digit {
+    box-sizing: border-box;
+    width: 2.35rem !important;
+    height: var(--admin-control-height) !important;
+    min-height: var(--admin-control-height) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--admin-control-border) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--admin-text) !important;
+    font: inherit !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+    font-size: .9rem !important;
+    font-weight: 600 !important;
+    text-align: center;
+    outline: 0 !important;
+    box-shadow: none !important;
+}
+
+.admin-control-field .fi-one-time-code-input-digit:focus {
+    border-bottom-color: var(--admin-control-border-focus) !important;
+    box-shadow: inset 0 -1px 0 var(--admin-control-border-focus) !important;
+}
+
+/* Actions embedded by Filament schema components (not dialog header actions)
+ * use the same compact control chrome rather than a second default button
+ * language. This notably covers the MFA management controls in Account. */
+.admin-task-dialog .fi-modal-content .fi-ac-btn-action {
+    box-sizing: border-box;
+    min-height: var(--admin-control-height) !important;
+    padding: .38rem .58rem !important;
+    border: 1px solid transparent !important;
+    border-radius: .2rem !important;
+    background: transparent !important;
+    color: var(--admin-muted) !important;
+    font: inherit !important;
+    font-size: .76rem !important;
+    font-weight: 550 !important;
+    line-height: 1 !important;
+    box-shadow: none !important;
+}
+
+.admin-task-dialog .fi-modal-content .fi-ac-btn-action:hover,
+.admin-task-dialog .fi-modal-content .fi-ac-btn-action:focus-visible {
+    border-color: var(--admin-line-strong) !important;
+    background: var(--admin-subtle) !important;
+    color: var(--admin-text) !important;
+    outline: 0 !important;
+}
+
+.admin-task-dialog .fi-modal-content .fi-ac-link-action {
+    color: var(--admin-muted) !important;
+    font: inherit !important;
+    font-size: .76rem !important;
+    font-weight: 550 !important;
+    text-underline-offset: .16rem;
+}
+
+.admin-task-dialog .fi-modal-content .fi-ac-link-action:hover,
+.admin-task-dialog .fi-modal-content .fi-ac-link-action:focus-visible {
+    color: var(--admin-text) !important;
+}
+
+/* Popup shells share the dialog contour. Feature components retain control
+ * over their own content, dimensions and placement. */
+.fi-dropdown-panel,
+.fi-fo-color-picker-panel,
+.fi-fo-date-time-picker-panel,
+.fi-fo-rich-editor-floating-toolbar {
+    border-radius: var(--admin-overlay-corner-radius) !important;
+}
+
+/* Popup lists still scroll via wheel, touch, trackpad and keyboard; only the
+ * visible scrollbars are removed. This does not affect modal/document locking. */
+:is(
+    .fi-dropdown-panel,
+    .fi-dropdown-list,
+    .fi-select-input-dropdown,
+    .fi-select-input-options-ctn,
+    .admin-catalog-combo__options,
+    .fi-fo-color-picker-panel,
+    .fi-fo-date-time-picker-panel,
+    .fi-fo-rich-editor-floating-toolbar,
+    .admin-rich-text-popover,
+    .admin-partial-date__popover,
+    .admin-help__popover
+) {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+}
+
+:is(
+    .fi-dropdown-panel,
+    .fi-dropdown-list,
+    .fi-select-input-dropdown,
+    .fi-select-input-options-ctn,
+    .admin-catalog-combo__options,
+    .fi-fo-color-picker-panel,
+    .fi-fo-date-time-picker-panel,
+    .fi-fo-rich-editor-floating-toolbar,
+    .admin-rich-text-popover,
+    .admin-partial-date__popover,
+    .admin-help__popover
+)::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
 /* Filament's searchable/multi Select renders its own popover rather than a
  * native <select>. The popover is still part of the same admin control grammar.
  * Keep these selectors global to the admin theme because Filament may anchor
  * the list outside the immediate field wrapper. */
 .fi-select-input-dropdown {
     overflow: hidden;
+}
+
+:is(.fi-select-input-dropdown, .admin-catalog-combo__options) {
     border: 1px solid var(--admin-line-strong) !important;
-    border-radius: 0 !important;
-    background: var(--admin-control-popover-surface) !important;
-    color: var(--admin-text) !important;
-    box-shadow: 0 .7rem 2rem rgba(0, 0, 0, .12) !important;
+    border-radius: var(--admin-overlay-corner-radius) !important;
+    background: var(--admin-control-popup-surface) !important;
+    color: var(--admin-control-popup-ink) !important;
+    box-shadow: none !important;
 }
 
 .fi-select-input-search-wrp {
@@ -108,37 +273,32 @@
     opacity: 1;
 }
 
-.fi-select-input-options-ctn {
-    padding: .35rem !important;
+:is(.fi-select-input-options-ctn, .admin-catalog-combo__options) {
+    padding: var(--admin-select-option-inset) 0 !important;
 }
 
 .fi-select-input-option,
-.fi-select-input-option-group-header {
+.fi-select-input-option-group-header,
+.admin-catalog-combo__option {
     border-radius: 0 !important;
 }
 
-.fi-select-input-option {
-    min-height: 2rem;
-    padding: .42rem .5rem !important;
-    color: var(--admin-text) !important;
+:is(.fi-select-input-option, .admin-catalog-combo__option) {
+    box-sizing: border-box;
+    /* Filament options can have width: 100%; subtract both margins so the
+     * selected/hover surface never touches either popup edge. */
+    width: calc(100% - var(--admin-select-option-inset) - var(--admin-select-option-inset));
+    min-height: var(--admin-select-option-min-height);
+    margin-inline: var(--admin-select-option-inset);
+    padding: var(--admin-select-option-padding-y) var(--admin-select-option-padding-x) !important;
+    color: var(--admin-control-popup-ink) !important;
     font-size: var(--admin-control-value-size) !important;
-    line-height: 1.25;
+    line-height: 1.2;
 }
 
-.fi-select-input-option:hover,
-.fi-select-input-option:focus-visible {
-    background: var(--admin-subtle) !important;
+:is(.fi-select-input-option, .admin-catalog-combo__option):is(:hover, :focus-visible, .fi-selected, .is-highlighted, [aria-selected="true"]) {
+    background: var(--admin-select-selected-background) !important;
     outline: 0;
-}
-
-.fi-select-input-option.fi-selected,
-.fi-select-input-option[aria-selected="true"] {
-    background: color-mix(in srgb, var(--admin-accent) 8%, var(--admin-control-popover-surface)) !important;
-}
-
-.fi-select-input-option.fi-selected:hover,
-.fi-select-input-option[aria-selected="true"]:hover {
-    background: color-mix(in srgb, var(--admin-accent) 12%, var(--admin-control-popover-surface)) !important;
 }
 
 .fi-select-input-option-label {
@@ -147,16 +307,18 @@
 }
 
 .fi-select-input-option-group-header {
-    padding: .42rem .5rem .3rem !important;
+    margin-block: 0 var(--admin-select-option-inset);
+    padding: var(--admin-select-group-label-padding) !important;
+    background: var(--admin-select-group-background);
     color: var(--admin-muted) !important;
     font-size: var(--admin-control-label-size) !important;
     font-weight: 700 !important;
-    letter-spacing: .09em;
-    line-height: 1.2;
+    letter-spacing: .075em;
+    line-height: 1.35;
     text-transform: uppercase;
 }
 
-.fi-select-input-empty {
+:is(.fi-select-input-empty, .admin-catalog-combo__empty) {
     padding: .7rem .5rem !important;
     color: var(--admin-muted) !important;
     font-size: var(--admin-control-value-size) !important;
@@ -220,13 +382,951 @@
     outline: 0;
 }
 
+/* Boolean controls use the same field axis as line controls. Filament owns
+ * semantics/state; this layer only removes its default top offsets and applies
+ * the canonical box/label geometry. */
+.admin-control-field .fi-fo-field-label:has(> .fi-checkbox-input),
+.admin-control-field .fi-fo-field-label:has(> .fi-toggle) {
+    display: grid !important;
+    grid-template-columns: max-content minmax(0, 1fr);
+    min-height: var(--admin-control-height);
+    gap: .55rem !important;
+    align-items: center !important;
+}
+
+.admin-control-field .fi-fo-field-label > .fi-checkbox-input {
+    box-sizing: border-box;
+    width: 1rem !important;
+    height: 1rem !important;
+    margin: 0 !important;
+    border: 1px solid var(--admin-line-strong) !important;
+    border-radius: .2rem !important;
+    background-color: var(--admin-surface) !important;
+    box-shadow: none !important;
+}
+
+.admin-control-field .fi-fo-field-label > .fi-checkbox-input:checked {
+    border-color: var(--admin-accent) !important;
+    background-color: var(--admin-accent) !important;
+}
+
+.admin-control-field .fi-fo-field-label > .fi-toggle {
+    margin-block: 0 !important;
+    align-self: center;
+}
+
+/* One compact two-chamber toggle across Admin schemas. Filament continues
+ * to own the switch state, keyboard input and save events. A quiet surface
+ * delineates the inactive chamber; the full-width plate moves flush between
+ * halves. One fine contour, without layered gradients or secondary
+ * shadows, keeps the compact silhouette legible on either theme. */
+button.admin-split-toggle.fi-toggle {
+    box-sizing: border-box;
+    display: inline-flex;
+    inline-size: 1.75rem;
+    block-size: .875rem;
+    padding: 0;
+    align-items: stretch;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--admin-line-strong) 60%, transparent);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--admin-muted) 12%, var(--admin-control-popover-surface));
+    box-shadow: none;
+    transition: background-color .14s ease, border-color .14s ease;
+}
+
+button.admin-split-toggle.fi-toggle::after {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    inset-inline-start: calc(50% - .5px);
+    inline-size: 1px;
+    background: var(--admin-control-popover-surface);
+    content: "";
+    pointer-events: none;
+}
+
+button.admin-split-toggle.fi-toggle > :first-child {
+    box-sizing: border-box;
+    display: block;
+    flex: 0 0 50%;
+    inline-size: 50%;
+    block-size: 100%;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--admin-muted) 37%, var(--admin-control-popover-surface));
+    box-shadow: none;
+    transform: none;
+    translate: 0 0;
+    transition: translate .15s ease, background-color .14s ease, scale .1s ease;
+}
+
+button.admin-split-toggle.fi-toggle.fi-toggle-on > :first-child {
+    translate: 100% 0;
+    background: var(--admin-accent);
+}
+
+button.admin-split-toggle.fi-toggle.fi-toggle-off > :first-child {
+    translate: 0 0;
+}
+
+button.admin-split-toggle.fi-toggle .fi-icon {
+    color: var(--admin-control-popover-surface);
+}
+
+/* Hover and press are short-lived affordances, not an additional stored
+ * selection state. Disabled toggles remain visibly unavailable, including
+ * while hovered, and their browser-native disabled semantics are preserved. */
+button.admin-split-toggle.fi-toggle:hover:not(:disabled) {
+    border-color: var(--admin-muted);
+    background: color-mix(in srgb, var(--admin-muted) 19%, var(--admin-control-popover-surface));
+}
+
+button.admin-split-toggle.fi-toggle.fi-toggle-on:hover:not(:disabled) > :first-child {
+    background: color-mix(in srgb, var(--admin-accent) 90%, white);
+}
+
+button.admin-split-toggle.fi-toggle.fi-toggle-off:hover:not(:disabled) > :first-child {
+    background: color-mix(in srgb, var(--admin-muted) 45%, var(--admin-control-popover-surface));
+}
+
+button.admin-split-toggle.fi-toggle:active:not(:disabled) > :first-child {
+    scale: 1 .9;
+}
+
+button.admin-split-toggle.fi-toggle:disabled {
+    opacity: .38;
+    cursor: not-allowed;
+    /* Filament suppresses pointer hit-testing on disabled switches. Restore
+     * hover hit-testing for the blocked cursor only; the native disabled
+     * attribute still prevents click, keyboard and state changes. */
+    pointer-events: auto;
+}
+
+button.admin-split-toggle.fi-toggle:disabled > :first-child {
+    transition: none;
+}
+
+button.admin-split-toggle.fi-toggle:focus-visible {
+    outline: 2px solid var(--admin-control-border-focus);
+    outline-offset: 3px;
+    box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    button.admin-split-toggle.fi-toggle,
+    button.admin-split-toggle.fi-toggle > :first-child {
+        transition: none;
+    }
+}
+
+.admin-control-field .fi-fo-field-label:has(> :is(.fi-checkbox-input, .fi-toggle)) .fi-fo-field-label-content {
+    align-self: center;
+    line-height: 1.2;
+}
+
 .admin-control-field .fi-fo-checkbox-list-option-label,
 .admin-control-field .fi-fo-checkbox-label,
 .admin-control-field .fi-fo-toggle-label {
     color: var(--admin-text);
 }
 
+/* Field validation is independent of decorative red stars. The shared
+ * notification system reports failures; mandatory markers do not add value
+ * in New, Selected, Settings or Edit and should not vary by dialog type. */
+.fi-page :is(
+    .fi-fo-field-label-required-mark,
+    .fi-fo-field-wrp-label-required-mark,
+    .fi-sc-field-required-mark,
+    .fi-fieldset-label-required-mark,
+    .fi-fo-table-repeater-header-required-mark
+),
+.fi-modal :is(
+    .fi-fo-field-label-required-mark,
+    .fi-fo-field-wrp-label-required-mark,
+    .fi-sc-field-required-mark,
+    .fi-fieldset-label-required-mark,
+    .fi-fo-table-repeater-header-required-mark
+),
+:is(.fi-page, .fi-modal) :is(
+    .fi-fo-field-label,
+    .fi-fo-field-label-content,
+    .fi-fo-field-wrp-label
+) > sup {
+    display: none !important;
+}
+
 .admin-control-field .fi-fo-field-wrp-error-message {
     color: var(--admin-danger) !important;
     font-size: .7rem !important;
+}
+
+
+/* Canonical toolbar-only interaction grammar.
+ * Fields and task buttons share one baseline; table-row, menu and dialog
+ * actions retain the ordinary .admin-action contract. Keep View / Selected
+ * states out of the generic button hover background. */
+.admin-data-controls {
+    --admin-toolbar-line-hover: var(--admin-line-strong);
+    --admin-toolbar-line-active: var(--admin-control-border-focus);
+}
+
+.admin-data-controls :is(.admin-field, .admin-data-field, .admin-task-field) :is(input, select):hover {
+    border-bottom-color: var(--admin-toolbar-line-hover);
+}
+
+.admin-data-controls :is(.admin-field, .admin-data-field, .admin-task-field):focus-within :is(input, select) {
+    border-bottom-color: var(--admin-toolbar-line-active) !important;
+}
+
+/* The toolbar is the sole owner of its action underline. Unlike row,
+ * popup and dialog actions, task controls draw a 1px bottom BORDER: this is
+ * the same line and the same height as Search / inline filter controls.
+ * Only actual task-action wrappers are targeted; a generic child div also
+ * matched the Pages Selection anchor and caused a second underline.
+ * Selection is owned exclusively by its full-width rail below. */
+.admin-data-controls :is(
+    .admin-data-controls__utility > .admin-action,
+    .admin-data-controls__utility .admin-editorial-actions > .admin-action,
+    .admin-data-controls__utility .admin-task-control-actions > .admin-action,
+    .admin-data-controls__utility .admin-control-group__actions > .admin-action,
+    .admin-data-controls__utility .admin-data-control-group > .admin-action,
+    .admin-data-controls__utility .admin-task-control-group > .admin-action,
+    .admin-filter-overflow > .admin-filter-overflow__trigger
+) {
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.admin-data-controls :is(
+    .admin-data-controls__utility > .admin-action,
+    .admin-data-controls__utility .admin-editorial-actions > .admin-action,
+    .admin-data-controls__utility .admin-task-control-actions > .admin-action,
+    .admin-data-controls__utility .admin-control-group__actions > .admin-action,
+    .admin-data-controls__utility .admin-data-control-group > .admin-action,
+    .admin-data-controls__utility .admin-task-control-group > .admin-action,
+    .admin-filter-overflow > .admin-filter-overflow__trigger
+):is(:hover, :focus-visible):not(:disabled) {
+    border-bottom-color: var(--admin-toolbar-line-hover);
+    background: transparent;
+    color: var(--admin-text);
+}
+
+.admin-data-controls :is(
+    .admin-data-controls__utility .admin-editorial-actions > .admin-action,
+    .admin-data-controls__utility .admin-task-control-actions > .admin-action,
+    .admin-filter-overflow > .admin-filter-overflow__trigger
+):is(.is-active, .is-primary, [aria-pressed="true"], [aria-expanded="true"], :focus-visible) {
+    border-bottom-color: var(--admin-toolbar-line-active);
+    background: transparent;
+    color: var(--admin-text);
+}
+
+/* The Selected button NEVER draws an underline of its own.
+ * Only the entire Selection group may draw it, reaching through the count
+ * badge to the terminal table-checkbox rail at every responsive width. */
+.admin-data-controls .admin-selection__anchor > .admin-selection__trigger {
+    border-color: transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.admin-data-controls .admin-selection__anchor > .admin-selection__trigger:is(:hover, :focus-visible):not(:disabled) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--admin-text);
+    box-shadow: none;
+}
+
+.admin-data-controls .admin-selection::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--admin-toolbar-line-hover);
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+}
+
+.admin-data-controls .admin-selection:has(.admin-selection__trigger:not(:disabled):hover)::after {
+    opacity: 1;
+}
+
+.admin-data-controls .admin-selection:has(.admin-selection__trigger:is(:focus-visible, [aria-expanded="true"]))::after {
+    background: var(--admin-toolbar-line-active);
+    opacity: 1;
+}
+
+/* Global angle field: a compact numeric input with a ColorPicker-like dial popup.
+ * The picker is teleported to the root so the scrollable Stage cannot clip it. */
+.admin-angle-control {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+}
+
+/* Native Filament wrapper and affix own the shared size, border and baseline.
+ * The dial remains the only custom part of this field. */
+.admin-angle-control__value {
+    width: 100%;
+}
+.admin-angle-control__value .fi-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    background: transparent;
+    color: var(--admin-text);
+    font: inherit;
+    font-size: var(--admin-control-value-size);
+    outline: none;
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+.admin-angle-control__value .fi-input::-webkit-inner-spin-button,
+.admin-angle-control__value .fi-input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+}
+.admin-angle-control__popover {
+    position: fixed;
+    z-index: 120;
+    display: grid;
+    width: 9.5rem;
+    min-height: 9.5rem;
+    padding: .65rem;
+    box-sizing: border-box;
+    place-items: center;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: var(--admin-overlay-corner-radius);
+    background: var(--admin-surface);
+    box-shadow: 0 .4rem 1.3rem rgb(0 0 0 / 12%);
+}
+.admin-angle-control__dial {
+    position: relative;
+    width: 7rem;
+    height: 7rem;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: 50%;
+    background: transparent;
+    cursor: crosshair;
+    touch-action: none;
+}
+.admin-angle-control__dial:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: 3px; }
+.admin-angle-control__dial::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: .3rem;
+    height: .3rem;
+    border-radius: 50%;
+    background: var(--admin-text);
+    content: "";
+    transform: translate(-50%, -50%);
+}
+.admin-angle-control__needle {
+    position: absolute;
+    top: calc(50% - 2.65rem);
+    left: calc(50% - .5px);
+    width: 1px;
+    height: 5.3rem;
+    background: linear-gradient(to bottom, var(--admin-accent) 0 50%, transparent 50% 100%);
+    transform-origin: center;
+}
+.admin-angle-control__needle::before {
+    position: absolute;
+    top: -.2rem;
+    left: -.22rem;
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: var(--admin-accent);
+    content: "";
+}
+
+/* Shared dimensions control: three compact numeric values and their Unit.
+ * The multipliers are BETWEEN fields, not part of an input's suffix or value.
+ * Its own construction root is the single styling owner.
+ */
+.admin-dimensions-control {
+    --admin-dimensions-gap: clamp(.75rem, 2vw, 1.35rem);
+    width: 100%;
+    min-width: 0;
+}
+.admin-dimensions-control .fi-grid {
+    column-gap: var(--admin-dimensions-gap);
+}
+.admin-dimensions-control .fi-grid > * {
+    min-width: 0;
+}
+.admin-dimensions-control__factor {
+    position: relative;
+    min-width: 0;
+}
+.admin-dimensions-control__factor::after {
+    content: '×';
+    position: absolute;
+    inset-inline-end: calc(var(--admin-dimensions-gap) / -2);
+    top: calc(50% + .3rem);
+    transform: translate(50%, -50%);
+    color: var(--admin-muted);
+    font-size: .9rem;
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* Canonical partial-date field (year, month/year or exact day in one picker).
+ * Date display follows General > Regional Formats; persistent value stays ISO.
+ */
+.admin-partial-date {
+    width: 100%;
+    min-width: 0;
+}
+.admin-partial-date__trigger {
+    display: flex;
+    width: 100%;
+    min-height: var(--admin-control-height);
+    padding: .2rem .25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    border: 0;
+    border-bottom: 1px solid var(--admin-control-border);
+    background: transparent;
+    color: var(--admin-text);
+    font-size: var(--admin-control-value-size);
+    text-align: left;
+}
+.admin-partial-date__trigger:focus-visible,
+.admin-partial-date__trigger[aria-expanded="true"] {
+    border-bottom-color: var(--admin-control-border-focus);
+    outline: none;
+}
+/* The native Filament DateTimePicker and the partial-date picker share one
+ * canonical value row: text inset, border position and calendar glyph. The
+ * same icon asset is already supplied by AdminControl on DateTimePicker. */
+.admin-control-field .fi-fo-date-time-picker .fi-fo-date-time-picker-display-text-input {
+    box-sizing: border-box;
+    min-height: calc(var(--admin-control-height) - 1px);
+    padding-block: .2rem;
+    padding-inline: var(--admin-control-text-inset);
+    font-size: var(--admin-control-value-size);
+    line-height: normal;
+}
+
+.admin-control-field .fi-fo-date-time-picker .fi-input-wrp-suffix {
+    box-sizing: border-box;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding-inline: var(--admin-control-text-inset);
+}
+
+.admin-partial-date__icon,
+.admin-control-field .fi-fo-date-time-picker .fi-input-wrp-suffix .fi-icon {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: var(--admin-muted);
+}
+
+.admin-partial-date__icon { margin-inline: 0; }
+.admin-partial-date__popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    z-index: 10050;
+    box-sizing: border-box;
+    width: min(21.25rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+    padding: .65rem;
+    border: 1px solid var(--admin-line);
+    border-radius: var(--admin-overlay-corner-radius);
+    background: var(--admin-control-popover-surface);
+    box-shadow: 0 10px 28px rgb(0 0 0 / .18);
+    color: var(--admin-text);
+    font-size: .77rem;
+}
+.admin-partial-date__header,
+.admin-partial-date__modes,
+.admin-partial-date__navigation {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+}
+.admin-partial-date__header { margin-bottom: .6rem; }
+.admin-partial-date__modes { flex: 1; min-width: 0; }
+.admin-partial-date__modes > button {
+    flex: 1;
+    padding: .4rem .15rem;
+    border-bottom: 1px solid var(--admin-line);
+    color: var(--admin-muted);
+    font-size: .7rem;
+}
+.admin-partial-date__modes > button[aria-pressed="true"] {
+    border-bottom-color: var(--admin-accent);
+    color: var(--admin-text);
+    font-weight: 700;
+}
+.admin-partial-date__navigation { justify-content: space-between; margin-bottom: .55rem; }
+.admin-partial-date__navigation > button { min-width: 2rem; font-size: 1.3rem; }
+.admin-partial-date__navigation > input {
+    width: 5rem;
+    padding: .3rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: transparent;
+    color: inherit;
+    text-align: center;
+}
+.admin-partial-date__navigation > select {
+    max-width: 8rem;
+    padding: .3rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: var(--admin-control-popover-surface);
+    color: inherit;
+}
+.admin-partial-date__choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .25rem;
+}
+.admin-partial-date__choices > button,
+.admin-partial-date__calendar > button {
+    min-height: 2.15rem;
+    border-radius: 0;
+}
+.admin-partial-date__choices > button:is(:hover, :focus-visible),
+.admin-partial-date__calendar > button:is(:hover, :focus-visible),
+.admin-partial-date__choices > button[aria-pressed="true"],
+.admin-partial-date__calendar > button[aria-pressed="true"] {
+    background: var(--admin-subtle);
+    color: var(--admin-text);
+    outline: 1px solid var(--admin-accent);
+}
+.admin-partial-date__calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: .15rem;
+}
+.admin-partial-date__weekday { color: var(--admin-muted); text-align: center; font-size: .66rem; }
+.admin-partial-date__calendar > button:disabled { cursor: default; }
+
+/* Date and date/time share one popover and calendar; opening fields can
+   also store a date-free clock time and inherit the regional time preference. */
+.admin-partial-date__time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .35rem;
+    margin-top: .55rem;
+    padding-top: .55rem;
+    border-top: 1px solid var(--admin-line);
+}
+.admin-partial-date__time-label { margin-inline-end: auto; color: var(--admin-muted); }
+.admin-partial-date__time-input {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+    line-height: 1.2;
+}
+.admin-partial-date__time-input > span { flex: none; }
+.admin-partial-date__time-input input {
+    width: 3.2rem;
+    min-width: 0;
+    padding: .25rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: transparent;
+    color: var(--admin-text);
+    text-align: center;
+}
+.admin-partial-date__time select {
+    padding: .25rem;
+    border-bottom: 1px solid var(--admin-line);
+    background: var(--admin-control-popover-surface);
+    color: var(--admin-text);
+}
+
+/* AdminPanelControl owns this frame and its internal rhythm. Panels use
+ * the same flat square geometry in the Stage and Settings/Edit dialogs. */
+.admin-option-panel {
+    min-width: 0;
+    border: 1px solid var(--admin-line);
+    border-radius: 0;
+    padding: .45rem .55rem;
+    background: transparent;
+}
+.admin-option-panel :is(.fi-sc, .fi-sc-grid) {
+    row-gap: .4rem;
+    column-gap: .65rem;
+}
+/* Both header controls occupy their actual Filament grid cells, with one
+ * shared vertical center. The disclosure needs only its intrinsic track. */
+.admin-option-panel__header {
+    width: 100%;
+}
+.admin-option-panel__header > :is(.fi-sc, .fi-sc-grid),
+.admin-option-panel__settings-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.9rem !important;
+    align-items: center;
+    column-gap: .35rem;
+    min-width: 0;
+}
+.admin-option-panel__switch {
+    min-width: 0;
+    min-height: 0;
+    align-self: center;
+}
+/* One title contract, independent of the presence of a master switch,
+ * disclosure, editor mode or body density. Match the effective accepted
+ * Gallery title size and tracking; density changes body geometry only. */
+.admin-option-panel__switch .fi-fo-field-label:has(> .fi-toggle) {
+    min-height: 1.9rem !important;
+    display: grid !important;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center !important;
+    gap: .35rem !important;
+    margin-block: 0 !important;
+}
+.admin-option-panel__switch :is(.fi-fo-field-label, .fi-fo-field-label-content),
+.admin-option-panel__heading {
+    color: var(--admin-control-label-color) !important;
+    font-size: var(--admin-control-label-size) !important;
+    font-weight: 700 !important;
+    letter-spacing: .012em;
+    line-height: 1.2 !important;
+    text-transform: uppercase;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.admin-option-panel__switch .fi-fo-field-label-content {
+    align-self: center;
+}
+.admin-option-panel__heading {
+    display: flex;
+    align-items: center;
+    min-height: 1.9rem;
+}
+.admin-option-panel__body {
+    min-width: 0;
+    margin-top: .3rem;
+    border-top: 1px solid var(--admin-line);
+    padding-top: .45rem;
+}
+/* Keep configuration visible when off, but unavailable until enabled.
+ * The disclosure remains independently operable in either state. */
+.admin-option-panel:has(.admin-option-panel__switch .fi-toggle[aria-checked="false"]) .admin-option-panel__body {
+    opacity: .5;
+}
+.admin-option-panel__body :is(.fi-sc, .fi-sc-grid) {
+    row-gap: .3rem;
+    column-gap: .65rem;
+}
+
+.admin-option-panel__body .admin-control-field {
+    min-width: 0;
+}
+
+/* Explicit dense variant for narrow Stage settings. The panel's own
+ * component owns its inner typography, spacing and checkbox geometry. */
+.admin-option-panel--dense {
+    padding: .32rem .4rem;
+}
+.admin-option-panel--dense :is(.fi-sc, .fi-sc-grid) {
+    row-gap: .24rem;
+    column-gap: .35rem;
+}
+.admin-option-panel--dense .admin-option-panel__body {
+    margin-top: .15rem;
+    padding-top: .28rem;
+}
+.admin-option-panel--dense .admin-option-panel__body :is(.fi-sc, .fi-sc-grid) {
+    row-gap: .12rem;
+    column-gap: .28rem;
+}
+.admin-option-panel--dense .admin-option-panel__body .fi-fo-field-label:has(> .fi-checkbox-input) {
+    min-height: 1.55rem !important;
+    gap: .32rem !important;
+}
+.admin-option-panel--dense .admin-option-panel__body .fi-fo-field-label > .fi-checkbox-input {
+    width: .72rem !important;
+    height: .72rem !important;
+    border-radius: .12rem !important;
+}
+.admin-option-panel--dense .admin-option-panel__body .fi-fo-field-label-content {
+    font-size: .69rem;
+    line-height: 1.2;
+}
+
+/* Shared two-column checkbox dependencies. Keep Navigation and Cyclic
+ * adjacent without ornamental arrows or connector lines. Additional
+ * dependent and unrelated fields retain their own respective columns. */
+.admin-option-panel__dependency-columns,
+.admin-option-panel__dependency-independent,
+.admin-option-panel__dependency-dependents,
+.admin-option-panel__dependency-leaf {
+    min-width: 0;
+}
+.admin-option-panel__dependency-columns > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: .9rem;
+    align-items: start;
+}
+.admin-option-panel__dependency-independent > :is(.fi-sc, .fi-sc-grid),
+.admin-option-panel__dependency-dependents > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+.admin-option-panel__dependency-leaf:has(.fi-checkbox-input:disabled) {
+    opacity: .5;
+}
+
+.admin-option-panel__disclosure {
+    box-sizing: border-box;
+    display: flex;
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--admin-muted);
+    cursor: pointer;
+}
+.admin-option-panel__disclosure:hover {
+    background: transparent !important;
+    color: var(--admin-text);
+    box-shadow: none !important;
+}
+.admin-option-panel__disclosure:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: -2px;
+}
+.admin-option-panel__chevron {
+    display: block;
+    width: 1.05rem;
+    height: 1.05rem;
+    transition: transform .16s ease;
+}
+.admin-option-panel__chevron.is-collapsed {
+    transform: rotate(-90deg);
+}
+/* Every AdminPanelControl uses adjacent semantic labels and values for
+ * single-line native TextInput/Select fields. AdminControl marks eligible
+ * wrappers centrally; rich text, checkboxes and compound editors retain
+ * their own suitable geometry and state/validation owner. */
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) {
+    display: flex;
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    gap: .6rem;
+    align-items: center;
+}
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) > .fi-fo-field-label-col {
+    display: flex;
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    align-items: center;
+    align-self: stretch;
+}
+.admin-option-panel--compact-rows .admin-option-panel__body :is(
+    .admin-panel-inline-field.fi-fo-field,
+    .admin-panel-inline-field .fi-fo-field
+) > .fi-fo-field-content-col {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    align-items: center;
+    align-self: stretch;
+}
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field .fi-fo-field-label-content {
+    font-size: .73rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0 !important;
+    text-transform: none;
+    white-space: nowrap;
+}
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field .fi-input-wrp {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    align-items: center;
+}
+/* Reuse the native Admin text/select popup and focus behavior. */
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field :is(
+    input.fi-input,
+    select.fi-select-input
+) {
+    box-sizing: border-box;
+    height: var(--admin-control-height);
+    min-height: var(--admin-control-height) !important;
+    padding-block: 0 !important;
+    padding-inline-start: .65rem !important;
+    line-height: normal !important;
+}
+.admin-option-panel--compact-rows .admin-option-panel__body .admin-panel-inline-field select.fi-select-input {
+    align-content: center;
+}
+
+/* The panel body, not the browser viewport, owns the responsive field grid.
+ * Heading Text, Alignment, Divider receive 1/2, 1/4, 1/4 at full width;
+ * the two-field variant divides the width in equal halves. */
+.admin-option-panel__body {
+    container: admin-panel-body / inline-size;
+}
+.admin-option-panel__inline-fields {
+    min-width: 0;
+}
+.admin-option-panel__inline-fields > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    min-width: 0;
+}
+.admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) !important;
+}
+@container admin-panel-body (max-width: 48rem) {
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) > :first-child {
+        grid-column: 1 / -1;
+    }
+}
+@container admin-panel-body (max-width: 34rem) {
+    .admin-option-panel__inline-fields > :is(.fi-sc, .fi-sc-grid) {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .admin-option-panel__inline-fields--leading-half > :is(.fi-sc, .fi-sc-grid) > :first-child {
+        grid-column: auto;
+    }
+}
+
+/* Opt-in style for an already framed panel: the parent contour supplies the
+ * field boundary, while keyboard focus remains visible without underlines.
+ * Ordinary Admin form inputs retain their canonical underline by default. */
+.admin-option-panel--unlined-fields .admin-option-panel__body .admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor) {
+    border-bottom: 0 !important;
+}
+.admin-option-panel--unlined-fields .admin-option-panel__body .admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor):is(:hover, :focus-within) {
+    background: var(--admin-subtle) !important;
+}
+.admin-option-panel--unlined-fields .admin-option-panel__body .admin-control-field .fi-input-wrp:not(.fi-fo-rich-editor):focus-within {
+    outline: 1px solid var(--admin-control-border-focus);
+    outline-offset: -1px;
+}
+
+/* Central editable catalog combobox: one input, one unpartitioned icon,
+   and an independent teleporting listbox that is never clipped by Stage. */
+.admin-catalog-combo { min-width: 0; width: 100%; }
+.admin-catalog-combo__field {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    height: var(--admin-control-height);
+    border-bottom: 1px solid var(--admin-control-border);
+}
+.admin-catalog-combo__field:focus-within { border-bottom-color: var(--admin-control-border-focus); }
+.admin-catalog-combo__input {
+    box-sizing: border-box;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 100%;
+    padding: .2rem var(--admin-control-text-inset);
+    border: 0;
+    background: transparent;
+    color: var(--admin-text);
+    font-size: var(--admin-control-value-size);
+    outline: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.admin-catalog-combo__input::placeholder { color: var(--admin-muted); opacity: .8; }
+.admin-catalog-combo__trigger {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--admin-muted);
+    cursor: pointer;
+}
+.admin-catalog-combo__trigger:hover, .admin-catalog-combo__trigger:focus-visible { color: var(--admin-text); }
+.admin-catalog-combo__trigger .fi-icon { width: 1rem; height: 1rem; }
+.admin-catalog-combo__options {
+    position: fixed;
+    z-index: 10070;
+    box-sizing: border-box;
+    max-height: min(15rem, calc(100dvh - 16px));
+    overflow-y: auto;
+}
+.admin-catalog-combo__option {
+    display: block;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+/* Canonical full-width field + trailing checkbox row. The panel body owns a
+   SINGLE column of these rows, and every row reserves only the checkbox's
+   intrinsic width. No nested half-width input labels or grid spans. */
+.admin-option-panel__trailing-checkbox-row { min-width: 0; }
+.admin-option-panel__trailing-checkbox-row:is(.fi-sc, .fi-sc-grid),
+.admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) max-content !important;
+    column-gap: .8rem !important;
+    align-items: center;
+    min-width: 0;
+}
+.admin-option-panel__trailing-checkbox-row :is(.fi-fo-field, .admin-control-field) { min-width: 0; }
+/* Keep the canonical Boolean grid; reverse its two explicit tracks rather
+ * than competing with the shared display:grid rule. */
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(> .fi-checkbox-input) {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    white-space: nowrap;
+}
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-checkbox-input {
+    grid-column: 2;
+    grid-row: 1;
+}
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-fo-field-label-content {
+    grid-column: 1;
+    grid-row: 1;
+    white-space: nowrap;
+}
+
+/* Trailing Hide always occupies the intrinsic last track; never drift to
+   the next row or steal horizontal room from the input's value. */
+.admin-option-panel__trailing-checkbox-row:is(.fi-sc, .fi-sc-grid) > :last-child,
+.admin-option-panel__trailing-checkbox-row > :is(.fi-sc, .fi-sc-grid) > :last-child {
+    justify-self: end;
+    align-self: center;
+    min-width: max-content;
 }

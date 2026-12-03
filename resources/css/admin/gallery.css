@@ -1,3 +1,145 @@
+
+/* Gallery owns only its editor/upload internals. The shared Stage owns the split and pane geometry. */
+.gallery-stage__upload {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+
+.gallery-stage__upload .admin-gallery-upload {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: var(--admin-stage-header-gap);
+}
+
+.gallery-stage__upload-status {
+    display: flex;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-height: calc(var(--admin-control-height) + .35rem);
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: 0 .2rem;
+    border-bottom: 1px solid var(--admin-line);
+    color: var(--admin-text);
+    font-size: .75rem;
+}
+
+.gallery-stage__upload-status-value {
+    color: var(--admin-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.gallery-stage__workspace-header,
+.gallery-stage__preview-header {
+    display: grid;
+    gap: var(--admin-stage-header-gap);
+    flex: 0 0 auto;
+}
+.gallery-stage__workspace-header {
+    /* Content-width breakpoint for the two real navigation groups. */
+    container-type: inline-size;
+}
+
+.admin-stage-tabs.gallery-stage__workspace-tabs {
+    --admin-stage-tabs-columns: 3;
+    display: grid;
+    /* Upload and Selected each have equal navigation controls. Settings is
+     * independent and needs no arrows. All tracks shrink inside the Stage. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .65fr);
+}
+
+.admin-stage-tabs.gallery-stage__workspace-tabs > .gallery-stage__queue-control {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: 1.35rem minmax(0, 1fr) 1.35rem;
+    gap: 0;
+    padding: 0;
+}
+
+.gallery-stage__queue-control > button {
+    display: inline-flex;
+    min-width: 0;
+    min-height: 2rem;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.gallery-stage__queue-control > .gallery-stage__queue-arrow {
+    box-sizing: border-box;
+    width: 1.4rem;
+    min-height: 1.65rem;
+    justify-self: center;
+    border: 1px solid transparent;
+    border-radius: .2rem;
+}
+
+.gallery-stage__queue-control > .gallery-stage__queue-arrow:not(:disabled):hover,
+.gallery-stage__queue-control > .gallery-stage__queue-arrow:not(:disabled):focus-visible {
+    border-color: var(--admin-line-strong);
+    background: var(--admin-subtle);
+}
+
+.gallery-stage__queue-control > button:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: -2px;
+}
+
+.gallery-stage__queue-control > button:disabled {
+    opacity: .38;
+    cursor: default;
+}
+
+.gallery-stage__queue-control > .gallery-stage__queue-tab {
+    white-space: nowrap;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Keep both position counters legible without horizontal overflow when the
+ * editor is narrow. The Settings track remains in the same one-row tabbar. */
+@container (max-width: 22rem) {
+    .admin-stage-tabs.gallery-stage__workspace-tabs > .gallery-stage__queue-control {
+        grid-template-columns: 1rem minmax(0, 1fr) 1rem;
+    }
+    .gallery-stage__queue-control > .gallery-stage__queue-arrow {
+        width: 1rem;
+    }
+    .gallery-stage__queue-control > .gallery-stage__queue-tab {
+        font-size: .6875rem;
+    }
+}
+@container (max-width: 19rem) {
+    /* The Selected label is longer; borrow space from the short Settings
+     * label without moving any Stage tab onto a second row. */
+    .admin-stage-tabs.gallery-stage__workspace-tabs {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, .45fr);
+    }
+    .gallery-stage__queue-control > .gallery-stage__queue-tab {
+        font-size: .625rem;
+    }
+    .admin-stage-tabs.gallery-stage__workspace-tabs > .admin-action:last-child {
+        font-size: .625rem;
+        padding-inline: .25rem;
+    }
+}
+
+.gallery-stage__queue-arrow svg {
+    width: .9rem;
+    height: .9rem;
+}
+
 /* Gallery workspace-specific contact sheet, interaction and control presentation. */
 
 .admin-gallery-grid {
@@ -96,11 +238,16 @@
 
 .admin-gallery-grid__analytics {
     display: block;
+    min-width: 0;
+    width: 100%;
     margin-top: .38rem;
+    overflow: hidden;
     color: var(--admin-faint);
     font-size: .68rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .admin-gallery-grid__state {
@@ -126,9 +273,10 @@
 }
 
 .admin-gallery-upload {
-    display: block;
-    padding: 1rem 0;
-    border-bottom: 1px solid var(--admin-line);
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
 }
 
 .admin-gallery-upload__dropzone {
@@ -136,12 +284,10 @@
     display: grid;
     box-sizing: border-box;
     width: 100%;
-    height: 5.25rem;
-    min-height: 5.25rem;
-    padding: .8rem 1.1rem;
-    gap: 1rem;
-    align-items: center;
-    justify-content: space-between;
+    height: 100%;
+    min-height: 0;
+    padding: 1.25rem;
+    place-items: center;
     overflow: hidden;
     border: 1px dashed var(--admin-line-strong);
     background: color-mix(in srgb, var(--admin-subtle) 55%, transparent);
@@ -163,10 +309,23 @@
 }
 
 .admin-gallery-upload__copy {
-    display: grid;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 34rem);
     min-width: 0;
-    gap: .14rem;
+    gap: .4rem;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
     pointer-events: none;
+}
+
+.admin-gallery-upload__icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: .35rem;
+    color: var(--admin-muted);
+    flex: 0 0 auto;
 }
 
 .admin-gallery-upload__copy strong {
@@ -181,19 +340,12 @@
     line-height: 1.35;
 }
 
-.admin-gallery-upload__copy span.is-error {
-    color: var(--admin-danger);
-}
-
 .admin-gallery-upload__progress {
-    position: absolute;
-    right: 1.1rem;
-    bottom: .5rem;
-    left: 1.1rem;
-    z-index: 3;
-    display: block;
-    width: min(12rem, 36%);
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
     height: 3px;
+    margin-top: 0;
     pointer-events: none;
 }
 
@@ -211,23 +363,8 @@
 
 .admin-gallery-upload__progress-fill {
     width: 0;
-    background: var(--admin-muted);
-    transition: width .12s linear;
-}
-
-.gallery-workspace__controls {
-    display: grid;
-    grid-template-columns: minmax(11rem, 1.5fr) minmax(6.4rem, .65fr) minmax(8rem, .8fr) auto auto auto;
-    gap: .55rem;
-    align-items: end;
-}
-
-.gallery-workspace__gallery-actions {
-    display: flex;
-    min-width: 0;
-    gap: .35rem;
-    align-items: center;
-    flex-wrap: nowrap;
+    background: var(--admin-accent);
+    transition: width .4s ease-out;
 }
 
 .gallery-workspace__result-surface > .admin-empty-state {
@@ -368,69 +505,179 @@
     background: rgba(20, 20, 20, .78);
 }
 
-.gallery-workspace__drag-handle {
-    cursor: grab;
-}
-
-.gallery-workspace__drag-handle:active {
-    cursor: grabbing;
-}
-
-.gallery-workspace__drag-handle[aria-disabled="true"] {
-    opacity: .42;
-    cursor: not-allowed;
-}
-
 .gallery-workspace__order-action {
     min-width: 1.65rem;
     padding-inline: .3rem;
 }
 
-@media (max-width: 1180px) {
-    .gallery-workspace__controls {
-        grid-template-columns: minmax(12rem, 1fr) repeat(3, minmax(7rem, auto));
+
+/* Gallery List and Dense consume the ranked Admin table and shared action rail.
+ * The two views differ only in data density and the genuine columns they need. */
+.gallery-workspace__table-wrap {
+    --admin-data-header-padding: .65rem .5rem;
+    --admin-data-cell-padding: .58rem .5rem;
+}
+.gallery-workspace__table {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    table-layout: fixed;
+    --admin-row-actions-width: var(--admin-row-actions-six-static-width);
+}
+.gallery-workspace__table-wrap.is-dense .gallery-workspace__table {
+    --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
+}
+.gallery-workspace__table col.gallery-workspace__col-media { width: 4.75rem; }
+.gallery-workspace__table col.gallery-workspace__col-artwork { width: auto; }
+.gallery-workspace__table col.gallery-workspace__col-details { width: 11.5rem; }
+.gallery-workspace__table col.gallery-workspace__col-date { width: 7.5rem; }
+.gallery-workspace__table col.gallery-workspace__col-dimensions { width: 8rem; }
+.gallery-workspace__table col.gallery-workspace__col-material { width: 9.5rem; }
+.gallery-workspace__table col.gallery-workspace__col-analytics { width: 13rem; }
+.gallery-workspace__table col.gallery-workspace__col-actions { width: var(--admin-row-actions-width); }
+.gallery-workspace__table col.admin-table__selection-col { width: var(--admin-table-selection-width); }
+
+.gallery-workspace__table .admin-table__identity {
+    min-width: 0;
+    max-width: none;
+}
+.gallery-workspace__table .gallery-workspace__title-editor {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+.gallery-workspace__table .gallery-workspace__title-button,
+.gallery-workspace__table .gallery-workspace__title-input {
+    font-size: var(--admin-font-size-table-identity);
+}
+.gallery-workspace__table .gallery-workspace__title-button strong {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gallery-workspace__table .gallery-workspace__title-input {
+    min-height: 1.25rem;
+}
+.gallery-workspace__table .gallery-workspace__table-date {
+    display: block;
+    margin-top: .18rem;
+    overflow: hidden;
+    font-size: var(--admin-font-size-table-meta);
+    color: var(--admin-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gallery-workspace__table :is(
+    .gallery-workspace__table-date-cell,
+    .gallery-workspace__table-dimensions,
+    .gallery-workspace__table-material
+) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gallery-workspace__table .gallery-workspace__table-details,
+.gallery-workspace__table .gallery-workspace__table-analytics {
+    overflow: hidden;
+    font-size: var(--admin-font-size-table-meta);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gallery-workspace__table :is(.gallery-workspace__table-details, .gallery-workspace__table-analytics) > :is(span, small) {
+    display: block;
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.gallery-workspace__table :is(.gallery-workspace__table-details, .gallery-workspace__table-analytics) > small {
+    margin-top: .18rem;
+    font-size: inherit;
+}
+.gallery-workspace__table-wrap.is-dense .gallery-workspace__table td {
+    padding-block: .38rem;
+}
+.gallery-workspace__table-wrap.is-dense .gallery-workspace__table .gallery-workspace__table-analytics > span,
+.gallery-workspace__table-wrap.is-dense .gallery-workspace__table .gallery-workspace__table-analytics .gallery-workspace__analytics-dense-suffix {
+    display: inline;
+}
+.gallery-workspace__folded-meta {
+    display: none;
+    overflow: hidden;
+    max-width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.gallery-workspace__folded-meta > span {
+    display: none;
+}
+
+/* Labels stay visible in List until the table genuinely needs compact actions.
+ * Yield optional analytics first to keep the Artwork identity column readable. */
+@container admin-table (max-width: 86rem) {
+    .gallery-workspace__table .gallery-workspace__analytics-column {
+        display: none;
+    }
+}
+@container admin-table (max-width: 70rem) {
+    .gallery-workspace__table {
+        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
+    }
+}
+@container admin-table (max-width: 64rem) {
+    .gallery-workspace__table .gallery-workspace__folded-meta:has(:is(.gallery-workspace__folded-details, .gallery-workspace__folded-material)) {
+        display: block;
+    }
+    .gallery-workspace__folded-meta > :is(.gallery-workspace__folded-details, .gallery-workspace__folded-material) {
+        display: inline;
+    }
+}
+@container admin-table (max-width: 54rem) {
+    .gallery-workspace__table .gallery-workspace__folded-meta:has(.gallery-workspace__folded-dimensions) {
+        display: block;
+    }
+    .gallery-workspace__folded-meta > .gallery-workspace__folded-dimensions {
+        display: inline;
+    }
+    .gallery-workspace__folded-dimensions:has(+ .gallery-workspace__folded-material)::after {
+        content: ", ";
+    }
+}
+@container admin-table (max-width: 38rem) {
+    .gallery-workspace__table .gallery-workspace__folded-meta:has(.gallery-workspace__folded-date) {
+        display: block;
+    }
+    .gallery-workspace__folded-meta > .gallery-workspace__folded-date {
+        display: inline;
+    }
+    .gallery-workspace__folded-date:has(~ span)::after {
+        content: ", ";
+    }
+    .gallery-workspace__table col.gallery-workspace__col-media {
+        width: 4rem;
+    }
+}
+@container admin-table (max-width: 32rem) {
+    .gallery-workspace__table {
+        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
+    }
+}
+@container admin-table (max-width: 26rem) {
+    .gallery-workspace__table :is(
+        .gallery-workspace__col-media,
+        .gallery-workspace__media-head,
+        .gallery-workspace__media-cell
+    ) {
+        display: none;
     }
 }
 
-@media (max-width: 1050px) {
-    .admin-gallery-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 760px) {
-    .admin-gallery-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-gallery-upload__progress {
-        width: 100%;
-    }
-
-    .gallery-workspace__controls {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .gallery-workspace__search,
-    .gallery-workspace__gallery,
-    .gallery-workspace__selection {
-        grid-column: 1 / -1;
-    }
-
-    .gallery-workspace__gallery-actions {
-        flex-wrap: wrap;
-    }
-
-    .gallery-workspace__selection-menu {
-        right: auto;
-        left: 0;
-    }
-
-    .admin-gallery-grid__actions {
-        align-items: start;
-    }
-
-    .gallery-workspace__card-actions {
-        flex-wrap: wrap;
+@media (prefers-reduced-motion: reduce) {
+    .admin-gallery-upload__progress-fill {
+        transition: none;
     }
 }

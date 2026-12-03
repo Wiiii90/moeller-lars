@@ -7,15 +7,27 @@ use RuntimeException;
 
 final class PublicationSchemaGuard
 {
-    public function assertParity(): void
+    public function assertParity(?array $tables = null): void
     {
         if (DB::connection()->getDriverName() !== 'pgsql') {
             throw new RuntimeException('Publication snapshots require PostgreSQL schema parity checks.');
         }
 
+        // Both copy and restore depend on the exact same tracked table set.
+        // Fail closed rather than silently leaving a newly tracked table out
+        // of a successful incremental Commit.
+        if (array_count_values(PublicationSnapshot::RESTORE_TABLES) != array_count_values(PublicationSnapshot::TABLES)) {
+            throw new RuntimeException('Publication copy order does not cover every tracked table.');
+        }
+
+        $tables ??= PublicationSnapshot::TABLES;
+        if ($tables === [] || array_diff($tables, PublicationSnapshot::TABLES) !== []) {
+            throw new \InvalidArgumentException('Schema parity scope must select publication tables.');
+        }
+
         $rows = DB::table('information_schema.columns')
             ->whereIn('table_schema', ['public', 'committed'])
-            ->whereIn('table_name', PublicationSnapshot::TABLES)
+            ->whereIn('table_name', $tables)
             ->orderBy('table_name')
             ->orderBy('table_schema')
             ->orderBy('ordinal_position')
@@ -36,7 +48,7 @@ final class PublicationSchemaGuard
                 'is_generated',
             ]);
 
-        foreach (PublicationSnapshot::TABLES as $table) {
+        foreach ($tables as $table) {
             $public = $this->signature($rows->where('table_schema', 'public')->where('table_name', $table));
             $committed = $this->signature($rows->where('table_schema', 'committed')->where('table_name', $table));
 

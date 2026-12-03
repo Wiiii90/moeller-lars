@@ -1,0 +1,1181 @@
+/* Canonical content-driven responsive layer.
+ *
+ * Loaded after all feature modules so old viewport repair rules cannot reintroduce
+ * wrapping, horizontal table scrollports or generic Visual Stage stacking.
+ * Dashboard remains the state reference: Compact may reduce detail before the
+ * semantic Narrow state; six-state metric strips enter Narrow at 64rem, while
+ * Minimal requires the Burger shell plus <=38rem workspace. Tables may respond
+ * earlier to their own content pressure, but consumers do not invent viewport
+ * mirrors of the same state. An extreme <=20rem state may omit metrics where
+ * the feature contract permits it.
+ */
+
+.admin-workspace{
+    container-name: admin-workspace;
+    container-type: inline-size;
+}
+
+.admin-table{
+    container-name: admin-table;
+    container-type: inline-size;
+}
+
+/* Ordinary tables are responsive layouts, never horizontal scrollports. */
+.admin-table:not(.admin-repeater-table__table),
+.admin-data-table,
+.admin-table--data:not(.admin-repeater-table__table),
+.media-workspace__table-wrap,
+.admin-hierarchy--pages{
+    max-width: 100%;
+    overflow-x: clip !important;
+    scrollbar-gutter: auto !important;
+    scrollbar-width: none !important;
+}
+
+:is(.admin-table, .admin-data-table, .admin-table--data, .media-workspace__table-wrap)::-webkit-scrollbar{
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.admin-data-table > table,
+.admin-table--data table,
+.media-workspace__table,
+.activity-events-table table,
+.activity-commits-table table,
+.journal-table--blog,
+.journal-table--exhibitions,
+.general-social-table > table{
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+.admin-table th,
+.admin-table:not(.admin-repeater-table__table) td{
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* Presentation-only responsive metadata is exposed only after its dedicated
+ * standalone columns have been removed. */
+.admin-responsive-meta,
+.admin-table .admin-responsive-meta{
+    display: none;
+    margin-top: .15rem;
+    overflow: hidden;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+    font-weight: 400;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-data-controls__filters{
+    display: contents;
+}
+
+/* Wide/Compact: non-six-cell flex toolbars remain one row. Six-cell
+ * toolbars are owned exclusively by six-cell-contract.css. */
+@container admin-workspace (min-width: 54.01rem){
+    .admin-data-controls:not(.admin-data-controls--six-cell),
+    .admin-control-bar{
+        flex-wrap: nowrap !important;
+    }
+}
+
+/* Fixed layout may start earlier, but icon-only density must not. Labels are
+ * removed only with the Burger transition, and their rails compact in the same
+ * rule so no invisible label leaves dead space behind. */
+@container admin-table (max-width: 54rem){
+    .admin-table > table{
+        table-layout: fixed;
+    }
+}
+
+/* Narrow workspace: toolbar remains exactly one row. Metrics and feature
+ * stages may recompose here, but control bars never wrap into another row. */
+@container admin-workspace (max-width: 54rem){
+    /* Toolbar is always exactly one row. Query/filter controls shrink first,
+     * action labels may disappear, and Selection remains the terminal fixed
+     * rail. Wrapping into a second toolbar row is not a supported state. */
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)){
+        display: flex !important;
+        min-width: 0;
+        gap: .35rem !important;
+        align-items: end !important;
+        flex-wrap: nowrap !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > :first-child{
+        width: auto !important;
+        min-width: 0 !important;
+        padding-right: 0 !important;
+        flex: 1 1 12rem !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__filters,
+:is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility{
+        display: contents !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__filters > *{
+        width: auto !important;
+        min-width: 4.5rem !important;
+        padding-right: 0 !important;
+        flex: 0 1 7rem !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-reset > :first-child{
+        width: auto !important;
+        min-width: 3.5rem !important;
+        flex: 0 1 4.5rem !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-actions.admin-data-controls__utility--has-reset > :nth-child(2),
+:is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-actions:not(.admin-data-controls__utility--has-reset) > :first-child{
+        width: auto !important;
+        min-width: 3.5rem !important;
+        flex: 0 1 7rem !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-selection > :last-child{
+        width: 8.5rem !important;
+        min-width: 8.5rem !important;
+        flex: 0 0 8.5rem !important;
+        margin-left: auto;
+    }
+
+    .admin-data-controls__utility .admin-control-group__actions,
+.admin-data-controls__utility .admin-task-control-actions,
+.admin-data-controls__utility .admin-toolbar{
+        flex-wrap: nowrap !important;
+    }
+
+    .general-live-preview__preset{
+        display: none;
+    }
+
+    .gallery-hero-workspace__skip-row{
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    html.fi .admin-workspace__header{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 0;
+        align-items: end;
+    }
+
+    html.fi .admin-workspace__heading{
+        grid-column: 1;
+    }
+
+    html.fi .admin-workspace__status{
+        grid-column: 2;
+        justify-self: stretch;
+        padding-left: 1rem;
+    }
+
+    html.fi .admin-workspace-status{
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .media-workspace__grid{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-gallery-upload__progress{
+        width: 100%;
+    }
+
+    .admin-selection__menu,
+.media-workspace__multi-action-menu{
+        right: auto;
+        left: 0;
+    }
+
+    /* Custom Page keeps one table-like hierarchy instead of becoming cards. */
+    .custom-page-component-sequence{
+        --admin-hierarchy-position-column: 2.5rem;
+        --admin-hierarchy-drag-column: 2rem;
+        --admin-hierarchy-actions-column: minmax(9rem, 34%);
+        --admin-hierarchy-name-column: minmax(0, 10%);
+        --admin-hierarchy-component-column: clamp(6.5rem, 15%, 8rem);
+        --admin-hierarchy-layout-column: clamp(6.5rem, 15%, 8.5rem);
+        --admin-hierarchy-columns:
+            var(--admin-hierarchy-position-column)
+            var(--admin-hierarchy-drag-column)
+            var(--admin-hierarchy-name-column)
+            var(--admin-hierarchy-component-column)
+            var(--admin-hierarchy-layout-column)
+            minmax(0, 1fr)
+            var(--admin-hierarchy-actions-column)
+            var(--admin-table-selection-width);
+        overflow-x: clip !important;
+    }
+
+}
+
+/* Home source table keeps Candidates as the sole elastic column.
+ * Gallery identity and candidate counts retain shared responsive metadata;
+ * Actions and the terminal Selection rail keep their canonical alignment. */
+@container admin-table (max-width: 64rem){
+    .gallery-hero-source-table .admin-responsive-meta { display: block; }
+}
+
+@container admin-table (max-width: 54rem){
+    .gallery-hero-source-table__col-gallery { width: var(--admin-table-one-half-units) !important; }
+}
+
+/* Table-specific Narrow reduction for the already-reviewed Home table.
+ * Storage and Activity have their own single authority later in this file. */
+@container admin-table (max-width: 54rem){
+    .admin-responsive-meta--minimal{
+        display: none !important;
+    }
+}
+
+/* Minimal: feature-specific metric reduction, more aggressive table
+ * prioritization, and the same mandatory one-row toolbar. */
+@container admin-workspace (max-width: 38rem){
+    .admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive){
+        gap: .45rem !important;
+    }
+
+    /* At Minimal, task-action labels may collapse to icons, but the toolbar
+     * itself remains one row. */
+    .admin-data-controls__utility .admin-control-group__actions > .admin-action .admin-action__label,
+.admin-data-controls__utility .admin-task-control-actions > .admin-action .admin-action__label{
+        display: none;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
+    > .admin-data-controls__utility--has-actions
+    > :is(:first-child, :nth-child(2)){
+        width: auto !important;
+        min-width: var(--admin-control-height) !important;
+        flex: 0 0 auto !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
+    > .admin-data-controls__utility--has-actions
+    :is(.admin-control-group__actions, .admin-task-control-actions)
+    > .admin-action{
+        width: var(--admin-control-height) !important;
+        min-width: var(--admin-control-height) !important;
+        padding-inline: 0 !important;
+        justify-content: center !important;
+    }
+
+    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
+    > .admin-data-controls__utility--has-selection
+    > :last-child{
+        width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
+        min-width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
+        flex: 0 0 calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
+        margin-left: 0 !important;
+    }
+
+    .general-two-column-settings > .fi-sc{
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .general-two-column-settings > .fi-sc > :first-child,
+.general-two-column-settings > .fi-sc > :last-child{
+        padding-right: .35rem;
+        padding-left: .35rem;
+    }
+
+    .gallery-hero-workspace__skip-row{
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}
+
+@container admin-table (max-width: 38rem){
+    .gallery-hero-source-table__col-gallery { width: var(--admin-table-two-units) !important; }
+}
+
+/* Extreme widths: the task surface wins over summary statistics. */
+@container admin-workspace (max-width: 20rem){
+    .admin-workspace:not(.admin-dashboard) .admin-metrics{
+        display: none !important;
+    }
+}
+
+/* Form internals are workspace components too; their reductions follow
+ * available content width rather than the browser viewport. */
+@container admin-workspace (max-width: 46rem){
+    .admin-component-image-preview,
+.admin-favicon-preview{
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+}
+
+/* Dialogs live outside the workspace container. Their responsive geometry is
+ * therefore correctly viewport-based rather than tied to an admin component. */
+@media (max-width: 46rem){
+    .media-file-dialog{
+        width: calc(100vw - 1rem) !important;
+        max-width: none !important;
+        max-height: calc(100dvh - 1rem);
+    }
+
+    .media-file-dialog__preview{
+        min-height: min(48vh, 24rem);
+        max-height: 52vh;
+    }
+
+    .media-file-dialog__preview img,
+.media-file-dialog__preview video{
+        max-height: 52vh;
+    }
+
+    .media-file-dialog__details{
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .media-file-dialog__details > section,
+.media-file-dialog__details > section + section{
+        padding-inline: 0;
+    }
+
+    .media-file-dialog__details > section + section{
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--admin-line);
+        border-left: 0;
+    }
+
+    .media-file-dialog__sequence{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .media-file-dialog__sequence > span{
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .media-delete-dialog__references > div{
+        grid-template-columns: minmax(0, 1fr);
+        gap: .2rem;
+    }
+}
+
+/* General responsive authority
+ * Wide/Compact: all six metrics and the live preview remain available.
+ * Narrow: Public email + Contact delivery + Legal; Appearance owns the full
+ * stage and the parallel preview is removed.
+ * Minimal: Public email + Contact delivery only.
+ * Filament's burger/sidebar shell is not a separate General state: once the
+ * shell is mobile, the preview may not reappear merely because the workspace
+ * gained horizontal room. */
+
+@container admin-workspace (max-width: 64rem){
+    .admin-general .general-status-metrics > .general-metric{
+        display: none !important;
+    }
+
+    .admin-general .general-status-metrics{
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+
+    .admin-general .general-status-metrics > :is(.general-metric--public-email, .general-metric--contact-delivery, .general-metric--legal){
+        display: block !important;
+        min-width: 0;
+        padding: 1.05rem 1rem !important;
+        border-top: 0 !important;
+    }
+
+    .admin-general .general-metric--public-email{
+        padding-left: 0 !important;
+        border-right: 1px solid var(--admin-line) !important;
+    }
+
+    .admin-general .general-metric--contact-delivery{
+        border-right: 1px solid var(--admin-line) !important;
+    }
+
+    .admin-general .general-metric--legal{
+        border-right: 0 !important;
+    }
+
+    /* One editor-only Narrow/Minimal state for direct Gallery and Journal
+     * Stage pairs. The toolbar still owns every editorial action. */
+    .admin-visual-stage--editor-preview{
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: minmax(0, 1fr) !important;
+    }
+    .admin-visual-stage--editor-preview::after{
+        display: none !important;
+        content: none !important;
+    }
+    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane{
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        height: 100% !important;
+        padding-inline: 0 !important;
+    }
+    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
+        display: none !important;
+    }
+
+    /* Expanded General keeps the same stable stage height and one field
+     * scroller when the parallel Live Preview is intentionally hidden. */
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-general .general-status-metrics{
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+
+        .admin-general .general-status-metrics > .general-metric{
+            display: none !important;
+        }
+
+        .admin-general .general-status-metrics > :is(.general-metric--public-email, .general-metric--contact-delivery){
+            display: block !important;
+            min-width: 0;
+            padding: 1.05rem 1rem !important;
+            border-top: 0 !important;
+        }
+
+        .admin-general .general-metric--public-email{
+            padding-left: 0 !important;
+            border-right: 1px solid var(--admin-line) !important;
+        }
+
+        .admin-general .general-metric--contact-delivery{
+            border-right: 0 !important;
+        }
+    }
+}
+
+
+/* General Social Media keeps Platform and Profile URL as direct inline
+ * controls. Shared row actions compact before either editable field yields. */
+@container admin-table (max-width: 64rem){
+    .general-social-table col.admin-table__col-position{
+        width: 3rem !important;
+    }
+
+    .general-social-table col.admin-table__col-drag{
+        width: 2rem !important;
+    }
+
+    .general-social-table .general-social-table__col-platform{
+        width: 9rem !important;
+    }
+
+    .general-social-table .general-social-table__col-url{
+        width: auto !important;
+    }
+
+    .general-social-table .general-social-table__col-actions{
+        width: 14rem !important;
+    }
+}
+
+@container admin-table (max-width: 38rem){
+    .general-social-table .general-social-table__col-platform{
+        width: 7.5rem !important;
+    }
+
+    .general-social-table .general-social-table__col-actions{
+        width: 4.95rem !important;
+    }
+
+    .general-social-table .admin-row-actions-heading{
+        --admin-row-actions-width: 4.95rem;
+    }
+
+    .general-social-table .general-social-table__position-cell,
+    .general-social-table .general-social-table__drag-cell{
+        overflow: visible !important;
+    }
+}
+
+/* Gallery / Custom Page / Journal choose semantic members for the same
+ * Dashboard-style six-state metric geometry used by Pages and Home. */
+@container admin-workspace (max-width: 64rem){
+    :is(.gallery-status-metrics > .gallery-metric, .custom-page-status-metrics > .custom-page-metric, .journal-status-metrics > .journal-metric){
+        display: none !important;
+    }
+
+    .gallery-status-metrics > :is(.gallery-metric--artworks, .gallery-metric--published, .gallery-metric--visits),
+    .custom-page-status-metrics > :is(.custom-page-metric--components, .custom-page-metric--visits, .custom-page-metric--views),
+    .journal-status-metrics--blog > :is(.journal-metric--published, .journal-metric--scheduled, .journal-metric--draft),
+    .journal-status-metrics--exhibitions > :is(.journal-metric--published, .journal-metric--current, .journal-metric--upcoming){
+        display: block !important;
+    }
+
+    .gallery-status-metrics > .gallery-metric--artworks,
+    .custom-page-status-metrics > .custom-page-metric--components,
+    .journal-status-metrics--blog > .journal-metric--published,
+    .journal-status-metrics--exhibitions > .journal-metric--published{
+        padding-left: 0 !important;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        :is(.gallery-status-metrics > .gallery-metric, .custom-page-status-metrics > .custom-page-metric, .journal-status-metrics > .journal-metric){
+            display: none !important;
+        }
+
+        .gallery-status-metrics > :is(.gallery-metric--artworks, .gallery-metric--published),
+        .custom-page-status-metrics > :is(.custom-page-metric--components, .custom-page-metric--visits),
+        .journal-status-metrics--blog > :is(.journal-metric--published, .journal-metric--draft),
+        .journal-status-metrics--exhibitions > :is(.journal-metric--current, .journal-metric--upcoming){
+            display: block !important;
+        }
+
+        .gallery-status-metrics > .gallery-metric--artworks,
+        .custom-page-status-metrics > .custom-page-metric--components,
+        .journal-status-metrics--blog > .journal-metric--published,
+        .journal-status-metrics--exhibitions > .journal-metric--current{
+            padding-left: 0 !important;
+        }
+    }
+}
+
+/* ---------- Gallery contact sheet ---------- */
+@container admin-workspace (max-width: 64rem){
+    .admin-gallery-grid{
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@container admin-workspace (max-width: 38rem){
+    .admin-gallery-grid{
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+/* ---------- Pages responsive authority ---------- */
+
+/* Pages chooses the semantic members for the shared 6 / 3 / 2 metric state.
+ * Geometry and divider axes are owned by .admin-metrics--six-state below. */
+.admin-pages-workspace .pages-metric--total{
+    padding-left: 0 !important;
+}
+
+/* The navigation count occupies the third Compact slot, never a seventh Wide slot. */
+.admin-pages-workspace .pages-metric--navigation{
+    display: none !important;
+}
+
+@container admin-workspace (max-width: 64rem){
+    .admin-pages-workspace .pages-metric{
+        display: none !important;
+    }
+
+    .admin-pages-workspace .pages-status-metrics > :is(
+        .pages-metric--published,
+        .pages-metric--unpublished,
+        .pages-metric--navigation
+    ){
+        display: block !important;
+    }
+
+    .admin-pages-workspace .pages-metric--published{
+        padding-left: 0 !important;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-pages-workspace .pages-status-metrics > .pages-metric{
+            display: none !important;
+        }
+
+        .admin-pages-workspace .pages-status-metrics > :is(
+            .pages-metric--published,
+            .pages-metric--unpublished
+        ){
+            display: block !important;
+        }
+
+        .admin-pages-workspace .pages-metric--published{
+            padding-left: 0 !important;
+        }
+    }
+}
+
+/* Pages table priority follows the shared component states. Compact removes
+ * supportive Template data and consumes the shared dense five-action rail;
+ * Minimal only tightens ordering/type tracks. Page Type remains explicit. */
+@container admin-table (max-width: 64rem){
+    .admin-hierarchy--pages .admin-pages__template{
+        display: none !important;
+    }
+
+    .admin-hierarchy--pages .admin-pages__header,
+    .admin-hierarchy--pages .admin-pages__row{
+        grid-template-columns:
+            minmax(0, 1fr)
+            minmax(9rem, 10rem)
+            calc(var(--admin-row-actions-move-state-delete-compact-width) + var(--admin-table-selection-width)) !important;
+    }
+
+    .admin-pages__primary-grid,
+    .admin-hierarchy--pages .admin-pages__type,
+    .admin-pages__utility-grid{
+        grid-column: auto !important;
+    }
+
+    .admin-pages__primary-grid{
+        grid-template-columns: 3rem 1.75rem minmax(0, 1fr) !important;
+        gap: .3rem !important;
+    }
+
+    .admin-pages__utility-grid{
+        grid-template-columns: var(--admin-row-actions-move-state-delete-compact-width) var(--admin-table-selection-width) !important;
+    }
+
+    .admin-pages__redirect-target{
+        width: auto !important;
+    }
+}
+
+@container admin-table (max-width: 38rem){
+    .admin-hierarchy--pages .admin-pages__header,
+    .admin-hierarchy--pages .admin-pages__row{
+        grid-template-columns:
+            minmax(0, 1fr)
+            7.5rem
+            calc(var(--admin-row-actions-move-state-delete-compact-width) + var(--admin-table-selection-width)) !important;
+    }
+
+    .admin-pages__primary-grid{
+        grid-template-columns: 2.75rem 1.5rem minmax(0, 1fr) !important;
+        gap: .25rem !important;
+    }
+
+    .admin-hierarchy--pages .admin-pages__type{
+        padding-inline: .35rem;
+    }
+}
+
+/* ---------- Custom Page hierarchy ---------- */
+/* Component type is an editorial control, not a supportive identity label.
+ * Keep Component / Kind and Content in distinct columns at every width.
+ * Compact may shrink the column and the shared action rail, never hide type. */
+@container admin-table (max-width: 64rem){
+    .custom-page-component-sequence{
+        --admin-hierarchy-position-column: 3rem;
+        --admin-hierarchy-drag-column: 2rem;
+        --admin-hierarchy-actions-column: var(--admin-row-actions-move-state-delete-compact-width);
+        --admin-hierarchy-name-column: minmax(0, 10%);
+        --admin-hierarchy-component-column: clamp(7.5rem, 18%, 9rem);
+        --admin-hierarchy-columns:
+            var(--admin-hierarchy-position-column)
+            var(--admin-hierarchy-drag-column)
+            var(--admin-hierarchy-name-column)
+            var(--admin-hierarchy-component-column)
+            var(--admin-hierarchy-layout-column)
+            minmax(0, 1fr)
+            var(--admin-hierarchy-actions-column)
+            var(--admin-table-selection-width);
+    }
+
+}
+
+@container admin-table (max-width: 38rem){
+    .custom-page-component-sequence{
+        --admin-hierarchy-position-column: 3rem;
+        --admin-hierarchy-drag-column: 1.75rem;
+        --admin-hierarchy-layout-column: 5.5rem;
+        --admin-hierarchy-name-column: minmax(0, 4.5rem);
+        --admin-hierarchy-component-column: 5.5rem;
+    }
+}
+
+/* Home selects semantic members for the shared Dashboard-style 6 / 3 / 2
+ * metric geometry. Divider axes and track sizing belong to
+ * .admin-metrics--six-state, not to individual metric children. */
+.admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
+    padding-left: 0 !important;
+}
+
+@container admin-workspace (max-width: 64rem){
+    .admin-gallery-hero-workspace .gallery-hero-metric{
+        display: none !important;
+    }
+
+    .admin-gallery-hero-workspace :is(
+        .gallery-hero-metric--visits,
+        .gallery-hero-metric--eligible,
+        .gallery-hero-metric--candidates,
+        .gallery-hero-metric--components,
+        .gallery-hero-metric--images,
+        .gallery-hero-metric--media
+    ){
+        display: block !important;
+    }
+
+    .admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
+        padding-left: 0 !important;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-gallery-hero-workspace .gallery-hero-metric{
+            display: none !important;
+        }
+
+        .admin-gallery-hero-workspace :is(
+            .gallery-hero-metric--visits,
+            .gallery-hero-metric--eligible,
+            .gallery-hero-metric--components,
+            .gallery-hero-metric--media
+        ){
+            display: block !important;
+        }
+
+        .admin-gallery-hero-workspace :is(.gallery-hero-metric--visits){
+            padding-left: 0 !important;
+        }
+    }
+}
+
+/* Analytics / Storage / Activity responsive authority.
+ *
+ * The shared owners now handle metric tracks, toolbar geometry and row-action
+ * density. These pages declare only semantic visibility/column priority.
+ * No viewport mirror of the same container state is maintained here. */
+
+/* ---------- semantic metrics ---------- */
+@container admin-workspace (max-width: 64rem){
+    :is(
+        .analytics-status-metrics > .analytics-metric,
+        .storage-status-metrics > .storage-metric,
+        .activity-status-metrics > .activity-metric
+    ){
+        display: none !important;
+    }
+
+    .analytics-status-metrics > :is(
+        .analytics-metric--visits,
+        .analytics-metric--unique,
+        .analytics-metric--actions
+    ),
+    .storage-status-metrics > :is(
+        .storage-metric--used,
+        .storage-metric--remaining,
+        .storage-metric--files
+    ),
+    .activity-status-metrics > :is(
+        .activity-metric--changes,
+        .activity-metric--pending,
+        .activity-metric--commits
+    ){
+        display: block !important;
+    }
+
+    .storage-status-metrics > .storage-metric--used,
+    .activity-status-metrics > .activity-metric--changes{ order: 1; }
+
+    .storage-status-metrics > .storage-metric--remaining,
+    .activity-status-metrics > .activity-metric--pending{ order: 2; }
+
+    .storage-status-metrics > .storage-metric--files,
+    .activity-status-metrics > .activity-metric--commits{ order: 3; }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .analytics-status-metrics > .analytics-metric--actions,
+        .storage-status-metrics > .storage-metric--files,
+        .activity-status-metrics > .activity-metric--commits{
+            display: none !important;
+        }
+    }
+}
+
+/* ---------- Storage contact sheet ---------- */
+@container admin-workspace (max-width: 54rem){
+    .admin-storage .media-workspace__grid{
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@container admin-workspace (max-width: 30rem){
+    .admin-storage .media-workspace__grid{
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+
+/* ---------- Storage table ---------- */
+@container admin-table (max-width: 64rem){
+    .admin-storage .media-workspace__table-wrap:not(.is-dense) .media-workspace__col-preview{ width: 4.5rem !important; }
+    .admin-storage .media-workspace__col-type{ width: 6rem !important; }
+    .admin-storage .media-workspace__col-size{ width: 5rem !important; }
+    .admin-storage .media-workspace__col-selection{ width: var(--admin-table-selection-width) !important; }
+}
+
+@container admin-table (max-width: 38rem){
+    .admin-storage .media-workspace__identity .admin-responsive-meta{
+        display: block !important;
+    }
+
+    .admin-storage .media-workspace__table-wrap:not(.is-dense) .media-workspace__col-preview{ width: 4rem !important; }
+    .admin-storage .media-workspace__col-actions{ width: 6.75rem !important; }
+
+    .admin-storage .media-workspace__actions-head .admin-row-actions-heading{
+        --admin-row-actions-width: 6.75rem;
+    }
+}
+
+/* ---------- Activity tables ---------- */
+@container admin-table (max-width: 64rem){
+    .activity-events-table .activity-col--change{ width: 20% !important; }
+    .activity-events-table .activity-col--when{ width: 7rem !important; }
+    .activity-events-table .activity-col--target{ width: auto !important; }
+    .activity-events-table .activity-col--area,
+    .activity-events-table .activity-col--type{ width: 6.5rem !important; }
+
+    .activity-commits-table .activity-commit-col--commit{ width: 8rem !important; }
+    .activity-commits-table .activity-commit-col--when{ width: 7rem !important; }
+    .activity-commits-table .activity-commit-col--summary{ width: auto !important; }
+
+
+    .activity-events-table .admin-responsive-meta,
+    .activity-commits-table .admin-responsive-meta{
+        display: block !important;
+    }
+}
+
+@container admin-table (max-width: 38rem){
+    .activity-events-table .activity-col--change{ width: auto !important; }
+    .activity-events-table .activity-col--when{ width: 5.75rem !important; }
+    .activity-events-table .activity-col--target{ width: 7rem !important; }
+    .activity-events-table .activity-col--actions{ width: 3.15rem !important; }
+
+    .activity-commits-table .activity-commit-col--commit{ width: 6.25rem !important; }
+    .activity-commits-table .activity-commit-col--when{ width: 5.75rem !important; }
+    .activity-commits-table .activity-commit-col--actions{ width: 4.95rem !important; }
+
+    .activity-events-table .admin-row-actions-heading{ --admin-row-actions-width: 3.15rem; }
+    .activity-commits-table .admin-row-actions-heading{ --admin-row-actions-width: 4.95rem; }
+
+    .activity-events-table .admin-responsive-meta--minimal{
+        display: block !important;
+    }
+}
+
+/* Shared Dashboard-derived six-metric state geometry.
+ * Feature code selects semantic members; this owner alone defines 6 / 3 / 2
+ * tracks and divider axes. Minimal is gated by the Burger shell so visibility
+ * and geometry always change atomically. */
+.admin-metrics--six-state{
+    --admin-metric-columns: 6 !important;
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    grid-auto-flow: row !important;
+    gap: 0 !important;
+}
+
+@container admin-workspace (max-width: 64rem){
+    .admin-metrics--six-state{
+        --admin-metric-columns: 3 !important;
+        position: relative;
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-auto-flow: row !important;
+        gap: 0 !important;
+    }
+
+    .admin-metrics--six-state > .admin-metric{
+        box-sizing: border-box;
+        grid-column: auto !important;
+        grid-row: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        justify-self: stretch !important;
+        align-self: stretch !important;
+        padding: 1.05rem 1rem !important;
+        border-top: 0 !important;
+        border-right: 0 !important;
+    }
+
+    .admin-metrics--six-state::before,
+    .admin-metrics--six-state::after{
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--admin-line);
+        content: "";
+        pointer-events: none;
+    }
+
+    .admin-metrics--six-state::before{
+        left: 33.333333%;
+    }
+
+    .admin-metrics--six-state::after{
+        left: 66.666667%;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-metrics--six-state{
+            --admin-metric-columns: 2 !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+
+        .admin-metrics--six-state::before{
+            left: 50%;
+        }
+
+        .admin-metrics--six-state::after{
+            display: none !important;
+            content: none !important;
+        }
+    }
+}
+
+/* Fallback responsive metric geometry for legacy six-metric strips that have
+ * not opted into .admin-metrics--six-state. The explicit six-state contract
+ * above is authoritative for Dashboard-derived task surfaces. */
+@container admin-workspace (max-width: 54rem){
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
+        --admin-metric-columns: 3 !important;
+        position: relative;
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-auto-flow: row !important;
+        gap: 0 !important;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
+        box-sizing: border-box;
+        grid-column: auto !important;
+        grid-row: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        justify-self: stretch !important;
+        align-self: stretch !important;
+        padding: 1.05rem 1rem !important;
+        border-top: 0 !important;
+        border-right: 0 !important;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before,
+.admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--admin-line);
+        content: "";
+        pointer-events: none;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
+        left: 33.333333%;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+        left: 66.666667%;
+    }
+}
+
+/* Minimal is always exact 50/50. The second column can never inherit a
+ * two-track span from its original six-cell source position. */
+@container admin-workspace (max-width: 38rem){
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state){
+        --admin-metric-columns: 2 !important;
+        position: relative;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        grid-auto-flow: row !important;
+        gap: 0 !important;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state) > .admin-metric{
+        grid-column: auto !important;
+        grid-row: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        justify-self: stretch !important;
+        align-self: stretch !important;
+        padding: 1.05rem 1rem !important;
+        border-top: 0 !important;
+        border-right: 0 !important;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::before{
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 1px;
+        background: var(--admin-line);
+        content: "";
+        pointer-events: none;
+    }
+
+    .admin-workspace:not(.admin-dashboard):not(.admin-general):not(.admin-gallery-hero-workspace):not(.admin-pages-workspace) .admin-metrics:has(> .admin-metric:nth-child(6)):not(.admin-metrics--six-state)::after{
+        display: none !important;
+        content: none !important;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-general .general-status-metrics{
+            --admin-metric-columns: 2 !important;
+            position: relative;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 0 !important;
+        }
+
+        .admin-general .general-status-metrics > .general-metric{
+            grid-column: auto !important;
+            grid-row: auto !important;
+            width: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            justify-self: stretch !important;
+            align-self: stretch !important;
+            border-right: 0 !important;
+        }
+
+        .admin-general .general-status-metrics::before{
+            position: absolute;
+            z-index: 1;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 1px;
+            background: var(--admin-line);
+            content: "";
+            pointer-events: none;
+        }
+
+        .admin-general .general-status-metrics::after{
+            display: none !important;
+            content: none !important;
+        }
+    }
+}
+
+/* Storage / Activity / Analytics Stage content compression.
+ *
+ * Stage geometry itself belongs to stage.css. Narrow keeps the desktop
+ * three-cell composition; only content inside a cell becomes denser. Minimal
+ * focused-pane behavior for Storage/Activity and map-only Analytics is also
+ * owned centrally by stage.css. */
+@container admin-workspace (max-width: 54rem){
+    .analytics-stage-ranking__head,
+    .analytics-country-rank{
+        grid-template-columns: minmax(0, 1fr) 3.6rem !important;
+    }
+
+    .analytics-stage-ranking__head > :nth-child(2),
+    .analytics-country-rank > :nth-child(2){
+        display: none !important;
+    }
+
+    .analytics-stage-ranking__head > :nth-child(3),
+    .analytics-country-rank > :nth-child(3){
+        grid-column: 2 !important;
+    }
+
+    .admin-storage__distribution-columns,
+    .admin-storage__target-row{
+        grid-template-columns: minmax(0, 1fr) 2.5rem 4.5rem !important;
+    }
+
+    .admin-storage__distribution-columns > :nth-child(3){
+        grid-column: 3 !important;
+    }
+
+    .admin-storage__target-track{
+        display: none !important;
+    }
+
+    .admin-storage__capacity-actions .admin-action__label,
+    .activity-publication__actions .admin-action__label{
+        display: none !important;
+    }
+
+    .activity-calendar{
+        --activity-calendar-cell-size: .56rem;
+    }
+
+    .activity-calendar__band{
+        grid-template-columns: 1.75rem minmax(0, 1fr);
+        gap: .1rem .35rem;
+    }
+
+    .activity-calendar__cells,
+    .activity-calendar__weekdays{
+        gap: .07rem;
+    }
+}
+
+@media (max-width: 63.99rem){
+    @container admin-workspace (max-width: 38rem){
+        .admin-storage__capacity-actions .admin-action__label,
+        .activity-publication__actions .admin-action__label{
+            display: inline !important;
+        }
+    }
+}
+
+/* General's first retained metric must beat the canonical six-metric child
+ * geometry itself; source DOM position is irrelevant once earlier metrics hide. */
+@container admin-workspace (max-width: 64rem){
+    .admin-workspace.admin-general .general-status-metrics:has(> .general-metric:nth-child(6)) > .general-metric--public-email{
+        padding-left: 0 !important;
+    }
+}
+
+/* Canonical metric leading-edge invariant.
+ * Responsive semantic visibility may hide earlier DOM siblings. The first
+ * visible metric of every retained Narrow/Minimal set still starts flush on
+ * the workspace edge. Container width alone owns this geometry. */
+@container admin-workspace (max-width: 64rem){
+    .admin-general .general-metric--public-email,
+    .gallery-status-metrics > .gallery-metric--artworks,
+    .custom-page-status-metrics > .custom-page-metric--components,
+    .journal-status-metrics--blog > .journal-metric--published,
+    .journal-status-metrics--exhibitions > .journal-metric--published,
+    .analytics-status-metrics > .analytics-metric--visits,
+    .storage-status-metrics > .storage-metric--used,
+    .activity-status-metrics > .activity-metric--changes{
+        padding-left: 0 !important;
+    }
+}
+
+@container admin-workspace (max-width: 38rem){
+    .admin-general .general-metric--public-email,
+    .gallery-status-metrics > .gallery-metric--artworks,
+    .custom-page-status-metrics > .custom-page-metric--components,
+    .journal-status-metrics--blog > .journal-metric--published,
+    .journal-status-metrics--exhibitions > .journal-metric--current,
+    .analytics-status-metrics > .analytics-metric--visits,
+    .storage-status-metrics > .storage-metric--used,
+    .activity-status-metrics > .activity-metric--changes{
+        padding-left: 0 !important;
+    }
+}
+

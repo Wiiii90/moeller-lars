@@ -1,46 +1,67 @@
+/* Dashboard layout owner.
+ * Dashboard-specific metrics, overview stage and responsive composition live here only.
+ * The feed/table remains owned by dashboard-feed.css.
+ */
+
 .admin-dashboard .admin-workspace__body {
     display: grid;
     gap: 0;
+}
+
+.admin-dashboard__overview-switcher,
+.admin-dashboard__overview-panel-toggle {
+    display: none;
 }
 
 .admin-dashboard__overview {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
-    border-bottom: 1px solid var(--admin-line-strong);
+    overflow: visible;
+    border-bottom: 0 !important;
 }
 
 .admin-dashboard__overview-column {
     display: grid;
     min-width: 0;
-    grid-template-rows: auto var(--admin-visual-stage-height) auto;
-    padding: 1.2rem 1rem 1.25rem 0;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: 0 0 var(--admin-stage-divider-inset) !important;
+    border: 0 !important;
 }
 
-.admin-dashboard__overview-column + .admin-dashboard__overview-column {
-    padding-left: 1rem;
-    border-left: 1px solid var(--admin-line);
+/* Pane breathing belongs to textual header chrome, not to the pane box.
+ * Keeping the article itself full-width preserves exact visual centering on
+ * the three stage thirds. The hidden switcher precedes the articles, so pane
+ * identity must use type position rather than child position. */
+.admin-dashboard__overview-column:first-of-type > .admin-dashboard__overview-head {
+    padding-inline: 0;
 }
 
-.admin-dashboard__overview-column:last-child {
-    padding-right: 1rem;
+.admin-dashboard__overview-column:nth-of-type(2) > .admin-dashboard__overview-head {
+    padding-inline: var(--admin-stage-pane-space);
+}
+
+.admin-dashboard__overview-column:last-of-type > .admin-dashboard__overview-head {
+    padding-left: var(--admin-stage-pane-space);
+    padding-right: 0;
 }
 
 .admin-dashboard__overview-head {
     display: flex;
     gap: 1rem;
+    margin-bottom: var(--admin-stage-header-gap);
     align-items: center;
     justify-content: space-between;
-    margin-bottom: .85rem;
 }
 
-.admin-dashboard__overview-head > span {
+.admin-dashboard__overview-head > .admin-section__kicker {
     display: block;
     min-width: 0;
-    color: var(--admin-muted);
-    font-size: .65rem;
-    font-weight: 700;
-    letter-spacing: .055em;
+    color: var(--admin-accent);
+    font-size: .66rem;
+    font-weight: 750;
+    letter-spacing: .12em;
     text-transform: uppercase;
 }
 
@@ -48,43 +69,162 @@
     flex: 0 0 auto;
 }
 
+.admin-dashboard__overview-column:first-of-type > :is(.admin-dashboard__overview-head, .admin-dashboard__storage-stage),
+.admin-dashboard__overview-column:nth-of-type(2) > :is(.admin-dashboard__overview-head, .admin-dashboard__facts) {
+    position: relative;
+    z-index: 2;
+}
+
+.admin-dashboard__storage-stage {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    grid-row: 2;
+    grid-template-rows: minmax(0, 1fr) var(--admin-stage-orbit-caption-reserve);
+    gap: var(--admin-stage-orbit-gap);
+    overflow: hidden;
+}
+
+.admin-dashboard__storage-visual {
+    position: relative;
+    z-index: 1;
+    inset: auto;
+    display: grid;
+    width: 100%;
+    height: 100% !important;
+    min-width: 0;
+    min-height: 0;
+    grid-row: 1;
+    place-items: center;
+    overflow: hidden;
+}
+
+.admin-dashboard__storage-visual::after {
+    display: none;
+    content: none;
+}
+
+.admin-dashboard__storage-visual > .admin-storage-capacity {
+    grid-row: 1;
+    align-self: center;
+    justify-self: center;
+}
+
+.admin-dashboard__storage-visual .admin-storage-capacity__inspector {
+    width: 72%;
+}
+
+.admin-dashboard__storage-visual .admin-storage-capacity__inspector strong {
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.admin-dashboard__activity-visual {
+    position: relative;
+    z-index: 1;
+    inset: auto;
+    width: 100%;
+    height: 100% !important;
+    min-width: 0;
+    min-height: 0;
+    grid-row: 2;
+    grid-template-rows: minmax(0, 1fr) auto !important;
+    gap: var(--admin-stage-orbit-gap);
+    place-items: center;
+    overflow: hidden;
+}
+
 .admin-dashboard__analytics-visual {
+    box-sizing: border-box;
     display: grid;
     min-width: 0;
     min-height: 0;
     height: 100%;
     grid-template-rows: minmax(0, 1fr) auto;
     margin: 0;
+    padding-left: var(--admin-stage-pane-space);
+}
+
+.admin-dashboard__overview-column--analytics > .admin-dashboard__facts {
+    box-sizing: border-box;
+    padding-left: var(--admin-stage-pane-space);
 }
 
 .admin-dashboard__analytics-map {
+    display: block;
+    width: 100%;
+    height: 100%;
     min-width: 0;
     min-height: 0;
+    overflow: hidden;
+}
+
+.admin-dashboard__analytics-map > .analytics-world {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: .45rem .15rem !important;
+}
+
+.admin-dashboard__analytics-map .analytics-world__canvas,
+.admin-dashboard__analytics-map svg {
+    width: 100%;
     height: 100%;
 }
 
+.admin-dashboard__analytics-map svg {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
 .admin-dashboard__analytics-caption {
+    min-width: 0;
     min-height: 1.8em;
     padding-top: .28rem;
-    overflow: hidden;
+    overflow: visible;
     color: var(--admin-muted);
     font-size: .62rem;
     line-height: 1.35;
-    text-overflow: ellipsis;
+    text-overflow: clip;
     white-space: nowrap;
+}
+
+.admin-dashboard__analytics-caption--short,
+.admin-dashboard__analytics-fact-label--short {
+    display: none;
 }
 
 .admin-dashboard__facts {
     display: flex;
-    min-height: 2.9em;
+    width: 100%;
+    min-width: 0;
+    min-height: 1.45em;
     gap: .18rem .34rem;
     margin: .6rem 0 0;
-    align-content: flex-start;
+    align-content: end;
     align-items: baseline;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow: visible;
     color: var(--admin-muted);
     font-size: .68rem;
     line-height: 1.45;
+    white-space: nowrap;
+}
+
+.admin-dashboard__facts > span {
+    min-width: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.admin-dashboard__fact-label--short {
+    display: none;
 }
 
 .admin-dashboard__facts strong {
@@ -93,21 +233,179 @@
     font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 980px) {
-    .admin-dashboard__overview {
-        grid-template-columns: minmax(0, 1fr);
+.admin-dashboard__activity-visual .activity-clock__caption,
+.admin-dashboard__activity-visual .activity-clock__caption strong,
+.admin-dashboard__activity-visual .activity-clock__caption span {
+    min-width: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+}
+
+.admin-dashboard__storage-stage > .admin-dashboard__facts {
+    box-sizing: border-box;
+    width: min(100%, var(--admin-stage-orbit-size));
+    min-width: 0;
+    min-height: var(--admin-stage-orbit-caption-reserve);
+    height: var(--admin-stage-orbit-caption-reserve);
+    grid-row: 2;
+    margin: 0;
+    align-items: center;
+    justify-self: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.admin-dashboard .admin-metrics {
+    --admin-metric-columns: 6 !important;
+    grid-auto-flow: row !important;
+    gap: 0 !important;
+}
+
+.admin-dashboard .admin-dashboard__metric--traffic {
+    padding-left: 0 !important;
+}
+
+.admin-dashboard__metric-detail--short {
+    display: none;
+}
+
+/* Compact keeps all six metrics, but shortens the one detail whose prose would
+ * otherwise consume the cell before the metric labels themselves need to yield. */
+@container admin-workspace (max-width: 72rem) {
+    .admin-dashboard__metric-detail--long { display: none; }
+    .admin-dashboard__metric-detail--short { display: inline; }
+}
+
+/* Dashboard Narrow is one coherent presentation state: semantic metrics,
+ * compact stage copy and the three-pane stage all change density together. */
+@container admin-workspace (max-width: 64rem) {
+    .admin-dashboard__fact-label--long,
+    .admin-dashboard__analytics-caption--long,
+    .admin-dashboard__analytics-fact-label--long {
+        display: none;
     }
 
-    .admin-dashboard__overview-column,
-    .admin-dashboard__overview-column + .admin-dashboard__overview-column,
-    .admin-dashboard__overview-column:last-child {
-        grid-template-rows: auto var(--admin-visual-stage-height) auto;
-        padding: 1.1rem 0;
-        border-left: 0;
-        border-bottom: 1px solid var(--admin-line);
+    .admin-dashboard__fact-label--short,
+    .admin-dashboard__analytics-caption--short,
+    .admin-dashboard__analytics-fact-label--short {
+        display: inline;
     }
 
-    .admin-dashboard__overview-column:last-child {
-        border-bottom: 0;
+    .admin-dashboard .admin-metrics { --admin-metric-columns: 3 !important; }
+    .admin-dashboard .admin-dashboard__metric--supportive { display: none !important; }
+
+    .admin-dashboard .admin-dashboard__metric--traffic,
+    .admin-dashboard .admin-dashboard__metric--artworks,
+    .admin-dashboard .admin-dashboard__metric--changes {
+        display: block !important;
+        min-width: 0;
+        padding: 1.05rem 1rem !important;
+        border-top: 0 !important;
+    }
+
+    .admin-dashboard .admin-dashboard__metric--traffic {
+        padding-left: 0 !important;
+        border-right: 1px solid var(--admin-line) !important;
+    }
+
+    .admin-dashboard .admin-dashboard__metric--artworks {
+        border-right: 1px solid var(--admin-line) !important;
+    }
+
+    .admin-dashboard .admin-dashboard__metric--changes {
+        border-right: 0 !important;
+    }
+}
+
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        .admin-dashboard .admin-metrics { --admin-metric-columns: 2 !important; }
+        .admin-dashboard .admin-dashboard__metric--changes { display: none !important; }
+
+        .admin-dashboard .admin-dashboard__metric--traffic,
+        .admin-dashboard .admin-dashboard__metric--artworks {
+            display: block !important;
+            padding: 1.05rem 1rem !important;
+            border-top: 0 !important;
+        }
+
+        .admin-dashboard .admin-dashboard__metric--traffic {
+            padding-left: 0 !important;
+            border-right: 1px solid var(--admin-line) !important;
+        }
+
+        .admin-dashboard .admin-dashboard__metric--artworks {
+            border-right: 0 !important;
+        }
+
+        .admin-dashboard__overview {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) !important;
+            grid-template-rows: auto minmax(0, 1fr) !important;
+            height: var(--admin-visual-stage-height) !important;
+            overflow: visible !important;
+            background: none !important;
+        }
+
+        .admin-dashboard__overview::before,
+        .admin-dashboard__overview::after {
+            display: none !important;
+        }
+
+        #dashboard-overview-storage:checked ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-storage"],
+        #dashboard-overview-activity:checked ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-activity"],
+        #dashboard-overview-analytics:checked ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-analytics"] {
+            border-color: var(--admin-accent);
+            background: var(--admin-subtle);
+            color: var(--admin-text);
+        }
+
+        .admin-dashboard__overview-panel-toggle {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            opacity: 0;
+        }
+
+        #dashboard-overview-storage:focus-visible ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-storage"],
+        #dashboard-overview-activity:focus-visible ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-activity"],
+        #dashboard-overview-analytics:focus-visible ~ .admin-dashboard__overview-switcher label[for="dashboard-overview-analytics"] {
+            outline: 2px solid var(--admin-accent);
+            outline-offset: 2px;
+        }
+
+        .admin-dashboard__overview-column {
+            display: none !important;
+            min-width: 0;
+            min-height: 0;
+            width: 100%;
+            height: 100%;
+            grid-column: 1 / -1 !important;
+            grid-row: 2 !important;
+            grid-template-rows: auto minmax(0, 1fr) auto !important;
+            padding: .75rem 0 0 !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        #dashboard-overview-storage:checked ~ .admin-dashboard__overview-column--storage,
+        #dashboard-overview-activity:checked ~ .admin-dashboard__overview-column--activity,
+        #dashboard-overview-analytics:checked ~ .admin-dashboard__overview-column--analytics {
+            display: grid !important;
+        }
+
+        #dashboard-overview-storage:checked ~ .admin-dashboard__overview-column--storage .admin-dashboard__overview-head,
+        #dashboard-overview-activity:checked ~ .admin-dashboard__overview-column--activity .admin-dashboard__overview-head,
+        #dashboard-overview-analytics:checked ~ .admin-dashboard__overview-column--analytics .admin-dashboard__overview-head {
+            justify-content: flex-end;
+        }
+
+        #dashboard-overview-storage:checked ~ .admin-dashboard__overview-column--storage .admin-dashboard__overview-head > .admin-section__kicker,
+        #dashboard-overview-activity:checked ~ .admin-dashboard__overview-column--activity .admin-dashboard__overview-head > .admin-section__kicker,
+        #dashboard-overview-analytics:checked ~ .admin-dashboard__overview-column--analytics .admin-dashboard__overview-head > .admin-section__kicker {
+            display: none;
+        }
     }
 }

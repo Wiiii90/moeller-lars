@@ -1,8 +1,9 @@
 @php
     $position = $pinned ? ($item['pin_position'] ?? null) : ($item['feed_position'] ?? null);
     $mutable = is_int($item['contact_id'] ?? null) || is_int($item['notification_id'] ?? null);
-    $read = $mutable ? str_starts_with((string) $item['status'], 'Read') : null;
+    $read = str_starts_with((string) $item['status'], 'Read');
     $selected = in_array((string) $item['key'], $selectedFeedKeys, true);
+    $groupMember = $groupMember ?? false;
 @endphp
 
 <tr
@@ -11,9 +12,11 @@
         'admin-dashboard__feed-row',
         'is-selected' => $selected,
         'is-pinned' => $pinned,
-        'is-unread' => $mutable && ! $read,
+        'is-unread' => ! $read,
+        'admin-dashboard__feed-row--group-member' => $groupMember,
     ])
     wire:key="dashboard-feed-{{ $item['key'] }}"
+    @if ($groupMember) x-show="expanded" x-cloak @endif
     @if ($pinned) wire:sort:item="{{ $item['key'] }}" @endif
 >
     <td class="admin-table__position">
@@ -33,21 +36,27 @@
             >⋮⋮</button>
         @endif
     </td>
-    <td class="admin-data-nowrap">{{ $item['type_label'] }}</td>
-    <td class="admin-data-nowrap"><time datetime="{{ $item['date'] }}">{{ $item['date_display'] }}</time></td>
-    <td class="admin-data-title">{{ $item['title'] }}</td>
-    <td class="admin-data-sender">
+    <td class="admin-data-nowrap admin-dashboard__col-type">{{ $item['type_label'] }}</td>
+    <td class="admin-data-nowrap admin-dashboard__col-date"><time datetime="{{ $item['date'] }}">{{ $item['date_display'] }}</time></td>
+    <td class="admin-data-nowrap admin-dashboard__col-time">{{ $item['time_display'] }}</td>
+    <td class="admin-data-title admin-dashboard__col-title">
+        <span class="admin-dashboard__feed-title">{{ $item['title'] }}</span>
+        <small class="admin-dashboard__feed-meta">
+            <span>{{ $item['type_label'] }}</span>
+            <time datetime="{{ $item['date'] }}">{{ $item['date_display'] }}</time>
+            <span>{{ $item['time_display'] }}</span>
+        </small>
+    </td>
+    <td class="admin-data-sender admin-dashboard__col-sender">
         @if ($item['type'] === 'contact')
             <strong>{{ $item['sender_name'] }}</strong>
             <small>{{ $item['sender_email'] }}</small>
-        @elseif ($item['type'] === 'notification')
-            <strong>Admin</strong>
         @else
-            <span>—</span>
+            <strong>{{ __('System') }}</strong>
         @endif
     </td>
     <td class="admin-table__actions">
-        <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-dashboard__feed-actions">
+        <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-dashboard__feed-actions">
             <x-admin.row-action
                 :action="\App\Filament\Support\AdminRowAction::Open"
                 wire:click="openFeedEntry('{{ $item['key'] }}')"
@@ -63,14 +72,14 @@
                 title="{{ $pinned ? 'Unpin' : 'Pin' }}"
             />
 
-            @if ($mutable)
-                <x-admin.row-action
-                    :action="$read ? \App\Filament\Support\AdminRowAction::MarkUnread : \App\Filament\Support\AdminRowAction::MarkRead"
-                    wire:click="{{ $read ? 'markFeedUnread' : 'markFeedRead' }}('{{ $item['key'] }}')"
-                    aria-label="{{ $read ? 'Mark unread' : 'Mark read' }}"
-                    title="{{ $read ? 'Mark unread' : 'Mark read' }}"
-                />
+            <x-admin.row-action
+                :action="$read ? \App\Filament\Support\AdminRowAction::MarkUnread : \App\Filament\Support\AdminRowAction::MarkRead"
+                wire:click="{{ $read ? 'markFeedUnread' : 'markFeedRead' }}('{{ $item['key'] }}')"
+                aria-label="{{ $read ? 'Mark unread' : 'Mark read' }}"
+                title="{{ $read ? 'Mark unread' : 'Mark read' }}"
+            />
 
+            @if ($mutable)
                 @if ($deleteWithoutConfirmation)
                     <x-admin.row-action
                         :action="\App\Filament\Support\AdminRowAction::Delete"
@@ -84,9 +93,6 @@
                         title="Delete"
                     />
                 @endif
-            @else
-                <span class="admin-dashboard__action-placeholder" aria-hidden="true"></span>
-                <span class="admin-dashboard__action-placeholder" aria-hidden="true"></span>
             @endif
         </x-admin.toolbar>
     </td>
@@ -96,7 +102,6 @@
             wire:model.live="selectedFeedKeys"
             value="{{ $item['key'] }}"
             aria-label="Select {{ $item['type_label'] }} entry {{ $item['title'] }}"
-            @checked($selected)
         >
     </td>
 </tr>

@@ -3,10 +3,9 @@
 namespace App\Domain\Admin;
 
 use App\Models\AdminActionReceipt;
-use App\Models\Artwork;
-use App\Models\ArtworkMedia;
+use App\Models\AdminActivityOrderingEvent;
+use App\Models\AdminActivityOrderingProjection;
 use App\Models\AuditEvent;
-use App\Models\MediaAsset;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -21,15 +20,10 @@ final class AdminActionReceiptService
 
     public const MAX_RECEIPTS_PER_USER = 5000;
 
-    private const MEDIA_ACTIONS = [
-        'artwork.additional_media_attached',
-        'artwork.additional_media_detached',
-        'artwork.additional_media_reordered',
-    ];
-
     public function __construct(
         private readonly AdminSnapshotReceiptService $snapshots,
         private readonly AdminLifecycleRegistry $lifecycle,
+        private readonly AdminOrderingState $orderingState,
     ) {}
 
     public function recordForAuditEvent(AuditEvent $event, User $actor): ?AdminActionReceipt
@@ -60,10 +54,10 @@ final class AdminActionReceiptService
             );
         }
 
-        if (in_array($action, self::MEDIA_ACTIONS, true)) {
+        if (AdminActionCatalog::definition($action)['family'] === 'ordering') {
             $this->snapshots->discardForAuditEvent($event);
 
-            return $this->recordMediaReceipt($event, $actor);
+            return null;
         }
 
         return $this->snapshots->recordForAuditEvent($event, $actor);
@@ -72,6 +66,37 @@ final class AdminActionReceiptService
     public function discardPendingSnapshotForEvent(AuditEvent $event): void
     {
         $this->snapshots->discardForAuditEvent($event);
+    }
+
+    public function recordOrderingProjection(
+        AuditEvent $event,
+        User $actor,
+        AdminActivityOrderingProjection $projection,
+    ): ?AdminActionReceipt {
+        $projectionEventIds = AdminActivityOrderingEvent::query()
+            ->where('projection_id', $projection->getKey())
+            ->pluck('audit_event_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if ($projectionEventIds !== []) {
+            AdminActionReceipt::query()
+                ->where('admin_user_id', $actor->getKey())
+                ->whereIn('audit_event_id', $projectionEventIds)
+                ->delete();
+        }
+
+        if ($projection->isIdentity() || $this->orderingState->current((string) $projection->getAttribute('scope')) !== $projection->afterState()) {
+            return null;
+        }
+
+        return $this->storeReceipt($event, $actor, [
+            'inverse_action_key' => 'admin.undo_applied',
+            'entity_type' => (string) $event->getAttribute('entity_type'),
+            'entity_id' => (int) $event->getAttribute('entity_id'),
+            'before_state' => 'ordering',
+            'after_state' => 'ordering',
+        ]);
     }
 
     /**
@@ -103,10 +128,9 @@ final class AdminActionReceiptService
         $available = [];
         if ($receipts->isNotEmpty()) {
             $targets = $this->loadTargetStates($receipts);
-            $media = $this->loadMediaContext($receipts);
 
             foreach ($receipts as $receipt) {
-                if (! $this->receiptIsAvailable($receipt, $targets, $media)) {
+                if (! $this->receiptIsAvailable($receipt, $targets)) {
                     continue;
                 }
 
@@ -164,154 +188,6 @@ final class AdminActionReceiptService
         ]);
     }
 
-    private function recordMediaReceipt(AuditEvent $event, User $actor): ?AdminActionReceipt
-    {
-        if ((string) $event->getAttribute('entity_type') !== 'artwork') {
-            return null;
-        }
-
-        $artworkId = (int) $event->getAttribute('entity_id');
-        if (! Artwork::query()->whereKey($artworkId)->exists()) {
-            return null;
-        }
-
-        $metadata = $event->getAttribute('metadata');
-        if (! is_array($metadata)) {
-            return null;
-        }
-
-        return match ((string) $event->getAttribute('action')) {
-            'artwork.additional_media_attached' => $this->recordAttachedMediaReceipt($event, $actor, $artworkId, $metadata),
-            'artwork.additional_media_detached' => $this->recordDetachedMediaReceipt($event, $actor, $artworkId, $metadata),
-            'artwork.additional_media_reordered' => $this->recordReorderedMediaReceipt($event, $actor, $artworkId, $metadata),
-            default => null,
-        };
-    }
-
-    /** @param array<string, mixed> $metadata */
-    private function recordAttachedMediaReceipt(AuditEvent $event, User $actor, int $artworkId, array $metadata): ?AdminActionReceipt
-    {
-        $mediaAssetId = $this->positiveInt($metadata['media_asset_id'] ?? null);
-        $artworkMediaId = $this->positiveInt($metadata['artwork_media_id'] ?? null);
-        $position = $this->positiveInt($metadata['position'] ?? null);
-
-        if ($mediaAssetId === null || $artworkMediaId === null || $position === null) {
-            return null;
-        }
-
-        /** @var ArtworkMedia|null $usage */
-        $usage = ArtworkMedia::query()->find($artworkMediaId);
-        if (
-            ! $usage
-            || (int) $usage->getAttribute('artwork_id') !== $artworkId
-            || (int) $usage->getAttribute('media_asset_id') !== $mediaAssetId
-            || $usage->getAttribute('role') !== 'additional'
-            || (int) $usage->getAttribute('position') !== $position
-        ) {
-            return null;
-        }
-
-        return $this->storeReceipt($event, $actor, [
-            'inverse_action_key' => 'artwork.additional_media_detached',
-            'entity_type' => 'artwork',
-            'entity_id' => $artworkId,
-            'before_state' => 'detached',
-            'after_state' => 'attached',
-            'media_asset_id' => $mediaAssetId,
-            'artwork_media_id' => $artworkMediaId,
-            'after_position' => $position,
-        ]);
-    }
-
-    /** @param array<string, mixed> $metadata */
-    private function recordDetachedMediaReceipt(AuditEvent $event, User $actor, int $artworkId, array $metadata): ?AdminActionReceipt
-    {
-        $mediaAssetId = $this->positiveInt($metadata['media_asset_id'] ?? null);
-        $artworkMediaId = $this->positiveInt($metadata['artwork_media_id'] ?? null);
-        $position = $this->positiveInt($metadata['position'] ?? null);
-
-        if ($mediaAssetId === null || $artworkMediaId === null || $position === null) {
-            return null;
-        }
-
-        /** @var MediaAsset|null $asset */
-        $asset = MediaAsset::query()->find($mediaAssetId);
-        if (! $asset || $asset->getAttribute('state') !== 'available') {
-            return null;
-        }
-
-        return $this->storeReceipt($event, $actor, [
-            'inverse_action_key' => 'artwork.additional_media_attached',
-            'entity_type' => 'artwork',
-            'entity_id' => $artworkId,
-            'before_state' => 'attached',
-            'after_state' => 'detached',
-            'media_asset_id' => $mediaAssetId,
-            'artwork_media_id' => $artworkMediaId,
-            'previous_artwork_media_id' => $this->positiveInt($metadata['previous_artwork_media_id'] ?? null),
-            'next_artwork_media_id' => $this->positiveInt($metadata['next_artwork_media_id'] ?? null),
-            'before_position' => $position,
-        ]);
-    }
-
-    /** @param array<string, mixed> $metadata */
-    private function recordReorderedMediaReceipt(AuditEvent $event, User $actor, int $artworkId, array $metadata): ?AdminActionReceipt
-    {
-        $artworkMediaId = $this->positiveInt($metadata['artwork_media_id'] ?? null);
-        $neighborId = $this->positiveInt($metadata['neighbor_artwork_media_id'] ?? null);
-        $fromPosition = $this->positiveInt($metadata['from_position'] ?? null);
-        $toPosition = $this->positiveInt($metadata['to_position'] ?? null);
-        $direction = $metadata['direction'] ?? null;
-
-        if (
-            $artworkMediaId === null
-            || $neighborId === null
-            || $fromPosition === null
-            || $toPosition === null
-            || ! is_string($direction)
-            || ! in_array($direction, ['up', 'down'], true)
-        ) {
-            return null;
-        }
-
-        /** @var EloquentCollection<int, ArtworkMedia> $usages */
-        $usages = ArtworkMedia::query()
-            ->whereIn('id', [$artworkMediaId, $neighborId])
-            ->get();
-        /** @var ArtworkMedia|null $moving */
-        $moving = $usages->firstWhere('id', $artworkMediaId);
-        /** @var ArtworkMedia|null $neighbor */
-        $neighbor = $usages->firstWhere('id', $neighborId);
-
-        if (
-            ! $moving
-            || ! $neighbor
-            || (int) $moving->getAttribute('artwork_id') !== $artworkId
-            || (int) $neighbor->getAttribute('artwork_id') !== $artworkId
-            || $moving->getAttribute('role') !== 'additional'
-            || $neighbor->getAttribute('role') !== 'additional'
-            || (int) $moving->getAttribute('position') !== $toPosition
-            || (int) $neighbor->getAttribute('position') !== $fromPosition
-            || abs($fromPosition - $toPosition) !== 1
-        ) {
-            return null;
-        }
-
-        return $this->storeReceipt($event, $actor, [
-            'inverse_action_key' => 'artwork.additional_media_reordered',
-            'entity_type' => 'artwork',
-            'entity_id' => $artworkId,
-            'before_state' => 'ordered',
-            'after_state' => 'ordered',
-            'artwork_media_id' => $artworkMediaId,
-            'neighbor_artwork_media_id' => $neighborId,
-            'before_position' => $fromPosition,
-            'after_position' => $toPosition,
-            'inverse_direction' => $direction === 'up' ? 'down' : 'up',
-        ]);
-    }
-
-    /** @param array<string, mixed> $data */
     private function storeReceipt(AuditEvent $event, User $actor, array $data): AdminActionReceipt
     {
         $inverseActionKey = (string) ($data['inverse_action_key'] ?? '');
@@ -348,162 +224,36 @@ final class AdminActionReceiptService
         return $receipt;
     }
 
-    /**
-     * @param  array<string, array<int, string>>  $targets
-     * @param  array{usages:array<int, array{artwork_id:int,media_asset_id:int,position:int}>,ordered:array<int, array<int, int>>,asset_states:array<int, string>}  $media
-     */
-    private function receiptIsAvailable(AdminActionReceipt $receipt, array $targets, array $media): bool
+    /** @param array<string, array<int, string>> $targets */
+    private function receiptIsAvailable(AdminActionReceipt $receipt, array $targets): bool
     {
         $action = (string) $receipt->getAttribute('action_key');
 
-        if (! in_array($action, self::MEDIA_ACTIONS, true)) {
-            $entityType = (string) $receipt->getAttribute('entity_type');
-            $entityId = (int) $receipt->getAttribute('entity_id');
-            $currentState = $targets[$entityType][$entityId] ?? null;
-
-            return is_string($currentState) && $currentState === (string) $receipt->getAttribute('after_state');
-        }
-
-        if ($action === 'artwork.additional_media_attached') {
-            return $this->attachedMediaReceiptAvailable($receipt, $media);
-        }
-
-        if ($action === 'artwork.additional_media_detached') {
-            return $this->detachedMediaReceiptAvailable($receipt, $media);
-        }
-
-        return $this->reorderedMediaReceiptAvailable($receipt, $media);
-    }
-
-    /** @param array{usages:array<int, array{artwork_id:int,media_asset_id:int,position:int}>,ordered:array<int, array<int, int>>,asset_states:array<int, string>} $media */
-    private function attachedMediaReceiptAvailable(AdminActionReceipt $receipt, array $media): bool
-    {
-        $usageId = (int) $receipt->getAttribute('artwork_media_id');
-        $usage = $media['usages'][$usageId] ?? null;
-
-        return $usage !== null
-            && $usage['artwork_id'] === (int) $receipt->getAttribute('entity_id')
-            && $usage['media_asset_id'] === (int) $receipt->getAttribute('media_asset_id')
-            && $usage['position'] === (int) $receipt->getAttribute('after_position');
-    }
-
-    /** @param array{usages:array<int, array{artwork_id:int,media_asset_id:int,position:int}>,ordered:array<int, array<int, int>>,asset_states:array<int, string>} $media */
-    private function detachedMediaReceiptAvailable(AdminActionReceipt $receipt, array $media): bool
-    {
-        $artworkId = (int) $receipt->getAttribute('entity_id');
-        $mediaAssetId = (int) $receipt->getAttribute('media_asset_id');
-        $historicalUsageId = (int) $receipt->getAttribute('artwork_media_id');
-
-        if (($media['asset_states'][$mediaAssetId] ?? null) !== 'available' || isset($media['usages'][$historicalUsageId])) {
+        // Keep historical events visible without re-enabling a retired
+        // additional-image mutation or its obsolete Undo commands.
+        if (str_starts_with($action, 'artwork.additional_media_')) {
             return false;
         }
 
-        foreach ($media['usages'] as $usage) {
-            if ($usage['artwork_id'] === $artworkId && $usage['media_asset_id'] === $mediaAssetId) {
-                return false;
-            }
+        if (AdminActionCatalog::definition($action)['family'] === 'ordering') {
+            /** @var AdminActivityOrderingEvent|null $orderingEvent */
+            $orderingEvent = AdminActivityOrderingEvent::query()
+                ->with('projection')
+                ->whereKey((int) $receipt->getAttribute('audit_event_id'))
+                ->first();
+            $projection = $orderingEvent?->getRelationValue('projection');
+
+            return $projection instanceof AdminActivityOrderingProjection
+                && ! $projection->isIdentity()
+                && (int) $projection->getAttribute('last_audit_event_id') === (int) $receipt->getAttribute('audit_event_id')
+                && $this->orderingState->current((string) $projection->getAttribute('scope')) === $projection->afterState();
         }
 
-        $ordered = $media['ordered'][$artworkId] ?? [];
-        $previousId = $receipt->getAttribute('previous_artwork_media_id');
-        $nextId = $receipt->getAttribute('next_artwork_media_id');
-        $previousId = is_int($previousId) ? $previousId : null;
-        $nextId = is_int($nextId) ? $nextId : null;
+        $entityType = (string) $receipt->getAttribute('entity_type');
+        $entityId = (int) $receipt->getAttribute('entity_id');
+        $currentState = $targets[$entityType][$entityId] ?? null;
 
-        if ($previousId === null && $nextId === null) {
-            return $ordered === [];
-        }
-
-        if ($previousId === null) {
-            return ($ordered[0] ?? null) === $nextId;
-        }
-
-        if ($nextId === null) {
-            return $ordered !== [] && $ordered[array_key_last($ordered)] === $previousId;
-        }
-
-        $previousIndex = array_search($previousId, $ordered, true);
-        $nextIndex = array_search($nextId, $ordered, true);
-
-        return is_int($previousIndex) && is_int($nextIndex) && $nextIndex === $previousIndex + 1;
-    }
-
-    /** @param array{usages:array<int, array{artwork_id:int,media_asset_id:int,position:int}>,ordered:array<int, array<int, int>>,asset_states:array<int, string>} $media */
-    private function reorderedMediaReceiptAvailable(AdminActionReceipt $receipt, array $media): bool
-    {
-        $moving = $media['usages'][(int) $receipt->getAttribute('artwork_media_id')] ?? null;
-        $neighbor = $media['usages'][(int) $receipt->getAttribute('neighbor_artwork_media_id')] ?? null;
-
-        return $moving !== null
-            && $neighbor !== null
-            && $moving['artwork_id'] === (int) $receipt->getAttribute('entity_id')
-            && $neighbor['artwork_id'] === (int) $receipt->getAttribute('entity_id')
-            && $moving['position'] === (int) $receipt->getAttribute('after_position')
-            && $neighbor['position'] === (int) $receipt->getAttribute('before_position')
-            && abs($moving['position'] - $neighbor['position']) === 1;
-    }
-
-    /**
-     * @param  EloquentCollection<int, AdminActionReceipt>  $receipts
-     * @return array{usages:array<int, array{artwork_id:int,media_asset_id:int,position:int}>,ordered:array<int, array<int, int>>,asset_states:array<int, string>}
-     */
-    private function loadMediaContext(EloquentCollection $receipts): array
-    {
-        $mediaReceipts = $receipts->filter(
-            fn (AdminActionReceipt $receipt): bool => in_array((string) $receipt->getAttribute('action_key'), self::MEDIA_ACTIONS, true),
-        );
-        $artworkIds = $mediaReceipts
-            ->pluck('entity_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
-        $assetIds = $mediaReceipts
-            ->pluck('media_asset_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($artworkIds === []) {
-            return ['usages' => [], 'ordered' => [], 'asset_states' => []];
-        }
-
-        /** @var EloquentCollection<int, ArtworkMedia> $usageModels */
-        $usageModels = ArtworkMedia::query()
-            ->whereIn('artwork_id', $artworkIds)
-            ->where('role', 'additional')
-            ->orderBy('artwork_id')
-            ->orderBy('position')
-            ->get(['id', 'artwork_id', 'media_asset_id', 'position']);
-        $usages = [];
-        $ordered = [];
-
-        foreach ($usageModels as $usage) {
-            $id = (int) $usage->getKey();
-            $artworkId = (int) $usage->getAttribute('artwork_id');
-            $usages[$id] = [
-                'artwork_id' => $artworkId,
-                'media_asset_id' => (int) $usage->getAttribute('media_asset_id'),
-                'position' => (int) $usage->getAttribute('position'),
-            ];
-            $ordered[$artworkId] ??= [];
-            $ordered[$artworkId][] = $id;
-        }
-
-        $assetStates = $assetIds === []
-            ? []
-            : MediaAsset::query()->whereKey($assetIds)->pluck('state', 'id')
-                ->map(static fn (mixed $state): string => (string) $state)
-                ->all();
-
-        return [
-            'usages' => $usages,
-            'ordered' => $ordered,
-            'asset_states' => $assetStates,
-        ];
+        return is_string($currentState) && $currentState === (string) $receipt->getAttribute('after_state');
     }
 
     /**
@@ -513,7 +263,12 @@ final class AdminActionReceiptService
     private function loadTargetStates(EloquentCollection $receipts): array
     {
         $ids = $receipts
-            ->reject(fn (AdminActionReceipt $receipt): bool => in_array((string) $receipt->getAttribute('action_key'), self::MEDIA_ACTIONS, true))
+            ->reject(function (AdminActionReceipt $receipt): bool {
+                $action = (string) $receipt->getAttribute('action_key');
+
+                return str_starts_with($action, 'artwork.additional_media_')
+                    || AdminActionCatalog::definition($action)['family'] === 'ordering';
+            })
             ->groupBy(fn (AdminActionReceipt $receipt): string => (string) $receipt->getAttribute('entity_type'))
             ->map(fn (Collection $group): array => $group
                 ->pluck('entity_id')
@@ -527,10 +282,5 @@ final class AdminActionReceiptService
         $idsByEntityType = $ids->all();
 
         return $this->lifecycle->loadStates($idsByEntityType);
-    }
-
-    private function positiveInt(mixed $value): ?int
-    {
-        return is_int($value) && $value > 0 ? $value : null;
     }
 }

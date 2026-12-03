@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['slug', 'name', 'show_on_home', 'description', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at'])]
+#[Fillable(['slug', 'name', 'edge_navigation_mode', 'sort_mode', 'add_placement', 'show_artwork_information', 'show_media_credits', 'show_media_copyright', 'caption_layout', 'artwork_information', 'media_viewer_enabled', 'artwork_pages_enabled', 'viewer_navigation_enabled', 'viewer_navigation_cyclic', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at'])]
 #[Guarded(['id'])]
 class ArtworkCategory extends Model
 {
@@ -18,10 +18,18 @@ class ArtworkCategory extends Model
     protected function casts(): array
     {
         return [
-            'show_on_home' => 'boolean',
+            'show_artwork_information' => 'boolean',
+            'show_media_credits' => 'boolean',
+            'show_media_copyright' => 'boolean',
+            'artwork_information' => 'array',
+            'media_viewer_enabled' => 'boolean',
+            'artwork_pages_enabled' => 'boolean',
+            'viewer_navigation_enabled' => 'boolean',
+            'viewer_navigation_cyclic' => 'boolean',
         ];
     }
 
+    /** @return HasOne<SiteSection, $this> */
     public function siteSection(): HasOne
     {
         return $this->hasOne(SiteSection::class, 'artwork_category_id');

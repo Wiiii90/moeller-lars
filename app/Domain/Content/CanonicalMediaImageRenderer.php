@@ -29,7 +29,7 @@ final class CanonicalMediaImageRenderer implements NodeRendererInterface
         $mediaAssetId = RichTextMediaReference::idFromUrl($url);
 
         if ($mediaAssetId === null) {
-            if (! $this->isAllowedExternalImageUrl($url)) {
+            if (! $this->safeLinkPolicy->isAllowedExternalImageUrl($url)) {
                 throw UnsafeRichTextException::unsupportedSyntax();
             }
 
@@ -59,13 +59,5 @@ final class CanonicalMediaImageRenderer implements NodeRendererInterface
             'loading' => 'lazy',
             'decoding' => 'async',
         ], '', true);
-    }
-
-    private function isAllowedExternalImageUrl(string $url): bool
-    {
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-
-        return in_array($scheme, ['http', 'https'], true)
-            && $this->safeLinkPolicy->isAllowed($url);
     }
 }

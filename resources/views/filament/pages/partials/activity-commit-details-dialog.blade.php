@@ -1,38 +1,31 @@
 <div class="admin-detail-dialog activity-commit-dialog">
     <dl class="admin-detail-dialog__meta">
         <div>
-            <dt>Status</dt>
+            <dt>{{ __('Status') }}</dt>
             <dd>{{ $commit['live'] ? 'LIVE' : ($commit['restorable'] ? 'Restorable' : 'Historical metadata') }}</dd>
         </div>
         <div>
-            <dt>Commit</dt>
+            <dt>{{ __('Commit') }}</dt>
             <dd><code>{{ $commit['short_hash'] }}</code></dd>
         </div>
         <div>
-            <dt>Published</dt>
+            <dt>{{ __('Published') }}</dt>
             <dd>{{ $commit['timestamp'] }}</dd>
-        </div>
-        <div>
-            <dt>Actor</dt>
-            <dd>{{ $commit['actor'] }}</dd>
-        </div>
-        <div>
-            <dt>Changes</dt>
-            <dd>{{ number_format($commit['change_count']) }}</dd>
-        </div>
-        <div>
-            <dt>Activity events</dt>
-            <dd>{{ number_format($commit['event_count']) }}</dd>
         </div>
     </dl>
 
     <div class="admin-detail-dialog__field">
-        <span>Message</span>
+        <span>{{ __('Message') }}</span>
         <p>{{ $commit['message'] ?? 'No commit message' }}</p>
     </div>
 
     <div class="admin-detail-dialog__field">
-        <span>Lineage</span>
+        <span>{{ __('Publication') }}</span>
+        <p>{{ $commit['actor'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($commit['change_count']) }} change{{ $commit['change_count'] === 1 ? '' : 's' }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($commit['activity_count']) }} activit{{ $commit['activity_count'] === 1 ? 'y' : 'ies' }}</p>
+    </div>
+
+    <div class="admin-detail-dialog__field">
+        <span>{{ __('Lineage') }}</span>
         <p>
             Parent: {{ $commit['parent_short_hash'] ?? '—' }}
             @if ($commit['source_hash'])
@@ -42,7 +35,7 @@
     </div>
 
     <div class="admin-detail-dialog__field">
-        <span>Integrity</span>
+        <span>{{ __('Integrity') }}</span>
         <p class="activity-commit-dialog__hashes">
             <code title="{{ $commit['hash'] }}">Commit {{ $commit['hash'] ?: 'legacy' }}</code>
             <code title="{{ $commit['snapshot_hash'] ?? '' }}">Snapshot {{ $commit['snapshot_hash'] ?? 'not retained' }}</code>
@@ -60,14 +53,22 @@
     @endif
 
     <div class="admin-detail-dialog__field">
-        <span>Included activity</span>
-        @if ($commit['events'] !== [])
-            <div class="activity-commit-dialog__events">
-                @foreach ($commit['events'] as $event)
+        <span>{{ __('Included activity') }}</span>
+        @if ($commit['activities'] !== [])
+            <div class="activity-commit-dialog__activities">
+                @foreach ($commit['activities'] as $activity)
                     <article>
-                        <strong>{{ $event['action'] }}</strong>
-                        <span>{{ $event['area'] }} · {{ $event['entity_type'] }} #{{ $event['entity_id'] }}</span>
-                        <small>{{ $event['actor'] }} · {{ $event['timestamp'] }}</small>
+                        <strong>{{ $activity['change'] }}</strong>
+                        <span>{{ $activity['area'] }} · {{ $activity['type'] }} · {{ $activity['target'] }}</span>
+                        @if ($activity['details'])
+                            <span>{{ $activity['details'] }}</span>
+                        @endif
+                        <small>
+                            {{ $activity['actor'] }} · {{ $activity['timestamp'] }}
+                            @if (($activity['ordering_projection']['event_count'] ?? 1) > 1)
+                                · {{ \App\Domain\Content\RegionalFormats::adminNumber($activity['ordering_projection']['event_count']) }} reorder operations
+                            @endif
+                        </small>
                     </article>
                 @endforeach
             </div>

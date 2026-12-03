@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'admin_region', 'admin_number_format', 'admin_time_format', 'admin_time_zone', 'admin_language'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery
 {
@@ -37,6 +37,11 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'is_admin' => 'boolean',
             'dashboard_notification_retention' => 'integer',
             'dashboard_delete_without_confirmation' => 'boolean',
+            'pages_delete_without_confirmation' => 'boolean',
+            'custom_page_delete_without_confirmation' => 'boolean',
+            'gallery_delete_without_confirmation' => 'boolean',
+            'storage_delete_related_artworks' => 'boolean',
+            'admin_auto_publish_preferences' => 'array',
         ];
     }
 

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['site_section_id', 'slug', 'title', 'body', 'state', 'position', 'excerpt', 'cover_media_asset_id', 'published_at', 'scheduled_at', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at'])]
+#[Fillable(['site_section_id', 'custom_page_module_id', 'slug', 'title', 'body', 'state', 'position', 'excerpt', 'gallery_presentation', 'image_viewer_enabled', 'published_at', 'scheduled_at', 'legacy_id', 'legacy_source', 'migration_batch_id', 'migrated_at'])]
 #[Guarded(['id'])]
 class BlogPost extends Model
 {
@@ -19,23 +19,34 @@ class BlogPost extends Model
     protected function casts(): array
     {
         return [
+            'custom_page_module_id' => 'integer',
+            'image_viewer_enabled' => 'boolean',
             'published_at' => 'datetime',
             'scheduled_at' => 'datetime',
             'migrated_at' => 'datetime',
         ];
     }
 
+    public function galleryPresentation(): string
+    {
+        $value = (string) ($this->getAttribute('gallery_presentation') ?? 'sequence');
+
+        return in_array($value, ['sequence', 'grid', 'mosaic', 'slideshow', 'carousel'], true) ? $value : 'sequence';
+    }
+
+    /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
     }
 
-    /** Legacy compatibility only. Canonical Journal media uses mediaUsages(). */
-    public function coverMedia(): BelongsTo
+    /** @return BelongsTo<CustomPageModule, $this> */
+    public function customPageModule(): BelongsTo
     {
-        return $this->belongsTo(MediaAsset::class, 'cover_media_asset_id');
+        return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
     }
 
+    /** @return HasMany<JournalEntryMedia, $this> */
     public function mediaUsages(): HasMany
     {
         return $this->hasMany(JournalEntryMedia::class)

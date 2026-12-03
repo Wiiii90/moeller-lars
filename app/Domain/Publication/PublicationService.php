@@ -2,23 +2,41 @@
 
 namespace App\Domain\Publication;
 
+use App\Domain\Admin\AdminMutationSnapshotBuffer;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class PublicationService
 {
     public function __construct(
         private readonly PublicationMediaCleanupService $mediaCleanup,
-        private readonly PublicationEventStateService $eventStates,
         private readonly PublicationSchemaGuard $schemaGuard,
         private readonly PublicationVersionService $versions,
+        private readonly MediaRightsPublicationSelections $rightsSelections,
     ) {}
 
     public function hasPendingChanges(): bool
     {
-        return $this->eventStates->hasUncheckpointedPendingEvents();
+        // A single database round-trip, short-circuiting at the first
+        // semantic difference instead of counting every table for the header.
+        $checks = array_map(
+            static fn (string $table): string => sprintf(
+                '(SELECT 1 AS pending FROM public.%1$s AS working FULL OUTER JOIN committed.%1$s AS committed USING (id) WHERE %2$s LIMIT 1)',
+                $table,
+                PublicationSnapshot::ROW_DIFFERENCE_SQL,
+            ),
+            PublicationSnapshot::TABLES,
+        );
+
+        $difference = DB::selectOne(
+            'SELECT pending FROM ('.implode(' UNION ALL ', $checks).') AS publication_changes LIMIT 1',
+        );
+
+        return $difference !== null
+            || $this->rightsSelections->pendingCount($this->versions->currentLiveCheckpoint()) > 0;
     }
 
     /**
@@ -51,6 +69,16 @@ final class PublicationService
             $total += $count;
         }
 
+        $rightsCount = $this->rightsSelections->pendingCount($this->versions->currentLiveCheckpoint());
+        if ($rightsCount > 0) {
+            $groups[] = [
+                'area' => 'Storage',
+                'entity' => 'Image rights files',
+                'count' => $rightsCount,
+            ];
+            $total += $rightsCount;
+        }
+
         usort($groups, static fn (array $left, array $right): int => [$left['area'], $left['entity']] <=> [$right['area'], $right['entity']]);
 
         return ['total' => $total, 'groups' => $groups];
@@ -71,11 +99,8 @@ final class PublicationService
 
         foreach (PublicationSnapshot::TABLES as $table) {
             $remaining = $limit - count($rows);
-            if ($remaining < 1) {
-                $truncated = true;
-                break;
-            }
-
+            // When full, look for one actual further change before declaring
+            // truncation; later tables may contain no differences at all.
             $changes = DB::select(
                 "SELECT COALESCE(working.id, committed.id)::text AS row_key, CASE WHEN working.id IS NULL THEN 'removed' WHEN committed.id IS NULL THEN 'added' ELSE 'changed' END AS change_kind, to_jsonb(working)::text AS working_payload, to_jsonb(committed)::text AS committed_payload FROM public.{$table} AS working FULL OUTER JOIN committed.{$table} AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL.' ORDER BY COALESCE(working.id, committed.id) LIMIT ?',
                 [$remaining + 1],
@@ -110,6 +135,30 @@ final class PublicationService
             }
         }
 
+        if (! $truncated) {
+            $remaining = $limit - count($rows);
+            $changes = $this->rightsSelections->pendingDetails(
+                $this->versions->currentLiveCheckpoint(),
+                $remaining + 1,
+            );
+            if (count($changes) > $remaining) {
+                $changes = array_slice($changes, 0, $remaining);
+                $truncated = true;
+            }
+
+            foreach ($changes as $change) {
+                $rows[] = [
+                    'area' => 'Storage',
+                    'entity' => 'Image rights files',
+                    'table' => 'media_rights_artifact_selections',
+                    'row_key' => (string) $change->role.':'.(string) $change->source_id,
+                    'label' => ((string) $change->role === 'thumbnail' ? 'Thumbnail' : 'Original').' #'.$change->source_id,
+                    'change' => (string) $change->change_kind,
+                    'fields' => ['rights_artifact'],
+                ];
+            }
+        }
+
         return ['rows' => $rows, 'truncated' => $truncated];
     }
 
@@ -135,7 +184,8 @@ final class PublicationService
 
         try {
             $this->schemaGuard->assertParity();
-        } catch (\Throwable $exception) {
+            $this->rightsSelections->assertWorkingReady();
+        } catch (Throwable $exception) {
             return [
                 'status' => 'blocked',
                 'label' => 'Publication blocked',
@@ -152,6 +202,11 @@ final class PublicationService
 
     public function commit(User $actor, ?string $message = null): ?PublicationCheckpoint
     {
+        // Bulk snapshot writes bypass model events. Request the same final
+        // publication-state response used by ordinary editorial mutations,
+        // including a no-op or a rejected Commit from a stale browser.
+        app(AdminMutationSnapshotBuffer::class)->markPublicationStateMayHaveChanged();
+
         $message = is_string($message) ? trim($message) : null;
         if ($message === '') {
             $message = null;
@@ -179,7 +234,10 @@ final class PublicationService
                 return null;
             }
 
-            $pendingAuditEventIds = $this->eventStates->pendingEventIdsForCommit();
+            // The UI preflight alone is not authoritative. Validate the
+            // selected file rights again under the existing commit lock.
+            $this->rightsSelections->assertWorkingReady();
+
             /** @var PublicationCheckpoint|null $parent */
             $parent = PublicationCheckpoint::query()
                 ->orderByDesc('published_at')
@@ -193,15 +251,30 @@ final class PublicationService
                 ? PublicationCheckpoint::query()->find($sourceId)
                 : null;
 
-            DB::statement(
-                'TRUNCATE TABLE '.implode(', ', array_map(
-                    static fn (string $table): string => 'committed.'.$table,
-                    PublicationSnapshot::TABLES,
-                )),
-            );
+            // TRUNCATE needs ACCESS EXCLUSIVE locks and is not MVCC-safe for
+            // existing public snapshots. Remove only altered/missing records
+            // first (also covering unique-key swaps), then insert replacements.
+            // Compare complete rows including framework timestamps: semantic
+            // Pending ignores them, but the committed snapshot hash does not.
+            foreach (array_reverse(PublicationSnapshot::RESTORE_TABLES) as $table) {
+                DB::statement(
+                    "DELETE FROM committed.{$table} AS committed WHERE NOT EXISTS (
+                        SELECT 1 FROM public.{$table} AS working
+                        WHERE working.id = committed.id
+                          AND to_jsonb(working) IS NOT DISTINCT FROM to_jsonb(committed)
+                    )",
+                );
+            }
 
-            foreach (PublicationSnapshot::TABLES as $table) {
-                DB::statement("INSERT INTO committed.{$table} SELECT * FROM public.{$table}");
+            foreach (PublicationSnapshot::RESTORE_TABLES as $table) {
+                DB::statement(
+                    "INSERT INTO committed.{$table}
+                     SELECT working.* FROM public.{$table} AS working
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM committed.{$table} AS committed
+                         WHERE committed.id = working.id
+                     )",
+                );
             }
 
             /** @var PublicationCheckpoint $checkpoint */
@@ -217,18 +290,29 @@ final class PublicationService
                 is_string($operation) ? $operation : 'commit',
                 $source,
             );
+            // Same publication transaction and lock: immutable media choices
+            // follow exactly the committed snapshot without changing its hash.
+            $this->rightsSelections->captureCheckpoint($checkpoint);
 
-            if ($pendingAuditEventIds !== []) {
-                $createdAt = now();
-                DB::table('publication_checkpoint_events')->insert(array_map(
-                    static fn (int $auditEventId): array => [
-                        'publication_checkpoint_id' => $checkpoint->getKey(),
-                        'audit_event_id' => $auditEventId,
-                        'created_at' => $createdAt,
-                    ],
-                    $pendingAuditEventIds,
-                ));
-            }
+            // Keep the entire Activity association inside the database:
+            // a large backlog must not exhaust PHP memory/SQL bind limits.
+            DB::statement(
+                'INSERT INTO publication_checkpoint_events
+                    (publication_checkpoint_id, audit_event_id, created_at)
+                 SELECT ?, audit.id, ? FROM audit_events AS audit
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM publication_checkpoint_events AS linked
+                     WHERE linked.audit_event_id = audit.id
+                 )',
+                [(int) $checkpoint->getKey(), now()],
+            );
+            DB::statement(
+                'DELETE FROM admin_action_receipts WHERE audit_event_id IN (
+                    SELECT audit_event_id FROM publication_checkpoint_events
+                    WHERE publication_checkpoint_id = ?
+                )',
+                [(int) $checkpoint->getKey()],
+            );
 
             $this->versions->clearWorkingContext();
 
@@ -236,7 +320,14 @@ final class PublicationService
         }, attempts: 1);
 
         if ($checkpoint instanceof PublicationCheckpoint) {
-            $this->mediaCleanup->drain();
+            // File cleanup is retryable, and its failure after DB commit
+            // cannot turn a successfully published website into a false
+            // "Publication failed" response.
+            try {
+                $this->mediaCleanup->drain();
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return $checkpoint;

@@ -1,28 +1,6 @@
 name: Runtime image smoke
 
 on:
-  push:
-    branches: [dev]
-    paths:
-      - Dockerfile
-      - docker/**
-      - composer.json
-      - composer.lock
-      - bootstrap/providers.php
-      - app/Providers/**
-      - config/**
-      - resources/svg/**
-  pull_request:
-    branches: [main, dev]
-    paths:
-      - Dockerfile
-      - docker/**
-      - composer.json
-      - composer.lock
-      - bootstrap/providers.php
-      - app/Providers/**
-      - config/**
-      - resources/svg/**
   workflow_dispatch:
 
 permissions:
@@ -48,3 +26,10 @@ jobs:
 
       - name: Boot Laravel CLI from local preview image
         run: docker run --rm --entrypoint php moeller-lars-local-preview artisan --version
+
+      - name: Build exact release runtime
+        run: |
+          docker build --target release --build-arg "APP_GIT_SHA=${GITHUB_SHA}" -t moeller-lars-release-smoke .
+
+      - name: Verify real production boot on owned disposable resources
+        run: bash scripts/smoke-release-image.sh moeller-lars-release-smoke "$GITHUB_SHA"

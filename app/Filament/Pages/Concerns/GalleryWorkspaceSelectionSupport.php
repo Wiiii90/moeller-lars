@@ -3,33 +3,50 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Content\SitePreviewContext;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\SiteSection;
+use App\Routing\SiteNodeRoute;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Validation\ValidationException;
 
 trait GalleryWorkspaceSelectionSupport
 {
+    /** @var array<int, Artwork> */
+    private array $actionArtworkCache = [];
+
     private function actionArtwork(array $arguments): Artwork
     {
         $id = $arguments['artwork'] ?? null;
         abort_unless(is_numeric($id), 404);
 
+        $artworkId = (int) $id;
+        if (isset($this->actionArtworkCache[$artworkId])) {
+            return $this->actionArtworkCache[$artworkId];
+        }
+
         /** @var Artwork|null $artwork */
         $artwork = Artwork::query()
-            ->whereKey((int) $id)
+            ->whereKey($artworkId)
             ->where('artwork_category_id', (int) $this->galleryContext['id'])
             ->first();
         abort_unless($artwork instanceof Artwork, 404);
 
-        return $artwork;
+        return $this->actionArtworkCache[$artworkId] = $artwork;
     }
 
     /** @return EloquentCollection<int, Artwork> */
     private function selectedArtworks(): EloquentCollection
     {
         $ids = array_keys($this->selectedArtworkIdSet());
+        $visibleIds = array_column($this->artworks, 'id');
+        if (array_diff($ids, $visibleIds) !== []) {
+            throw ValidationException::withMessages([
+                'artworks' => 'The selection includes hidden artworks. Review the current results and select again.',
+            ]);
+        }
         if ($ids === []) {
             throw ValidationException::withMessages(['artworks' => 'Select at least one artwork.']);
         }
@@ -65,10 +82,10 @@ trait GalleryWorkspaceSelectionSupport
     /** @return list<int> */
     private function orderedArtworkIds(): array
     {
-        return Artwork::query()
-            ->where('artwork_category_id', (int) $this->galleryContext['id'])
-            ->orderBy('position')
-            ->orderBy('id')
+        $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
+
+        return GalleryPresentation::orderArtworks(Artwork::query()
+            ->where('artwork_category_id', (int) $this->galleryContext['id']), $gallery)
             ->pluck('id')
             ->map(static fn (mixed $id): int => (int) $id)
             ->all();
@@ -80,11 +97,13 @@ trait GalleryWorkspaceSelectionSupport
         /** @var ArtworkCategory $gallery */
         $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
         app(GalleryEditorialService::class)->reorderArtworks($gallery, $orderedIds);
+        $this->loadGallery((int) $gallery->getKey());
     }
 
     private function clearSelection(): void
     {
         $this->selectedArtworkIds = [];
+        $this->onGalleryStageSelectionChanged();
     }
 
     private function loadGallery(int $galleryId): void
@@ -99,9 +118,13 @@ trait GalleryWorkspaceSelectionSupport
             'name' => (string) $gallery->getAttribute('name'),
             'slug' => (string) $gallery->getAttribute('slug'),
             'state' => (string) $section->getAttribute('state'),
-            'path' => '/'.ltrim((string) $gallery->getAttribute('slug'), '/'),
+            'sort_mode' => GalleryPresentation::sortMode($gallery),
+            'show_artwork_information' => GalleryPresentation::showArtworkInformation($gallery),
+            'caption_layout' => GalleryPresentation::captionLayout($gallery),
+            'path' => app(SiteNodeRoute::class)->path($section) ?? '/',
+            'preview_url' => app(SitePreviewContext::class)->previewUrlFor($section),
             'public_url' => $section->getAttribute('state') === 'published'
-                ? route('site.section', ['section' => $gallery->getAttribute('slug')])
+                ? app(SiteNodeRoute::class)->url($section)
                 : null,
         ];
     }

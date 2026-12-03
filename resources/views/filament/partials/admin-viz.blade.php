@@ -1,6 +1,6 @@
-@vite('resources/js/admin-viz.js')
-@vite('resources/js/admin-password-tools.js')
-
-@if (request()->is('admin') || request()->is('admin/storage') || request()->is('admin/storage/*'))
-    @vite('resources/js/admin-storage-viz.js')
-@endif
+@persist('admin-global-runtime-assets')
+<div data-admin-global-runtime-assets hidden>
+    @vite('resources/js/admin-viz.js')
+    @vite('resources/js/admin-password-tools.js')
+</div>
+@endpersist

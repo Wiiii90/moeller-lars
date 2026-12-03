@@ -3,9 +3,9 @@
 namespace Tests;
 
 use App\Support\LocalPreviewDatabaseGuard;
-use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Tests\Support\QualifiedLaravelTestCase;
 
-abstract class TestCase extends BaseTestCase
+abstract class TestCase extends QualifiedLaravelTestCase
 {
     protected function setUp(): void
     {

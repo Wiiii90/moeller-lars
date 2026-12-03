@@ -2,9 +2,13 @@
 
 namespace App\Filament\Pages\Concerns;
 
-use App\Domain\Artwork\ArtworkGalleryAssignmentService;
+use App\Domain\Admin\AdminNotificationActivity;
+use App\Domain\Admin\AdminNotifier;
+use App\Domain\Admin\GalleryDeletionPreferences;
+use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Dialogs\AdminDialog;
@@ -14,36 +18,104 @@ use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Hidden;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 trait GalleryWorkspaceArtworkActions
 {
-    public function removeArtworkAction(): Action
+    /** @var array<int, array<string, mixed>> */
+    private array $artworkPreviewDialogDataCache = [];
+
+    public function deleteArtworkAction(): Action
     {
-        $action = Action::make('removeArtwork')
-            ->label('Remove')
-            ->action(function (array $arguments): void {
+        $action = Action::make('deleteArtwork')
+            ->label('Delete artwork')
+            ->color('danger')
+            ->fillForm(fn (array $arguments): array => [
+                'delete_media_file' => false,
+                'reference_snapshot' => $this->primaryMediaReferenceSnapshot($arguments),
+            ])
+            ->schema(fn (array $arguments): array => [
+                Checkbox::make('delete_media_file')
+                    ->label('Also delete the original media file from Storage')
+                    ->disabled($this->availablePrimaryMediaAsset($arguments) === null),
+                Hidden::make('reference_snapshot'),
+            ])
+            ->action(function (array $data, array $arguments): void {
+                $artwork = $this->actionArtwork($arguments)->fresh();
+                // Skipping the Artwork confirmation never opts in to
+                // deleting the original Storage file or other references.
+                // Those destructive effects still require the review dialog.
+                $deleteFile = ! app(GalleryDeletionPreferences::class)->enabled()
+                    && ($data['delete_media_file'] ?? false) === true;
+                $asset = $this->availablePrimaryMediaAsset($arguments);
+
+                if ($deleteFile && (! $asset instanceof MediaAsset
+                    || ! hash_equals($this->primaryMediaReferenceSnapshot($arguments), (string) ($data['reference_snapshot'] ?? '')))) {
+                    throw ValidationException::withMessages([
+                        'delete_media_file' => 'The file or its references changed. Reopen Delete to review all affected content.',
+                    ]);
+                }
+
                 try {
-                    app(ArtworkGalleryAssignmentService::class)->detach($this->actionArtwork($arguments));
+                    if ($deleteFile) {
+                        // One media-domain transaction owns both the optional
+                        // original deletion and the Gallery Artwork removal.
+                        app(MediaAssetEditorialService::class)->delete($asset, new MediaDeletionOptions(
+                            deleteArtworkIds: [(int) $artwork->getKey()],
+                        ));
+                    } else {
+                        app(ArtworkDraftService::class)->delete($artwork);
+                    }
                 } catch (ValidationException $exception) {
-                    $this->notifyValidationFailure('Artwork could not be removed', $exception);
+                    $this->notifyValidationFailure('Artwork was not deleted', $exception);
 
                     return;
+                } catch (\Throwable $exception) {
+                    // Physical file cleanup can fail *after* a successful DB
+                    // commit; distinguish that from an earlier failed mutation.
+                    if ($deleteFile
+                        && ! Artwork::query()->whereKey($artwork->getKey())->exists()
+                        && (string) $asset->fresh()?->getAttribute('state') === 'deleted') {
+                        report($exception);
+                        $this->refreshWorkspaceAfterMutation();
+                        app(AdminNotifier::class)->notification(
+                            title: 'Artwork deleted; file cleanup incomplete',
+                            body: 'The file is marked deleted and its references were removed, but physical Storage cleanup needs attention.',
+                            status: 'danger',
+                            activity: AdminNotificationActivity::ActionSummary,
+                        );
+
+                        return;
+                    }
+
+                    throw $exception;
                 }
 
                 $this->refreshWorkspaceAfterMutation();
-                Notification::make()->title('Artwork removed from Gallery')->success()->send();
+                app(AdminNotifier::class)->notification(
+                    title: $deleteFile ? 'Artwork and file deleted' : 'Artwork deleted',
+                    status: 'success',
+                );
             });
 
         return AdminDialog::confirm(
             $action,
-            'Remove artwork from Gallery?',
-            'The artwork becomes unassigned. Its Media Files stay intact and reusable.',
-            'Remove',
-            icon: AdminIcon::Detach,
+            'Delete artwork?',
+            'Delete the Artwork slot. Optionally delete its independent Storage file and every remaining reference.',
+            'Delete artwork',
+            danger: true,
+            condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
+            content: function (array $arguments): View {
+                $asset = $this->availablePrimaryMediaAsset($arguments);
+
+                return view('filament.resources.artworks.partials.delete-dialog', [
+                    'asset' => $asset,
+                    'references' => $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [],
+                ]);
+            },
         );
     }
 
@@ -61,115 +133,73 @@ trait GalleryWorkspaceArtworkActions
         return AdminDialog::viewer($action, AdminDialogSize::Large);
     }
 
-    public function deletePrimaryMediaAction(): Action
-    {
-        $action = Action::make('deletePrimaryMedia')
-            ->label('Delete media file')
-            ->color('danger')
-            ->modalContent(fn (array $arguments): View => view(
-                'filament.resources.media-assets.partials.delete-dialog',
-                ['references' => $this->primaryMediaReferences($this->primaryMediaAsset($arguments))],
-            ))
-            ->action(function (array $arguments): void {
-                $asset = $this->primaryMediaAsset($arguments);
-                $affectedArtworkIds = ArtworkMedia::query()
-                    ->where('media_asset_id', $asset->getKey())
-                    ->where('role', 'primary')
-                    ->pluck('artwork_id')
-                    ->map(static fn (mixed $id): int => (int) $id)
-                    ->unique()
-                    ->values()
-                    ->all();
-
-                try {
-                    app(MediaAssetEditorialService::class)->delete($asset);
-                } catch (Throwable $exception) {
-                    if (! $exception instanceof ValidationException) {
-                        report($exception);
-                    }
-
-                    $fresh = $asset->fresh();
-                    if ($fresh instanceof MediaAsset && $fresh->getAttribute('state') === 'deleted') {
-                        $this->detachGalleryArtworksAfterPrimaryMediaDelete($affectedArtworkIds);
-                        $this->refreshWorkspaceAfterMutation();
-                        Notification::make()
-                            ->title('File cleanup failed')
-                            ->body('The file was removed from Media Files, but stored file cleanup could not be completed.')
-                            ->danger()
-                            ->send();
-
-                        return;
-                    }
-
-                    if ($exception instanceof ValidationException) {
-                        $this->notifyValidationFailure('Media file was not deleted', $exception);
-
-                        return;
-                    }
-
-                    Notification::make()
-                        ->title('Media file was not deleted')
-                        ->body('The file could not be deleted.')
-                        ->danger()
-                        ->send();
-
-                    return;
-                }
-
-                $this->detachGalleryArtworksAfterPrimaryMediaDelete($affectedArtworkIds);
-                $this->refreshWorkspaceAfterMutation();
-                Notification::make()->title('File deleted')->success()->send();
-            });
-
-        return AdminDialog::confirm(
-            $action,
-            fn (array $arguments): string => 'Delete '.(string) $this->primaryMediaAsset($arguments)->getAttribute('original_filename').'?',
-            submitLabel: 'Delete media file',
-            danger: true,
-            size: AdminDialogSize::Default,
-        );
-    }
-
     public function publishArtworkAction(): Action
     {
         return Action::make('publishArtwork')
             ->label('Publish')
             ->action(function (array $arguments): void {
-                try {
-                    app(ArtworkPublicationService::class)->publish($this->actionArtwork($arguments));
-                } catch (ValidationException $exception) {
-                    $this->notifyValidationFailure('Artwork cannot be published', $exception);
-
-                    return;
-                }
-
-                $this->refreshWorkspaceAfterMutation();
-                Notification::make()->title('Artwork published')->success()->send();
+                $this->publishArtworkInGallery((int) ($arguments['artwork'] ?? 0));
             });
+    }
+
+    /** Reused by the Gallery row Action and the Edit header Action. */
+    private function publishArtworkInGallery(int $id): bool
+    {
+        try {
+            $artwork = $this->actionArtwork(['artwork' => $id])->fresh();
+            $previousState = (string) $artwork->getAttribute('state');
+            $updated = app(ArtworkPublicationService::class)->publish($artwork);
+        } catch (ValidationException $exception) {
+            $this->notifyValidationFailure('Artwork cannot be published', $exception);
+
+            return false;
+        }
+
+        $this->refreshWorkspaceAfterMutation();
+        if ($previousState !== (string) $updated->getAttribute('state')) {
+            app(AdminNotifier::class)->notification(
+                title: 'Artwork published',
+                status: 'success',
+            );
+        }
+
+        return true;
     }
 
     public function unpublishArtworkAction(): Action
     {
-        $action = Action::make('unpublishArtwork')
+        return Action::make('unpublishArtwork')
             ->label('Unpublish')
             ->action(function (array $arguments): void {
-                app(ArtworkPublicationService::class)->unpublish($this->actionArtwork($arguments));
-                $this->refreshWorkspaceAfterMutation();
-                Notification::make()->title('Artwork unpublished')->success()->send();
+                $this->unpublishArtworkInGallery((int) ($arguments['artwork'] ?? 0));
             });
+    }
 
-        return AdminDialog::confirm(
-            $action,
-            'Unpublish artwork?',
-            submitLabel: 'Unpublish',
-            icon: AdminIcon::Unpublish,
-        );
+    /** Reused by the Gallery row Action and the Edit header Action. */
+    private function unpublishArtworkInGallery(int $id): void
+    {
+        $artwork = $this->actionArtwork(['artwork' => $id])->fresh();
+        $previousState = (string) $artwork->getAttribute('state');
+        $updated = app(ArtworkPublicationService::class)->unpublish($artwork);
+        $this->refreshWorkspaceAfterMutation();
+
+        if ($previousState !== (string) $updated->getAttribute('state')) {
+            app(AdminNotifier::class)->notification(
+                title: 'Artwork unpublished',
+                status: 'success',
+            );
+        }
     }
 
     /** @return array<string, mixed> */
     private function artworkPreviewDialogData(array $arguments): array
     {
         $artwork = $this->actionArtwork($arguments);
+        $artworkId = (int) $artwork->getKey();
+
+        if (isset($this->artworkPreviewDialogDataCache[$artworkId])) {
+            return $this->artworkPreviewDialogDataCache[$artworkId];
+        }
         $visibleRows = collect($this->artworks);
         $visibleIds = $visibleRows
             ->pluck('id')
@@ -212,13 +242,13 @@ trait GalleryWorkspaceArtworkActions
 
         $state = (string) $artwork->getAttribute('state');
 
-        return [
+        return $this->artworkPreviewDialogDataCache[$artworkId] = [
             'artwork' => [
                 'id' => (int) $artwork->getKey(),
                 'title' => (string) $artwork->getAttribute('title'),
                 'medium' => (string) ($artwork->getAttribute('medium') ?? ''),
                 'dimensions' => (string) ($artwork->getAttribute('dimensions') ?? ''),
-                'year' => $artwork->getAttribute('work_year'),
+                'year' => $artwork->getAttribute('year'),
                 'state' => $state,
                 'state_label' => (string) ($row['state_label'] ?? ucfirst($state)),
                 'readiness_label' => (string) ($row['readiness_label'] ?? '—'),
@@ -275,55 +305,36 @@ trait GalleryWorkspaceArtworkActions
                 );
             });
 
-        if (is_array($data['primaryMedia'])) {
-            $actions[] = Action::make('previewDeletePrimaryMedia')
-                ->label('Delete media file')
-                ->icon(AdminIcon::Delete->value)
-                ->iconButton()
-                ->color('danger')
-                ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
-                ->action(function () use ($artworkId): void {
-                    $this->replaceMountedAction('deletePrimaryMedia', ['artwork' => $artworkId]);
-                });
-        }
+        $actions[] = Action::make('previewDeleteArtwork')
+            ->label('Delete artwork')
+            ->icon(AdminIcon::Delete->value)
+            ->iconButton()
+            ->color('danger')
+            ->extraAttributes(['class' => 'admin-dialog__header-action is-danger'])
+            ->action(function () use ($artworkId): void {
+                $this->replaceMountedAction('deleteArtwork', ['artwork' => $artworkId]);
+            });
 
         return $actions;
     }
 
-    private function primaryMediaAsset(array $arguments): MediaAsset
+    private function availablePrimaryMediaAsset(array $arguments): ?MediaAsset
     {
-        $artwork = $this->actionArtwork($arguments);
-        $usage = $artwork->artworkMedia()
+        $usage = $this->actionArtwork($arguments)->artworkMedia()
             ->where('role', 'primary')
             ->with('mediaAsset')
             ->first();
         $asset = $usage?->getRelationValue('mediaAsset');
 
-        if (! $asset instanceof MediaAsset || $asset->getAttribute('state') !== 'available') {
-            throw ValidationException::withMessages(['media' => 'This artwork has no available primary Media File to delete.']);
-        }
-
-        return $asset;
+        return $asset instanceof MediaAsset && $asset->getAttribute('state') === 'available' ? $asset : null;
     }
 
-    /** @param list<int> $artworkIds */
-    private function detachGalleryArtworksAfterPrimaryMediaDelete(array $artworkIds): void
+    private function primaryMediaReferenceSnapshot(array $arguments): string
     {
-        if ($artworkIds === []) {
-            return;
-        }
+        $asset = $this->availablePrimaryMediaAsset($arguments);
+        $references = $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [];
 
-        $artworks = Artwork::query()
-            ->whereIn('id', $artworkIds)
-            ->whereNotNull('artwork_category_id')
-            ->orderBy('artwork_category_id')
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get();
-
-        foreach ($artworks as $artwork) {
-            app(ArtworkGalleryAssignmentService::class)->detach($artwork);
-        }
+        return hash('sha256', json_encode($references, JSON_THROW_ON_ERROR));
     }
 
     /** @return list<array{type:string,label:string,url:?string}> */

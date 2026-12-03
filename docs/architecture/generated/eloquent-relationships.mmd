@@ -1,0 +1,87 @@
+%% Generated from explicit Eloquent relation methods, NOT pg_catalog foreign keys
+flowchart LR
+    M1["AdminActionReceipt"]
+    M2["AdminActivityOrderingEvent"]
+    M3["AdminActivityOrderingProjection"]
+    M4["AdminNotification"]
+    M5["Artwork"]
+    M6["ArtworkCategory"]
+    M7["ArtworkMaterialPreset"]
+    M8["ArtworkMedia"]
+    M9["AuditEvent"]
+    M10["BlogPost"]
+    M11["ContactMessage"]
+    M12["CustomPageModule"]
+    M13["CustomPageSetting"]
+    M14["DailyMetric"]
+    M15["Exhibition"]
+    M16["ExhibitionOrganizerPreset"]
+    M17["ExhibitionVenuePreset"]
+    M18["GalleryHeroSetting"]
+    M19["JournalEntryMedia"]
+    M20["JournalSetting"]
+    M21["MediaAsset"]
+    M22["MediaRightsArtifact"]
+    M23["MediaVariant"]
+    M24["PublicContentSetting"]
+    M25["PublicationCheckpoint"]
+    M26["PublicationCheckpointEvent"]
+    M27["Redirect"]
+    M28["SiteSection"]
+    M29["User"]
+    M1 -->|adminUser| M29
+    M1 -->|auditEvent| M9
+    M2 -->|auditEvent| M9
+    M2 -->|projection| M3
+    M4 -->|auditEvent| M9
+    M4 -->|publicationCheckpoint| M25
+    M4 -->|user| M29
+    M5 -->|artworkMedia| M8
+    M5 -->|category| M6
+    M5 -->|mediaAssets| M21
+    M6 -->|artworks| M5
+    M6 -->|siteSection| M28
+    M8 -->|artwork| M5
+    M8 -->|mediaAsset| M21
+    M9 -->|activityOrderingEvent| M2
+    M9 -->|adminUser| M29
+    M9 -->|publicationCheckpointEvent| M26
+    M10 -->|customPageModule| M12
+    M10 -->|mediaUsages| M19
+    M10 -->|siteSection| M28
+    M12 -->|artworkCategory| M6
+    M12 -->|customPageSetting| M13
+    M12 -->|exhibitions| M15
+    M12 -->|heroSetting| M18
+    M12 -->|journalSetting| M20
+    M12 -->|posts| M10
+    M13 -->|modules| M12
+    M13 -->|siteSection| M28
+    M15 -->|customPageModule| M12
+    M15 -->|mediaUsages| M19
+    M15 -->|siteSection| M28
+    M18 -->|customPageModule| M12
+    M18 -->|siteSection| M28
+    M19 -->|blogPost| M10
+    M19 -->|exhibition| M15
+    M19 -->|mediaAsset| M21
+    M20 -->|customPageModule| M12
+    M20 -->|siteSection| M28
+    M21 -->|artworks| M5
+    M21 -->|journalEntryMedia| M19
+    M21 -->|siteIdentitySettings| M24
+    M21 -->|variants| M23
+    M23 -->|mediaAsset| M21
+    M24 -->|faviconMediaAsset| M21
+    M25 -->|adminUser| M29
+    M25 -->|auditEventLinks| M26
+    M25 -->|parent| M25
+    M25 -->|source| M25
+    M26 -->|auditEvent| M9
+    M26 -->|checkpoint| M25
+    M28 -->|artworkCategory| M6
+    M28 -->|children| M28
+    M28 -->|customPageSetting| M13
+    M28 -->|journalSetting| M20
+    M28 -->|parent| M28
+    M29 -->|auditEvents| M9

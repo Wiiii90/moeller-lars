@@ -13,15 +13,136 @@ use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class SiteSectionEditorialService
 {
+    use SiteSectionConversionWorkflows;
+
     public function __construct(
         private readonly AdminAuditService $audit,
         private readonly SiteSectionPathPolicy $pathPolicy,
     ) {}
+
+    /**
+     * Update the visible content-heading only. Page identity/navigation and
+     * publication remain owned by their existing services.
+     *
+     * @param  array<string,mixed>  $data
+     */
+    public function updatePageHeading(SiteSection $section, array $data): SiteSection
+    {
+        $actor = $this->audit->requireActor();
+
+        return DB::transaction(function () use ($section, $data, $actor): SiteSection {
+            /** @var SiteSection $fresh */
+            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
+            if (! $fresh->nodeType()->hasPublicPage()) {
+                throw ValidationException::withMessages(['content_heading_enabled' => 'This navigation-only node has no public content heading.']);
+            }
+            // Callers using the historical boolean alone still express a
+            // local override. An explicit mode remains the canonical owner.
+            $mode = $data['content_heading_mode']
+                ?? (array_key_exists('content_heading_enabled', $data)
+                    ? ((bool) $data['content_heading_enabled'] ? 'show' : 'inherit')
+                    : SitePageHeading::mode($fresh));
+            $values = SitePageHeading::validated([
+                ...SitePageHeading::formState($fresh),
+                ...$data,
+                'content_heading_mode' => $mode,
+            ]);
+            $fresh->fill($values);
+            if ($fresh->isDirty()) {
+                $fresh->save();
+                $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getKey());
+            }
+
+            return $fresh;
+        });
+    }
+
+    /** Metadata belongs to the public Page, not its Gallery/Journal settings. */
+    public function updateMetaDescription(SiteSection $section, mixed $description): SiteSection
+    {
+        if ($description !== null && ! is_string($description)) {
+            throw ValidationException::withMessages(['meta_description' => 'Enter plain text for the Meta Description.']);
+        }
+
+        $value = is_string($description) ? trim($description) : '';
+        $actor = $this->audit->requireActor();
+
+        return DB::transaction(function () use ($section, $value, $actor): SiteSection {
+            /** @var SiteSection $fresh */
+            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
+            if (! $fresh->hasPublicPage()) {
+                throw ValidationException::withMessages(['meta_description' => 'This navigation-only item has no public Meta Description.']);
+            }
+
+            $fresh->setAttribute('meta_description', $value === '' ? null : $value);
+            if ($fresh->isDirty('meta_description')) {
+                $fresh->save();
+                $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getKey());
+            }
+
+            return $fresh;
+        });
+    }
+
+    /** Home-only public menu control; routing and publication stay independent. */
+    /** Home's public-site gate is page identity, not a content template. */
+    public function updateHomePublicSiteGate(SiteSection $section, bool $enabled): bool
+    {
+        return DB::transaction(function () use ($section, $enabled): bool {
+            /** @var SiteSection $fresh */
+            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
+            if (! $fresh->isHome()) {
+                throw ValidationException::withMessages(['public_site_gate' => 'Only the Home page may gate the public site.']);
+            }
+            // A gate needs a publicly renderable Custom Page with the
+            // actual Under Construction content configured by its editor.
+            if ($enabled && $fresh->nodeType() !== SiteSectionType::CustomPage) {
+                throw ValidationException::withMessages([
+                    'public_site_gate' => 'Choose Custom Page before gating the public site.',
+                ]);
+            }
+            $fresh->setAttribute('public_site_gate', $enabled);
+            if (! $fresh->isDirty('public_site_gate')) {
+                return false;
+            }
+            $fresh->save();
+            $this->audit->record(
+                $this->audit->requireActor(), 'site_section.updated', 'site_section', (int) $fresh->getKey(),
+            );
+
+            return true;
+        });
+    }
+
+    public function updateHomeNavigationVisibility(SiteSection $section, bool $visible): bool
+    {
+        return DB::transaction(function () use ($section, $visible): bool {
+            /** @var SiteSection $fresh */
+            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
+            if (! $fresh->isHome()) {
+                throw ValidationException::withMessages(['show_in_navigation' => 'Only Home supports this navigation setting.']);
+            }
+
+            $fresh->setAttribute('show_in_navigation', $visible);
+            if (! $fresh->isDirty('show_in_navigation')) {
+                return false;
+            }
+
+            $fresh->save();
+            $this->audit->record(
+                $this->audit->requireActor(),
+                'site_section.updated',
+                'site_section',
+                (int) $fresh->getKey(),
+            );
+
+            return true;
+        });
+    }
 
     public function createNavigationGroup(string $title): SiteSection
     {
@@ -33,11 +154,10 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::NavigationNode->value,
                 'template' => null,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => null,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
-                'show_in_navigation' => true,
                 'parent_id' => null,
                 'artwork_category_id' => null,
             ]);
@@ -59,16 +179,44 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::CustomPage->value,
                 'template' => null,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => $slug,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
-                'show_in_navigation' => false,
                 'parent_id' => null,
                 'artwork_category_id' => null,
             ]);
 
             $this->ensureCustomPageSetting($section);
+            $this->audit->record($actor, 'site_section.created', 'site_section', (int) $section->getKey());
+
+            return $section;
+        });
+    }
+
+    /**
+     * Hero Artworks is a Gallery page template without an Artwork collection.
+     * This workflow never creates a synthetic ArtworkCategory.
+     */
+    public function createHeroGallery(string $title, string $slug): SiteSection
+    {
+        $title = $this->validatedTitle($title);
+        $slug = $this->validatedSlug($slug);
+        $actor = $this->audit->requireActor();
+
+        return DB::transaction(function () use ($title, $slug, $actor): SiteSection {
+            $section = SiteSection::query()->create([
+                'type' => SiteSectionType::Gallery->value,
+                'template' => GalleryTemplate::HeroArtworks->value,
+                'title' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
+                'slug' => $slug,
+                'state' => 'hidden',
+                'position' => $this->nextSiblingPosition(null, null),
+                'parent_id' => null,
+                'artwork_category_id' => null,
+            ]);
+            $this->ensureGalleryHeroSetting($section);
             $this->audit->record($actor, 'site_section.created', 'site_section', (int) $section->getKey());
 
             return $section;
@@ -89,11 +237,10 @@ final class SiteSectionEditorialService
                 'type' => SiteSectionType::Journal->value,
                 'template' => $template,
                 'title' => $title,
-                'navigation_label' => $title,
+                'navigation_label' => SiteSection::defaultNavigationLabel($title),
                 'slug' => $slug,
                 'state' => 'hidden',
                 'position' => $this->nextSiblingPosition(null, null),
-                'show_in_navigation' => false,
                 'parent_id' => null,
                 'artwork_category_id' => null,
             ]);
@@ -114,14 +261,20 @@ final class SiteSectionEditorialService
             $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
             $type = $fresh->nodeType();
 
-            if (! in_array($type, [SiteSectionType::CustomPage, SiteSectionType::Journal, SiteSectionType::NavigationNode], true)) {
+            $isStandaloneHero = $type === SiteSectionType::Gallery
+                && $fresh->galleryTemplate() === GalleryTemplate::HeroArtworks
+                && $fresh->getAttribute('artwork_category_id') === null;
+            if (! $isStandaloneHero && ! in_array($type, [SiteSectionType::CustomPage, SiteSectionType::Journal, SiteSectionType::NavigationNode], true)) {
                 throw ValidationException::withMessages(['section' => 'This page cannot be deleted from the configurable page workflow.']);
+            }
+            if ($fresh->isHome()) {
+                throw ValidationException::withMessages(['section' => 'The protected Home page cannot be deleted.']);
             }
             if (
                 $type !== SiteSectionType::Journal
-                && ((string) $fresh->getAttribute('state') !== 'hidden' || (bool) $fresh->getAttribute('show_in_navigation'))
+                && (string) $fresh->getAttribute('state') !== 'hidden'
             ) {
-                throw ValidationException::withMessages(['section' => 'Unpublish the page and remove it from navigation before deleting it.']);
+                throw ValidationException::withMessages(['section' => 'Unpublish the page before deleting it.']);
             }
             if (SiteSection::query()->where('parent_id', $fresh->getKey())->exists()) {
                 throw ValidationException::withMessages(['section' => 'Move or delete child pages before deleting their parent.']);
@@ -140,19 +293,6 @@ final class SiteSectionEditorialService
             $this->audit->record($actor, 'site_section.deleted', 'site_section', $sectionId);
             $fresh->delete();
         });
-    }
-
-    public function updateGallery(
-        SiteSection $section,
-        string $state,
-        bool $showInNavigation,
-        ?int $parentSectionId,
-    ): SiteSection {
-        if ($section->nodeType() !== SiteSectionType::Gallery) {
-            throw ValidationException::withMessages(['type' => 'Only Gallery sections support Gallery placement controls.']);
-        }
-
-        return $this->updatePlacement($section, $state, $showInNavigation, $parentSectionId);
     }
 
     public function updateCustomPageIdentity(
@@ -208,22 +348,21 @@ final class SiteSectionEditorialService
     public function updatePlacement(
         SiteSection $section,
         string $state,
-        bool $showInNavigation,
         ?int $parentSectionId,
     ): SiteSection {
         if (! in_array($state, ['published', 'hidden'], true)) {
             throw ValidationException::withMessages(['state' => 'The section publication state is invalid.']);
         }
-        if ($section->nodeType() === SiteSectionType::Home && $state !== 'published') {
+        if ($section->isHome() && $state !== 'published') {
             throw ValidationException::withMessages(['state' => 'Home is always published.']);
         }
 
         $actor = $this->audit->requireActor();
 
-        return DB::transaction(function () use ($section, $state, $showInNavigation, $parentSectionId, $actor): SiteSection {
+        return DB::transaction(function () use ($section, $state, $parentSectionId, $actor): SiteSection {
             /** @var SiteSection $fresh */
             $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
-            if ($fresh->nodeType() === SiteSectionType::Home && $state !== 'published') {
+            if ($fresh->isHome() && $state !== 'published') {
                 throw ValidationException::withMessages(['state' => 'Home is always published.']);
             }
 
@@ -231,7 +370,7 @@ final class SiteSectionEditorialService
             $parentId = $parent?->getKey();
             $parentId = $parentId === null ? null : (int) $parentId;
 
-            if ($parentId !== null && SiteSection::query()->where('parent_id', $fresh->getKey())->exists()) {
+            if ($parentId !== null && $fresh->hasOrdinaryChildPages()) {
                 throw ValidationException::withMessages([
                     'parent_id' => 'A page that already has child pages cannot itself become a child page.',
                 ]);
@@ -239,113 +378,29 @@ final class SiteSectionEditorialService
 
             $position = (int) $fresh->getAttribute('position');
             $parentChanged = $fresh->getAttribute('parent_id') !== $parentId;
-            if ($parentChanged || $this->visiblePositionConflict($fresh, $state, $showInNavigation, $parentId, $position)) {
+            if ($parentChanged || $this->publishedPositionConflict($fresh, $state, $parentId, $position)) {
                 $position = $this->nextSiblingPosition($fresh, $parentId);
             }
 
             $fresh->fill([
                 'state' => $state,
-                'show_in_navigation' => $showInNavigation,
                 'parent_id' => $parentId,
                 'position' => $position,
             ]);
-            $fresh->save();
 
-            $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getKey());
-
-            return $fresh;
-        });
-    }
-
-    public function convertType(SiteSection $section, string $targetType): SiteSection
-    {
-        $target = SiteSectionType::tryFrom($targetType);
-        if ($target === null) {
-            throw ValidationException::withMessages(['type' => 'Choose a supported page type.']);
-        }
-        if ($target === SiteSectionType::Home || $section->nodeType() === SiteSectionType::Home) {
-            throw ValidationException::withMessages(['type' => 'Home cannot be converted to or from another page type.']);
-        }
-
-        $actor = $this->audit->requireActor();
-
-        return DB::transaction(function () use ($section, $target, $actor): SiteSection {
-            /** @var SiteSection $fresh */
-            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
-            $source = $fresh->nodeType();
-            if ($source === SiteSectionType::Home) {
-                throw ValidationException::withMessages(['type' => 'Home cannot be converted to or from another page type.']);
-            }
-            if ($source === $target) {
-                return $fresh;
+            if ($fresh->isDirty()) {
+                $fresh->save();
+                $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getKey());
             }
 
-            $sourceGallery = $this->assertSourceConfigurationIsDiscardable($fresh, $source);
-            [$slug, $template, $artworkCategoryId] = $this->prepareTargetConfiguration($fresh, $target);
-
-            $fresh->fill([
-                'type' => $target->value,
-                'template' => $template,
-                'slug' => $slug,
-                'artwork_category_id' => $artworkCategoryId,
-            ]);
-            $fresh->save();
-
-            $this->discardSourceConfiguration($fresh, $source, $sourceGallery);
-            $this->audit->record(
-                $actor,
-                'site_section.type_converted',
-                'site_section',
-                (int) $fresh->getKey(),
-            );
-
-            /** @var SiteSection $converted */
-            $converted = $fresh->fresh();
-
-            return $converted;
-        });
-    }
-
-    public function updateJournalTemplate(SiteSection $section, string $template): SiteSection
-    {
-        $target = JournalTemplate::tryFrom($template);
-        if ($target === null) {
-            throw ValidationException::withMessages(['template' => 'Choose Blog or Exhibitions as the Journal template.']);
-        }
-
-        $actor = $this->audit->requireActor();
-
-        return DB::transaction(function () use ($section, $target, $actor): SiteSection {
-            /** @var SiteSection $fresh */
-            $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
-            if ($fresh->nodeType() !== SiteSectionType::Journal) {
-                throw ValidationException::withMessages(['template' => 'Only Journal pages have a Journal template.']);
+            // Hiding a Gallery revokes its source membership from every Hero
+            // page. Republishing does not silently restore a prior selection.
+            if ($fresh->nodeType() === SiteSectionType::Gallery && $state !== 'published'
+                && is_numeric($fresh->getAttribute('artwork_category_id'))) {
+                app(GalleryHeroConfigurationService::class)->disableGalleryAcrossHeroes(
+                    (int) $fresh->getAttribute('artwork_category_id'),
+                );
             }
-
-            $current = $fresh->journalTemplate();
-            if ($current === $target) {
-                return $fresh;
-            }
-
-            if (
-                BlogPost::query()->where('site_section_id', $fresh->getKey())->exists()
-                || Exhibition::query()->where('site_section_id', $fresh->getKey())->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'template' => 'Move or remove existing Journal entries before changing the Journal template.',
-                ]);
-            }
-
-            $this->ensureJournalSetting($fresh);
-            $fresh->setAttribute('template', $target->value);
-            $fresh->save();
-
-            $this->audit->record(
-                $actor,
-                'site_section.journal_template_updated',
-                'site_section',
-                (int) $fresh->getKey(),
-            );
 
             return $fresh;
         });
@@ -416,6 +471,10 @@ final class SiteSectionEditorialService
 
     private function parentSection(SiteSection $section, ?int $parentSectionId): ?SiteSection
     {
+        $componentOwnerId = $section->componentOwnerId();
+        if ($componentOwnerId !== null && $componentOwnerId !== $parentSectionId) {
+            throw ValidationException::withMessages(['parent_id' => 'Move the component through its owning Custom Page.']);
+        }
         if ($parentSectionId === null) {
             return null;
         }
@@ -425,21 +484,20 @@ final class SiteSectionEditorialService
 
         /** @var SiteSection|null $parent */
         $parent = SiteSection::query()->whereKey($parentSectionId)->lockForUpdate()->first();
-        if (! $parent instanceof SiteSection || $parent->getAttribute('parent_id') !== null) {
+        if (! $parent instanceof SiteSection || (! $parent->canContainSitePages() && $componentOwnerId !== $parentSectionId)) {
             throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
         }
 
         return $parent;
     }
 
-    private function visiblePositionConflict(
+    private function publishedPositionConflict(
         SiteSection $section,
         string $state,
-        bool $showInNavigation,
         ?int $parentId,
         int $position,
     ): bool {
-        if ($state !== 'published' || ! $showInNavigation) {
+        if ($state !== 'published') {
             return false;
         }
 
@@ -447,7 +505,6 @@ final class SiteSectionEditorialService
         $query = SiteSection::query();
         $query->whereKeyNot($section->getKey())
             ->where('state', 'published')
-            ->where('show_in_navigation', true)
             ->where('position', $position);
         $parentId === null ? $query->whereNull('parent_id') : $query->where('parent_id', $parentId);
 
@@ -501,167 +558,5 @@ final class SiteSectionEditorialService
         $settings->save();
 
         return $settings;
-    }
-
-    private function assertSourceConfigurationIsDiscardable(SiteSection $section, SiteSectionType $source): ?ArtworkCategory
-    {
-        if ($source === SiteSectionType::Home) {
-            throw ValidationException::withMessages(['type' => 'Home cannot be converted to another page type.']);
-        }
-
-        if ($source === SiteSectionType::CustomPage) {
-            /** @var CustomPageSetting|null $settings */
-            $settings = CustomPageSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->first();
-            if ($settings instanceof CustomPageSetting && $settings->getAttribute('blocks') !== []) {
-                throw ValidationException::withMessages([
-                    'type' => 'This Custom Page contains components. Remove or move that content before changing its page type.',
-                ]);
-            }
-
-            return null;
-        }
-
-        if ($source === SiteSectionType::Journal) {
-            if (
-                BlogPost::query()->where('site_section_id', $section->getKey())->exists()
-                || Exhibition::query()->where('site_section_id', $section->getKey())->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'type' => 'This Journal contains entries. Move or remove them before changing its page type.',
-                ]);
-            }
-
-            /** @var JournalSetting|null $settings */
-            $settings = JournalSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->first();
-            if ($settings instanceof JournalSetting) {
-                $listingTitle = trim((string) $settings->getAttribute('listing_title'));
-                $listingIntro = trim((string) $settings->getAttribute('listing_intro'));
-                if (
-                    $listingIntro !== ''
-                    || ($listingTitle !== '' && $listingTitle !== trim((string) $section->getAttribute('title')))
-                ) {
-                    throw ValidationException::withMessages([
-                        'type' => 'This Journal has customized listing content. Clear it before changing its page type.',
-                    ]);
-                }
-            }
-
-            return null;
-        }
-
-        if ($source === SiteSectionType::Gallery) {
-            /** @var ArtworkCategory|null $gallery */
-            $gallery = ArtworkCategory::query()
-                ->whereKey($section->getAttribute('artwork_category_id'))
-                ->lockForUpdate()
-                ->first();
-            if (! $gallery instanceof ArtworkCategory) {
-                throw ValidationException::withMessages(['type' => 'This Gallery is missing its Gallery configuration.']);
-            }
-
-            $description = trim((string) $gallery->getAttribute('description'));
-            $nameMatches = trim((string) $gallery->getAttribute('name')) === trim((string) $section->getAttribute('title'));
-            $slugMatches = trim((string) $gallery->getAttribute('slug')) === trim((string) $section->getAttribute('slug'));
-            if (
-                $gallery->artworks()->exists()
-                || (bool) $gallery->getAttribute('show_on_home')
-                || $description !== ''
-                || ! $nameMatches
-                || ! $slugMatches
-            ) {
-                throw ValidationException::withMessages([
-                    'type' => 'This Gallery contains artwork or Gallery-specific content. Clear it before changing its page type.',
-                ]);
-            }
-
-            return $gallery;
-        }
-
-        return null;
-    }
-
-    /** @return array{0:?string,1:?string,2:?int} */
-    private function prepareTargetConfiguration(SiteSection $section, SiteSectionType $target): array
-    {
-        if ($target === SiteSectionType::NavigationNode) {
-            return [null, null, null];
-        }
-
-        $slug = $this->conversionSlug($section, $target === SiteSectionType::Gallery);
-
-        if ($target === SiteSectionType::CustomPage) {
-            $this->ensureCustomPageSetting($section);
-
-            return [$slug, null, null];
-        }
-
-        if ($target === SiteSectionType::Journal) {
-            $this->ensureJournalSetting($section);
-
-            return [$slug, JournalTemplate::Blog->value, null];
-        }
-
-        if ($target === SiteSectionType::Gallery) {
-            if (ArtworkCategory::query()->where('slug', $slug)->exists()) {
-                throw ValidationException::withMessages(['type' => 'A Gallery configuration already uses this page slug.']);
-            }
-
-            $gallery = ArtworkCategory::query()->create([
-                'slug' => $slug,
-                'name' => (string) $section->getAttribute('title'),
-                'description' => null,
-                'show_on_home' => false,
-            ]);
-
-            return [$slug, null, (int) $gallery->getKey()];
-        }
-
-        throw ValidationException::withMessages(['type' => 'Home cannot be selected as a conversion target.']);
-    }
-
-    private function conversionSlug(SiteSection $section, bool $forGallery): string
-    {
-        $current = $section->getAttribute('slug');
-        if (is_string($current) && trim($current) !== '') {
-            return trim($current);
-        }
-
-        $base = Str::slug((string) $section->getAttribute('title'));
-        if ($base === '') {
-            $base = 'page-'.(int) $section->getKey();
-        }
-        $base = mb_substr($base, 0, 70);
-
-        for ($suffix = 0; $suffix < 100; $suffix++) {
-            $candidate = $suffix === 0 ? $base : $base.'-'.($suffix + 1);
-            if (! $this->pathPolicy->available($candidate)) {
-                continue;
-            }
-            if ($forGallery && ArtworkCategory::query()->where('slug', $candidate)->exists()) {
-                continue;
-            }
-
-            return $candidate;
-        }
-
-        throw ValidationException::withMessages(['slug' => 'A safe public URL slug could not be generated for this page type.']);
-    }
-
-    private function discardSourceConfiguration(
-        SiteSection $section,
-        SiteSectionType $source,
-        ?ArtworkCategory $sourceGallery,
-    ): void {
-        if ($source === SiteSectionType::CustomPage) {
-            CustomPageSetting::query()->where('site_section_id', $section->getKey())->delete();
-        }
-
-        if ($source === SiteSectionType::Journal) {
-            JournalSetting::query()->where('site_section_id', $section->getKey())->delete();
-        }
-
-        if ($source === SiteSectionType::Gallery && $sourceGallery instanceof ArtworkCategory) {
-            $sourceGallery->delete();
-        }
     }
 }

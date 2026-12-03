@@ -2,14 +2,18 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Analytics\MatomoConfiguration;
 use Closure;
 use Illuminate\Http\Request;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SecurityHeaders
 {
     public const STYLE_NONCE_ATTRIBUTE = 'public_csp_style_nonce';
+
+    public const MATOMO_TRACKING_ATTRIBUTE = 'public_matomo_tracking';
+
+    public function __construct(private readonly MatomoConfiguration $matomo) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -19,10 +23,13 @@ final class SecurityHeaders
         $isPublicRequest = $isAdminRequest === false && $isPulseRequest === false;
         $isArtistPreviewRequest = $request->is('preview', 'preview/*');
         $styleNonce = null;
+        $tracking = null;
 
         if ($isPublicRequest) {
             $styleNonce = base64_encode(random_bytes(18));
             $request->attributes->set(self::STYLE_NONCE_ATTRIBUTE, $styleNonce);
+            $tracking = $isArtistPreviewRequest ? null : $this->matomo->browserTracking();
+            $request->attributes->set(self::MATOMO_TRACKING_ATTRIBUTE, $tracking);
         }
 
         /** @var Response $response */
@@ -30,13 +37,18 @@ final class SecurityHeaders
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', $isArtistPreviewRequest ? 'SAMEORIGIN' : 'DENY');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->headers->set('Referrer-Policy', $tracking !== null ? 'strict-origin' : 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+        // Public content and media reserve text/data mining rights, independently of CSP.
+        if ($isPublicRequest && ! $isArtistPreviewRequest) {
+            $response->headers->set('tdm-reservation', '1');
+        }
 
         if ($isPulseRequest) {
             $response->headers->set('Content-Security-Policy', $this->pulseContentSecurityPolicy());
         } elseif ($isPublicRequest) {
-            $response->headers->set('Content-Security-Policy', $this->publicContentSecurityPolicy($styleNonce, $isArtistPreviewRequest));
+            $response->headers->set('Content-Security-Policy', $this->publicContentSecurityPolicy($styleNonce, $isArtistPreviewRequest, $tracking));
         }
 
         return $response;
@@ -58,32 +70,18 @@ final class SecurityHeaders
         ]).';';
     }
 
-    private function publicContentSecurityPolicy(string $styleNonce, bool $allowSameOriginFraming): string
+    /** @param array{base_url:string,site_id:int,origin:string}|null $tracking */
+    private function publicContentSecurityPolicy(string $styleNonce, bool $allowSameOriginFraming, ?array $tracking): string
     {
-        $scriptSources = ["'self'"];
+        $scriptSources = ["'self'", "'nonce-{$styleNonce}'"];
         $styleSources = ["'self'", "'nonce-{$styleNonce}'"];
         $connectSources = ["'self'"];
         $imageSources = ["'self'", 'data:'];
-        $frameSources = ["'self'", 'https://www.openstreetmap.org'];
+        // Interactive Exhibition tiles are requested only after opening the map dialog.
+        $imageSources[] = 'https://tile.openstreetmap.org';
 
-        if ((bool) config('analytics.matomo.tracking_enabled')) {
-            $baseUrl = config('analytics.matomo.base_url');
-            if (is_string($baseUrl) === false || trim($baseUrl) === '') {
-                throw new RuntimeException('Enabled Matomo tracking requires an explicit base URL for the public CSP.');
-            }
-
-            $parts = parse_url($baseUrl);
-            if (is_array($parts) === false
-                || ($parts['scheme'] ?? null) !== 'https'
-                || is_string($parts['host'] ?? null) === false) {
-                throw new RuntimeException('Enabled Matomo tracking requires a valid HTTPS base URL for the public CSP.');
-            }
-
-            $origin = 'https://'.$parts['host'];
-            if (isset($parts['port'])) {
-                $origin .= ':'.$parts['port'];
-            }
-
+        if ($tracking !== null) {
+            $origin = $tracking['origin'];
             $scriptSources[] = $origin;
             $connectSources[] = $origin;
             $imageSources[] = $origin;
@@ -96,7 +94,7 @@ final class SecurityHeaders
             'img-src '.implode(' ', $imageSources),
             "font-src 'self' data:",
             'connect-src '.implode(' ', $connectSources),
-            'frame-src '.implode(' ', $frameSources),
+            "frame-src 'self'",
             "object-src 'none'",
             "base-uri 'self'",
             'frame-ancestors '.($allowSameOriginFraming ? "'self'" : "'none'"),

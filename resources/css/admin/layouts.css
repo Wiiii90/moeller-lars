@@ -34,13 +34,59 @@ html:not(.dark) .fi-sidebar-nav {
 }
 
 /*
- * Do not reserve a permanent document or sidebar scrollbar gutter. Shared admin
- * task dialogs use a layout-neutral soft scroll lock in admin-modal-scroll.js,
- * so opening a dialog never mutates <html> overflow, padding or gutter geometry.
+ * Filament owns modal open/close/focus and document scroll locking. The admin
+ * shell uses invisible native scrollbar tracks (root and Sidebar) without
+ * permanent gutters or extra modal locks, layout compensation or body padding.
  */
 html.fi,
 .fi-sidebar-nav {
     scrollbar-gutter: auto !important;
+    scrollbar-width: none;
+}
+
+html.fi::-webkit-scrollbar,
+.fi-sidebar-nav::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* Sidebar navigation uses the same top inset as its horizontal shell inset on every viewport. */
+.fi-sidebar-nav {
+    padding-top: var(--admin-shell-content-inset) !important;
+}
+
+.fi-topbar {
+    position: relative;
+    min-height: var(--admin-topbar-height);
+}
+
+/* The user rail is viewport/header geometry, not page geometry.
+ * A 2rem control inside a 4rem topbar leaves the same 1rem on top and bottom;
+ * the explicit inline-end inset makes the right gap the same 1rem as well. */
+html.fi .fi-topbar .fi-topbar-end {
+    position: fixed;
+    z-index: 40;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    box-sizing: border-box;
+    display: flex;
+    width: var(--admin-header-control-rail);
+    height: var(--admin-topbar-height);
+    margin: 0 !important;
+    padding: 0 !important;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Keep the User control itself on the same 2rem circle used by Burger/Close. */
+html.fi .fi-topbar .fi-topbar-end .fi-user-menu-trigger {
+    box-sizing: border-box;
+    width: var(--admin-header-control-size);
+    height: var(--admin-header-control-size);
+    min-width: var(--admin-header-control-size);
+    min-height: var(--admin-header-control-size);
+    padding: 0 !important;
 }
 
 /* Native select controls inherit the active browser color scheme. */
@@ -63,89 +109,140 @@ html.fi select option:disabled {
 }
 
 /*
- * Chromium's Windows native popup can ignore option colors even with
- * color-scheme. In browsers with customizable selects, opt only the shared
- * admin controls into the themeable picker in dark mode. Light mode keeps its
- * existing native appearance.
+ * The canonical native Select style belongs to the entire Filament Admin.
+ * Filament teleports action/modal schemas (Account Settings, Create/Edit) out
+ * of .admin-workspace. Restricting the popup to workspace descendants caused
+ * OS-colored dropdowns in these otherwise identical Select fields.
+ * Keep the Chrome customizable picker as progressive enhancement; browsers
+ * without base-select support retain the browser-managed native picker.
  */
 @supports (appearance: base-select) {
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select {
+    /* One native picker implementation for form dialogs, workspace and
+     * inline toolbar controls. Option styling remains centrally owned here. */
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) {
+        position: relative;
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        min-width: 0;
         appearance: base-select;
+        /* The shared picker icon has its own end rail. Never paint a clipped
+         * value underneath it when a truly narrow control cannot be avoided. */
+        padding-inline-end: 1.45rem !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select::picker(select) {
+    html.fi select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
         appearance: base-select;
+        box-sizing: border-box;
+        /* A compact trigger must not make the actual menu collapse to its
+         * currently selected value after Chrome remeasures the open picker.
+         * Normal selects use intrinsic content size; icon-only controls can
+         * request one stable width through this same shared CSS owner. */
+        inline-size: var(--admin-select-picker-inline-size, max-content);
+        max-inline-size: calc(100vw - 1rem);
+        max-block-size: calc(100dvh - 1rem);
+        overflow-y: auto;
+        overflow-x: hidden;
         margin-top: .2rem;
-        padding: .2rem 0;
+        padding: var(--admin-select-option-inset) 0;
         border: 1px solid var(--admin-line-strong);
-        border-radius: .2rem;
+        border-radius: var(--admin-overlay-corner-radius);
         background: var(--admin-control-popup-surface);
-        color: var(--admin-control-popup-ink);
+        color: var(--admin-control-popup-ink, var(--admin-text));
         box-shadow: none;
     }
 
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select option {
-        padding: .45rem .7rem;
+    /* Group structure is shared by every customizable Admin Select, not just
+     * the Preview device catalogue. The label and separator form a quiet
+     * hierarchy; options keep the normal Admin type and selection treatment. */
+    /* Grouped pickers own their spacing: no extra outer padding on top of
+     * the first heading or below the final option. Plain pickers retain the
+     * established .2rem frame padding. */
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]):has(> optgroup)::picker(select) {
+        padding-block: 0;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) optgroup {
+        display: block;
+        box-sizing: border-box;
+        margin: 0;
+        /* One small rhythm below the last option, also at the popup bottom.
+         * Never insert blank space between the divider and next heading. */
+        padding: 0 0 var(--admin-select-option-inset);
+        background: var(--admin-control-popup-surface);
+        color: var(--admin-muted);
+        font-size: var(--admin-control-label-size);
+        font-weight: 700;
+        letter-spacing: .075em;
+        text-transform: uppercase;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) optgroup + optgroup {
+        border-block-start: 1px solid var(--admin-line);
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) optgroup > legend {
+        box-sizing: border-box;
+        display: block;
+        inline-size: 100%;
+        margin: 0 0 var(--admin-select-option-inset);
+        padding: var(--admin-select-group-label-padding);
+        background: var(--admin-select-group-background);
+        color: var(--admin-muted);
+        font-size: var(--admin-control-label-size);
+        font-weight: 700;
+        letter-spacing: .075em;
+        line-height: 1.35;
+        text-transform: uppercase;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) optgroup > option {
+        /* Group headings fill the popup; their choices use the shared gutter. */
+        margin-block: 0;
+        padding-inline-start: 1rem;
+        font-size: var(--admin-control-value-size);
+        font-weight: 400;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) option {
+        box-sizing: border-box;
+        display: flex;
+        /* Same inset as the first/last option has to the popup edges. */
+        margin-inline: var(--admin-select-option-inset);
+        min-height: var(--admin-select-option-min-height);
+        padding: var(--admin-select-option-padding-y) var(--admin-select-option-padding-x);
+        align-items: center;
+        gap: .55rem;
         background: var(--admin-control-popup-surface);
         color: var(--admin-control-popup-ink);
+        line-height: 1.2;
     }
 
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select option:hover,
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select option:checked {
-        background: color-mix(in srgb, var(--admin-accent) 16%, var(--admin-control-popup-surface));
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) option::checkmark {
+        order: 2;
+        margin-inline-start: auto;
+        color: var(--admin-accent);
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) option:hover,
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) option:checked {
+        background: var(--admin-select-selected-background);
         color: var(--admin-control-popup-ink);
     }
 
-    html.fi.dark :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .gallery-workspace__field,
-        .media-workspace__field,
-        .admin-pager__size,
-        .media-workspace__pager-size
-    ) select::picker-icon {
+    html.fi select:not([multiple]):is(:not([size]), [size="1"])::picker-icon {
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-end: .35rem;
+        margin: 0;
         color: var(--admin-muted);
+        transform: translateY(-50%);
+        pointer-events: none;
     }
 }
 
@@ -153,34 +250,21 @@ html.fi select option:disabled {
     border-top: 1px solid var(--admin-line);
 }
 
-/* Keep the Pages row and its tree on one shared disclosure geometry. */
-.admin-sidebar-tree__root {
-    --admin-tree-icon-visual-size: 1.5rem;
-    --admin-tree-label-inset: calc((var(--admin-tree-icon-slot) - var(--admin-tree-icon-visual-size)) / 2);
-    --admin-tree-top-indent: calc(
-        var(--admin-tree-icon-slot) + (var(--admin-tree-disclosure-slot) / 2) - (var(--admin-tree-icon-slot) / 2)
-    );
-    --admin-tree-top-trunk-x: calc(var(--admin-tree-top-indent) / 2);
-    --admin-tree-connector-gap: calc(var(--admin-tree-label-inset) / 2);
-}
-
+/* Preserve the top-level icon axis while the recursive tree step changes. */
 .admin-sidebar-tree__root,
 .admin-sidebar-tree__root.fi-active,
 .admin-sidebar-tree__root.fi-sidebar-item-has-active-child-items {
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 0 0 0 calc(1.25rem - (var(--admin-tree-step) / 2)) !important;
     border: 0 !important;
 }
 
 /*
- * Filament 5 changes active sidebar items to flex columns with a .25rem row gap.
- * The Pages tree owns its own row/children geometry, so active and inactive tree
- * wrappers must keep the same list-item layout.
+ * The Pages root retains list-item layout in active states. Its descendants
+ * own their recursive connector grid in base.css, including active states.
  */
 .admin-sidebar-tree__root.fi-active,
-.admin-sidebar-tree__root.fi-sidebar-item-has-active-child-items,
-.admin-sidebar-tree__node.fi-active,
-.admin-sidebar-tree__node.fi-sidebar-item-has-active-child-items {
+.admin-sidebar-tree__root.fi-sidebar-item-has-active-child-items {
     display: list-item !important;
     gap: 0 !important;
     list-style: none !important;
@@ -200,20 +284,7 @@ html.fi select option:disabled {
 
 .admin-sidebar-tree__node-label-link,
 .admin-sidebar-tree__node-label-static {
-    padding: 0 .5rem 0 var(--admin-tree-label-inset) !important;
     border-width: 0 !important;
-}
-
-.admin-sidebar-tree__node[data-admin-site-section-depth="0"]::after {
-    width: calc(
-        var(--admin-tree-top-indent) - var(--admin-tree-top-trunk-x) - var(--admin-tree-connector-gap)
-    );
-}
-
-.admin-sidebar-tree__node:not([data-admin-site-section-depth="0"])::after {
-    width: calc(
-        var(--admin-tree-nested-indent) - var(--admin-tree-nested-trunk-x) - var(--admin-tree-connector-gap)
-    );
 }
 
 /* Neutralize Filament's selected-row fill: selection is expressed by ink + light. */
@@ -247,31 +318,117 @@ html.fi select option:disabled {
     color: var(--admin-sidebar-selected-ink) !important;
 }
 
+/* Workspace top spacing is shell-independent. Burger/sidebar transitions may
+ * change horizontal framing, never the title's vertical distance from header. */
+html.fi .fi-page:has(.admin-workspace) {
+    padding-top: var(--admin-shell-content-inset) !important;
+}
+
 @media (min-width: 1024px) {
-    /*
-     * Keep the desktop shell on one horizontal coordinate system regardless of
-     * whether a classic document scrollbar is currently present. Filament
-     * centers .fi-main inside .fi-layout; 100% shrinks with the document
-     * scrollport, while 100vw remains tied to the layout viewport. The deliberate
-     * scrollbar-width overhang is clipped horizontally instead of reserving an
-     * empty gutter or compensating individual pages with transforms/offsets.
-     */
     html.fi,
     body.fi-body {
         overflow-x: clip;
     }
 
     .fi-layout {
-        width: 100vw;
+        width: 100%;
     }
 
-    .fi-main {
-        width: min(100%, calc(var(--admin-workspace-max-width) + var(--admin-workspace-gutter) + var(--admin-workspace-gutter)));
-        max-width: calc(var(--admin-workspace-max-width) + var(--admin-workspace-gutter) + var(--admin-workspace-gutter)) !important;
-        padding-top: var(--admin-shell-content-inset) !important;
+    /*
+     * Filament centers .fi-main in the post-sidebar area. Correct that residual
+     * bias from the actual Main/scrollport width, never from vw. Hidden root
+     * scrollbar chrome leaves the same content width on short and long pages.
+     * The clamp still reduces the correction
+     * automatically when the Main frame no longer has enough spare width.
+     */
+    html.fi .fi-main:has(.admin-workspace) {
+        --admin-workspace-center-shift: clamp(
+            0rem,
+            calc(
+                50%
+                - (var(--admin-workspace-max-width) / 2)
+                - var(--admin-workspace-gutter)
+            ),
+            max(
+                0rem,
+                calc(
+                    (
+                        var(--sidebar-width)
+                        - var(--admin-header-control-rail)
+                    ) / 2
+                )
+            )
+        );
+
+        position: relative;
+        inset-inline-start: calc(0rem - var(--admin-workspace-center-shift));
+        padding-top: 0 !important;
+        padding-inline-start: var(--admin-workspace-gutter) !important;
+        /* The desktop Main owns real space for the fixed User badge. */
+        padding-inline-end: var(--admin-header-control-rail) !important;
+        transform: none;
+    }
+
+    /* The persistent Notification anchors to the actual content box. */
+    html.fi .fi-main:has(.admin-workspace) .admin-workspace {
+        anchor-name: --admin-workspace-frame;
     }
 
     .fi-sidebar-nav {
         padding-top: var(--admin-shell-content-inset) !important;
+    }
+}
+
+/*
+ * Mobile navigation is a true foreground drawer. Geometry and optical styling
+ * of its controls live in the shared header-control owners, not here.
+ */
+.admin-sidebar-close-shell {
+    display: none;
+}
+
+@media (max-width: 63.99rem) {
+    /* Burger shell: header controls occupy the topbar only. Once page content
+     * starts below it, reclaim the control rails and use only the canonical
+     * 1rem shell edge on both sides. This is intentionally different from the
+     * Notification surface, which still lives between Burger and User. */
+    html.fi .fi-main:has(.admin-workspace) {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none !important;
+        margin: 0 !important;
+        padding-inline: var(--admin-header-control-edge-gap) !important;
+    }
+
+    html.fi .fi-main:has(.admin-workspace) .admin-workspace {
+        width: 100%;
+        max-width: none;
+        margin-inline: 0;
+    }
+
+    /* Filament normally swaps the Burger for an X in the same topbar slot.
+     * This shell keeps the Burger role in the topbar and places Close inside
+     * the open drawer instead. */
+    html.fi .fi-topbar .fi-topbar-close-sidebar-btn {
+        display: none !important;
+    }
+
+    html.fi .fi-sidebar-close-overlay {
+        z-index: 45;
+    }
+
+    html.fi .fi-sidebar {
+        z-index: 50;
+    }
+
+    .admin-sidebar-close-shell {
+        box-sizing: border-box;
+        display: flex;
+        flex: 0 0 var(--admin-topbar-height);
+        min-height: var(--admin-topbar-height);
+        align-items: center;
+        justify-content: flex-end;
+        padding-inline: 1rem;
+        border-bottom: 1px solid var(--admin-line);
     }
 }

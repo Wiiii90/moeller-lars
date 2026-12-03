@@ -1,15 +1,10 @@
 @extends('layouts.app')
 
-@section('title', $category->name.' — Lars Möller')
-@section('meta_description', $category->description ?: $category->name.' — Lars Möller')
-@section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath('/'.$category->slug))
+@section('title', $category->name)
+@section('meta_description', $section->metaDescriptionOr($category->name.' — Lars Möller'))
+@section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath(app(\App\Routing\SiteNodeRoute::class)->path($section)))
 
 @section('content')
-    <div class="artwork-list" data-artwork-viewer-sequence>
-        @forelse ($artworks as $artwork)
-            <x-artwork-card :artwork="$artwork" :media="$media" :eager="$loop->index < 5" />
-        @empty
-            <p class="public-empty-state">No artwork is currently available.</p>
-        @endforelse
-    </div>
+    <x-public.page-heading :section="$section" />
+    @include('pages.artworks.partials.list')
 @endsection

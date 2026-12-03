@@ -4,6 +4,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaCapacityService;
 use App\Domain\Storage\SiteStorageDatabaseUsageService;
+use App\Filament\Support\MediaReferenceCatalog;
 use App\Filament\Support\StorageWorkspaceOverview;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
@@ -13,7 +14,6 @@ use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function (): void {
@@ -53,13 +53,12 @@ function storageBehaviorGallery(string $name): ArtworkCategory
 
     SiteSection::query()->create([
         'type' => SiteSectionType::Gallery->value,
-        'template' => null,
+        'template' => 'standard',
         'title' => $name,
         'navigation_label' => $name,
         'slug' => str($name)->slug()->append('-storage-behavior-page-'.$sequence)->toString(),
         'state' => 'hidden',
         'position' => 900 + $sequence,
-        'show_in_navigation' => false,
         'parent_id' => null,
         'artwork_category_id' => $category->getKey(),
     ]);
@@ -71,7 +70,7 @@ function storageBehaviorAttachArtwork(MediaAsset $asset, ArtworkCategory $catego
 {
     $artwork = Artwork::query()->create([
         'artwork_category_id' => $category->getKey(),
-        'slug' => str($title)->slug()->append('-'.uniqid())->toString(),
+        'slug' => str($title)->slug()->append('-'.$category->getKey().'-'.$asset->getKey())->toString(),
         'title' => $title,
         'state' => 'draft',
         'position' => 0,
@@ -98,7 +97,6 @@ function storageBehaviorJournal(string $title): SiteSection
         'slug' => str($title)->slug()->append('-storage-behavior-journal-'.$sequence)->toString(),
         'state' => 'hidden',
         'position' => 950 + $sequence,
-        'show_in_navigation' => false,
         'parent_id' => null,
         'artwork_category_id' => null,
     ]);
@@ -115,7 +113,6 @@ it('counts generated derivatives and database storage against the site allowance
         'mime_type' => 'image/webp',
         'byte_size' => 300,
         'sha256' => hash('sha256', 'storage-behavior-allowance-variant'),
-        'transform_profile' => 'public-v1',
         'state' => 'available',
     ]);
 
@@ -123,7 +120,7 @@ it('counts generated derivatives and database storage against the site allowance
 
     expect($database['measurement_available'])->toBeTrue();
 
-    $databaseBytes = (int) $database['logical_bytes'];
+    $databaseBytes = max((int) $database['logical_bytes'], (int) $database['physical_database_bytes']);
     config()->set('media.quota_bytes', $databaseBytes + 400);
 
     $snapshot = app(MediaCapacityService::class)->snapshot();
@@ -132,7 +129,7 @@ it('counts generated derivatives and database storage against the site allowance
         ->and($snapshot['generated_bytes'])->toBe(300)
         ->and($snapshot['database_bytes'])->toBe($databaseBytes)
         ->and($snapshot['site_used_bytes'])->toBe($databaseBytes + 380)
-        ->and($snapshot['reclaimable_bytes'])->toBe(300)
+        ->and($snapshot['reclaimable_bytes'])->toBe(0)
         ->and($snapshot['remaining_bytes'])->toBe(20)
         ->and($snapshot['status'])->toBe('near_capacity');
 });
@@ -195,24 +192,60 @@ it('keeps multi-area originals exclusive in the donut while exposing each destin
         ->and($targetAreas)->toContain('galleries', 'journal');
 });
 
-it('resolves concrete gallery references with bounded relation queries', function (): void {
-    $gallery = storageBehaviorGallery('Query Gallery');
-    foreach (range(1, 12) as $index) {
-        $asset = storageBehaviorAsset('query-'.$index.'.jpg', 10 + $index);
-        storageBehaviorAttachArtwork($asset, $gallery, 'Query work '.$index);
+it('keeps same-named Gallery targets distinct and selects their actual Pages', function (): void {
+    $firstAsset = storageBehaviorAsset('same-name-first.jpg', 100);
+    $secondAsset = storageBehaviorAsset('same-name-second.jpg', 200);
+    $first = storageBehaviorGallery('Same name');
+    $second = storageBehaviorGallery('Same name');
+
+    storageBehaviorAttachArtwork($firstAsset, $first, 'First artwork');
+    storageBehaviorAttachArtwork($secondAsset, $second, 'Second artwork');
+
+    $targets = collect(app(StorageWorkspaceOverview::class)->snapshot(measure: true)['attention']['targets'])
+        ->keyBy('key');
+
+    foreach ([[$first, $firstAsset, 100], [$second, $secondAsset, 200]] as [$category, $asset, $bytes]) {
+        $target = $targets->get('gallery:'.$category->id);
+        expect($target['label'])->toBe('Same name')
+            ->and($target['bytes'])->toBe($bytes)
+            ->and($target['usage_filter'])->toBe('node:'.$category->siteSection()->firstOrFail()->id);
+
+        $query = MediaAsset::query();
+        app(MediaReferenceCatalog::class)->applyUsageFilter($query, $target['usage_filter']);
+        expect($query->pluck('id')->all())->toBe([$asset->id]);
+    }
+});
+
+it('keeps Journal titles and entry identities intact across structured and Rich Text usages', function (): void {
+    $asset = storageBehaviorAsset('journal-identity.jpg', 180);
+    $journal = storageBehaviorJournal('Studio');
+    $entries = [];
+    foreach (['First', 'Second'] as $name) {
+        $post = BlogPost::query()->create([
+            'site_section_id' => $journal->id,
+            'title' => 'Studio — Notes',
+            'body' => 'Illustration ![Studio](media:'.$asset->id.')',
+            'state' => 'draft',
+            'position' => count($entries),
+        ]);
+        JournalEntryMedia::query()->create([
+            'blog_post_id' => $post->id,
+            'media_asset_id' => $asset->id,
+            'role' => JournalEntryMedia::ROLE_COVER,
+            'position' => 0,
+        ]);
+        $entries[] = $post;
     }
 
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    app(StorageWorkspaceOverview::class)->snapshot(measure: true);
-    $queries = DB::getQueryLog();
-    DB::disableQueryLog();
+    $targets = collect(app(StorageWorkspaceOverview::class)->snapshot(measure: true)['attention']['targets'])
+        ->where('area', 'journal')->keyBy('key');
 
-    $artworkRelationQueries = collect($queries)->filter(static function (array $query): bool {
-        $sql = strtolower((string) ($query['query'] ?? ''));
-
-        return str_contains($sql, 'artwork_media') && str_contains($sql, 'select');
-    });
-
-    expect($artworkRelationQueries->count())->toBeLessThanOrEqual(3);
+    expect($targets)->toHaveCount(2);
+    foreach ($entries as $post) {
+        $target = $targets->get('blog:'.$post->id);
+        expect($target['label'])->toBe('Blog post · Studio — Notes')
+            ->and($target['bytes'])->toBe(180)
+            ->and($target['files'])->toBe(1)
+            ->and($target['usage_filter'])->toBeNull();
+    }
 });

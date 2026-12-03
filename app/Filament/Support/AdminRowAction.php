@@ -6,7 +6,9 @@ enum AdminRowAction: string
 {
     case MoveUp = 'move-up';
     case MoveDown = 'move-down';
+    case MoveToGallery = 'move-to-gallery';
     case Open = 'open';
+    case OpenPublic = 'open-public';
     case Details = 'details';
     case Edit = 'edit';
     case Publish = 'publish';
@@ -16,7 +18,6 @@ enum AdminRowAction: string
     case Restore = 'restore';
     case Archive = 'archive';
     case Delete = 'delete';
-    case SkipHome = 'skip-home';
     case Pin = 'pin';
     case Unpin = 'unpin';
     case MarkRead = 'mark-read';
@@ -28,7 +29,9 @@ enum AdminRowAction: string
         return match ($this) {
             self::MoveUp => AdminIcon::MoveUp,
             self::MoveDown => AdminIcon::MoveDown,
+            self::MoveToGallery => AdminIcon::MoveBetween,
             self::Open => AdminIcon::OpenEntry,
+            self::OpenPublic => AdminIcon::OpenPublic,
             self::Details => AdminIcon::Details,
             self::Edit => AdminIcon::Edit,
             self::Publish => AdminIcon::Publish,
@@ -37,7 +40,6 @@ enum AdminRowAction: string
             self::CancelSchedule, self::Restore => AdminIcon::Refresh,
             self::Archive => AdminIcon::Archive,
             self::Delete => AdminIcon::Delete,
-            self::SkipHome => AdminIcon::SkipHome,
             self::Pin => AdminIcon::Pin,
             self::Unpin => AdminIcon::Pinned,
             self::MarkRead => AdminIcon::MarkRead,
@@ -51,7 +53,9 @@ enum AdminRowAction: string
         return match ($this) {
             self::MoveUp => 'Move up',
             self::MoveDown => 'Move down',
+            self::MoveToGallery => 'Move',
             self::Open => 'Open',
+            self::OpenPublic => 'Public',
             self::Details => 'Details',
             self::Edit => 'Edit',
             self::Publish => 'Publish',
@@ -61,7 +65,6 @@ enum AdminRowAction: string
             self::Restore => 'Restore',
             self::Archive => 'Archive',
             self::Delete => 'Delete',
-            self::SkipHome => 'Skip Home',
             self::Pin => 'Pin',
             self::Unpin => 'Unpin',
             self::MarkRead => 'Read',
@@ -82,7 +85,6 @@ enum AdminRowAction: string
             self::Unpublish,
             self::CancelSchedule,
             self::Restore,
-            self::SkipHome,
         ], true);
     }
 

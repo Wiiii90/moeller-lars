@@ -1,0 +1,8 @@
+%% Import declarations only. No implied runtime calls, object instances or method invocations.
+flowchart LR
+    T1["Domain/Contact/ContactDeliveryReadiness"]
+    T2["Domain/Contact/ContactMessageRetentionService"]
+    T3["Models/ContactMessage"]
+    T4["Models/PublicContentSetting"]
+    T1 -->|import| T4
+    T2 -->|import| T3

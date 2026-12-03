@@ -37,7 +37,16 @@ final class EditBlogPost extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         /** @var BlogPost $record */
-        return app(BlogEditorialService::class)->update($record, $data);
+        $before = JournalEntryEditorState::mutationSnapshot($record);
+        $updated = app(BlogEditorialService::class)->update($record, $data);
+        $this->adminEditorSetMutationChanged($before !== JournalEntryEditorState::mutationSnapshot($updated));
+
+        return $updated;
+    }
+
+    protected function adminEditorSavedNotificationTitle(): string
+    {
+        return 'Post saved';
     }
 
     protected function getRedirectUrl(): string

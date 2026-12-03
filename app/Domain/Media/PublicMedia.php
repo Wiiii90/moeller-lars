@@ -2,17 +2,19 @@
 
 namespace App\Domain\Media;
 
-use App\Domain\Content\HomeTemplate;
+use App\Domain\Content\GalleryHeroCandidate;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Publication\MediaRightsPublicationSelections;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
@@ -25,9 +27,11 @@ class PublicMedia
 {
     public const THUMBNAIL_KIND = 'thumbnail';
 
-    public const PUBLIC_TRANSFORM_PROFILE = 'public-v1';
-
-    public function __construct(private readonly SitePreviewContext $preview) {}
+    public function __construct(
+        private readonly SitePreviewContext $preview,
+        private readonly MediaRightsPublicationSelections $rightsSelections,
+        private readonly MediaReferenceQuery $referenceQuery,
+    ) {}
 
     public function isPublicAsset(MediaAsset $asset): bool
     {
@@ -53,7 +57,7 @@ class PublicMedia
             return true;
         }
 
-        if ($this->activeHomeReferencesAsset((int) $asset->getKey())) {
+        if ($this->activeGalleryHeroReferencesAsset((int) $asset->getKey())) {
             return true;
         }
 
@@ -194,18 +198,28 @@ class PublicMedia
     public function thumbnailVariantForAsset(MediaAsset $asset): MediaVariant
     {
         $this->assertAvailable($asset);
-        $asset->loadMissing('variants');
-        $matching = $asset->getRelationValue('variants')->filter(
-            fn (MediaVariant $variant): bool => $variant->getAttribute('variant_kind') === self::THUMBNAIL_KIND
-                && $variant->getAttribute('transform_profile') === self::PUBLIC_TRANSFORM_PROFILE
-                && $variant->getAttribute('state') === 'available',
-        )->values();
-
-        if ($matching->count() !== 1) {
+        $variant = MediaPreviewVariant::imageThumbnail($asset);
+        if (! $variant instanceof MediaVariant) {
             throw new LogicException('Public media requires exactly one available public thumbnail.');
         }
 
-        return $matching->first();
+        return $variant;
+    }
+
+    /**
+     * A missing poster is normal for legacy video assets. Never synthesize
+     * a thumbnail from the original at request time or mutate the registry.
+     */
+    public function posterUrlForAsset(MediaAsset $asset): ?string
+    {
+        if (! MediaTypePolicy::isVideo((string) $asset->getAttribute('mime_type'))) {
+            return null;
+        }
+
+        $this->assertAvailable($asset);
+        $poster = MediaPreviewVariant::videoPoster($asset);
+
+        return $poster instanceof MediaVariant ? $this->variantUrl($poster) : null;
     }
 
     public function thumbnailUrlForAsset(MediaAsset $asset): string
@@ -215,91 +229,68 @@ class PublicMedia
 
     public function variantUrl(MediaVariant $variant): string
     {
-        return $this->preview->active()
-            ? route('preview.media.variant', ['mediaVariant' => $variant])
-            : route('media.variant', $variant);
+        $artifact = $this->preview->active()
+            ? $this->rightsSelections->selectedForWorking($variant)
+            : $this->rightsSelections->selectedForPublic($variant);
+        $parameters = ['mediaVariant' => $variant];
+        if ($artifact !== null) {
+            $parameters['revision'] = $artifact->getAttribute('revision');
+        }
+
+        return route($this->preview->active() ? 'preview.media.variant' : 'media.variant', $parameters);
     }
 
     public function originalUrlForAsset(MediaAsset $asset): string
     {
         $this->assertAvailable($asset);
 
-        return $this->preview->active()
-            ? route('preview.media.original', ['mediaAsset' => $asset])
-            : route('media.original', $asset);
+        $parameters = ['mediaAsset' => $asset];
+        if (MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))) {
+            $artifact = $this->preview->active()
+                ? $this->rightsSelections->selectedForWorking($asset)
+                : $this->rightsSelections->selectedForPublic($asset);
+            if ($artifact !== null) {
+                $parameters['revision'] = $artifact->getAttribute('revision');
+            }
+        }
+
+        return route($this->preview->active() ? 'preview.media.original' : 'media.original', $parameters);
     }
 
     private function publishedCustomPageReferencesAsset(int $mediaAssetId): bool
     {
-        $publishedCustomPages = CustomPageSetting::query()
+        $settingsRows = CustomPageSetting::query()
             ->whereHas('siteSection', fn ($query) => $query
                 ->where('type', SiteSectionType::CustomPage->value)
                 ->where('state', 'published'))
             ->get(['id', 'blocks']);
 
-        foreach ($publishedCustomPages as $settings) {
-            foreach ($settings->components() as $block) {
-                if (! CustomPageSetting::componentPublished($block)) {
-                    continue;
-                }
-
-                $type = $block['type'] ?? null;
-                if ($type === 'image'
-                    && is_numeric($block['media_asset_id'] ?? null)
-                    && (int) $block['media_asset_id'] === $mediaAssetId) {
-                    return true;
-                }
-
-                if ($type === 'text'
-                    && is_string($block['body'] ?? null)
-                    && in_array($mediaAssetId, RichTextMediaReference::ids($block['body']), true)) {
-                    return true;
-                }
-
-                if ($type === 'list' && is_array($block['items'] ?? null)) {
-                    foreach ($block['items'] as $item) {
-                        if (! is_array($item) || ! CustomPageSetting::listItemPublished($item)) {
-                            continue;
-                        }
-                        if (is_string($item['body'] ?? null)
-                            && in_array($mediaAssetId, RichTextMediaReference::ids($item['body']), true)) {
-                            return true;
-                        }
-                    }
-                }
+        foreach ($settingsRows as $settings) {
+            if (in_array($mediaAssetId, $this->referenceQuery->componentMediaIds($settings->components(), true), true)) {
+                return true;
             }
         }
 
         return false;
     }
 
-    private function activeHomeReferencesAsset(int $mediaAssetId): bool
+    private function activeGalleryHeroReferencesAsset(int $mediaAssetId): bool
     {
-        /** @var HomePresentationSetting|null $settings */
-        $settings = HomePresentationSetting::query()
-            ->whereHas('siteSection', fn ($query) => $query->where('type', SiteSectionType::Home->value))
-            ->first(['id', 'template', 'configuration']);
-        if (! $settings instanceof HomePresentationSetting) {
-            return false;
-        }
+        $settings = GalleryHeroSetting::query()
+            ->whereHas('siteSection', fn (Builder $section) => $section
+                ->where('type', SiteSectionType::Gallery->value)
+                ->where('template', GalleryTemplate::HeroArtworks->value)
+                ->where('state', 'published'))
+            ->get(['id', 'site_section_id', 'configuration']);
 
-        $template = $settings->template();
-        if (! in_array($template, [HomeTemplate::UnderConstruction, HomeTemplate::Custom], true)) {
-            return false;
-        }
-
-        foreach ($settings->components($template) as $component) {
-            if (($component['type'] ?? null) === 'image'
-                && is_numeric($component['media_asset_id'] ?? null)
-                && (int) $component['media_asset_id'] === $mediaAssetId) {
-                return true;
+        foreach ($settings as $setting) {
+            if (! in_array($mediaAssetId, $this->referenceQuery->galleryHeroMediaIds($setting, activeOnly: true), true)) {
+                continue;
             }
+            $asset = MediaAsset::query()->with('variants')->find($mediaAssetId);
 
-            if (($component['type'] ?? null) === 'text'
-                && is_string($component['body'] ?? null)
-                && in_array($mediaAssetId, RichTextMediaReference::ids($component['body']), true)) {
-                return true;
-            }
+            return $asset instanceof MediaAsset
+                && GalleryHeroCandidate::mediaIsEligible($asset);
         }
 
         return false;
@@ -324,6 +315,7 @@ class PublicMedia
 
         $descriptions = Exhibition::query()
             ->where('state', 'published')
+            ->where('description_enabled', true)
             ->whereNotNull('description')
             ->whereHas('siteSection', fn ($section) => $section
                 ->where('type', SiteSectionType::Journal->value)

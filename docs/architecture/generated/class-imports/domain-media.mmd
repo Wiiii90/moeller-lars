@@ -1,0 +1,117 @@
+%% Import declarations only. No implied runtime calls, object instances or method invocations.
+flowchart LR
+    T1["Domain/Admin/AdminAuditService"]
+    T2["Domain/Admin/AdminUndoContext"]
+    T3["Domain/Artwork/ArtworkDraftService"]
+    T4["Domain/Content/CustomPageEditorialService"]
+    T5["Domain/Content/GalleryHeroCandidate"]
+    T6["Domain/Content/GalleryHeroConfigurationService"]
+    T7["Domain/Content/GalleryHeroResolver"]
+    T8["Domain/Content/GalleryTemplate"]
+    T9["Domain/Content/JournalEntryMediaService"]
+    T10["Domain/Content/JournalTemplate"]
+    T11["Domain/Content/RichTextMediaReference"]
+    T12["Domain/Content/SitePreviewContext"]
+    T13["Domain/Content/SiteSectionType"]
+    T14["Domain/Media/MediaAssetEditorialService"]
+    T15["Domain/Media/MediaCapacityService"]
+    T16["Domain/Media/MediaDeletionOptions"]
+    T17["Domain/Media/MediaDerivativeGenerator"]
+    T18["Domain/Media/MediaIngestService"]
+    T19["Domain/Media/MediaIntegrityService"]
+    T20["Domain/Media/MediaIptcXmpWriter"]
+    T21["Domain/Media/MediaPreviewVariant"]
+    T22["Domain/Media/MediaReferenceQuery"]
+    T23["Domain/Media/MediaRightsArtifactRevision"]
+    T24["Domain/Media/MediaRightsArtifactService"]
+    T25["Domain/Media/MediaRightsProjection"]
+    T26["Domain/Media/MediaRightsWorkingPreparation"]
+    T27["Domain/Media/MediaStorageBreakdown"]
+    T28["Domain/Media/MediaStorageUnits"]
+    T29["Domain/Media/MediaTypePolicy"]
+    T30["Domain/Media/PublicMedia"]
+    T31["Domain/Media/ResumableMediaUploadService"]
+    T32["Domain/Publication/MediaRightsPublicationSelections"]
+    T33["Domain/Publication/PublicationMediaCleanupService"]
+    T34["Domain/Publication/PublicationSnapshot"]
+    T35["Domain/Storage/SiteStorageDatabaseUsageService"]
+    T36["Jobs/PrepareMediaRightsImage"]
+    T37["Models/Artwork"]
+    T38["Models/ArtworkMedia"]
+    T39["Models/BlogPost"]
+    T40["Models/CustomPageSetting"]
+    T41["Models/Exhibition"]
+    T42["Models/GalleryHeroSetting"]
+    T43["Models/JournalEntryMedia"]
+    T44["Models/MediaAsset"]
+    T45["Models/MediaRightsArtifact"]
+    T46["Models/MediaVariant"]
+    T47["Models/PublicContentSetting"]
+    T48["Models/SiteSection"]
+    T49["Models/User"]
+    T14 -->|import| T1
+    T14 -->|import| T2
+    T14 -->|import| T3
+    T14 -->|import| T4
+    T14 -->|import| T6
+    T14 -->|import| T9
+    T14 -->|import| T11
+    T14 -->|import| T33
+    T14 -->|import| T34
+    T14 -->|import| T36
+    T14 -->|import| T37
+    T14 -->|import| T38
+    T14 -->|import| T40
+    T14 -->|import| T42
+    T14 -->|import| T44
+    T14 -->|import| T47
+    T14 -->|import| T49
+    T15 -->|import| T35
+    T18 -->|import| T36
+    T18 -->|import| T44
+    T18 -->|import| T46
+    T19 -->|import| T44
+    T20 -->|import| T44
+    T20 -->|import| T46
+    T21 -->|import| T44
+    T21 -->|import| T46
+    T22 -->|import| T5
+    T22 -->|import| T6
+    T22 -->|import| T7
+    T22 -->|import| T11
+    T22 -->|import| T13
+    T22 -->|import| T39
+    T22 -->|import| T40
+    T22 -->|import| T41
+    T22 -->|import| T42
+    T22 -->|import| T43
+    T22 -->|import| T44
+    T22 -->|import| T48
+    T23 -->|import| T44
+    T23 -->|import| T46
+    T24 -->|import| T44
+    T24 -->|import| T45
+    T24 -->|import| T46
+    T25 -->|import| T44
+    T26 -->|import| T32
+    T26 -->|import| T34
+    T26 -->|import| T44
+    T27 -->|import| T44
+    T30 -->|import| T5
+    T30 -->|import| T8
+    T30 -->|import| T10
+    T30 -->|import| T11
+    T30 -->|import| T12
+    T30 -->|import| T13
+    T30 -->|import| T32
+    T30 -->|import| T37
+    T30 -->|import| T38
+    T30 -->|import| T39
+    T30 -->|import| T40
+    T30 -->|import| T41
+    T30 -->|import| T42
+    T30 -->|import| T43
+    T30 -->|import| T44
+    T30 -->|import| T46
+    T30 -->|import| T47
+    T31 -->|import| T44

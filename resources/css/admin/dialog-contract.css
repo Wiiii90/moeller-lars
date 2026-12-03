@@ -1,26 +1,76 @@
 /* Shared Filament viewport/modal geometry. Filament still owns lifecycle,
- * focus, Escape handling and nested interactive behavior. */
-html {
-    scrollbar-gutter: stable;
+ * focus, Escape handling and nested interactive behavior.
+ *
+ * Backdrop and window bounds deliberately have different owners:
+ * - the scrim covers the whole application viewport;
+ * - the dialog window remains bounded to the measured admin content frame,
+ *   including its canonical inline padding and the space below the topbar. */
+/* Shared frame variables live on the persistent document root, not on
+ * Livewire-morphed modal nodes. Dialogs inherit them across replacements. */
+html.fi {
+    --admin-dialog-layer-inline-start: 0px;
+    --admin-dialog-layer-inline-end: 0px;
+    --admin-dialog-layer-block-start: var(--admin-topbar-height);
+    --admin-dialog-layer-padding-inline: 1rem;
 }
 
-@media (min-width: 1024px) {
-    /* A transformed ancestor becomes the containing block for fixed children.
-     * Keep the workspace shift without trapping viewport dialogs in the content. */
-    .fi-main {
-        position: relative;
-        inset-inline-start: calc(0rem - var(--admin-workspace-visual-shift));
-        transform: none;
-    }
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay,
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn {
+    z-index: 60;
 }
 
-.fi-modal-close-overlay {
+.fi-modal.fi-modal-open ~ .fi-modal.fi-modal-open:not(.fi-modal-click-through) > .fi-modal-close-overlay,
+.fi-modal.fi-modal-open ~ .fi-modal.fi-modal-open:not(.fi-modal-click-through) > .fi-modal-window-ctn {
+    z-index: 70;
+}
+
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     position: fixed;
-    inset: 0;
+    inset: 0 !important;
+    /* A fixed overlay must itself stop wheel/touch overscroll chaining to
+     * the still-scrollable document. This is Filament's sole modal backdrop,
+     * not a second document lock or a global input interceptor. */
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(0, 0, 0, .42) !important;
 }
 
-.fi-modal-window {
-    max-height: calc(100dvh - 2rem);
+html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
+    background: rgba(0, 0, 0, .56) !important;
+}
+
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn {
+    position: fixed;
+    inset: 0 !important;
+    box-sizing: border-box;
+    min-height: 0 !important;
+    /* Center Filament's native second-row window inside the usable Main
+     * frame, below the topbar and inside its own viewport insets. Equal
+     * flexible tracks share remaining space above and below compact forms.
+     * A tall dialog consumes the available height and scrolls internally. */
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+    padding-block: calc(var(--admin-dialog-layer-block-start) + 1rem) 1rem !important;
+    padding-inline: calc(var(--admin-dialog-layer-inline-start) + var(--admin-dialog-layer-padding-inline)) calc(var(--admin-dialog-layer-inline-end) + var(--admin-dialog-layer-padding-inline)) !important;
+}
+
+/* Leave Filament's original centered window geometry entirely intact at
+ * open. The independent CSS translate property is enabled only after an
+ * intentional drag, so it never conflicts with native enter/leave transforms. */
+.fi-modal[data-admin-dialog-moved="true"]:not(.fi-modal-click-through)
+> .fi-modal-window-ctn > .fi-modal-window {
+    translate: var(--admin-dialog-drag-x, 0px) var(--admin-dialog-drag-y, 0px);
+}
+
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn > .fi-modal-window {
+    max-height: calc(100dvh - var(--admin-dialog-layer-block-start) - 2rem);
+    /* Filament supplies shadow-xl and ring-1 here, producing dark strokes
+     * along the vertical edges even after the corner contour was corrected.
+     * The Admin dialog is one flat surface: neither native shadow nor ring
+     * belongs on its frame. Header/content retain their internal divider. */
+    border-radius: 0 !important;
+    box-shadow: none !important;
 }
 
 .fi-modal-header,
@@ -33,7 +83,23 @@ html {
     flex: 1 1 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-gutter: stable;
+    overflow-anchor: none;
+    scrollbar-gutter: auto;
+}
+
+/* Simple Admin selects already use the browser's top-layer ::picker(select).
+ * A searchable Filament Select keeps its own option list in the field DOM;
+ * while that list is open, restore visible overflow at the shared dialog
+ * boundaries so the list can extend outside a short modal. The viewport
+ * container still bounds the layer; when closed, normal modal scrolling
+ * resumes. Do not duplicate or teleport the Filament dropdown. */
+.fi-modal:not(.fi-modal-click-through):has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger))
+    > .fi-modal-window-ctn > .fi-modal-window {
+    overflow: visible !important;
+}
+.fi-modal:not(.fi-modal-click-through):has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger))
+    > .fi-modal-window-ctn > .fi-modal-window .fi-modal-content {
+    overflow: visible !important;
 }
 
 /* Shared dialog motion. The window closes toward the native X in the
@@ -67,7 +133,7 @@ html {
     transform: translate3d(0, 0, 0) scale(1) !important;
 }
 
-.fi-modal:has(> .fi-modal-window-ctn > .fi-modal-window.admin-task-dialog) > .fi-modal-close-overlay {
+.fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     transition-duration: 260ms !important;
     transition-timing-function: cubic-bezier(.4, 0, .2, 1) !important;
 }
@@ -75,7 +141,7 @@ html {
 @media (prefers-reduced-motion: reduce) {
     .fi-modal-window.admin-task-dialog.fi-transition-enter,
     .fi-modal-window.admin-task-dialog.fi-transition-leave,
-    .fi-modal:has(> .fi-modal-window-ctn > .fi-modal-window.admin-task-dialog) > .fi-modal-close-overlay {
+    .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
         transition-duration: 1ms !important;
     }
 
@@ -86,51 +152,36 @@ html {
         transform: none !important;
     }
 }
-/* Dialogs keep a visible scroll affordance, but the native desktop rail is
- * deliberately reduced to a quiet thumb. The page scrollbar is untouched. */
-.admin-task-dialog .fi-modal-content {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--admin-muted) 48%, transparent) transparent;
+/* Filament retains the sole modal-internal content scroller. Hiding its
+ * scrollbar chrome does not alter modal focus, overflow or scroll locking. */
+.fi-modal:not(.fi-modal-click-through) .fi-modal-content {
+    scrollbar-width: none;
 }
 
-.admin-task-dialog .fi-modal-content::-webkit-scrollbar {
-    width: .4rem;
-    height: .4rem;
-}
-
-.admin-task-dialog .fi-modal-content::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.admin-task-dialog .fi-modal-content::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--admin-muted) 42%, transparent);
-}
-
-.admin-task-dialog .fi-modal-content::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in srgb, var(--admin-muted) 68%, transparent);
-}
-
-.admin-task-dialog .fi-modal-content::-webkit-scrollbar-button {
+.fi-modal:not(.fi-modal-click-through) .fi-modal-content::-webkit-scrollbar {
     display: none;
     width: 0;
     height: 0;
 }
 
 @supports not (height: 100dvh) {
-    .fi-modal-window {
-        max-height: calc(100vh - 2rem);
+    .fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn > .fi-modal-window {
+        max-height: calc(100vh - var(--admin-dialog-layer-block-start) - 2rem);
     }
 }
 
-@media (max-width: 760px) {
-    .fi-modal-window {
-        max-height: calc(100dvh - 1rem);
+@media (max-width: 46rem) {
+    .fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn {
+        padding-block: calc(var(--admin-dialog-layer-block-start) + .5rem) .5rem !important;
+    }
+
+    .fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn > .fi-modal-window {
+        max-height: calc(100dvh - var(--admin-dialog-layer-block-start) - 1rem);
     }
 
     @supports not (height: 100dvh) {
-        .fi-modal-window {
-            max-height: calc(100vh - 1rem);
+        .fi-modal:not(.fi-modal-click-through) > .fi-modal-window-ctn > .fi-modal-window {
+            max-height: calc(100vh - var(--admin-dialog-layer-block-start) - 1rem);
         }
     }
 }
@@ -141,28 +192,50 @@ html {
  * and table geometry. Consumers opt in explicitly with one size class.
  */
 :root {
-    --admin-dialog-width-mini: 13.333rem;
     --admin-dialog-width-small: 26.667rem;
     --admin-dialog-width-default: 40rem;
     --admin-dialog-width-large: 53.333rem;
-    --admin-dialog-viewport-gutter: 2rem;
     --admin-dialog-header-action-size: 2rem;
-    --admin-dialog-header-action-gap: .35rem;
+    --admin-dialog-header-action-gap: .5rem;
     --admin-dialog-header-action-inset: 1rem;
     --admin-dialog-content-inset: 1.35rem;
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + var(--admin-dialog-header-action-size)
+    );
 }
 
-.admin-dialog--mini { --admin-dialog-width: var(--admin-dialog-width-mini); }
 .admin-dialog--small { --admin-dialog-width: var(--admin-dialog-width-small); }
 .admin-dialog--default { --admin-dialog-width: var(--admin-dialog-width-default); }
 .admin-dialog--large { --admin-dialog-width: var(--admin-dialog-width-large); }
 
-.admin-dialog--mini,
 .admin-dialog--small,
 .admin-dialog--default,
 .admin-dialog--large {
-    width: min(var(--admin-dialog-width), calc(100vw - var(--admin-dialog-viewport-gutter)));
-    max-width: min(var(--admin-dialog-width), calc(100vw - var(--admin-dialog-viewport-gutter))) !important;
+    width: min(var(--admin-dialog-width), 100%);
+    max-width: min(var(--admin-dialog-width), 100%) !important;
+}
+
+/* The native header is the sole move handle. Header actions and inputs
+ * remain independently interactive; no resize handles or alternate overlays. */
+@media (min-width: 46.01rem) and (pointer: fine) {
+    .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
+        cursor: grab;
+        touch-action: none;
+    }
+
+    html.admin-dialog--dragging .fi-modal .fi-modal-window > .fi-modal-header {
+        cursor: grabbing;
+    }
+
+    .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header:focus-visible {
+        outline: 2px solid var(--admin-text);
+        outline-offset: -2px;
+    }
+
+    html.admin-dialog--dragging {
+        user-select: none;
+    }
 }
 
 /*
@@ -170,45 +243,121 @@ html {
  * -------------
  * Filament owns modal state, focus, Escape and the native close button. We only
  * normalize the visual rail. Context actions stay native Filament Actions in
- * the modal footer, but are lifted into one top-right rail immediately before
- * the native X. This keeps semantics intact without introducing a second close
- * implementation.
+ * the modal footer and are lifted into the header. All explicitly submitted
+ * Create, Command and Confirm tasks place Submit before the native X.
+ * Filament still owns actual submission and dismissal.
  */
 .admin-dialog--header-actions {
     position: relative;
 }
 
+/* Header width is derived from the actual number of contextual actions rather
+ * than a permanent 9rem dead zone. X is always one slot; footer actions add
+ * exactly one slot each. This keeps concise headings and actions on one row. */
+.admin-dialog--header-actions:has(.fi-modal-footer-actions > :first-child) {
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + (2 * var(--admin-dialog-header-action-size))
+        + var(--admin-dialog-header-action-gap)
+    );
+}
+
+.admin-dialog--header-actions:has(.fi-modal-footer-actions > :nth-child(2)) {
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + (3 * var(--admin-dialog-header-action-size))
+        + (2 * var(--admin-dialog-header-action-gap))
+    );
+}
+
+.admin-dialog--header-actions:has(.fi-modal-footer-actions > :nth-child(3)) {
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + (4 * var(--admin-dialog-header-action-size))
+        + (3 * var(--admin-dialog-header-action-gap))
+    );
+}
+
+.admin-dialog--header-actions:has(.fi-modal-footer-actions > :nth-child(4)) {
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + (5 * var(--admin-dialog-header-action-size))
+        + (4 * var(--admin-dialog-header-action-gap))
+    );
+}
+
+/* Every native Admin dialog, including framework-owned confirmation and
+ * security dialogs, shares the one titled header surface. Size and action
+ * placement remain the semantic AdminDialog factory's responsibility. */
+.fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
+    background: color-mix(in srgb, var(--admin-subtle) 55%, var(--admin-surface));
+    border-bottom: 1px solid var(--admin-line);
+}
+
+/* Common task dialog heading and action rail geometry. */
 .admin-dialog--header-actions .fi-modal-header {
+    box-sizing: border-box;
     min-height: calc(var(--admin-dialog-header-action-size) + (2 * var(--admin-dialog-header-action-inset)));
-    padding-inline-end: 7.5rem;
+    padding:
+        var(--admin-dialog-header-action-inset)
+        var(--admin-dialog-header-reserve)
+        .7rem
+        var(--admin-dialog-content-inset) !important;
+    align-items: flex-start !important;
+}
+
+.admin-dialog--header-actions .fi-modal-header > div:last-child {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+}
+
+.admin-dialog--header-actions .fi-modal-heading {
+    display: flex;
+    min-height: var(--admin-dialog-header-action-size);
+    margin: 0 !important;
+    align-items: center;
+    line-height: 1.25 !important;
+}
+
+.admin-dialog--header-actions .fi-modal-description {
+    max-width: 46rem;
+    margin: .45rem 0 0 !important;
+    color: var(--admin-muted) !important;
+    font-size: .76rem !important;
+    line-height: 1.5 !important;
 }
 
 .admin-dialog--header-actions .fi-modal-footer {
     position: absolute !important;
     z-index: 10;
-    top: var(--admin-dialog-header-action-inset) !important;
     inset-block-start: var(--admin-dialog-header-action-inset) !important;
-    right: calc(
-        var(--admin-dialog-header-action-inset)
-        + var(--admin-dialog-header-action-size)
-        + var(--admin-dialog-header-action-gap)
-    ) !important;
     inset-inline-end: calc(
         var(--admin-dialog-header-action-inset)
         + var(--admin-dialog-header-action-size)
         + var(--admin-dialog-header-action-gap)
     ) !important;
-    bottom: auto !important;
     inset-block-end: auto !important;
-    left: auto !important;
     inset-inline-start: auto !important;
-    width: auto;
+    box-sizing: border-box;
+    /* Native Filament footers are full-width. Limit this one to the actual
+     * action rail so it cannot cover the X or form fields with a hit shield. */
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: calc(
+        100%
+        - var(--admin-dialog-header-action-inset)
+        - var(--admin-dialog-header-action-inset)
+        - var(--admin-dialog-header-action-size)
+        - var(--admin-dialog-header-action-gap)
+    ) !important;
     margin: 0 !important;
     padding: 0 !important;
     transform: none !important;
     border: 0;
     background: transparent;
     box-shadow: none;
+    pointer-events: none;
 }
 
 .admin-dialog--header-actions .fi-modal-footer-actions,
@@ -218,164 +367,357 @@ html {
     gap: var(--admin-dialog-header-action-gap);
     align-items: center;
     flex-wrap: nowrap;
+    pointer-events: auto;
+}
+
+/* Filament Action buttons can render through wrappers that carry a native
+ * margin. Normalize the actual wrapper once, without a second stylesheet. */
+.admin-dialog--header-actions .fi-modal-footer-actions > * {
+    flex: 0 0 auto;
+    margin: 0 !important;
 }
 
 /* Context actions and the native Filament X intentionally share the exact same
  * hit target, border, icon scale and vertical axis. */
 .admin-dialog__header-action,
+.admin-dialog--header-actions .fi-modal-footer-actions .fi-icon-btn,
 .admin-dialog--header-actions .fi-modal-close-btn {
     box-sizing: border-box;
     display: grid !important;
     width: var(--admin-dialog-header-action-size) !important;
     min-width: var(--admin-dialog-header-action-size) !important;
+    max-width: var(--admin-dialog-header-action-size) !important;
     height: var(--admin-dialog-header-action-size) !important;
     min-height: var(--admin-dialog-header-action-size) !important;
+    max-height: var(--admin-dialog-header-action-size) !important;
     margin: 0 !important;
     padding: 0 !important;
     place-items: center;
-    border: 1px solid var(--admin-line-strong) !important;
+    border: 1px solid var(--admin-dialog-action-border, var(--admin-line-strong)) !important;
     border-radius: 999px !important;
-    background: var(--admin-surface) !important;
-    color: var(--admin-muted) !important;
+    background: var(--admin-dialog-action-background, var(--admin-surface)) !important;
+    color: var(--admin-dialog-action-color, var(--admin-muted)) !important;
     box-shadow: none !important;
 }
 
 .admin-dialog--header-actions .fi-modal-close-btn {
-    top: var(--admin-dialog-header-action-inset) !important;
-    right: var(--admin-dialog-header-action-inset) !important;
+    z-index: 12;
+    inset-block-start: var(--admin-dialog-header-action-inset) !important;
     inset-inline-end: var(--admin-dialog-header-action-inset) !important;
+}
+
+/* Submitted Create, Command and Confirm dialogs retain the native X at the
+ * far right, with Submit immediately to its left. Filament emits Submit
+ * before optional secondary footer actions; only the visual order is
+ * reversed so Create still reads Clear, Submit, X. The shared footer offset
+ * reserves the rightmost native X slot without covering its hit target.
+ * Autosaving Edit and Viewer action rails remain unchanged. */
+.admin-dialog--header-actions.admin-dialog--submit .fi-modal-footer-actions {
+    flex-direction: row-reverse;
 }
 
 .admin-dialog__header-action:hover,
 .admin-dialog__header-action:focus-visible,
+.admin-dialog--header-actions .fi-modal-footer-actions .fi-icon-btn:hover,
+.admin-dialog--header-actions .fi-modal-footer-actions .fi-icon-btn:focus-visible,
 .admin-dialog--header-actions .fi-modal-close-btn:hover,
 .admin-dialog--header-actions .fi-modal-close-btn:focus-visible {
-    border-color: var(--admin-text) !important;
-    background: var(--admin-subtle) !important;
-    color: var(--admin-text) !important;
+    border-color: var(--admin-dialog-action-hover-border, var(--admin-text)) !important;
+    background: var(--admin-dialog-action-hover-background, var(--admin-subtle)) !important;
+    color: var(--admin-dialog-action-hover-color, var(--admin-text)) !important;
     outline: none;
 }
 
 .admin-dialog__header-action svg,
+.admin-dialog--header-actions .fi-modal-footer-actions .fi-icon-btn svg,
 .admin-dialog--header-actions .fi-modal-close-btn svg {
     width: .92rem !important;
     height: .92rem !important;
 }
 
-.admin-dialog__header-action.is-danger {
-    border-color: color-mix(in srgb, var(--admin-danger) 36%, var(--admin-line-strong)) !important;
-    color: color-mix(in srgb, var(--admin-danger) 78%, var(--admin-text)) !important;
+/* Semantic colors belong to the button itself. Shared hover/frame rules
+ * consume these variables instead of defeating them through specificity. */
+.admin-dialog__header-action.is-danger,
+.admin-dialog--header-actions:is(.admin-dialog--create, .admin-dialog--command)[data-admin-dialog-dirty="true"] .fi-modal-close-btn {
+    --admin-dialog-action-border: color-mix(in srgb, var(--admin-danger) 36%, var(--admin-line-strong));
+    --admin-dialog-action-color: color-mix(in srgb, var(--admin-danger) 78%, var(--admin-text));
+    --admin-dialog-action-hover-border: color-mix(in srgb, var(--admin-danger) 58%, var(--admin-line-strong));
+    --admin-dialog-action-hover-background: color-mix(in srgb, var(--admin-danger) 7%, var(--admin-surface));
+    --admin-dialog-action-hover-color: var(--admin-danger);
 }
 
-.admin-dialog__header-action.is-danger:hover,
-.admin-dialog__header-action.is-danger:focus-visible {
-    border-color: color-mix(in srgb, var(--admin-danger) 58%, var(--admin-line-strong)) !important;
-    background: color-mix(in srgb, var(--admin-danger) 7%, var(--admin-surface)) !important;
-    color: var(--admin-danger) !important;
+/* Positive commits use the same green semantic and restrained hover palette
+ * as Journal/Gallery Stage Submit. An incomplete but allowable Create task
+ * uses the already-established amber accent as an advisory readiness signal.
+ * Destructive confirmations remain red. */
+.admin-dialog__header-action.is-success {
+    --admin-dialog-action-border: color-mix(in srgb, var(--admin-success) 36%, var(--admin-line-strong));
+    --admin-dialog-action-color: var(--admin-success);
+    --admin-dialog-action-hover-border: color-mix(in srgb, var(--admin-success) 42%, transparent);
+    --admin-dialog-action-hover-background: color-mix(in srgb, var(--admin-success) 8%, transparent);
+    --admin-dialog-action-hover-color: var(--admin-success);
+}
+
+/* An advisory incomplete draft still commits: no extra required validation
+ * or disabled button. Only opted-in Create forms use this state. */
+.admin-dialog--create[data-admin-dialog-readiness="incomplete"] .admin-dialog__header-action.is-success {
+    --admin-dialog-action-border: color-mix(in srgb, var(--admin-accent) 42%, var(--admin-line-strong));
+    --admin-dialog-action-color: var(--admin-accent-strong);
+    --admin-dialog-action-hover-border: color-mix(in srgb, var(--admin-accent) 58%, var(--admin-line-strong));
+    --admin-dialog-action-hover-background: color-mix(in srgb, var(--admin-accent) 8%, var(--admin-surface));
+    --admin-dialog-action-hover-color: var(--admin-accent-strong);
+}
+
+/* Disabled commits cannot be acted on: show neither a green nor a danger
+ * promise. Actual enablement and form validation remain Filament-owned. */
+.admin-dialog--submit .admin-dialog__header-action:is(.is-success, .is-danger):is(:disabled, [aria-disabled="true"]) {
+    --admin-dialog-action-border: var(--admin-line-strong);
+    --admin-dialog-action-color: var(--admin-muted);
+    --admin-dialog-action-hover-border: var(--admin-line-strong);
+    --admin-dialog-action-hover-background: var(--admin-surface);
+    --admin-dialog-action-hover-color: var(--admin-muted);
+    opacity: .38;
+    cursor: default;
 }
 
 .admin-dialog__header-action.is-primary {
-    border-color: color-mix(in srgb, var(--admin-accent) 58%, var(--admin-line-strong)) !important;
-    color: var(--admin-accent-strong) !important;
+    --admin-dialog-action-border: color-mix(in srgb, var(--admin-accent) 58%, var(--admin-line-strong));
+    --admin-dialog-action-color: var(--admin-accent-strong);
+    --admin-dialog-action-hover-background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface));
 }
 
-.admin-dialog__header-action.is-primary:hover,
-.admin-dialog__header-action.is-primary:focus-visible {
-    background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface)) !important;
+/* Programmatic focus restoration must stay keyboard-visible without looking
+ * like a phantom mouse hover after a Livewire modal morph. */
+.admin-dialog--header-actions .fi-modal-close-btn:focus-visible {
+    border-color: var(--admin-dialog-action-hover-border, var(--admin-text)) !important;
+    background: var(--admin-surface) !important;
+    color: var(--admin-dialog-action-hover-color, var(--admin-text)) !important;
+    outline: 2px solid color-mix(in srgb, var(--admin-dialog-action-hover-color, var(--admin-text)) 34%, transparent);
+    outline-offset: 2px;
 }
 
-/* Feed details use the metadata row as their visible top heading. Keep the
- * Filament heading in the accessibility tree, but do not duplicate the entry
- * title above the metadata. */
-.admin-dialog--header-actions:has(.admin-detail-dialog) .fi-modal-heading {
-    position: absolute !important;
-    width: 1px !important;
-    height: 1px !important;
-    padding: 0 !important;
-    margin: -1px !important;
-    overflow: hidden !important;
-    clip: rect(0, 0, 0, 0) !important;
-    white-space: nowrap !important;
-    border: 0 !important;
+/* Shared read-only detail content used by Viewer dialogs. */
+.admin-detail-dialog {
+    display: grid;
+    gap: 1rem;
+    color: var(--admin-text);
 }
 
-.admin-dialog--header-actions:has(.admin-detail-dialog) .fi-modal-header {
-    min-height: calc(var(--admin-dialog-header-action-size) + (2 * var(--admin-dialog-header-action-inset)));
-    padding: 0;
+.admin-detail-dialog__meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    border-block: 1px solid var(--admin-line);
 }
 
-.admin-dialog--header-actions:has(.admin-detail-dialog) .fi-modal-content {
-    padding-top: .35rem;
+.admin-detail-dialog__meta > div {
+    min-width: 0;
+    padding: .75rem .85rem;
+    border: 0;
 }
 
-/* Confirmation dialogs use the same shared header-action rail as every other
- * dialog. The confirmation role only changes content density: suppress the
- * stock Filament warning icon and reserve a compact content block below the
- * shared rail. It must never reposition or resize the header actions. */
-.admin-dialog--confirmation .fi-modal-icon-ctn {
-    display: none !important;
+.admin-detail-dialog__meta > div:nth-child(3n + 1) {
+    padding-left: 0;
 }
 
-.admin-dialog--confirmation .fi-modal-header {
-    display: block;
-    min-height: 0;
-    padding:
-        calc(
-            var(--admin-dialog-header-action-inset)
-            + var(--admin-dialog-header-action-size)
-            + .85rem
-        )
-        var(--admin-dialog-content-inset)
-        var(--admin-dialog-content-inset);
-    text-align: left;
+.admin-detail-dialog__meta > div:not(:nth-child(3n + 1)) {
+    border-left: 1px solid var(--admin-line);
 }
 
-.admin-dialog--confirmation .fi-modal-header > div {
-    width: 100%;
+.admin-detail-dialog__meta > div:nth-child(3n),
+.admin-detail-dialog__meta > div:last-child {
+    padding-right: 0;
 }
 
-.admin-dialog--confirmation .fi-modal-heading {
-    margin-inline-end: 0 !important;
-    font-size: 1rem;
-    line-height: 1.3;
-    text-align: left;
+.admin-detail-dialog__meta > div:nth-child(n + 4) {
+    border-top: 1px solid var(--admin-line);
 }
 
-.admin-dialog--confirmation .fi-modal-description {
-    margin-top: .5rem;
+.admin-detail-dialog dt,
+.admin-detail-dialog__field > span {
+    color: var(--admin-muted);
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.admin-detail-dialog dd {
+    min-width: 0;
+    margin: .2rem 0 0;
+    overflow-wrap: anywhere;
+    color: var(--admin-text);
     font-size: .76rem;
-    line-height: 1.5;
-    text-align: left;
+    line-height: 1.45;
 }
 
+.admin-detail-dialog a {
+    color: inherit;
+    text-underline-offset: .16rem;
+}
+
+.admin-detail-dialog__sender {
+    display: grid;
+    gap: .08rem;
+}
+
+.admin-detail-dialog__sender strong {
+    font-weight: 620;
+}
+
+.admin-detail-dialog__context {
+    display: flex;
+    gap: .3rem;
+    margin: -.2rem 0 0;
+    align-items: baseline;
+    flex-wrap: wrap;
+    color: var(--admin-muted);
+    font-size: .7rem;
+    line-height: 1.45;
+}
+
+.admin-detail-dialog__field {
+    display: grid;
+    gap: .35rem;
+}
+
+.admin-detail-dialog__field p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--admin-text);
+    font-size: .82rem;
+    line-height: 1.65;
+    white-space: pre-wrap;
+}
+
+.admin-detail-dialog__field:first-of-type p {
+    font-size: .9rem;
+    font-weight: 620;
+    line-height: 1.45;
+}
+
+.admin-detail-dialog__link {
+    justify-self: start;
+    color: var(--admin-muted) !important;
+    font-size: .74rem;
+}
+
+/* Confirmations share the exact same first-row header geometry as every
+ * other dialog. Only their content density differs. */
 .admin-dialog--confirmation .fi-modal-content {
     font-size: .78rem;
     line-height: 1.5;
 }
 
-@media (max-width: 760px) {
+.admin-confirmation-content {
+    display: grid;
+    gap: .75rem;
+    min-width: 0;
+}
+
+.admin-confirmation-content__description {
+    margin: 0;
+    color: var(--admin-text);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 46rem) {
     :root {
-        --admin-dialog-viewport-gutter: 1rem;
         --admin-dialog-header-action-inset: .75rem;
         --admin-dialog-content-inset: 1rem;
     }
 
-    .admin-dialog--header-actions .fi-modal-header {
-        padding-inline-end: 6.75rem;
+}
+
+
+@media (max-width: 34rem) {
+    /* The original three-fact Viewer retains its single-column layout.
+     * Four-fact Viewers use the content-width responsive rules below. */
+    .admin-detail-dialog__meta:not(.admin-detail-dialog__meta--four) {
+        grid-template-columns: 1fr;
     }
 
-    .admin-dialog--header-actions:has(.admin-detail-dialog) .fi-modal-header {
-        padding: 0;
+    .admin-detail-dialog__meta:not(.admin-detail-dialog__meta--four) > div {
+        padding: .65rem 0;
+        border-left: 0 !important;
+        border-top: 0;
+        border-bottom: 1px solid var(--admin-line);
     }
 
-    .admin-dialog--confirmation .fi-modal-header {
-        padding:
-            calc(
-                var(--admin-dialog-header-action-inset)
-                + var(--admin-dialog-header-action-size)
-                + .75rem
-            )
-            var(--admin-dialog-content-inset)
-            var(--admin-dialog-content-inset);
+    .admin-detail-dialog__meta:not(.admin-detail-dialog__meta--four) > div:last-child {
+        border-bottom: 0;
+    }
+}
+
+/* Shared four-fact Viewer metadata variant. The modal size is owned by
+ * AdminDialogSize; the fact grid responds to the actual content width and
+ * never creates a fifth or wrapped phantom metric cell. */
+.admin-detail-dialog {
+    container-type: inline-size;
+}
+
+.admin-detail-dialog__meta--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-detail-dialog__meta--four > div:nth-child(n) {
+    padding: .75rem .85rem;
+    border: 0;
+}
+
+.admin-detail-dialog__meta--four > div:nth-child(4n + 1) {
+    padding-left: 0;
+}
+
+.admin-detail-dialog__meta--four > div:nth-child(4n) {
+    padding-right: 0;
+}
+
+.admin-detail-dialog__meta--four > div:not(:nth-child(4n + 1)) {
+    border-left: 1px solid var(--admin-line);
+}
+
+.admin-detail-dialog__meta--four > div:nth-child(n + 5) {
+    border-top: 1px solid var(--admin-line);
+}
+
+@container (max-width: 42rem) {
+    .admin-detail-dialog__meta--four {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .admin-detail-dialog__meta--four > div:nth-child(n) {
+        padding: .7rem .75rem;
+        border: 0;
+        border-bottom: 1px solid var(--admin-line);
+    }
+
+    .admin-detail-dialog__meta--four > div:nth-child(2n + 1) {
+        padding-left: 0;
+    }
+
+    .admin-detail-dialog__meta--four > div:nth-child(2n) {
+        padding-right: 0;
+        border-left: 1px solid var(--admin-line);
+    }
+
+    .admin-detail-dialog__meta--four > div:nth-last-child(-n + 2) {
+        border-bottom: 0;
+    }
+}
+
+@container (max-width: 25rem) {
+    .admin-detail-dialog__meta--four {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-detail-dialog__meta--four > div:nth-child(n) {
+        padding: .65rem 0;
+        border: 0;
+        border-bottom: 1px solid var(--admin-line);
+    }
+
+    .admin-detail-dialog__meta--four > div:last-child {
+        border-bottom: 0;
     }
 }
