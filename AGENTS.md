@@ -7,7 +7,7 @@ A chat assigned **“Du bist Refactor Worker N”** reads **this branch's `AGENT
 **Never patch around an architectural defect.** Find and fix the canonical owner, reuse shared primitives, update consumers, delete superseded paths/obsolete sources in the same change, preserve genuinely persistent database/history compatibility, and ask the user before contradicting accepted design. **No automatic whole-repository audits**, blanket manual reading, indefinite branch scanning or all-suite runs: work in finite complete slices, scope source to the owner and direct consumers and return an actionable result. This is required even if a lower-priority document suggests doing more. The user always has the final architectural decision.
 
 
-The current Refactor branch has an older application/documentation snapshot. **Syncing the current Dev source and canonical documentation is a separately requested, reviewed task for the assigned Refactor worker**; installing this roster and the role methods must not overwrite its existing source or create an unrequested refactor. Until that synchronization, the published Dev contracts are reference material, not proof that Refactor's older files have already been updated.
+The owner-authorized Org synchronization established the accepted Dev application/documentation baseline on Refactor on 3 December 2026. **Further synchronization is a separately requested, reviewed task**; installing a roster or the role methods must never overwrite active work or create an unrequested refactor. Recheck exact current source heads before a subsequent task.
 
 This is the **refactor** branch, used for carefully scoped **behavior-preserving** structural improvements. Do not mistake it for the direct `dev` working tree. The user has final authority over architecture, structural choices, scope, freezes, integration and release. When a refactor conflicts with the established architecture or accepted behavior, explain the conflict and ask before changing it.
 
@@ -27,6 +27,6 @@ Transfer only reviewed durable source in a guarded path-filtered commit on the d
 
 ## Safety
 
-Repository public: never publish server-plan/cost, IP/account/access instructions, credentials, host operations or private data. No obsolete Architecture Decision Record (ADR) files. Release and infrastructure ownership are covered by [release](docs/RELEASE.md) and [server boundary](docs/SERVER-OPERATIONS-BASELINE.md), not this workflow.
+Repository public: never publish server-plan/cost, IP/account/access instructions, credentials, host operations or private data. No obsolete Architecture Decision Record (ADR) files. Release and infrastructure ownership are covered by [release](docs/operations/release.md) and [server boundary](docs/operations/server-boundary.md), not this workflow.
 
 Start from the relevant [architecture](docs/ARCHITECTURE.md), [system contracts](docs/README.md) and actual current source; keep task notes short. Never claim tests, browser behavior or approval that was not performed. Commit with non-forced expected-head update and re-read concurrent changes.
