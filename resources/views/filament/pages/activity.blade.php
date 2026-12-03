@@ -718,12 +718,12 @@
                                         @if ($commit['parent_short_hash']) · parent {{ $commit['parent_short_hash'] }} @endif
                                     </small>
                                     <small class="admin-responsive-meta">
-                                        {{ $commit['actor'] }} · {{ $commit['restorable'] ? 'Restorable' : ($commit['legacy'] ? 'Metadata only' : 'Schema changed') }}
+                                        {{ $commit['actor'] }}, {{ $commit['snapshot_status_label'] }}
                                     </small>
                                 </td>
                                 <td class="activity-publication-cell activity-commit-col--publication admin-table__yield--compact">
                                     <span class="admin-status {{ $commit['restorable'] ? 'is-published' : '' }}">
-                                        {{ $commit['restorable'] ? 'Restorable' : ($commit['legacy'] ? 'Metadata only' : 'Schema changed') }}
+                                        {{ $commit['snapshot_status_label'] }}
                                     </span>
                                     <small>{{ \App\Domain\Content\RegionalFormats::adminNumber($commit['change_count']) }} changes · {{ \App\Domain\Content\RegionalFormats::adminNumber($commit['activity_count']) }} activities</small>
                                 </td>

@@ -33,8 +33,35 @@ SQL;
         THEN version_row.payload || jsonb_build_object('override_details_enabled', true, 'override_defaults_enabled', true)
         ELSE version_row.payload END)";
 
-    /** @var array<int, bool> */
-    private array $compatibleHistoricalCheckpoints = [];
+    // Fingerprints of deployed source schemas, including their original
+    // PostgreSQL column positions. Do not recalculate them from restored tables.
+    private const SEPTEMBER_BACKFILL = '46f79bbb00382f343fdb26b65a8a78b3bb429c594f2809c50f5984eedde6e90b';
+
+    private const SEPTEMBER_HOME = '4cb0b8a47b718a772fd4a5460c0a7fe79a620b31dcb2d65597241dc989309ce7';
+
+    private const NOVEMBER_HERO = '091a736a8781694c834d2bfc3164b9c908f94cf60c124a33f455bf7fb9452946';
+
+    private const NOVEMBER_LIVE = 'd9aef7be0b6ac32953473d7458350f0cc9300a3e1b0959531f50d1849b485029';
+
+    private const NOVEMBER_PROJECTION_TARGET = '77e325bd7b76a2b00c795106e5ff12f9a92bb7f3b710568bd4ad93e2a5fe0b97';
+
+    // 7cb1abf57. The backfilled initial checkpoint used this same hash
+    // sequence while retaining CV rows outside the checkpoint digest.
+    private const SEPTEMBER_TABLES = [
+        'artwork_categories', 'artworks', 'artwork_media', 'media_assets', 'media_variants',
+        'site_sections', 'custom_page_settings', 'journal_settings', 'journal_entry_media',
+        'home_presentation_settings', 'exhibitions', 'exhibition_media', 'blog_posts',
+        'public_content_settings', 'redirects',
+    ];
+
+    // 4b308ebcd through the introduction of Custom Page modules. Empty
+    // tables still contribute a marker and therefore belong in this list.
+    private const NOVEMBER_TABLES = [
+        'artwork_categories', 'artworks', 'artwork_media', 'media_assets', 'media_variants',
+        'site_sections', 'custom_page_settings', 'journal_settings', 'journal_entry_media',
+        'gallery_hero_settings', 'exhibitions', 'exhibition_media', 'blog_posts',
+        'public_content_settings', 'redirects',
+    ];
 
     public function __construct(
         private readonly AdminAuditService $audit,
@@ -63,7 +90,7 @@ SQL;
         }
 
         $snapshotHash = $this->snapshotHash('public');
-        $schemaHash = $this->schemaHash();
+        $schemaHash = $this->semanticSchemaHash();
         $parentHash = $parent?->getAttribute('hash');
         $sourceHash = $source?->getAttribute('hash');
         $publishedAt = $checkpoint->getAttribute('published_at');
@@ -208,29 +235,45 @@ SQL;
 
     public function isRestorable(PublicationCheckpoint $checkpoint): bool
     {
+        return $this->checkpointStatus($checkpoint) === 'restorable';
+    }
+
+    public function checkpointStatus(PublicationCheckpoint $checkpoint): string
+    {
         if (! (bool) $checkpoint->getAttribute('snapshot_available')) {
-            return false;
+            return 'snapshot_unavailable';
         }
 
         $schemaHash = $checkpoint->getAttribute('schema_hash');
-
-        if (! is_string($schemaHash)) {
-            return false;
+        $tables = match ($schemaHash) {
+            self::SEPTEMBER_BACKFILL, self::SEPTEMBER_HOME => self::SEPTEMBER_TABLES,
+            self::NOVEMBER_HERO, self::NOVEMBER_LIVE => self::NOVEMBER_TABLES,
+            default => PublicationSnapshot::TABLES,
+        };
+        $backfilled = $schemaHash === self::SEPTEMBER_BACKFILL
+            && $checkpoint->getAttribute('operation') === 'initial';
+        if (! $this->originalSnapshotHashValid($checkpoint, $tables, $backfilled ? ['cv_entries'] : [])) {
+            return 'invalid_snapshot';
         }
 
-        if (hash_equals($schemaHash, $this->schemaHash())) {
-            return $this->originalSnapshotHashValid($checkpoint);
+        if ($backfilled) {
+            return 'inspect_only_home_with_unhashed_cv';
+        }
+        if ($schemaHash === self::SEPTEMBER_HOME) {
+            return 'inspect_only_retired_home';
+        }
+        if ($this->hasCurrentSchema($checkpoint)) {
+            return 'restorable';
         }
 
-        // Historical snapshots are immutable. Only verified source-era
-        // schemas with known, lossless domain cutovers may be restored.
         return $this->isCompatibleHistoricalCheckpoint($checkpoint)
             && (! $this->hasOldArtworkDates($checkpoint)
                 || $this->historicalArtworkDatesValid((int) $checkpoint->getKey()))
             && (! $this->hasOldExhibitionDates($checkpoint)
                 || $this->historicalExhibitionDatesValid($checkpoint))
             && $this->historicalMediaVariantsValid((int) $checkpoint->getKey())
-            && $this->originalSnapshotHashValid($checkpoint);
+            ? 'restorable'
+            : 'unsupported_schema';
     }
 
     /**
@@ -297,12 +340,19 @@ SQL;
         ]);
     }
 
+    /** Legacy physical fingerprint used by the published media variant migration. */
     public function schemaHash(): string
     {
-        return $this->schemaHashForExhibitionColumn(false);
+        return $this->fingerprintSchema($this->schemaColumns(), true);
     }
 
-    private function schemaHashForExhibitionColumn(bool $historicalTimestamp): string
+    public function semanticSchemaHash(): string
+    {
+        return $this->fingerprintSchema($this->schemaColumns());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function schemaColumns(): array
     {
         $rows = DB::table('information_schema.columns')
             ->where('table_schema', 'public')
@@ -325,19 +375,115 @@ SQL;
                 'is_generated',
             ]);
 
-        return hash('sha256', json_encode(
-            $rows->map(static function (object $row) use ($historicalTimestamp): array {
-                $column = (array) $row;
-                if ($historicalTimestamp && $row->table_name === 'exhibitions' && $row->column_name === 'vernissage_at') {
-                    $column['data_type'] = 'timestamp with time zone';
-                    $column['udt_name'] = 'timestamptz';
-                    $column['datetime_precision'] = 6;
-                }
+        return $rows->map(static fn (object $row): array => (array) $row)->all();
+    }
 
-                return $column;
-            })->all(),
-            JSON_THROW_ON_ERROR,
+    private function fingerprintSchema(array $columns, bool $physicalOrdinals = false): string
+    {
+        if (! $physicalOrdinals) {
+            $positions = [];
+            foreach ($columns as &$column) {
+                // A logical dump drops holes left by deleted columns.
+                $table = $column['table_name'];
+                $positions[$table] = ($positions[$table] ?? 0) + 1;
+                $column['ordinal_position'] = $positions[$table];
+            }
+        }
+
+        return hash('sha256', json_encode($columns, JSON_THROW_ON_ERROR));
+    }
+
+    private function matchesKnownColumnTransition(string $hash): bool
+    {
+        $columns = $this->schemaColumns();
+        $without = static fn (array $columns, string $table, array $names): array => array_values(array_filter(
+            $columns,
+            static fn (array $column): bool => $column['table_name'] !== $table
+                || ! in_array($column['column_name'], $names, true),
         ));
+        $withoutOverrides = $without($columns, 'exhibitions', ['override_details_enabled', 'override_defaults_enabled']);
+        $timestamp = $columns;
+        foreach ($timestamp as &$column) {
+            if ($column['table_name'] === 'exhibitions' && $column['column_name'] === 'vernissage_at') {
+                $column['data_type'] = 'timestamp with time zone';
+                $column['udt_name'] = 'timestamptz';
+                $column['datetime_precision'] = 6;
+            }
+        }
+        unset($column);
+        if (hash_equals($hash, $this->fingerprintSchema($timestamp, true))) {
+            return true;
+        }
+
+        // Recreate the predecessor of the partial-date and override migrations.
+        // Match the complete typed signature, not missing keys in a payload.
+        $dates = $withoutOverrides;
+        $dateText = null;
+        $lastExhibitionColumn = null;
+        foreach ($dates as $index => &$column) {
+            if ($column['table_name'] !== 'exhibitions') {
+                continue;
+            }
+            $lastExhibitionColumn = $index;
+            if ($column['column_name'] === 'starts_on') {
+                $dateText = array_replace($column, [
+                    'column_name' => 'date_text', 'character_maximum_length' => 160,
+                ]);
+            }
+            if (in_array($column['column_name'], ['starts_on', 'ends_on'], true)) {
+                $column['data_type'] = 'date';
+                $column['udt_name'] = 'date';
+                $column['datetime_precision'] = 0;
+                $column['character_maximum_length'] = null;
+            }
+        }
+        unset($column);
+        $predecessors = [$timestamp, $withoutOverrides, $without($columns, 'artworks', ['description_enabled'])];
+        if ($dateText !== null) {
+            array_splice($dates, $lastExhibitionColumn + 1, 0, [$dateText]);
+            $predecessors[] = $dates;
+        }
+        // A pre-retirement capture can still carry the original media
+        // profile after the published migration replaces the active column.
+        $profile = null;
+        $afterDigest = null;
+        $afterVariants = null;
+        foreach ($columns as $index => $column) {
+            if ($column['table_name'] !== 'media_variants') {
+                continue;
+            }
+            $afterVariants = $index + 1;
+            if ($column['column_name'] === 'mime_type') {
+                $profile = array_replace($column, ['column_name' => 'transform_profile']);
+            }
+            if ($column['column_name'] === 'sha256') {
+                $afterDigest = $index + 1;
+            }
+        }
+        if ($profile !== null && $afterDigest !== null) {
+            foreach ([$afterDigest, $afterVariants] as $position) {
+                $withProfile = $columns;
+                array_splice($withProfile, $position, 0, [$profile]);
+                $predecessors[] = $withProfile;
+            }
+        }
+        foreach ($predecessors as $predecessor) {
+            if (hash_equals($hash, $this->fingerprintSchema($predecessor))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function hasCurrentSchema(PublicationCheckpoint $checkpoint): bool
+    {
+        $hash = (string) $checkpoint->getAttribute('schema_hash');
+
+        $columns = $this->schemaColumns();
+
+        return hash_equals($hash, $this->fingerprintSchema($columns))
+            || hash_equals($hash, $this->fingerprintSchema($columns, true));
     }
 
     public function snapshotHash(string $schema): string
@@ -394,7 +540,7 @@ SQL;
         if ($this->hasOldExhibitionDates($checkpoint)) {
             $this->projectRestoredExhibitionDates($checkpoint);
         }
-        if (! hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+        if (! $this->hasCurrentSchema($checkpoint)) {
             $this->canonicalizeRestoredCustomPageSettings();
         }
     }
@@ -412,24 +558,23 @@ SQL;
         );
 
         foreach ($rows as $row) {
-            $blocks = $row->blocks ?? null;
-            if (is_string($blocks)) {
-                $blocks = json_decode($blocks, true, 512, JSON_THROW_ON_ERROR);
+            $blocks = json_decode($row->blocks, true, 512, JSON_THROW_ON_ERROR);
+            $canonical = $this->projectCustomPageBlocks($blocks, (int) $row->id, $videoIds);
+            if ($canonical !== $blocks) {
+                DB::statement(
+                    'UPDATE public.custom_page_settings SET blocks = ?::jsonb WHERE id = ?',
+                    [json_encode($canonical, JSON_THROW_ON_ERROR), (int) $row->id],
+                );
             }
-
-            $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
-                HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id])),
-                (int) $row->id,
-            );
-            if ($canonical === $blocks) {
-                continue;
-            }
-
-            DB::statement(
-                'UPDATE public.custom_page_settings SET blocks = ?::jsonb WHERE id = ?',
-                [json_encode($canonical, JSON_THROW_ON_ERROR), (int) $row->id],
-            );
         }
+    }
+
+    private function projectCustomPageBlocks(mixed $blocks, int $settingsId, array $videoIds): mixed
+    {
+        return HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+            HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id])),
+            $settingsId,
+        );
     }
 
     private function replaceWorkingFromSchema(string $schema): void
@@ -491,9 +636,34 @@ SQL;
             }
 
             $payload = $this->versionPayloadExpression($checkpoint, $table);
+            $target = "SELECT (jsonb_populate_record(NULL::{$schema}.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?";
+            $bindings = [(int) $checkpoint->getKey(), $table];
+            if ($table === 'custom_page_settings' && ! $this->hasCurrentSchema($checkpoint)) {
+                $rows = DB::select(
+                    "SELECT {$payload}::text AS payload FROM publication_version_rows AS version_row WHERE publication_checkpoint_id = ? AND table_name = ?",
+                    $bindings,
+                );
+                $videoIds = DB::table('publication_version_rows')
+                    ->where('publication_checkpoint_id', $checkpoint->getKey())
+                    ->where('table_name', 'media_assets')
+                    ->whereIn('payload->mime_type', MediaTypePolicy::VIDEO_MIME_TYPES)
+                    ->pluck('row_key')->flip()->all();
+                $records = array_map(function (object $row) use ($videoIds): object {
+                    $record = json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR);
+                    $blocks = json_decode($row->payload, true, 512, JSON_THROW_ON_ERROR)['blocks'];
+                    $projected = $this->projectCustomPageBlocks($blocks, (int) $record->id, $videoIds);
+                    if ($projected !== $blocks) {
+                        $record->blocks = $projected;
+                    }
+
+                    return $record;
+                }, $rows);
+                $target = "SELECT * FROM jsonb_populate_recordset(NULL::{$schema}.{$table}, ?::jsonb)";
+                $bindings = [json_encode($records, JSON_THROW_ON_ERROR)];
+            }
             $row = DB::selectOne(
-                "WITH target AS (SELECT (jsonb_populate_record(NULL::{$schema}.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?) SELECT COUNT(*)::int AS aggregate FROM {$schema}.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
-                [(int) $checkpoint->getKey(), $table],
+                "WITH target AS ({$target}) SELECT COUNT(*)::int AS aggregate FROM {$schema}.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
+                $bindings,
             );
             $differences[$table] = (int) ($row->aggregate ?? 0);
         }
@@ -508,11 +678,11 @@ SQL;
      */
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
-        if (hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+        if ($this->hasCurrentSchema($checkpoint)) {
             return 'version_row.payload';
         }
 
-        return match ($table) {
+        $payload = match ($table) {
             // Historical snapshots have no individual Artwork override.
             // A missing override uses the Gallery's published defaults.
             'artworks' => '(('.($this->hasOldArtworkDates($checkpoint)
@@ -531,7 +701,6 @@ END) || jsonb_build_object(
     'artwork_information', COALESCE(version_row.payload->'artwork_information', 'null'::jsonb),
     'media_viewer_enabled', COALESCE(version_row.payload->'media_viewer_enabled', 'true'::jsonb),
     'artwork_pages_enabled', COALESCE(version_row.payload->'artwork_pages_enabled', 'true'::jsonb),
-    'viewer_zoom_enabled', COALESCE(version_row.payload->'viewer_zoom_enabled', 'true'::jsonb),
     'viewer_navigation_enabled', COALESCE(version_row.payload->'viewer_navigation_enabled', 'true'::jsonb)
 )) - 'show_on_home'
 SQL,
@@ -600,6 +769,32 @@ SQL,
                 .($this->hasOldExhibitionDates($checkpoint) ? " - 'date_text'" : ''),
             default => 'version_row.payload',
         };
+
+        $era = $checkpoint->getAttribute('schema_hash');
+        if (! in_array($era, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)) {
+            return $payload;
+        }
+
+        return match ($table) {
+            'artwork_categories' => "({$payload} - 'artwork_divider' - 'viewer_zoom_enabled')",
+            'site_sections' => "({$payload} || jsonb_build_object('content_heading_mode',
+                CASE WHEN (version_row.payload->>'content_heading_enabled')::boolean THEN 'show' ELSE 'inherit' END))",
+            'public_content_settings' => "({$payload} || jsonb_build_object(
+                'page_heading_enabled', false, 'page_heading_alignment', 'left', 'page_heading_divider', 'none'
+            )".($era === self::NOVEMBER_HERO
+                ? " || jsonb_build_object('time_format', '24', 'time_zone', 'UTC')"
+                : '').')',
+            'exhibitions' => "({$payload} - 'position' - 'show_vernissage' || jsonb_build_object(
+                'custom_page_module_id', NULL, 'description_enabled',
+                COALESCE(btrim(version_row.payload->>'description') <> '', false)))",
+            'journal_settings' => "({$payload} || jsonb_build_object(
+                'custom_page_module_id', NULL, 'default_image_viewer_enabled', false,
+                'default_video_controls_enabled', true, 'default_settings_enabled', true))",
+            'blog_posts', 'gallery_hero_settings' => "({$payload} || jsonb_build_object('custom_page_module_id', NULL))",
+            'custom_page_settings' => "({$payload} || jsonb_build_object(
+                'component_heading_enabled', false, 'component_heading_alignment', 'left', 'component_heading_divider', 'none'))",
+            default => $payload,
+        };
     }
 
     /**
@@ -610,61 +805,15 @@ SQL,
     private function isCompatibleHistoricalCheckpoint(PublicationCheckpoint $checkpoint): bool
     {
         $id = (int) $checkpoint->getKey();
-        if (array_key_exists($id, $this->compatibleHistoricalCheckpoints)) {
-            return $this->compatibleHistoricalCheckpoints[$id];
-        }
-
-        // The old Home presentation table is intentionally retired. A
-        // historical checkpoint remains readable, but cannot be restored
-        // into the new Page Type and Gallery Hero schema without data loss.
-        if (DB::table('publication_version_rows')
-            ->where('publication_checkpoint_id', $id)
-            ->where('table_name', 'home_presentation_settings')
-            ->exists()) {
-            return $this->compatibleHistoricalCheckpoints[$id] = false;
+        $schemaHash = (string) $checkpoint->getAttribute('schema_hash');
+        $knownTransition = in_array($schemaHash, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)
+            ? hash_equals(self::NOVEMBER_PROJECTION_TARGET, $this->semanticSchemaHash())
+            : $this->matchesKnownColumnTransition($schemaHash);
+        if (! $knownTransition) {
+            return false;
         }
 
         try {
-            // A different schema hash alone is never sufficient: there
-            // must be real evidence of at least one specifically supported
-            // source-era transformation in this checkpoint's stored rows.
-            $knownCutover = DB::table('publication_version_rows AS version_row')
-                ->where('publication_checkpoint_id', $id)
-                ->where(static function ($query): void {
-                    $query->where(static function ($rows): void {
-                        $rows->where('table_name', 'artworks')
-                            ->whereRaw("(jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override') OR NOT jsonb_exists(payload, 'description_enabled'))");
-                    })->orWhere(static function ($rows): void {
-                        $rows->where('table_name', 'exhibitions')
-                            ->whereRaw("(jsonb_exists(payload, 'date_text') OR ".self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING.')');
-                    })->orWhere(static function ($rows): void {
-                        $rows->where('table_name', 'artwork_categories')
-                            ->whereRaw("(NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home'))");
-                    })->orWhere(static function ($rows): void {
-                        $rows->where('table_name', 'site_sections')
-                            ->whereRaw("(NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate'))");
-                    })->orWhere(static function ($rows): void {
-                        $rows->where('table_name', 'media_variants')
-                            ->whereRaw("jsonb_exists(payload, 'transform_profile')");
-                    })->orWhere(static function ($rows): void {
-                        $rows->where('table_name', 'public_content_settings')
-                            ->whereRaw("(jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled'))");
-                    });
-                })
-                ->exists();
-
-            // The final Vernissage migration changed only this column's
-            // PostgreSQL type. Its JSON payload and all other columns remain
-            // identical, so verify that exact predecessor schema fingerprint.
-            $knownCutover = $knownCutover || hash_equals(
-                (string) $checkpoint->getAttribute('schema_hash'),
-                $this->schemaHashForExhibitionColumn(true),
-            );
-
-            if (! $knownCutover) {
-                return $this->compatibleHistoricalCheckpoints[$id] = false;
-            }
-
             $columns = DB::table('information_schema.columns')
                 ->where('table_schema', 'public')
                 ->whereIn('table_name', PublicationSnapshot::TABLES)
@@ -676,7 +825,7 @@ SQL,
             foreach (PublicationSnapshot::TABLES as $table) {
                 $current = $columns->get($table);
                 if ($current === null) {
-                    return $this->compatibleHistoricalCheckpoints[$id] = false;
+                    return false;
                 }
 
                 $names = $current->pluck('column_name')
@@ -696,8 +845,9 @@ SQL,
                 }
             }
 
-            $projectedPayload = '(CASE '.implode(' ', $projectionCases).
-                ' ELSE version_row.payload END)';
+            $projectedPayload = $projectionCases === []
+                ? 'version_row.payload'
+                : '(CASE '.implode(' ', $projectionCases).' ELSE version_row.payload END)';
 
             $shape = DB::selectOne(
                 'WITH expected(table_name, column_names) AS (VALUES '.implode(', ', $expected).")
@@ -715,10 +865,9 @@ SQL,
                 [$id],
             );
 
-            return $this->compatibleHistoricalCheckpoints[$id]
-                = (int) ($shape->invalid ?? -1) === 0;
+            return (int) ($shape->invalid ?? -1) === 0;
         } catch (\Throwable) {
-            return $this->compatibleHistoricalCheckpoints[$id] = false;
+            return false;
         }
     }
 
@@ -894,7 +1043,7 @@ SQL, [$checkpointId]);
     }
 
     /** Verify immutable original rows against the hash captured before migration. */
-    private function originalSnapshotHashValid(PublicationCheckpoint $checkpoint): bool
+    private function originalSnapshotHashValid(PublicationCheckpoint $checkpoint, array $tables, array $inspectOnlyTables): bool
     {
         $expected = $checkpoint->getAttribute('snapshot_hash');
         if (! is_string($expected) || strlen($expected) !== 64) {
@@ -906,12 +1055,12 @@ SQL, [$checkpointId]);
             // must never be accepted as part of a restorable checkpoint.
             if (DB::table('publication_version_rows')
                 ->where('publication_checkpoint_id', $checkpoint->getKey())
-                ->whereNotIn('table_name', PublicationSnapshot::TABLES)
+                ->whereNotIn('table_name', [...$tables, ...$inspectOnlyTables])
                 ->exists()) {
                 return false;
             }
             $hash = hash_init('sha256');
-            foreach (PublicationSnapshot::TABLES as $table) {
+            foreach ($tables as $table) {
                 hash_update($hash, "table:{$table}\n");
                 foreach (DB::table('publication_version_rows')
                     ->where('publication_checkpoint_id', $checkpoint->getKey())
