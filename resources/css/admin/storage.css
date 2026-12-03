@@ -46,7 +46,6 @@
     --storage-target-8: #8f6d5b;
 }
 
-.admin-storage__visual-main,
 .admin-storage__capacity-group,
 .admin-storage__distribution,
 .admin-storage__upload {
@@ -55,11 +54,6 @@
     min-height: 0;
 }
 
-.admin-storage__visual-main {
-    display: grid;
-    height: 100%;
-    align-items: stretch;
-}
 
 .admin-storage__capacity-group,
 .admin-storage__distribution,
@@ -95,36 +89,42 @@
     left: var(--admin-stage-pane-space);
 }
 
-.admin-storage__capacity-group::after {
-    display: block;
-    min-height: var(--admin-stage-orbit-caption-reserve);
-    grid-row: 2;
-    content: "";
-}
-
 .admin-storage__capacity-group > .admin-storage-capacity {
     grid-row: 1;
 }
 
-/* Storage is Upload | Capacity | Distribution. Internal pane breathing belongs
- * here; the shared Stage owns only the outer thirds and divider axes. */
+.admin-storage__capacity-actions {
+    display: flex;
+    min-width: 0;
+    min-height: var(--admin-stage-orbit-caption-reserve);
+    grid-row: 2;
+    gap: .2rem;
+    align-self: end;
+    align-items: center;
+    justify-self: stretch;
+    justify-content: center;
+}
+
+
+/* Storage is one exact Stage triptych: Upload | Capacity | Distribution.
+ * Each direct pane owns only the same one-cell inset used by the metric row. */
 .admin-storage__upload {
     padding-right: var(--admin-stage-pane-space);
 }
 
-.admin-storage__visual-main > .admin-storage__capacity-group {
+.admin-storage__capacity-group {
     padding-right: var(--admin-stage-pane-space);
     padding-left: var(--admin-stage-pane-space);
 }
 
-.admin-storage__visual-stage > .admin-storage__distribution {
+.admin-storage__distribution {
     padding-right: 0;
     padding-left: var(--admin-stage-pane-space);
 }
 
 .admin-storage__distribution {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     gap: .55rem;
     align-content: stretch;
     overflow: visible;
@@ -366,16 +366,6 @@
     color: var(--admin-accent-strong);
 }
 
-.admin-storage__reclaim-footer {
-    display: flex;
-    min-width: 0;
-    gap: .12rem;
-    padding-top: .4rem;
-    align-items: center;
-    justify-content: flex-start;
-    border-top: 1px solid var(--admin-line);
-}
-
 .admin-storage__reclaim-control {
     display: inline-flex;
     min-width: 0;
@@ -395,7 +385,7 @@
     width: min(100%, var(--admin-stage-orbit-size));
     min-width: 0;
     min-height: 0;
-    height: var(--admin-stage-orbit-size);
+    height: auto;
     max-height: 100%;
     aspect-ratio: 1;
     margin: auto;
@@ -477,111 +467,37 @@
     display: none;
 }
 
-.admin-storage-capacity.is-compact[data-admin-viz="storage-capacity"] {
-    --storage-fallback-ring-width: 1.15rem;
-    width: min(100%, 9.5rem);
-    height: 9.5rem;
-}
-
 .admin-storage .media-workspace__library {
     --media-task-surface-header-height: 2.25rem;
 }
 
-.admin-storage .media-workspace__table .admin-action {
-    gap: .28rem;
-}
-
-/* Search owns the first two metric cells. The remaining four cells use fine
- * subtracks so heterogeneous filters can take efficient widths instead of one
- * full cell each. Selection owns the final half-cell; its fixed inner selection
- * rail therefore remains aligned with the trailing table checkboxes. */
+/* Storage toolbar composition is owned by the shared
+ * admin-data-controls--dashboard-responsive contract. View is a normal shared
+ * action cluster: labels remain visible on Wide and collapse with every other
+ * editorial action at the common Compact state. */
 .admin-storage .media-workspace__controls {
-    display: grid;
-    grid-template-columns: repeat(72, minmax(0, 1fr));
-    gap: .35rem;
     padding-top: 0;
     padding-bottom: var(--admin-section-gap);
-    align-items: end;
     border-bottom: 0;
 }
 
-.admin-storage .media-workspace__controls > * {
-    width: 100%;
-    min-width: 0 !important;
-}
-
-.admin-storage .media-workspace__controls > :nth-child(1) { grid-column: span 24; }
-.admin-storage .media-workspace__controls > :nth-child(2) { grid-column: span 7; }
-.admin-storage .media-workspace__controls > :nth-child(3) { grid-column: span 6; }
-.admin-storage .media-workspace__controls > :nth-child(4) { grid-column: span 7; }
-.admin-storage .media-workspace__controls > :nth-child(5) { grid-column: span 9; }
-
-.admin-storage .media-workspace__controls > .admin-data-controls__utility {
-    display: contents;
-}
-
-.admin-storage .media-workspace__controls > .admin-data-controls__utility > :nth-child(1) { grid-column: span 5; }
-.admin-storage .media-workspace__controls > .admin-data-controls__utility > :nth-child(2) { grid-column: span 8; }
-.admin-storage .media-workspace__controls > .admin-data-controls__utility > :nth-child(3) { grid-column: span 6; }
-
-.admin-storage .media-workspace__controls .admin-data-field select,
-.admin-storage .media-workspace__controls .admin-data-field input {
-    padding-inline: .35rem;
-}
-
-.admin-storage .media-workspace__controls .admin-data-field select {
-    white-space: nowrap;
-}
-
-.admin-storage .media-workspace__controls .admin-data-control-group > .admin-action,
-.admin-storage .media-workspace__multi-action-anchor,
-.admin-storage .media-workspace__selection-trigger,
-.admin-storage .media-workspace__view-options {
-    width: 100%;
-    min-width: 0;
-}
-
-.admin-storage .media-workspace__view-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: .12rem;
-}
-
-.admin-storage .media-workspace__view-option {
-    width: 100%;
-}
-
-/* Storage owns only its compact label treatment; the shared table contract
- * owns the terminal selected-count/checkbox axis. */
-.admin-storage .media-workspace__selection-trigger {
-    padding-left: .35rem;
-    text-align: left;
-}
-
-.admin-storage .media-workspace__selection-trigger .admin-action__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-/* Six-cell table contract: the first two metric cells are Preview + Media,
- * the middle two cells follow the same 72-subtrack starts as the Storage
- * filters (Type, Size, Usage/Used in, Status), and Actions begins exactly at
- * 4/6. Selection keeps the shared fixed trailing checkbox rail. */
+/* The trailing Actions + Selection rails follow the shared action contract.
+ * Status reserves room for complete labels; Media absorbs the remaining
+ * width in both List and Dense modes, without a parallel fixed-width rule. */
 .admin-storage .media-workspace__table {
-    min-width: 70rem;
+    --admin-row-actions-width: var(--admin-row-actions-four-static-width);
+    min-width: 0;
+    max-width: 100%;
     table-layout: fixed;
 }
 
 .admin-storage .media-workspace__col-preview { width: 5.555556%; }
-.admin-storage .media-workspace__col-media { width: 27.777777%; }
-.admin-storage .media-workspace__table-wrap.is-dense .media-workspace__col-media { width: 33.333333%; }
+.admin-storage .media-workspace__col-media { width: auto; }
 .admin-storage .media-workspace__col-type { width: 9.722222%; }
 .admin-storage .media-workspace__col-size { width: 8.333333%; }
 .admin-storage .media-workspace__col-usage { width: 9.722222%; }
-.admin-storage .media-workspace__col-status { width: 5.555556%; }
-.admin-storage .media-workspace__col-actions { width: calc(33.333333% - 2.5rem); }
+.admin-storage .media-workspace__col-status { width: 7.5rem; }
+.admin-storage .media-workspace__col-actions { width: calc(var(--admin-row-actions-four-static-width) + .5rem); }
 .admin-storage .media-workspace__col-selection { width: 2.5rem; }
 
 .admin-storage .media-workspace__identity,
@@ -590,112 +506,9 @@
     max-width: 100%;
 }
 
-.admin-storage .media-workspace__actions {
+.admin-storage .media-workspace__actions,
+.admin-storage .media-workspace__actions-head {
     width: auto;
-    padding-inline: .2rem !important;
-}
-
-.admin-storage .media-workspace__row-actions {
-    display: grid !important;
-    width: 100%;
-    min-width: 0;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-    align-items: center;
-}
-
-.admin-storage .media-workspace__row-actions .admin-action {
-    display: inline-flex;
-    width: auto;
-    min-width: 0;
-    padding-inline: .35rem;
-    gap: .28rem;
-    align-items: center;
-    justify-self: center;
-    justify-content: center;
-    overflow: hidden;
-    text-align: center;
-}
-
-.admin-storage .media-workspace__row-actions .admin-action__icon {
-    width: 1rem;
-    min-width: 1rem;
-}
-
-.admin-storage .media-workspace__row-actions .admin-action__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-@media (max-width: 1180px) {
-    .admin-storage .media-workspace__controls {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: .65rem;
-    }
-
-    .admin-storage .media-workspace__controls > :nth-child(1) { grid-column: span 2; }
-    .admin-storage .media-workspace__controls > :nth-child(n + 2):not(.admin-data-controls__utility) { grid-column: span 1; }
-    .admin-storage .media-workspace__controls > .admin-data-controls__utility {
-        display: contents;
-    }
-    .admin-storage .media-workspace__controls > .admin-data-controls__utility > * {
-        grid-column: span 1;
-    }
-
-    .admin-storage__distribution-columns,
-    .admin-storage__target-row {
-        grid-template-columns: minmax(7rem, 1fr) 2.35rem minmax(3rem, .62fr) 4.2rem;
-        gap: .4rem;
-    }
-
-    .admin-storage .media-workspace__row-actions .admin-action__label {
-        display: none;
-    }
-
-    .admin-storage .media-workspace__row-actions .admin-action {
-        justify-self: center;
-        justify-content: center;
-    }
-}
-
-@media (max-width: 760px) {
-    .admin-storage__visual-stage > .admin-storage__visual-main {
-        height: auto !important;
-    }
-
-    .admin-storage__capacity-group,
-    .admin-storage__distribution,
-    .admin-storage__upload {
-        height: var(--admin-visual-stage-height);
-        padding-top: var(--admin-section-gap);
-        padding-bottom: var(--admin-section-gap);
-    }
-
-    .admin-storage__capacity-group,
-    .admin-storage__distribution,
-    .admin-storage__upload {
-        padding-right: 0;
-        padding-left: 0;
-    }
-
-    .admin-storage-capacity[data-admin-viz="storage-capacity"] {
-        width: min(100%, var(--admin-stage-orbit-size));
-    }
-
-    .admin-storage__dropzone.media-workspace__dropzone {
-        min-height: 12rem;
-    }
-
-    .admin-storage .media-workspace__controls {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-storage .media-workspace__controls > :nth-child(n):not(.admin-data-controls__utility),
-    .admin-storage .media-workspace__controls > .admin-data-controls__utility > * {
-        grid-column: 1;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {

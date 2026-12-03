@@ -6,14 +6,17 @@
 
 :root {
     --admin-stage-divider-inset: .25rem;
+    --admin-stage-header-height: 2rem;
+    --admin-stage-header-gap: .45rem;
+    --admin-stage-field-gap: calc(2 * var(--admin-stage-header-gap));
+    --admin-stage-scroll-fade: 1rem;
     --admin-stage-pane-space: var(--admin-section-gap);
-    --admin-stage-orbit-size: clamp(12rem, 20vw, 17.5rem);
+    --admin-stage-orbit-size: 18.5rem;
     --admin-stage-orbit-caption-reserve: 2.28125rem;
     --admin-stage-orbit-gap: .35rem;
 }
 
-.admin-visual-stage,
-.admin-dashboard__overview {
+.admin-visual-stage {
     position: relative;
     box-sizing: border-box;
     height: var(--admin-visual-stage-height);
@@ -21,11 +24,123 @@
     margin-top: var(--admin-section-space);
 }
 
+/* One editor/preview frame, also used by schema-backed General after its
+ * structural Filament wrappers are flattened. */
+.admin-visual-stage--editor-preview {
+    --admin-stage-divider-axis: 50%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+}
+.admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]) {
+    --admin-stage-divider-axis: 66.666667%;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.admin-visual-stage--editor-preview :is(
+    .admin-visual-stage__editor-pane,
+    .admin-visual-stage__preview-pane
+) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    padding-block: var(--admin-stage-divider-inset);
+}
+.admin-visual-stage--editor-preview .admin-visual-stage__editor-pane {
+    grid-column: 1;
+    padding-right: var(--admin-stage-pane-space);
+}
+.admin-visual-stage--editor-preview .admin-visual-stage__preview-pane {
+    grid-column: 2;
+    padding-left: var(--admin-stage-pane-space);
+}
+.admin-visual-stage__preview-pane > .admin-live-preview {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: var(--admin-stage-header-gap);
+}
+
+/* Stage form scrollports stay bounded and independently scrollable.
+ * The native MediaAssetPicker and Help use the browser's top layer; simple
+ * Selects use their native popup, while Filament searchable Selects rely
+ * on viewport-fixed positioning. Never solve a clipped popup by allowing
+ * the Stage scrollport to overflow or escalating its z-index.
+ * The accepted Hero scroll-edge fade belongs to every shared field scrollport.
+ * The opaque border-box minus padding-box layer retains the native scrollbar
+ * gutter; its width is determined by the browser, not a feature CSS constant.
+ * Disable the mask completely while a fixed-position Select is open. */
+.admin-visual-stage__field-scroll {
+    mask:
+        linear-gradient(to bottom, #000 calc(100% - var(--admin-stage-scroll-fade)), transparent) padding-box,
+        linear-gradient(#000, #000) padding-box,
+        linear-gradient(#000, #000) border-box;
+    mask-composite: add, exclude, add;
+}
+
+.admin-visual-stage__field-scroll:has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger)),
+.admin-visual-stage__field-scroll:has(select:open) {
+    mask: none;
+}
+
+/* Editor Stage forms share one native, restrained scrollbar. Keep the
+ * form's scrollport bounded and its width stable as fields are expanded.
+ * Other Stage panes and the Admin shell retain their own scroll policy. */
+.admin-visual-stage__editor-pane .admin-visual-stage__field-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--admin-stage-field-gap) .1rem 1.5rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--admin-muted) 40%, transparent) transparent;
+    scrollbar-gutter: stable;
+}
+
+/* Ordinary form rows share their spacing at every schema nesting level.
+ * Intrinsic compound controls (option panels, fields and their internal
+ * schemas) retain their own component geometry. */
+.admin-visual-stage__field-scroll .fi-sc.fi-sc-has-gap:not(:where(.admin-option-panel *, .fi-fo-field *)) {
+    min-width: 0;
+    row-gap: var(--admin-stage-field-gap);
+    column-gap: var(--admin-stage-pane-space);
+}
+
+/* Non-editor responsive Stage panes retain hidden native scrollbar chrome. */
+.admin-visual-stage [data-admin-stage-pane] {
+    scrollbar-width: none;
+}
+
+.admin-visual-stage [data-admin-stage-pane]::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+
+/* Leading-edge invariant: the first visual cell starts on the workspace edge.
+ * Feature panes may own right/interior breathing room, never a left indent on
+ * the first stage cell. Vertical stage rhythm is intentionally unaffected. */
+/* Headings without actions use the same vertical rail as stage headings
+ * accompanied by a standard 2rem action control. */
+.admin-visual-stage__heading {
+    display: flex;
+    min-height: var(--admin-stage-header-height);
+    align-items: center;
+}
+
+.admin-visual-stage > :first-child {
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+}
+
 :is(
-    .admin-visual-stage--rail:not(.general-appearance-stage),
+    .admin-visual-stage--rail,
     .analytics-visual-stage,
-    .admin-storage__visual-stage,
-    .home-hero-surface
+    .admin-storage__visual-stage
 ) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -33,19 +148,17 @@
     overflow: visible;
 }
 
-/* Shared divider drawing. General intentionally owns its custom matrix divider
- * in general.css and is therefore excluded from this shared rule. */
+/* All Stage divider strokes are owned here. The split variant lets General
+ * choose its desktop/mobile metric-aligned axis without drawing a second line. */
 :is(
-    .admin-visual-stage--rail:not(.general-appearance-stage),
+    .admin-visual-stage--rail,
     .analytics-visual-stage,
-    .admin-storage__visual-stage,
-    .home-hero-surface
+    .admin-storage__visual-stage
 )::after,
+.admin-visual-stage--split::after,
 .admin-visual-stage--triptych::before,
 .admin-visual-stage--triptych::after,
-.activity-atlas__grid::after,
-.admin-dashboard__overview::before,
-.admin-dashboard__overview::after {
+.activity-atlas__grid::after {
     position: absolute;
     z-index: 8;
     top: var(--admin-stage-divider-inset);
@@ -57,20 +170,21 @@
 }
 
 :is(
-    .admin-visual-stage--rail:not(.general-appearance-stage),
+    .admin-visual-stage--rail,
     .analytics-visual-stage,
-    .admin-storage__visual-stage,
-    .home-hero-surface
+    .admin-storage__visual-stage
 )::after,
 .admin-visual-stage--triptych::after,
-.activity-atlas__grid::after,
-.admin-dashboard__overview::after {
+.activity-atlas__grid::after {
     left: 66.666666%;
 }
 
-.admin-visual-stage--triptych::before,
-.admin-dashboard__overview::before {
+.admin-visual-stage--triptych::before {
     left: 33.333333%;
+}
+
+.admin-visual-stage--split::after {
+    left: var(--admin-stage-divider-axis, 50%);
 }
 
 /* Activity keeps the Calendar/Clock boundary as an invisible alignment axis. */
@@ -83,8 +197,7 @@
  * not use this first-pane inset because their visuals must reach the exact 2/3
  * axis. */
 :is(
-    .admin-visual-stage--rail:not(.general-appearance-stage):not(.analytics-visual-stage):not(.home-hero-surface),
-    .admin-storage__visual-stage
+    .admin-visual-stage--rail:not(.analytics-visual-stage)
 ) > :first-child {
     grid-column: 1 / span 2;
     min-width: 0;
@@ -92,8 +205,7 @@
 }
 
 :is(
-    .admin-visual-stage--rail:not(.general-appearance-stage):not(.analytics-visual-stage):not(.home-hero-surface),
-    .admin-storage__visual-stage
+    .admin-visual-stage--rail:not(.analytics-visual-stage)
 ) > :last-child {
     grid-column: 3;
     min-width: 0;
@@ -101,9 +213,7 @@
     border-left: 0 !important;
 }
 
-/* Home and Analytics intentionally reach the exact 2/3 axis. The Analytics
- * canvas midpoint then lands exactly on the metric boundary after column two. */
-.home-hero-surface > .home-hero-surface__visual,
+/* Analytics reaches the 2/3 metric axis. */
 .analytics-visual-stage > .analytics-world {
     box-sizing: border-box;
     grid-column: 1 / span 2;
@@ -113,20 +223,9 @@
     padding-left: 0 !important;
 }
 
-.analytics-visual-stage > .analytics-stage-rail,
-.home-hero-surface > .home-hero-rail {
+.analytics-visual-stage > .analytics-stage-rail {
     grid-column: 3;
     min-width: 0;
-}
-
-.home-hero-surface__visual {
-    overflow: hidden;
-}
-
-.home-hero-surface__visual img {
-    display: block;
-    width: 100%;
-    height: 100%;
 }
 
 .analytics-visual-stage > .analytics-world {
@@ -140,128 +239,32 @@
     margin: 0 !important;
 }
 
-/* Storage uses the first 2/3 rail for Upload Media Files | Total Capacity and
- * the final third for Media Distribution. The shared primitive owns only the
- * metric-aligned outer axes; storage.css owns the internal pair's breathing
- * room and bounded Distribution scrolling. */
-.admin-storage__visual-stage > .admin-storage__visual-main {
-    padding-right: 0 !important;
+/* Storage is a direct three-pane Stage so every pane shares the exact same
+ * 2/6 and 4/6 axes as the six-cell metric row above it. */
+.admin-storage__visual-stage > .admin-storage__upload {
+    grid-column: 1;
 }
 
-.admin-storage__visual-main {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0 !important;
+.admin-storage__visual-stage > .admin-storage__capacity-group {
+    grid-column: 2;
 }
 
-/* Analytics and Home own content, not divider geometry. */
+.admin-storage__visual-stage > .admin-storage__distribution {
+    grid-column: 3;
+}
+
+/* Analytics owns content, not divider geometry. */
 .analytics-stage-rail,
-.home-hero-rail {
+.gallery-hero-rail {
     border-left: 0 !important;
 }
 
-.home-hero-surface__visual,
-.home-hero-rail {
+.gallery-hero-rail {
     border: 0 !important;
 }
 
-.home-hero-surface__visual img,
-.home-hero-candidate__visual img {
+.gallery-hero-candidate__visual img {
     object-fit: contain;
-}
-
-/* Dashboard is the canonical visible three-pane special case. */
-.admin-dashboard__overview {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: stretch;
-    border-bottom: 0 !important;
-    overflow: visible;
-}
-
-.admin-dashboard__overview-column,
-.admin-dashboard__overview-column + .admin-dashboard__overview-column,
-.admin-dashboard__overview-column:last-child {
-    min-width: 0;
-    min-height: 0;
-    grid-template-rows: auto minmax(0, 1fr) auto !important;
-    padding-top: 0 !important;
-    padding-bottom: var(--admin-stage-divider-inset) !important;
-    border: 0 !important;
-}
-
-.admin-dashboard__overview-column:first-child {
-    position: relative;
-    padding-right: var(--admin-stage-pane-space) !important;
-    padding-left: 0 !important;
-}
-
-.admin-dashboard__overview-column:first-child > :is(.admin-dashboard__overview-head, .admin-dashboard__facts) {
-    position: relative;
-    z-index: 2;
-}
-
-.admin-dashboard__overview-column:first-child > .admin-dashboard__storage-visual {
-    position: absolute;
-    z-index: 1;
-    top: var(--admin-stage-divider-inset);
-    right: var(--admin-stage-pane-space);
-    bottom: var(--admin-stage-divider-inset);
-    left: 0;
-    display: grid;
-    width: auto;
-    height: auto !important;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr) var(--admin-stage-orbit-caption-reserve);
-    gap: var(--admin-stage-orbit-gap);
-    place-items: center;
-}
-
-.admin-dashboard__overview-column:first-child > .admin-dashboard__storage-visual::after {
-    display: block;
-    min-height: var(--admin-stage-orbit-caption-reserve);
-    grid-row: 2;
-    content: "";
-}
-
-.admin-dashboard__overview-column:first-child > .admin-dashboard__storage-visual > .admin-storage-capacity {
-    grid-row: 1;
-}
-
-.admin-dashboard__overview-column:nth-child(2) {
-    position: relative;
-    padding-right: var(--admin-stage-pane-space) !important;
-    padding-left: var(--admin-stage-pane-space) !important;
-}
-
-.admin-dashboard__overview-column:nth-child(2) > :is(.admin-dashboard__overview-head, .admin-dashboard__facts) {
-    position: relative;
-    z-index: 2;
-}
-
-.admin-dashboard__overview-column:nth-child(2) > .admin-dashboard__activity-visual {
-    position: absolute;
-    z-index: 1;
-    top: var(--admin-stage-divider-inset);
-    right: var(--admin-stage-pane-space);
-    bottom: var(--admin-stage-divider-inset);
-    left: var(--admin-stage-pane-space);
-    width: auto;
-    height: auto !important;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr) auto !important;
-    gap: var(--admin-stage-orbit-gap);
-    place-items: center;
-}
-
-.admin-dashboard__overview-column:last-child {
-    padding-right: 0 !important;
-    padding-left: var(--admin-stage-pane-space) !important;
-}
-
-.admin-dashboard__overview + .admin-dashboard__feed-section {
-    margin-top: var(--admin-section-space);
-    padding-top: var(--admin-section-gap);
-    border-top: 1px solid var(--admin-line-strong);
 }
 
 /* Activity is Calendar | Clock | Publication, one exact metric-third each. */
@@ -318,7 +321,7 @@
     height: 100% !important;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: minmax(0, 1fr) auto !important;
+    grid-template-rows: calc(var(--admin-stage-header-height) + var(--admin-stage-header-gap) - var(--admin-stage-divider-inset) - var(--admin-stage-orbit-gap)) minmax(0, 1fr) auto !important;
     gap: var(--admin-stage-orbit-gap);
     margin: 0 !important;
     padding: var(--admin-stage-divider-inset) var(--admin-stage-pane-space) !important;
@@ -366,6 +369,17 @@
     overflow: hidden;
 }
 
+/* Activity has no Open link on its own page. Keep the clock's first stage
+ * track as the equivalent Dashboard header rail so the shared dial and
+ * caption align vertically without an artificial control or translation. */
+.activity-atlas__view.activity-clock > .activity-clock__figure {
+    grid-row: 2;
+}
+
+.activity-atlas__view.activity-clock > .activity-clock__caption {
+    grid-row: 3;
+}
+
 /* Keep the stage focused on state rather than checkpoint prose. */
 .activity-publication__latest > small,
 .activity-publication__latest > p,
@@ -373,111 +387,469 @@
     display: none !important;
 }
 
-@media (max-width: 760px) {
-    :root {
-        --admin-stage-orbit-size: min(17.5rem, calc(100vw - 2rem));
-    }
+/* Shared focused-stage state.
+ *
+ * Dashboard, Storage and Activity retain their simultaneous desktop panes
+ * through Wide, Compact and Narrow. Only true Minimal (Burger shell + <=38rem
+ * workspace) exposes the shared local selector. Analytics follows the same
+ * gate for its map-only Minimal composition. Storage/Activity persist the
+ * active pane in the SPA session. */
+.admin-stage-switcher {
+    display: none;
+}
 
-    :is(
-        .admin-visual-stage--rail,
-        .admin-visual-stage--triptych,
-        .analytics-visual-stage,
-        .admin-storage__visual-stage,
-        .home-hero-surface,
-        .general-appearance-stage,
-        .activity-atlas__grid,
-        .admin-dashboard__overview
-    ) {
-        height: auto;
-        overflow: visible;
-    }
+.admin-stage-tabs {
+    box-sizing: border-box;
+    --admin-stage-tabs-columns: 3;
+    grid-template-columns: repeat(var(--admin-stage-tabs-columns), minmax(0, 1fr));
+    gap: .25rem;
+    padding: 0 0 .35rem;
+    border-bottom: 1px solid var(--admin-line);
+}
 
-    :is(
-        .admin-visual-stage--rail,
-        .admin-visual-stage--triptych,
-        .analytics-visual-stage,
-        .admin-storage__visual-stage,
-        .home-hero-surface,
-        .activity-atlas__grid,
-        .admin-dashboard__overview
-    )::before,
-    :is(
-        .admin-visual-stage--rail,
-        .admin-visual-stage--triptych,
-        .analytics-visual-stage,
-        .admin-storage__visual-stage,
-        .home-hero-surface,
-        .activity-atlas__grid,
-        .admin-dashboard__overview
-    )::after {
+/* The same accepted stage grammar serves responsive Dashboard/Storage
+ * and the always-visible General Appearance stage, without a second skin. */
+.admin-stage-tabs > .admin-action {
+    box-sizing: border-box;
+    display: inline-flex;
+    width: 100%;
+    min-width: 0;
+    min-height: 2rem;
+    padding: .38rem .5rem;
+    align-items: center;
+    justify-content: center !important;
+    border: 1px solid transparent;
+    border-radius: .2rem;
+    background: transparent;
+    color: var(--admin-text);
+    white-space: nowrap;
+}
+
+.admin-stage-tabs > .admin-action:is(.is-primary, [aria-pressed="true"]) {
+    border-color: var(--admin-accent);
+    background: var(--admin-subtle);
+    color: var(--admin-text);
+}
+
+.admin-stage-tabs > .admin-action:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: 2px;
+}
+
+.admin-stage-tabs--inline {
+    --admin-stage-tabs-columns: 4;
+    display: grid;
+    width: 100%;
+    min-width: 0;
+}
+
+/* A Help-bearing tab is one visual surface. Only its text button
+ * and the independent shared Help control are interactive; neither receives
+ * a second selection/hover box. All other Stage tabs retain .admin-action. */
+.admin-stage-tabs--with-help > .admin-stage-tabs__item {
+    display: flex;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: center;
+    gap: .25rem;
+    padding-inline: .5rem;
+    border: 1px solid transparent;
+    border-radius: .2rem;
+    background: transparent;
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item:hover {
+    background: var(--admin-subtle);
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item:has(> .admin-stage-tabs__button[aria-pressed="true"]) {
+    border-color: var(--admin-accent);
+    background: var(--admin-subtle);
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item > .admin-stage-tabs__button {
+    box-sizing: border-box;
+    display: block;
+    min-width: 0;
+    min-height: 2rem;
+    padding: .38rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--admin-text);
+    font: inherit;
+    font-size: .76rem;
+    font-weight: 550;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item:has(> .admin-stage-tabs__button:focus-visible) {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: 2px;
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item > .admin-stage-tabs__button:focus-visible {
+    outline: none;
+}
+.admin-stage-tabs--with-help > .admin-stage-tabs__item .admin-help {
+    flex: none;
+}
+
+/* Stage tool rows and optional tab tools share the same separator baseline
+ * and .admin-action grammar; ordinary Dashboard/Storage tabs are unchanged. */
+.admin-stage-tool-row {
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: calc(var(--admin-control-height) + .35rem);
+    padding: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .25rem;
+    border-bottom: 1px solid var(--admin-line);
+}
+
+.admin-stage-tool-group {
+    display: flex;
+    flex: 0 0 auto;
+    min-width: 0;
+    gap: .2rem;
+    align-items: center;
+}
+
+.admin-stage-tool-icon {
+    box-sizing: border-box;
+    display: grid;
+    width: var(--admin-header-control-size);
+    height: var(--admin-header-control-size);
+    min-width: var(--admin-header-control-size);
+    min-height: var(--admin-header-control-size);
+    flex: 0 0 var(--admin-header-control-size);
+    padding: 0;
+    place-items: center;
+}
+
+.admin-stage-tool-icon svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.admin-stage-tabs--with-tools {
+    min-height: calc(var(--admin-control-height) + .35rem);
+    padding-bottom: 0;
+    grid-template-columns: repeat(var(--admin-stage-tabs-columns), minmax(0, 1fr)) 1px var(--admin-control-height);
+    align-items: center;
+}
+
+.admin-stage-tabs__separator {
+    justify-self: center;
+}
+
+.admin-stage-tabs > .admin-stage-tabs__tool {
+    display: grid;
+    width: var(--admin-control-height);
+    min-width: var(--admin-control-height);
+    padding: 0;
+    place-items: center;
+}
+
+.admin-stage-tabs__tool svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.admin-stage-tabs__tool[aria-pressed="true"] svg {
+    transform: rotate(180deg);
+}
+
+/* Same .75rem stage-switcher-to-pane rhythm as Dashboard's focused panes.
+ * The ordinary schema grid already provides .25rem; the visible pane adds
+ * only the remaining .5rem. Hidden Filament groups own no layout rows. */
+.admin-stage-panel-content {
+    padding-top: .5rem;
+}
+
+/* Minimal Stage composition is a shell + workspace state, never a narrow
+ * desktop/sidebar state. This mirrors the metric Minimal gate and prevents a
+ * <=38rem content column from activating focused/mobile Stage views while the
+ * desktop shell is still present. */
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        :is(.admin-focus-stage, .admin-dashboard__overview):has(> .admin-stage-tabs) {
+            margin-top: var(--admin-section-gap) !important;
+            height: calc(var(--admin-visual-stage-height) + var(--admin-section-gap)) !important;
+        }
+    
+        .admin-focus-stage {
+            display: grid !important;
+            width: 100% !important;
+            min-width: 0;
+            min-height: 0;
+            grid-template-columns: minmax(0, 1fr) !important;
+            grid-template-rows: auto minmax(0, 1fr) !important;
+            overflow: visible !important;
+        }
+    
+        .admin-focus-stage::before,
+        .admin-focus-stage::after {
+            display: none !important;
+            content: none !important;
+        }
+    
+        .admin-stage-tabs:not(.admin-stage-tabs--inline) {
+            position: relative;
+            z-index: 12;
+            display: grid !important;
+            width: 100% !important;
+            min-width: 0;
+            grid-column: 1 / -1 !important;
+            grid-row: 1;
+            justify-self: stretch;
+            transform: none !important;
+        }
+
+        .admin-focus-stage [data-admin-stage-pane] {
+            display: none !important;
+            box-sizing: border-box;
+            width: 100% !important;
+            height: 100% !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            grid-column: 1 / -1 !important;
+            grid-row: 2 !important;
+        }
+    
+        .admin-focus-stage:has(> .admin-stage-switcher > [data-admin-stage-slot="1"][aria-pressed="true"])
+            [data-admin-stage-pane][data-admin-stage-slot="1"],
+        .admin-focus-stage:has(> .admin-stage-switcher > [data-admin-stage-slot="2"][aria-pressed="true"])
+            [data-admin-stage-pane][data-admin-stage-slot="2"],
+        .admin-focus-stage:has(> .admin-stage-switcher > [data-admin-stage-slot="3"][aria-pressed="true"])
+            [data-admin-stage-pane][data-admin-stage-slot="3"] {
+            display: grid !important;
+        }
+    
+        /* Activity's desktop visual wrapper only groups Calendar + Clock. At
+         * Minimal it must disappear structurally so those two semantic panes can
+         * occupy the same focused Stage cell as Publication. */
+        .admin-focus-stage.activity-atlas__grid > .activity-atlas__visual {
+            display: contents !important;
+        }
+    
+        .admin-focus-stage .activity-publication[data-admin-stage-pane] {
+            display: none !important;
+        }
+    
+        .admin-focus-stage:has(> .admin-stage-switcher > [data-admin-stage-slot="3"][aria-pressed="true"])
+            .activity-publication[data-admin-stage-pane][data-admin-stage-slot="3"] {
+            display: flex !important;
+            flex-direction: column !important;
+        }
+    
+        .admin-focus-stage .activity-calendar[data-admin-stage-pane],
+        .admin-focus-stage .activity-clock[data-admin-stage-pane],
+        .admin-focus-stage .activity-publication[data-admin-stage-pane] {
+            padding: var(--admin-stage-divider-inset) 0 !important;
+            overflow: hidden !important;
+        }
+    
+        .admin-focus-stage .activity-publication[data-admin-stage-pane] {
+            overflow-y: auto !important;
+        }
+    
+        .admin-focus-stage.admin-storage__visual-stage > :is(
+            .admin-storage__upload,
+            .admin-storage__capacity-group,
+            .admin-storage__distribution
+        ) {
+            padding: var(--admin-stage-divider-inset) 0 !important;
+        }
+    
+        .admin-focus-stage .admin-storage__capacity-group {
+            grid-template-columns: minmax(0, 1fr) !important;
+            grid-template-rows: minmax(0, 1fr) var(--admin-stage-orbit-caption-reserve) !important;
+            gap: var(--admin-stage-orbit-gap) !important;
+            place-items: center !important;
+        }
+    
+        .admin-focus-stage .admin-storage__distribution {
+            grid-template-rows: auto minmax(0, 1fr) auto !important;
+        }
+    
+        /* Shared single-visual Minimal state.
+         *
+         * A stage that declares this modifier keeps exactly one primary visual pane
+         * at Minimal. The stage owner removes multi-pane divider geometry and gives
+         * that primary pane the complete stage box; consumers only declare the
+         * semantic mode and never reproduce the geometry locally. */
+        .admin-visual-stage--single-minimal {
+            display: grid !important;
+            width: 100% !important;
+            height: var(--admin-visual-stage-height) !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            grid-template-columns: minmax(0, 1fr) !important;
+            grid-template-rows: minmax(0, 1fr) !important;
+            overflow: hidden !important;
+        }
+    
+        .admin-visual-stage--single-minimal::before,
+        .admin-visual-stage--single-minimal::after {
+            display: none !important;
+            content: none !important;
+        }
+    
+        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child {
+            position: relative !important;
+            inset: auto !important;
+            display: grid !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            grid-column: 1 / -1 !important;
+            grid-row: 1 !important;
+            margin: 0 !important;
+            padding: var(--admin-stage-divider-inset) 0 !important;
+            place-items: center !important;
+            overflow: hidden !important;
+        }
+    
+        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child > * {
+            box-sizing: border-box;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+        }
+    
+        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:not(:first-child) {
+            display: none !important;
+        }
+    }
+}
+
+
+
+/* Shared direct-manipulation Stage panels for Pages and Custom Pages.
+   The Stage changes the canonical record; detailed dialogs remain in tables. */
+.admin-stage-tabs--two,
+.admin-stage-tabs--three {
+    display: grid;
+    width: 100%;
+}
+.admin-stage-tabs--two { --admin-stage-tabs-columns: 2; }
+.admin-stage-tabs--three { --admin-stage-tabs-columns: 3; }
+.admin-stage-workspace {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: .65rem;
+    min-width: 0;
+    min-height: 0;
+    margin-top: .55rem;
+    padding: .2rem .15rem .5rem 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+}
+.admin-stage-workspace::-webkit-scrollbar {
+    display: none;
+}
+.admin-stage-workspace__group {
+    display: grid;
+    gap: .65rem;
+    padding-bottom: .65rem;
+    border-bottom: 1px solid var(--admin-line);
+}
+.admin-stage-workspace__field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+    min-width: 0;
+    color: var(--admin-text);
+    font-size: .7rem;
+}
+.admin-stage-workspace__field > :is(input, select, textarea) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 2rem;
+    padding: .3rem .5rem;
+    border: 1px solid var(--admin-line);
+    border-radius: .2rem;
+    background: var(--admin-surface);
+    color: var(--admin-text);
+}
+.admin-stage-workspace__field > :is(input, select, textarea):focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: 1px;
+}
+
+.pages-stage__toggle { display: flex; align-items: center; gap: .55rem; font-size: .75rem; }
+
+
+
+/* Shared editor footer: batch actions first (left), individual actions last (right). */
+.gallery-stage__editor-actions {
+    flex: 0 0 auto;
+    min-height: 2.7rem;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    min-width: 0;
+    gap: .4rem;
+    padding-block: .4rem 0;
+    container: gallery-stage-actions / inline-size;
+}
+
+.gallery-stage__action-group {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: .12rem;
+}
+
+/* Keep the right-hand action group aligned regardless of whether it
+ * operates on one selected item or the full selected batch. */
+.gallery-stage__editor-actions > .gallery-stage__action-group:last-child {
+    margin-left: auto;
+}
+
+@container gallery-stage-actions (max-width: 30rem) {
+    .gallery-stage__editor-actions .gallery-stage__action-label {
         display: none;
     }
 
-    :is(
-        .analytics-visual-stage,
-        .admin-storage__visual-stage,
-        .home-hero-surface
-    ) > :first-child,
-    :is(
-        .analytics-visual-stage,
-        .admin-storage__visual-stage,
-        .home-hero-surface
-    ) > :last-child,
-    .activity-publication {
-        grid-column: 1;
-        height: var(--admin-visual-stage-height) !important;
-        padding: var(--admin-section-gap) 0 !important;
-        border: 0 !important;
-    }
-
-    .admin-storage__visual-main {
-        grid-template-columns: 1fr !important;
-    }
-
-    .admin-storage__capacity-group,
-    .admin-storage__distribution,
-    .admin-storage__upload {
-        padding-right: 0;
-        padding-left: 0;
-    }
-
-    .activity-atlas__visual {
-        grid-column: 1;
-        grid-template-columns: 1fr;
-        height: auto !important;
-        padding: 0 !important;
-    }
-
-    .activity-atlas__view.activity-calendar,
-    .activity-atlas__view.activity-clock,
-    .activity-atlas__view.activity-calendar[style*="display: none"],
-    .activity-atlas__view.activity-clock[style*="display: none"] {
-        grid-column: 1;
-        height: var(--admin-visual-stage-height) !important;
-        padding: var(--admin-section-gap) 0 !important;
-    }
-
-    .general-appearance-stage__controls,
-    .general-appearance-stage__preview,
-    .general-appearance-stage__geometry {
-        padding-right: 0 !important;
-        padding-left: 0 !important;
-        border: 0 !important;
-    }
-
-    .admin-dashboard__overview {
-        grid-template-columns: 1fr !important;
-    }
-
-    .admin-dashboard__overview-column,
-    .admin-dashboard__overview-column + .admin-dashboard__overview-column,
-    .admin-dashboard__overview-column:last-child {
-        min-height: var(--admin-visual-stage-height);
-        padding: var(--admin-section-gap) 0 !important;
-        border-bottom: 1px solid var(--admin-line) !important;
-    }
-
-    .admin-dashboard__overview-column:last-child {
-        border-bottom: 0 !important;
+    .gallery-stage__editor-actions .admin-action {
+        min-width: 2rem;
+        padding-inline: .4rem;
     }
 }
+
+.gallery-stage__editor-actions .admin-action {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    gap: .3rem;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: .2rem;
+    background: transparent;
+    white-space: nowrap;
+}
+
+/* In Stage, action meaning appears on hover/focus, not as persistent text
+ * color. The canonical danger/success hover rules still own their effects. */
+.gallery-stage__editor-actions .admin-action:not(:hover):not(:focus-visible) {
+    color: var(--admin-text);
+}
+
+.gallery-stage__editor-actions .admin-action svg {
+    width: .95rem;
+    height: .95rem;
+    flex: 0 0 auto;
+}
+

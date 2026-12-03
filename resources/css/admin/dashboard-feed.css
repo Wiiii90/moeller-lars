@@ -1,34 +1,18 @@
 /* Dashboard feed composition only. Shared table/dialog primitives own chrome. */
-.admin-dashboard__feed-section { border-bottom: 0; }
-
-.admin-dashboard__feed-controls {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: .85rem;
-    padding: 0 0 .85rem;
-    align-items: end;
-}
-
-.admin-dashboard__feed-controls > * {
-    min-width: 0 !important;
-    width: 100%;
-}
-
-.admin-dashboard__feed-controls > :first-child { grid-column: span 8; }
-.admin-dashboard__feed-controls > :not(:first-child) { grid-column: span 1; }
-
-.admin-dashboard__feed-controls .admin-data-control-group,
-.admin-dashboard__feed-controls .admin-selection__anchor { width: 100%; }
-
-.admin-dashboard__feed-controls .admin-data-control-group > .admin-action,
-.admin-dashboard__feed-controls .admin-selection__trigger {
-    width: 100%;
-    min-width: 0;
-    padding-inline: .35rem;
-}
 
 .admin-dashboard .admin-data-row { cursor: default; }
 .admin-dashboard__feed-table { overflow-x: hidden; }
+.admin-dashboard__feed-table {
+    --admin-dashboard-feed-actions-width: 18.5rem;
+    --admin-row-actions-width: var(--admin-dashboard-feed-actions-width);
+    --admin-row-actions-columns:
+        minmax(3.75rem, max-content)
+        minmax(4.25rem, max-content)
+        minmax(4.25rem, max-content)
+        minmax(4.75rem, max-content);
+    --admin-row-actions-gap: .5rem;
+}
+
 .admin-dashboard__feed-table > table { min-width: 0; table-layout: fixed; }
 
 .admin-dashboard__feed-table .admin-data-title,
@@ -49,8 +33,53 @@
 
 .admin-dashboard__feed-table .admin-data-title {
     color: var(--admin-text) !important;
-    font-weight: 600;
+    font-weight: 400;
 }
+
+.admin-dashboard__feed-title {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Expanded notifications use the same table columns and ordinary row actions. */
+.admin-dashboard__group-toggle {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.admin-dashboard__group-toggle:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: .15rem;
+}
+.admin-dashboard__group-toggle .admin-dashboard__feed-title { flex: 1 1 auto; }
+.admin-dashboard__group-chevron {
+    width: .85rem;
+    height: .85rem;
+    flex: 0 0 auto;
+    color: var(--admin-muted);
+    transition: transform 140ms ease;
+}
+.admin-dashboard__group-toggle[aria-expanded="true"] .admin-dashboard__group-chevron { transform: rotate(90deg); }
+.admin-dashboard__group-count {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+}
+.admin-dashboard__feed-row--group-member .admin-dashboard__feed-title { padding-inline-start: 1.25rem; }
 
 .admin-dashboard__feed-table .admin-data-sender strong,
 .admin-dashboard__feed-table .admin-data-sender small { display: block; }
@@ -67,30 +96,19 @@
     font-size: .68rem;
 }
 
-/* Read is neutral. Unread is a quiet attention state. Pinned is a warm sticky
- * state. Selection deliberately wins over both. Cell backgrounds are used
- * because the shared table surface paints its own cells. */
-.admin-dashboard__feed-row > td { background: var(--admin-surface); }
-.admin-dashboard__feed-row.is-unread > td { background: color-mix(in srgb, var(--admin-accent) 6%, var(--admin-surface)); }
-.admin-dashboard__feed-row.is-pinned > td { background: color-mix(in srgb, #d6a52f 15%, var(--admin-surface)); }
-.admin-dashboard__feed-row:hover > td { background: var(--admin-subtle); }
-.admin-dashboard__feed-row.is-unread:hover > td { background: color-mix(in srgb, var(--admin-accent) 9%, var(--admin-surface)); }
-.admin-dashboard__feed-row.is-pinned:hover > td { background: color-mix(in srgb, #d6a52f 20%, var(--admin-surface)); }
-
-.admin-dashboard__feed-row.is-selected > td,
-.admin-dashboard__feed-row.is-selected:hover > td {
+/* Paint the state once on the whole row, behind the shared cell borders.
+ * Cell backgrounds obscured collapsed borders unevenly, causing alternating
+ * gold/gray fragments in pinned separators. There is one neutral divider;
+ * selection wins over pin/unread without additional inset stripes. */
+.admin-dashboard__feed-row { background: var(--admin-surface); }
+.admin-dashboard__feed-row.is-unread { background: var(--admin-row-highlight-unread); }
+.admin-dashboard__feed-row.is-pinned { background: var(--admin-row-highlight-pinned); }
+.admin-dashboard__feed-row:hover { background: var(--admin-subtle); }
+.admin-dashboard__feed-row.is-unread:hover { background: var(--admin-row-highlight-unread-hover); }
+.admin-dashboard__feed-row.is-pinned:hover { background: var(--admin-row-highlight-pinned-hover); }
+.admin-dashboard__feed-row.is-selected,
+.admin-dashboard__feed-row.is-selected:hover {
     background: color-mix(in srgb, var(--admin-accent) 16%, var(--admin-surface));
-    box-shadow: inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
-}
-
-.admin-dashboard__feed-row.is-selected > td:first-child,
-.admin-dashboard__feed-row.is-selected:hover > td:first-child {
-    box-shadow: inset 2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
-}
-
-.admin-dashboard__feed-row.is-selected > td:last-child,
-.admin-dashboard__feed-row.is-selected:hover > td:last-child {
-    box-shadow: inset -2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
 }
 
 .admin-dashboard__priority-position {
@@ -102,144 +120,300 @@
 
 .admin-dashboard__pin-action.is-active { color: color-mix(in srgb, #9a6800 82%, var(--admin-text)); }
 
-/* Stable four-slot rail keeps every icon on one axis regardless of label. */
-.admin-dashboard__feed-actions {
-    display: grid !important;
-    width: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: .18rem;
-    align-items: center;
+/* Wide keeps the six-cell ruler while sizing support data to real content.
+ * Type owns three quarter-cells, Title seven and Actions + Selection the final
+ * six; the smaller Date/Time/Sender rails keep whole values readable. */
+.admin-dashboard__feed-table col.admin-dashboard__col-type {
+    width: 12.5%;
 }
 
-.admin-dashboard__feed-actions .admin-action {
-    width: 100%;
+.admin-dashboard__feed-table col.admin-dashboard__col-date {
+    width: 8.333333%;
+}
+
+.admin-dashboard__feed-table col.admin-dashboard__col-time {
+    width: 8.333333%;
+}
+
+.admin-dashboard__feed-table col.admin-dashboard__col-title {
+    width: 29.166667%;
+}
+
+.admin-dashboard__feed-table col.admin-dashboard__col-sender {
+    width: 8.333333%;
+}
+
+.admin-dashboard__feed-table col.admin-dashboard__col-actions {
+    width: var(--admin-dashboard-feed-actions-width);
+}
+
+/* Dashboard supplies only its four semantic slot widths. Shared stable-rail
+ * geometry keeps Pin/Unpin and Read/Unread from moving neighboring icon axes. */
+
+/* Desktop keeps readable action labels. Supporting columns become compact
+ * content rails first; only Burger switches the stable four-action rail to
+ * icons. This uses available desktop width instead of collapsing prematurely. */
+@container admin-table (max-width: 72rem) {
+    .admin-dashboard__feed-table .admin-dashboard__col-position { width: 3rem !important; }
+    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 2rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-type { width: 7rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-date { width: 6rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-time { width: 4.5rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-title { width: auto !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-sender { width: 5rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-actions { width: var(--admin-dashboard-feed-actions-width) !important; }
+}
+
+@container admin-table (max-width: 50rem) {
+    .admin-dashboard__feed-table col.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table th.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table td.admin-dashboard__col-sender {
+        display: none !important;
+    }
+}
+
+.admin-dashboard__feed-meta {
+    display: none;
+}
+
+/* Fold support metadata as one semantic step before any value becomes a text
+ * fragment. Whole Type/Date/Time values may wrap as units below Title. */
+@container admin-table (max-width: 44rem) {
+    .admin-dashboard__feed-table col.admin-dashboard__col-type,
+    .admin-dashboard__feed-table th.admin-dashboard__col-type,
+    .admin-dashboard__feed-table td.admin-dashboard__col-type,
+    .admin-dashboard__feed-table col.admin-dashboard__col-date,
+    .admin-dashboard__feed-table th.admin-dashboard__col-date,
+    .admin-dashboard__feed-table td.admin-dashboard__col-date,
+    .admin-dashboard__feed-table col.admin-dashboard__col-time,
+    .admin-dashboard__feed-table th.admin-dashboard__col-time,
+    .admin-dashboard__feed-table td.admin-dashboard__col-time,
+    .admin-dashboard__feed-table col.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table th.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table td.admin-dashboard__col-sender {
+        display: none !important;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 1.75rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-title { width: auto !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-actions { width: var(--admin-dashboard-feed-actions-width) !important; }
+
+    .admin-dashboard__feed-meta {
+        display: flex;
+        min-width: 0;
+        gap: .08rem .42rem;
+        margin-top: .16rem;
+        align-items: baseline;
+        flex-wrap: wrap;
+        color: var(--admin-muted);
+        font-size: var(--admin-font-size-table-meta);
+        line-height: 1.25;
+    }
+
+    .admin-dashboard__feed-meta > * {
+        min-width: 0;
+        flex: 0 0 auto;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: nowrap;
+    }
+}
+
+/* Burger keeps the folded metadata composition, but that does not mean the
+ * action rail is icon-only. Use the freed width for complete stable labels;
+ * only genuine table pressure below 38rem compacts the same four axes. */
+@media (max-width: 63.99rem) {
+    .admin-dashboard__feed-table col.admin-dashboard__col-type,
+    .admin-dashboard__feed-table th.admin-dashboard__col-type,
+    .admin-dashboard__feed-table td.admin-dashboard__col-type,
+    .admin-dashboard__feed-table col.admin-dashboard__col-date,
+    .admin-dashboard__feed-table th.admin-dashboard__col-date,
+    .admin-dashboard__feed-table td.admin-dashboard__col-date,
+    .admin-dashboard__feed-table col.admin-dashboard__col-time,
+    .admin-dashboard__feed-table th.admin-dashboard__col-time,
+    .admin-dashboard__feed-table td.admin-dashboard__col-time,
+    .admin-dashboard__feed-table col.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table th.admin-dashboard__col-sender,
+    .admin-dashboard__feed-table td.admin-dashboard__col-sender {
+        display: none !important;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__col-position { width: 3rem !important; }
+    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 1.75rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-title { width: auto !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-actions { width: var(--admin-dashboard-feed-actions-width) !important; }
+
+    .admin-dashboard__feed-meta {
+        display: flex;
+        min-width: 0;
+        gap: .08rem .42rem;
+        margin-top: .16rem;
+        align-items: baseline;
+        flex-wrap: wrap;
+        color: var(--admin-muted);
+        font-size: var(--admin-font-size-table-meta);
+        line-height: 1.25;
+    }
+
+    .admin-dashboard__feed-meta > * {
+        min-width: 0;
+        flex: 0 0 auto;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: nowrap;
+    }
+}
+
+@container admin-table (max-width: 38rem) {
+    .admin-dashboard__feed-table .admin-dashboard__feed-actions {
+        --admin-row-actions-width: 6.75rem;
+        --admin-row-actions-columns: repeat(4, 1.35rem);
+        --admin-row-actions-gap: .45rem;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__feed-actions .admin-action {
+        width: 1.35rem;
+        min-width: 1.35rem;
+        min-height: 2rem;
+        grid-template-columns: 1fr !important;
+        gap: 0 !important;
+        padding-inline: 0 !important;
+        justify-items: center;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__feed-actions .admin-action__label {
+        display: none !important;
+    }
+
+    .admin-dashboard__feed-table .admin-row-actions-heading {
+        --admin-row-actions-width: 6.75rem;
+    }
+
+    .admin-dashboard__feed-table col.admin-dashboard__col-actions {
+        width: 7rem !important;
+    }
+}
+
+/* Release communication reuses the shared read-only viewer and central
+ * safe Rich Text renderer, with compact structured-note typography. */
+.admin-detail-dialog__release-notes {
     min-width: 0;
-    padding-inline: .3rem;
-    justify-content: flex-start;
-    overflow: hidden;
-}
-
-.admin-dashboard__feed-actions .admin-action__icon { flex: 0 0 .9rem; }
-.admin-dashboard__feed-actions .admin-action__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.admin-dashboard__action-placeholder { display: block; min-width: 0; min-height: 1px; }
-
-/* Feed detail content follows the default 3/6 dialog contract. */
-.admin-detail-dialog {
-    display: grid;
-    gap: 1rem;
-    color: var(--admin-text);
-}
-
-.admin-detail-dialog__meta {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0;
-    border-block: 1px solid var(--admin-line);
-}
-
-.admin-detail-dialog__meta > div,
-.admin-detail-dialog__meta > div:nth-child(even),
-.admin-detail-dialog__meta > div:nth-last-child(-n + 2) {
-    min-width: 0;
-    padding: .75rem .85rem;
-    border: 0;
-    border-right: 1px solid var(--admin-line);
-}
-
-.admin-detail-dialog__meta > div:first-child { padding-left: 0; }
-.admin-detail-dialog__meta > div:last-child { padding-right: 0; border-right: 0; }
-
-.admin-detail-dialog dt,
-.admin-detail-dialog__field > span {
-    color: var(--admin-muted);
-    font-size: .65rem;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-}
-
-.admin-detail-dialog dd {
-    min-width: 0;
-    margin: .2rem 0 0;
     overflow-wrap: anywhere;
     color: var(--admin-text);
-    font-size: .76rem;
-    line-height: 1.45;
+    font-size: .85rem;
+    line-height: 1.65;
 }
 
-.admin-detail-dialog a {
+.admin-detail-dialog__release-notes :is(h1, h2, h3) {
+    margin: 1.15rem 0 .45rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.admin-detail-dialog__release-notes h1 { font-size: 1.08rem; }
+.admin-detail-dialog__release-notes h2 { font-size: .98rem; }
+.admin-detail-dialog__release-notes h3 { font-size: .9rem; }
+.admin-detail-dialog__release-notes > :first-child { margin-top: 0; }
+.admin-detail-dialog__release-notes :is(p, ul, ol, blockquote) { margin: 0 0 .8rem; }
+.admin-detail-dialog__release-notes :is(ul, ol) { padding-inline-start: 1.5rem; }
+.admin-detail-dialog__release-notes ul { list-style: disc outside; }
+.admin-detail-dialog__release-notes ol { list-style: decimal outside; }
+.admin-detail-dialog__field .admin-detail-dialog__release-notes p {
+    margin: 0 0 .8rem;
     color: inherit;
-    text-underline-offset: .16rem;
+    font-size: inherit;
+    font-weight: 400;
+    line-height: inherit;
+    white-space: normal;
 }
-
-.admin-detail-dialog__sender { display: grid; gap: .08rem; }
-.admin-detail-dialog__sender strong { font-weight: 620; }
-
-.admin-detail-dialog__context {
-    display: flex;
-    gap: .3rem;
-    margin: -.2rem 0 0;
-    align-items: baseline;
-    flex-wrap: wrap;
+.admin-detail-dialog__release-notes li { margin-block: .28rem; }
+.admin-detail-dialog__release-notes li > :last-child { margin-bottom: 0; }
+.admin-detail-dialog__release-notes a { text-decoration: underline; }
+.admin-detail-dialog__release-notes blockquote {
+    padding-inline-start: .8rem;
+    border-inline-start: 2px solid var(--admin-line-strong);
     color: var(--admin-muted);
-    font-size: .7rem;
-    line-height: 1.45;
 }
-
-.admin-detail-dialog__field {
-    display: grid;
-    gap: .35rem;
-}
-
-.admin-detail-dialog__field p {
-    margin: 0;
+.admin-detail-dialog__related-link {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--admin-text);
     font-size: .82rem;
-    line-height: 1.65;
-    white-space: pre-wrap;
+    font-weight: 650;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: .2rem;
+}
+.admin-detail-dialog__related-link:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: .22rem;
+}
+
+/* The combined viewer uses the existing dialog typography and separator,
+ * without creating a second table inside a dialog. */
+.admin-dashboard__group-details { display: grid; }
+.admin-dashboard__group-detail {
+    min-width: 0;
+    padding-block: .8rem;
+    border-block-end: 1px solid var(--admin-line);
+}
+.admin-dashboard__group-detail:first-child { padding-block-start: 0; }
+.admin-dashboard__group-detail:last-child {
+    border-block-end: 0;
+    padding-block-end: 0;
+}
+.admin-dashboard__group-detail-meta {
+    display: flex;
+    gap: .6rem 1.5rem;
+    flex-wrap: wrap;
+    margin-bottom: .3rem;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+}
+.admin-dashboard__group-detail strong {
+    display: block;
+    color: var(--admin-text);
+    font-weight: 600;
+}
+.admin-dashboard__group-detail p {
+    margin: .25rem 0 0;
     overflow-wrap: anywhere;
+    color: var(--admin-text);
+    white-space: pre-wrap;
 }
+.admin-dashboard__group-detail .admin-detail-dialog__link { display: inline-block; margin-top: .45rem; }
 
-.admin-detail-dialog__field:first-of-type p {
-    font-size: .9rem;
-    font-weight: 620;
-    line-height: 1.45;
+/* Audit-linked notifications expose their field changes once, using the
+ * same detail-dialog surface for a single message and expanded groups. */
+.admin-dashboard__change-context { margin-top: .9rem; }
+.admin-dashboard__change-context > span { font-weight: 650; }
+.admin-dashboard__change-context > p { margin: .3rem 0 0; }
+.admin-dashboard__change-list { display: grid; gap: 0; margin-top: .55rem; }
+.admin-dashboard__change-item {
+    padding-block: .65rem;
+    border-block-start: 1px solid var(--admin-line);
 }
-
-.admin-detail-dialog__link {
-    justify-self: start;
-    color: var(--admin-muted) !important;
-    font-size: .74rem;
+.admin-dashboard__change-item dt {
+    margin-bottom: .3rem;
+    color: var(--admin-text);
+    font-weight: 650;
 }
-
-@media (max-width: 1180px) {
-    .admin-dashboard__feed-controls { display: flex; }
-    .admin-dashboard__feed-controls > * { width: auto; }
-    .admin-dashboard__feed-controls > :first-child { min-width: 12rem !important; flex: 1 1 16rem; }
-    .admin-dashboard__feed-controls .admin-data-control-group,
-    .admin-dashboard__feed-controls .admin-selection__anchor { width: auto; }
-    .admin-dashboard__feed-controls .admin-data-control-group > .admin-action,
-    .admin-dashboard__feed-controls .admin-selection__trigger { width: auto; }
+.admin-dashboard__change-values {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem 1.5rem;
 }
-
-@media (max-width: 980px) {
-    .admin-dashboard__feed-table .admin-action__label { display: none; }
-    .admin-dashboard__feed-actions .admin-action { justify-content: center; padding-inline: .2rem; }
+.admin-dashboard__change-values > div { min-width: 0; }
+.admin-dashboard__change-values dt {
+    margin: 0 0 .1rem;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+    font-weight: 600;
 }
-
-@media (max-width: 520px) {
-    .admin-detail-dialog__meta { grid-template-columns: 1fr; }
-    .admin-detail-dialog__meta > div,
-    .admin-detail-dialog__meta > div:nth-child(even),
-    .admin-detail-dialog__meta > div:nth-last-child(-n + 2) {
-        padding: .65rem 0;
-        border-right: 0;
-        border-bottom: 1px solid var(--admin-line);
-    }
-    .admin-detail-dialog__meta > div:last-child { border-bottom: 0; }
+.admin-dashboard__change-values dd {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
+.admin-dashboard__change-rest { margin: .4rem 0 0; color: var(--admin-muted); }

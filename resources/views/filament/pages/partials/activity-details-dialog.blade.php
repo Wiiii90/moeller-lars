@@ -1,9 +1,11 @@
 @php
     $metadata = is_array($event['metadata'] ?? null) ? $event['metadata'] : [];
+    $changeSummary = is_array($event['change_summary'] ?? null) ? $event['change_summary'] : null;
+    $orderingProjection = is_array($event['ordering_projection'] ?? null) ? $event['ordering_projection'] : null;
+    unset($metadata['change_summary'], $metadata['target_label'], $metadata['ordering']);
     $publicationLabel = match ($event['publication_status'] ?? null) {
         'committed' => 'Committed',
-        'pending' => 'Staged for next publish',
-        'not_pending' => 'No current staged delta',
+        'staged' => 'Current Activity stage',
         default => 'Not publication-tracked',
     };
 @endphp
@@ -11,31 +13,58 @@
 <div class="admin-detail-dialog admin-detail-dialog--activity">
     <dl class="admin-detail-dialog__meta">
         <div>
-            <dt>Area</dt>
+            <dt>{{ __('Area') }}</dt>
             <dd>{{ $event['area'] }}</dd>
         </div>
         <div>
-            <dt>Change type</dt>
-            <dd>{{ $event['family'] }}</dd>
+            <dt>{{ __('Type') }}</dt>
+            <dd>{{ $event['type'] }}</dd>
         </div>
         <div>
-            <dt>Actor</dt>
+            <dt>{{ __('Actor') }}</dt>
             <dd>{{ $event['actor'] }}</dd>
         </div>
     </dl>
 
     <div class="admin-detail-dialog__field">
-        <span>Change</span>
-        <p>{{ $event['action'] }}</p>
+        <span>{{ __('Details') }}</span>
+        <p>{{ $event['details'] ?? '—' }}</p>
     </div>
 
     <div class="admin-detail-dialog__field">
-        <span>Target</span>
+        <span>{{ __('Target') }}</span>
         <p>{{ $event['target'] }}</p>
     </div>
 
+    @if (is_array($orderingProjection) && ($orderingProjection['event_count'] ?? 1) > 1)
+        <div class="admin-detail-dialog__field">
+            <span>{{ __('Ordering sequence') }}</span>
+            <p>{{ $orderingProjection['event_count'] }} raw reorder operations grouped as one Activity.</p>
+            @if (($orderingProjection['started_at'] ?? null) && ($orderingProjection['ended_at'] ?? null))
+                <small>{{ $orderingProjection['started_at'] }} → {{ $orderingProjection['ended_at'] }}</small>
+            @endif
+        </div>
+    @endif
+
+    @if (is_array($changeSummary) && ($changeSummary['items'] ?? []) !== [])
+        <div class="admin-detail-dialog__field">
+            <span>{{ __('Changed values') }}</span>
+            <dl class="admin-detail-dialog__meta">
+                @foreach ($changeSummary['items'] as $change)
+                    <div>
+                        <dt>{{ $change['label'] }}</dt>
+                        <dd>{{ $change['before'] }} → {{ $change['after'] }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+            @if ($changeSummary['truncated'] ?? false)
+                <small>{{ $changeSummary['count'] }} changes recorded; showing the first {{ count($changeSummary['items']) }}.</small>
+            @endif
+        </div>
+    @endif
+
     <div class="admin-detail-dialog__field">
-        <span>Publication</span>
+        <span>{{ __('Publication') }}</span>
         <p>{{ $publicationLabel }}</p>
         @if (($event['publication_status'] ?? null) === 'committed')
             <small>Commit {{ $event['checkpoint_short_hash'] ?? '#'.$event['checkpoint_id'] }} · {{ $event['checkpoint_at'] }}</small>
@@ -47,7 +76,7 @@
 
     @if ($metadata !== [])
         <div class="admin-detail-dialog__field">
-            <span>Event details</span>
+            <span>{{ __('Event details') }}</span>
             <dl class="admin-detail-dialog__meta">
                 @foreach ($metadata as $key => $value)
                     <div>

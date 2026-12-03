@@ -1,0 +1,43 @@
+sequenceDiagram
+    participant UI as Activity / Filament
+    participant H as AdminPublicationHistory
+    participant V as PublicationVersionService
+    participant DB as PostgreSQL
+    participant GC as Media cleanup
+    participant RS as Rights selections
+    participant A as Admin audit
+    UI->>H: Check confirmed LIVE H and restorable parent
+    alt Selection unavailable
+        H-->>UI: Warning; no mutation
+    else Eligible selection
+        UI->>V: stageRevertOfCurrent(actor, confirmed H)
+        V->>DB: BEGIN; advisory lock; assert schema parity
+        V->>DB: Read current LIVE under lock
+        alt LIVE absent or ID differs from confirmed H
+            V->>DB: Roll back before mutation
+            V-->>UI: Reject stale confirmation; refresh and reconfirm
+        else Current LIVE is H
+            V->>DB: Read H parent P
+            V->>V: Verify restorable P; compare prior Working
+            alt Parent unavailable or incompatible
+                V->>DB: Roll back
+                V-->>UI: Publication warning
+            else Restorable parent
+                V->>GC: Queue abandoned Working media
+            V->>DB: Rebuild Working in dependency order
+            alt Current schema hash matches
+                V->>DB: Use exact stored row payloads
+            else Recognized compatible historical schema
+                V->>DB: Apply explicit historical projections
+            end
+                V->>RS: Restore P rights selections
+                V->>DB: Set revert context source to H
+                V->>A: publication.commit_revert_staged; parent P metadata
+                DB-->>V: COMMIT
+                V->>GC: Drain eligible cleanup
+                V-->>UI: Changed count; P; reverted H
+                UI->>UI: Recompute pending; refresh; notify
+            end
+        end
+    end
+    Note over UI,DB: A separate Commit publishes staged content as a new checkpoint

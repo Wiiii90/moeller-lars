@@ -1,0 +1,110 @@
+%% Import declarations only. No implied runtime calls, object instances or method invocations.
+flowchart LR
+    T1["Domain/Admin/AdminActionCatalog"]
+    T2["Domain/Admin/AdminActionReceiptRetentionPolicy"]
+    T3["Domain/Admin/AdminActionReceiptService"]
+    T4["Domain/Admin/AdminActivityNotificationContext"]
+    T5["Domain/Admin/AdminActivityOrderingProjector"]
+    T6["Domain/Admin/AdminActivityPresentation"]
+    T7["Domain/Admin/AdminAuditService"]
+    T8["Domain/Admin/AdminAutoPublishPreferences"]
+    T9["Domain/Admin/AdminChangeSummary"]
+    T10["Domain/Admin/AdminLifecycleRegistry"]
+    T11["Domain/Admin/AdminLocalHistoryResetService"]
+    T12["Domain/Admin/AdminMediaUploadFeedback"]
+    T13["Domain/Admin/AdminMutationSnapshotBuffer"]
+    T14["Domain/Admin/AdminNotificationActivity"]
+    T15["Domain/Admin/AdminNotifier"]
+    T16["Domain/Admin/AdminOrderingState"]
+    T17["Domain/Admin/AdminSettingsService"]
+    T18["Domain/Admin/AdminSnapshotReceiptService"]
+    T19["Domain/Admin/AdminUndoContext"]
+    T20["Domain/Admin/AdminUndoService"]
+    T21["Domain/Admin/DashboardFeed"]
+    T22["Domain/Admin/DashboardFeedPins"]
+    T23["Domain/Admin/DashboardFeedReleaseState"]
+    T24["Domain/Admin/DashboardNotificationRetention"]
+    T25["Domain/Admin/EditorialRichTextValidator"]
+    T26["Domain/Admin/GalleryDeletionPreferences"]
+    T27["Domain/Artwork/ArtworkPublicationService"]
+    T28["Domain/Content/ContactSocialProfileCascade"]
+    T29["Domain/Content/ExhibitionEditorialService"]
+    T30["Domain/Content/PublicAppearance"]
+    T31["Domain/Content/RegionalFormats"]
+    T32["Domain/Content/SafeRichTextRenderer"]
+    T33["Domain/Content/SocialLinks"]
+    T34["Domain/Content/UnsafeRichTextException"]
+    T35["Domain/Publication/PublicationSnapshot"]
+    T36["Jobs/PrepareMediaRightsBatch"]
+    T37["Models/AdminActionReceipt"]
+    T38["Models/AdminActivityOrderingEvent"]
+    T39["Models/AdminActivityOrderingProjection"]
+    T40["Models/AdminNotification"]
+    T41["Models/Artwork"]
+    T42["Models/ArtworkMedia"]
+    T43["Models/AuditEvent"]
+    T44["Models/BlogPost"]
+    T45["Models/ContactMessage"]
+    T46["Models/CustomPageSetting"]
+    T47["Models/Exhibition"]
+    T48["Models/JournalSetting"]
+    T49["Models/PublicContentSetting"]
+    T50["Models/PublicationCheckpointEvent"]
+    T51["Models/SiteSection"]
+    T52["Models/User"]
+    T3 -->|import| T37
+    T3 -->|import| T38
+    T3 -->|import| T39
+    T3 -->|import| T43
+    T3 -->|import| T52
+    T4 -->|import| T43
+    T5 -->|import| T38
+    T5 -->|import| T39
+    T5 -->|import| T43
+    T5 -->|import| T50
+    T7 -->|import| T35
+    T7 -->|import| T43
+    T7 -->|import| T52
+    T8 -->|import| T52
+    T10 -->|import| T27
+    T10 -->|import| T29
+    T10 -->|import| T41
+    T10 -->|import| T47
+    T13 -->|import| T35
+    T13 -->|import| T52
+    T15 -->|import| T40
+    T15 -->|import| T52
+    T16 -->|import| T41
+    T16 -->|import| T42
+    T16 -->|import| T44
+    T16 -->|import| T46
+    T16 -->|import| T47
+    T16 -->|import| T51
+    T17 -->|import| T28
+    T17 -->|import| T30
+    T17 -->|import| T33
+    T17 -->|import| T36
+    T17 -->|import| T48
+    T17 -->|import| T49
+    T18 -->|import| T35
+    T18 -->|import| T37
+    T18 -->|import| T43
+    T18 -->|import| T52
+    T20 -->|import| T35
+    T20 -->|import| T37
+    T20 -->|import| T38
+    T20 -->|import| T39
+    T20 -->|import| T41
+    T20 -->|import| T43
+    T20 -->|import| T47
+    T20 -->|import| T50
+    T20 -->|import| T52
+    T21 -->|import| T31
+    T21 -->|import| T40
+    T21 -->|import| T43
+    T21 -->|import| T45
+    T24 -->|import| T40
+    T24 -->|import| T52
+    T25 -->|import| T32
+    T25 -->|import| T34
+    T26 -->|import| T52

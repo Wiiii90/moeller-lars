@@ -18,6 +18,9 @@ final class MediaTypePolicy
     ];
 
     /** @var list<string> */
+    public const VISUAL_MIME_TYPES = [...self::IMAGE_MIME_TYPES, ...self::VIDEO_MIME_TYPES];
+
+    /** @var list<string> */
     public const AUDIO_MIME_TYPES = [
         'audio/mpeg',
         'audio/mp4',
@@ -107,38 +110,5 @@ final class MediaTypePolicy
             'audio/wav' => 'WAV audio',
             default => $mimeType,
         };
-    }
-
-    public static function maxBytesFor(string $mimeType): int
-    {
-        if (self::isVideo($mimeType)) {
-            return self::videoMaxBytes();
-        }
-
-        if (self::isAudio($mimeType)) {
-            return self::audioMaxBytes();
-        }
-
-        return self::imageMaxBytes();
-    }
-
-    public static function maxUploadBytes(): int
-    {
-        return max(self::imageMaxBytes(), self::videoMaxBytes(), self::audioMaxBytes());
-    }
-
-    public static function imageMaxBytes(): int
-    {
-        return max(1, (int) config('media.upload.image_max_bytes', 20 * 1024 * 1024));
-    }
-
-    public static function videoMaxBytes(): int
-    {
-        return max(1, (int) config('media.upload.video_max_bytes', 100 * 1024 * 1024));
-    }
-
-    public static function audioMaxBytes(): int
-    {
-        return max(1, (int) config('media.upload.audio_max_bytes', 100 * 1024 * 1024));
     }
 }

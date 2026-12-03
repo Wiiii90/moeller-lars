@@ -9,6 +9,12 @@ export function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
 }
 
+/** Translate the native 0–100 range into HTMLMediaElement's 0–1 volume. */
+export function volumeFromPercent(value) {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? clamp(numeric, 0, 100) / 100 : 1;
+}
+
 export function meaningfulAttentionSeconds(milliseconds, minimum = MIN_ATTENTION_MS) {
     const duration = Number(milliseconds);
     if (!Number.isFinite(duration) || duration < minimum) return null;
@@ -72,11 +78,14 @@ export function pinchFromGestureStart(state, nextScale, startPointX, startPointY
     };
 }
 
-export function adjacentIndex(index, direction, length) {
+export function adjacentIndex(index, direction, length, cyclic = false) {
     if (direction !== -1 && direction !== 1) {
         throw new RangeError('direction must be -1 or 1');
     }
 
+    if (cyclic && length > 1) {
+        return (index + direction + length) % length;
+    }
     const destination = index + direction;
     return destination < 0 || destination >= length ? null : destination;
 }
@@ -98,13 +107,16 @@ function normalizeItem(element) {
     const src = element.dataset.viewerSrc;
     const alt = element.dataset.viewerAlt;
     const title = element.dataset.viewerTitle;
-    const page = element.dataset.viewerPage;
+    const page = element.dataset.viewerPage || null;
+    const navigation = element.dataset.viewerNavigation !== '0';
+    const cyclic = element.dataset.viewerCyclic === '1';
 
-    if (!key || !analyticsKey || !src || alt === undefined || !title || !page) {
+    const content = ['journal', 'content'].includes(element.dataset.viewerScope);
+    if (!key || !src || alt === undefined || !title || (!content && !analyticsKey)) {
         throw new Error('Artwork viewer item is missing required canonical data.');
     }
 
-    return { key, analyticsKey, kind, mime, src, alt, title, page };
+    return { key, analyticsKey, kind, mime, src, alt, title, page, navigation, cyclic };
 }
 
 export function initializeArtworkViewer(root = document) {
@@ -125,29 +137,46 @@ export function initializeArtworkViewer(root = document) {
     const zoomOut = dialog.querySelector('[data-viewer-zoom-out]');
     const reset = dialog.querySelector('[data-viewer-reset]');
     const zoomIn = dialog.querySelector('[data-viewer-zoom-in]');
+    const videoControls = dialog.querySelector('[data-viewer-video-controls]');
+    const playPause = dialog.querySelector('[data-viewer-play-pause]');
+    const playIcon = dialog.querySelector('[data-viewer-play-icon]');
+    const pauseIcon = dialog.querySelector('[data-viewer-pause-icon]');
+    const muteButton = dialog.querySelector('[data-viewer-mute]');
+    const volumeOnIcon = dialog.querySelector('[data-viewer-volume-on-icon]');
+    const volumeMutedIcon = dialog.querySelector('[data-viewer-volume-muted-icon]');
+    const volumeRange = dialog.querySelector('[data-viewer-volume]');
     const pageLink = dialog.querySelector('[data-viewer-page-link]');
     const title = dialog.querySelector('[data-viewer-title]');
 
-    if (!stage || !image || !video || !loading || !missing || !close || !previous || !next || !zoomOut || !reset || !zoomIn || !pageLink || !title) {
+    if (!stage || !image || !video || !loading || !missing || !close || !previous || !next || !zoomOut || !reset || !zoomIn
+        || !videoControls || !playPause || !playIcon || !pauseIcon || !muteButton || !volumeOnIcon || !volumeMutedIcon || !volumeRange || !pageLink || !title) {
         throw new Error('Artwork viewer is missing required controls.');
     }
 
     let items = [];
     let index = 0;
+    let manifestPending = false;
+    let manifestVersion = 0;
+    const manifestCache = new Map();
     let state = { scale: 1, x: 0, y: 0 };
     let trigger = null;
     let expectedSrc = '';
     const pointers = new Map();
     const zoomTracked = new Set();
+    const lifetime = new AbortController();
     let dragStart = null;
     let pinchStart = null;
     let resizeFrame = null;
     let attentionKey = null;
     let attentionStartedAt = null;
     let attentionAccumulatedMs = 0;
+    let preferredVolume = 1;
+    let preferredMuted = false;
+    let lastAudibleVolume = 1;
 
     const currentItem = () => items[index] ?? null;
     const currentIsImage = () => currentItem()?.kind === 'image';
+    const navigationAllowed = () => currentItem()?.navigation !== false;
     const mediaVisible = () => currentIsImage() ? !image.hidden : !video.hidden;
     const now = () => window.performance?.now?.() ?? Date.now();
 
@@ -165,7 +194,7 @@ export function initializeArtworkViewer(root = document) {
 
     const resumeAttention = () => {
         const item = currentItem();
-        if (!item || !mediaVisible() || !dialog.open || document.visibilityState === 'hidden') return;
+        if (!item?.analyticsKey || !mediaVisible() || !dialog.open || document.visibilityState === 'hidden') return;
         if (attentionKey !== item.analyticsKey) {
             resetAttention();
             attentionKey = item.analyticsKey;
@@ -198,6 +227,23 @@ export function initializeArtworkViewer(root = document) {
         return true;
     };
 
+    const fitVideoToStage = () => {
+        const fitted = calculateFittedSize(
+            video.videoWidth,
+            video.videoHeight,
+            stage.clientWidth,
+            stage.clientHeight,
+        );
+        if (fitted.width <= 0 || fitted.height <= 0) return false;
+
+        // Fit the decoded frame instead of stretching a viewport-sized box.
+        video.style.width = `${fitted.width}px`;
+        video.style.height = `${fitted.height}px`;
+        video.style.maxWidth = 'none';
+        video.style.maxHeight = 'none';
+        return true;
+    };
+
     const panBounds = () => calculatePanBounds(
         image.clientWidth,
         image.clientHeight,
@@ -206,6 +252,44 @@ export function initializeArtworkViewer(root = document) {
         state.scale,
         PAN_OVERSCROLL,
     );
+
+    const preserveControlFocus = () => {
+        // Controls can disable themselves at zoom and sequence boundaries.
+        // Keep keyboard input in the native dialog on an enabled control.
+        const focused = document.activeElement;
+        if (([previous, next, zoomOut, zoomIn, reset].includes(focused) && focused.disabled)
+            || (videoControls.contains(focused) && (videoControls.hidden || focused.disabled))) close.focus();
+    };
+
+    // Native playback UI retains seeking/fullscreen. Both surfaces observe
+    // the same video element, including changes made via native controls.
+    const synchronizeVideoControls = () => {
+        const active = currentItem()?.kind === 'video';
+        videoControls.hidden = !active;
+        const usable = active && !video.hidden && !video.error;
+        playPause.disabled = !usable;
+        muteButton.disabled = !usable;
+        volumeRange.disabled = !usable;
+
+        const playing = usable && !video.paused && !video.ended;
+        playIcon.hidden = playing;
+        pauseIcon.hidden = !playing;
+        const playLabel = playing ? 'Pause video' : 'Play video';
+        playPause.setAttribute('aria-label', playLabel);
+        playPause.title = playLabel;
+
+        const muted = video.muted || video.volume === 0;
+        volumeOnIcon.hidden = muted;
+        volumeMutedIcon.hidden = !muted;
+        muteButton.setAttribute('aria-pressed', String(muted));
+        const muteLabel = muted ? 'Unmute video' : 'Mute video';
+        // A toggle keeps its stable accessible name; aria-pressed exposes
+        // the change while the tooltip describes the next action.
+        muteButton.title = muteLabel;
+        volumeRange.value = String(Math.round(video.volume * 100));
+        volumeRange.setAttribute('aria-valuetext', muted ? 'Muted' : `${Math.round(video.volume * 100)} percent`);
+        preserveControlFocus();
+    };
 
     const updateTransform = () => {
         if (!currentIsImage() || image.hidden) return;
@@ -222,6 +306,7 @@ export function initializeArtworkViewer(root = document) {
         zoomOut.disabled = state.scale <= MIN_SCALE;
         zoomIn.disabled = state.scale >= MAX_SCALE;
         reset.disabled = state.scale === MIN_SCALE && state.x === 0 && state.y === 0;
+        preserveControlFocus();
         reset.textContent = state.scale === 1 ? '100%' : `${Math.round(state.scale * 100)}%`;
     };
 
@@ -247,16 +332,29 @@ export function initializeArtworkViewer(root = document) {
     const clearMedia = () => {
         image.removeAttribute('src');
         image.hidden = true;
-        image.style.removeProperty('width');
-        image.style.removeProperty('height');
-        image.style.removeProperty('max-width');
-        image.style.removeProperty('max-height');
+        // The viewer owns all image styles. Do not leave even an empty style
+        // attribute or the last transform in a subsequent HTML snapshot.
+        image.removeAttribute('style');
 
         video.pause();
         video.removeAttribute('src');
         video.removeAttribute('aria-label');
         video.hidden = true;
+        video.removeAttribute('style');
         video.load();
+        synchronizeVideoControls();
+    };
+
+    const updateSequenceControls = () => {
+        const item = currentItem();
+        if (!item) return;
+        previous.hidden = !item.navigation;
+        next.hidden = !item.navigation;
+        previous.disabled = manifestPending || !item.navigation
+            || adjacentIndex(index, -1, items.length, item.cyclic) === null;
+        next.disabled = manifestPending || !item.navigation
+            || adjacentIndex(index, 1, items.length, item.cyclic) === null;
+        preserveControlFocus();
     };
 
     const showItem = (nextIndex) => {
@@ -271,10 +369,12 @@ export function initializeArtworkViewer(root = document) {
         dragStart = null;
         pinchStart = null;
         title.textContent = item.title;
-        previous.disabled = adjacentIndex(index, -1, items.length) === null;
-        next.disabled = adjacentIndex(index, 1, items.length) === null;
-        pageLink.hidden = false;
-        pageLink.href = item.page;
+        updateSequenceControls();
+        pageLink.hidden = !item.page;
+        if (item.page) pageLink.href = item.page;
+        else pageLink.removeAttribute('href');
+        // The existing public SPA delegation handles this on-demand href.
+        // Adding wire:navigate after Alpine initialization would not bind it.
         expectedSrc = item.src;
         clearMedia();
         missing.hidden = true;
@@ -287,10 +387,14 @@ export function initializeArtworkViewer(root = document) {
 
         if (item.kind === 'video') {
             video.setAttribute('aria-label', item.alt);
+            video.volume = preferredVolume;
+            video.muted = preferredMuted;
             video.src = item.src;
             video.load();
+            synchronizeVideoControls();
             return;
         }
+        synchronizeVideoControls();
 
         image.alt = item.alt;
         image.src = item.src;
@@ -304,18 +408,74 @@ export function initializeArtworkViewer(root = document) {
         }
         trigger = source;
         items = normalized;
+        const version = ++manifestVersion;
+        const manifestUrl = sequence.dataset.galleryViewerManifest;
+        manifestPending = Boolean(manifestUrl);
         zoomTracked.clear();
         resetAttention();
+        preferredVolume = 1;
+        preferredMuted = false;
+        lastAudibleVolume = 1;
         showItem(start);
-        trackMatomoEvent('Artwork', 'artwork_open', normalized[start].analyticsKey, null, root);
+        if (normalized[start].analyticsKey) trackMatomoEvent('Artwork', 'artwork_open', normalized[start].analyticsKey, null, root);
         dialog.showModal();
         close.focus();
+
+        if (manifestUrl) {
+            // The Gallery's server batches deliberately omit future cards.
+            // Obtain their lightweight canonical Viewer metadata only on
+            // demand, without fetching thumbnails or appending offscreen DOM.
+            if (!manifestCache.has(manifestUrl)) {
+                const promise = fetch(manifestUrl, {
+                    headers: { 'Accept': 'application/json', 'X-Gallery-Viewer': '1' },
+                    credentials: 'same-origin',
+                    signal: lifetime.signal,
+                }).then((response) => {
+                    if (!response.ok) throw new Error('Gallery Viewer sequence request failed');
+                    return response.json();
+                }).then((payload) => {
+                    if (!Array.isArray(payload.items)) throw new Error('Invalid Gallery Viewer sequence');
+                    const rows = payload.items;
+                    if (!rows.every((item) => item && typeof item.key === 'string'
+                        && typeof item.src === 'string' && item.src
+                        && typeof item.alt === 'string' && typeof item.title === 'string'
+                        && item.title && typeof item.analyticsKey === 'string' && item.analyticsKey)) {
+                        throw new Error('Incomplete Gallery Viewer sequence');
+                    }
+                    return rows.map((item) => ({
+                        ...item, kind: normalizeViewerKind(item.kind),
+                        page: item.page || null, navigation: item.navigation !== false,
+                        cyclic: item.cyclic === true,
+                    }));
+                }).catch((error) => {
+                    manifestCache.delete(manifestUrl);
+                    throw error;
+                });
+                manifestCache.set(manifestUrl, promise);
+            }
+            void manifestCache.get(manifestUrl).then((allItems) => {
+                if (lifetime.signal.aborted || version !== manifestVersion || !dialog.open) return;
+                const key = currentItem()?.key;
+                const newIndex = allItems.findIndex((item) => item.key === key);
+                if (newIndex < 0) throw new Error('Visible Artwork is missing from Viewer sequence');
+                items = allItems;
+                index = newIndex;
+                manifestPending = false;
+                updateSequenceControls();
+            }).catch(() => {
+                if (lifetime.signal.aborted || version !== manifestVersion || !dialog.open) return;
+                // Keep the current Artwork usable if the optional sequence
+                // request fails. The existing visible-item fallback is intact.
+                manifestPending = false;
+                updateSequenceControls();
+            });
+        }
         return true;
     };
 
     const trackZoomIfNeeded = () => {
         const item = currentItem();
-        if (!item || item.kind !== 'image' || state.scale <= MIN_SCALE || zoomTracked.has(item.analyticsKey)) return;
+        if (!item?.analyticsKey || item.kind !== 'image' || state.scale <= MIN_SCALE || zoomTracked.has(item.analyticsKey)) return;
         zoomTracked.add(item.analyticsKey);
         trackMatomoEvent('Artwork', 'artwork_zoom_used', item.analyticsKey, null, root);
     };
@@ -328,13 +488,14 @@ export function initializeArtworkViewer(root = document) {
     };
 
     const navigate = (direction, action) => {
-        const destination = adjacentIndex(index, direction, items.length);
+        if (!navigationAllowed()) return;
+        const destination = adjacentIndex(index, direction, items.length, currentItem()?.cyclic);
         if (destination === null) return;
         flushAttention();
         video.pause();
         showItem(destination);
         const item = currentItem();
-        trackMatomoEvent('Artwork', action, item?.analyticsKey ?? null, null, root);
+        if (item?.analyticsKey) trackMatomoEvent('Artwork', action, item.analyticsKey, null, root);
     };
 
     const stagePoint = (event) => {
@@ -351,7 +512,16 @@ export function initializeArtworkViewer(root = document) {
         if (!source) return;
         const sequence = source.closest('[data-artwork-viewer-sequence]');
         if (sequence && open(source, sequence)) event.preventDefault();
-    });
+    }, { signal: lifetime.signal });
+
+    root.addEventListener('keydown', (event) => {
+        if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.matches?.('img[data-artwork-viewer-trigger]')) return;
+        const source = event.target;
+        const sequence = source.closest('[data-artwork-viewer-sequence]');
+        if (!sequence) return;
+        event.preventDefault();
+        open(source, sequence);
+    }, { signal: lifetime.signal });
 
     close.addEventListener('click', () => dialog.close());
     previous.addEventListener('click', () => navigate(-1, 'artwork_previous'));
@@ -359,6 +529,46 @@ export function initializeArtworkViewer(root = document) {
     zoomOut.addEventListener('click', () => changeZoom(state.scale / 1.25));
     zoomIn.addEventListener('click', () => changeZoom(state.scale * 1.25));
     reset.addEventListener('click', resetState);
+
+    playPause.addEventListener('click', () => {
+        if (currentItem()?.kind !== 'video' || video.hidden || video.error) return;
+        if (!video.paused && !video.ended) {
+            video.pause();
+            return;
+        }
+        const attempt = video.play();
+        attempt?.catch(() => synchronizeVideoControls());
+    });
+    muteButton.addEventListener('click', () => {
+        if (currentItem()?.kind !== 'video' || video.hidden || video.error) return;
+        if (video.muted || video.volume === 0) {
+            if (video.volume === 0) video.volume = lastAudibleVolume || 1;
+            video.muted = false;
+        } else {
+            lastAudibleVolume = video.volume;
+            video.muted = true;
+        }
+        synchronizeVideoControls();
+    });
+    volumeRange.addEventListener('input', () => {
+        if (currentItem()?.kind !== 'video' || video.hidden || video.error) return;
+        const volume = volumeFromPercent(volumeRange.value);
+        if (volume > 0) lastAudibleVolume = volume;
+        video.volume = volume;
+        video.muted = volume === 0;
+        synchronizeVideoControls();
+    });
+
+    for (const eventName of ['play', 'playing', 'pause', 'ended', 'loadedmetadata', 'volumechange']) {
+        video.addEventListener(eventName, () => {
+            if (eventName === 'volumechange' && currentItem()?.kind === 'video') {
+                preferredVolume = video.volume;
+                preferredMuted = video.muted;
+                if (!video.muted && video.volume > 0) lastAudibleVolume = video.volume;
+            }
+            synchronizeVideoControls();
+        });
+    }
 
     image.addEventListener('load', () => {
         const item = currentItem();
@@ -387,8 +597,11 @@ export function initializeArtworkViewer(root = document) {
         loading.hidden = true;
         missing.hidden = true;
         video.hidden = false;
+        fitVideoToStage();
+        synchronizeVideoControls();
         resumeAttention();
     };
+    video.addEventListener('loadedmetadata', fitVideoToStage);
     video.addEventListener('loadeddata', videoReady);
     video.addEventListener('canplay', videoReady);
     video.addEventListener('error', () => {
@@ -398,6 +611,7 @@ export function initializeArtworkViewer(root = document) {
         loading.hidden = true;
         video.hidden = true;
         missing.hidden = false;
+        synchronizeVideoControls();
     });
 
     stage.addEventListener('wheel', (event) => {
@@ -477,8 +691,9 @@ export function initializeArtworkViewer(root = document) {
     dialog.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') return;
         const nativeVideoKeyboard = !currentIsImage() && event.target === video;
-        if (!nativeVideoKeyboard && event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); previous.click(); }
-        if (!nativeVideoKeyboard && event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); next.click(); }
+        const volumeKeyboard = event.target === volumeRange;
+        if (!nativeVideoKeyboard && !volumeKeyboard && event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); previous.click(); }
+        if (!nativeVideoKeyboard && !volumeKeyboard && event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); next.click(); }
         if (!currentIsImage()) return;
         if (event.key === '+' || event.key === '=') { event.preventDefault(); changeZoom(state.scale * 1.25); }
         if (event.key === '-' || event.key === '_') { event.preventDefault(); changeZoom(state.scale / 1.25); }
@@ -489,11 +704,14 @@ export function initializeArtworkViewer(root = document) {
         if (!dialog.open) return;
         if (document.visibilityState === 'hidden') pauseAttention();
         else resumeAttention();
-    });
+    }, { signal: lifetime.signal });
 
     dialog.addEventListener('close', () => {
+        manifestVersion += 1;
+        manifestPending = false;
         flushAttention();
         clearMedia();
+        videoControls.hidden = true;
         expectedSrc = '';
         pointers.clear();
         state = { scale: 1, x: 0, y: 0 };
@@ -508,17 +726,38 @@ export function initializeArtworkViewer(root = document) {
 
     window.addEventListener('pagehide', () => {
         if (dialog.open) flushAttention();
-    });
+    }, { signal: lifetime.signal });
 
     const recalculate = () => {
         resizeFrame = null;
-        if (!dialog.open || !currentIsImage() || image.hidden) return;
-        fitImageToStage();
-        updateTransform();
+        if (!dialog.open) return;
+        if (currentIsImage()) {
+            if (image.hidden) return;
+            fitImageToStage();
+            updateTransform();
+        } else if (!video.hidden) {
+            fitVideoToStage();
+        }
     };
     const scheduleResize = () => {
         if (resizeFrame === null) resizeFrame = requestAnimationFrame(recalculate);
     };
-    window.addEventListener('resize', scheduleResize);
-    window.addEventListener('orientationchange', scheduleResize);
+    window.addEventListener('resize', scheduleResize, { signal: lifetime.signal });
+    window.addEventListener('orientationchange', scheduleResize, { signal: lifetime.signal });
+
+    return () => {
+        lifetime.abort();
+        if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+        if (dialog.open) {
+            flushAttention();
+            dialog.close();
+        }
+        // Disposal precedes Livewire's snapshot. Close events are asynchronous,
+        // so clear owned media and the initialization marker synchronously.
+        clearMedia();
+        videoControls.hidden = true;
+        expectedSrc = '';
+        pointers.clear();
+        delete dialog.dataset.viewerInitialized;
+    };
 }

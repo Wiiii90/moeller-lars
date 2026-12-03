@@ -4,23 +4,28 @@ namespace App\Filament\Support;
 
 use App\Domain\Admin\AdminActionCatalog;
 use App\Domain\Admin\AdminActionReceiptService;
+use App\Domain\Admin\AdminActivityPresentation;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\Activity;
+use App\Filament\Pages\GalleryWorkspace;
+use App\Filament\Pages\General;
 use App\Filament\Pages\SitePages;
 use App\Filament\Resources\Artworks\ArtworkResource;
 use App\Filament\Resources\BlogPosts\BlogPostResource;
 use App\Filament\Resources\Exhibitions\ExhibitionResource;
 use App\Filament\Resources\MediaAssets\MediaAssetResource;
-use App\Filament\Resources\PublicContentSettings\PublicContentSettingResource;
+use App\Models\AdminActivityOrderingEvent;
+use App\Models\AdminActivityOrderingProjection;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
+use App\Models\ArtworkMaterialPreset;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\MediaAsset;
 use App\Models\PublicationCheckpoint;
 use App\Models\PublicationCheckpointEvent;
-use App\Models\PublicationEventState;
 use App\Models\SiteSection;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -29,6 +34,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 final class AdminActivityFeed
 {
@@ -38,6 +44,7 @@ final class AdminActivityFeed
 
     public function __construct(
         private readonly AdminActionReceiptService $receipts,
+        private readonly AdminActivityPresentation $presentation,
         private readonly PublicationService $publication,
     ) {}
 
@@ -53,14 +60,15 @@ final class AdminActivityFeed
         ?string $search = null,
         ?string $date = null,
         ?int $hour = null,
+        int $page = 1,
     ): array {
-        $query = $this->filteredQuery($area, $family, $days, $search, $date, $hour)
-            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'publicationEventState'])
+        $query = $this->query($area, $family, $days, $search, $date, $hour)
+            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'activityOrderingEvent.projection'])
             ->orderByDesc('occurred_at')
             ->orderByDesc('id');
 
         /** @var LengthAwarePaginator<int, AuditEvent> $paginator */
-        $paginator = $query->paginate($perPage)->withQueryString();
+        $paginator = $query->paginate($perPage, ['*'], 'page', max(1, $page))->withQueryString();
 
         return [
             'activity' => $this->project($paginator->getCollection(), $actor),
@@ -73,10 +81,33 @@ final class AdminActivityFeed
     {
         /** @var AuditEvent|null $event */
         $event = AuditEvent::query()
-            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'publicationEventState'])
+            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'activityOrderingEvent.projection'])
             ->find($eventId);
 
-        if (! $event instanceof AuditEvent) {
+        if (! $event instanceof AuditEvent || $event->getRelationValue('publicationCheckpointEvent') instanceof PublicationCheckpointEvent) {
+            return null;
+        }
+
+        $orderingProjection = $event->getRelationValue('activityOrderingEvent');
+        $orderingProjectionState = $orderingProjection instanceof AdminActivityOrderingEvent
+            ? $orderingProjection->getRelationValue('projection')
+            : null;
+        if (
+            AdminActionCatalog::definition((string) $event->getAttribute('action'))['family'] === 'ordering'
+            && ! ($orderingProjectionState instanceof AdminActivityOrderingProjection)
+        ) {
+            return null;
+        }
+        if (
+            $orderingProjectionState instanceof AdminActivityOrderingProjection
+            && (int) $orderingProjectionState->getAttribute('last_audit_event_id') !== (int) $event->getKey()
+        ) {
+            $event = AuditEvent::query()
+                ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'activityOrderingEvent.projection'])
+                ->find((int) $orderingProjectionState->getAttribute('last_audit_event_id'));
+        }
+
+        if (! $event instanceof AuditEvent || $event->getRelationValue('publicationCheckpointEvent') instanceof PublicationCheckpointEvent) {
             return null;
         }
 
@@ -85,7 +116,7 @@ final class AdminActivityFeed
 
     public function exists(): bool
     {
-        return AuditEvent::query()->exists();
+        return $this->query()->exists();
     }
 
     /**
@@ -108,7 +139,7 @@ final class AdminActivityFeed
         ?string $date = null,
         ?int $hour = null,
     ): array {
-        $query = $this->filteredQuery($area, $family, $days, $search, $date, $hour);
+        $query = $this->query($area, $family, $days, $search, $date, $hour);
         $driver = $query->getModel()->getConnection()->getDriverName();
         $hourExpression = match ($driver) {
             'sqlite' => "CAST(strftime('%H', occurred_at) AS INTEGER)",
@@ -179,7 +210,7 @@ final class AdminActivityFeed
      * @return array{
      *     staged:int,
      *     staged_groups:list<array{area:string,entity:string,count:int}>,
-     *     staged_events:int,
+     *     current_activities:int,
      *     preflight:array{status:string,label:string,blockers:list<string>},
      *     latest:?array{id:int,message:?string,change_count:int,when:string,timestamp:string,actor:string},
      *     recent:array<int, array{id:int,message:?string,change_count:int,when:string,timestamp:string,actor:string}>
@@ -189,10 +220,7 @@ final class AdminActivityFeed
     {
         $limit = max(1, min(6, $limit));
         $summary = $this->publication->pendingSummary();
-        $stagedEvents = PublicationEventState::query()
-            ->where('status', PublicationEventState::STATUS_PENDING)
-            ->whereDoesntHave('auditEvent.publicationCheckpointEvent')
-            ->count();
+        $currentActivities = $this->query()->count();
 
         /** @var EloquentCollection<int, PublicationCheckpoint> $checkpointModels */
         $checkpointModels = PublicationCheckpoint::query()
@@ -214,7 +242,7 @@ final class AdminActivityFeed
                     'message' => is_string($message) && trim($message) !== '' ? trim($message) : null,
                     'change_count' => (int) $checkpoint->getAttribute('change_count'),
                     'when' => $publishedAt->diffForHumans(),
-                    'timestamp' => $publishedAt->format('Y-m-d H:i'),
+                    'timestamp' => RegionalFormats::adminDateTime($publishedAt),
                     'actor' => $adminUser?->getAttribute('name') ?? 'Admin',
                 ];
             })
@@ -224,7 +252,7 @@ final class AdminActivityFeed
         return [
             'staged' => $summary['total'],
             'staged_groups' => $summary['groups'],
-            'staged_events' => $stagedEvents,
+            'current_activities' => $currentActivities,
             'preflight' => $this->publication->preflight($summary),
             'latest' => $checkpoints[0] ?? null,
             'recent' => array_slice($checkpoints, 1),
@@ -235,8 +263,8 @@ final class AdminActivityFeed
     public function recent(int $limit = 7): array
     {
         /** @var EloquentCollection<int, AuditEvent> $events */
-        $events = $this->filteredQuery()
-            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'publicationEventState'])
+        $events = $this->query()
+            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'activityOrderingEvent.projection'])
             ->orderByDesc('occurred_at')
             ->orderByDesc('id')
             ->limit($limit)
@@ -245,7 +273,7 @@ final class AdminActivityFeed
         return $this->project($events);
     }
 
-    private function filteredQuery(
+    public function query(
         ?string $area = null,
         ?string $family = null,
         ?int $days = null,
@@ -253,7 +281,8 @@ final class AdminActivityFeed
         ?string $date = null,
         ?int $hour = null,
     ): Builder {
-        $query = AuditEvent::query();
+        $query = $this->logicalActivityQuery()
+            ->whereDoesntHave('publicationCheckpointEvent');
         $driver = $query->getModel()->getConnection()->getDriverName();
         $dateExpression = match ($driver) {
             'pgsql' => 'occurred_at::date',
@@ -305,6 +334,80 @@ final class AdminActivityFeed
         return $query;
     }
 
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function forCheckpoint(int $checkpointId): array
+    {
+        if ($checkpointId < 1) {
+            return [];
+        }
+
+        /** @var EloquentCollection<int, AuditEvent> $events */
+        $events = $this->logicalActivityQuery()
+            ->whereHas('publicationCheckpointEvent', static function (Builder $query) use ($checkpointId): void {
+                $query->where('publication_checkpoint_id', $checkpointId);
+            })
+            ->with(['adminUser:id,name', 'publicationCheckpointEvent.checkpoint', 'activityOrderingEvent.projection'])
+            ->orderBy('occurred_at')
+            ->orderBy('id')
+            ->get();
+
+        return $this->project($events);
+    }
+
+    /**
+     * @param  list<int>  $checkpointIds
+     * @return array<int, int>
+     */
+    public function countsForCheckpoints(array $checkpointIds): array
+    {
+        $checkpointIds = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $id): int => (int) $id, $checkpointIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($checkpointIds === []) {
+            return [];
+        }
+
+        return DB::table('publication_checkpoint_events as checkpoint_event')
+            ->join('audit_events as audit_event', 'audit_event.id', '=', 'checkpoint_event.audit_event_id')
+            ->leftJoin('admin_activity_ordering_events as ordering_event', 'ordering_event.audit_event_id', '=', 'audit_event.id')
+            ->leftJoin('admin_activity_ordering_projections as ordering_projection', 'ordering_projection.id', '=', 'ordering_event.projection_id')
+            ->whereIn('checkpoint_event.publication_checkpoint_id', $checkpointIds)
+            ->where(function ($query): void {
+                $query
+                    ->whereNull('ordering_event.audit_event_id')
+                    ->orWhereColumn('ordering_projection.last_audit_event_id', 'audit_event.id');
+            })
+            ->selectRaw('checkpoint_event.publication_checkpoint_id AS checkpoint_id, COUNT(*) AS aggregate')
+            ->groupBy('checkpoint_event.publication_checkpoint_id')
+            ->get()
+            ->mapWithKeys(static fn (object $row): array => [(int) $row->checkpoint_id => (int) $row->aggregate])
+            ->all();
+    }
+
+    /** @return Builder<AuditEvent> */
+    private function logicalActivityQuery(): Builder
+    {
+        $orderingActions = AdminActionCatalog::keysForFamily('ordering');
+
+        return AuditEvent::query()
+            ->where(function (Builder $activityQuery) use ($orderingActions): void {
+                $activityQuery
+                    ->whereNotIn('action', $orderingActions)
+                    ->orWhereExists(function ($projectionQuery): void {
+                        $projectionQuery
+                            ->selectRaw('1')
+                            ->from('admin_activity_ordering_events as ordering_event')
+                            ->join('admin_activity_ordering_projections as ordering_projection', 'ordering_projection.id', '=', 'ordering_event.projection_id')
+                            ->whereColumn('ordering_event.audit_event_id', 'audit_events.id')
+                            ->whereColumn('ordering_projection.last_audit_event_id', 'audit_events.id');
+                    });
+            });
+    }
+
     /** @return array<int, string>|null */
     private function filteredActionKeys(?string $area, ?string $family): ?array
     {
@@ -354,59 +457,169 @@ final class AdminActivityFeed
         $labels = $this->targetLabels($events);
         $undoReceipts = $actor instanceof User ? $this->receipts->availableForEvents($events, $actor) : [];
 
-        return $events->map(function (AuditEvent $event) use ($labels, $undoReceipts): array {
+        $rows = [];
+        foreach ($events as $event) {
             $actionKey = (string) $event->getAttribute('action');
             $entityType = (string) $event->getAttribute('entity_type');
             $entityId = (int) $event->getAttribute('entity_id');
             $definition = AdminActionCatalog::definition($actionKey);
-            $target = $labels[$entityType][$entityId] ?? $this->fallbackTarget($entityType);
+            $metadata = $event->getAttribute('metadata');
+            $metadata = is_array($metadata) ? $metadata : [];
+            $historicalTarget = is_string($metadata['target_label'] ?? null)
+                ? trim($metadata['target_label'])
+                : '';
+            $orderingProjection = $event->getRelationValue('activityOrderingEvent');
+            $orderingProjectionState = $orderingProjection instanceof AdminActivityOrderingEvent
+                ? $orderingProjection->getRelationValue('projection')
+                : null;
+            $orderingScopeTarget = $orderingProjectionState instanceof AdminActivityOrderingProjection
+                && is_string($orderingProjectionState->getAttribute('target_label'))
+                ? trim((string) $orderingProjectionState->getAttribute('target_label'))
+                : '';
+            $target = $orderingScopeTarget !== ''
+                ? $orderingScopeTarget
+                : ($historicalTarget !== ''
+                    ? $historicalTarget
+                    : ($labels[$entityType][$entityId] ?? $this->fallbackTarget($entityType)));
             /** @var CarbonInterface $occurredAt */
             $occurredAt = $event->getAttribute('occurred_at');
             $adminUser = $event->getRelationValue('adminUser');
             $receipt = $undoReceipts[(int) $event->getKey()] ?? null;
             $undo = null;
+            $orderingCount = $orderingProjectionState instanceof AdminActivityOrderingProjection
+                ? (int) $orderingProjectionState->getAttribute('event_count')
+                : 1;
             $checkpointEvent = $event->getRelationValue('publicationCheckpointEvent');
             $checkpoint = $checkpointEvent instanceof PublicationCheckpointEvent
                 ? $checkpointEvent->getRelationValue('checkpoint')
                 : null;
-            $publicationEventState = $event->getRelationValue('publicationEventState');
-            $metadata = $event->getAttribute('metadata');
+            $changeSummary = $orderingProjectionState instanceof AdminActivityOrderingProjection
+                ? null
+                : $this->changeSummary($metadata['change_summary'] ?? null);
+            $orderingPresentation = $orderingProjectionState instanceof AdminActivityOrderingProjection
+                ? [
+                    'scope' => (string) $orderingProjectionState->getAttribute('scope'),
+                    'before_state' => $orderingProjectionState->beforeState(),
+                    'after_state' => $orderingProjectionState->afterState(),
+                    'event_count' => $orderingCount,
+                    'item_count' => (int) $orderingProjectionState->getAttribute('item_count'),
+                ]
+                : null;
+            $presentation = $this->presentation->present(
+                $actionKey,
+                $target,
+                $changeSummary,
+                $orderingPresentation,
+            );
+            $change = $presentation['change'];
+            $details = $presentation['details'];
 
             if (is_array($receipt)) {
                 $inverseLabel = (string) $receipt['inverse_label'];
                 $undo = [
                     'id' => (int) $receipt['id'],
                     'inverse_label' => $inverseLabel,
-                    'confirmation' => 'Undo “'.$definition['label'].'” for “'.$target.'”? This will apply “'.$inverseLabel.'”.',
+                    'confirmation' => $this->undoConfirmation($change, $target, $inverseLabel, $changeSummary),
                 ];
             }
 
-            return [
+            $rows[] = [
                 'id' => (int) $event->getKey(),
                 'action_key' => $actionKey,
-                'action' => $definition['label'],
+                'edit_group_key' => AdminActivityPresentation::editGroupKey(
+                    $actionKey, $entityType, $entityId, (int) $event->getAttribute('admin_user_id'),
+                ),
+                'edit_group_title' => $this->presentation->notificationHeadline($actionKey, $target),
+                'change' => $change,
+                'details' => $details,
                 'area' => $definition['area'],
                 'family' => $definition['family'],
+                'type' => AdminActionCatalog::familyOptions()[$definition['family']] ?? ucfirst($definition['family']),
                 'entity_type' => $entityType,
                 'entity_id' => $entityId,
                 'target' => $target,
                 'url' => $this->targetUrl($entityType, $entityId, isset($labels[$entityType][$entityId])),
                 'actor' => $adminUser?->getAttribute('name') ?? 'Admin',
                 'when' => $occurredAt->diffForHumans(),
-                'timestamp' => $occurredAt->format('Y-m-d H:i'),
-                'metadata' => is_array($metadata) ? $metadata : [],
-                'publication_status' => $checkpoint !== null
-                    ? 'committed'
-                    : ($publicationEventState instanceof PublicationEventState
-                        ? (string) $publicationEventState->getAttribute('status')
-                        : null),
+                'timestamp' => RegionalFormats::adminDateTime($occurredAt),
+                'metadata' => $metadata,
+                'change_summary' => $changeSummary,
+                'ordering_projection' => $orderingProjectionState instanceof AdminActivityOrderingProjection
+                    ? [
+                        ...$orderingPresentation,
+                        'is_identity' => $orderingProjectionState->isIdentity(),
+                        'started_at' => $orderingProjectionState->getAttribute('started_at') ? RegionalFormats::adminDateTime($orderingProjectionState->getAttribute('started_at')) : null,
+                        'ended_at' => $orderingProjectionState->getAttribute('ended_at') ? RegionalFormats::adminDateTime($orderingProjectionState->getAttribute('ended_at')) : null,
+                    ]
+                    : null,
+                'publication_status' => $checkpoint !== null ? 'committed' : 'staged',
                 'checkpoint_id' => $checkpoint?->getKey(),
                 'checkpoint_short_hash' => $checkpoint instanceof PublicationCheckpoint ? $checkpoint->shortHash() : null,
                 'checkpoint_message' => $checkpoint?->getAttribute('message'),
-                'checkpoint_at' => $checkpoint?->getAttribute('published_at')?->format('Y-m-d H:i'),
+                'checkpoint_at' => $checkpoint?->getAttribute('published_at') ? RegionalFormats::adminDateTime($checkpoint->getAttribute('published_at')) : null,
                 'undo' => $undo,
             ];
-        })->values()->all();
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array{count:int,truncated:bool,items:list<array{field:string,label:string,before:string,after:string}>}|null  $summary
+     */
+    private function undoConfirmation(string $actionLabel, string $target, string $inverseLabel, ?array $summary): string
+    {
+        if ($summary === null || $summary['items'] === []) {
+            return 'Undo “'.$actionLabel.'” for “'.$target.'”? This will apply “'.$inverseLabel.'”.';
+        }
+
+        $restores = collect($summary['items'])
+            ->take(2)
+            ->map(static fn (array $item): string => $item['label'].' to “'.$item['before'].'”')
+            ->implode('; ');
+        $remaining = max(0, $summary['count'] - min(2, count($summary['items'])));
+        if ($remaining > 0) {
+            $restores .= '; +'.$remaining.' more';
+        }
+
+        return 'Undo “'.$actionLabel.'” for “'.$target.'”? This will restore '.$restores.'.';
+    }
+
+    /**
+     * @return array{count:int,truncated:bool,items:list<array{field:string,label:string,before:string,after:string}>}|null
+     */
+    private function changeSummary(mixed $value): ?array
+    {
+        if (! is_array($value) || ! is_array($value['items'] ?? null)) {
+            return null;
+        }
+
+        $items = [];
+        foreach ($value['items'] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $field = $item['field'] ?? null;
+            $label = $item['label'] ?? null;
+            $before = $item['before'] ?? null;
+            $after = $item['after'] ?? null;
+            if (! is_string($field) || ! is_string($label) || ! is_string($before) || ! is_string($after)) {
+                continue;
+            }
+
+            $items[] = compact('field', 'label', 'before', 'after');
+        }
+
+        if ($items === []) {
+            return null;
+        }
+
+        return [
+            'count' => max(count($items), (int) ($value['count'] ?? count($items))),
+            'truncated' => (bool) ($value['truncated'] ?? false),
+            'items' => $items,
+        ];
     }
 
     /**
@@ -429,6 +642,7 @@ final class AdminActivityFeed
         return [
             'artwork' => $this->pluckLabels(Artwork::class, $ids->get('artwork', []), 'title'),
             'artwork_category' => $this->pluckLabels(ArtworkCategory::class, $ids->get('artwork_category', []), 'name'),
+            'artwork_material_preset' => $this->pluckLabels(ArtworkMaterialPreset::class, $ids->get('artwork_material_preset', []), 'name'),
             'site_section' => $this->pluckLabels(SiteSection::class, $ids->get('site_section', []), 'title'),
             'media_asset' => $this->pluckLabels(MediaAsset::class, $ids->get('media_asset', []), 'original_filename'),
             'cv_entry' => [],
@@ -481,6 +695,7 @@ final class AdminActivityFeed
         return match ($entityType) {
             'artwork' => 'Artwork no longer available',
             'artwork_category' => 'Gallery no longer available',
+            'artwork_material_preset' => 'Material preset no longer available',
             'site_section' => 'Public page no longer available',
             'media_asset' => 'Media no longer available',
             'cv_entry' => 'Custom Page list entry no longer available',
@@ -501,14 +716,14 @@ final class AdminActivityFeed
 
         return match ($entityType) {
             'artwork' => ArtworkResource::getUrl('edit', ['record' => $entityId]),
-            'artwork_category' => ArtworkResource::getUrl('gallery', ['gallery' => $entityId]),
+            'artwork_category' => GalleryWorkspace::getUrl(['gallery' => $entityId]),
             'site_section' => SitePages::getUrl(),
-            'media_asset' => MediaAssetResource::getUrl('view', ['record' => $entityId]),
+            'media_asset' => MediaAssetResource::getUrl('index'),
             'cv_entry' => SitePages::getUrl(),
             'exhibition' => ExhibitionResource::getUrl('edit', ['record' => $entityId]),
             'blog_post' => BlogPostResource::getUrl('edit', ['record' => $entityId]),
             'blog_setting' => SitePages::getUrl(),
-            'public_content_setting' => PublicContentSettingResource::getNavigationUrl(),
+            'public_content_setting' => General::getUrl(),
             'publication_checkpoint' => Activity::getUrl().'?view=commits',
             default => null,
         };

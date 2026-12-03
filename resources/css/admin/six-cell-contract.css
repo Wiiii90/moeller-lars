@@ -1,130 +1,101 @@
-/* Canonical six-cell alignment contract for metric-backed admin toolbars.
+/* Canonical metric-backed toolbar geometry.
  *
- * Six-cell geometry is scoped, never inferred from a toolbar merely being
- * complete. Generic/dense toolbars keep the flexible data-control contract.
- * Search width can be declared explicitly when the remaining controls are
- * intentionally sparse; otherwise the historical filter-count defaults apply.
- * Journal and Custom Page deliberately follow their six-metric ruler; Pages
- * owns the equivalent scoped geometry in table-contract.css.
+ * The visual ruler remains six equal workspace cells. Generic metric-grid
+ * toolbars use 24 subtracks (4 per cell); content-minimum exceptions may replace
+ * that internal track math without changing the one-row toolbar contract.
+ *
+ * Dashboard is the content-minimum exception inside this shared owner. Search
+ * absorbs every spare pixel; Type and Clear consume only readable intrinsic
+ * minima; Dashboard + Selection form one stable terminal utility cluster.
+ * Narrow density removes utility labels without moving the icon/count axes.
+ * The burger shell may force that density, but never promote it again.
  */
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0;
-    align-items: end;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > * {
-    min-width: 0;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-0 > :first-child {
-    grid-column: span 4;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-1 > :first-child {
-    grid-column: span 3;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-2 > :first-child {
-    grid-column: span 2;
-}
-
-/* An explicit search span is authoritative. Keep these selectors on the same
- * scoped specificity level as the filter-count defaults above so their later
- * declaration reliably overrides the inferred width. */
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--six-cell-search-2 > :first-child {
-    grid-column: span 2;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--six-cell-search-3 > :first-child {
-    grid-column: span 3;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--six-cell-search-4 > :first-child {
-    grid-column: span 4;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-1 > :nth-child(2),
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-2 > :nth-child(2),
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-).admin-data-controls--filters-2 > :nth-child(3) {
-    grid-column: span 1;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > :not(.admin-data-controls__utility) {
-    box-sizing: border-box;
-    width: 100%;
-    padding-right: .7rem;
-}
-
-/* The utility wrapper is semantic only for ordinary toolbars. Its children
- * remain direct layout participants of the toolbar so accepted page geometry
- * is not collapsed into an extra flex group. Metric-grid toolbars override
- * this below and deliberately make the wrapper a two-cell grid item. */
 .admin-data-controls__utility {
     display: contents;
 }
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility {
+.admin-data-controls--six-cell {
     display: grid;
-    min-width: 0;
-    grid-column: span 2;
-    grid-template-columns: 4rem minmax(0, 1fr) 8.5rem;
-    gap: .2rem;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    grid-template-rows: auto;
+    gap: 0;
     align-items: end;
+}
+
+.admin-data-controls--six-cell > * {
+    min-width: 0;
+}
+
+/* The filter owner is transparent while filters are inline. Under shared
+ * pressure it becomes one toolbar item and the exact same Livewire controls
+ * become a popover; filter state is never duplicated or resize-synchronized. */
+.admin-data-controls--six-cell > .admin-filter-overflow {
+    display: contents;
+}
+
+.admin-filter-overflow__trigger,
+.admin-filter-overflow__reset {
+    display: none !important;
+}
+
+.admin-data-controls--six-cell > .admin-filter-overflow > .admin-data-controls__filters {
+    display: contents;
+}
+
+.admin-data-controls--six-cell > :first-child,
+.admin-data-controls--six-cell > .admin-filter-overflow > .admin-data-controls__filters > * {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding-right: .7rem;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--filters-0 > :first-child {
+    grid-column: 1 / span 16;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--filters-1 > :first-child {
+    grid-column: 1 / span 12;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--filters-2 > :first-child {
+    grid-column: 1 / span 8;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-2 > :first-child {
+    grid-column: 1 / span 8;
+    grid-row: 1;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-3 > :first-child {
+    grid-column: 1 / span 12;
+    grid-row: 1;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-4 > :first-child {
+    grid-column: 1 / span 16;
+    grid-row: 1;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-2.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
+    grid-column: 9 / span 4;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-2.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters > :nth-child(2) {
+    grid-column: 13 / span 4;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-3.admin-data-controls--filters-1 > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
+    grid-column: 13 / span 4;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-4.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
+    grid-column: 17 / span 4;
+}
+
+.admin-data-controls--six-cell.admin-data-controls--six-cell-search-4.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters > :nth-child(2) {
+    grid-column: 21 / span 4;
 }
 
 .admin-data-controls__utility > * {
@@ -135,126 +106,623 @@
     white-space: nowrap;
 }
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility .admin-control-group__actions {
+.admin-data-controls--six-cell > .admin-data-controls__utility .admin-control-group__actions {
     gap: .15rem;
 }
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility :is(
+.admin-data-controls--six-cell > .admin-data-controls__utility :is(
     .admin-control-group__actions > .admin-action,
     .admin-selection__trigger
 ) {
     padding-inline: .2rem;
 }
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility .admin-selection__trigger > :first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child {
-    width: 100%;
-    justify-self: stretch;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .admin-selection__anchor,
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .media-workspace__selection-anchor {
-    width: 100%;
-}
-
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .admin-selection__trigger,
-:is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .media-workspace__selection-trigger {
-    display: grid;
+/* Shared Dashboard-derived responsive toolbar grammar.
+ *
+ * Pages, Home, Gallery, Journal, Custom Page, Storage, Activity and Analytics
+ * all keep one structural model:
+ * Search is elastic; filters keep readable fixed widths; Clear is intrinsic;
+ * task actions form one adjacent cluster; Selection is terminal with a separate
+ * count. Under real pressure the task cluster and Selected label collapse in
+ * place to square icons. No consumer owns an alternative toolbar grid. */
+.admin-data-controls--dashboard-responsive.admin-data-controls--six-cell {
+    display: grid !important;
     width: 100%;
     min-width: 0;
-    grid-template-columns: minmax(0, 1fr) var(--admin-table-selection-width);
-    gap: 0;
-    padding-right: 0;
-    justify-content: stretch;
+    grid-template-rows: auto;
+    column-gap: .65rem;
+    align-items: end;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-0 {
+    grid-template-columns: minmax(0, 1fr) max-content !important;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-1 {
+    grid-template-columns: minmax(0, 1fr) 7rem max-content !important;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 7rem max-content !important;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 {
+    grid-template-columns: minmax(0, 1fr) 5.75rem 5.75rem 7rem max-content !important;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4 {
+    grid-template-columns: minmax(0, 1fr) 7rem 11rem 8.25rem 7rem max-content !important;
+}
+
+.admin-data-controls--dashboard-responsive > :first-child {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-filter-overflow > .admin-data-controls__filters {
+    display: contents !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    padding-inline: 0 !important;
 }
 
 :is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .admin-selection__count,
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2,
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3,
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-4
+) > .admin-filter-overflow > .admin-data-controls__filters > :nth-child(2) {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    padding-inline: 0 !important;
+}
+
 :is(
-    .admin-data-controls--six-cell,
-    .custom-page-workspace__controls,
-    .journal-workspace__entries > .admin-data-controls
-) > .admin-data-controls__utility > :last-child .media-workspace__selection-count {
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3,
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-4
+) > .admin-filter-overflow > .admin-data-controls__filters > :nth-child(3) {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-column: 4 !important;
+    grid-row: 1 !important;
+    padding-inline: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4 > .admin-filter-overflow > .admin-data-controls__filters > :nth-child(4) {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-column: 5 !important;
+    grid-row: 1 !important;
+    padding-inline: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility {
+    display: grid !important;
+    width: max-content;
+    min-width: 0;
+    grid-column: -2 / -1 !important;
+    grid-row: 1 !important;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    column-gap: .15rem;
+    align-items: end;
+    justify-self: end;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility > * {
+    width: max-content !important;
+    min-width: 0 !important;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child {
+    margin-right: .35rem;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child :is(.admin-data-control-label, .admin-control-group__label),
+.admin-data-controls--dashboard-responsive .admin-selection > :is(.admin-data-control-label, .admin-control-group__label) {
+    display: none !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions {
+    display: grid !important;
+    width: max-content;
+    min-width: 0;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    gap: 0 !important;
+    align-items: center;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    padding-inline: .35rem !important;
+    justify-content: flex-start !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection {
+    display: grid !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    grid-template-columns: max-content var(--admin-table-selection-width);
+    column-gap: 0;
+    align-items: end;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection__anchor {
+    width: auto;
+    min-width: 0;
+    grid-column: 1;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection__trigger {
+    display: inline-flex !important;
+    width: auto !important;
+    min-width: 0 !important;
+    grid-template-columns: none !important;
+    padding-inline: .35rem !important;
+    justify-content: flex-start !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection > .admin-selection__count {
+    box-sizing: border-box;
+    width: 1.35rem;
+    min-width: 1.35rem;
+    height: 1.35rem;
     margin-left: 0;
+    grid-column: 2;
+    align-self: center;
     justify-self: center;
 }
 
-@media (max-width: 1000px) {
-    :is(
-        .admin-data-controls--six-cell,
-        .custom-page-workspace__controls,
-        .journal-workspace__entries > .admin-data-controls
-    ) {
-        display: flex;
-        gap: .85rem;
-        align-items: flex-end;
-        flex-wrap: wrap;
+/* Contact sheets have no trailing table checkbox rail. */
+.admin-data-controls--dashboard-responsive .admin-selection--free-count {
+    grid-template-columns: max-content max-content;
+    column-gap: .15rem;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection--free-count > .admin-selection__count {
+    justify-self: start;
+}
+
+@container admin-workspace (max-width: 64rem) {
+    .admin-data-controls--dashboard-responsive {
+        column-gap: .35rem;
     }
 
-    :is(
-        .admin-data-controls--six-cell,
-        .custom-page-workspace__controls,
-        .journal-workspace__entries > .admin-data-controls
-    ) > :not(.admin-data-controls__utility) {
-        width: auto;
-        padding-right: 0;
+    .admin-data-controls--dashboard-responsive .admin-editorial-actions {
+        grid-auto-columns: var(--admin-control-height);
     }
 
-    :is(
-        .admin-data-controls--six-cell,
-        .custom-page-workspace__controls,
-        .journal-workspace__entries > .admin-data-controls
-    ) > :first-child {
-        min-width: 12rem;
-        flex: 1 1 16rem;
+    .admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
+        width: var(--admin-control-height) !important;
+        min-width: var(--admin-control-height) !important;
+        padding-inline: 0 !important;
+        justify-content: center !important;
     }
 
-    :is(
-        .admin-data-controls--six-cell,
-        .custom-page-workspace__controls,
-        .journal-workspace__entries > .admin-data-controls
-    ) > .admin-data-controls__utility {
-        display: flex;
+    .admin-data-controls--dashboard-responsive .admin-editorial-actions .admin-action__label,
+    .admin-data-controls--dashboard-responsive .admin-selection__trigger-text {
+        display: none !important;
+    }
+
+    .admin-data-controls--dashboard-responsive .admin-selection__trigger {
+        width: var(--admin-control-height) !important;
+        min-width: var(--admin-control-height) !important;
+        padding-inline: 0 !important;
+        justify-content: center !important;
+    }
+
+    .admin-data-controls--dashboard-responsive .admin-selection__trigger-label {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+@container admin-workspace (max-width: 54rem) {
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1 {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 5.25rem) max-content !important;
+    }
+
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 4.75rem) minmax(0, 5.75rem) max-content !important;
+    }
+
+}
+
+@container admin-workspace (max-width: 38rem) {
+    .admin-data-controls--dashboard-responsive {
+        column-gap: .2rem;
+    }
+
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1 {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 4.75rem) max-content !important;
+    }
+
+
+    .admin-data-controls--dashboard-responsive > .admin-data-controls__utility {
+        column-gap: .05rem;
+    }
+
+    .admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child {
+        margin-right: .15rem;
+    }
+
+    .admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child .admin-action__label {
+        display: inline !important;
+    }
+}
+
+/* Shared filter overflow: one set of Livewire filter controls in either
+ * inline toolbar mode or a single-column popover. CSS container queries own
+ * the mode. An Alpine open flag alone may NEVER activate popover styling after
+ * the viewport grows: presentation variables exist only at active breakpoints.
+ *
+ * The reset slot is rendered in both structural positions by the existing
+ * Blade component, but only one is ever visible. No second filter input/state,
+ * browser resize width threshold, timer or DOM re-parenting is permitted. */
+.admin-filter-overflow__trigger {
+    box-sizing: border-box;
+    min-height: var(--admin-control-height);
+    padding-inline: .45rem !important;
+    gap: .3rem;
+    align-items: center;
+    justify-content: flex-start !important;
+    white-space: nowrap;
+}
+
+/* All popover presentation belongs to the canonical control layer. */
+.admin-data-controls--dashboard-responsive > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+    display: var(--admin-filter-popover-display, contents) !important;
+    position: var(--admin-filter-popover-position, static);
+    z-index: 120;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-auto-flow: row !important;
+    grid-auto-rows: max-content;
+    align-content: start;
+    /* Match the measurement width before the first visible frame. A fixed
+     * popover must never inherit its parent toolbar's 100% width. */
+    width: min(320px, calc(100vw - 16px));
+    max-width: calc(100vw - 1rem);
+    padding: .8rem;
+    gap: .7rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: .2rem;
+    background: var(--admin-control-popover-surface);
+    color: var(--admin-text);
+    box-shadow: 0 .7rem 2rem rgba(0, 0, 0, .12);
+}
+
+/* Higher specificity than the inline nth-child grid placement. These
+ * declarations are inert while the CSS container is in wide/inline mode. */
+.admin-data-controls--dashboard-responsive > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters > :is(.admin-data-field, .admin-task-field) {
+    grid-column: var(--admin-filter-popover-field-column) !important;
+    grid-row: var(--admin-filter-popover-field-row) !important;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    gap: .26rem;
+    align-items: start;
+    border: 0;
+}
+
+.admin-filter-overflow[data-open="true"] > .admin-data-controls__filters > :is(.admin-data-field, .admin-task-field) :is(input, select) {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0;
+}
+
+.admin-filter-overflow[data-open="true"] > .admin-data-controls__filters > .admin-filter-overflow__reset {
+    display: var(--admin-filter-popover-reset-display, none) !important;
+    margin: 0;
+    padding: .15rem 0 0;
+    border: 0;
+}
+
+.admin-filter-overflow[data-open="true"] .admin-filter-overflow__reset > * {
+    width: 100% !important;
+}
+
+.admin-filter-overflow[data-open="true"] .admin-filter-overflow__reset :is(
+    .admin-data-control-label,
+    .admin-control-group__label
+) {
+    display: none !important;
+}
+
+.admin-filter-overflow[data-open="true"] .admin-filter-overflow__reset .admin-action {
+    width: auto !important;
+    min-width: 0;
+    justify-content: flex-start !important;
+}
+
+/* One semantic breakpoint per filter count. Mode is expressed only by the
+ * same shared CSS custom properties; popup rendering above is not copied into
+ * four separate page-specific rules. */
+/* Crowded action clusters (e.g. Gallery with Views) may adopt the same
+ * established Filters popover at Compact pressure as four-filter workspaces.
+ * This is one presentation owner, not a second popup or filter state. */
+@container admin-workspace (max-width: 76rem) {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) {
+        grid-template-columns: minmax(10rem, 1fr) max-content max-content !important;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-filter-overflow {
+        --admin-filter-popover-display: grid;
+        --admin-filter-popover-position: fixed;
+        --admin-filter-popover-reset-display: block;
+        --admin-filter-popover-field-column: 1 / -1;
+        --admin-filter-popover-field-row: auto;
+        position: relative;
+        display: block !important;
+        min-width: 0;
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        align-self: end;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-filter-overflow > .admin-filter-overflow__trigger {
+        display: inline-flex !important;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-filter-overflow > .admin-data-controls__filters {
+        display: none !important;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+        display: var(--admin-filter-popover-display) !important;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-data-controls__utility {
+        grid-column: 3 !important;
+    }
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-data-controls__utility--has-reset > :first-child {
+        display: none !important;
+    }
+}
+@container admin-workspace (max-width: 54rem) {
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 {
+        grid-template-columns: minmax(10rem, 1fr) max-content max-content !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-filter-overflow {
+        --admin-filter-popover-display: grid;
+        --admin-filter-popover-position: fixed;
+        --admin-filter-popover-reset-display: block;
+        --admin-filter-popover-field-column: 1 / -1;
+        --admin-filter-popover-field-row: auto;
+        position: relative;
+        display: block !important;
+        min-width: 0;
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        align-self: end;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-filter-overflow > .admin-filter-overflow__trigger {
+        display: inline-flex !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-filter-overflow > .admin-data-controls__filters {
+        display: none !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+        display: var(--admin-filter-popover-display) !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-data-controls__utility {
+        grid-column: 3 !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-data-controls__utility--has-reset > :first-child {
+        display: none !important;
+    }
+}
+@container admin-workspace (max-width: 38rem) {
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 {
+        grid-template-columns: minmax(8rem, 1fr) max-content max-content !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow {
+        --admin-filter-popover-display: grid;
+        --admin-filter-popover-position: fixed;
+        --admin-filter-popover-reset-display: block;
+        --admin-filter-popover-field-column: 1 / -1;
+        --admin-filter-popover-field-row: auto;
+        position: relative;
+        display: block !important;
+        min-width: 0;
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        align-self: end;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-filter-overflow__trigger {
+        display: inline-flex !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters {
+        display: none !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+        display: var(--admin-filter-popover-display) !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-data-controls__utility {
+        grid-column: 3 !important;
+    }
+    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-data-controls__utility--has-reset > :first-child {
+        display: none !important;
+    }
+}
+
+/* Dashboard feed toolbar: Search owns all spare width. Type is bounded by
+ * readable content; Clear is intrinsic; Dashboard + Selection are one compact
+ * terminal cluster. Dashboard keeps its heading; Filter/Selection headings stay
+ * removed. Settings and Selection keep labels until Narrow, then collapse in
+ * place to icons while the independent count remains on the checkbox axis. */
+.admin-dashboard__feed-controls.admin-data-controls--six-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 7.75rem max-content;
+    column-gap: .65rem;
+    align-items: end;
+}
+
+.admin-dashboard__feed-controls.admin-data-controls--six-cell > :first-child {
+    min-width: 0 !important;
+    grid-column: 1;
+    padding-right: 0;
+}
+
+.admin-dashboard__feed-controls.admin-data-controls--six-cell > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
+    min-width: 0 !important;
+    grid-column: 2;
+    padding-right: 0;
+}
+
+.admin-dashboard__feed-controls > .admin-data-controls__utility {
+    display: grid;
+    min-width: 0;
+    grid-column: 3;
+    grid-template-columns: max-content max-content max-content;
+    column-gap: .15rem;
+    align-items: end;
+}
+
+.admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
+    margin-right: .45rem;
+}
+
+.admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2) {
+    width: max-content;
+    min-width: 0;
+}
+
+.admin-dashboard__settings-trigger {
+    width: auto;
+    min-width: 0;
+    padding-inline: .35rem !important;
+    justify-content: flex-start !important;
+}
+
+.admin-dashboard__selection {
+    display: grid;
+    width: max-content;
+    min-width: 0;
+    grid-template-columns: max-content var(--admin-table-selection-width);
+    column-gap: 0;
+    align-items: end;
+}
+
+.admin-dashboard__selection .admin-selection__anchor {
+    width: auto;
+    min-width: 0;
+}
+
+.admin-dashboard__selection .admin-selection__trigger {
+    display: inline-flex !important;
+    width: auto !important;
+    min-width: 0;
+    gap: .28rem !important;
+    padding-inline: .35rem !important;
+    justify-content: flex-start !important;
+}
+
+.admin-dashboard__selection > .admin-selection__count {
+    grid-column: 2;
+    margin-left: 0;
+    align-self: center;
+    justify-self: center;
+}
+
+@media (max-width: 63.99rem) {
+    .admin-dashboard__feed-controls > .admin-data-controls__utility {
+        grid-template-columns:
+            max-content
+            var(--admin-control-height)
+            var(--admin-control-height)
+            var(--admin-table-selection-width);
+        grid-template-rows: auto var(--admin-control-height);
+        column-gap: .15rem;
+        align-items: end;
+    }
+
+    .admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
+        grid-column: 1;
+        grid-row: 2;
+        margin-right: .3rem;
+    }
+
+    .admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2),
+    .admin-dashboard__feed-controls > .admin-data-controls__utility > .admin-dashboard__selection {
+        display: contents;
+    }
+
+    .admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2) > .admin-data-control-label {
+        grid-column: 2 / 5;
+        grid-row: 1;
+        min-width: 0;
+        white-space: nowrap;
+    }
+
+    .admin-dashboard__settings-trigger {
+        width: var(--admin-control-height);
+        min-width: var(--admin-control-height);
+        grid-column: 2;
+        grid-row: 2;
+        padding-inline: 0 !important;
+        justify-content: center !important;
+    }
+
+    .admin-dashboard__settings-trigger .admin-action__label,
+    .admin-dashboard__selection .admin-selection__trigger-text {
+        display: none !important;
+    }
+
+    .admin-dashboard__selection .admin-selection__anchor {
+        width: var(--admin-control-height);
+        min-width: var(--admin-control-height);
+        grid-column: 3;
+        grid-row: 2;
+    }
+
+    .admin-dashboard__selection .admin-selection__trigger {
+        width: var(--admin-control-height) !important;
+        min-width: var(--admin-control-height);
+        padding-inline: 0 !important;
+        justify-content: center !important;
+    }
+
+    .admin-dashboard__selection > .admin-selection__count {
+        box-sizing: border-box;
+        width: 1.35rem;
+        min-width: 1.35rem;
+        height: 1.35rem;
+        grid-column: 4;
+        grid-row: 2;
+        margin-left: 0;
+        align-self: center;
+        justify-self: center;
+    }
+}
+
+@container admin-workspace (max-width: 38rem) {
+    .admin-dashboard__feed-controls.admin-data-controls--six-cell {
+        grid-template-columns: minmax(0, 1fr) 6.5rem max-content;
+        column-gap: .45rem;
+    }
+
+    .admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
+        margin-right: .2rem;
     }
 }

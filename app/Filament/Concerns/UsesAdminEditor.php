@@ -2,8 +2,35 @@
 
 namespace App\Filament\Concerns;
 
+use App\Domain\Admin\AdminNotifier;
+use Filament\Notifications\Notification;
+
 trait UsesAdminEditor
 {
+    private bool $adminEditorMutationChanged = true;
+
+    protected function adminEditorSetMutationChanged(bool $changed): void
+    {
+        $this->adminEditorMutationChanged = $changed;
+    }
+
+    protected function adminEditorSavedNotificationTitle(): string
+    {
+        return 'Changes saved';
+    }
+
+    protected function getSavedNotification(): ?Notification
+    {
+        if ($this->adminEditorMutationChanged) {
+            app(AdminNotifier::class)->notification(
+                title: $this->adminEditorSavedNotificationTitle(),
+                status: 'success',
+            );
+        }
+
+        return null;
+    }
+
     public function areFormActionsSticky(): bool
     {
         return true;

@@ -57,12 +57,12 @@
             $rankLabel = '—';
             if ($visits !== null) {
                 $rank++;
-                $rankLabel = number_format($rank);
+                $rankLabel = \App\Domain\Content\RegionalFormats::adminNumber($rank);
             }
 
             $countryPresentation[$label] = [
-                'visits' => $visits === null ? '—' : number_format((int) round($visits)),
-                'share' => $share === null ? '—' : number_format($share, 1).'%',
+                'visits' => $visits === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber((int) round($visits)),
+                'share' => $share === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber($share, 1).'%',
                 'rank' => $rankLabel,
                 'flag_url' => $flagUrl,
                 'code' => $code,
@@ -86,13 +86,13 @@
                 'label' => 'Leading country',
                 'value' => $initialCountry === null
                     ? '—'
-                    : $initialCountry.($leadingShare === null ? '' : ' ('.number_format($leadingShare, 1).'%)'),
+                    : $initialCountry.($leadingShare === null ? '' : ' ('.\App\Domain\Content\RegionalFormats::adminNumber($leadingShare, 1).'%)'),
             ],
             [
                 'label' => 'Visits outside leader',
                 'value' => $outsideLeaderVisits === null
                     ? '—'
-                    : number_format((int) round($outsideLeaderVisits)).($outsideLeaderShare === null ? '' : ' ('.number_format($outsideLeaderShare, 1).'%)'),
+                    : \App\Domain\Content\RegionalFormats::adminNumber((int) round($outsideLeaderVisits)).($outsideLeaderShare === null ? '' : ' ('.\App\Domain\Content\RegionalFormats::adminNumber($outsideLeaderShare, 1).'%)'),
             ],
         ];
         $stageMessage = match (true) {
@@ -106,25 +106,36 @@
         $detailLayout = $this->detailTableLayout();
         $detailReportOptions = $this->detailReportOptions();
         $detailReportLabel = $detailReportOptions[$detailReport] ?? 'Analytics';
-        $detailEmptyTitle = trim($search) !== ''
-            ? 'No matching '.$detailReportLabel.' rows'
-            : ($detailTable['state'] === 'unavailable' ? $detailReportLabel.' unavailable' : 'No '.$detailReportLabel.' data');
     @endphp
 
     <x-admin.workspace title="Analytics" class="analytics-dashboard">
-        <x-admin.metrics :columns="6" aria-label="Traffic summary">
+        <x-admin.metrics :columns="6" class="analytics-status-metrics admin-metrics--six-state" aria-label="Traffic summary">
             @foreach ($kpis as $kpi)
+                @php
+                    $metricRole = match ($kpi['key'] ?? null) {
+                        'nb_visits' => 'visits',
+                        'nb_uniq_visitors' => 'unique',
+                        'nb_actions' => 'actions',
+                        'nb_actions_per_visit' => 'actions-per-visit',
+                        'avg_time_on_site' => 'average-visit',
+                        'bounce_rate' => 'bounce-rate',
+                        default => 'secondary',
+                    };
+                    $metricTone = is_numeric($kpi['delta']) && $kpi['delta'] > 0
+                        ? 'is-up'
+                        : (is_numeric($kpi['delta']) && $kpi['delta'] < 0 ? 'is-down' : '');
+                @endphp
                 <x-admin.metric
                     :label="$kpi['label']"
                     :value="$kpi['value']"
                     :description="$kpi['comparison']"
-                    class="{{ is_numeric($kpi['delta']) && $kpi['delta'] > 0 ? 'is-up' : (is_numeric($kpi['delta']) && $kpi['delta'] < 0 ? 'is-down' : '') }}"
+                    class="analytics-metric analytics-metric--{{ $metricRole }} {{ $metricTone }}"
                 />
             @endforeach
         </x-admin.metrics>
 
         <section
-            class="analytics-visual-stage admin-visual-stage admin-visual-stage--stackable"
+            class="analytics-visual-stage admin-visual-stage admin-visual-stage--single-minimal"
             aria-label="Analytics Visual Stage"
             x-data="{
                 selectedCountry: @js($initialCountry),
@@ -139,15 +150,15 @@
 
             <aside class="analytics-stage-rail admin-visual-stage__pane" aria-label="Geography">
                 <div class="analytics-stage-rail__heading">
-                    <strong>Geography</strong>
+                    <strong>{{ __('Geography') }}</strong>
                 </div>
 
                 @if ($rankedCountries !== [])
                     <div class="analytics-stage-ranking">
                         <div class="analytics-stage-ranking__head" aria-hidden="true">
-                            <span>Country</span>
-                            <span>Share</span>
-                            <span>Visits</span>
+                            <span>{{ __('Country') }}</span>
+                            <span>{{ __('Share') }}</span>
+                            <span>{{ __('Visits') }}</span>
                         </div>
 
                         <div class="analytics-stage-ranking__scroll" tabindex="0" aria-label="Country ranking">
@@ -205,22 +216,20 @@
         </section>
 
         <section class="analytics-detail-surface admin-visual-stage-followup" aria-label="Analytics detail table">
-            <x-admin.controls :metric-grid="true" :search-span="4" aria-label="Analytics report controls">
+            <x-admin.controls class="admin-data-controls--dashboard-responsive" :metric-grid="true" :filter-count="2" :search-span="4" aria-label="Analytics report controls">
                 <x-slot:search>
                     <label class="admin-data-field">
-                        <span>Search</span>
-                        <input
-                            type="search"
-                            wire:model.live.debounce.300ms="search"
+                        <span>{{ __('Search') }}</span>
+                        <x-admin.search-input
+                            model="search"
                             placeholder="Search current report"
-                            autocomplete="off"
-                        >
+                        />
                     </label>
                 </x-slot:search>
 
                 <x-slot:filters>
                     <label class="admin-data-field">
-                        <span>Report</span>
+                        <span>{{ __('Report') }}</span>
                         <select wire:model.live="detailReport">
                             @foreach ($detailReportOptions as $report => $label)
                                 <option value="{{ $report }}">{{ $label }}</option>
@@ -229,7 +238,7 @@
                     </label>
 
                     <label class="admin-data-field">
-                        <span>Range</span>
+                        <span>{{ __('Range') }}</span>
                         <select wire:change="setRange($event.target.value)" aria-label="Analytics date range">
                             @foreach (['today' => 'Today', '7d' => '7 days', '30d' => '30 days', '12m' => '12 months'] as $preset => $label)
                                 <option value="{{ $preset }}" @selected($range === $preset)>{{ $label }}</option>
@@ -316,10 +325,10 @@
                             @empty
                                 <tr>
                                     <td class="admin-table__empty-cell" colspan="12">
-                                        <x-admin.empty-state :title="$detailEmptyTitle" minimal>
+                                        <x-admin.empty-state :title="trim($search) !== '' ? 'No matches' : 'Empty'" minimal>
                                             @if (trim($search) !== '')
                                                 <x-slot:actions>
-                                                    <button class="admin-action" type="button" wire:click="$set('search', '')">Clear search</button>
+                                                    <x-admin.clear-filters wire:click="$set('search', '')" label="Clear search" />
                                                 </x-slot:actions>
                                             @endif
                                         </x-admin.empty-state>

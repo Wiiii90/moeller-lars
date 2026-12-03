@@ -2,9 +2,9 @@
 
 /* Shared flat data/control/table/pager grammar for admin workspaces. */
 
-/* Wide table content must scroll inside its own surface rather than changing
- * the page/shell width. Grid items default to min-width:auto, so explicitly
- * release their min-content contribution at the shared workspace boundary. */
+/* Responsive tables stay inside the workspace without horizontal scrollports.
+ * Grid items default to min-width:auto, so explicitly release their min-content
+ * contribution at the shared workspace boundary. */
 .admin-workspace,
 .admin-workspace__body,
 .admin-visual-stage-followup {
@@ -53,7 +53,7 @@
     gap: .85rem;
     padding: .85rem 0;
     align-items: flex-end;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .admin-control-bar__search {
@@ -64,7 +64,7 @@
     display: flex;
     gap: .85rem;
     align-items: flex-end;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 .admin-data-controls > * {
@@ -101,9 +101,7 @@
 .admin-data-field,
 .admin-data-control-group,
 .admin-task-field,
-.admin-task-control-group,
-.gallery-workspace__field,
-.gallery-workspace__control-group {
+.admin-task-control-group {
     display: grid;
     min-width: 0;
     gap: .28rem;
@@ -119,9 +117,7 @@
 .admin-data-field > span,
 .admin-data-control-label,
 .admin-task-field > span,
-.admin-task-control-label,
-.gallery-workspace__field > span,
-.gallery-workspace__control-label {
+.admin-task-control-label {
     color: var(--admin-muted);
     font-size: var(--admin-font-size-control-label);
     font-weight: 700;
@@ -132,15 +128,13 @@
 
 /* Toolbar/control headings are one-line anchors. If a layout cannot preserve
  * the label, ellipsis exposes the width problem without changing row height. */
-:is(.admin-data-controls, .admin-task-controls, .gallery-workspace__controls) :is(
+:is(.admin-data-controls, .admin-task-controls, .gallery-workspace__controls, .admin-data-field-labels) :is(
     .admin-field__label,
     .admin-control-group__label,
     .admin-data-field > span,
     .admin-data-control-label,
     .admin-task-field > span,
-    .admin-task-control-label,
-    .gallery-workspace__field > span,
-    .gallery-workspace__control-label
+    .admin-task-control-label
 ) {
     min-width: 0;
     overflow: hidden;
@@ -153,15 +147,13 @@
 .admin-data-field input,
 .admin-data-field select,
 .admin-task-field input,
-.admin-task-field select,
-.gallery-workspace__field input,
-.gallery-workspace__field select {
+.admin-task-field select {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
     height: var(--admin-control-height);
     min-height: var(--admin-control-height);
-    padding: .45rem var(--admin-control-text-inset, .25rem);
+    padding: 0 var(--admin-control-text-inset, .25rem);
     border: 0;
     border-bottom: 1px solid var(--admin-line);
     border-radius: 0;
@@ -169,6 +161,7 @@
     color: var(--admin-text);
     font: inherit;
     font-size: var(--admin-font-size-control-value);
+    line-height: calc(var(--admin-control-height) - 1px);
     outline: none;
 }
 
@@ -177,16 +170,13 @@
 .admin-data-field input:focus,
 .admin-data-field select:focus,
 .admin-task-field input:focus,
-.admin-task-field select:focus,
-.gallery-workspace__field input:focus,
-.gallery-workspace__field select:focus {
+.admin-task-field select:focus {
     border-color: var(--admin-accent);
 }
 
 .admin-field input::placeholder,
 .admin-data-field input::placeholder,
-.admin-task-field input::placeholder,
-.gallery-workspace__field input::placeholder {
+.admin-task-field input::placeholder {
     color: var(--admin-faint);
     opacity: 1;
 }
@@ -205,8 +195,7 @@
     min-height: var(--admin-control-height);
 }
 
-.admin-data-control-group > .admin-action,
-.gallery-workspace__control-group > .admin-action {
+.admin-data-control-group > .admin-action {
     justify-self: start;
 }
 
@@ -217,12 +206,14 @@
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    overflow: auto;
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 .admin-data-table,
 .admin-table--data {
-    border-block: 0 !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--admin-line) !important;
 }
 
 .media-workspace__table-wrap {
@@ -245,12 +236,14 @@
 .admin-table--data table,
 .media-workspace__table {
     width: 100%;
-    min-width: 60rem;
+    min-width: 0;
+    max-width: 100%;
     border-collapse: collapse;
 }
 
 .media-workspace__table {
-    min-width: 68rem;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) thead tr,
@@ -278,19 +271,19 @@
     vertical-align: middle;
 }
 
-.admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) tbody tr:last-child td {
+.admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) tbody:last-of-type tr:last-child td {
     border-bottom: 0;
 }
 
-.admin-table--data tbody tr:hover,
+.admin-table--data:not(.admin-table--static) tbody tr:hover,
 .media-workspace__table tbody tr:hover {
     background: var(--admin-subtle);
 }
 
-.admin-data-table > .admin-empty-state,
-.admin-table--data > .admin-empty-state {
-    min-height: 5.2rem;
-    padding: 1.35rem .6rem;
+/* Empty content inside a table/hierarchy never owns table separators.
+ * The hierarchy header owns its lower border; the following add row (or
+ * pager) owns the next one. Applies equally to empty and filtered views. */
+.admin-table .admin-empty-state {
     border: 0;
 }
 
@@ -298,14 +291,8 @@
     padding: 0;
 }
 
-.admin-table__empty-cell > .admin-empty-state {
-    min-height: 5.2rem;
-    padding: 1.35rem .6rem;
-    border: 0;
-}
-
 .admin-table__identity {
-    min-width: 14rem;
+    min-width: 0;
     max-width: 28rem;
 }
 
@@ -331,27 +318,29 @@
     line-height: 1.4;
 }
 
-/* The shared add-row primitive owns the one separator after a data table.
- * Never compress its height or marker for an individual workspace. */
-.media-workspace__table-wrap:has(+ .admin-add-row),
-.admin-table--data:has(+ .admin-add-row) {
-    border-bottom: 0 !important;
+/* A compact identity has one title line and one ellipsized secondary line.
+ * Responsive metadata uses the same no-wrap rule when its own columns yield. */
+.admin-table__identity--ellipsis-meta > small {
+    white-space: nowrap;
 }
 
-/* Native horizontal scrollbar gutters read as phantom spacing between the last
- * data row and the canonical add-row separator. Tables that flow directly into
- * an add row keep horizontal scrolling, but do not reserve a visible gutter on
- * desktop. Narrow layouts restore a discoverable thin scrollbar below. */
-:is(.media-workspace__table-wrap, .admin-table--data):has(+ .admin-add-row) {
-    overflow-y: hidden;
-    scrollbar-gutter: auto;
-    scrollbar-width: none;
+/* Every standard data-table shell owns its lower separator, including the
+ * final row when no Add Row follows. Add Row owns only its body and its NEXT
+ * separator; no duplicate stroke at the table/Add Row boundary. Pagers reuse
+ * the same single shared edge instead of drawing another line over it. */
+:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) + .admin-add-row,
+.admin-pager + .admin-add-row {
+    border-top: 0;
 }
 
-:is(.media-workspace__table-wrap, .admin-table--data):has(+ .admin-add-row)::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) + .admin-pager {
+    border-top: 0;
+}
+
+/* Outside tables (e.g. an empty Storage library), the empty state's lower
+ * border already separates content from the persistent add row. */
+.admin-empty-state:not(.admin-empty-state--minimal) + .admin-add-row {
+    border-top: 0;
 }
 
 .admin-add-row + .admin-pager {
@@ -360,8 +349,8 @@
 
 .admin-pager {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: 1rem;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    gap: clamp(.35rem, 1.5vw, 1rem);
     margin-top: 0;
     padding-top: var(--admin-section-gap);
     align-items: center;
@@ -385,49 +374,22 @@
     line-height: 1;
 }
 
-.admin-pager__size select {
-    box-sizing: border-box;
-    display: inline-flex;
-    height: 2rem;
-    min-width: 3.5rem;
-    padding: 0 1.35rem 0 .45rem;
-    align-items: center;
-    border: 1px solid transparent;
-    border-radius: .2rem;
-    background: transparent;
-    color: var(--admin-text);
-    font: inherit;
-    font-size: var(--admin-font-size-table-support);
-    line-height: 1;
-    vertical-align: middle;
-    cursor: pointer;
-}
-
-.admin-pager__size select:hover,
-.admin-pager__size select:focus-visible {
-    border-color: var(--admin-line-strong);
-    background: var(--admin-subtle);
-    outline: none;
-}
-
-/* Shared deterministic page-size picker. Trigger and popup share one exact
- * width; the popup always opens downward and the pager reserves its room. */
-.admin-pager-size-picker {
+.admin-pager__size-control {
     position: relative;
-    display: inline-flex;
+    display: inline-grid;
     width: 4rem;
     min-width: 4rem;
 }
 
-.admin-pager-size-picker__trigger {
+.admin-pager__size-trigger {
     box-sizing: border-box;
-    display: inline-grid;
-    width: 100%;
+    display: grid;
+    width: 4rem;
     height: 2rem;
-    min-width: 0;
+    min-height: 2rem;
     padding: 0 .38rem;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: .24rem;
+    gap: .4rem;
     align-items: center;
     border: 1px solid var(--admin-line-strong);
     border-radius: .2rem;
@@ -437,75 +399,81 @@
     font-size: var(--admin-font-size-table-support);
     font-variant-numeric: tabular-nums;
     line-height: 1;
+    text-align: left;
     cursor: pointer;
 }
 
-.admin-pager-size-picker__trigger:hover,
-.admin-pager-size-picker__trigger:focus-visible {
+.admin-pager__size-trigger::after {
+    width: .42rem;
+    height: .42rem;
+    margin: -.2rem .12rem 0 0;
+    border-right: 1px solid var(--admin-muted);
+    border-bottom: 1px solid var(--admin-muted);
+    content: '';
+    transform: rotate(45deg);
+}
+
+.admin-pager__size-trigger:hover,
+.admin-pager__size-trigger:focus-visible,
+.admin-pager__size-trigger[aria-expanded="true"] {
     border-color: var(--admin-accent);
     background: var(--admin-subtle);
     outline: none;
 }
 
-.admin-pager-size-picker__menu {
+.admin-pager__size-trigger:focus-visible {
+    outline: 2px solid var(--admin-accent);
+    outline-offset: 2px;
+}
+
+.admin-pager__size-menu {
     position: absolute;
-    top: calc(100% + .3rem);
-    bottom: auto;
+    z-index: 100;
     left: 0;
-    z-index: 50;
+    bottom: calc(100% + .3rem);
     box-sizing: border-box;
     display: grid;
-    width: 100%;
-    min-width: 0;
-    padding: .14rem 0;
+    width: 4rem;
+    padding: var(--admin-select-option-inset) 0;
     border: 1px solid var(--admin-line-strong);
-    border-radius: .2rem;
+    border-radius: var(--admin-overlay-corner-radius);
     background: var(--admin-control-popup-surface);
-    box-shadow: 0 .45rem 1rem rgba(0, 0, 0, .12);
+    box-shadow: none;
     color: var(--admin-control-popup-ink);
 }
 
-.admin-pager:has(.admin-pager-size-picker.is-open) {
-    padding-bottom: calc(5.25rem + var(--admin-section-gap));
-}
-
-.admin-pager-size-picker__option {
+.admin-pager__size-option {
     position: relative;
     box-sizing: border-box;
-    display: flex;
-    width: 100%;
-    min-height: 1.75rem;
-    padding: .2rem .35rem;
-    align-items: center;
-    justify-content: center;
+    width: calc(100% - var(--admin-select-option-inset) - var(--admin-select-option-inset));
+    min-height: var(--admin-select-option-min-height);
+    margin-inline: var(--admin-select-option-inset);
+    padding: var(--admin-select-option-padding-y) 1.4rem var(--admin-select-option-padding-y) var(--admin-select-option-padding-x);
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     font-size: var(--admin-font-size-table-support);
     font-variant-numeric: tabular-nums;
-    line-height: 1;
-    text-align: center;
-    text-decoration: none;
+    line-height: 1.2;
+    text-align: left;
     cursor: pointer;
 }
 
-.admin-pager-size-picker__option:hover,
-.admin-pager-size-picker__option:focus-visible,
-.admin-pager-size-picker__option.is-active {
-    background: var(--admin-subtle);
+.admin-pager__size-option:hover,
+.admin-pager__size-option:focus-visible,
+.admin-pager__size-option.is-selected {
+    background: var(--admin-select-selected-background);
     outline: none;
 }
 
-.admin-pager-size-picker__option.is-active {
-    color: var(--admin-text);
-}
-
-.admin-pager-size-picker__check {
+.admin-pager__size-option.is-selected::after {
     position: absolute;
-    left: .35rem;
+    top: 50%;
+    right: .42rem;
     color: var(--admin-accent);
-    text-align: center;
+    content: '✓';
+    transform: translateY(-50%);
 }
 
 .admin-pager__range {
@@ -521,101 +489,25 @@
     flex-wrap: nowrap;
 }
 
-@media (max-width: 900px) {
-    .admin-control-group {
-        flex: 1 1 auto;
-    }
-
-    .admin-toolbar.admin-pager__actions {
-        justify-content: flex-end;
-    }
+.admin-pager__actions .admin-action {
+    min-width: 0;
+    padding-inline: .35rem;
 }
 
-@media (max-width: 760px) {
-    .admin-visual-stage--stackable {
-        height: auto;
-    }
-
-    .admin-visual-stage--stackable > .admin-visual-stage__pane {
-        height: var(--admin-visual-stage-height);
-    }
-
-    .admin-control-bar {
-        align-items: stretch;
-    }
-
-    .admin-data-controls {
-        align-items: stretch;
-    }
-
-    .admin-data-controls > :is(
-        .admin-field,
-        .admin-data-field,
-        .admin-task-field,
-        .admin-control-group,
-        .admin-data-control-group,
-        .admin-task-control-group
-    ),
-    .admin-data-controls--has-search > :first-child {
-        width: 100%;
-        max-width: none;
-        flex: 1 1 100%;
-    }
-
-    .admin-field,
-    .admin-control-group,
-    .admin-data-control-group {
-        width: 100%;
-    }
-
-    .admin-control-group__actions {
-        flex-wrap: wrap;
-    }
-
-    :is(.media-workspace__table-wrap, .admin-table--data):has(+ .admin-add-row) {
-        scrollbar-width: thin;
-    }
-
-    :is(.media-workspace__table-wrap, .admin-table--data):has(+ .admin-add-row)::-webkit-scrollbar {
-        display: block;
-        height: .35rem;
-    }
-
-    .admin-pager {
-        grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .admin-pager__range {
-        grid-column: 1 / -1;
-        grid-row: 1;
-    }
-
-    .admin-pager__size {
-        grid-column: 1;
-        grid-row: 2;
-    }
-
-    .admin-pager__actions {
-        grid-column: 2;
-        grid-row: 2;
-    }
+.admin-pager__actions .admin-action:disabled {
+    opacity: .55;
 }
 
-@media (max-width: 520px) {
-    .admin-pager {
-        grid-template-columns: 1fr;
-    }
 
-    .admin-pager__range,
-    .admin-pager__size,
-    .admin-pager__actions {
-        grid-column: 1;
-        justify-self: start;
-    }
 
-    .admin-pager__range { grid-row: 1; }
 
-    .admin-pager__size { grid-row: 2; }
-
-    .admin-pager__actions { grid-row: 3; }
+/* Preserve distinct Gallery/Storage Grid renderers while List and Dense
+ * share a table. Existing images and controls stay mounted between switches. */
+.admin-view-switcher[data-admin-view-mode="grid"] [data-admin-view-panel="table"],
+.admin-view-switcher:not([data-admin-view-mode="grid"]) [data-admin-view-panel="grid"] {
+    display: none !important;
+}
+.admin-view-switcher[data-admin-view-mode="dense"] .admin-view-list-only,
+.admin-view-switcher:not([data-admin-view-mode="dense"]) .admin-view-dense-only {
+    display: none !important;
 }

@@ -54,32 +54,6 @@ final class SocialLinks
         return $configured;
     }
 
-    /** @param array<int, mixed>|null $links */
-    public static function visible(?array $links): array
-    {
-        $visible = [];
-
-        foreach ($links ?? [] as $link) {
-            if (! is_array($link)) {
-                continue;
-            }
-
-            $platform = $link['platform'] ?? null;
-            $url = $link['url'] ?? null;
-            if (! is_string($platform) || ! self::supports($platform) || ! is_string($url) || ($link['visible'] ?? true) !== true) {
-                continue;
-            }
-
-            $visible[] = [
-                'platform' => $platform,
-                'url' => $url,
-                'visible' => true,
-            ];
-        }
-
-        return $visible;
-    }
-
     public static function displayValue(string $url): string
     {
         $path = trim((string) parse_url($url, PHP_URL_PATH), '/');

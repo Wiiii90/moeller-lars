@@ -5,7 +5,7 @@
     'selectedHour' => null,
     'hourUrls' => [],
     'captionLabel' => null,
-    'ariaContext' => 'activity distribution',
+    'ariaContext' => __('activity distribution'),
 ])
 
 <div
@@ -17,15 +17,12 @@
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
+            hourCycle: 'h23',
         }),
         init() {
             this.now = new Date()
             if (this.timer !== null) window.clearInterval(this.timer)
             this.timer = window.setInterval(() => {
-                if (
-                    document.activeElement?.closest?.('.activity-workspace__controls')
-                    || document.querySelector('.fi-modal.fi-modal-open')
-                ) return
                 this.now = new Date()
             }, 1000)
         },
@@ -54,7 +51,7 @@
             class="activity-clock__dial"
             viewBox="0 0 320 320"
             role="img"
-            x-bind:aria-label="`Live local time ${timeLabel()}; {{ $ariaContext }}`"
+            x-bind:aria-label="@js(__('Live local time')) + ' ' + timeLabel() + '; ' + @js($ariaContext)"
         >
             <circle class="activity-clock__activity-track" cx="160" cy="160" r="134" />
             @foreach ($activity as $bucket)
@@ -67,8 +64,8 @@
 
                 @if (is_string($hourUrl) && $hourUrl !== '')
                     <a
-                        href="{{ $hourUrl }}"
-                        aria-label="Filter {{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00, {{ number_format($bucket['count']) }} changes"
+                        href="{{ $hourUrl }}" wire:navigate
+                        aria-label="Filter {{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00, {{ \App\Domain\Content\RegionalFormats::adminNumber($bucket['count']) }} changes"
                     >
                         <line
                             class="{{ $tickClass }}"
@@ -79,7 +76,7 @@
                             transform="rotate({{ $bucket['hour'] * 15 }} 160 160)"
                             opacity="{{ number_format($activityOpacity, 3, '.', '') }}"
                         >
-                            <title>{{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00 · {{ number_format($bucket['count']) }} changes</title>
+                            <title>{{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00 — {{ \App\Domain\Content\RegionalFormats::adminNumber($bucket['count']) }} changes</title>
                         </line>
                     </a>
                 @else
@@ -92,7 +89,7 @@
                         transform="rotate({{ $bucket['hour'] * 15 }} 160 160)"
                         opacity="{{ number_format($activityOpacity, 3, '.', '') }}"
                     >
-                        <title>{{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00 · {{ number_format($bucket['count']) }} changes</title>
+                        <title>{{ str_pad((string) $bucket['hour'], 2, '0', STR_PAD_LEFT) }}:00 — {{ \App\Domain\Content\RegionalFormats::adminNumber($bucket['count']) }} changes</title>
                     </line>
                 @endif
             @endforeach
@@ -150,9 +147,9 @@
     </div>
 
     @if ($captionLabel !== null)
-        <div class="activity-clock__caption" aria-label="{{ $captionLabel }} and live local time">
+        <div class="activity-clock__caption" aria-label="{{ $captionLabel }} {{ __('and live local time') }}">
             <strong>{{ $captionLabel }}</strong>
-            <span>Live local time · <time x-text="timeLabel()">—</time></span>
+            <span>{{ __('Live local time:') }} <time x-text="timeLabel()">—</time></span>
         </div>
     @endif
 </div>

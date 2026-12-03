@@ -2,9 +2,11 @@
 
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaRightsProjection;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -12,12 +14,15 @@ beforeEach(function (): void {
 
 function copyrightAsset(?string $notice = null, string $mode = MediaAsset::COPYRIGHT_INHERIT): MediaAsset
 {
+    static $sequence = 0;
+    $sequence++;
+
     return MediaAsset::query()->create([
-        'storage_key' => 'originals/'.uniqid('', true).'.jpg',
+        'storage_key' => 'originals/copyright-fixture-'.$sequence.'.jpg',
         'original_filename' => 'copyright.jpg',
         'mime_type' => 'image/jpeg',
         'byte_size' => 4,
-        'sha256' => hash('sha256', uniqid('', true)),
+        'sha256' => hash('sha256', 'copyright-fixture-'.$sequence),
         'state' => 'available',
         'alt_text' => 'Copyright test',
         'copyright_notice_mode' => $mode,
@@ -82,4 +87,40 @@ it('saves an explicit override through the canonical media editorial service', f
     expect($asset->copyright_notice_mode)->toBe(MediaAsset::COPYRIGHT_OVERRIDE)
         ->and($asset->copyright_notice)->toBe('© Asset override')
         ->and($asset->effectiveCopyrightNotice())->toBe('© Asset override');
+});
+
+it('projects optional photographer and license data without claiming rights from the artwork', function (): void {
+    PublicContentSetting::general()->update(['default_media_copyright_notice' => '© General']);
+    $asset = copyrightAsset();
+
+    app(MediaAssetEditorialService::class)->updateMetadata($asset, [
+        'file_creator' => ' Photographer ',
+        'file_rights_holder' => 'Photo Agency',
+        'rights_usage_terms' => 'Permission is required',
+        'license_inquiry_url' => 'https://example.org/rights',
+    ]);
+
+    expect(app(MediaRightsProjection::class)->forAsset($asset->fresh()))
+        ->toMatchArray([
+            'creator' => 'Photographer',
+            'rights_holder' => 'Photo Agency',
+            'credit' => null,
+            'copyright_notice' => '© General',
+            'usage_terms' => 'Permission is required',
+            'license_inquiry_url' => 'https://example.org/rights',
+        ]);
+
+    app(MediaAssetEditorialService::class)->updateMetadata($asset, [
+        'copyright_notice_mode' => MediaAsset::COPYRIGHT_NONE,
+    ]);
+    expect(app(MediaRightsProjection::class)->forAsset($asset->fresh())['copyright_notice'])->toBeNull()
+        ->and($asset->fresh()->file_rights_holder)->toBe('Photo Agency');
+});
+
+it('rejects non-HTTPS media license inquiry URLs', function (): void {
+    $asset = copyrightAsset();
+    expect(fn () => app(MediaAssetEditorialService::class)->updateMetadata($asset, [
+        'license_inquiry_url' => 'http://example.org/rights',
+    ]))->toThrow(ValidationException::class);
+    expect($asset->fresh()->license_inquiry_url)->toBeNull();
 });

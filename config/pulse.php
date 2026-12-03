@@ -86,7 +86,8 @@ return [
             'ignore' => [],
             // Store only the dependency host. Full URLs may contain API tokens or private query data.
             'groups' => [
-                '#^https?://([^/?#]+).*$#' => '\\1',
+                '~^https?://(?:[^/?#@]*@)?([^/?#@]+)(?:[/?#].*)?$~iD' => '\\1',
+                '~\A.*\z~s' => 'unknown-host',
             ],
         ],
 

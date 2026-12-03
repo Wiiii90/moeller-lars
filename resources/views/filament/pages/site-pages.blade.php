@@ -6,39 +6,156 @@
     $editableTypeOptions = SiteSectionType::compactOptions();
     $journalTemplateOptions = JournalTemplate::options();
     $selectedCount = count($selectedSectionIds);
+    $selectedIds = array_map('intval', $selectedSectionIds);
+    $selectedRows = collect($filteredRows)->filter(static fn (array $row): bool =>
+        in_array((int) $row['id'], $selectedIds, true)
+    );
+    $canPublishSelected = $selectedRows->contains(static fn (array $row): bool =>
+        $row['can_change_publication'] && $row['state'] !== 'published'
+    );
+    $canUnpublishSelected = $selectedRows->contains(static fn (array $row): bool =>
+        $row['can_change_publication'] && $row['state'] === 'published'
+    );
+    $canDeleteSelected = $selectedRows->contains(static fn (array $row): bool =>
+        $row['delete_available']
+    );
 @endphp
 
 <x-filament-panels::page>
-    <x-admin.workspace title="Pages">
-        <x-admin.metrics :columns="6">
-            <x-admin.metric label="Total pages" :value="$metrics['total']">All site sections</x-admin.metric>
-            <x-admin.metric label="Published" :value="$metrics['published']">Public now</x-admin.metric>
-            <x-admin.metric label="Unpublished" :value="$metrics['unpublished']">Not public</x-admin.metric>
-            <x-admin.metric label="Top level" :value="$metrics['top_level']">Root pages</x-admin.metric>
-            <x-admin.metric label="Child pages" :value="$metrics['children']">Nested pages</x-admin.metric>
-            <x-admin.metric label="In navigation" :value="$metrics['navigation']">Menu visible</x-admin.metric>
+    <x-admin.workspace title="Pages" class="admin-pages-workspace">
+        <x-admin.metrics :columns="6" class="pages-status-metrics admin-metrics--six-state">
+            <x-admin.metric class="pages-metric pages-metric--total" label="Total pages" :value="$metrics['total']">{{ __('All site sections') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--published" label="Published" :value="$metrics['published']">{{ __('Public now') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--unpublished" label="Unpublished" :value="$metrics['unpublished']">{{ __('Not public') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--top-level" label="Top level" :value="$metrics['top_level']">{{ __('Root pages') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--children" label="Child pages" :value="$metrics['children']">{{ __('Nested pages') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--navigation" label="In navigation" :value="$metrics['navigation']">{{ __('Visible menu items') }}</x-admin.metric>
+            <x-admin.metric class="pages-metric pages-metric--galleries" label="Galleries" :value="$metrics['galleries']">{{ __('Gallery pages') }}</x-admin.metric>
         </x-admin.metrics>
 
-        <section aria-label="Pages editor">
-            <x-admin.controls class="admin-task-controls admin-task-controls--pages" aria-label="Page controls">
+        <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
+            aria-label="Pages editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('pagesStagePanel'),
+                selectPanel(next) {
+                    if (!['create', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    this.panel = next
+                    $wire.showPagesStagePanel(next)
+                },
+            }">
+            @php($pagesSelectedStageIds = $this->pagesStageSelectedIds())
+            @php($pagesSelectedStageTotal = count($pagesSelectedStageIds))
+            @php($pagesSelectedStagePosition = $this->pagesStageSelectedPosition())
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
+                        aria-label="Pages editor mode and selected page navigation">
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'create' }"
+                            type="button" x-on:click="selectPanel('create')"
+                            x-bind:aria-pressed="(panel === 'create').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
+                            role="group" aria-label="Selected page navigation">
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedPage(-1)" @disabled($pagesSelectedStageTotal <= 1)
+                                aria-label="Previous selected page">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')" @disabled($pagesSelectedStageTotal === 0)
+                                x-bind:aria-pressed="(panel === 'selected').toString()">
+                                Selected ({{ $pagesSelectedStagePosition }}/{{ $pagesSelectedStageTotal }})
+                            </button>
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedPage(1)" @disabled($pagesSelectedStageTotal <= 1)
+                                aria-label="Next selected page">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
+                    </div>
+                </header>
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show.important="panel === 'create'" x-cloak wire:key="pages-stage-new-editor">
+                        {{ $this->pagesStageNewForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        wire:key="pages-stage-new-actions"
+                        aria-label="New page actions"
+                        discard="discardStagePage"
+                        submit="createStagePage"
+                        x-show.important="panel === 'create'" x-cloak
+                    />
+                @if ($pagesStageSelectedSectionId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        wire:key="pages-selected-editor-{{ $pagesStageSelectedSectionId }}" x-show.important="panel === 'selected'" x-cloak
+                        wire:change="rememberPagesSelectedEdit">
+                        {{ $this->pagesStageSelectedForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        wire:key="pages-stage-selected-actions"
+                        aria-label="Selected page actions"
+                        discard="discardPagesSelectedEdit"
+                        submit="submitPagesSelectedEdit"
+                        discard-all="discardAllPagesSelectedEdits"
+                        submit-all="submitAllPagesSelectedEdits"
+                        x-show.important="panel === 'selected'" x-cloak
+                    />
+                @endif
+                    <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show.important="panel === 'settings'" x-cloak wire:key="pages-stage-settings-editor" aria-label="Pages settings">
+                        {{ $this->pagesStageSettingsForm }}
+                    </div>
+            </div>
+            <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
+                <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>
+                <x-admin.live-preview
+                    :heading="false"
+                    :url="$this->pagesStagePreviewUrl()"
+                    :frame-title="$this->pagesStagePreviewTitle()"
+                    wire:key="pages-live-preview"
+                >
+                    <x-slot:focusAction>
+                        <button class="admin-action admin-stage-tool-icon {{ $pagesPreviewAutoFocus ? 'is-primary' : '' }}"
+                            type="button"
+                            wire:click="togglePagesPreviewAutoFocus"
+                            aria-label="Auto-focus preview to selection"
+                            aria-pressed="{{ $pagesPreviewAutoFocus ? 'true' : 'false' }}"
+                            title="{{ $pagesPreviewAutoFocus ? 'Auto-focus selection on' : 'Auto-focus selection off' }}">
+                            <x-filament::icon icon="heroicon-m-cursor-arrow-rays" />
+                        </button>
+                    </x-slot:focusAction>
+                </x-admin.live-preview>
+            </div>
+        </section>
+
+        <section class="admin-visual-stage-followup" aria-label="Pages editor">
+            <x-admin.controls
+                class="admin-task-controls admin-task-controls--pages admin-data-controls--dashboard-responsive"
+                aria-label="Page controls"
+                metric-grid
+                :filter-count="2"
+                :search-span="2"
+            >
                 <x-slot:search>
                     <label class="admin-task-field">
-                        <span>SEARCH</span>
-                        <input
-                            type="search"
-                            value="{{ $search }}"
+                        <span>{{ __('SEARCH') }}</span>
+                        <x-admin.search-input
+                            model="search"
                             placeholder="Search pages"
-                            wire:model.blur="search"
-                            x-on:keydown.enter.prevent="$el.blur()"
-                        >
+                        />
                     </label>
                 </x-slot:search>
 
                 <x-slot:filters>
                     <label class="admin-task-field">
-                        <span>TYPE</span>
+                        <span>{{ __('TYPE') }}</span>
                         <select wire:model.live="typeFilter" aria-label="Filter by page type">
-                            <option value="">All types</option>
+                            <option value="">{{ __('All types') }}</option>
                             @foreach ($typeOptions as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
@@ -46,37 +163,41 @@
                     </label>
 
                     <label class="admin-task-field">
-                        <span>STATUS</span>
+                        <span>{{ __('STATUS') }}</span>
                         <select wire:model.live="statusFilter" aria-label="Filter by page status">
-                            <option value="">All statuses</option>
-                            <option value="published">Published</option>
-                            <option value="hidden">Unpublished</option>
+                            <option value="">{{ __('All statuses') }}</option>
+                            <option value="published">{{ __('Published') }}</option>
+                            <option value="hidden">{{ __('Unpublished') }}</option>
                         </select>
                     </label>
                 </x-slot:filters>
 
                 <x-slot:reset>
-                    <div class="admin-task-control-group">
-                        <span class="admin-task-control-label">FILTER</span>
+                    <div class="admin-task-control-group admin-pages__clear">
                         <div class="admin-task-control-actions">
-                            <button class="admin-action" type="button" wire:click="resetFilters" @disabled(! $filtersActive)>Reset</button>
+                            <x-admin.clear-filters wire:click="resetFilters" :disabled="! $filtersActive" />
                         </div>
                     </div>
                 </x-slot:reset>
 
                 <x-slot:actions>
-                    <div class="admin-task-control-group">
-                        <span class="admin-task-control-label">PAGES</span>
-                        <div class="admin-task-control-actions">
-                            <button class="admin-action" type="button" wire:click="mountAction('pagesSettings')">Settings</button>
-                            <button class="admin-action" type="button" wire:click="mountAction('addPage')">Add page</button>
+                    <div class="admin-task-control-group admin-pages__actions">
+                        <span class="admin-task-control-label">{{ __('PAGES') }}</span>
+                        <div class="admin-task-control-actions admin-editorial-actions">
+                            <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('pagesSettings')" aria-label="Page settings">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Settings->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Settings') }}</span>
+                            </button>
+                            <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('addPage')" aria-label="Add page">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Add page') }}</span>
+                            </button>
                         </div>
                     </div>
                 </x-slot:actions>
 
                 <x-slot:selection>
-                    <div class="admin-task-control-group admin-selection" x-data="{ open: false }">
-                        <span class="admin-task-control-label">Selection</span>
+                    <div class="admin-task-control-group admin-selection admin-pages__selection" x-data="{ open: false }">
                         <div class="admin-selection__anchor">
                             <button
                                 class="admin-action admin-selection__trigger"
@@ -87,82 +208,50 @@
                                 aria-label="Selected pages: {{ $selectedCount }}"
                                 @disabled($selectedCount === 0)
                             >
-                                <span>Selected</span>
-                                <span class="admin-selection__count">{{ $selectedCount }}</span>
+                                <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
                             </button>
                             <div class="admin-selection__menu" x-cloak x-show="open" x-on:click.outside="open = false" role="menu">
-                                <button class="admin-action" type="button" role="menuitem" wire:click="bulkPublish" @disabled($selectedCount === 0)>Publish selected</button>
-                                <button class="admin-action" type="button" role="menuitem" wire:click="bulkUnpublish" @disabled($selectedCount === 0)>Unpublish selected</button>
-                                <button class="admin-action is-danger" type="button" role="menuitem" wire:click="bulkDelete" wire:confirm="Delete the selected pages that satisfy their safety rules?" @disabled($selectedCount === 0)>Delete selected</button>
+                                <button class="admin-action" type="button" role="menuitem" wire:click="bulkPublish" @disabled(! $canPublishSelected)>{{ __('Publish selected') }}</button>
+                                <button class="admin-action" type="button" role="menuitem" wire:click="bulkUnpublish" @disabled(! $canUnpublishSelected)>{{ __('Unpublish selected') }}</button>
+                                <button class="admin-action is-danger" type="button" role="menuitem" wire:click="mountAction('deleteSelectedPages')" x-on:click="open = false" @disabled(! $canDeleteSelected)>{{ __('Delete selected') }}</button>
                             </div>
                         </div>
+                        <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
                     </div>
                 </x-slot:selection>
             </x-admin.controls>
 
-            <x-admin.table>
+            <x-admin.table :hierarchy-sort="$reorderEnabled">
                 <div
                     class="admin-hierarchy admin-hierarchy--pages"
                     role="table"
                     aria-label="Pages"
-                    x-data="{
-                        dragging: false,
-                        dragArmed: false,
-                        dragStartX: 0,
-                        dragStartY: 0,
-                        draggedId: null,
-                        draggedParentId: null,
-                        draggedHasChildren: false,
-                        hoverParent: null,
-                        resetDrag() {
-                            this.dragging = false;
-                            this.dragArmed = false;
-                            this.draggedId = null;
-                            this.draggedParentId = null;
-                            this.draggedHasChildren = false;
-                            this.hoverParent = null;
-                        },
-                    }"
-                    x-on:pointerdown.capture="
-                        const handle = $event.target.closest('.admin-drag-handle:not(:disabled)');
-                        if (!handle) return;
-                        const row = handle.closest('.admin-pages__row');
-                        if (!row) return;
-                        dragArmed = true;
-                        dragStartX = $event.clientX;
-                        dragStartY = $event.clientY;
-                        draggedId = Number(row.dataset.sectionId);
-                        draggedParentId = row.dataset.parentId === '' ? null : Number(row.dataset.parentId);
-                        draggedHasChildren = row.dataset.hasChildren === 'true';
-                    "
-                    x-on:pointermove.window="
-                        if (!dragArmed || dragging || ($event.buttons & 1) !== 1) return;
-                        if (Math.hypot($event.clientX - dragStartX, $event.clientY - dragStartY) >= 4) dragging = true;
-                    "
-                    x-on:dragstart.capture="if (dragArmed) dragging = true"
-                    x-on:pointerup.window="resetDrag()"
-                    x-on:pointercancel.window="resetDrag()"
-                    x-on:dragend.window="resetDrag()"
-                    x-on:drop.window="resetDrag()"
+                    data-admin-hierarchy="pages"
                 >
                     <div class="admin-hierarchy__header admin-pages__header" role="row">
                         <div class="admin-pages__primary-grid" role="presentation">
-                            <span class="admin-hierarchy__ordering-heading" role="columnheader" data-column="position">Position</span>
-                            <span role="columnheader" data-column="page">Name</span>
+                            <span class="admin-hierarchy__ordering-heading" role="columnheader" data-column="position">{{ __('Position') }}</span>
+                            <span role="columnheader" data-column="page">{{ __('Name') }}</span>
                         </div>
-                        <span class="admin-pages__type" role="columnheader" data-column="page-type">Page type</span>
-                        <span class="admin-pages__template" role="columnheader" data-column="template">Template</span>
+                        <span class="admin-pages__type" role="columnheader" data-column="page-type">{{ __('Page type') }}</span>
+                        <span class="admin-pages__template" role="columnheader" data-column="template">{{ __('Template') }}</span>
                         <div class="admin-pages__utility-grid" role="presentation">
-                            <span role="columnheader" data-column="actions">Actions</span>
+                            <span class="admin-row-actions-heading" role="columnheader" data-column="actions">{{ __('Actions') }}</span>
                             <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" role="columnheader" data-column="selection">
                                 <input
                                     type="checkbox"
                                     aria-label="Select all visible pages"
-                                    aria-checked="{{ $selectionIndeterminate ? 'mixed' : ($allVisibleSelected ? 'true' : 'false') }}"
-                                    wire:click="toggleSelectAll"
-                                    @checked($allVisibleSelected)
-                                    x-data
-                                    x-effect="$el.indeterminate = {{ $selectionIndeterminate ? 'true' : 'false' }}"
+                                    wire:click.prevent="toggleSelectAll"
+                                    x-data="{}"
+                                    x-effect="
+                                        const visibleIds = $wire.filteredRows.map((row) => Number(row.id));
+                                        const selectedIds = $wire.selectedSectionIds.map(Number);
+                                        const count = visibleIds.filter((id) => selectedIds.includes(id)).length;
+                                        $el.checked = visibleIds.length > 0 && count === visibleIds.length;
+                                        $el.indeterminate = count > 0 && count < visibleIds.length;
+                                        $el.disabled = visibleIds.length === 0;
+                                        $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
+                                    "
                                 >
                             </label>
                         </div>
@@ -174,12 +263,19 @@
                             role="rowgroup"
                             @if ($reorderEnabled)
                                 wire:sort="sortSection"
+                                wire:sort:config="hierarchySortConfig"
                                 wire:sort:group="site-pages"
                                 wire:sort:group-id="root"
                             @endif
                         >
                             @foreach ($sections as $section)
-                                <div class="admin-hierarchy__group" wire:key="site-page-root-{{ $section['id'] }}" @if ($reorderEnabled) wire:sort:item="{{ $section['id'] }}" @endif>
+                                <div class="admin-hierarchy__group" wire:key="site-page-root-{{ $section['id'] }}"
+                                    @if ($reorderEnabled)
+                                        data-hierarchy-sort-item
+                                        data-hierarchy-home="{{ $section['is_home'] ? 'true' : 'false' }}"
+                                        data-hierarchy-can-nest="{{ $section['can_nest'] ? 'true' : 'false' }}"
+                                        wire:sort:item="{{ $section['id'] }}"
+                                    @endif>
                                     @include('filament.pages.partials.site-section-row', [
                                         'section' => $section,
                                         'reorderEnabled' => $reorderEnabled,
@@ -187,21 +283,27 @@
                                         'journalTemplateOptions' => $journalTemplateOptions,
                                     ])
 
-                                    @if ($section['children'] !== [] || ($reorderEnabled && $nestedNavigationEnabled))
+                                    @if ($section['children'] !== [] || ($reorderEnabled && ! $section['is_home']))
                                         <div class="admin-hierarchy__children">
                                             <div
                                                 class="admin-hierarchy__children-rows"
                                                 role="rowgroup"
                                                 aria-label="Child pages under {{ $section['title'] }}"
-                                                @if ($reorderEnabled && $nestedNavigationEnabled)
+                                                @if ($reorderEnabled && ! $section['is_home'])
                                                     data-drop-target="true"
                                                     wire:sort="sortSection"
+                                                    wire:sort:config="hierarchySortConfig"
                                                     wire:sort:group="site-pages"
                                                     wire:sort:group-id="{{ $section['id'] }}"
                                                 @endif
                                             >
                                                 @foreach ($section['children'] as $child)
-                                                    <div wire:key="site-page-child-{{ $child['id'] }}" @if ($reorderEnabled) wire:sort:item="{{ $child['id'] }}" @endif>
+                                                    <div wire:key="site-page-child-{{ $child['id'] }}"
+                                                        @if ($reorderEnabled && ! $section['is_home'])
+                                                            data-hierarchy-sort-item
+                                                            data-hierarchy-can-nest="{{ $child['can_nest'] ? 'true' : 'false' }}"
+                                                            wire:sort:item="{{ $child['id'] }}"
+                                                        @endif>
                                                         @include('filament.pages.partials.site-section-row', [
                                                             'section' => $child,
                                                             'reorderEnabled' => $reorderEnabled,
@@ -219,12 +321,12 @@
                     @else
                         <div class="admin-hierarchy__empty" role="row">
                             @if ($metrics['total'] > 0)
-                                <x-admin.empty-state title="No matching pages" minimal>
-                                    <x-slot:actions><button class="admin-action" type="button" wire:click="resetFilters">Clear filters</button></x-slot:actions>
+                                <x-admin.empty-state title="No matches" minimal>
+                                    <x-slot:actions><x-admin.clear-filters label="Clear filters" wire:click="resetFilters" /></x-slot:actions>
                                 </x-admin.empty-state>
                             @else
-                                <x-admin.empty-state title="No pages yet" minimal>
-                                    <x-slot:actions><button class="admin-action" type="button" wire:click="mountAction('addPage')">Add page</button></x-slot:actions>
+                                <x-admin.empty-state title="Empty" minimal>
+                                    <x-slot:actions><button class="admin-action" type="button" wire:click="mountAction('addPage')">{{ __('Add page') }}</button></x-slot:actions>
                                 </x-admin.empty-state>
                             @endif
                         </div>
@@ -232,7 +334,7 @@
                 </div>
             </x-admin.table>
 
-            <x-admin.add-row wire:click="mountAction('addPage')">Add page</x-admin.add-row>
+            <x-admin.add-row wire:click="mountAction('addPage')">{{ __('Add page') }}</x-admin.add-row>
 
             <footer class="admin-pager" aria-label="Pages pagination">
                 <x-admin.page-size-picker
@@ -243,8 +345,8 @@
                 />
                 <span class="admin-pager__range">{{ $rangeStart }}–{{ $rangeEnd }} of {{ $totalGroups }}</span>
                 <div class="admin-toolbar admin-pager__actions">
-                    <button class="admin-action" type="button" wire:click="previousPage" @disabled($pageNumber <= 1)>Previous</button>
-                    <button class="admin-action" type="button" wire:click="nextPage" @disabled($pageNumber >= $lastPage)>Next</button>
+                    <button class="admin-action" type="button" wire:click="previousPage" @disabled($pageNumber <= 1)>{{ __('Previous') }}</button>
+                    <button class="admin-action" type="button" wire:click="nextPage" @disabled($pageNumber >= $lastPage)>{{ __('Next') }}</button>
                 </div>
             </footer>
         </section>

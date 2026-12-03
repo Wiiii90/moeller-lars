@@ -18,11 +18,16 @@ test('fits portrait and landscape artwork completely inside the viewer stage', (
     assert.equal(landscape.height, 500);
 });
 
-test('keeps previous and next navigation bounded instead of wrapping', () => {
+test('keeps navigation bounded by default and wraps only when explicitly cyclic', () => {
     assert.equal(adjacentIndex(0, 1, 3), 1);
     assert.equal(adjacentIndex(2, -1, 3), 1);
     assert.equal(adjacentIndex(0, -1, 3), null);
     assert.equal(adjacentIndex(2, 1, 3), null);
+    assert.equal(adjacentIndex(0, -1, 3, true), 2);
+    assert.equal(adjacentIndex(2, 1, 3, true), 0);
+    assert.equal(adjacentIndex(1, 1, 3, true), 2);
+    assert.equal(adjacentIndex(0, -1, 1, true), null);
+    assert.equal(adjacentIndex(0, 1, 1, true), null);
 });
 
 test('keeps the selected artwork point stable while zooming', () => {

@@ -1,33 +1,167 @@
 .custom-page {
-    width: min(100%, var(--public-art-max));
+    --custom-page-component-gap: 1.15rem;
+    container-type: inline-size;
+    display: flow-root;
+    /* General's Page width and Content padding own the available width.
+       The narrower Artwork track must not halve entire Custom Pages. */
+    width: 100%;
     margin: 0 auto;
+    color: var(--public-ink);
+    font-size: .88rem;
+    line-height: 1.55;
 }
-
-.custom-page > .category-heading {
-    margin-bottom: 1.6rem;
+/* A Custom Page heading follows its full-width content, while headings on
+   Gallery and Journal keep their independently accepted reading track. */
+.public-content-reveal:has(> .custom-page:not(.custom-page--embedded)) > .public-page-heading {
+    width: 100%;
 }
-
+/* Embedded layout areas use the same responsive content container. */
+.custom-page--embedded {
+    display: block;
+    width: auto;
+    margin: 0;
+}
+/* One editorial vertical rhythm at every component nesting level. Space
+   belongs BETWEEN blocks; dividers don't own one-sided extra padding. */
+.custom-page > :not(:first-child) {
+    margin-block-start: var(--custom-page-component-gap);
+}
 .custom-page__component {
-    padding: 1.4rem 0 1.6rem;
+    min-width: 0;
+}
+/* An Empty Space contributes only vertical room. The selected Stage draft
+   has a non-sizing outline; the normal Preview and public page stay blank. */
+.custom-page__space--editing {
+    outline: 1px dashed currentColor;
+    outline-offset: -1px;
+}
+/* Embedded templates form a local responsive sizing context within a Layout area. */
+.custom-page__embedded {
+    min-width: 0;
+    container-type: inline-size;
 }
 
-.custom-page__component:first-of-type {
-    padding-top: 0;
+
+/* An embedded Gallery is the complete canonical single-stream Gallery, not
+   an alternate two-column presentation. A narrow Layout area is a container
+   width change even when the browser viewport itself remains desktop-wide.
+   Only the Gallery's responsive rhythm changes; its Artwork order, card
+   rendering and Gallery-owned settings remain untouched. */
+@container (max-width: 40rem) {
+    .custom-page__embedded--gallery .artwork-list {
+        --gallery-artwork-gap: clamp(1rem, 3svh, 2rem);
+    }
+    .custom-page__embedded--gallery .artwork-list > .artwork-card {
+        --gallery-gap-jitter: 0rem;
+        --gallery-drift-left: 1fr;
+        --gallery-drift-right: 1fr;
+    }
 }
 
-.custom-page__component:last-child {
-    padding-bottom: 0;
+/* Layout is structural: the same Layout and areas work in Public and Preview.
+   Area content stays in the original Custom Page document, not a new Page. */
+.custom-page__layout {
+    display: grid;
+    --custom-page-layout-tracks: repeat(var(--custom-page-layout-columns, 2), minmax(0, 1fr));
+    grid-template-columns: var(--custom-page-layout-tracks);
+    align-items: start;
+    min-width: 0;
+    gap: var(--custom-page-layout-gap, 1rem);
 }
+.custom-page__layout--columns-1 { --custom-page-layout-columns: 1; }
+.custom-page__layout--columns-2 { --custom-page-layout-columns: 2; }
+.custom-page__layout--columns-3 { --custom-page-layout-columns: 3; }
+.custom-page__layout--columns-4 { --custom-page-layout-columns: 4; }
+.custom-page__layout--layout-left-wide { --custom-page-layout-tracks: minmax(0, 13fr) minmax(0, 7fr); }
+.custom-page__layout--layout-right-wide { --custom-page-layout-tracks: minmax(0, 7fr) minmax(0, 13fr); }
+.custom-page__layout--gap-none { --custom-page-layout-gap: 0; }
+.custom-page__layout--gap-small { --custom-page-layout-gap: .5rem; }
+.custom-page__layout--gap-medium { --custom-page-layout-gap: 1.25rem; }
+.custom-page__layout--gap-large { --custom-page-layout-gap: 2rem; }
+.custom-page__layout-area { min-width: 0; }
+.custom-page__layout-area--border-thin { border-block-start: 1px solid rgba(111, 98, 83, .45); padding-block-start: .6rem; }
+.custom-page__layout-area--border-subtle { border-block-start: 1px solid rgba(111, 98, 83, .23); padding-block-start: .6rem; }
+.custom-page__layout-area--border-strong { border-block-start: 2px solid rgba(82, 70, 56, .7); padding-block-start: .6rem; }
+.custom-page__layout-area--border-dotted { border-block-start: 2px dotted rgba(93, 78, 62, .55); padding-block-start: .6rem; }
+/* All 1–4-column layouts are supported. At a compact content width,
+   3/4 columns fold into two; only the narrowest width stacks to one.
+   Area identity and order never depend on viewport width. */
+@container (max-width: 42rem) {
+    .custom-page__layout--columns-3,
+    .custom-page__layout--columns-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (max-width: 26rem) {
+    .custom-page__layout { grid-template-columns: minmax(0, 1fr); }
+    /* A deliberately narrower one-column Layout stays left-aligned even on mobile. */
+    .custom-page__layout--columns-1 { grid-template-columns: var(--custom-page-layout-tracks); }
+}
+
 
 .custom-page__copy {
     min-width: 0;
 }
 
-.custom-page__copy > h3 {
-    margin: 0 0 1rem;
-    color: #494541;
-    font-size: 1rem;
-    font-weight: 600;
+/* Component-level overrides inherit Custom Page heading defaults through the
+   canonical model. Scope each rule to its own heading, not embedded content. */
+.custom-page__component {
+    --component-heading-align: left;
+    --component-heading-divider-display: none;
+    --component-heading-divider-border: 0;
+}
+.custom-page__component[data-component-heading-alignment="center"] {
+    --component-heading-align: center;
+}
+.custom-page__component[data-component-heading-alignment="right"] {
+    --component-heading-align: right;
+}
+.custom-page__component:not([data-component-heading-divider="none"]) {
+    --component-heading-divider-display: block;
+    --component-heading-divider-border: 1px solid rgba(111, 98, 83, .45);
+}
+.custom-page__component[data-component-heading-divider="subtle"] {
+    --component-heading-divider-border: 1px solid rgba(111, 98, 83, .23);
+}
+.custom-page__component[data-component-heading-divider="strong"] {
+    --component-heading-divider-border: 2px solid rgba(82, 70, 56, .7);
+}
+.custom-page__component[data-component-heading-divider="dotted"] {
+    --component-heading-divider-border: 2px dotted rgba(93, 78, 62, .55);
+}
+.custom-page__component > :is(h2, h3),
+.custom-page__component > .custom-page__copy > :is(h2, h3),
+.custom-page__component.custom-page__contact > .contact-section > .category-heading {
+    text-align: var(--component-heading-align);
+}
+.custom-page__component > :is(h2, h3)::after,
+.custom-page__component > .custom-page__copy > :is(h2, h3)::after,
+.custom-page__component.custom-page__contact > .contact-section > .category-heading::after {
+    content: "";
+    display: var(--component-heading-divider-display);
+    margin-top: .55rem;
+    border-top: var(--component-heading-divider-border);
+}
+
+/* One editorial heading scale for all content components; the overall
+   Page heading remains one larger rank in the same family. */
+.custom-page__copy > h3,
+.custom-page__copy > h2,
+.custom-page__media > h3,
+.custom-page__media > h2,
+.custom-page__embedded > h3,
+.custom-page__embedded > h2,
+.custom-page__contact .category-heading,
+.custom-page__legal h2 {
+    width: auto;
+    margin: 0 0 .85rem;
+    color: #535b56;
+    font-family: var(--public-index-typeface);
+    font-size: 1.08rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.25;
+    text-transform: none;
 }
 
 .custom-page__media {
@@ -35,10 +169,16 @@
 }
 
 .custom-page__image {
-    width: min(100%, 28rem);
+    width: min(100%, var(--custom-page-image-width, 28rem));
 }
-
-.custom-page__media img {
+/* Image alignment affects its own cell rather than positioning sibling copy. */
+.custom-page__image--align-right {
+    margin-left: auto;
+}
+.custom-page__image--align-center {
+    margin-inline: auto;
+}
+.custom-page__media :is(img, video) {
     display: block;
     width: 100%;
     height: auto;
@@ -46,109 +186,113 @@
     outline-offset: -1px;
 }
 
+/* Drawn layout separators and optional public page headings. Single strokes only,
+   square-ended and neutral; no generic <hr> or decorative bar surface. */
 .custom-page__divider {
-    margin: .15rem 0;
-    border: 0;
-}
-
-.custom-page__divider--thin {
-    border-top: 1px solid var(--public-divider);
-}
-
-.custom-page__divider--subtle {
-    border-top: 1px solid color-mix(in srgb, var(--public-divider) 50%, transparent);
-}
-
-.custom-page__divider--strong {
-    border-top: 2px solid var(--public-divider);
-}
-
-.custom-page__divider--dotted {
-    border-top: 1px dotted var(--public-divider);
-}
-
-.custom-page__list {
-    display: grid;
-    gap: .9rem;
-}
-
-.custom-page__list-item {
-    display: grid;
-    gap: .2rem;
-}
-
-.custom-page__list-line {
-    display: grid;
-    grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr);
-    gap: 1rem;
-}
-
-.custom-page__date {
-    color: var(--public-muted);
-    white-space: nowrap;
-}
-
-.cv-biography {
-    display: grid;
-    gap: 1.35rem;
-}
-
-.cv-entry {
-    display: grid;
-    min-width: 0;
-    gap: 1.4rem;
-}
-
-.cv-entry.has-image {
-    grid-template-columns: minmax(0, 1fr) minmax(8rem, 14rem);
-    align-items: start;
-}
-
-.cv-entry__content {
-    min-width: 0;
-}
-
-.cv-entry__media {
-    width: min(100%, 14rem);
+    position: relative;
+    height: .45rem;
     margin: 0;
-    justify-self: end;
+    border: 0;
+    background: none;
+}
+.custom-page__divider::before {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    content: "";
+    pointer-events: none;
 }
 
-.cv-entry__media img {
-    display: block;
-    width: 100%;
-    height: auto;
-    outline: 1px solid rgba(50, 47, 44, .14);
-    outline-offset: -1px;
+/* Thin: the pencil catches and releases pressure rather than ending hard. */
+.custom-page__divider--thin::before {
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        rgba(93, 83, 72, .14),
+        rgba(111, 98, 83, .51) 20%,
+        rgba(111, 98, 83, .34) 73%,
+        rgba(93, 83, 72, .08)
+    );
+}
+
+/* Subtle: an incomplete impression in the middle of the page. */
+.custom-page__divider--subtle::before {
+    left: 12%;
+    right: 12%;
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(126, 113, 99, .26) 27%,
+        rgba(126, 113, 99, .3) 64%,
+        transparent
+    );
+}
+
+/* Strong: more graphite weight, still one line and not a ruled band. */
+.custom-page__divider--strong::before {
+    height: 2px;
+    background: linear-gradient(
+        90deg,
+        rgba(74, 63, 51, .18),
+        rgba(82, 70, 56, .74) 16%,
+        rgba(101, 88, 71, .65) 70%,
+        rgba(74, 63, 51, .14)
+    );
+}
+
+/* Dotted: separated pinpricks with softly fading ends. */
+.custom-page__divider--dotted::before {
+    height: 2px;
+    background: radial-gradient(circle, rgba(93, 78, 62, .62) .8px, transparent 1.1px)
+                repeat-x 0 center / .57rem 2px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 86%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 9%, #000 86%, transparent);
 }
 
 .custom-page__contact .contact-section {
     margin: 0;
 }
 
-.custom-page__contact .category-heading {
-    width: auto;
-    margin: 0 0 .95rem;
-    color: #504b47;
+.custom-page__contact .contact-details__row {
+    display: block;
+    min-width: 0;
+    line-height: inherit;
+    margin: 0;
 }
-
-.custom-page__contact-child + .custom-page__contact-child {
-    margin-top: 1rem;
+.custom-page__contact .contact-details__label {
+    display: inline;
+    color: var(--public-muted);
+    font-size: .76rem;
+    font-weight: 400;
+    letter-spacing: .035em;
+    margin-right: .65rem;
+    text-transform: uppercase;
 }
-
-.custom-page__contact .contact-status {
-    margin-bottom: 1rem;
+.custom-page__contact .contact-details a {
+    display: inline;
+    overflow-wrap: anywhere;
+    font: inherit;
+    text-decoration-color: #bdb6af;
+    text-underline-offset: .2em;
 }
-
+/* The same line rhythm applies between Contact subsections and
+   consecutive configured social profiles. */
+.custom-page__contact-child + .custom-page__contact-child,
+.custom-page__contact .contact-details__row + .contact-details__row {
+    margin-top: .48rem;
+}
+/* All contact fields are single-column and full width. */
 .custom-page__contact .contact-form {
-    display: grid;
-    width: min(100%, 31rem);
-    margin: 0;
-    gap: .9rem;
+    display: block;
+    width: 100%;
+    max-width: none;
+    margin: .75rem 0 0;
 }
-
 .custom-page__contact .contact-form__field {
-    margin: 0;
+    width: 100%;
+    margin: 0 0 1rem;
 }
 
 .custom-page__contact .contact-form label {
@@ -166,29 +310,28 @@
     display: block;
     width: 100%;
     min-width: 0;
-    padding: .58rem .64rem;
+    padding: .72rem .78rem;
     appearance: none;
     -webkit-appearance: none;
-    border: 1px solid #d0ccc8;
+    border: 1px solid #d3cec8;
     border-radius: 0;
-    background: #fff;
+    background: #fdfcfb;
     color: #444;
     font: inherit;
     line-height: 1.4;
     box-shadow: none;
-    transition: border-color .14s ease;
 }
 
 .custom-page__contact .contact-form textarea {
-    min-height: 126px;
+    min-height: 130px;
     resize: vertical;
 }
 
 .custom-page__contact .contact-form input:focus-visible,
 .custom-page__contact .contact-form textarea:focus-visible {
-    border-color: #8d857e;
-    outline: 1px solid #8d857e;
-    outline-offset: 1px;
+    border-color: #82766d;
+    outline: 1px solid #a79e96;
+    outline-offset: 2px;
 }
 
 .custom-page__contact .contact-form button {
@@ -215,28 +358,57 @@
     color: #222;
 }
 
-.public-preview-state {
-    display: inline-block;
-    margin-top: .35rem;
-    color: var(--public-muted);
+/* Legal content follows the same editorial text flow as other component
+   prose, including beside a decorative Image with native float wrapping. */
+.custom-page__legal {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+.custom-page__legal-sections {
+    display: block;
 }
 
-@media (max-width: 680px) {
-    .custom-page__image {
-        width: min(100%, 20rem);
-    }
+.custom-page__legal-section {
+    min-width: 0;
+    border-bottom: 1px solid rgba(69, 71, 67, .16);
+}
 
-    .custom-page__list-line {
-        grid-template-columns: 1fr;
-        gap: .1rem;
-    }
+.custom-page__legal-section > summary {
+    padding: .38rem 0;
+    color: var(--public-ink);
+    font: inherit;
+    cursor: pointer;
+}
 
-    .cv-entry.has-image {
-        grid-template-columns: 1fr;
-    }
+.custom-page__legal-section > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
 
-    .cv-entry__media {
-        width: min(100%, 12rem);
-        justify-self: start;
-    }
+.custom-page__legal-text {
+    overflow-wrap: anywhere;
+    padding: .35rem 0 .9rem;
+    line-height: inherit;
+}
+
+.custom-page__legal-section[open] > summary {
+    color: #535b56;
+}
+
+.custom-page__media video {
+    max-height: 34rem;
+    object-fit: contain;
+}
+
+.home-components img[data-artwork-viewer-trigger] {
+    cursor: zoom-in;
+}
+
+.home-components img[data-artwork-viewer-trigger]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
 }

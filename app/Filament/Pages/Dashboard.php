@@ -7,21 +7,24 @@ use App\Domain\Admin\DashboardFeed;
 use App\Domain\Admin\DashboardFeedPins;
 use App\Domain\Admin\DashboardNotificationRetention;
 use App\Filament\Support\AdminIcon;
+use App\Filament\Support\AdminRowAction;
+use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\DashboardOverview;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\Dialogs\InteractsWithAdminEditDialogAutosave;
 use App\Models\User;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Checkbox;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Session;
 
 final class Dashboard extends Page
 {
-    use InteractsWithAdminEditDialogAutosave;
-
     private const PAGE_SIZES = [25, 50, 100];
 
     private const DEFAULT_PAGE_SIZE = 50;
@@ -40,6 +43,11 @@ final class Dashboard extends Page
 
     protected static ?string $title = 'Dashboard';
 
+    public function getTitle(): string
+    {
+        return __('Dashboard');
+    }
+
     protected static string|\UnitEnum|null $navigationGroup = null;
 
     protected static ?int $navigationSort = -100;
@@ -50,10 +58,12 @@ final class Dashboard extends Page
 
     public string $feedSearch = '';
 
+    #[Session]
     public string $feedType = 'all';
 
     public int $feedPage = 1;
 
+    #[Session]
     public int $feedPageSize = self::DEFAULT_PAGE_SIZE;
 
     public string $notificationFilter = 'all';
@@ -64,8 +74,19 @@ final class Dashboard extends Page
     /** @var array<string, array<string, mixed>> */
     private array $feedEntryCache = [];
 
+    public static function canAccess(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User && $user->canAccessPanel(Filament::getCurrentPanel());
+    }
+
     public function mount(): void
     {
+        $this->feedType = array_key_exists($this->feedType, DashboardFeed::types()) ? $this->feedType : 'all';
+        $this->feedPageSize = in_array($this->feedPageSize, self::PAGE_SIZES, true)
+            ? $this->feedPageSize
+            : self::DEFAULT_PAGE_SIZE;
         $filter = auth()->user()?->getAttribute('dashboard_notification_filter');
         $this->notificationFilter = is_string($filter) && array_key_exists($filter, self::NOTIFICATION_FILTERS)
             ? $filter
@@ -140,6 +161,86 @@ final class Dashboard extends Page
         $this->mountAction('feedEntry', ['key' => $key]);
     }
 
+    public function openRelatedFeedEntry(string $key): void
+    {
+        $entry = app(DashboardFeed::class)->openEntry($key);
+        abort_unless(is_array($entry) && ($entry['type'] ?? null) === 'changelog', 404);
+
+        $this->feedEntryCache[$key] = $entry;
+        $this->replaceMountedAction('feedEntry', ['key' => $key]);
+    }
+
+    /**
+     * A group is only a view over individual Notifications. The client sends
+     * the leader key; the server resolves its current members.
+     */
+    public function openNotificationGroup(string $key): void
+    {
+        $entries = $this->notificationGroupEntries($key);
+        if ($entries === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($entries): void {
+            foreach ($entries as $entry) {
+                app(DashboardFeed::class)->openEntry((string) $entry['key']);
+            }
+        });
+
+        $this->mountAction('feedGroup', ['key' => $key]);
+    }
+
+    public function pinNotificationGroup(string $key): void
+    {
+        $entries = $this->notificationGroupEntries($key);
+        if ($entries !== []) {
+            app(DashboardFeedPins::class)->pinMany(array_column($entries, 'key'));
+        }
+    }
+
+    public function toggleNotificationGroupRead(string $key): void
+    {
+        $entries = $this->notificationGroupEntries($key);
+        if ($entries === []) {
+            return;
+        }
+
+        $markRead = collect($entries)->contains(
+            static fn (array $entry): bool => str_starts_with((string) $entry['status'], 'Unread'),
+        );
+
+        DB::transaction(function () use ($entries, $markRead): void {
+            $feed = app(DashboardFeed::class);
+            foreach ($entries as $entry) {
+                if ($markRead) {
+                    $feed->openEntry((string) $entry['key']);
+                } else {
+                    $feed->markNotificationUnread((int) $entry['notification_id']);
+                }
+            }
+        });
+    }
+
+    public function deleteNotificationGroup(string $key): void
+    {
+        $entries = $this->notificationGroupEntries($key);
+        if ($entries === []) {
+            return;
+        }
+
+        $actualKeys = array_values(array_unique(array_column($entries, 'key')));
+        DB::transaction(function () use ($entries, $actualKeys): void {
+            app(DashboardFeedPins::class)->unpinMany($actualKeys);
+            $feed = app(DashboardFeed::class);
+            foreach ($entries as $entry) {
+                $feed->deleteNotification((int) $entry['notification_id']);
+            }
+        });
+
+        $this->selectedFeedKeys = array_values(array_diff($this->selectedFeedKeys, $actualKeys));
+        $this->feedPage = $this->feedPagination()['page'];
+    }
+
     public function toggleFeedPin(string $key): void
     {
         app(DashboardFeedPins::class)->toggle($key);
@@ -168,20 +269,22 @@ final class Dashboard extends Page
 
     public function markFeedRead(string $key): void
     {
-        if ($this->mutableFeedEntry($key) !== null) {
+        if ($this->readableFeedEntry($key) !== null) {
             app(DashboardFeed::class)->openEntry($key);
         }
     }
 
     public function markFeedUnread(string $key): void
     {
-        $entry = $this->mutableFeedEntry($key);
+        $entry = $this->readableFeedEntry($key);
         if ($entry === null) {
             return;
         }
 
         $feed = app(DashboardFeed::class);
-        if (is_int($entry['contact_id'] ?? null)) {
+        if (in_array($entry['type'], ['announcement', 'changelog'], true)) {
+            $feed->markReleaseUnread($key);
+        } elseif (is_int($entry['contact_id'] ?? null)) {
             $feed->markContactUnread($entry['contact_id']);
         } elseif (is_int($entry['notification_id'] ?? null)) {
             $feed->markNotificationUnread($entry['notification_id']);
@@ -195,48 +298,71 @@ final class Dashboard extends Page
             return;
         }
 
-        $this->deleteProjectedFeedEntry($entry);
+        DB::transaction(fn () => $this->deleteProjectedFeedEntry($entry));
         $this->selectedFeedKeys = array_values(array_diff($this->selectedFeedKeys, [$key]));
         $this->feedPage = $this->feedPagination()['page'];
     }
 
     public function toggleSelectAll(): void
     {
-        $visibleKeys = $this->currentSelectableFeedKeys();
-        if ($visibleKeys === []) {
+        $keys = $this->currentSelectableFeedKeys();
+        if ($keys === []) {
             $this->selectedFeedKeys = [];
 
             return;
         }
 
-        $selectedVisible = array_values(array_intersect($visibleKeys, $this->selectedFeedKeys));
-        $this->selectedFeedKeys = count($selectedVisible) === count($visibleKeys)
-            ? array_values(array_diff($this->selectedFeedKeys, $visibleKeys))
-            : array_values(array_unique([...$this->selectedFeedKeys, ...$visibleKeys]));
+        $this->toggleFeedSelectionKeys($keys);
+    }
+
+    /** @param list<string> $keys */
+    public function toggleNotificationGroupSelection(array $keys): void
+    {
+        $this->toggleFeedSelectionKeys(array_values(array_intersect(
+            $this->currentSelectableFeedKeys(),
+            $keys,
+        )));
+    }
+
+    /** @param list<string> $keys */
+    private function toggleFeedSelectionKeys(array $keys): void
+    {
+        if ($keys === []) {
+            return;
+        }
+
+        $selected = array_intersect($keys, $this->selectedFeedKeys);
+        $this->selectedFeedKeys = count($selected) === count($keys)
+            ? array_values(array_diff($this->selectedFeedKeys, $keys))
+            : array_values(array_unique([...$this->selectedFeedKeys, ...$keys]));
     }
 
     public function bulkMarkRead(): void
     {
-        if (! $this->selectionAllMutable()) {
+        if (! $this->selectionAllReadable()) {
             return;
         }
 
-        foreach ($this->selectedFeedKeys as $key) {
-            app(DashboardFeed::class)->openEntry($key);
-        }
+        DB::transaction(function (): void {
+            foreach ($this->selectedFeedKeys as $key) {
+                app(DashboardFeed::class)->openEntry($key);
+            }
+        });
 
         $this->selectedFeedKeys = [];
     }
 
     public function bulkMarkUnread(): void
     {
-        if (! $this->selectionAllMutable()) {
+        if (! $this->selectionAllReadable()) {
             return;
         }
 
-        foreach ($this->selectedFeedKeys as $key) {
-            $this->markFeedUnread($key);
-        }
+        DB::transaction(function (): void {
+            foreach ($this->selectedFeedKeys as $key) {
+                $this->markFeedUnread($key);
+            }
+        });
 
         $this->selectedFeedKeys = [];
     }
@@ -247,12 +373,14 @@ final class Dashboard extends Page
             return;
         }
 
-        foreach ($this->selectedFeedKeys as $key) {
-            $entry = $this->mutableFeedEntry($key);
-            if ($entry !== null) {
-                $this->deleteProjectedFeedEntry($entry);
+        DB::transaction(function (): void {
+            foreach ($this->validSelectedKeys() as $key) {
+                $entry = $this->mutableFeedEntry($key);
+                if ($entry !== null) {
+                    $this->deleteProjectedFeedEntry($entry);
+                }
             }
-        }
+        });
 
         $this->selectedFeedKeys = [];
         $this->feedPage = $this->feedPagination()['page'];
@@ -260,25 +388,22 @@ final class Dashboard extends Page
 
     public function markContactUnread(int $contactMessageId): void
     {
-        app(DashboardFeed::class)->markContactUnread($contactMessageId);
-
-        app(AdminNotifier::class)->toast(
-            title: 'Contact message marked unread',
-            status: 'success',
-        );
+        // Inbox read state uses the same silent owner as row and bulk actions.
+        $this->markFeedUnread('contact:'.$contactMessageId);
     }
 
     public function deleteContactMessage(int $contactMessageId): void
     {
-        app(DashboardFeedPins::class)->forget('contact:'.$contactMessageId);
-        app(DashboardFeed::class)->deleteContact($contactMessageId);
+        $key = 'contact:'.$contactMessageId;
+        if ($this->mutableFeedEntry($key) === null) {
+            return;
+        }
+        $this->deleteFeedEntry($key);
 
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Contact message deleted',
             status: 'success',
         );
-
-        $this->feedPage = $this->feedPagination()['page'];
     }
 
     public function markNotificationUnread(int $notificationId): void
@@ -288,57 +413,82 @@ final class Dashboard extends Page
 
     public function deleteNotification(int $notificationId): void
     {
-        app(DashboardFeedPins::class)->forget('notification:'.$notificationId);
-        app(DashboardFeed::class)->deleteNotification($notificationId);
-        $this->feedPage = $this->feedPagination()['page'];
+        $this->deleteFeedEntry('notification:'.$notificationId);
     }
 
     public function dashboardSettingsAction(): Action
     {
-        return AdminDialog::edit(Action::make('dashboardSettings')
-            ->label('Settings')
-            ->modalHeading('Dashboard settings')
-            ->fillForm(function (): array {
-                $user = auth()->user();
+        $persist = function (array $data): void {
+            $user = auth()->user();
+            if (! $user instanceof User) {
+                return;
+            }
 
-                return [
-                    'notification_filter' => $this->notificationFilter,
-                    'notification_retention' => app(DashboardNotificationRetention::class)->limitFor($user instanceof User ? $user : 0),
-                    'delete_without_confirmation' => (bool) $user?->getAttribute('dashboard_delete_without_confirmation'),
-                ];
-            })
-            ->schema([
-                Select::make('notification_filter')
-                    ->label('Notification history')
-                    ->options(self::NOTIFICATION_FILTERS)
-                    ->required(),
-                Select::make('notification_retention')
-                    ->label('Keep notification history')
-                    ->options(DashboardNotificationRetention::options())
-                    ->required(),
-                Checkbox::make('delete_without_confirmation')
-                    ->label('Delete messages without confirmation'),
-            ]), AdminDialogSize::Small)->action(function (array $data): void {
-                $user = auth()->user();
-                if (! $user instanceof User) {
-                    return;
-                }
+            $filter = $data['notification_filter'] ?? 'all';
+            $this->notificationFilter = is_string($filter) && array_key_exists($filter, self::NOTIFICATION_FILTERS)
+                ? $filter
+                : 'all';
+            $retention = app(DashboardNotificationRetention::class)->normalize($data['notification_retention'] ?? 10);
 
-                $filter = $data['notification_filter'] ?? 'all';
-                $this->notificationFilter = is_string($filter) && array_key_exists($filter, self::NOTIFICATION_FILTERS)
-                    ? $filter
-                    : 'all';
-                $retention = app(DashboardNotificationRetention::class)->normalize($data['notification_retention'] ?? 10);
-
+            $changed = DB::transaction(function () use ($user, $retention, $data): bool {
                 $user->forceFill([
                     'dashboard_notification_filter' => $this->notificationFilter,
                     'dashboard_notification_retention' => $retention,
                     'dashboard_delete_without_confirmation' => (bool) ($data['delete_without_confirmation'] ?? false),
-                ])->save();
+                ]);
+                if (! $user->isDirty()) {
+                    return false;
+                }
 
+                $user->save();
                 app(DashboardNotificationRetention::class)->pruneFor($user);
-                $this->refreshFeedFromFirstPage();
+
+                return true;
             });
+
+            $this->refreshFeedFromFirstPage();
+            if ($changed) {
+                app(AdminNotifier::class)->notification(title: 'Dashboard settings saved', status: 'success');
+            }
+        };
+
+        return AdminDialog::edit(
+            Action::make('dashboardSettings')
+                ->label('Settings')
+                ->modalHeading(__('Dashboard settings'))
+                ->fillForm(function (): array {
+                    $user = auth()->user();
+
+                    return [
+                        'notification_filter' => $this->notificationFilter,
+                        'notification_retention' => app(DashboardNotificationRetention::class)->limitFor($user instanceof User ? $user : 0),
+                        'delete_without_confirmation' => (bool) $user?->getAttribute('dashboard_delete_without_confirmation'),
+                    ];
+                })
+                ->schema([
+                    Select::make('notification_filter')
+                        ->label('Notification history')
+                        ->options(self::NOTIFICATION_FILTERS)
+                        ->required(),
+                    Select::make('notification_retention')
+                        ->label('Keep notification history')
+                        ->options(DashboardNotificationRetention::options())
+                        ->required(),
+                    AdminPanelControl::settings('Convenience Settings', [
+                        AdminControl::checkbox('delete_without_confirmation', 'Delete without confirmation')
+                            ->live()
+                            ->afterStateUpdated(static function (Get $get) use ($persist): void {
+                                $persist([
+                                    'notification_filter' => $get('notification_filter'),
+                                    'notification_retention' => $get('notification_retention'),
+                                    'delete_without_confirmation' => $get('delete_without_confirmation'),
+                                ]);
+                            }),
+                    ], columns: 1),
+                ])
+                ->action($persist),
+            AdminDialogSize::Small,
+        );
     }
 
     public function deleteFeedEntryAction(): Action
@@ -351,7 +501,6 @@ final class Dashboard extends Page
                     $this->deleteFeedEntry((string) ($arguments['key'] ?? ''));
                 }),
             'Delete message?',
-            'This removes the stored dashboard message.',
         );
     }
 
@@ -364,8 +513,41 @@ final class Dashboard extends Page
                 ->action(function (): void {
                     $this->bulkDelete();
                 }),
-            'Delete selected messages?',
-            'This removes the selected contact messages and notifications.',
+            'Delete messages?',
+        );
+    }
+
+    public function deleteNotificationGroupAction(): Action
+    {
+        return $this->confirmationAction(
+            Action::make('deleteNotificationGroup')
+                ->label('Delete group')
+                ->color('danger')
+                ->action(function (array $arguments): void {
+                    $this->deleteNotificationGroup((string) ($arguments['key'] ?? ''));
+                }),
+            'Delete grouped messages?',
+        );
+    }
+
+    public function feedGroupAction(): Action
+    {
+        return AdminDialog::viewer(
+            Action::make('feedGroup')
+                ->label('Open group')
+                ->modalHeading(function (array $arguments): string {
+                    $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
+                    abort_if($entries === [], 404);
+
+                    return (string) ($entries[0]['notification_group_title'] ?? $entries[0]['title']);
+                })
+                ->modalContent(function (array $arguments): View {
+                    $entries = $this->notificationGroupEntries((string) ($arguments['key'] ?? ''));
+                    abort_if($entries === [], 404);
+
+                    return view('filament.pages.partials.dashboard-feed-dialog', ['groupEntries' => $entries]);
+                }),
+            AdminDialogSize::Large,
         );
     }
 
@@ -375,12 +557,16 @@ final class Dashboard extends Page
             Action::make('feedEntry')
                 ->label('Open')
                 ->modalHeading(fn (array $arguments): string => (string) $this->feedEntry($arguments)['title'])
-                ->modalContent(fn (array $arguments): View => view(
-                    'filament.pages.partials.dashboard-feed-dialog',
-                    ['entry' => $this->feedEntry($arguments)],
-                ))
+                ->modalContent(function (array $arguments): View {
+                    $entry = $this->feedEntry($arguments);
+                    if (is_int($entry['notification_id'] ?? null) && ($entry['activity_summary'] ?? false)) {
+                        $entry['activity_changes'] = app(DashboardFeed::class)->linkedActivityDetails($entry['notification_id']);
+                    }
+
+                    return view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $entry]);
+                })
                 ->extraModalFooterActions(fn (array $arguments): array => $this->feedEntryHeaderActions($arguments)),
-            AdminDialogSize::Default,
+            AdminDialogSize::Large,
         );
     }
 
@@ -392,10 +578,12 @@ final class Dashboard extends Page
 
         $this->feedPage = $pagination['page'];
         $this->feedPageSize = $pagination['per_page'];
+        $items = $this->feedViewItems($pagination);
 
         return [
             ...$overview,
-            'feed' => $this->feedViewItems($pagination),
+            'feed' => $items,
+            'regularFeedGroups' => $this->notificationGroups($items),
             'feedTypes' => DashboardFeed::types(),
             'feedPagination' => $pagination,
             'notificationFilters' => self::NOTIFICATION_FILTERS,
@@ -458,6 +646,45 @@ final class Dashboard extends Page
         return [...$priority, ...$chronological];
     }
 
+    /**
+     * @param  list<array<string,mixed>>  $items
+     * @return list<array{key:string,items:list<array<string,mixed>>}>
+     */
+    private function notificationGroups(array $items): array
+    {
+        return app(DashboardFeed::class)->groupConsecutiveNotifications(array_values(array_filter(
+            $items,
+            static fn (array $item): bool => ! ($item['pinned'] ?? false),
+        )));
+    }
+
+    /**
+     * Resolve group membership from the current view rather than accepting
+     * a client-side array that could be stale or contain unrelated IDs.
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function notificationGroupEntries(string $key): array
+    {
+        if (preg_match('/^notification:[1-9][0-9]*$/D', $key) !== 1) {
+            return [];
+        }
+
+        foreach ($this->notificationGroups($this->feedViewItems($this->feedPagination())) as $group) {
+            if ($group['key'] !== $key || count($group['items']) < 2) {
+                continue;
+            }
+
+            $members = $group['items'];
+
+            return collect($members)->every(
+                static fn (array $entry): bool => is_int($entry['notification_id'] ?? null),
+            ) ? $members : [];
+        }
+
+        return [];
+    }
+
     /** @return list<string> */
     private function currentSelectableFeedKeys(): array
     {
@@ -475,12 +702,13 @@ final class Dashboard extends Page
 
         return collect($this->selectedFeedKeys)
             ->filter(static fn (string $key): bool => $key !== '')
+            ->unique()
             ->filter(fn (string $key): bool => is_array($feed->entry($key)))
             ->values()
             ->all();
     }
 
-    /** @return array{has_selection:bool,all_mutable:bool} */
+    /** @return array{has_selection:bool,can_pin:bool,can_unpin:bool,all_mutable:bool,all_readable:bool} */
     private function selectionCapabilities(): array
     {
         $feed = app(DashboardFeed::class);
@@ -498,8 +726,17 @@ final class Dashboard extends Page
             }
         }
 
+        $pinnedKeys = collect(app(DashboardFeedPins::class)->entries())->pluck('key')->all();
+
         return [
             'has_selection' => $entries !== [],
+            'can_pin' => collect($entries)->contains(static fn (array $entry): bool => ! in_array($entry['key'] ?? null, $pinnedKeys, true)
+            ),
+            'can_unpin' => collect($entries)->contains(static fn (array $entry): bool => in_array($entry['key'] ?? null, $pinnedKeys, true)
+            ),
+            'all_readable' => $entries !== [] && collect($entries)->every(
+                fn (array $entry): bool => $this->isReadableFeedEntry($entry),
+            ),
             'all_mutable' => $entries !== [] && collect($entries)->every(
                 fn (array $entry): bool => $this->isMutableFeedEntry($entry),
             ),
@@ -509,6 +746,26 @@ final class Dashboard extends Page
     private function selectionAllMutable(): bool
     {
         return $this->selectionCapabilities()['all_mutable'];
+    }
+
+    private function selectionAllReadable(): bool
+    {
+        return $this->selectionCapabilities()['all_readable'];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readableFeedEntry(string $key): ?array
+    {
+        $entry = app(DashboardFeed::class)->entry($key);
+
+        return is_array($entry) && $this->isReadableFeedEntry($entry) ? $entry : null;
+    }
+
+    /** @param array<string, mixed> $entry */
+    private function isReadableFeedEntry(array $entry): bool
+    {
+        return in_array($entry['type'] ?? null, ['announcement', 'changelog'], true)
+            || $this->isMutableFeedEntry($entry);
     }
 
     /** @return array<string, mixed>|null */
@@ -565,11 +822,22 @@ final class Dashboard extends Page
     private function feedEntryHeaderActions(array $arguments): array
     {
         $entry = $this->feedEntry($arguments);
-        if (! $this->isMutableFeedEntry($entry)) {
+        if (! $this->isReadableFeedEntry($entry)) {
             return [];
         }
 
         $key = (string) $entry['key'];
+        $pinned = collect(app(DashboardFeedPins::class)->entries())
+            ->contains(fn (array $item): bool => ($item['key'] ?? null) === $key);
+        $pinAction = AdminDialog::headerAction(
+            'toggleDialogPin',
+            $pinned ? AdminRowAction::Unpin : AdminRowAction::Pin,
+            function () use ($key): void {
+                $this->toggleFeedPin($key);
+                unset($this->feedEntryCache[$key]);
+                $this->replaceMountedAction('feedEntry', ['key' => $key]);
+            },
+        );
         $isRead = str_starts_with((string) $entry['status'], 'Read');
         $readAction = Action::make($isRead ? 'markFeedUnread' : 'markFeedRead')
             ->label($isRead ? 'Mark unread' : 'Mark read')
@@ -580,12 +848,17 @@ final class Dashboard extends Page
             ->action(function () use ($isRead, $key): void {
                 if ($isRead) {
                     $this->markFeedUnread($key);
-
-                    return;
+                } else {
+                    $this->markFeedRead($key);
                 }
 
-                $this->markFeedRead($key);
+                unset($this->feedEntryCache[$key]);
+                $this->replaceMountedAction('feedEntry', ['key' => $key]);
             });
+
+        if (! $this->isMutableFeedEntry($entry)) {
+            return [$pinAction, $readAction];
+        }
 
         $deleteAction = Action::make('deleteDialogEntry')
             ->label('Delete')
@@ -606,15 +879,9 @@ final class Dashboard extends Page
             });
         }
 
-        if (! $this->deleteWithoutConfirmation()) {
-            $deleteAction = $this->configureConfirmation(
-                $deleteAction,
-                'Delete message?',
-                'This removes the stored dashboard message.',
-            );
-        }
+        $deleteAction = $this->configureConfirmation($deleteAction, 'Delete message?');
 
-        return [$readAction, $deleteAction];
+        return [$pinAction, $readAction, $deleteAction];
     }
 
     private function deleteWithoutConfirmation(): bool
@@ -622,20 +889,36 @@ final class Dashboard extends Page
         return (bool) auth()->user()?->getAttribute('dashboard_delete_without_confirmation');
     }
 
-    private function confirmationAction(Action $action, string $heading, string $description): Action
+    private function confirmationAction(Action $action, string $heading): Action
     {
-        return $this->configureConfirmation($action, $heading, $description);
+        return $this->configureConfirmation($action, $heading);
     }
 
-    private function configureConfirmation(Action $action, string $heading, string $description): Action
+    private function configureConfirmation(Action $action, string $heading): Action
     {
         return AdminDialog::confirm(
             $action,
             heading: $heading,
-            description: $description,
-            submitLabel: 'Confirm',
+            description: 'The affected messages will be removed from the Dashboard feed, including any pins.',
+            submitLabel: 'Delete',
             danger: true,
-            size: AdminDialogSize::Mini,
-        );
+            condition: fn (): bool => ! $this->deleteWithoutConfirmation(),
+        )
+            ->fillForm(fn (): array => ['delete_without_confirmation' => $this->deleteWithoutConfirmation()])
+            ->schema([
+                AdminControl::checkbox('delete_without_confirmation', 'Delete without confirmation'),
+            ])
+            ->after(function (array $data): void {
+                // Like "don't ask again": persist only after a confirmed delete,
+                // never when a user closes the confirmation without deleting.
+                if (($data['delete_without_confirmation'] ?? false) !== true) {
+                    return;
+                }
+
+                $user = auth()->user();
+                if ($user instanceof User && ! $this->deleteWithoutConfirmation()) {
+                    $user->forceFill(['dashboard_delete_without_confirmation' => true])->save();
+                }
+            });
     }
 }

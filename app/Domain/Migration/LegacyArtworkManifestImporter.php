@@ -2,10 +2,12 @@
 
 namespace App\Domain\Migration;
 
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Media\MediaIngestService;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
+use App\Models\GalleryHeroSetting;
 use App\Models\SiteSection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -34,30 +36,33 @@ final class LegacyArtworkManifestImporter
         try {
             DB::transaction(function () use ($batch, $categories, $mediaRoot, &$storageKeys, &$artworkCount, &$mediaCount): void {
                 $now = now();
+                $enabledLegacySourceIds = [];
 
                 foreach ($categories as $categoryData) {
                     $category = new ArtworkCategory;
                     $category->fill([
                         'slug' => $categoryData['slug'],
                         'name' => $categoryData['name'],
-                        'show_on_home' => $categoryData['show_on_home'],
-                        'description' => $categoryData['description'],
                         'legacy_source' => $categoryData['legacy_source'],
                         'migration_batch_id' => $batch,
                         'migrated_at' => $now,
                     ]);
                     $category->save();
+                    if ($categoryData['show_on_home']) {
+                        $enabledLegacySourceIds[] = (int) $category->getKey();
+                    }
 
                     SiteSection::query()->create([
                         'type' => SiteSection::TYPE_GALLERY,
+                        'template' => GalleryTemplate::Standard->value,
                         'title' => $categoryData['name'],
                         'navigation_label' => $categoryData['name'],
                         'slug' => $categoryData['slug'],
                         'state' => 'published',
                         'position' => $categoryData['position'],
-                        'show_in_navigation' => $categoryData['show_in_navigation'],
                         'parent_id' => null,
                         'artwork_category_id' => (int) $category->getKey(),
+                        'meta_description' => $categoryData['description'],
                     ]);
 
                     foreach ($categoryData['artworks'] as $artworkData) {
@@ -72,10 +77,10 @@ final class LegacyArtworkManifestImporter
                             'state' => 'published',
                             'position' => $artworkData['position'],
                             'legacy_date_raw' => $artworkData['legacy_date_raw'],
-                            'work_date' => $artworkData['work_date'],
-                            'work_year' => $artworkData['work_year'],
+                            'year' => $artworkData['year'],
+                            'month' => $artworkData['month'],
+                            'day' => $artworkData['day'],
                             'featured_on_home' => $artworkData['featured_on_home'],
-                            'date_precision' => $artworkData['date_precision'],
                             'legacy_id' => $artworkData['legacy_id'],
                             'legacy_source' => $categoryData['legacy_source'],
                             'migration_batch_id' => $batch,
@@ -126,6 +131,27 @@ final class LegacyArtworkManifestImporter
 
                         $artworkCount++;
                         $mediaCount++;
+                    }
+                }
+
+                // Import-era source flags are manifest data, not a category
+                // property. Each Hero page owns its own persisted membership.
+                if ($enabledLegacySourceIds !== []) {
+                    $settingsRows = GalleryHeroSetting::query()->orderBy('id')->lockForUpdate()->get();
+                    if ($settingsRows->isEmpty()) {
+                        throw new RuntimeException('Import has Hero source selections but no Hero Artworks page.');
+                    }
+                    foreach ($settingsRows as $settings) {
+                        $configuration = $settings->configuration();
+                        $existing = is_array($configuration['enabled_gallery_ids'] ?? null)
+                            ? array_filter($configuration['enabled_gallery_ids'], static fn (mixed $id): bool => is_int($id) && $id > 0)
+                            : [];
+                        $configuration['enabled_gallery_ids'] = array_values(array_unique([
+                            ...$existing, ...$enabledLegacySourceIds,
+                        ]));
+                        sort($configuration['enabled_gallery_ids'], SORT_NUMERIC);
+                        $settings->setAttribute('configuration', $configuration);
+                        $settings->save();
                     }
                 }
             });
@@ -194,13 +220,12 @@ final class LegacyArtworkManifestImporter
             if ($position < 0) {
                 throw new RuntimeException("Category {$slug} has a negative position.");
             }
-            $showInNavigation = $this->boolean($category, 'show_in_navigation');
-            if ($showInNavigation) {
-                if (isset($navigationPositions[$position])) {
-                    throw new RuntimeException("Duplicate public navigation position: {$position}");
-                }
-                $navigationPositions[$position] = true;
+            // All imported Galleries are published and therefore participate
+            // in public navigation; legacy menu-visibility bits are ignored.
+            if (isset($navigationPositions[$position])) {
+                throw new RuntimeException("Duplicate public navigation position: {$position}");
             }
+            $navigationPositions[$position] = true;
 
             $artworks = $this->list($category, 'artworks');
             if ($artworks === []) {
@@ -233,22 +258,13 @@ final class LegacyArtworkManifestImporter
                 }
                 $legacyIds[$legacyId] = true;
 
-                $workYear = $this->integer($artwork, 'work_year');
-                if ($workYear < 1000 || $workYear > 9999) {
-                    throw new RuntimeException("Artwork {$artworkSlug} has an invalid work year.");
-                }
-                $datePrecision = $this->string($artwork, 'date_precision');
-                if (! in_array($datePrecision, ['year', 'day'], true)) {
-                    throw new RuntimeException("Artwork {$artworkSlug} uses an unsupported normalized date precision.");
-                }
-                $workDate = $this->nullableString($artwork, 'work_date');
-                if ($datePrecision === 'year' && $workDate !== null) {
-                    throw new RuntimeException("Year-precision artwork {$artworkSlug} must not invent a month or day.");
-                }
-                if ($datePrecision === 'day') {
-                    if ($workDate === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDate) !== 1 || (int) substr($workDate, 0, 4) !== $workYear) {
-                        throw new RuntimeException("Day-precision artwork {$artworkSlug} has inconsistent normalized date data.");
-                    }
+                $year = $this->integer($artwork, 'year');
+                $month = $this->nullableInteger($artwork, 'month');
+                $day = $this->nullableInteger($artwork, 'day');
+                if ($year < 1000 || $year > 9999
+                    || ($month !== null && ($month < 1 || $month > 12))
+                    || ($day !== null && ($month === null || ! checkdate($month, $day, $year)))) {
+                    throw new RuntimeException("Artwork {$artworkSlug} has invalid date components.");
                 }
 
                 $mediaPath = $this->string($artwork, 'media_path');
@@ -270,7 +286,7 @@ final class LegacyArtworkManifestImporter
 
                 $featured = $this->boolean($artwork, 'featured_on_home');
                 if ($this->boolean($category, 'show_on_home')) {
-                    $homeCandidates[] = ['year' => $workYear, 'featured' => $featured, 'slug' => $artworkSlug];
+                    $homeCandidates[] = ['year' => $year, 'featured' => $featured, 'slug' => $artworkSlug];
                 }
 
                 $validatedArtworks[] = [
@@ -279,9 +295,9 @@ final class LegacyArtworkManifestImporter
                     'title' => $this->string($artwork, 'title'),
                     'position' => $artworkPosition,
                     'legacy_date_raw' => $this->nullableString($artwork, 'legacy_date_raw'),
-                    'work_year' => $workYear,
-                    'work_date' => $workDate,
-                    'date_precision' => $datePrecision,
+                    'year' => $year,
+                    'month' => $month,
+                    'day' => $day,
                     'medium' => $this->nullableString($artwork, 'medium'),
                     'dimensions' => $this->nullableString($artwork, 'dimensions'),
                     'description' => $this->nullableString($artwork, 'description'),
@@ -298,7 +314,6 @@ final class LegacyArtworkManifestImporter
                 'slug' => $slug,
                 'name' => $this->string($category, 'name'),
                 'position' => $position,
-                'show_in_navigation' => $showInNavigation,
                 'show_on_home' => $this->boolean($category, 'show_on_home'),
                 'description' => $this->nullableString($category, 'description'),
                 'artworks' => $validatedArtworks,
@@ -316,7 +331,6 @@ final class LegacyArtworkManifestImporter
         $occupiedNavigationPositions = SiteSection::query()
             ->whereNull('parent_id')
             ->where('state', 'published')
-            ->where('show_in_navigation', true)
             ->pluck('position')
             ->map(static fn ($position): int => (int) $position)
             ->all();
@@ -408,6 +422,15 @@ final class LegacyArtworkManifestImporter
     {
         if (! array_key_exists($key, $data) || ! is_int($data[$key])) {
             throw new RuntimeException("Manifest field {$key} must be an integer.");
+        }
+
+        return $data[$key];
+    }
+
+    private function nullableInteger(array $data, string $key): ?int
+    {
+        if (! array_key_exists($key, $data) || ($data[$key] !== null && ! is_int($data[$key]))) {
+            throw new RuntimeException("Manifest field {$key} must be an explicit integer or null.");
         }
 
         return $data[$key];

@@ -3,19 +3,22 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
+use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 final class JournalSettingsService
 {
     public function __construct(
+        private readonly SiteSectionIdentityService $identity,
+        private readonly SiteSectionEditorialService $sections,
         private readonly AdminAuditService $audit,
-        private readonly SiteSectionPathPolicy $pathPolicy,
     ) {}
 
     /** @param array<string, mixed> $data */
-    public function update(SiteSection $section, array $data): SiteSection
+    public function update(SiteSection $section, array $data, ?array $expectedOriginal = null): SiteSection
     {
         if ($section->nodeType() !== SiteSectionType::Journal) {
             throw ValidationException::withMessages(['section' => 'Only Journal pages have Journal settings.']);
@@ -26,35 +29,107 @@ final class JournalSettingsService
             throw ValidationException::withMessages(['template' => 'Choose Blog or Exhibitions.']);
         }
         $title = $this->requiredText($data['title'] ?? null, 'title', 160, 'A Journal title is required.');
-        $navigationLabel = $this->requiredText($data['navigation_label'] ?? null, 'navigation_label', 120, 'A navigation label is required.');
-        $slug = $this->slug($data['slug'] ?? null);
-        $actor = $this->audit->requireActor();
+        $navigationLabel = $data['navigation_label'] ?? $section->getAttribute('navigation_label');
+        if ($navigationLabel !== null && ! is_string($navigationLabel)) {
+            throw ValidationException::withMessages(['navigation_label' => 'The navigation label must be text.']);
+        }
+        // If the original label just repeated the old title, changing the
+        // title updates that label too. Explicitly customized labels remain.
+        $currentTitle = trim((string) $section->getAttribute('title'));
+        $currentLabel = trim((string) $section->getAttribute('navigation_label'));
+        if ($navigationLabel === null || trim($navigationLabel) === '' || (
+            $currentLabel === $currentTitle && trim($navigationLabel) === $currentLabel
+        )) {
+            $navigationLabel = $title;
+        }
 
-        return DB::transaction(function () use ($section, $templateValue, $title, $navigationLabel, $slug, $actor): SiteSection {
+        // Keep the mounted-dialog snapshot check and all canonical identity /
+        // template mutations under the same row lock and transaction.
+        return DB::transaction(function () use ($section, $templateValue, $title, $navigationLabel, $data, $expectedOriginal): SiteSection {
             /** @var SiteSection $fresh */
             $fresh = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
             if ($fresh->nodeType() !== SiteSectionType::Journal) {
                 throw ValidationException::withMessages(['section' => 'This page is no longer a Journal.']);
             }
-
-            $currentSlug = (string) $fresh->getAttribute('slug');
-            if ($slug !== $currentSlug && ! $this->pathPolicy->available($slug)) {
-                throw ValidationException::withMessages(['slug' => 'This public URL slug is reserved or already in use.']);
+            if ($expectedOriginal !== null && $fresh->only(array_keys($expectedOriginal)) !== $expectedOriginal) {
+                throw ValidationException::withMessages(['title' => 'This Journal changed. Reopen the settings dialog.']);
             }
 
-            $fresh->fill([
-                'template' => $templateValue,
-                'title' => $title,
-                'navigation_label' => $navigationLabel,
-                'slug' => $slug,
-            ]);
-            if ($fresh->isDirty()) {
-                $fresh->save();
-                $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getKey());
+            $updated = $this->identity->update(
+                $fresh,
+                $title,
+                is_string($data['slug'] ?? null) ? $data['slug'] : (string) $fresh->getAttribute('slug'),
+                $navigationLabel,
+            );
+            if ((string) $updated->getAttribute('template') !== $templateValue) {
+                $updated = $this->sections->updateJournalTemplate($updated, $templateValue);
             }
 
-            return $fresh->fresh();
+            return $updated;
         });
+    }
+
+    /** @return array<string, bool|string> */
+    public function displayValues(SiteSection $section): array
+    {
+        return $this->valuesFor(JournalSetting::forSection($section));
+    }
+
+    /** @return array<string, bool|string> */
+    public function editorDefaults(SiteSection $section): array
+    {
+        $values = $this->displayValues($section);
+
+        // Every entry owns its Gallery presentation. No Journal setting is
+        // consulted to decide the type of an individual Blog/Exhibition Gallery.
+        $defaults = [
+            'gallery_presentation' => $section->journalTemplate() === JournalTemplate::Blog ? 'sequence' : 'grid',
+            'image_viewer_enabled' => $values['default_settings_enabled']
+                ? $values['default_image_viewer_enabled'] : false,
+        ];
+        if ($section->journalTemplate() === JournalTemplate::Exhibitions) {
+            $defaults['gallery_enabled'] = false;
+        }
+
+        return $defaults;
+    }
+
+    /** @param array<string, mixed> $data */
+    public function updateDisplay(SiteSection $section, array $data): bool
+    {
+        if ($section->nodeType() !== SiteSectionType::Journal) {
+            throw ValidationException::withMessages(['section' => 'Only Journals have Journal presentation settings.']);
+        }
+
+        return DB::transaction(function () use ($section, $data): bool {
+            $setting = JournalSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->firstOrFail();
+            $source = $this->valuesFor($setting);
+            $values = Validator::make([...$source, ...array_intersect_key($data, $source)], [
+                'default_settings_enabled' => ['required', 'boolean'],
+                'default_image_viewer_enabled' => ['required', 'boolean'],
+                'default_video_controls_enabled' => ['required', 'boolean'],
+            ])->validate();
+
+            $setting->fill($values);
+            if (! $setting->isDirty()) {
+                return false;
+            }
+
+            $setting->save();
+            $this->audit->record($this->audit->requireActor(), 'journal_setting.updated', 'journal_setting', (int) $setting->getKey());
+
+            return true;
+        });
+    }
+
+    /** @return array<string, bool> */
+    private function valuesFor(JournalSetting $setting): array
+    {
+        return [
+            'default_settings_enabled' => (bool) $setting->getAttribute('default_settings_enabled'),
+            'default_image_viewer_enabled' => (bool) $setting->getAttribute('default_image_viewer_enabled'),
+            'default_video_controls_enabled' => (bool) ($setting->getAttribute('default_video_controls_enabled') ?? true),
+        ];
     }
 
     private function requiredText(mixed $value, string $field, int $maxLength, string $message): string
@@ -68,18 +143,5 @@ final class JournalSettingsService
         }
 
         return $value;
-    }
-
-    private function slug(mixed $value): string
-    {
-        if (! is_string($value)) {
-            throw ValidationException::withMessages(['slug' => 'A public URL slug is required.']);
-        }
-        $slug = trim($value);
-        if ($slug === '' || mb_strlen($slug) > 80 || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug) !== 1) {
-            throw ValidationException::withMessages(['slug' => 'Use lowercase letters, numbers and hyphens for the public URL slug.']);
-        }
-
-        return $slug;
     }
 }

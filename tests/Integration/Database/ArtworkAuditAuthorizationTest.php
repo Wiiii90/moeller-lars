@@ -38,10 +38,11 @@ it('keeps Eloquent audit events append-only', function (): void {
 it('keeps direct database audit mutations append-only', function (): void {
     $event = auditEventFor(auditAdmin());
 
-    expect(fn () => DB::table('audit_events')->where('id', $event->getKey())->update(['action' => 'artwork.updated']))
+    expect(fn () => DB::transaction(fn () => DB::table('audit_events')->where('id', $event->getKey())->update(['action' => 'artwork.updated'])))
         ->toThrow(QueryException::class)
-        ->and(fn () => DB::table('audit_events')->where('id', $event->getKey())->delete())
+        ->and(fn () => DB::transaction(fn () => DB::table('audit_events')->where('id', $event->getKey())->delete()))
         ->toThrow(QueryException::class);
+    expect($event->fresh()->action)->toBe('artwork.created');
 });
 
 it('requires an authenticated admin actor', function (): void {

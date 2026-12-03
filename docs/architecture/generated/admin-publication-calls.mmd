@@ -1,0 +1,55 @@
+%% Curated, checked PHP call sites; not an exhaustive runtime call graph
+flowchart LR
+    N1["AdminActionReceiptService"]
+    N2["AdminActivityNotificationContext"]
+    N3["AdminActivityOrderingProjector"]
+    N4["AdminAuditService"]
+    N5["AdminLifecycleRegistry"]
+    N6["AdminMutationSnapshotBuffer"]
+    N7["AdminNotifier"]
+    N8["AdminOrderingState"]
+    N9["AdminSnapshotReceiptService"]
+    N10["AdminUndoContext"]
+    N11["AdminUndoService"]
+    N12["ArtworkPublicationService"]
+    N13["ExhibitionEditorialService"]
+    N14["MediaRightsPublicationSelections"]
+    N15["PublicationMediaCleanupService"]
+    N16["PublicationSchemaGuard"]
+    N17["PublicationService"]
+    N18["PublicationVersionService"]
+    N4 -->|discardPendingSnapshotForEvent| N1
+    N4 -->|recordForAuditEvent| N1
+    N4 -->|recordOrderingProjection| N1
+    N4 -->|push| N2
+    N4 -->|record| N3
+    N4 -->|markPublicationStateMayHaveChanged| N6
+    N5 -->|publish| N12
+    N5 -->|unpublish| N12
+    N5 -->|publish| N13
+    N5 -->|unpublish| N13
+    N7 -->|consumeRecorded| N2
+    N7 -->|consumeRecorded| N2
+    N7 -->|discard| N2
+    N11 -->|record| N4
+    N11 -->|record| N4
+    N11 -->|recordOrdering| N4
+    N11 -->|applyInverse| N5
+    N11 -->|findTarget| N5
+    N11 -->|restore| N8
+    N11 -->|restore| N9
+    N11 -->|withoutReceipts| N10
+    N17 -->|markPublicationStateMayHaveChanged| N6
+    N17 -->|assertWorkingReady| N14
+    N17 -->|captureCheckpoint| N14
+    N17 -->|drain| N15
+    N17 -->|assertParity| N16
+    N17 -->|capture| N18
+    N17 -->|clearWorkingContext| N18
+    N17 -->|clearWorkingContext| N18
+    N17 -->|workingContext| N18
+    N18 -->|record| N4
+    N18 -->|restoreWorking| N14
+    N18 -->|drain| N15
+    N18 -->|queueAbandonedWorkingMedia| N15
+    N18 -->|assertParity| N16

@@ -1,12 +1,23 @@
-import '../css/admin/selects.css';
-import './admin-selects.js';
-import { initializeAdminModalScrollBehavior } from './admin-modal-scroll.js';
+import './admin-notifications.js';
+import { adminMediaUploader, adminMediaUploadField } from './admin-media-upload.js';
+window.adminMediaUploader = adminMediaUploader;
+window.adminMediaUploadField = adminMediaUploadField;
+import { adminRememberedTabs } from './admin-remembered-tabs.js';
+window.adminRememberedTabs = adminRememberedTabs;
+import './admin-action-titles.js';
+import './admin-dialog-geometry.js';
+import { adminDialogDraft } from './admin-dialog-draft.js';
+window.adminDialogDraft = adminDialogDraft;
+import './admin-partial-date.js';
+import { adminLivePreview } from './admin-live-preview.js';
+window.adminLivePreview = adminLivePreview;
+import { adminGalleryHeroStage } from './gallery-hero-stage.js';
+window.adminGalleryHeroStage = adminGalleryHeroStage;
 
 let storageRuntimePromise = null;
 let refreshFrame = null;
 let livewireHookRegistered = false;
 
-initializeAdminModalScrollBehavior();
 
 function hasStorageVisualization() {
     return document.querySelector('[data-admin-viz="storage-capacity"]') !== null;
@@ -67,16 +78,11 @@ if (hasStorageVisualization()) {
     ensureStorageRuntime();
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', scheduleRefresh, { once: true });
-} else {
-    scheduleRefresh();
-}
-
+scheduleRefresh();
 registerLivewireHook();
 document.addEventListener('livewire:init', registerLivewireHook, { once: true });
+document.addEventListener('livewire:navigate', prewarmStorageRuntime);
 document.addEventListener('livewire:navigated', scheduleRefresh);
-document.addEventListener('alpine:navigate', prewarmStorageRuntime);
 
 new MutationObserver(scheduleStorageRefresh).observe(document.documentElement, {
     attributes: true,

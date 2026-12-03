@@ -4,7 +4,7 @@ use App\Domain\Content\HistoricalCustomPageBlockCanonicalizer;
 use App\Models\CustomPageSetting;
 
 it('keeps legacy custom-page aliases outside normal runtime interpretation', function (): void {
-    expect(CustomPageSetting::listItemPublished(['visible' => false]))->toBeTrue();
+    expect(CustomPageSetting::COMPONENT_TYPES)->not->toContain('list', 'divider');
 
     $settings = new CustomPageSetting;
 
@@ -39,9 +39,9 @@ it('canonicalizes historical list and contact payloads at the migration boundary
     ]);
 
     expect($blocks[0]['items'])->toBe([
-        ['title' => 'Visible', 'published' => true],
-        ['title' => 'Hidden', 'published' => false],
-        ['title' => 'Canonical wins', 'published' => false],
+        ['title' => 'Visible', 'visible' => true],
+        ['title' => 'Hidden', 'visible' => false],
+        ['title' => 'Canonical wins', 'published' => false, 'visible' => true],
     ]);
 
     expect($blocks[1])->toBe([
@@ -53,8 +53,6 @@ it('canonicalizes historical list and contact payloads at the migration boundary
             [
                 'type' => 'contact_form',
                 'published' => true,
-                'form_state' => 'under_construction',
-                'status_text' => 'Back soon',
             ],
         ],
     ]);
@@ -82,4 +80,30 @@ it('preserves already-canonical contact children while stripping obsolete top-le
             'children' => $children,
         ],
     ]);
+});
+
+it('keeps persistent Custom Page component identities when their order changes', function (): void {
+    $legacy = [
+        ['type' => 'layout', 'id' => 'layout-stable-0001', 'areas' => []],
+        ['type' => 'text', 'body' => 'First biography'],
+        ['type' => 'text', 'body' => 'Second biography'],
+    ];
+
+    $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds($legacy, 42);
+    $ids = array_column($canonical, 'id');
+
+    expect($ids[0])->toBe('layout-stable-0001')
+        ->and(count(array_unique($ids)))->toBe(3)
+        ->and(HistoricalCustomPageBlockCanonicalizer::withComponentIds($legacy, 42))->toBe($canonical);
+
+    $reordered = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+        [$canonical[2], $canonical[0], $canonical[1]], 42,
+    );
+    expect(array_column($reordered, 'id'))->toBe([$ids[2], $ids[0], $ids[1]]);
+
+    // Malformed or repeated identities must fail rather than merge distinct
+    // components in an old immutable publication checkpoint.
+    expect(fn () => HistoricalCustomPageBlockCanonicalizer::withComponentIds([
+        $canonical[0], [...$canonical[1], 'id' => $ids[0]],
+    ], 42))->toThrow(RuntimeException::class, 'Invalid or duplicate component identity');
 });

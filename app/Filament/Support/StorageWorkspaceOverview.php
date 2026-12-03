@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Domain\Media\MediaCapacityService;
+use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaStorageBreakdown;
 use App\Domain\Media\MediaStorageUnits;
 use App\Models\MediaAsset;
@@ -12,7 +13,8 @@ final class StorageWorkspaceOverview
 {
     public function __construct(
         private readonly MediaCapacityService $capacityService,
-        private readonly MediaStorageReferenceCatalog $references,
+        private readonly MediaReferenceCatalog $catalog,
+        private readonly MediaReferenceQuery $referenceQuery,
         private readonly MediaStorageBreakdown $breakdown,
     ) {}
 
@@ -164,12 +166,15 @@ final class StorageWorkspaceOverview
         $assets = new EloquentCollection;
         if ($authoritativeFiles !== []) {
             $query = MediaAsset::query()->whereIn('storage_key', array_keys($authoritativeFiles));
-            $this->references->eagerLoad($query);
+            $this->catalog->eagerLoad($query);
             $assets = $query->get();
         }
 
-        $referencesByAssetId = $this->references->referencesByAssetId($assets);
-        $referencedIds = $this->references->referencedIds(
+        $referencesByAssetId = [];
+        foreach ($assets as $asset) {
+            $referencesByAssetId[(int) $asset->getKey()] = $this->catalog->references($asset);
+        }
+        $referencedIds = $this->referenceQuery->referencedIds(
             $assets->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all(),
         );
 
@@ -231,6 +236,22 @@ final class StorageWorkspaceOverview
                 'files' => max(0, (int) ($snapshot['generated_files'] ?? 0)),
             ],
             [
+                'key' => 'staging',
+                'label' => 'Unfinished uploads',
+                'area' => 'staging',
+                'area_label' => 'Unfinished uploads',
+                'bytes' => max(0, (int) ($snapshot['staging_bytes'] ?? 0)),
+                'files' => max(0, (int) ($snapshot['staging_files'] ?? 0)),
+            ],
+            [
+                'key' => 'other-private',
+                'label' => 'Other private files',
+                'area' => 'application',
+                'area_label' => 'Other private files',
+                'bytes' => max(0, (int) ($snapshot['other_private_bytes'] ?? 0)),
+                'files' => max(0, (int) ($snapshot['other_private_files'] ?? 0)),
+            ],
+            [
                 'key' => 'application',
                 'label' => 'Application data',
                 'area' => 'application',
@@ -259,7 +280,6 @@ final class StorageWorkspaceOverview
             'journal' => 'kind:journal',
             'custom-pages' => 'kind:custom',
             'home' => 'home',
-            'cv' => 'cv',
             'site-identity' => 'site-identity',
             'unassigned' => 'unreferenced',
             default => null,

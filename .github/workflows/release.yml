@@ -1,10 +1,6 @@
 name: Verify and build release image
 
 on:
-  push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -15,30 +11,17 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: moeller_lars_testing
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_INITDB_ARGS: --auth-local=trust --auth-host=scram-sha-256
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d moeller_lars_testing"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
     env:
       APP_ENV: testing
+      APP_KEY: 'base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
-      DB_DATABASE: moeller_lars_testing
-      DB_USERNAME: postgres
-      DB_PASSWORD: postgres
-      MOELLER_LARS_DISPOSABLE_TEST_DATABASE: '1'
+      DB_DATABASE: unconfigured
+      DB_USERNAME: unconfigured
+      DB_PASSWORD: ''
+      MOELLER_LARS_DISPOSABLE_TEST_DATABASE: '0'
+      MOELLER_LARS_PERSISTENT_PREVIEW: '0'
       MATOMO_TRACKING_ENABLED: false
       MATOMO_REPORTING_ENABLED: false
     steps:
@@ -48,60 +31,99 @@ jobs:
         with:
           php-version: '8.3'
           extensions: gd, intl, mbstring, pdo_pgsql, zip
-          coverage: none
+          coverage: pcov
 
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
 
+      # Audit the actual locked graph, including development/build dependencies,
+      # before installing or executing project dependencies. No silent waivers.
+      - name: Audit locked PHP dependencies
+        run: composer audit --locked --no-interaction --format=json
+
+      - name: Audit locked frontend dependencies
+        run: npm audit --package-lock-only --include=dev --audit-level=info --json
+
       - name: Install PHP dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: Audit locked PHP dependencies
-        run: composer audit --locked --no-interaction
-
-      - name: Prepare test environment
-        run: cp .env.example .env
-
-      - name: Generate test application key
-        run: echo "APP_KEY=$(php artisan key:generate --show)" >> "$GITHUB_ENV"
-
       - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts --no-audit
+
+      - name: Build canonical PHP and media qualification base
+        run: docker build --target php-base-build --tag moeller-lars-local-preview:latest .
 
       - name: Build frontend
         run: npm run build
 
-      - name: Verify Vite manifest contract
+      - name: Verify prepared source and frontend contract
         run: |
           set -euo pipefail
-          grep -F '"resources/css/admin/auth.css"' public/build/manifest.json >/dev/null
-          grep -F '"resources/css/admin/table-flow.css"' public/build/manifest.json >/dev/null
+          node tests/Support/qualification-source.mjs "$GITHUB_SHA" > "$RUNNER_TEMP/moeller-source-evidence.json"
+          node scripts/check-vite-manifest.mjs --json > "$RUNNER_TEMP/moeller-frontend-evidence.json"
 
+      # Each invocation provisions and verifies its own PostgreSQL 17 tmpfs
+      # and read-only source / writable isolated runtime before Pest starts.
       - name: Run Unit tests
-        run: composer test:unit
+        run: pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Unit -Linux --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
 
       - name: Run Integration tests
-        run: composer test:integration
+        run: pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Integration -Linux --exclude-group=concurrency --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
 
       - name: Run Feature tests
-        run: composer test:feature
-
-      - name: Run Architecture tests
-        run: composer test:architecture
+        run: pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Feature -Linux --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
 
       - name: Run Migration tests
-        run: composer test:migration
+        run: pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Migration -Linux --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
 
       - name: Run PHPStan
-        run: composer analyse
+        run: pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Analyse
 
       - name: Check PHP formatting
         run: vendor/bin/pint --test
 
       - name: Run JavaScript tests
         run: npm run test:js
+
+      # Coverage uses the native PCOV driver, in its own verified cluster.
+      # The canonical runtime's exact ExifTool distribution is reused rather
+      # than trusting a possibly incompatible runner-installed version.
+      - name: Prepare native media tools for measured coverage
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvips-tools ffmpeg
+          php -r 'if (!extension_loaded("pcov")) exit(1);'
+          image=moeller-lars-local-preview:latest
+          exiftool_path=$(docker run --rm --entrypoint sh "$image" -ec 'dirname "$(command -v exiftool)"')
+          test -n "$exiftool_path"
+          tool_root=$(mktemp -d "$RUNNER_TEMP/moeller-exiftool.XXXXXXXX")
+          tool_container=$(docker create "$image")
+          trap 'docker rm "$tool_container" >/dev/null' EXIT
+          docker cp "$tool_container:$exiftool_path/." "$tool_root"
+          "$tool_root/exiftool" -listw > "$tool_root/writable-tags.txt"
+          grep -qw DataMining "$tool_root/writable-tags.txt"
+          echo "$tool_root" >> "$GITHUB_PATH"
+
+      - name: Measure PHP line coverage for release qualification
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          stage="$PWD/artifacts/qualification/campaign-$(tr -d '-' </proc/sys/kernel/random/uuid)/coverage"
+          mkdir -p "$stage"
+          MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Coverage --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
+          php -r '$report = simplexml_load_file($argv[1]); if (!$report || !isset($report->project->metrics)) { fwrite(STDERR, "Missing Clover project metrics\n"); exit(1); } $metrics = $report->project->metrics; $total = (int) $metrics["statements"]; $covered = (int) $metrics["coveredstatements"]; if ($total < 1) { fwrite(STDERR, "No coverable statements in report\n"); exit(1); } $summary = sprintf("PHP app/ line coverage: %.2f%% (%d/%d executable statements; standard PHP suites, specialized concurrency runners excluded)", $covered * 100 / $total, $covered, $total); echo $summary, PHP_EOL; file_put_contents(getenv("GITHUB_STEP_SUMMARY"), "\n### PHP coverage\n\n".$summary."\n", FILE_APPEND);' "$stage/coverage.xml"
+
+      - name: Verify unchanged qualified source and generated outputs
+        run: |
+          set -euo pipefail
+          node tests/Support/qualification-source.mjs "$GITHUB_SHA" > "$RUNNER_TEMP/moeller-source-final.json"
+          node scripts/check-vite-manifest.mjs --json > "$RUNNER_TEMP/moeller-frontend-final.json"
+          cmp "$RUNNER_TEMP/moeller-source-evidence.json" "$RUNNER_TEMP/moeller-source-final.json"
+          cmp "$RUNNER_TEMP/moeller-frontend-evidence.json" "$RUNNER_TEMP/moeller-frontend-final.json"
 
   release-image:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

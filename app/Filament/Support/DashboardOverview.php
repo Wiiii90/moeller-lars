@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Domain\Analytics\AnalyticsReportAvailability;
 use App\Domain\Analytics\AnalyticsWorldMap;
 use App\Domain\Analytics\MatomoReportingClient;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Activity;
 use App\Filament\Pages\Analytics;
@@ -36,10 +37,10 @@ final class DashboardOverview
         $metrics = [
             ['label' => 'Visits', 'value' => $analytics['visits_display'], 'detail' => 'Last 30 days'],
             ['label' => 'Unique visitors', 'value' => $analytics['visitors_display'], 'detail' => 'Last 30 days'],
-            ['label' => 'Published artworks', 'value' => number_format($publishedArtworks), 'detail' => 'Public now'],
-            ['label' => 'Published pages', 'value' => number_format($publishedPages), 'detail' => 'Navigation groups excluded'],
+            ['label' => 'Published artworks', 'value' => RegionalFormats::adminNumber($publishedArtworks), 'detail' => 'Public now'],
+            ['label' => 'Published pages', 'value' => RegionalFormats::adminNumber($publishedPages), 'detail' => 'Navigation groups excluded'],
             ['label' => 'Storage used', 'value' => $storage['percent'] === null ? '—' : $storage['percent'].'%', 'detail' => $storage['metric_detail']],
-            ['label' => 'Recent changes', 'value' => number_format($activity['recent_changes']), 'detail' => 'Last 30 days'],
+            ['label' => 'Recent changes', 'value' => RegionalFormats::adminNumber($activity['recent_changes']), 'detail' => 'Last 30 days'],
         ];
 
         return compact('analytics', 'storage', 'activity', 'metrics');
@@ -83,8 +84,8 @@ final class DashboardOverview
             },
             'message' => $message ?? ($reportingAvailable ? null : 'Analytics data is currently unavailable.'),
             'range' => 'Last 30 days',
-            'visits_display' => $visits === null ? '—' : number_format((int) round($visits)),
-            'visitors_display' => $visitors === null ? '—' : number_format((int) round($visitors)),
+            'visits_display' => $visits === null ? '—' : RegionalFormats::adminNumber((int) round($visits)),
+            'visitors_display' => $visitors === null ? '—' : RegionalFormats::adminNumber((int) round($visitors)),
             'visits_delta' => $visitsDelta === null ? null : sprintf('%+.1f%%', $visitsDelta),
             'country_state' => $countryState,
             'map_points' => $countryState === 'available'
@@ -117,27 +118,13 @@ final class DashboardOverview
     private function activityOverview(): array
     {
         $overview = app(AdminActivityFeed::class)->overview(null, null, days: 30, search: '');
-        $hourly = $overview['hourly'];
-        $clockActivity = [];
-
-        foreach ($hourly as $hour => $count) {
-            $clockActivity[] = [
-                'hour' => (int) $hour,
-                'count' => (int) $count,
-            ];
-        }
-
-        $peakHour = null;
-        if (array_sum($hourly) > 0) {
-            $peakCount = max($hourly);
-            $peakHour = (int) array_search($peakCount, $hourly, true);
-        }
+        $clock = app(ActivityClockProjection::class)->fromHourly($overview['hourly']);
 
         return [
             'recent_changes' => $overview['total'],
-            'clock_activity' => $clockActivity,
-            'clock_peak_hour' => $peakHour,
-            'clock_peak_count' => $peakHour !== null ? (int) ($hourly[$peakHour] ?? 0) : 0,
+            'clock_activity' => $clock['activity'],
+            'clock_peak_hour' => $clock['peak_hour'],
+            'clock_peak_count' => $clock['peak_count'],
             'url' => Activity::getUrl(),
         ];
     }

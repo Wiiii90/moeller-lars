@@ -3,19 +3,19 @@
 namespace App\Domain\Media;
 
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Admin\AdminUndoContext;
+use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Domain\Content\HomePresentationEditorialService;
-use App\Domain\Content\HomeTemplate;
+use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Domain\Publication\PublicationSnapshot;
+use App\Jobs\PrepareMediaRightsImage;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
-use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
-use App\Models\ExhibitionMedia;
-use App\Models\HomePresentationSetting;
+use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\User;
@@ -27,12 +27,24 @@ class MediaAssetEditorialService
 {
     public function __construct(
         private readonly AdminAuditService $adminAuditService,
+        private readonly AdminUndoContext $undoContext,
         private readonly MediaReferenceQuery $referenceQuery,
+        private readonly ArtworkDraftService $artworkDrafts,
         private readonly JournalEntryMediaService $journalMedia,
         private readonly CustomPageEditorialService $customPages,
-        private readonly HomePresentationEditorialService $homePresentation,
         private readonly PublicationMediaCleanupService $publicationMediaCleanup,
     ) {}
+
+    /** Initial, editable Storage description derived from the filename.
+     * This is not image recognition or an author-supplied ALT override.
+     */
+    public static function defaultAltTextFromFilename(string $filename): string
+    {
+        $stem = trim((string) pathinfo(basename(str_replace('\\', '/', $filename)), PATHINFO_FILENAME));
+        $label = trim((string) preg_replace('/[_-]+/u', ' ', $stem));
+
+        return mb_substr($label !== '' ? $label : 'Uploaded media', 0, 500);
+    }
 
     public function updateMetadata(MediaAsset $asset, array $data): MediaAsset
     {
@@ -42,7 +54,7 @@ class MediaAssetEditorialService
             throw ValidationException::withMessages(['media' => 'Deleted media cannot be edited.']);
         }
 
-        $allowed = ['alt_text', 'credit', 'copyright_notice', 'copyright_notice_mode'];
+        $allowed = ['alt_text', 'credit', 'copyright_notice', 'copyright_notice_mode', 'file_creator', 'file_rights_holder', 'rights_usage_terms', 'license_inquiry_url'];
         if (array_diff(array_keys($data), $allowed) !== []) {
             throw ValidationException::withMessages(['media' => 'Only media editorial metadata can be changed.']);
         }
@@ -53,6 +65,22 @@ class MediaAssetEditorialService
         }
         if (array_key_exists('credit', $data)) {
             $values['credit'] = $this->plainText($data['credit'], 240, true);
+        }
+        foreach (['file_creator' => 240, 'file_rights_holder' => 240, 'rights_usage_terms' => null] as $field => $maxLength) {
+            if (array_key_exists($field, $data)) {
+                $values[$field] = $this->plainText($data[$field], $maxLength, true);
+            }
+        }
+        if (array_key_exists('license_inquiry_url', $data)) {
+            $url = $this->plainText($data['license_inquiry_url'], 2048, true);
+            if ($url !== null && (filter_var($url, FILTER_VALIDATE_URL) === false
+                || parse_url($url, PHP_URL_SCHEME) !== 'https'
+                || ! is_string(parse_url($url, PHP_URL_HOST)))) {
+                throw ValidationException::withMessages([
+                    'license_inquiry_url' => 'Enter a valid HTTPS license or rights inquiry URL.',
+                ]);
+            }
+            $values['license_inquiry_url'] = $url;
         }
         if (array_key_exists('copyright_notice_mode', $data)) {
             $mode = $data['copyright_notice_mode'];
@@ -76,8 +104,15 @@ class MediaAssetEditorialService
         return DB::transaction(function () use ($fresh, $values, $actor): MediaAsset {
             $fresh->fill($values);
             if ($fresh->isDirty()) {
+                $rightsChanged = array_intersect(array_keys($fresh->getDirty()), [
+                    'credit', 'copyright_notice', 'copyright_notice_mode', 'file_creator',
+                    'file_rights_holder', 'rights_usage_terms', 'license_inquiry_url',
+                ]) !== [];
                 $fresh->save();
                 $this->adminAuditService->record($actor, 'media.metadata_updated', 'media_asset', $fresh->getKey());
+                if ($rightsChanged && config('media.rights_preparation_enabled', false) === true) {
+                    PrepareMediaRightsImage::dispatch((int) $fresh->getKey())->afterCommit();
+                }
             }
 
             return $fresh;
@@ -127,14 +162,20 @@ class MediaAssetEditorialService
         });
     }
 
-    public function delete(MediaAsset $asset): bool
+    /**
+     * All affected Working references and explicitly confirmed primary Artwork
+     * deletions are reconciled in the canonical media transaction. Incomplete
+     * Artworks stay in their Gallery as drafts unless selected for deletion.
+     */
+    public function delete(MediaAsset $asset, ?MediaDeletionOptions $options = null): bool
     {
+        $options ??= new MediaDeletionOptions;
         $actor = $this->adminAuditService->requireActor();
         $assetId = (int) $asset->getKey();
         $keys = [];
         $deferCleanup = false;
 
-        DB::transaction(function () use ($assetId, $actor, &$keys, &$deferCleanup): void {
+        $changed = DB::transaction(function () use ($assetId, $actor, $options, &$keys, &$deferCleanup): bool {
             DB::select('SELECT pg_advisory_xact_lock(?)', [PublicationSnapshot::LOCK_KEY]);
             $deferCleanup = DB::table('committed.media_assets')
                 ->where('id', $assetId)
@@ -152,32 +193,97 @@ class MediaAssetEditorialService
 
             $keys = $this->storageKeys($locked);
             if ($locked->getAttribute('state') === 'deleted') {
-                return;
+                if ($options->deleteArtworkIds !== []) {
+                    throw ValidationException::withMessages(['media' => 'The original file has already been deleted. Reopen the deletion dialog.']);
+                }
+
+                return false;
             }
 
-            if ($this->referenceQuery->isReferenced($locked)) {
-                $this->removeCanonicalReferences($locked, $actor);
+            // Immediate Stage Discard has no review dialog. A duplicate
+            // Storage file may already belong to other content, which must
+            // never be detached silently by a one-click action.
+            if ($options->requireUnreferenced) {
+                $this->referenceQuery->forgetContentReferences();
+                if ($this->referenceQuery->isReferenced($locked)) {
+                    throw ValidationException::withMessages([
+                        'media' => 'This file is used elsewhere. It was not discarded. Remove its existing references in Storage before deleting it.',
+                    ]);
+                }
             }
-            $this->removeLegacyJournalReferences($locked);
 
-            $locked->variants()->update(['state' => 'deleted']);
-            $locked->setAttribute('state', 'deleted');
-            $locked->save();
-            $this->adminAuditService->record($actor, 'media.deleted', 'media_asset', $locked->getKey());
+            $deleteArtworkIds = array_values(array_unique(array_map('intval', $options->deleteArtworkIds)));
+            if ($options->reviewedPrimaryArtworkIds !== null || $deleteArtworkIds !== []) {
+                $currentPrimaryIds = ArtworkMedia::query()
+                    ->where('media_asset_id', $assetId)
+                    ->where('role', 'primary')
+                    ->orderBy('artwork_id')
+                    ->lockForUpdate()
+                    ->pluck('artwork_id')
+                    ->map(static fn (mixed $id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
 
-            if ($deferCleanup) {
-                $this->publicationMediaCleanup->queue($assetId, $keys);
+                if ($options->reviewedPrimaryArtworkIds !== null) {
+                    $reviewed = array_values(array_unique(array_map('intval', $options->reviewedPrimaryArtworkIds)));
+                    sort($reviewed);
+                    if ($reviewed !== $currentPrimaryIds) {
+                        throw ValidationException::withMessages([
+                            'media' => 'The primary Artwork references changed. Reopen Delete to review the affected Artworks.',
+                        ]);
+                    }
+                }
+
+                if (array_diff($deleteArtworkIds, $currentPrimaryIds)) {
+                    throw ValidationException::withMessages([
+                        'media' => 'A selected Artwork no longer uses this file as its primary media. Reopen Delete.',
+                    ]);
+                }
             }
+
+            $this->undoContext->withoutReceipts(function () use ($locked, $actor, $deleteArtworkIds): void {
+                if ($this->referenceQuery->isReferenced($locked)) {
+                    $this->removeCanonicalReferences($locked, $actor, $deleteArtworkIds);
+                    // A missing reference-detach path must never make a still
+                    // used original eligible for physical cleanup.
+                    $this->referenceQuery->forgetContentReferences();
+                    if ($this->referenceQuery->isReferenced($locked)) {
+                        throw ValidationException::withMessages([
+                            'media' => 'This media is still referenced by site content. Its file was not deleted. Remove the remaining content references first.',
+                        ]);
+                    }
+                }
+
+                $locked->variants()->update(['state' => 'deleted']);
+                $locked->setAttribute('state', 'deleted');
+                $locked->save();
+                $this->adminAuditService->record($actor, 'media.deleted', 'media_asset', $locked->getKey());
+            });
+
+            // Durable outbox inside the same transaction as the logical
+            // deletion: a crash after commit cannot strand physical files.
+            // Committed/history-owned files remain queued until safe.
+            $this->publicationMediaCleanup->queue($assetId, $keys);
+
+            return true;
         });
 
-        if (! $deferCleanup) {
-            $this->publicationMediaCleanup->deleteNow($keys);
+        if ($changed && ! $deferCleanup) {
+            // Opportunistic immediate cleanup, with the durable outbox as
+            // recovery if deletion fails or the process is interrupted.
+            if ($this->publicationMediaCleanup->deleteNow($keys)) {
+                // A retained historical checkpoint can postpone cleanup
+                // even when the current Committed asset is deleted.
+                $this->publicationMediaCleanup->acknowledgeRemoved($assetId, $keys);
+            }
         }
 
-        return true;
+        return $changed;
     }
 
-    private function removeCanonicalReferences(MediaAsset $asset, User $actor): void
+    /** @param list<int> $deleteArtworkIds */
+    private function removeCanonicalReferences(MediaAsset $asset, User $actor, array $deleteArtworkIds): void
     {
         $assetId = (int) $asset->getKey();
 
@@ -188,38 +294,44 @@ class MediaAssetEditorialService
             ->orderBy('position')
             ->lockForUpdate()
             ->get();
-        $publishedPrimaryArtworkIds = $artworkUsages
-            ->filter(static fn (ArtworkMedia $usage): bool => $usage->getAttribute('role') === 'primary')
-            ->pluck('artwork_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
-        $artworkIds = $artworkUsages
-            ->pluck('artwork_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
 
-        if ($publishedPrimaryArtworkIds !== []) {
-            /** @var EloquentCollection<int, Artwork> $artworks */
-            $artworks = Artwork::query()
-                ->whereIn('id', $publishedPrimaryArtworkIds)
-                ->where('state', 'published')
-                ->lockForUpdate()
-                ->get();
-            foreach ($artworks as $artwork) {
+        foreach ($artworkUsages->groupBy('artwork_id') as $artworkId => $usages) {
+            /** @var Artwork $artwork */
+            $artwork = Artwork::query()->whereKey((int) $artworkId)->lockForUpdate()->firstOrFail();
+            $removedPrimary = $usages->contains(
+                static fn (ArtworkMedia $usage): bool => $usage->getAttribute('role') === 'primary',
+            );
+
+            if (in_array((int) $artworkId, $deleteArtworkIds, true)) {
+                // The existing Artwork domain owns its deletion, audit and
+                // Gallery position normalization. Other attached media stay
+                // in Storage unless separately deleted.
+                $this->artworkDrafts->delete($artwork);
+
+                continue;
+            }
+
+            foreach ($usages as $usage) {
+                $usage->delete();
+            }
+            $this->normalizeArtworkAdditionalPositions((int) $artworkId);
+
+            $action = 'artwork.media_reference_removed';
+            if ($removedPrimary && (string) $artwork->getAttribute('state') === 'published') {
                 $artwork->forceFill(['state' => 'draft'])->save();
-                $this->adminAuditService->record($actor, 'artwork.unpublished', 'artwork', $artwork->getKey());
+                $action = 'artwork.unpublished';
             }
-        }
 
-        if ($artworkUsages->isNotEmpty()) {
-            ArtworkMedia::query()->where('media_asset_id', $assetId)->delete();
-            foreach ($artworkIds as $artworkId) {
-                $this->normalizeArtworkAdditionalPositions($artworkId);
-            }
+            $this->adminAuditService->record(
+                $actor,
+                $action,
+                'artwork',
+                (int) $artwork->getKey(),
+                ['media_asset_id' => $assetId],
+            );
+
+            // A draft with no primary image remains in its Gallery and keeps
+            // its position. Public queries already exclude incomplete drafts.
         }
 
         $this->journalMedia->detachAsset($asset);
@@ -232,126 +344,92 @@ class MediaAssetEditorialService
         foreach ($settings as $setting) {
             $setting->setAttribute('favicon_media_asset_id', null);
             $setting->save();
+            $this->adminAuditService->record(
+                $actor,
+                'public_content_setting.favicon_removed',
+                'public_content_setting',
+                (int) $setting->getKey(),
+                ['media_asset_id' => $assetId],
+            );
         }
 
         $this->removeCustomPageReferences($assetId);
-        $this->removeHomeReferences($assetId);
+        $this->removeGalleryHeroReferences($assetId);
     }
 
     private function removeCustomPageReferences(int $assetId): void
     {
         /** @var EloquentCollection<int, CustomPageSetting> $customPages */
-        $customPages = CustomPageSetting::query()
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($customPages as $customPage) {
-            if (! $this->referenceQuery->customPageReferencesAsset($customPage, $assetId)) {
+        $customPages = CustomPageSetting::query()->orderBy('id')->lockForUpdate()->get();
+        foreach ($customPages as $settings) {
+            if (! $this->referenceQuery->customPageReferencesAsset($settings, $assetId)) {
                 continue;
             }
 
-            $blocks = $customPage->components();
+            $blocks = $settings->components();
             for ($index = count($blocks) - 1; $index >= 0; $index--) {
                 $block = $blocks[$index] ?? null;
                 if (! is_array($block)) {
                     continue;
                 }
 
-                $type = $block['type'] ?? null;
-                if ($type === 'image'
-                    && is_numeric($block['media_asset_id'] ?? null)
-                    && (int) $block['media_asset_id'] === $assetId) {
-                    $this->customPages->deleteBlock($customPage, $index, 'image');
-
-                    continue;
-                }
-
-                if ($type === 'text') {
-                    $body = $block['body'] ?? null;
-                    $clean = $this->removeRichTextReference($body, $assetId);
-                    if ($clean !== $body) {
-                        $block['body'] = $clean;
-                        $this->customPages->updateBlock($customPage, $index, 'text', $block);
-                    }
-
-                    continue;
-                }
-
-                if ($type !== 'list') {
-                    continue;
-                }
-
-                $changed = false;
-                if (is_numeric($block['media_asset_id'] ?? null)
-                    && (int) $block['media_asset_id'] === $assetId) {
-                    $block['media_asset_id'] = null;
-                    $changed = true;
-                }
-
-                $items = is_array($block['items'] ?? null) ? array_values($block['items']) : [];
-                foreach ($items as $itemIndex => $item) {
-                    if (! is_array($item)) {
-                        continue;
-                    }
-                    $body = $item['body'] ?? null;
-                    $clean = $this->removeRichTextReference($body, $assetId);
-                    if ($clean === $body) {
-                        continue;
-                    }
-                    $items[$itemIndex]['body'] = $clean;
-                    $changed = true;
-                }
-
-                if ($changed) {
-                    $block['items'] = $items;
-                    $this->customPages->updateBlock($customPage, $index, 'list', $block);
+                $result = $this->withoutMediaReference($block, $assetId);
+                if ($result === null) {
+                    $this->customPages->deleteBlock($settings, $index, (string) $block['type']);
+                } elseif ($result !== $block) {
+                    $this->customPages->updateBlock($settings, $index, (string) $block['type'], $result);
                 }
             }
         }
     }
 
-    private function removeHomeReferences(int $assetId): void
+    private function removeGalleryHeroReferences(int $assetId): void
     {
-        /** @var EloquentCollection<int, HomePresentationSetting> $settingsRows */
-        $settingsRows = HomePresentationSetting::query()
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
+        /** @var EloquentCollection<int, GalleryHeroSetting> $settingsRows */
+        $settingsRows = GalleryHeroSetting::query()->orderBy('id')->lockForUpdate()->get();
+        $editor = app(GalleryHeroConfigurationService::class);
 
         foreach ($settingsRows as $settings) {
-            if (! $this->referenceQuery->homeReferencesAsset($settings, $assetId)) {
+            if (! $this->referenceQuery->galleryHeroReferencesAsset($settings, $assetId)) {
                 continue;
             }
 
-            foreach ([HomeTemplate::UnderConstruction, HomeTemplate::Custom] as $mode) {
-                $components = $settings->components($mode);
-                foreach ($components as $index => $component) {
-                    $type = $component['type'] ?? null;
-                    if ($type === 'image'
-                        && is_numeric($component['media_asset_id'] ?? null)
-                        && (int) $component['media_asset_id'] === $assetId) {
-                        $component['media_asset_id'] = null;
-                        $this->homePresentation->updateComponent($settings, $mode, $index, 'image', $component);
-
+            $configuration = $editor->configuration($settings);
+            foreach ($configuration['dummy_galleries'] as $gallery) {
+                foreach ($gallery['members'] as $member) {
+                    if ((int) ($member['media_asset_id'] ?? 0) !== $assetId) {
                         continue;
                     }
-
-                    if ($type !== 'text') {
-                        continue;
-                    }
-
-                    $body = $component['body'] ?? null;
-                    $clean = $this->removeRichTextReference($body, $assetId);
-                    if ($clean === $body) {
-                        continue;
-                    }
-
-                    $component['body'] = $clean;
-                    $this->homePresentation->updateComponent($settings, $mode, $index, 'text', $component);
+                    $editor->removeDummyMember($settings, (int) $gallery['id'], $editor::memberKey($member));
                 }
             }
         }
+    }
+
+    /**
+     * Canonical inverse of MediaReferenceQuery::componentMediaIds(). Leave
+     * unrelated nested editorial content intact. Only a leaf Custom Page
+     * Media components can be removed without discarding unrelated Rich Text
+     * or Grid areas; content ownership remains in CustomPageSetting.
+     *
+     * @param  array<string,mixed>  $component
+     * @return array<string,mixed>|null
+     */
+    private function withoutMediaReference(array $component, int $assetId): ?array
+    {
+        $type = $component['type'] ?? null;
+
+        if (in_array($type, CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
+            && is_numeric($component['media_asset_id'] ?? null)
+            && (int) $component['media_asset_id'] === $assetId) {
+            return null;
+        }
+
+        if ($type === 'text') {
+            $component['body'] = $this->removeRichTextReference($component['body'] ?? null, $assetId);
+        }
+
+        return $component;
     }
 
     private function removeRichTextReference(mixed $source, int $assetId): mixed
@@ -365,65 +443,11 @@ class MediaAssetEditorialService
         return $clean === '' ? null : $clean;
     }
 
-    private function removeLegacyJournalReferences(MediaAsset $asset): void
-    {
-        $assetId = (int) $asset->getKey();
-
-        /** @var EloquentCollection<int, BlogPost> $posts */
-        $posts = BlogPost::query()
-            ->where('cover_media_asset_id', $assetId)
-            ->lockForUpdate()
-            ->get();
-        foreach ($posts as $post) {
-            $post->forceFill(['cover_media_asset_id' => null])->save();
-        }
-
-        /** @var EloquentCollection<int, ExhibitionMedia> $legacy */
-        $legacy = ExhibitionMedia::query()
-            ->where('media_asset_id', $assetId)
-            ->orderBy('exhibition_id')
-            ->orderBy('position')
-            ->lockForUpdate()
-            ->get();
-        $exhibitionIds = $legacy
-            ->pluck('exhibition_id')
-            ->map(static fn (mixed $id): int => (int) $id)
-            ->unique()
-            ->values()
-            ->all();
-
-        if ($legacy->isNotEmpty()) {
-            ExhibitionMedia::query()->where('media_asset_id', $assetId)->delete();
-            foreach ($exhibitionIds as $exhibitionId) {
-                $this->normalizeLegacyExhibitionPositions($exhibitionId);
-            }
-        }
-    }
-
     private function normalizeArtworkAdditionalPositions(int $artworkId): void
     {
         /** @var EloquentCollection<int, ArtworkMedia> $rows */
         $rows = ArtworkMedia::query()
             ->where('artwork_id', $artworkId)
-            ->where('role', 'additional')
-            ->orderBy('position')
-            ->orderBy('id')
-            ->lockForUpdate()
-            ->get();
-        foreach ($rows as $index => $usage) {
-            $position = $index + 1;
-            if ((int) $usage->getAttribute('position') !== $position) {
-                $usage->setAttribute('position', $position);
-                $usage->save();
-            }
-        }
-    }
-
-    private function normalizeLegacyExhibitionPositions(int $exhibitionId): void
-    {
-        /** @var EloquentCollection<int, ExhibitionMedia> $rows */
-        $rows = ExhibitionMedia::query()
-            ->where('exhibition_id', $exhibitionId)
             ->where('role', 'additional')
             ->orderBy('position')
             ->orderBy('id')
@@ -449,7 +473,7 @@ class MediaAssetEditorialService
         return array_values(array_unique(array_filter($keys, static fn (string $key): bool => $key !== '')));
     }
 
-    private function plainText(mixed $value, int $maxLength, bool $emptyToNull): ?string
+    private function plainText(mixed $value, ?int $maxLength, bool $emptyToNull): ?string
     {
         if ($value !== null && ! is_string($value)) {
             throw ValidationException::withMessages(['media' => 'Media metadata must be plain text.']);
@@ -457,7 +481,7 @@ class MediaAssetEditorialService
         if ($value === null) {
             return null;
         }
-        if (mb_strlen($value) > $maxLength) {
+        if ($maxLength !== null && mb_strlen($value) > $maxLength) {
             throw ValidationException::withMessages(['media' => 'Media metadata exceeds its maximum length.']);
         }
 

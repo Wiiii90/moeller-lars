@@ -2,7 +2,7 @@
 
 namespace App\Domain\Admin;
 
-use App\Domain\Artwork\ArtworkEditorialService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Content\ExhibitionEditorialService;
 use App\Models\Artwork;
 use App\Models\Exhibition;
@@ -76,8 +76,8 @@ final class AdminLifecycleRegistry
     public function applyInverse(Artwork|Exhibition $target, string $inverseActionKey): Artwork|Exhibition
     {
         return match ($inverseActionKey) {
-            'artwork.published' => $this->container->make(ArtworkEditorialService::class)->publish($this->artwork($target)),
-            'artwork.unpublished' => $this->container->make(ArtworkEditorialService::class)->unpublish($this->artwork($target)),
+            'artwork.published' => $this->container->make(ArtworkPublicationService::class)->publish($this->artwork($target)),
+            'artwork.unpublished' => $this->container->make(ArtworkPublicationService::class)->unpublish($this->artwork($target)),
             'exhibition.published' => $this->container->make(ExhibitionEditorialService::class)->publish($this->exhibition($target)),
             'exhibition.unpublished' => $this->container->make(ExhibitionEditorialService::class)->unpublish($this->exhibition($target)),
             default => throw ValidationException::withMessages(['undo' => 'This editorial change has no reversible contract.']),

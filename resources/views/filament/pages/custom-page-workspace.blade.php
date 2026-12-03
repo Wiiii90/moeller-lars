@@ -1,8 +1,19 @@
 <x-filament-panels::page>
     <x-admin.workspace :title="$pageTitle" class="custom-page-workspace">
-        <x-admin.metrics :columns="6" aria-label="Custom page overview">
+        <x-admin.metrics :columns="6" class="custom-page-status-metrics admin-metrics--six-state" aria-label="Custom page overview">
             @foreach ($metrics as $metric)
-                <x-admin.metric :label="$metric['label']" :value="$metric['value']">{{ $metric['description'] }}</x-admin.metric>
+                @php
+                    $metricRole = match ($metric['label']) {
+                        'Components' => 'components',
+                        'Rich Text' => 'entries',
+                        'Media' => 'images',
+                        'Visits' => 'visits',
+                        'Views' => 'views',
+                        'Contact messages' => 'contact',
+                        default => 'secondary',
+                    };
+                @endphp
+                <x-admin.metric class="custom-page-metric custom-page-metric--{{ $metricRole }}" :label="$metric['label']" :value="$metric['value']">{{ $metric['description'] }}</x-admin.metric>
             @endforeach
         </x-admin.metrics>
 
@@ -11,36 +22,127 @@
                 && $componentType === 'any'
                 && $page === 1
                 && $total <= $pageSize;
-            $selectedParentCount = count($selectedComponentTargets);
-            $selectedChildCount = count($selectedChildTargets);
-            $selectedItemCount = $selectedParentCount + $selectedChildCount;
-            $selectedParents = collect($components)
-                ->filter(static fn (array $component): bool => in_array($component['target'] ?? null, $selectedComponentTargets, true))
-                ->values();
-            $selectedChildren = collect($components)
-                ->flatMap(static fn (array $component): array => is_array($component['children'] ?? null) ? $component['children'] : [])
-                ->filter(static fn (array $child): bool => in_array($child['target'] ?? null, $selectedChildTargets, true))
-                ->values();
+            $selectedItemCount = count($selectedComponentTargets);
+            $selectedParents = collect($components)->filter(static fn (array $component): bool =>
+                in_array($component['target'] ?? null, $selectedComponentTargets, true)
+            )->values();
             $canMoveSelected = $selectedItemCount > 0 && $reorderEnabled;
-            $canPublishSelected = $selectedItemCount > 0
-                && ($selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === false)
-                    || $selectedChildren->contains(static fn (array $child): bool => ($child['published'] ?? false) === false));
-            $canUnpublishSelected = $selectedItemCount > 0
-                && ($selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === true)
-                    || $selectedChildren->contains(static fn (array $child): bool => ($child['published'] ?? false) === true));
-            $canDeleteSelected = $selectedItemCount > 0;
-            $visibleSelectableCount = collect($components)->sum(
-                static fn (array $component): int => 1 + count(is_array($component['children'] ?? null) ? $component['children'] : []),
-            );
+            $canPublishSelected = $selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === false);
+            $canUnpublishSelected = $selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === true);
+            $canDeleteSelected = $this->canDeleteSelectedComponents();
+            $visibleSelectableCount = count($components);
             $resultStart = $total === 0 ? 0 : (($page - 1) * $pageSize) + 1;
             $resultEnd = $total === 0 ? 0 : min($total, $page * $pageSize);
         @endphp
 
+        <section class="admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview"
+            aria-label="Custom Page editor and live public preview"
+            x-data="{
+                panel: $wire.entangle('customStagePanel'),
+                selectPanel(next) {
+                    if (!['create', 'selected', 'settings'].includes(next)
+                        || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
+                        || this.panel === next) return
+                    this.panel = next
+                    $wire.showCustomStagePanel(next)
+                },
+            }">
+            @php($customSelectedStageIds = $this->customStageSelectedIds())
+            @php($customSelectedStageTotal = count($customSelectedStageIds))
+            @php($customSelectedStagePosition = $this->customStageSelectedPosition())
+            <div class="gallery-stage__workspace admin-visual-stage__pane admin-visual-stage__editor-pane">
+                <header class="gallery-stage__workspace-header">
+                    <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Editor') }}</h2>
+                    <div class="admin-stage-tabs gallery-stage__workspace-tabs" role="group"
+                        aria-label="Custom Page editor mode and selected component navigation">
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'create' }"
+                            type="button" x-on:click="selectPanel('create')"
+                            x-bind:aria-pressed="(panel === 'create').toString()">New</button>
+                        <div class="admin-action gallery-stage__queue-control" x-bind:class="{ 'is-primary': panel === 'selected' }"
+                            role="group" aria-label="Selected component navigation">
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedCustomComponent(-1)"
+                                @disabled($customSelectedStageTotal <= 1) aria-label="Previous selected component">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" />
+                            </button>
+                            <button class="gallery-stage__queue-tab" type="button" x-ref="selectedStageTab"
+                                x-on:click="selectPanel('selected')"
+                                @disabled($customSelectedStageTotal === 0)
+                                x-bind:aria-pressed="(panel === 'selected').toString()">
+                                Selected ({{ $customSelectedStagePosition }}/{{ $customSelectedStageTotal }})
+                            </button>
+                            <button class="gallery-stage__queue-arrow" type="button"
+                                wire:click="navigateSelectedCustomComponent(1)"
+                                @disabled($customSelectedStageTotal <= 1) aria-label="Next selected component">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" />
+                            </button>
+                        </div>
+                        <button class="admin-action" x-bind:class="{ 'is-primary': panel === 'settings' }"
+                            type="button" x-on:click="selectPanel('settings')"
+                            x-bind:aria-pressed="(panel === 'settings').toString()">Settings</button>
+                    </div>
+                </header>
+                <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'create'" x-cloak wire:key="custom-stage-new-editor"
+                        wire:change="rememberStageNewComponent"
+                        x-on:artist-rich-editor-commit="$wire.rememberStageNewComponent()">
+                        {{ $this->customStageNewForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="New component actions"
+                        discard="discardStageComponent"
+                        submit="createStageComponent"
+                        x-show="panel === 'create'" x-cloak
+                    />
+                @if ($selectedCustomComponentId !== null)
+                    <div class="gallery-stage__form-scroll admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        wire:key="custom-selected-editor-{{ $selectedCustomComponentId }}" x-show="panel === 'selected'" x-cloak
+                        wire:change="rememberCustomSelectedEdit"
+                        x-on:artist-rich-editor-commit="$wire.rememberCustomSelectedEdit()">
+                        {{ $this->customStageSelectedForm }}
+                    </div>
+                    <x-admin.stage-editor-actions
+                        aria-label="Selected component actions"
+                        discard="discardCustomSelectedEdit"
+                        submit="submitCustomSelectedEdit"
+                        discard-all="discardAllCustomSelectedEdits"
+                        submit-all="submitAllCustomSelectedEdits"
+                        x-show="panel === 'selected'" x-cloak
+                    />
+                @endif
+                    <div class="gallery-stage__settings admin-visual-stage__field-scroll fi-fixed-positioning-context"
+                        x-show="panel === 'settings'" x-cloak aria-label="Custom Page settings">
+                        {{ $this->customStageSettingsForm }}
+                    </div>
+            </div>
+            <div class="admin-visual-stage__pane admin-visual-stage__preview-pane">
+                <h2 class="admin-section__kicker admin-visual-stage__heading">{{ __('Live preview') }}</h2>
+                <x-admin.live-preview
+                    :heading="false"
+                    :url="$this->customStagePreviewUrl()"
+                    frame-title="Interactive Custom Page preview"
+                    wire:key="custom-page-live-preview"
+                >
+                    <x-slot:focusAction>
+                        <button class="admin-action admin-stage-tool-icon {{ $customPreviewAutoFocus ? 'is-primary' : '' }}"
+                            type="button" wire:click="toggleCustomPreviewAutoFocus"
+                            aria-label="Auto-focus preview to selection"
+                            aria-pressed="{{ $customPreviewAutoFocus ? 'true' : 'false' }}"
+                            title="{{ $customPreviewAutoFocus ? 'Auto-focus selection on' : 'Auto-focus selection off' }}">
+                            <x-filament::icon icon="heroicon-m-cursor-arrow-rays" />
+                        </button>
+                    </x-slot:focusAction>
+                </x-admin.live-preview>
+            </div>
+        </section>
+
+        <div class="admin-visual-stage-followup">
         @include('filament.pages.partials.custom-page-workspace-controls')
 
         @include('filament.pages.partials.custom-page-workspace-sequence')
 
         @include('filament.pages.partials.custom-page-workspace-footer')
+        </div>
     </x-admin.workspace>
 
     <x-filament-actions::modals />

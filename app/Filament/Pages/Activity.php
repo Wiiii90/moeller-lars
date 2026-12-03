@@ -3,11 +3,14 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Admin\AdminActionCatalog;
+use App\Domain\Admin\AdminActivityPresentation;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminUndoService;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
+use App\Filament\Support\ActivityClockProjection;
 use App\Filament\Support\AdminActivityFeed;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminPublicationHistory;
@@ -15,10 +18,12 @@ use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\AuditEvent;
 use App\Models\PublicationCheckpoint;
+use App\Models\User;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +42,11 @@ final class Activity extends Page
 
     protected static ?string $title = 'Activity';
 
+    public function getTitle(): string
+    {
+        return __('Activity');
+    }
+
     protected static ?int $navigationSort = 45;
 
     protected string $view = 'filament.pages.activity';
@@ -53,11 +63,35 @@ final class Activity extends Page
     #[Url(as: 'view', except: self::VIEW_ACTIVITY, history: true)]
     public string $viewMode = self::VIEW_ACTIVITY;
 
+    #[Url(as: 'per_page', except: self::DEFAULT_PAGE_SIZE, history: true)]
+    public int $perPage = self::DEFAULT_PAGE_SIZE;
+
+    #[Url(as: 'page', except: 1, history: true)]
+    public int $activityPage = 1;
+
+    #[Url(as: 'commits_page', except: 1, history: true)]
+    public int $commitPage = 1;
+
     /** @var list<int> */
     public array $selectedActivityIds = [];
 
     /** @var list<int> */
     public array $selectedCommitIds = [];
+
+    #[Url(as: 'search', except: '')]
+    public string $search = '';
+
+    #[Url(as: 'area', except: '')]
+    public string $areaFilter = '';
+
+    #[Url(as: 'family', except: '')]
+    public string $familyFilter = '';
+
+    #[Url(as: 'calendar_date', except: '')]
+    public string $dateFilter = '';
+
+    #[Url(as: 'hour', except: '')]
+    public string $hourFilter = '';
 
     /** @var array<string, mixed> */
     public array $activityState = [];
@@ -71,14 +105,124 @@ final class Activity extends Page
     /** @var array<int, array<string, mixed>|null> */
     private array $commitDetailsCache = [];
 
+    public static function canAccess(): bool
+    {
+        $user = Filament::auth()->user();
+
+        return $user instanceof User && $user->canAccessPanel(Filament::getCurrentPanel());
+    }
+
     public function mount(): void
     {
         $requestedView = request()->query('view', $this->viewMode);
         $this->viewMode = $requestedView === self::VIEW_COMMITS
             ? self::VIEW_COMMITS
             : self::VIEW_ACTIVITY;
+        $this->perPage = $this->normalizePageSize($this->perPage);
+        $this->activityPage = max(1, $this->activityPage);
+        $this->commitPage = max(1, $this->commitPage);
         $this->activityState = $this->activityStateFromRequest();
+        $this->search = (string) ($this->activityState['search'] ?? '');
+        $this->areaFilter = (string) ($this->activityState['area'] ?? '');
+        $this->familyFilter = (string) ($this->activityState['family'] ?? '');
+        $this->dateFilter = (string) ($this->activityState['activeDate'] ?? '');
+        $this->hourFilter = isset($this->activityState['activeHour']) ? (string) $this->activityState['activeHour'] : '';
         $this->refreshWorkspaceSnapshot();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->search = trim($this->search);
+        $this->activityState['search'] = $this->search;
+        $this->refreshActivityFilters();
+    }
+
+    public function updatedAreaFilter(): void
+    {
+        if ($this->areaFilter !== '' && ! array_key_exists($this->areaFilter, AdminActionCatalog::areaOptions())) {
+            $this->areaFilter = '';
+        }
+
+        $this->activityState['area'] = $this->areaFilter !== '' ? $this->areaFilter : null;
+        $this->refreshActivityFilters();
+    }
+
+    public function updatedFamilyFilter(): void
+    {
+        if ($this->familyFilter !== '' && ! array_key_exists($this->familyFilter, AdminActionCatalog::familyOptions())) {
+            $this->familyFilter = '';
+        }
+
+        $this->activityState['family'] = $this->familyFilter !== '' ? $this->familyFilter : null;
+        $this->refreshActivityFilters();
+    }
+
+    public function updatedDateFilter(): void
+    {
+        $this->dateFilter = trim($this->dateFilter);
+        $this->activityState['activeDate'] = $this->dateFilter !== '' ? $this->dateFilter : null;
+
+        if ($this->dateFilter !== '') {
+            $currentYear = (int) ($this->activityState['currentYear'] ?? now()->format('Y'));
+            $this->activityState['calendarYear'] = max(2000, min($currentYear, (int) substr($this->dateFilter, 0, 4)));
+        }
+
+        $this->refreshActivityFilters();
+    }
+
+    public function updatedHourFilter(): void
+    {
+        $hour = filter_var($this->hourFilter, FILTER_VALIDATE_INT);
+        if ($this->hourFilter === '' || $hour === false || $hour < 0 || $hour > 23) {
+            $this->hourFilter = '';
+            $this->activityState['activeHour'] = null;
+        } else {
+            $this->hourFilter = (string) $hour;
+            $this->activityState['activeHour'] = $hour;
+        }
+
+        $this->refreshActivityFilters();
+    }
+
+    private function refreshActivityFilters(): void
+    {
+        $this->activityPage = 1;
+        $this->commitPage = 1;
+        $this->clearSelection();
+        $this->refreshWorkspaceSnapshot();
+    }
+
+    public function updatedPerPage(mixed $value): void
+    {
+        $this->perPage = $this->normalizePageSize($value);
+        $this->activityState['perPage'] = $this->perPage;
+        $this->activityPage = 1;
+        $this->commitPage = 1;
+        $this->clearSelection();
+    }
+
+    public function previousActivityPage(): void
+    {
+        $this->activityPage = max(1, $this->activityPage - 1);
+        $this->clearSelection();
+    }
+
+    public function nextActivityPage(): void
+    {
+        $this->activityPage++;
+        $this->clearSelection();
+    }
+
+    public function previousCommitPage(): void
+    {
+        $this->commitPage = max(1, $this->commitPage - 1);
+        $this->clearSelection();
+    }
+
+    public function nextCommitPage(): void
+    {
+        $this->commitPage++;
+        $this->clearSelection();
     }
 
     public function setViewMode(string $viewMode): void
@@ -144,7 +288,7 @@ final class Activity extends Page
         $this->openActivityDetails($id);
     }
 
-    public function undoSelectedActivity(): void
+    private function performUndoSelectedActivity(): void
     {
         $eventIds = $this->normalizeSelectionIds($this->selectedActivityIds);
         rsort($eventIds, SORT_NUMERIC);
@@ -184,15 +328,15 @@ final class Activity extends Page
         $this->selectedActivityIds = [];
         $this->refreshWorkspaceSnapshot();
 
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: $undone > 0 ? 'Selected changes undone' : 'Undo unavailable',
-            body: number_format($undone).' change'.($undone === 1 ? '' : 's').' undone'
-                .($skipped > 0 ? ' · '.number_format($skipped).' skipped because Undo was unavailable.' : '.'),
+            body: RegionalFormats::adminNumber($undone).' change'.($undone === 1 ? '' : 's').' undone'
+                .($skipped > 0 ? ' · '.RegionalFormats::adminNumber($skipped).' skipped because Undo was unavailable.' : '.'),
             status: $undone > 0 ? 'success' : 'warning',
         );
     }
 
-    public function restoreSelectedCommit(): void
+    private function performRestoreSelectedCommit(): void
     {
         $checkpointId = $this->singleSelectedId($this->selectedCommitIds);
         if ($checkpointId === null) {
@@ -208,11 +352,11 @@ final class Activity extends Page
             return;
         }
 
-        $this->restoreVersion($checkpointId);
+        $this->performRestoreVersion($checkpointId);
         $this->selectedCommitIds = [];
     }
 
-    public function revertSelectedCommit(): void
+    private function performRevertSelectedCommit(): void
     {
         $checkpointId = $this->singleSelectedId($this->selectedCommitIds);
         if ($checkpointId === null) {
@@ -228,7 +372,7 @@ final class Activity extends Page
             return;
         }
 
-        $this->revertCurrentCommit();
+        $this->performRevertCurrentCommit($checkpointId);
         $this->selectedCommitIds = [];
     }
 
@@ -242,14 +386,14 @@ final class Activity extends Page
         $this->workspaceSnapshot = $this->buildWorkspaceSnapshot();
     }
 
-    public function undo(int $receiptId): void
+    private function performUndo(int $receiptId): void
     {
         try {
             $result = app(AdminUndoService::class)->undo($receiptId);
         } catch (ValidationException $exception) {
             $message = $exception->errors()['undo'][0] ?? 'This change can no longer be undone safely.';
 
-            app(AdminNotifier::class)->toast(
+            app(AdminNotifier::class)->notification(
                 title: 'Undo unavailable',
                 body: $message,
                 status: 'warning',
@@ -260,14 +404,14 @@ final class Activity extends Page
 
         $this->refreshWorkspaceSnapshot();
 
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Change undone',
             body: $result['inverse'].' was applied as a new editorial action.',
             status: 'success',
         );
     }
 
-    public function resetStagedChanges(): void
+    private function performResetStagedChanges(): void
     {
         $actor = app(AdminAuditService::class)->requireActor();
 
@@ -281,16 +425,16 @@ final class Activity extends Page
 
         $this->refreshWorkspaceSnapshot();
 
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: $changed > 0 ? 'Staged changes reset' : 'Nothing staged',
             body: $changed > 0
-                ? number_format($changed).' working row'.($changed === 1 ? '' : 's').' restored from the current live version.'
+                ? RegionalFormats::adminNumber($changed).' working row'.($changed === 1 ? '' : 's').' restored from the current live version.'
                 : 'The working state already matches the current live version.',
             status: $changed > 0 ? 'success' : 'info',
         );
     }
 
-    public function restoreVersion(int $checkpointId): void
+    private function performRestoreVersion(int $checkpointId): void
     {
         /** @var PublicationCheckpoint|null $checkpoint */
         $checkpoint = PublicationCheckpoint::query()->find($checkpointId);
@@ -309,18 +453,19 @@ final class Activity extends Page
 
         $staged = app(PublicationService::class)->pendingSummary()['total'];
         $this->refreshWorkspaceSnapshot();
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Version restored to working state',
-            body: $checkpoint->shortHash().' is now staged with '.number_format($staged).' pending change'.($staged === 1 ? '' : 's').'.',
+            body: $checkpoint->shortHash().' is now staged with '.RegionalFormats::adminNumber($staged).' pending change'.($staged === 1 ? '' : 's').'.',
             status: 'success',
         );
     }
 
-    public function revertCurrentCommit(): void
+    private function performRevertCurrentCommit(int $confirmedCheckpointId): void
     {
         try {
             $result = app(PublicationVersionService::class)->stageRevertOfCurrent(
                 app(AdminAuditService::class)->requireActor(),
+                $confirmedCheckpointId,
             );
         } catch (ValidationException $exception) {
             $this->publicationWarning($exception, 'The current commit cannot be reverted safely.');
@@ -330,9 +475,9 @@ final class Activity extends Page
 
         $staged = app(PublicationService::class)->pendingSummary()['total'];
         $this->refreshWorkspaceSnapshot();
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Commit revert staged',
-            body: $result['reverted']->shortHash().' will be reversed by publishing the parent state '.$result['checkpoint']->shortHash().'. '.number_format($staged).' change'.($staged === 1 ? '' : 's').' staged.',
+            body: $result['reverted']->shortHash().' will be reversed by publishing the parent state '.$result['checkpoint']->shortHash().'. '.RegionalFormats::adminNumber($staged).' change'.($staged === 1 ? '' : 's').' staged.',
             status: 'success',
         );
     }
@@ -356,12 +501,141 @@ final class Activity extends Page
         $this->mountAction('commitDetails', ['id' => $checkpointId]);
     }
 
+    public function resetStagedChangesAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('resetStagedChanges')
+                ->label('Reset')
+                ->action(function (): void {
+                    $this->performResetStagedChanges();
+                }),
+            heading: 'Reset changes?',
+            description: 'The working state will be restored exactly to the current LIVE version. Activity history is preserved.',
+            submitLabel: 'Reset',
+        );
+    }
+
+    public function undoSelectedActivityAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('undoSelectedActivity')
+                ->label('Undo selected')
+                ->action(function (): void {
+                    $this->performUndoSelectedActivity();
+                }),
+            heading: 'Undo changes?',
+            description: 'Newer selected changes are undone first. Changes without a safe Undo receipt are skipped. Activity history remains available.',
+            submitLabel: 'Undo',
+        );
+    }
+
+    public function restoreSelectedCommitAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('restoreSelectedCommit')
+                ->label('Restore selected')
+                ->action(function (): void {
+                    $this->performRestoreSelectedCommit();
+                }),
+            heading: 'Restore version?',
+            description: 'The selected version will replace all current staged work. The LIVE site will not change until you commit.',
+            submitLabel: 'Restore',
+        );
+    }
+
+    public function revertSelectedCommitAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('revertSelectedCommit')
+                ->label('Revert selected')
+                ->action(function (): void {
+                    $this->performRevertSelectedCommit();
+                }),
+            heading: 'Revert commit?',
+            description: 'Its parent version will replace all current staged work for review. Nothing is published until you commit.',
+            submitLabel: 'Revert',
+        );
+    }
+
+    public function undoActivityAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('undoActivity')
+                ->label('Undo')
+                ->action(function (array $arguments): void {
+                    $event = $this->activityDetails($arguments);
+                    $receiptId = is_array($event['undo'] ?? null) && is_numeric($event['undo']['id'] ?? null)
+                        ? (int) $event['undo']['id']
+                        : 0;
+
+                    if ($receiptId <= 0) {
+                        $this->selectionWarning('This change can no longer be undone safely.');
+
+                        return;
+                    }
+
+                    $this->performUndo($receiptId);
+                }),
+            heading: 'Undo change?',
+            description: function (array $arguments): string {
+                $event = $this->activityDetails($arguments);
+
+                return is_array($event['undo'] ?? null)
+                    ? (string) ($event['undo']['confirmation'] ?? 'Undo this change? Activity history remains available.')
+                    : 'Undo this change? Activity history remains available.';
+            },
+            submitLabel: 'Undo',
+        );
+    }
+
+    public function restoreVersionAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('restoreVersion')
+                ->label('Restore')
+                ->action(function (array $arguments): void {
+                    $commit = $this->commitDetails($arguments);
+                    if (! is_array($commit) || ($commit['can_restore'] ?? false) !== true) {
+                        $this->selectionWarning('This commit is not available for restore.');
+
+                        return;
+                    }
+
+                    $this->performRestoreVersion((int) $commit['id']);
+                }),
+            heading: 'Restore version?',
+            description: 'This replaces all current staged work with the selected version. The LIVE site will not change until you commit.',
+            submitLabel: 'Restore',
+        );
+    }
+
+    public function revertCurrentCommitAction(): Action
+    {
+        return AdminDialog::confirm(
+            Action::make('revertCurrentCommit')
+                ->label('Revert')
+                ->action(function (array $arguments): void {
+                    $commit = $this->commitDetails($arguments);
+                    if (! is_array($commit) || ($commit['can_revert'] ?? false) !== true) {
+                        $this->selectionWarning('Only the current LIVE commit with a restorable parent can be reverted.');
+
+                        return;
+                    }
+
+                    $this->performRevertCurrentCommit((int) $commit['id']);
+                }),
+            heading: 'Revert commit?',
+            description: 'Its parent version will replace all current staged work for review. Nothing is published until you commit.',
+            submitLabel: 'Revert',
+        );
+    }
+
     public function activityDetailsAction(): Action
     {
         return AdminDialog::viewer(
             Action::make('activityDetails')
                 ->label('Details')
-                ->modalHeading(fn (array $arguments): string => (string) ($this->activityDetails($arguments)['action'] ?? 'Activity details'))
+                ->modalHeading(fn (array $arguments): string => (string) ($this->activityDetails($arguments)['change'] ?? 'Activity details'))
                 ->modalContent(fn (array $arguments): View => view(
                     'filament.pages.partials.activity-details-dialog',
                     ['event' => $this->activityDetails($arguments)],
@@ -376,7 +650,7 @@ final class Activity extends Page
         return AdminDialog::viewer(
             Action::make('publicationReview')
                 ->label('Review changes')
-                ->modalHeading('Review staged changes')
+                ->modalHeading(__('Review changes'))
                 ->modalContent(fn (): View => view(
                     'filament.pages.partials.activity-publication-review-dialog',
                     ['publication' => $this->publicationReview()],
@@ -408,7 +682,7 @@ final class Activity extends Page
         $search = is_string($state['search'] ?? null) ? $state['search'] : '';
         $activeDateValue = is_string($state['activeDate'] ?? null) ? $state['activeDate'] : null;
         $activeHour = is_int($state['activeHour'] ?? null) ? $state['activeHour'] : null;
-        $perPage = is_int($state['perPage'] ?? null) ? $state['perPage'] : self::DEFAULT_PAGE_SIZE;
+        $perPage = $this->normalizePageSize($this->perPage);
         $viewMode = $this->viewMode === self::VIEW_COMMITS ? self::VIEW_COMMITS : self::VIEW_ACTIVITY;
 
         $activity = [];
@@ -425,6 +699,7 @@ final class Activity extends Page
                 date: $activeDateValue,
                 hour: $activeHour,
                 perPage: $perPage,
+                page: $this->commitPage,
             );
             $commits = $history['commits'];
             $commitPaginator = $history['paginator'];
@@ -438,6 +713,7 @@ final class Activity extends Page
                 search: $search,
                 date: $activeDateValue,
                 hour: $activeHour,
+                page: $this->activityPage,
             );
             $activity = $feed['activity'];
             $paginator = $feed['paginator'];
@@ -447,6 +723,7 @@ final class Activity extends Page
         return [
             'viewMode' => $viewMode,
             'activity' => $activity,
+            'activityGroups' => AdminActivityPresentation::adjacentGroups($activity, 'edit_group_key'),
             'paginator' => $paginator,
             'commits' => $commits,
             'commitPaginator' => $commitPaginator,
@@ -476,10 +753,7 @@ final class Activity extends Page
         $area = is_string($area) && array_key_exists($area, AdminActionCatalog::areaOptions()) ? $area : null;
         $family = is_string($family) && array_key_exists($family, AdminActionCatalog::familyOptions()) ? $family : null;
         $search = is_string($search) ? trim($search) : '';
-        $requestedPerPage = request()->query('per_page');
-        $perPage = is_scalar($requestedPerPage) && in_array((int) $requestedPerPage, self::PAGE_SIZES, true)
-            ? (int) $requestedPerPage
-            : self::DEFAULT_PAGE_SIZE;
+        $perPage = $this->normalizePageSize($this->perPage);
 
         $today = CarbonImmutable::today();
         $currentYear = (int) $today->format('Y');
@@ -558,12 +832,12 @@ final class Activity extends Page
         };
 
         $workspaceMetrics = [
-            ['label' => 'Changes', 'value' => number_format($overview['total']), 'description' => 'Matching activity events'],
-            ['label' => 'Commits', 'value' => number_format((int) ($commitSummary->aggregate ?? 0)), 'description' => 'Matching published versions'],
-            ['label' => 'Committed changes', 'value' => number_format((int) ($commitSummary->changed_rows ?? 0)), 'description' => 'Rows in matching commits'],
-            ['label' => 'Active days', 'value' => number_format($overview['active_days']), 'description' => 'Days with matching activity'],
-            ['label' => 'Pending', 'value' => number_format((int) $publicationContext['staged']), 'description' => 'Working changes not LIVE yet'],
-            ['label' => 'Latest', 'value' => $latestAt?->diffForHumans() ?? '—', 'description' => $latestAt?->format('Y-m-d H:i') ?? 'No matching activity'],
+            ['label' => 'Changes', 'value' => RegionalFormats::adminNumber($overview['total']), 'description' => 'Matching activity events'],
+            ['label' => 'Commits', 'value' => RegionalFormats::adminNumber((int) ($commitSummary->aggregate ?? 0)), 'description' => 'Matching published versions'],
+            ['label' => 'Committed changes', 'value' => RegionalFormats::adminNumber((int) ($commitSummary->changed_rows ?? 0)), 'description' => 'Rows in matching commits'],
+            ['label' => 'Active days', 'value' => RegionalFormats::adminNumber($overview['active_days']), 'description' => 'Days with matching activity'],
+            ['label' => 'Pending', 'value' => RegionalFormats::adminNumber((int) $publicationContext['staged']), 'description' => 'Working changes not LIVE yet'],
+            ['label' => 'Latest', 'value' => $latestAt?->diffForHumans() ?? '—', 'description' => $latestAt instanceof CarbonInterface ? RegionalFormats::adminDateTime($latestAt) : 'No matching activity'],
         ];
 
         $timeline = $this->timelinePresentation(
@@ -655,23 +929,10 @@ final class Activity extends Page
             }
         }
 
-        $clockActivity = [];
-        foreach ($hourly as $hour => $count) {
-            $clockActivity[] = [
-                'hour' => (int) $hour,
-                'count' => (int) $count,
-            ];
-        }
-
-        $clockPeakCount = max($hourly);
-        $clockPeakHour = $clockPeakCount > 0 ? (int) array_search($clockPeakCount, $hourly, true) : null;
-        $selectedLatestAt = (clone $selectedDayQuery)->max($timestampColumn);
-        $clockIsLive = $selectedDate->isSameDay($today);
-        $clockAt = $clockIsLive
-            ? CarbonImmutable::now()
-            : ($selectedLatestAt !== null
-                ? CarbonImmutable::parse((string) $selectedLatestAt)
-                : $selectedDate->startOfDay());
+        $clock = app(ActivityClockProjection::class)->fromHourly($hourly);
+        $clockActivity = $clock['activity'];
+        $clockPeakCount = $clock['peak_count'];
+        $clockPeakHour = $clock['peak_hour'];
 
         $calendarMaximum = max(1, ...array_values($calendarDaily ?: [0]));
         $calendarGridStart = $calendarStart->startOfWeek(CarbonInterface::MONDAY);
@@ -693,7 +954,7 @@ final class Activity extends Page
 
             $calendarDays[] = [
                 'date' => $dateKey,
-                'label' => $date->format('D, M j'),
+                'label' => RegionalFormats::adminDate($date),
                 'count' => $count,
                 'level' => $level,
                 'selected' => $date->isSameDay($selectedDate),
@@ -706,15 +967,11 @@ final class Activity extends Page
         $calendarWeeks = array_chunk($calendarDays, 7);
         $calendarWeeksPerBand = max(1, (int) ceil(count($calendarWeeks) / 2));
         $calendarBands = array_chunk($calendarWeeks, $calendarWeeksPerBand);
-        $hasTimelineActivity = $selectedLatestAt !== null;
 
         return [
             'clockActivity' => $clockActivity,
             'clockPeakHour' => $clockPeakHour,
             'clockPeakCount' => $clockPeakCount,
-            'clockAtIso' => $clockAt->toIso8601String(),
-            'clockIsLive' => $clockIsLive,
-            'clockHasActivity' => $hasTimelineActivity || $clockIsLive,
             'calendarYear' => $calendarYear,
             'calendarPreviousYear' => $calendarYear > 2000 ? $calendarYear - 1 : null,
             'calendarNextYear' => $calendarYear < $currentYear ? $calendarYear + 1 : null,
@@ -723,10 +980,7 @@ final class Activity extends Page
             'calendarActiveDays' => count(array_filter($calendarDaily, static fn (int $count): bool => $count > 0)),
             'calendarMaximum' => $calendarMaximum,
             'selectedCalendarDate' => $selectedDate->format('Y-m-d'),
-            'selectedCalendarLabel' => $selectedDate->format('M j, Y'),
-            'selectedClockLabel' => $clockIsLive
-                ? 'Live local time'
-                : ($hasTimelineActivity ? 'Latest activity' : 'No activity'),
+            'selectedCalendarLabel' => RegionalFormats::adminDate($selectedDate),
             'timelineItemLabel' => 'changes',
         ];
     }
@@ -822,7 +1076,7 @@ final class Activity extends Page
         return $this->commitDetailsCache[$checkpointId] = app(AdminPublicationHistory::class)->checkpoint($checkpointId);
     }
 
-    /** @return array{summary:array{total:int,groups:list<array{area:string,entity:string,count:int}>},preflight:array{status:string,label:string,blockers:list<string>}} */
+    /** @return array{summary:array{total:int,groups:list<array{area:string,entity:string,count:int}>},preflight:array{status:string,label:string,blockers:list<string>},details:array<string,mixed>} */
     private function publicationReview(): array
     {
         $publication = app(PublicationService::class);
@@ -831,6 +1085,7 @@ final class Activity extends Page
         return [
             'summary' => $summary,
             'preflight' => $publication->preflight($summary),
+            'details' => $publication->pendingDetails(),
         ];
     }
 
@@ -847,28 +1102,17 @@ final class Activity extends Page
             $actions[] = AdminDialog::confirm(
                 Action::make('undoActivityEvent')
                     ->label('Undo')
-                    ->icon(AdminIcon::Refresh->value)
+                    ->icon(AdminIcon::Undo->value)
                     ->iconButton()
                     ->color('gray')
                     ->action(function () use ($receiptId): void {
-                        $this->undo($receiptId);
+                        $this->performUndo($receiptId);
                     }),
                 heading: 'Undo change?',
                 description: (string) $event['undo']['confirmation'],
                 submitLabel: 'Undo',
                 danger: false,
-                size: AdminDialogSize::Mini,
-                icon: AdminIcon::Refresh,
             );
-        }
-
-        if (is_string($event['url'] ?? null) && $event['url'] !== '') {
-            $actions[] = Action::make('openActivityRecord')
-                ->label('Open record')
-                ->icon(AdminIcon::OpenPublic->value)
-                ->iconButton()
-                ->color('gray')
-                ->url($event['url']);
         }
 
         return $actions;
@@ -926,18 +1170,27 @@ final class Activity extends Page
 
     private function selectionWarning(string $message): void
     {
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Selection action unavailable',
             body: $message,
             status: 'warning',
         );
     }
 
+    private function normalizePageSize(mixed $value): int
+    {
+        $pageSize = is_numeric($value) ? (int) $value : self::DEFAULT_PAGE_SIZE;
+
+        return in_array($pageSize, self::PAGE_SIZES, true)
+            ? $pageSize
+            : self::DEFAULT_PAGE_SIZE;
+    }
+
     private function publicationWarning(ValidationException $exception, string $fallback): void
     {
         $message = $exception->errors()['publication'][0] ?? $fallback;
 
-        app(AdminNotifier::class)->toast(
+        app(AdminNotifier::class)->notification(
             title: 'Publication action unavailable',
             body: $message,
             status: 'warning',
@@ -952,55 +1205,8 @@ final class Activity extends Page
         CarbonImmutable $start,
         CarbonImmutable $end,
     ): Builder {
-        $query = AuditEvent::query()->whereBetween('occurred_at', [$start, $end]);
-        $areaKeys = $area !== null && $area !== '' ? AdminActionCatalog::keysForArea($area) : null;
-        $familyKeys = $family !== null && $family !== '' ? AdminActionCatalog::keysForFamily($family) : null;
-        $actionKeys = match (true) {
-            $areaKeys === null && $familyKeys === null => null,
-            $areaKeys === null => $familyKeys,
-            $familyKeys === null => $areaKeys,
-            default => array_values(array_intersect($areaKeys, $familyKeys)),
-        };
-
-        if ($actionKeys !== null) {
-            $query->whereIn('action', $actionKeys);
-        }
-
-        $search = mb_strtolower(trim($search));
-        if ($search === '') {
-            return $query;
-        }
-
-        $searchActionKeys = array_values(array_filter(
-            AdminActionCatalog::keys(),
-            static function (string $key) use ($search): bool {
-                $definition = AdminActionCatalog::definition($key);
-
-                foreach ([$definition['label'], $definition['area'], $definition['family']] as $value) {
-                    if (mb_stripos($value, $search) !== false) {
-                        return true;
-                    }
-                }
-
-                return false;
-            },
-        ));
-
-        $query->where(function (Builder $query) use ($searchActionKeys, $search): void {
-            if ($searchActionKeys !== []) {
-                $query->whereIn('action', $searchActionKeys)
-                    ->orWhereHas('adminUser', static function (Builder $adminUserQuery) use ($search): void {
-                        $adminUserQuery->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']);
-                    });
-
-                return;
-            }
-
-            $query->whereHas('adminUser', static function (Builder $adminUserQuery) use ($search): void {
-                $adminUserQuery->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']);
-            });
-        });
-
-        return $query;
+        return app(AdminActivityFeed::class)
+            ->query($area, $family, search: $search)
+            ->whereBetween('occurred_at', [$start, $end]);
     }
 }

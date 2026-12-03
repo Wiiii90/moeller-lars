@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Domain\Publication\PublicationService;
+use App\Filament\Auth\AdminAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
@@ -17,9 +18,9 @@ use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\SiteNavigation;
 use App\Http\Middleware\DeferMatomoReporting;
+use App\Http\Middleware\SetAdminLocale;
 use BladeUI\Icons\Factory as BladeIconFactory;
 use Filament\Actions\Action;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -54,7 +55,7 @@ class AdminPanelProvider extends PanelProvider
 
     public function panel(Panel $panel): Panel
     {
-        $appAuthentication = AppAuthentication::make()
+        $appAuthentication = AdminAppAuthentication::make()
             ->recoverable()
             ->brandName('Lars Möller Administration');
 
@@ -62,6 +63,12 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            ->spa()
+            ->spaUrlExceptions(fn (): array => [
+                route('home'),
+                '*/'.trim((string) config('pulse.path', 'pulse'), '/'),
+                '*/'.trim((string) config('pulse.path', 'pulse'), '/').'/*',
+            ])
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication([
@@ -69,13 +76,14 @@ class AdminPanelProvider extends PanelProvider
             ], isRequired: false)
             ->userMenuItems([
                 'profile' => fn (Action $action): Action => AccountMenuAction::configure($action, $appAuthentication),
+                AccountMenuAction::settingsAction(),
             ])
             ->authGuard('web')
             ->authPasswordBroker('users')
             ->revealablePasswords(false)
             ->brandName('Admin Area')
             ->brandLogo(new HtmlString('Lars Möller'))
-            ->favicon($this->adminFaviconUrl())
+            ->favicon(fn (): string => $this->adminFaviconUrl())
             ->homeUrl(fn (): string => route('home'))
             ->breadcrumbs(false)
             ->globalSearch(false)
@@ -85,6 +93,14 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::STYLES_AFTER,
                 fn (): string => view('filament.partials.admin-theme')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => view('filament.partials.admin-header-notification')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_START,
+                fn (): string => view('filament.partials.admin-sidebar-close')->render(),
             )
             ->renderHook(
                 PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
@@ -99,16 +115,12 @@ class AdminPanelProvider extends PanelProvider
                 fn (): string => view('filament.partials.admin-auth-back')->render(),
             )
             ->renderHook(
-                PanelsRenderHook::SCRIPTS_BEFORE,
-                fn (): string => view('filament.partials.admin-modal-bootstrap')->render(),
-            )
-            ->renderHook(
                 PanelsRenderHook::BODY_END,
                 fn (): string => view('filament.partials.admin-viz')->render(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
-                fn (): string => view('filament.partials.publication-state-bridge-hook')->render(),
+                fn (): string => view('filament.partials.publication-state-control-hook')->render(),
             )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
@@ -127,6 +139,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                SetAdminLocale::class,
                 DeferMatomoReporting::class,
             ], isPersistent: true);
     }
@@ -142,21 +155,22 @@ class AdminPanelProvider extends PanelProvider
 
     private function navigation(NavigationBuilder $builder): NavigationBuilder
     {
-        $generalItem = General::getNavigationItems()[0]->group(null);
+        $generalItem = General::getNavigationItems()[0]->group(null)->label(__('General'));
         $pagesItem = SitePages::getNavigationItems()[0]
             ->group(null)
+            ->label(__('Pages'))
             ->childItems(app(SiteNavigation::class)->items())
             ->extraAttributes(['data-admin-tree-root' => 'true']);
-        $analyticsItem = Analytics::getNavigationItems()[0]->group(null);
-        $activityItem = Activity::getNavigationItems()[0]->group(null);
-        $storageItem = MediaAssetResource::getNavigationItems()[0]->group(null);
-        $previewItem = NavigationItem::make('Preview')
+        $analyticsItem = Analytics::getNavigationItems()[0]->group(null)->label(__('Analytics'));
+        $activityItem = Activity::getNavigationItems()[0]->group(null)->label(__('Activity'));
+        $storageItem = MediaAssetResource::getNavigationItems()[0]->group(null)->label(__('Storage'));
+        $previewItem = NavigationItem::make(__('Preview'))
             ->group(null)
             ->icon(AdminIcon::Preview)
             ->url(route('preview.home'))
             ->openUrlInNewTab();
         $hasPendingChanges = app(PublicationService::class)->hasPendingChanges();
-        $commitItem = NavigationItem::make('Commit')
+        $commitItem = NavigationItem::make(__('Commit'))
             ->group(null)
             ->icon(AdminIcon::Commit)
             ->url('#')
@@ -171,7 +185,7 @@ class AdminPanelProvider extends PanelProvider
                 'x-bind:style' => "publicationPending ? '' : 'opacity: .5;'",
                 'x-on:click.prevent' => "if (publicationPending) { \$dispatch('publication-commit') }",
             ]);
-        $publicItem = NavigationItem::make('View Site')
+        $publicItem = NavigationItem::make(__('View Site'))
             ->group(null)
             ->icon(AdminIcon::OpenPublic)
             ->url(route('home'))
@@ -179,7 +193,7 @@ class AdminPanelProvider extends PanelProvider
 
         return $builder
             ->items([
-                ...Dashboard::getNavigationItems(),
+                ...array_map(static fn (NavigationItem $item): NavigationItem => $item->label(__('Dashboard')), Dashboard::getNavigationItems()),
                 $generalItem,
                 $pagesItem,
                 $storageItem,

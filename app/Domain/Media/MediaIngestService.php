@@ -2,7 +2,10 @@
 
 namespace App\Domain\Media;
 
+use App\Jobs\PrepareMediaRightsImage;
 use App\Models\MediaAsset;
+use App\Models\MediaVariant;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -10,19 +13,28 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 class MediaIngestService
 {
-    public const MAX_PIXELS = 16_000_000;
+    // All new image thumbnails use the one canonical libvips generator.
+    // Allow native high-resolution camera images and approximately 400 MP
+    // multi-shot composites, with headroom, while retaining a finite
+    // decompression safety bound. Runtime resource limits still apply.
+    public const MAX_PIXELS = 500_000_000;
+
+    public const VIDEO_POSTER_KIND = 'poster';
 
     public const THUMBNAIL_MAX_EDGE = 960;
 
     public const THUMBNAIL_KIND = 'thumbnail';
 
-    public const TRANSFORM_PROFILE = 'public-v1';
-
-    private const INGEST_LOCK_SECONDS = 120;
+    // A 512 MiB original may require hashing, container probing, poster generation
+    // and storage admission. Keep the atomic ingest lock beyond the bounded
+    // web request so concurrent uploads cannot race the shared storage quota.
+    private const INGEST_LOCK_SECONDS = 420;
 
     private const MEDIA_PROBE_BYTES = 1024 * 1024;
 
@@ -32,6 +44,9 @@ class MediaIngestService
 
         try {
             $asset = $this->ingestLocked($upload);
+            if (config('media.rights_preparation_enabled', false) === true) {
+                PrepareMediaRightsImage::dispatch((int) $asset->getKey())->afterCommit();
+            }
             $this->refreshCapacitySnapshot();
 
             return $asset;
@@ -41,23 +56,29 @@ class MediaIngestService
     }
 
     /** @return array{asset:MediaAsset,duplicate:bool} */
-    public function ingestUnique(UploadedFile $upload): array
+    public function ingestUnique(UploadedFile $upload, bool $fromPrivateStaging = false, ?Closure $onProgress = null): array
     {
         $lock = $this->acquireIngestLock();
 
         try {
-            $prepared = $this->prepareForIngest($upload);
-            $duplicate = MediaAsset::query()
-                ->where('state', 'available')
-                ->where('sha256', $prepared['sha256'])
-                ->where('byte_size', $prepared['size'])
-                ->first();
-
+            $onProgress?->__invoke('checking');
+            $duplicate = $this->findReusableOriginal($upload);
             if ($duplicate instanceof MediaAsset) {
+                $onProgress?->__invoke('finalizing');
+
                 return ['asset' => $duplicate, 'duplicate' => true];
             }
 
-            $asset = $this->storePreparedLocked($upload, $prepared);
+            // Thumbnail/poster generation is required before a MediaAsset
+            // becomes available to both Storage and the Gallery Stage preview.
+            $onProgress?->__invoke('preparing');
+            $prepared = $this->prepareForIngest($upload);
+            $onProgress?->__invoke('saving');
+            $asset = $this->storePreparedLocked($upload, $prepared, $fromPrivateStaging);
+            $onProgress?->__invoke('finalizing');
+            if (config('media.rights_preparation_enabled', false) === true) {
+                PrepareMediaRightsImage::dispatch((int) $asset->getKey())->afterCommit();
+            }
             $this->refreshCapacitySnapshot();
 
             return [
@@ -67,6 +88,77 @@ class MediaIngestService
         } finally {
             $lock->release();
         }
+    }
+
+    private function findReusableOriginal(UploadedFile $upload): ?MediaAsset
+    {
+        $path = $upload->getRealPath();
+        $size = $upload->getSize();
+        if (! $upload->isValid() || ! is_string($path) || ! is_file($path) || ! is_int($size) || $size <= 0) {
+            return null;
+        }
+
+        $sha = @hash_file('sha256', $path);
+
+        return is_string($sha) ? $this->reusableOriginalByFingerprint($sha, $size) : null;
+    }
+
+    /**
+     * Shared canonical identity check for deduplication and crash recovery.
+     * Never acknowledge success solely from a stale upload manifest or a
+     * registry row if the actual original/required preview is missing.
+     */
+    public function reusableOriginalByFingerprint(string $sha256, int $size): ?MediaAsset
+    {
+        if (! preg_match('/^[a-f0-9]{64}$/D', $sha256) || $size <= 0) {
+            return null;
+        }
+
+        $disk = Storage::disk((string) config('media.disk'));
+        $candidates = MediaAsset::query()->with('variants')
+            ->where('state', 'available')
+            ->where('sha256', $sha256)
+            ->where('byte_size', $size)
+            ->orderBy('id')
+            ->get();
+
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
+        foreach ($candidates as $asset) {
+            $mime = (string) $asset->getAttribute('mime_type');
+            if ($quota !== null && $size > $quota) {
+                continue;
+            }
+
+            $original = (string) $asset->getAttribute('storage_key');
+            if ($original === '' || ! $disk->exists($original)
+                || (int) $disk->size($original) !== $size
+                || ! hash_equals($sha256, (string) @hash_file('sha256', $disk->path($original)))) {
+                continue;
+            }
+
+            $preview = MediaTypePolicy::isImage($mime)
+                ? MediaPreviewVariant::imageThumbnail($asset)
+                : (MediaTypePolicy::isVideo($mime) ? MediaPreviewVariant::videoPoster($asset) : null);
+            if ((MediaTypePolicy::isImage($mime) || MediaTypePolicy::isVideo($mime))
+                && (! $preview instanceof MediaVariant
+                    || ! $disk->exists((string) $preview->getAttribute('storage_key'))
+                    || (int) $disk->size((string) $preview->getAttribute('storage_key')) !== (int) $preview->getAttribute('byte_size'))) {
+                continue;
+            }
+
+            return $asset;
+        }
+
+        if ($candidates->isNotEmpty()) {
+            // An existing byte-identical canonical asset must not be
+            // duplicated merely because its registered original/preview
+            // is missing or corrupt. Repair the registry first.
+            throw ValidationException::withMessages([
+                'media' => 'This file is already registered in Storage, but its saved original or required preview is incomplete. No duplicate was created. Contact the site administrator to repair that media record.',
+            ]);
+        }
+
+        return null;
     }
 
     private function acquireIngestLock(): mixed
@@ -106,21 +198,27 @@ class MediaIngestService
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            throw $this->validationFailure('The uploaded media could not be processed.', $exception);
+            report($exception);
+            throw $this->validationFailure('The file reached the server, but media validation or processing failed unexpectedly. It was not saved. Contact the site administrator.');
         }
     }
 
     /**
      * @param  array{mime:string,width:?int,height:?int,path:string,size:int,sha256:string,thumbnail_bytes:?string,thumbnail_width:?int,thumbnail_height:?int}  $prepared
      */
-    private function storePreparedLocked(UploadedFile $upload, array $prepared): MediaAsset
+    private function storePreparedLocked(UploadedFile $upload, array $prepared, bool $fromPrivateStaging = false): MediaAsset
     {
         try {
-            app(MediaCapacityService::class)->assertCanStoreOriginal($prepared['size']);
+            app(MediaCapacityService::class)->assertCanStoreOriginal(
+                $prepared['size'],
+                $prepared['thumbnail_bytes'] !== null ? strlen($prepared['thumbnail_bytes']) : 0,
+                originalAlreadyStaged: $fromPrivateStaging,
+            );
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            throw $this->validationFailure('The uploaded media could not be processed.', $exception);
+            report($exception);
+            throw $this->validationFailure('The media was processed, but the server could not check storage capacity. It was not saved. Contact the site administrator.');
         }
 
         $extension = MediaTypePolicy::extensionFor($prepared['mime']);
@@ -131,9 +229,11 @@ class MediaIngestService
         $disk = Storage::disk(config('media.disk'));
         $uuid = (string) Str::uuid();
         $originalKey = 'originals/'.$uuid.'.'.$extension;
+        $isVideo = MediaTypePolicy::isVideo($prepared['mime']);
+        $variantKind = $isVideo ? self::VIDEO_POSTER_KIND : self::THUMBNAIL_KIND;
         $thumbnailKey = $prepared['thumbnail_bytes'] === null
             ? null
-            : 'variants/'.$uuid.'-'.self::THUMBNAIL_KIND.'.webp';
+            : 'variants/'.$uuid.'-'.$variantKind.'.webp';
         $storageKeys = [$originalKey];
         if ($thumbnailKey !== null) {
             $storageKeys[] = $thumbnailKey;
@@ -145,30 +245,50 @@ class MediaIngestService
             }
         }
 
+        $movedStagedOriginal = false;
         try {
-            $originalStream = @fopen($prepared['path'], 'rb');
-            if (! is_resource($originalStream)) {
-                throw $this->validationFailure('The uploaded media could not be read completely.');
-            }
-
-            try {
-                if (! $disk->put($originalKey, $originalStream)) {
-                    throw new RuntimeException('Unable to write canonical media.');
+            if ($fromPrivateStaging) {
+                // A multi-gigabyte original is moved in-place on the private
+                // media volume; copying it would temporarily violate quota.
+                $source = realpath($prepared['path']);
+                $stagingDir = realpath(storage_path('app/private/incoming-media'));
+                $destination = $disk->path($originalKey);
+                if (! is_string($source) || ! is_string($stagingDir)
+                    || dirname($source) !== $stagingDir
+                    || (! is_dir(dirname($destination))
+                        && ! @mkdir(dirname($destination), 0700, true))
+                    || ! @rename($source, $destination)) {
+                    throw new RuntimeException('The staged original could not be moved into Storage.');
                 }
-            } finally {
-                fclose($originalStream);
+                $movedStagedOriginal = true;
+            } else {
+                $originalStream = @fopen($prepared['path'], 'rb');
+                if (! is_resource($originalStream)) {
+                    throw $this->validationFailure('The uploaded media could not be read completely.');
+                }
+
+                try {
+                    if (! $disk->put($originalKey, $originalStream)) {
+                        throw new RuntimeException('Unable to write canonical media.');
+                    }
+                } finally {
+                    fclose($originalStream);
+                }
             }
 
             if ($thumbnailKey !== null && ! $disk->put($thumbnailKey, $prepared['thumbnail_bytes'])) {
                 throw new RuntimeException('Unable to write media thumbnail.');
             }
 
-            return DB::transaction(function () use ($originalKey, $upload, $prepared, $thumbnailKey): MediaAsset {
+            return DB::transaction(function () use ($originalKey, $upload, $prepared, $thumbnailKey, $variantKind): MediaAsset {
                 $asset = new MediaAsset;
                 $asset->fill([
                     'storage_key' => $originalKey,
                     'original_filename' => $this->basename($upload->getClientOriginalName()),
                     'mime_type' => $prepared['mime'],
+                    'alt_text' => MediaTypePolicy::isImage($prepared['mime']) || MediaTypePolicy::isVideo($prepared['mime'])
+                        ? MediaAssetEditorialService::defaultAltTextFromFilename($upload->getClientOriginalName())
+                        : null,
                     'byte_size' => $prepared['size'],
                     'sha256' => $prepared['sha256'],
                     'state' => 'available',
@@ -180,12 +300,11 @@ class MediaIngestService
 
                 if ($thumbnailKey !== null && $prepared['thumbnail_bytes'] !== null) {
                     $asset->variants()->create([
-                        'variant_kind' => self::THUMBNAIL_KIND,
+                        'variant_kind' => $variantKind,
                         'storage_key' => $thumbnailKey,
                         'mime_type' => 'image/webp',
                         'byte_size' => strlen($prepared['thumbnail_bytes']),
                         'sha256' => hash('sha256', $prepared['thumbnail_bytes']),
-                        'transform_profile' => self::TRANSFORM_PROFILE,
                         'state' => 'available',
                         'width' => $prepared['thumbnail_width'],
                         'height' => $prepared['thumbnail_height'],
@@ -196,6 +315,18 @@ class MediaIngestService
             });
         } catch (Throwable $exception) {
             $failed = [];
+            if ($movedStagedOriginal && $disk->exists($originalKey)
+                && ! @rename($disk->path($originalKey), $prepared['path'])) {
+                // Preserve the sole surviving copy for explicit recovery.
+                report(new RuntimeException(
+                    'Media ingest failed; its staged original could not be restored from '.$originalKey,
+                    0,
+                    $exception,
+                ));
+                throw $this->validationFailure(
+                    'The server could not save the media or restore its temporary original automatically. The file may require recovery. Contact the site administrator before retrying.'
+                );
+            }
             foreach ($storageKeys as $key) {
                 try {
                     if ($disk->exists($key) && ! $disk->delete($key)) {
@@ -212,14 +343,24 @@ class MediaIngestService
             }
 
             if ($failed !== []) {
-                throw new RuntimeException(
+                report(new RuntimeException(
                     'Media ingest failed and storage cleanup also failed for: '.implode(', ', array_unique($failed)).'. Original failure: '.$exception->getMessage(),
                     0,
                     $exception,
+                ));
+                throw $this->validationFailure(
+                    'The server could not finish saving the media and could not clean up all temporary files. Contact the site administrator before retrying.'
                 );
             }
 
-            throw $exception;
+            if ($exception instanceof ValidationException) {
+                throw $exception;
+            }
+
+            report($exception);
+            throw $this->validationFailure(
+                'The file was transferred and processed, but the server could not finish saving it to Storage. It was not registered as available. Please try again or contact the site administrator.'
+            );
         }
     }
 
@@ -247,8 +388,9 @@ class MediaIngestService
             throw $this->validationFailure('The uploaded media type is not allowed.');
         }
 
-        if ($size > MediaTypePolicy::maxBytesFor($mime)) {
-            throw $this->validationFailure('The uploaded media has an invalid size for this media type.');
+        $quota = app(MediaCapacityService::class)->configuredQuotaBytes();
+        if ($quota !== null && $size > $quota) {
+            throw $this->validationFailure('The uploaded media exceeds the site storage allowance.');
         }
 
         $sha256 = @hash_file('sha256', $path);
@@ -258,8 +400,14 @@ class MediaIngestService
 
         if (MediaTypePolicy::isVideo($mime)) {
             $this->validateVideoContainer($path, $mime, $size);
+            $poster = app(MediaDerivativeGenerator::class)->videoPoster($path);
 
-            return $this->nonImagePrepared($mime, $path, $size, $sha256);
+            return [
+                ...$this->nonImagePrepared($mime, $path, $size, $sha256),
+                'thumbnail_bytes' => $poster['bytes'],
+                'thumbnail_width' => $poster['width'],
+                'thumbnail_height' => $poster['height'],
+            ];
         }
 
         if (MediaTypePolicy::isAudio($mime)) {
@@ -276,21 +424,20 @@ class MediaIngestService
         $width = $dimensions[0];
         $height = $dimensions[1];
         if ($width <= 0 || $height <= 0 || ($width * $height) > self::MAX_PIXELS) {
-            throw $this->validationFailure('The uploaded image dimensions are not allowed.');
+            throw $this->validationFailure(sprintf(
+                'The uploaded image dimensions (%d x %d pixels) are not allowed (maximum %d megapixels).',
+                $width,
+                $height,
+                intdiv(self::MAX_PIXELS, 1_000_000),
+            ));
         }
 
-        $originalImage = $this->decode($path, $mime);
-        $thumbnailImage = null;
-
-        try {
-            $thumbnailImage = $this->makeThumbnail($originalImage, $width, $height);
-            $thumbnailWidth = imagesx($thumbnailImage);
-            $thumbnailHeight = imagesy($thumbnailImage);
-            $thumbnailBytes = $this->encode($thumbnailImage, 'image/webp', 85);
-        } finally {
-            $this->destroyImage($thumbnailImage);
-            $this->destroyImage($originalImage);
-        }
+        $generator = app(MediaDerivativeGenerator::class);
+        $generator->assertImagePreviewCompatible($path, $mime, $width, $height);
+        $preview = $generator->imageThumbnail($path);
+        $thumbnailBytes = $preview['bytes'];
+        $thumbnailWidth = $preview['width'];
+        $thumbnailHeight = $preview['height'];
 
         return [
             'mime' => $mime,
@@ -348,7 +495,10 @@ class MediaIngestService
         $probe = $head.$tail;
 
         if ($this->isMp4Container($head)) {
-            if ($this->hasH264Track($probe)) {
+            // The real stream can be anywhere in the MP4 container; a
+            // compatible brand or an arbitrary sampled 'avc1' string does
+            // not establish an H.264 track.
+            if ($this->probeVideoStream($path) !== null) {
                 return 'video/mp4';
             }
 
@@ -379,30 +529,70 @@ class MediaIngestService
 
     private function validateVideoContainer(string $path, string $mime, int $size): void
     {
-        [$head, $tail] = $this->mediaProbe($path, $size);
-        $probe = $head.$tail;
+        // The H.264/VP8/VP9/AV1 description can live anywhere in the
+        // container, including an MP4 moov atom beyond both fixed probes.
+        // FFprobe, bundled with FFmpeg for poster extraction, parses the
+        // actual video stream instead of guessing from arbitrary byte slices.
+        $stream = $this->probeVideoStream($path);
+        $codec = $stream['codec'] ?? null;
 
         if ($mime === 'video/mp4') {
-            if (! $this->isMp4Container($head) || ! $this->hasH264Track($probe)) {
-                throw $this->validationFailure('MP4 uploads must use a browser-native H.264 video track.');
+            [$head] = $this->mediaProbe($path, min($size, 12));
+            if (! $this->isMp4Container($head) || $codec !== 'h264') {
+                throw $this->validationFailure('MP4 uploads must contain a browser-native H.264 video stream.');
             }
 
             return;
         }
 
         if ($mime === 'video/webm') {
-            $isWebm = str_starts_with($head, "\x1A\x45\xDF\xA3");
-            $hasSupportedVideo = str_contains($probe, 'V_VP8')
-                || str_contains($probe, 'V_VP9')
-                || str_contains($probe, 'V_AV1');
-            if (! $isWebm || ! $hasSupportedVideo) {
-                throw $this->validationFailure('WebM uploads must use a browser-native VP8, VP9 or AV1 video track.');
+            [$head] = $this->mediaProbe($path, min($size, 4));
+            if (! str_starts_with($head, "\x1A\x45\xDF\xA3")
+                || ! in_array($codec, ['vp8', 'vp9', 'av1'], true)) {
+                throw $this->validationFailure('WebM uploads must contain a browser-native VP8, VP9 or AV1 video stream.');
             }
 
             return;
         }
 
         throw $this->validationFailure('The uploaded video type is not allowed.');
+    }
+
+    /** @return array{codec:string,width:int,height:int}|null */
+    private function probeVideoStream(string $path): ?array
+    {
+        $process = new Process([
+            'ffprobe', '-v', 'error',
+            '-select_streams', 'v:0',
+            '-show_entries', 'stream=codec_name,width,height',
+            '-of', 'json',
+            $path,
+        ]);
+        $process->setTimeout(30);
+
+        try {
+            if ($process->run() !== 0) {
+                return null;
+            }
+        } catch (ProcessTimedOutException) {
+            return null;
+        }
+
+        $decoded = json_decode($process->getOutput(), true);
+        $stream = is_array($decoded) ? ($decoded['streams'][0] ?? null) : null;
+        if (! is_array($stream)) {
+            return null;
+        }
+
+        $codec = $stream['codec_name'] ?? null;
+        $width = $stream['width'] ?? null;
+        $height = $stream['height'] ?? null;
+
+        return is_string($codec)
+            && is_int($width) && $width > 0
+            && is_int($height) && $height > 0
+            ? ['codec' => $codec, 'width' => $width, 'height' => $height]
+            : null;
     }
 
     private function validateAudioContainer(string $path, string $mime, int $size): void
@@ -463,11 +653,6 @@ class MediaIngestService
     private function isMp4Container(string $head): bool
     {
         return strlen($head) >= 12 && substr($head, 4, 4) === 'ftyp';
-    }
-
-    private function hasH264Track(string $probe): bool
-    {
-        return str_contains($probe, 'avc1') || str_contains($probe, 'avc3');
     }
 
     private function hasMp4AudioTrack(string $probe): bool
@@ -592,90 +777,12 @@ class MediaIngestService
         return intdiv($coefficient * $bitRate, $sampleRate) + $padding;
     }
 
-    private function decode(string $path, string $mime): \GdImage
-    {
-        $image = match ($mime) {
-            'image/jpeg' => @imagecreatefromjpeg($path),
-            'image/png' => @imagecreatefrompng($path),
-            'image/webp' => @imagecreatefromwebp($path),
-            default => false,
-        };
-
-        if (! $image instanceof \GdImage) {
-            throw $this->validationFailure('The uploaded image could not be decoded.');
-        }
-
-        return $image;
-    }
-
-    private function encode(\GdImage $image, string $mime, int $quality): string
-    {
-        $this->configureAlpha($image, $mime);
-        ob_start();
-
-        try {
-            $encoded = match ($mime) {
-                'image/jpeg' => imagejpeg($image, null, $quality),
-                'image/png' => imagepng($image, null, $quality),
-                'image/webp' => imagewebp($image, null, $quality),
-            };
-            $bytes = ob_get_clean();
-        } catch (Throwable $exception) {
-            ob_end_clean();
-            throw $exception;
-        }
-
-        if ($encoded !== true || ! is_string($bytes) || $bytes === '') {
-            throw $this->validationFailure('The uploaded image could not be encoded.');
-        }
-
-        return $bytes;
-    }
-
-    private function makeThumbnail(\GdImage $image, int $width, int $height): \GdImage
-    {
-        $scale = min(1, self::THUMBNAIL_MAX_EDGE / max($width, $height));
-        $thumbnailWidth = max(1, (int) round($width * $scale));
-        $thumbnailHeight = max(1, (int) round($height * $scale));
-        $thumbnail = imagecreatetruecolor($thumbnailWidth, $thumbnailHeight);
-        if (! $thumbnail instanceof \GdImage) {
-            throw $this->validationFailure('The thumbnail could not be created.');
-        }
-
-        $this->configureAlpha($thumbnail, 'image/webp');
-        if (! imagecopyresampled($thumbnail, $image, 0, 0, 0, 0, $thumbnailWidth, $thumbnailHeight, $width, $height)) {
-            imagedestroy($thumbnail);
-            throw $this->validationFailure('The thumbnail could not be created.');
-        }
-
-        return $thumbnail;
-    }
-
-    private function configureAlpha(\GdImage $image, string $mime): void
-    {
-        if ($mime === 'image/jpeg') {
-            return;
-        }
-
-        imagealphablending($image, false);
-        imagesavealpha($image, true);
-    }
-
     private function basename(string $filename): string
     {
         return basename(str_replace('\\', '/', $filename));
     }
 
-    private function destroyImage(mixed &$image): void
-    {
-        if ($image instanceof \GdImage) {
-            imagedestroy($image);
-        }
-
-        $image = null;
-    }
-
-    private function validationFailure(string $message, ?Throwable $previous = null): ValidationException
+    private function validationFailure(string $message): ValidationException
     {
         return ValidationException::withMessages(['media' => $message]);
     }

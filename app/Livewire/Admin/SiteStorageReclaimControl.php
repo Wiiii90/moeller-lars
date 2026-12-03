@@ -2,14 +2,13 @@
 
 namespace App\Livewire\Admin;
 
+use App\Domain\Admin\AdminNotificationActivity;
+use App\Domain\Admin\AdminNotifier;
 use App\Domain\Storage\SiteStorageReclaimService;
-use App\Filament\Resources\MediaAssets\MediaAssetResource;
 use App\Filament\Support\Dialogs\AdminDialog;
-use App\Filament\Support\Dialogs\AdminDialogSize;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
-use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Contracts\View\View;
@@ -23,32 +22,44 @@ final class SiteStorageReclaimControl extends Component implements HasActions, H
     public function freeStorageAction(): Action
     {
         $action = Action::make('freeStorage')
-            ->label('Free storage now')
+            ->label('Free storage')
             ->color('danger')
             ->action(function (): void {
                 $result = app(SiteStorageReclaimService::class)->reclaim();
+                if (! $result['changed'] && ! $result['cleanup_incomplete']) {
+                    return;
+                }
 
-                Notification::make()
-                    ->title('Storage reclaimed')
-                    ->body(sprintf(
-                        'Cleared %d Undo entries, released %d older publication restore snapshots, and removed %d rebuildable generated files. Activity remains available.',
+                app(AdminNotifier::class)->notification(
+                    title: $result['cleanup_incomplete'] ? 'Storage cleanup incomplete' : 'Storage reclaimed',
+                    body: sprintf(
+                        'Cleared %d Undo entries and released %d older restore snapshots. Removed %d previously deleted files, %d orphaned media files and %d expired upload staging artifacts. Existing originals and previews stay available.%s',
                         $result['undo_receipts'],
                         $result['publication_snapshots'],
-                        $result['generated_files'],
-                    ))
-                    ->success()
-                    ->send();
+                        $result['removed_files'],
+                        $result['orphan_files'],
+                        $result['expired_staging'],
+                        $result['cleanup_incomplete']
+                            ? ' Some cleanup work could not finish and must be retried; no incomplete operation is counted as removed.'
+                            : '',
+                    ),
+                    status: $result['cleanup_incomplete'] ? 'warning' : 'success',
+                    activity: $result['changed'] && $result['cleanup_incomplete']
+                        ? AdminNotificationActivity::ActionSummary
+                        : AdminNotificationActivity::Canonical,
+                );
 
-                $this->redirect(MediaAssetResource::getUrl('index'), navigate: false);
+                if ($result['changed']) {
+                    $this->dispatch('storage-reclaimed');
+                }
             });
 
         return AdminDialog::confirm(
             $action,
-            'Free recovery storage?',
-            'This permanently clears Undo history, releases restore data for older publication checkpoints, and removes rebuildable generated thumbnails. Activity remains. The current live restore snapshot and any restore or revert source currently in use stay protected. Generated thumbnails are recreated from their canonical originals when next needed. Logical site usage updates immediately; the physical PostgreSQL file may shrink later during routine maintenance.',
+            'Free storage?',
+            'Clears Undo history and older restore data, expired upload staging and genuinely orphaned files with no Working, LIVE or retained-history owner. Existing registered originals and thumbnails remain intact.',
             submitLabel: 'Free storage',
             danger: true,
-            size: AdminDialogSize::Default,
         );
     }
 
