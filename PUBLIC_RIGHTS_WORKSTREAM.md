@@ -11,6 +11,8 @@ This is a **consolidated operational state**, not an append-only log. Durable co
 4. Distinguish **planned / code committed / migration required / tests authored / tests executed / runtime/browser verified / user accepted**. A Dockerfile changed in Git is **not** an installed executable. Never mark unrun tests passed.
 5. Update **this same file in every implementation commit** by **replacing/condensing** state, not appending event history. Delete it only after the entire rights/SEO/scraping/privacy workstream is genuinely done and durable documents absorb all contracts; remove its `AGENTS.md` pointer then.
 
+**Publication history at cutover:** The September Home snapshots are inspect-only. The initial snapshot retains curriculum vitae rows outside its original checkpoint digest. Cutover evidence still fingerprints the complete retained history. November snapshots retain their original table markers and project into the current schema without changing Working, Committed, or historical rows during verification. The local backup showed zero differences between the latest LIVE projection and all 16 Committed tables.
+
 ## 2. Immutable product decisions
 
 - **English** throughout Admin and Public controls, errors and labels. Artist-authored legal copy may be in German.
