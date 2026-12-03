@@ -1,6 +1,8 @@
 name: Verify and build release image
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
