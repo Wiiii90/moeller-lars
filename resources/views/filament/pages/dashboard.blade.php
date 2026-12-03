@@ -29,10 +29,19 @@
         <section
             class="admin-dashboard__overview admin-visual-stage admin-visual-stage--triptych"
             aria-label="Storage, Activity and Analytics overview"
+            x-data="{
+                init() {
+                    window.adminRememberedTabs.connectRadio(
+                        this.$el,
+                        'admin-stage.dashboard.overview',
+                        'dashboard-overview-panel',
+                    )
+                },
+            }"
         >
-            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-storage" checked>
-            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-activity">
-            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-analytics">
+            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-storage" value="storage" checked>
+            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-activity" value="activity">
+            <input class="admin-dashboard__overview-panel-toggle" type="radio" name="dashboard-overview-panel" id="dashboard-overview-analytics" value="analytics">
 
             <div class="admin-stage-tabs admin-dashboard__overview-switcher" aria-label="Dashboard overview">
                 <label class="admin-action" for="dashboard-overview-storage">{{ __('Storage') }}</label>

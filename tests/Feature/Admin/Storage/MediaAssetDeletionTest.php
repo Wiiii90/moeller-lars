@@ -1,16 +1,17 @@
 <?php
 
-use App\Filament\Resources\MediaAssets\Pages\ListMediaAssets;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Filament\Resources\MediaAssets\Pages\ListMediaAssets;
+use App\Models\AdminActionReceipt;
+use App\Models\AdminNotification;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
+use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
-use App\Models\AdminNotification;
-use App\Models\AdminActionReceipt;
-use App\Models\AuditEvent;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -38,14 +39,14 @@ it('deletes an unreferenced file through the Files delete action', function (): 
         'media_asset_id' => $asset->id, 'variant_kind' => 'thumbnail',
         'storage_key' => 'variants/delete-me.webp', 'mime_type' => 'image/webp',
         'byte_size' => 4, 'sha256' => hash('sha256', 'delete-me-variant'),
-        'transform_profile' => 'public-v1', 'state' => 'available',
+        'state' => 'available',
         'width' => 10, 'height' => 5,
     ]);
     $disk = Storage::disk(config('media.disk'));
     $disk->put($asset->storage_key, 'Original fixture');
     $disk->put($variant->storage_key, 'Variant fixture');
     $receiptsBefore = AdminActionReceipt::query()->count();
-    expect(\Illuminate\Support\Facades\DB::table('committed.media_assets')->where('id', $asset->id)->exists())->toBeFalse();
+    expect(DB::table('committed.media_assets')->where('id', $asset->id)->exists())->toBeFalse();
     $auditsBefore = AuditEvent::query()->count();
     $notificationsBefore = AdminNotification::query()->count();
 
@@ -110,8 +111,10 @@ it('batch deletion removes selected file usages before deleting the assets', fun
         ->and(ArtworkMedia::query()->where('media_asset_id', $referenced->id)->exists())->toBeFalse()
         ->and(AuditEvent::query()->where('action', 'media.deleted')->whereIn('entity_id', [$deletable->id, $referenced->id])->count())->toBe(2)
         ->and(AuditEvent::query()->where('action', 'artwork.media_reference_removed')->where('entity_id', $artwork->id)->count())->toBe(1)
-        ->and(AuditEvent::query()->where('action', 'artwork.updated')->where('entity_id', $artwork->id)->count())->toBe(1)
-        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 4)
+        ->and($artwork->fresh()->artwork_category_id)->toBe($category->id)
+        ->and($artwork->fresh()->state)->toBe('draft')
+        ->and(AuditEvent::query()->where('action', 'artwork.updated')->where('entity_id', $artwork->id)->count())->toBe(0)
+        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 3)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1)
         ->and(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
 
@@ -121,6 +124,6 @@ it('batch deletion removes selected file usages before deleting the assets', fun
         ->assertSet('selectedAssets', [])
         ->assertNotDispatched('admin-header-notification');
 
-    expect(AuditEvent::query()->count())->toBe($auditsBefore + 4)
+    expect(AuditEvent::query()->count())->toBe($auditsBefore + 3)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });

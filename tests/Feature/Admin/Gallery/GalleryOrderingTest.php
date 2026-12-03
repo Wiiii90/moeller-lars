@@ -2,13 +2,16 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\AdminNotification;
 use App\Models\Artwork;
 use App\Models\AuditEvent;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -16,8 +19,8 @@ require_once __DIR__.'/GalleryFixtures.php';
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
-    \Filament\Facades\Filament::setCurrentPanel('admin');
-    \Filament\Facades\Filament::bootCurrentPanel();
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
     galleryFixtureUnavailableAnalytics();
 });
 
@@ -26,30 +29,41 @@ function galleryOrderState(): array
     return Artwork::query()->orderBy('id')->get(['id', 'artwork_category_id', 'position'])->toArray();
 }
 
-it('orders newly created Manual Gallery Artworks first and leaves older records in relative order', function (): void {
+it('applies the selected add placement without losing the relative order of existing Artworks', function (string $placement, string $mode, int $expectedIndex, string $expectedMode, ?int $position): void {
     $gallery = galleryFixtureCategory();
-    $first = galleryFixtureArtwork($gallery, ['position' => 0]);
-    $second = galleryFixtureArtwork($gallery, ['position' => 1]);
+    $gallery->update(['add_placement' => $placement, 'sort_mode' => $mode]);
+    $first = galleryFixtureArtwork($gallery, ['position' => 0, 'year' => 2020]);
+    $second = galleryFixtureArtwork($gallery, ['position' => 1, 'year' => 2025]);
+    $previous = GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery)->pluck('id')->all();
 
-    $created = app(\App\Domain\Artwork\ArtworkDraftService::class)->create([
+    $created = app(ArtworkDraftService::class)->create([
         'artwork_category_id' => $gallery->getKey(),
         'title' => 'Newest Gallery addition',
         'slug' => 'newest-gallery-addition',
-        'work_date' => null,
+        'year' => 2022,
+        ...($position === null ? [] : ['position' => $position]),
     ]);
 
-    expect(Artwork::query()->where('artwork_category_id', $gallery->getKey())
-        ->orderBy('position')->pluck('id')->all())
-        ->toBe([$created->getKey(), $first->getKey(), $second->getKey()]);
-});
+    $expected = $previous;
+    array_splice($expected, $expectedIndex, 0, [$created->id]);
+    expect(GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery->fresh())->pluck('id')->all())->toBe($expected)
+        ->and($gallery->fresh()->sort_mode)->toBe($expectedMode)
+        ->and($gallery->fresh()->add_placement)->toBe($placement);
+})->with([
+    'follow Manual' => ['follow', 'manual', 0, 'manual', null],
+    'follow newest by date' => ['follow', 'newest', 1, 'newest', null],
+    'always first overrides date sorting' => ['first', 'newest', 0, 'manual', null],
+    'always last overrides date sorting' => ['last', 'newest', 2, 'manual', null],
+    'explicit Position overrides automatic placement' => ['first', 'newest', 1, 'manual', 2],
+]);
 
 it('applies date sorting consistently without overwriting manual positions', function (): void {
     $gallery = galleryFixtureCategory();
-    $older = galleryFixtureArtwork($gallery, ['position' => 0, 'work_year' => 2023, 'work_date' => '2023-01-01']);
-    $newer = galleryFixtureArtwork($gallery, ['position' => 1, 'work_year' => 2026, 'work_date' => '2026-10-02']);
+    $older = galleryFixtureArtwork($gallery, ['position' => 0, 'year' => 2023, 'month' => 1, 'day' => 1]);
+    $newer = galleryFixtureArtwork($gallery, ['position' => 1, 'year' => 2026, 'month' => 10, 'day' => 2]);
     $gallery->forceFill(['sort_mode' => 'newest'])->save();
 
-    $ids = \App\Domain\Artwork\GalleryPresentation::orderArtworks(
+    $ids = GalleryPresentation::orderArtworks(
         Artwork::query()->where('artwork_category_id', $gallery->getKey()),
         $gallery->fresh(),
     )->pluck('id')->all();

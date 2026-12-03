@@ -7,10 +7,10 @@
 @import './admin/data-workspace.css';
 @import './admin/controls.css';
 @import './admin/dialog-contract.css';
-@import './admin/dialog-interactions.css';
 @import './admin/table-contract.css';
 @import './admin/six-cell-contract.css';
 @import './admin/stage.css';
+@import './admin/live-preview.css';
 @import './admin/typography.css';
 @import './admin/analytics.css';
 @import './admin/activity.css';
@@ -21,7 +21,7 @@
 @import './admin/gallery.css';
 @import './admin/journal.css';
 @import './admin/custom-page.css';
-@import './admin/home.css';
+@import './admin/gallery-hero.css';
 @import './admin/general.css';
 @import './admin/general-interactions.css';
 @import './admin/auth.css';

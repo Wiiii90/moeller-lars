@@ -222,11 +222,11 @@
 
                     <div class="activity-publication__staged">
                         <span>{{ __('Pending changes') }}</span>
-                        <strong>{{ number_format($publicationContext['staged']) }}</strong>
+                        <strong>{{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['staged']) }}</strong>
                         <small>
                             Working state compared with the current live snapshot
                             @if ($publicationContext['current_activities'] > 0)
-                                · {{ number_format($publicationContext['current_activities']) }} current activities
+                                · {{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['current_activities']) }} current activities
                             @endif
                         </small>
                     </div>
@@ -238,13 +238,13 @@
                                 <article>
                                     <div>
                                         <strong>{{ $group['area'] }}</strong>
-                                        <span>{{ number_format($group['count']) }}</span>
+                                        <span>{{ \App\Domain\Content\RegionalFormats::adminNumber($group['count']) }}</span>
                                     </div>
                                     <small>{{ $group['entity'] }}</small>
                                 </article>
                             @endforeach
                             @if ($hiddenPublicationGroups > 0)
-                                <small>+ {{ number_format($hiddenPublicationGroups) }} more group{{ $hiddenPublicationGroups === 1 ? '' : 's' }}</small>
+                                <small>+ {{ \App\Domain\Content\RegionalFormats::adminNumber($hiddenPublicationGroups) }} more group{{ $hiddenPublicationGroups === 1 ? '' : 's' }}</small>
                             @endif
                         </div>
                     @endif
@@ -261,7 +261,7 @@
                         <div class="activity-publication__latest">
                             <span>{{ __('Current live version') }}</span>
                             <strong>{{ $liveCommit['short_hash'] ?? '#'.$liveCommit['id'] }} · {{ $liveCommit['when'] }}</strong>
-                            <small>{{ number_format($liveCommit['change_count']) }} changes · {{ $liveCommit['timestamp'] }}</small>
+                            <small>{{ \App\Domain\Content\RegionalFormats::adminNumber($liveCommit['change_count']) }} changes · {{ $liveCommit['timestamp'] }}</small>
                             <p title="{{ $liveCommit['message'] ?? 'No commit message' }}">{{ $liveCommit['message'] ?? 'No commit message' }}</p>
                         </div>
                     @else
@@ -353,10 +353,12 @@
                     <x-slot:reset>
                         <div class="admin-data-control-group activity-control--reset">
                             <span class="admin-data-control-label">{{ __('Filter') }}</span>
-                            <a class="admin-action admin-action--with-icon" href="{{ $resetUrl }}" wire:navigate aria-label="Clear activity filters">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Clear->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Clear') }}</span>
-                            </a>
+                            <x-admin.clear-filters
+                                :href="$resetUrl"
+                                wire:navigate
+                                aria-label="Clear activity filters"
+                                :disabled="trim($search) === '' && $areaFilter === '' && $familyFilter === '' && $dateFilter === '' && $hourFilter === ''"
+                            />
                         </div>
                     </x-slot:reset>
 
@@ -497,9 +499,73 @@
                             </th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @forelse ($activity as $event)
-                            <tr class="{{ in_array((int) $event['id'], $selectedActivityIds, true) ? 'is-selected' : '' }}">
+                    @forelse ($activityGroups as $group)
+                        @php
+                            $members = $group['items'];
+                            $first = $members[0];
+                            $isGroup = count($members) > 1;
+                            $memberIds = array_map(static fn (array $event): int => (int) $event['id'], $members);
+                            $allSelected = count(array_intersect($memberIds, $selectedActivityIds)) === count($memberIds);
+                        @endphp
+                        <tbody wire:key="activity-group-{{ $group['key'] }}" x-data="{ expanded: false }">
+                            @if ($isGroup)
+                                <tr @class(['activity-group-row', 'is-selected' => $allSelected])>
+                                    <td class="activity-change-cell">
+                                        <button class="admin-dashboard__group-toggle" type="button"
+                                            x-on:click="expanded = ! expanded"
+                                            x-bind:aria-expanded="expanded.toString()"
+                                            aria-label="Expand or collapse {{ count($members) }} activity changes in {{ $first['target'] }}">
+                                            <x-filament::icon icon="heroicon-m-chevron-right" class="admin-dashboard__group-chevron" />
+                                            <strong>{{ $first['edit_group_title'] }}</strong>
+                                            <span class="admin-dashboard__group-count">{{ count($members) }}</span>
+                                        </button>
+                                    </td>
+                                    <td class="activity-who-cell activity-col--who admin-table__yield--compact"><strong>{{ $first['actor'] }}</strong></td>
+                                    <td class="activity-when-cell activity-col--when">
+                                        <time title="{{ $first['timestamp'] }}">{{ $first['when'] }}</time>
+                                        <small>{{ $first['timestamp'] }}</small>
+                                    </td>
+                                    <td class="activity-target-cell activity-col--target"><strong>{{ $first['target'] }}</strong></td>
+                                    <td class="activity-area-cell activity-col--area admin-table__yield--minimal"><span>{{ $first['area'] }}</span></td>
+                                    <td class="activity-type-cell activity-col--type admin-table__yield--minimal"><span>{{ $first['type'] }}</span></td>
+                                    <td class="activity-publication-cell activity-col--publication admin-table__yield--compact">
+                                        <span class="admin-status">{{ __('Staged') }}</span>
+                                    </td>
+                                    <td class="admin-table__actions activity-actions-cell">
+                                        <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--two-static activity-row-actions">
+                                            <button class="admin-action" type="button"
+                                                x-on:click="expanded = ! expanded"
+                                                x-bind:aria-expanded="expanded.toString()">
+                                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Details->mini()" class="admin-action__icon" />
+                                                <span class="admin-action__label">{{ __('Details') }}</span>
+                                            </button>
+                                            <button class="admin-action" type="button" disabled aria-label="Undo individual changes after expanding the group">
+                                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Undo->mini()" class="admin-action__icon" />
+                                                <span class="admin-action__label">{{ __('Undo') }}</span>
+                                            </button>
+                                        </x-admin.toolbar>
+                                    </td>
+                                    <td class="admin-table__selection admin-table__selection--trailing">
+                                        <input type="checkbox"
+                                            aria-label="Toggle selection for {{ count($members) }} grouped activity events"
+                                            x-data="{}"
+                                            wire:click.prevent='toggleVisibleActivitySelection(@json($memberIds))'
+                                            x-effect="
+                                                const ids = @js($memberIds);
+                                                const selected = $wire.selectedActivityIds.map(Number);
+                                                const count = ids.filter((id) => selected.includes(id)).length;
+                                                $el.checked = count === ids.length;
+                                                $el.indeterminate = count > 0 && count < ids.length;
+                                                $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
+                                            ">
+                                    </td>
+                                </tr>
+                            @endif
+                            @foreach ($members as $event)
+                                <tr
+                                    @class(['activity-group-member' => $isGroup, 'is-selected' => in_array((int) $event['id'], $selectedActivityIds, true)])
+                                    @if ($isGroup) x-show="expanded" x-cloak @endif
+                                >
                                 <td class="activity-change-cell" title="{{ $event['change'] }}{{ $event['details'] ? ': '.$event['details'] : '' }}">
                                     <strong>{{ $event['change'] }}</strong>
                                     <small class="admin-responsive-meta">{{ $event['actor'] }} · {{ ucfirst($event['publication_status']) }}</small>
@@ -557,20 +623,23 @@
                                     >
                                 </td>
                             </tr>
-                        @empty
+                            @endforeach
+                        </tbody>
+                    @empty
+                        <tbody>
                             <tr>
                                 <td class="admin-table__empty-cell" colspan="9">
                                     @if ($activitySourceExists)
-                                        <x-admin.empty-state title="No matching activity" minimal>
-                                            <x-slot:actions><a class="admin-action" href="{{ $resetUrl }}" wire:navigate>{{ __('Clear filters') }}</a></x-slot:actions>
+                                        <x-admin.empty-state title="No matches" minimal>
+                                            <x-slot:actions><x-admin.clear-filters :href="$resetUrl" wire:navigate label="Clear filters" /></x-slot:actions>
                                         </x-admin.empty-state>
                                     @else
-                                        <x-admin.empty-state title="No activity yet" minimal />
+                                        <x-admin.empty-state title="Empty" minimal />
                                     @endif
                                 </td>
                             </tr>
-                        @endforelse
-                    </tbody>
+                        </tbody>
+                    @endforelse
                 </table>
             </x-admin.table>
 
@@ -656,7 +725,7 @@
                                     <span class="admin-status {{ $commit['restorable'] ? 'is-published' : '' }}">
                                         {{ $commit['restorable'] ? 'Restorable' : ($commit['legacy'] ? 'Metadata only' : 'Schema changed') }}
                                     </span>
-                                    <small>{{ number_format($commit['change_count']) }} changes · {{ number_format($commit['activity_count']) }} activities</small>
+                                    <small>{{ \App\Domain\Content\RegionalFormats::adminNumber($commit['change_count']) }} changes · {{ \App\Domain\Content\RegionalFormats::adminNumber($commit['activity_count']) }} activities</small>
                                 </td>
                                 <td class="admin-table__actions activity-actions-cell">
                                     <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--three-static activity-row-actions">
@@ -709,11 +778,11 @@
                             <tr>
                                 <td class="admin-table__empty-cell" colspan="7">
                                     @if ($activitySourceExists)
-                                        <x-admin.empty-state title="No matching commits" minimal>
-                                            <x-slot:actions><a class="admin-action" href="{{ $resetUrl }}" wire:navigate>{{ __('Clear filters') }}</a></x-slot:actions>
+                                        <x-admin.empty-state title="No matches" minimal>
+                                            <x-slot:actions><x-admin.clear-filters :href="$resetUrl" wire:navigate label="Clear filters" /></x-slot:actions>
                                         </x-admin.empty-state>
                                     @else
-                                        <x-admin.empty-state title="No commits yet" minimal />
+                                        <x-admin.empty-state title="Empty" minimal />
                                     @endif
                                 </td>
                             </tr>

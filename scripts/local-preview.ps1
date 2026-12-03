@@ -8,6 +8,10 @@ $Changes = git status --porcelain
 if ($LASTEXITCODE) { throw 'Git-Status fehlgeschlagen.' }
 if ($Changes) { throw 'Lokale Git-Aenderungen vorhanden. Erst committen, stashen oder verwerfen.' }
 
+# The script is parsed before execution. If Git updates this script itself,
+# restart from the new file rather than continuing the stale in-memory code.
+$OriginalScriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
+
 git switch dev
 if ($LASTEXITCODE) { throw 'git switch fehlgeschlagen.' }
 
@@ -22,6 +26,13 @@ foreach ($Attempt in 1..4) {
 git merge --ff-only FETCH_HEAD
 if ($LASTEXITCODE) { throw 'Git-Fast-Forward fehlgeschlagen.' }
 
+$UpdatedScriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
+if ($UpdatedScriptHash -ne $OriginalScriptHash) {
+    Write-Host 'Preview script was updated; restarting the current version.'
+    & $PSCommandPath
+    return
+}
+
 $env:APP_GIT_SHA = (git rev-parse HEAD).Trim()
 if ($LASTEXITCODE) { throw 'Git SHA konnte nicht gelesen werden.' }
 
@@ -31,16 +42,66 @@ if (-not (Test-Path $AnalyticsDemo)) { throw "Lokale Analytics-Demo fehlt: $Anal
 # Never let a local Vite dev-server marker leak into the frozen preview image.
 Remove-Item 'public\hot' -Force -ErrorAction SilentlyContinue
 
-Write-Host "[2/3] Preview-Image bauen ($($env:APP_GIT_SHA.Substring(0, 7)))"
-docker compose build preview
-if ($LASTEXITCODE) { throw 'Lokaler Preview-Build fehlgeschlagen. Alter Preview-Container bleibt unangetastet.' }
+# Compile the costly PHP system extensions once per base recipe/config revision.
+# The tagged Docker image survives normal BuildKit cache eviction. Release builds
+# still use the same canonical php-base-build stage from Dockerfile.
+$DockerfileSource = Get-Content -LiteralPath 'Dockerfile' -Raw
+$BaseRecipe = [regex]::Match(
+    $DockerfileSource,
+    '(?ms)^FROM [^\r\n]+ AS php-base-build[ \t]*\r?\n.*?(?=^FROM \$\{PHP_BASE_IMAGE\} AS php-base[ \t]*$)'
+)
+if (-not $BaseRecipe.Success) { throw 'Cannot locate the canonical PHP base recipe in Dockerfile.' }
+
+$BaseFingerprintInput = $BaseRecipe.Value
+foreach ($ConfigPath in @('docker/php-runtime.ini', 'docker/apache-mpm.conf')) {
+    $BaseFingerprintInput += "`n$ConfigPath=$((Get-FileHash -LiteralPath $ConfigPath -Algorithm SHA256).Hash)"
+}
+$Hasher = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $FingerprintBytes = [System.Text.Encoding]::UTF8.GetBytes($BaseFingerprintInput)
+    $BaseFingerprint = ([BitConverter]::ToString($Hasher.ComputeHash($FingerprintBytes))).Replace('-', '').ToLowerInvariant()
+} finally {
+    $Hasher.Dispose()
+}
+$LocalBaseImage = "moeller-lars-local-php-base:$($BaseFingerprint.Substring(0, 20))"
+
+docker image inspect $LocalBaseImage *> $null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host '[2/3] Building changed PHP system base (retained for subsequent previews)'
+    docker build --file Dockerfile --target php-base-build --tag $LocalBaseImage .
+    if ($LASTEXITCODE) { throw 'PHP base build failed. Existing preview container remains untouched.' }
+} else {
+    Write-Host "[2/3] Reusing prepared PHP system base: $LocalBaseImage"
+}
+
+Write-Host "Building application preview ($($env:APP_GIT_SHA.Substring(0, 7)))"
+$PreviousBaseImage = $env:PHP_BASE_IMAGE
+try {
+    $env:PHP_BASE_IMAGE = $LocalBaseImage
+    docker compose build preview
+    if ($LASTEXITCODE) { throw 'Application preview build failed. Existing preview container remains untouched.' }
+} finally {
+    if ($null -eq $PreviousBaseImage) {
+        Remove-Item Env:PHP_BASE_IMAGE -ErrorAction SilentlyContinue
+    } else {
+        $env:PHP_BASE_IMAGE = $PreviousBaseImage
+    }
+}
 
 docker volume create moeller-lars_postgres_data | Out-Null
 if ($LASTEXITCODE) { throw 'Lokales PostgreSQL-Volume konnte nicht bereitgestellt werden.' }
 
-Write-Host '[3/3] Preview starten und Analytics laden'
+Write-Host '[3/3] Starting application preview and media-rights worker'
 docker compose up -d --no-build --wait preview
-if ($LASTEXITCODE) { throw 'Lokaler Preview-Container konnte nicht gestartet werden.' }
+if ($LASTEXITCODE) { throw 'Application preview failed to start.' }
+
+docker compose up -d --no-build media-rights-worker
+if ($LASTEXITCODE) { throw 'Lokaler Bildrechte-Worker konnte nicht gestartet werden.' }
+
+$WorkerStatus = docker inspect --format '{{.State.Status}}' moeller-lars-local-rights-worker
+if ($LASTEXITCODE -ne 0 -or $WorkerStatus -ne 'running') {
+    throw 'Lokaler Bildrechte-Worker laeuft nicht. Docker-Logs pruefen.'
+}
 
 docker cp $AnalyticsDemo moeller-lars-local-web:/var/www/html/storage/app/analytics-demo.php
 if ($LASTEXITCODE) { throw 'Lokale Analytics-Demo konnte nicht in den Preview-Container kopiert werden.' }

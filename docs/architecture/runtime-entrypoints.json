@@ -1,0 +1,298 @@
+{
+  "format": "http-entrypoints-v1",
+  "source_code_ref": "9cae29e7bc01b17877781331568f28942163dd6c",
+  "scope": "32 literal GET/POST declarations in routes/web.php, including the public CSP asset closure, protected Preview and authenticated resumable Admin uploads; excludes dynamically registered Filament/package routes.",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "controller": "PublicHomeController",
+      "action": "show",
+      "group": "public-baseline",
+      "source": "routes/web.php",
+      "line": 18
+    },
+    {
+      "method": "POST",
+      "path": "/contact",
+      "controller": "PublicContactController",
+      "action": "submit",
+      "group": "public-baseline",
+      "source": "routes/web.php",
+      "line": 19
+    },
+    {
+      "method": "GET",
+      "path": "/sitemap.xml",
+      "controller": "PublicSeoController",
+      "action": "sitemap",
+      "group": "public-baseline",
+      "source": "routes/web.php",
+      "line": 22
+    },
+    {
+      "method": "GET",
+      "path": "/robots.txt",
+      "controller": "PublicSeoController",
+      "action": "robots",
+      "group": "public-baseline",
+      "source": "routes/web.php",
+      "line": 23
+    },
+    {
+      "method": "GET",
+      "path": "/.well-known/tdmrep.json",
+      "controller": "PublicSeoController",
+      "action": "tdmReservation",
+      "group": "public-baseline",
+      "source": "routes/web.php",
+      "line": 24
+    },
+    {
+      "method": "GET",
+      "path": "/site-assets/livewire-csp.js",
+      "controller": null,
+      "action": null,
+      "handler_kind": "closure",
+      "handler": "Livewire\\Mechanisms\\FrontendAssets\\FrontendAssets::returnJavaScriptAsFile",
+      "route_name": "public.livewire.csp",
+      "group": "public-asset",
+      "source": "routes/web.php",
+      "line": 29
+    },
+    {
+      "method": "GET",
+      "path": "/preview/",
+      "controller": "PublicHomeController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 47
+    },
+    {
+      "method": "GET",
+      "path": "/preview/media/original/{mediaAsset}/{revision?}",
+      "controller": "AdminMediaController",
+      "action": "original",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 48
+    },
+    {
+      "method": "GET",
+      "path": "/preview/media/variant/{mediaVariant}/{revision?}",
+      "controller": "AdminMediaController",
+      "action": "variant",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 49
+    },
+    {
+      "method": "GET",
+      "path": "/preview/gallery-stage/{gallery}/{token}",
+      "controller": "StagedArtworkPreviewController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 51
+    },
+    {
+      "method": "GET",
+      "path": "/preview/journal-stage/{section}/{token}",
+      "controller": "StagedJournalPreviewController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 53
+    },
+    {
+      "method": "GET",
+      "path": "/preview/custom-page-stage/{section}/{token}",
+      "controller": "PublicSiteSectionController",
+      "action": "stagedCustomPage",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 55
+    },
+    {
+      "method": "GET",
+      "path": "/preview/artworks/{slug}",
+      "controller": "PublicArtworkController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 57
+    },
+    {
+      "method": "GET",
+      "path": "/preview/journal-entries/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "homeJournalEntry",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 58
+    },
+    {
+      "method": "GET",
+      "path": "/preview/{section}/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "journalEntry",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 61
+    },
+    {
+      "method": "GET",
+      "path": "/preview/{section}",
+      "controller": "PublicSiteSectionController",
+      "action": "show",
+      "group": "artist-preview",
+      "source": "routes/web.php",
+      "line": 64
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/start",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "start",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 75
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/failure",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "reportFailure",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 76
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/chunk",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "chunk",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 78
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/finish",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "finish",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 80
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-upload/{id}/status",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "status",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 82
+    },
+    {
+      "method": "POST",
+      "path": "/admin/media-upload/{id}/cancel",
+      "controller": "AdminResumableMediaUploadController",
+      "action": "cancel",
+      "group": "admin-upload",
+      "source": "routes/web.php",
+      "line": 84
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-preview/original/{mediaAsset}",
+      "controller": "AdminMediaController",
+      "action": "original",
+      "group": "admin-media",
+      "source": "routes/web.php",
+      "line": 88
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-preview/variant/{mediaVariant}",
+      "controller": "AdminMediaController",
+      "action": "variant",
+      "group": "admin-media",
+      "source": "routes/web.php",
+      "line": 90
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-download/original/{mediaAsset}",
+      "controller": "AdminMediaController",
+      "action": "download",
+      "group": "admin-media",
+      "source": "routes/web.php",
+      "line": 92
+    },
+    {
+      "method": "GET",
+      "path": "/admin/media-download/selected",
+      "controller": "AdminMediaController",
+      "action": "downloadSelected",
+      "group": "admin-media",
+      "source": "routes/web.php",
+      "line": 94
+    },
+    {
+      "method": "GET",
+      "path": "/media/original/{mediaAsset}/{revision?}",
+      "controller": "PublicMediaController",
+      "action": "original",
+      "group": "public-media",
+      "source": "routes/web.php",
+      "line": 97
+    },
+    {
+      "method": "GET",
+      "path": "/media/variant/{mediaVariant}/{revision?}",
+      "controller": "PublicMediaController",
+      "action": "variant",
+      "group": "public-media",
+      "source": "routes/web.php",
+      "line": 98
+    },
+    {
+      "method": "GET",
+      "path": "/artworks/{slug}",
+      "controller": "PublicArtworkController",
+      "action": "show",
+      "group": "public-content",
+      "source": "routes/web.php",
+      "line": 102
+    },
+    {
+      "method": "GET",
+      "path": "/journal-entries/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "homeJournalEntry",
+      "group": "public-content",
+      "source": "routes/web.php",
+      "line": 103
+    },
+    {
+      "method": "GET",
+      "path": "/{section}/{slug}",
+      "controller": "PublicSiteSectionController",
+      "action": "journalEntry",
+      "group": "public-content",
+      "source": "routes/web.php",
+      "line": 106
+    },
+    {
+      "method": "GET",
+      "path": "/{section}",
+      "controller": "PublicSiteSectionController",
+      "action": "show",
+      "group": "public-content",
+      "source": "routes/web.php",
+      "line": 109
+    }
+  ]
+}

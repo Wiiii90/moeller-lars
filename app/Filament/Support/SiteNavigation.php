@@ -2,8 +2,7 @@
 
 namespace App\Filament\Support;
 
-use App\Domain\Content\HomePresentationResolver;
-use App\Domain\Content\SiteSectionType;
+use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -14,7 +13,6 @@ final class SiteNavigation
 {
     public function __construct(
         private readonly SiteNodePresentation $presentation,
-        private readonly HomePresentationResolver $home,
     ) {}
 
     /** @return array<NavigationItem> */
@@ -26,10 +24,6 @@ final class SiteNavigation
         // remain accessible here immediately after their Pages mutation.
         $sections = SiteSection::query()
             ->with('customPageSetting')
-            ->when(
-                $this->home->skipEnabled(),
-                static fn ($query) => $query->where('type', '<>', SiteSectionType::Home->value),
-            )
             ->orderBy('position')
             ->orderBy('id')
             ->get();
@@ -43,10 +37,24 @@ final class SiteNavigation
             }
         }
 
+        // The module's Page is a real SiteSection, so the existing Admin
+        // navigation hierarchy is the single source of its editor position.
+        // Only component-owned child Pages use dotted connector geometry.
+        $componentPageIds = [];
+        foreach ($sections as $owner) {
+            $settings = $owner->getRelationValue('customPageSetting');
+            if (! $settings instanceof CustomPageSetting) {
+                continue;
+            }
+            foreach ($settings->componentPageIds() as $id) {
+                $componentPageIds[$id] = (int) $owner->getKey();
+            }
+        }
+
         $items = [];
         foreach ($sections as $section) {
             if ($section->getAttribute('parent_id') === null) {
-                $items[] = $this->item($section, $childrenByParent, 0);
+                $items[] = $this->item($section, $childrenByParent, $componentPageIds, 0);
             }
         }
 
@@ -54,7 +62,7 @@ final class SiteNavigation
     }
 
     /** @param array<int, list<SiteSection>> $childrenByParent */
-    private function item(SiteSection $section, array $childrenByParent, int $depth): NavigationItem
+    private function item(SiteSection $section, array $childrenByParent, array $componentPageIds, int $depth): NavigationItem
     {
         $type = $section->nodeType();
         $label = trim((string) ($section->getAttribute('navigation_label') ?: $section->getAttribute('title')));
@@ -63,19 +71,22 @@ final class SiteNavigation
 
         $item = NavigationItem::make($label)
             ->key('site-section-'.$section->getKey())
-            ->icon($this->presentation->icon($type))
+            ->icon($section->isHome() ? AdminIcon::Home : $this->presentation->icon($type))
             ->url($url)
             ->isActiveWhen(fn (): bool => $this->branchIsActive($section, $childrenByParent))
             ->extraAttributes([
                 'data-admin-site-section' => (string) $section->getKey(),
                 'data-admin-site-section-depth' => (string) $depth,
                 'data-admin-site-section-type' => $type->value,
+                'data-admin-component-page' => isset($componentPageIds[(int) $section->getKey()])
+                    && $componentPageIds[(int) $section->getKey()]
+                        === (int) $section->getAttribute('parent_id') ? 'true' : 'false',
                 'data-admin-tree-branch' => $children === [] ? 'false' : 'true',
             ]);
 
         if ($children !== []) {
             $item->childItems(array_map(
-                fn (SiteSection $child): NavigationItem => $this->item($child, $childrenByParent, $depth + 1),
+                fn (SiteSection $child): NavigationItem => $this->item($child, $childrenByParent, $componentPageIds, $depth + 1),
                 $children,
             ));
         }

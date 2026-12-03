@@ -23,15 +23,23 @@ final class PublicationConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (! getenv('CONCURRENCY_RUNTIME') || ! getenv('CONCURRENCY_DATABASE') || ! getenv('CONCURRENCY_USER') || ! getenv('CONCURRENCY_PORT')) {
-            self::markTestSkipped('Requires an explicitly provisioned, verified PostgreSQL 17 disposable concurrency runtime (TESTING_SKILL.md).');
+        if (getenv('CONCURRENCY_RUNTIME') === false) {
+            self::markTestSkipped('Requires the verified disposable runtime from tests/Support/RunPublicationConcurrency.ps1.');
         }
+        foreach (['CONCURRENCY_RUNTIME', 'CONCURRENCY_DATABASE', 'CONCURRENCY_USER', 'CONCURRENCY_PORT', 'CONCURRENCY_CLUSTER', 'DB_PASSWORD'] as $name) {
+            self::assertNotEmpty(getenv($name), 'Incomplete dedicated concurrency runtime: '.$name);
+        }
+        self::assertStringStartsWith('concurrency_', getenv('CONCURRENCY_DATABASE'));
+        self::assertSame(getenv('CONCURRENCY_DATABASE'), getenv('CONCURRENCY_USER'));
+        self::assertMatchesRegularExpression('/^[0-9]+$/D', getenv('CONCURRENCY_CLUSTER'));
         $this->observer = new PDO('pgsql:host=127.0.0.1;port='.getenv('CONCURRENCY_PORT').';dbname='.getenv('CONCURRENCY_DATABASE'), getenv('CONCURRENCY_USER'), getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $identity = $this->observer->query('SELECT current_database(), current_user, current_setting(\'server_version_num\')')->fetch(PDO::FETCH_NUM);
+        $identity = $this->observer->query('SELECT current_database(), current_user, current_setting(\'server_version_num\'), inet_server_port(), (SELECT system_identifier::text FROM pg_control_system())')->fetch(PDO::FETCH_NUM);
+        self::assertIsArray($identity);
         self::assertSame(getenv('CONCURRENCY_DATABASE'), $identity[0]);
-        self::assertStringStartsWith('concurrency_', $identity[0]);
         self::assertSame(getenv('CONCURRENCY_USER'), $identity[1]);
         self::assertSame(17, intdiv((int) $identity[2], 10000));
+        self::assertSame(5432, (int) $identity[3]);
+        self::assertSame(getenv('CONCURRENCY_CLUSTER'), $identity[4], 'Observer must be connected to the disposable cluster verified by the runner.');
     }
 
     protected function tearDown(): void
@@ -66,7 +74,9 @@ final class PublicationConcurrencyTest extends TestCase
     public function test_serial_outcomes_at_observed_database_lock_points(string $scenario, string $first, string $second, string $pause): void
     {
         $setup = $this->start(['operation' => 'prepare', 'scenario' => $scenario]);
-        $fixture = $this->read($setup, 'result')['fixture'];
+        $prepared = $this->read($setup, 'result');
+        self::assertTrue($prepared['ok'], json_encode($prepared, JSON_THROW_ON_ERROR));
+        $fixture = $prepared['fixture'];
         $auditBefore = $this->observer->query('SELECT id, row_to_json(audit_events)::text AS payload FROM audit_events ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
         $notificationIds = $this->observer->query('SELECT id FROM admin_notifications')->fetchAll(PDO::FETCH_COLUMN);
         $arguments = ['actor' => $fixture['actor'], 'receipt' => $fixture['receipt'], 'event' => $fixture['event']];
@@ -181,7 +191,9 @@ final class PublicationConcurrencyTest extends TestCase
     public function test_recovery_rollback_releases_waiting_commit_without_partial_state_and_allows_retry(string $operation): void
     {
         $setup = $this->start(['operation' => 'prepare', 'scenario' => 'media']);
-        $fixture = $this->read($setup, 'result')['fixture'];
+        $prepared = $this->read($setup, 'result');
+        self::assertTrue($prepared['ok'], json_encode($prepared, JSON_THROW_ON_ERROR));
+        $fixture = $prepared['fixture'];
         $before = $this->observer->query('SELECT id, row_to_json(audit_events)::text FROM audit_events ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR);
         $arguments = ['actor' => $fixture['actor'], 'target' => $fixture['target']];
         $restore = $this->start(['operation' => $operation, 'pause' => 'pg_advisory_xact_lock', 'fail_after_audit' => true, ...$arguments]);

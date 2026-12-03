@@ -25,11 +25,12 @@ final class MediaIptcXmpWriter
 
     /**
      * Build standard ExifTool XMP tags without inventing photographer/owner data.
-     * The caller must independently establish authority to reserve data mining.
+     * Every prepared public image copy carries the site-wide reservation against
+     * AI training and non-search text/data mining; this is not an ownership claim.
      *
      * @return array<string, string>
      */
-    public function tagsForAsset(MediaAsset $asset, bool $mayReserveDataMining = false): array
+    public function tagsForAsset(MediaAsset $asset): array
     {
         $facts = $this->rights->forAsset($asset);
         $tags = [];
@@ -61,9 +62,7 @@ final class MediaIptcXmpWriter
 
         // A license inquiry URL is not necessarily a legal Web Statement.
         // Only the public-page owner can provide a verified WebStatement URL.
-        if ($mayReserveDataMining) {
-            $tags['XMP-plus:DataMining'] = self::DATA_MINING_RESTRICTION;
-        }
+        $tags['XMP-plus:DataMining'] = self::DATA_MINING_RESTRICTION;
 
         return $tags;
     }
@@ -77,8 +76,7 @@ final class MediaIptcXmpWriter
         MediaAsset $asset,
         string $binary,
         string $originalPath,
-        string $stagedPath,
-        bool $mayReserveDataMining,
+        string $stagedPath
     ): void {
         $read = new Process([
             $binary, '-j', '-a', '-G1', '-s', '-n',
@@ -97,7 +95,7 @@ final class MediaIptcXmpWriter
             throw new RuntimeException('ExifTool did not return valid staged metadata.');
         }
 
-        foreach ($this->tagsForAsset($asset, $mayReserveDataMining) as $tag => $value) {
+        foreach ($this->tagsForAsset($asset) as $tag => $value) {
             $expected = $tag === 'XMP-plus:DataMining'
                 ? 'DMI-PROHIBITED-EXCEPTSEARCHENGINEINDEXING'
                 : $value;
@@ -118,9 +116,6 @@ final class MediaIptcXmpWriter
         if ($asset->getAttribute('copyright_notice_mode') === MediaAsset::COPYRIGHT_NONE
             && array_key_exists('XMP-dc:Rights', $actual)) {
             throw new RuntimeException('Original XMP rights conflict with explicit no-notice policy.');
-        }
-        if (! $mayReserveDataMining && array_key_exists('XMP-plus:DataMining', $actual)) {
-            throw new RuntimeException('Unapproved embedded data-mining reservation requires rights review.');
         }
 
         // ExifTool metadata updates must not remove or mutate color profiles.
@@ -162,11 +157,10 @@ final class MediaIptcXmpWriter
     public function stageCopy(
         MediaAsset $asset,
         string $originalPath,
-        string $stagedPath,
-        bool $mayReserveDataMining = false,
+        string $stagedPath
     ): array {
         return $this->stageSource(
-            $asset, $asset, $originalPath, $stagedPath, $mayReserveDataMining,
+            $asset, $asset, $originalPath, $stagedPath,
         );
     }
 
@@ -180,20 +174,16 @@ final class MediaIptcXmpWriter
         MediaAsset $asset,
         MediaVariant $variant,
         string $variantPath,
-        string $stagedPath,
-        bool $mayReserveDataMining = false,
+        string $stagedPath
     ): array {
         if (! is_numeric($asset->getKey())
             || (int) $variant->getAttribute('media_asset_id') !== (int) $asset->getKey()
-            || $variant->getAttribute('variant_kind') !== PublicMedia::THUMBNAIL_KIND
-            || $variant->getAttribute('transform_profile') !== PublicMedia::PUBLIC_TRANSFORM_PROFILE
-            || $variant->getAttribute('state') !== 'available'
-            || $variant->getAttribute('mime_type') !== 'image/webp') {
-            throw new RuntimeException('Only a matching available public-v1 WebP thumbnail may be staged.');
+            || ! MediaPreviewVariant::isImageThumbnail($variant)) {
+            throw new RuntimeException('Only the matching canonical WebP image thumbnail may be staged.');
         }
 
         return $this->stageSource(
-            $asset, $variant, $variantPath, $stagedPath, $mayReserveDataMining,
+            $asset, $variant, $variantPath, $stagedPath,
         );
     }
 
@@ -207,8 +197,7 @@ final class MediaIptcXmpWriter
         MediaAsset $asset,
         MediaAsset|MediaVariant $source,
         string $originalPath,
-        string $stagedPath,
-        bool $mayReserveDataMining,
+        string $stagedPath
     ): array {
         if (! is_file($originalPath) || ! is_readable($originalPath)
             || ! is_dir(dirname($stagedPath)) || ! is_writable(dirname($stagedPath))) {
@@ -270,7 +259,7 @@ final class MediaIptcXmpWriter
             ] as $privateTag) {
                 $args[] = '-'.$privateTag.'=';
             }
-            foreach ($this->tagsForAsset($asset, $mayReserveDataMining) as $tag => $value) {
+            foreach ($this->tagsForAsset($asset) as $tag => $value) {
                 $args[] = '-'.$tag.'='.$value;
             }
             $args[] = $stagedPath;
@@ -287,7 +276,6 @@ final class MediaIptcXmpWriter
                 $binary,
                 $originalPath,
                 $stagedPath,
-                $mayReserveDataMining,
             );
 
             $originalSize = @getimagesize($originalPath);

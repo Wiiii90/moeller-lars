@@ -3,11 +3,12 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Admin\AdminActionCatalog;
+use App\Domain\Admin\AdminActivityPresentation;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminUndoService;
-use App\Domain\Publication\PublicationService;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
 use App\Filament\Support\ActivityClockProjection;
 use App\Filament\Support\AdminActivityFeed;
@@ -329,8 +330,8 @@ final class Activity extends Page
 
         app(AdminNotifier::class)->notification(
             title: $undone > 0 ? 'Selected changes undone' : 'Undo unavailable',
-            body: number_format($undone).' change'.($undone === 1 ? '' : 's').' undone'
-                .($skipped > 0 ? ' · '.number_format($skipped).' skipped because Undo was unavailable.' : '.'),
+            body: RegionalFormats::adminNumber($undone).' change'.($undone === 1 ? '' : 's').' undone'
+                .($skipped > 0 ? ' · '.RegionalFormats::adminNumber($skipped).' skipped because Undo was unavailable.' : '.'),
             status: $undone > 0 ? 'success' : 'warning',
         );
     }
@@ -371,7 +372,7 @@ final class Activity extends Page
             return;
         }
 
-        $this->performRevertCurrentCommit();
+        $this->performRevertCurrentCommit($checkpointId);
         $this->selectedCommitIds = [];
     }
 
@@ -427,7 +428,7 @@ final class Activity extends Page
         app(AdminNotifier::class)->notification(
             title: $changed > 0 ? 'Staged changes reset' : 'Nothing staged',
             body: $changed > 0
-                ? number_format($changed).' working row'.($changed === 1 ? '' : 's').' restored from the current live version.'
+                ? RegionalFormats::adminNumber($changed).' working row'.($changed === 1 ? '' : 's').' restored from the current live version.'
                 : 'The working state already matches the current live version.',
             status: $changed > 0 ? 'success' : 'info',
         );
@@ -454,16 +455,17 @@ final class Activity extends Page
         $this->refreshWorkspaceSnapshot();
         app(AdminNotifier::class)->notification(
             title: 'Version restored to working state',
-            body: $checkpoint->shortHash().' is now staged with '.number_format($staged).' pending change'.($staged === 1 ? '' : 's').'.',
+            body: $checkpoint->shortHash().' is now staged with '.RegionalFormats::adminNumber($staged).' pending change'.($staged === 1 ? '' : 's').'.',
             status: 'success',
         );
     }
 
-    private function performRevertCurrentCommit(): void
+    private function performRevertCurrentCommit(int $confirmedCheckpointId): void
     {
         try {
             $result = app(PublicationVersionService::class)->stageRevertOfCurrent(
                 app(AdminAuditService::class)->requireActor(),
+                $confirmedCheckpointId,
             );
         } catch (ValidationException $exception) {
             $this->publicationWarning($exception, 'The current commit cannot be reverted safely.');
@@ -475,7 +477,7 @@ final class Activity extends Page
         $this->refreshWorkspaceSnapshot();
         app(AdminNotifier::class)->notification(
             title: 'Commit revert staged',
-            body: $result['reverted']->shortHash().' will be reversed by publishing the parent state '.$result['checkpoint']->shortHash().'. '.number_format($staged).' change'.($staged === 1 ? '' : 's').' staged.',
+            body: $result['reverted']->shortHash().' will be reversed by publishing the parent state '.$result['checkpoint']->shortHash().'. '.RegionalFormats::adminNumber($staged).' change'.($staged === 1 ? '' : 's').' staged.',
             status: 'success',
         );
     }
@@ -510,7 +512,6 @@ final class Activity extends Page
             heading: 'Reset changes?',
             description: 'The working state will be restored exactly to the current LIVE version. Activity history is preserved.',
             submitLabel: 'Reset',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -525,7 +526,6 @@ final class Activity extends Page
             heading: 'Undo changes?',
             description: 'Newer selected changes are undone first. Changes without a safe Undo receipt are skipped. Activity history remains available.',
             submitLabel: 'Undo',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -540,7 +540,6 @@ final class Activity extends Page
             heading: 'Restore version?',
             description: 'The selected version will replace all current staged work. The LIVE site will not change until you commit.',
             submitLabel: 'Restore',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -555,7 +554,6 @@ final class Activity extends Page
             heading: 'Revert commit?',
             description: 'Its parent version will replace all current staged work for review. Nothing is published until you commit.',
             submitLabel: 'Revert',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -566,7 +564,7 @@ final class Activity extends Page
                 ->label('Undo')
                 ->action(function (array $arguments): void {
                     $event = $this->activityDetails($arguments);
-                    $receiptId = is_array($event) && is_array($event['undo'] ?? null) && is_numeric($event['undo']['id'] ?? null)
+                    $receiptId = is_array($event['undo'] ?? null) && is_numeric($event['undo']['id'] ?? null)
                         ? (int) $event['undo']['id']
                         : 0;
 
@@ -582,12 +580,11 @@ final class Activity extends Page
             description: function (array $arguments): string {
                 $event = $this->activityDetails($arguments);
 
-                return is_array($event) && is_array($event['undo'] ?? null)
+                return is_array($event['undo'] ?? null)
                     ? (string) ($event['undo']['confirmation'] ?? 'Undo this change? Activity history remains available.')
                     : 'Undo this change? Activity history remains available.';
             },
             submitLabel: 'Undo',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -609,7 +606,6 @@ final class Activity extends Page
             heading: 'Restore version?',
             description: 'This replaces all current staged work with the selected version. The LIVE site will not change until you commit.',
             submitLabel: 'Restore',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -626,12 +622,11 @@ final class Activity extends Page
                         return;
                     }
 
-                    $this->performRevertCurrentCommit();
+                    $this->performRevertCurrentCommit((int) $commit['id']);
                 }),
             heading: 'Revert commit?',
             description: 'Its parent version will replace all current staged work for review. Nothing is published until you commit.',
             submitLabel: 'Revert',
-            icon: AdminIcon::Undo,
         );
     }
 
@@ -728,6 +723,7 @@ final class Activity extends Page
         return [
             'viewMode' => $viewMode,
             'activity' => $activity,
+            'activityGroups' => AdminActivityPresentation::adjacentGroups($activity, 'edit_group_key'),
             'paginator' => $paginator,
             'commits' => $commits,
             'commitPaginator' => $commitPaginator,
@@ -836,12 +832,12 @@ final class Activity extends Page
         };
 
         $workspaceMetrics = [
-            ['label' => 'Changes', 'value' => number_format($overview['total']), 'description' => 'Matching activity events'],
-            ['label' => 'Commits', 'value' => number_format((int) ($commitSummary->aggregate ?? 0)), 'description' => 'Matching published versions'],
-            ['label' => 'Committed changes', 'value' => number_format((int) ($commitSummary->changed_rows ?? 0)), 'description' => 'Rows in matching commits'],
-            ['label' => 'Active days', 'value' => number_format($overview['active_days']), 'description' => 'Days with matching activity'],
-            ['label' => 'Pending', 'value' => number_format((int) $publicationContext['staged']), 'description' => 'Working changes not LIVE yet'],
-            ['label' => 'Latest', 'value' => $latestAt?->diffForHumans() ?? '—', 'description' => $latestAt instanceof CarbonInterface ? RegionalFormats::adminDateTime($latestAt) : null ?? 'No matching activity'],
+            ['label' => 'Changes', 'value' => RegionalFormats::adminNumber($overview['total']), 'description' => 'Matching activity events'],
+            ['label' => 'Commits', 'value' => RegionalFormats::adminNumber((int) ($commitSummary->aggregate ?? 0)), 'description' => 'Matching published versions'],
+            ['label' => 'Committed changes', 'value' => RegionalFormats::adminNumber((int) ($commitSummary->changed_rows ?? 0)), 'description' => 'Rows in matching commits'],
+            ['label' => 'Active days', 'value' => RegionalFormats::adminNumber($overview['active_days']), 'description' => 'Days with matching activity'],
+            ['label' => 'Pending', 'value' => RegionalFormats::adminNumber((int) $publicationContext['staged']), 'description' => 'Working changes not LIVE yet'],
+            ['label' => 'Latest', 'value' => $latestAt?->diffForHumans() ?? '—', 'description' => $latestAt instanceof CarbonInterface ? RegionalFormats::adminDateTime($latestAt) : 'No matching activity'],
         ];
 
         $timeline = $this->timelinePresentation(
@@ -1116,10 +1112,8 @@ final class Activity extends Page
                 description: (string) $event['undo']['confirmation'],
                 submitLabel: 'Undo',
                 danger: false,
-                icon: AdminIcon::Undo,
             );
         }
-
 
         return $actions;
     }

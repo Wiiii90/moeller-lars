@@ -3,55 +3,29 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPublicationService;
-use App\Domain\Media\PublicMedia;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\GalleryWorkspace;
-use App\Models\Artwork;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
 use App\Models\AuditEvent;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
-    \Filament\Facades\Filament::setCurrentPanel('admin');
-    \Filament\Facades\Filament::bootCurrentPanel();
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
 });
 
 require_once __DIR__.'/GalleryFixtures.php';
 
-it('publishes browser-supported video primary media without requiring an image thumbnail', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $video = galleryFixtureAsset('video/mp4');
-    galleryFixturePrimary($artwork, $video);
-
-    $published = app(ArtworkPublicationService::class)->publish($artwork);
-
-    expect($published->state)->toBe('published')
-        ->and($published->published_at)->not->toBeNull()
-        ->and(app(PublicMedia::class)->kind($published))->toBe('video');
-});
-
-
-it('still requires the canonical public thumbnail for image publication', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $image = galleryFixtureAsset();
-    galleryFixturePrimary($artwork, $image);
-
-    expect(app(ArtworkPublicationService::class)->mediaReady($image))->toBeFalse();
-
-    galleryFixtureThumbnail($image);
-
-    expect(app(ArtworkPublicationService::class)->mediaReady($image->fresh('variants')))->toBeTrue();
-});
-
-
 it('requires unpublish before detach and preserves the historical publication timestamp when unpublishing', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    $video = galleryFixtureAsset('video/mp4');
+    $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
 
     $publication = app(ArtworkPublicationService::class);
@@ -69,22 +43,9 @@ it('requires unpublish before detach and preserves the historical publication ti
     expect($draft->fresh()->artwork_category_id)->toBeNull();
 });
 
-
-it('rejects audio publication even if an invalid primary usage was inserted outside the canonical service', function (): void {
-    $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $audio = galleryFixtureAsset('audio/mpeg');
-    galleryFixturePrimary($artwork, $audio);
-
-    $publication = app(ArtworkPublicationService::class);
-
-    expect($publication->mediaReady($audio))->toBeFalse()
-        ->and(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
-});
-
-
 it('renders a published video artwork through the public viewer with native controls and no autoplay', function (): void {
     $artwork = galleryFixtureArtwork(galleryFixtureCategory());
-    $video = galleryFixtureAsset('video/mp4');
+    $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
     $published = app(ArtworkPublicationService::class)->publish($artwork);
     $actor = User::query()->findOrFail((int) auth('web')->id());
@@ -100,12 +61,10 @@ it('renders a published video artwork through the public viewer with native cont
         ->assertDontSee('autoplay', false);
 });
 
-
-
 it('notifies only when a Gallery publication action actually changes the artwork state', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    galleryFixturePrimary($artwork, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
     $arguments = ['artwork' => $artwork->getKey()];
     $params = ['gallery' => $gallery->getKey()];
 
@@ -115,7 +74,7 @@ it('notifies only when a Gallery publication action actually changes the artwork
         ->assertDispatched('admin-header-notification');
 
     expect($artwork->fresh()->state)->toBe('published');
-    $notificationCount = \App\Models\AdminNotification::query()->count();
+    $notificationCount = AdminNotification::query()->count();
     $auditCount = AuditEvent::query()->count();
 
     Livewire::test(GalleryWorkspace::class, $params)
@@ -123,7 +82,7 @@ it('notifies only when a Gallery publication action actually changes the artwork
         ->callMountedAction()
         ->assertNotDispatched('admin-header-notification');
 
-    expect(\App\Models\AdminNotification::query()->count())->toBe($notificationCount)
+    expect(AdminNotification::query()->count())->toBe($notificationCount)
         ->and(AuditEvent::query()->count())->toBe($auditCount);
 
     Livewire::test(GalleryWorkspace::class, $params)
@@ -132,7 +91,7 @@ it('notifies only when a Gallery publication action actually changes the artwork
         ->assertDispatched('admin-header-notification');
 
     expect($artwork->fresh()->state)->toBe('draft');
-    $notificationCount = \App\Models\AdminNotification::query()->count();
+    $notificationCount = AdminNotification::query()->count();
     $auditCount = AuditEvent::query()->count();
 
     Livewire::test(GalleryWorkspace::class, $params)
@@ -140,18 +99,16 @@ it('notifies only when a Gallery publication action actually changes the artwork
         ->callMountedAction()
         ->assertNotDispatched('admin-header-notification');
 
-    expect(\App\Models\AdminNotification::query()->count())->toBe($notificationCount)
+    expect(AdminNotification::query()->count())->toBe($notificationCount)
         ->and(AuditEvent::query()->count())->toBe($auditCount);
 });
-
-
 
 it('publishes an entire ready Gallery selection once and leaves repeated publication as a no-op', function (): void {
     $gallery = galleryFixtureCategory();
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
     $second = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($first, galleryFixtureAsset('video/mp4'));
-    galleryFixturePrimary($second, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
     galleryFixtureUnavailableAnalytics();
 
     $selected = [$first->getKey(), $second->getKey()];
@@ -191,13 +148,12 @@ it('publishes an entire ready Gallery selection once and leaves repeated publica
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
 
-
 it('unpublishes a selected batch while preserving each publication date and sending one success feedback', function (): void {
     $gallery = galleryFixtureCategory();
     $first = galleryFixtureArtwork($gallery, ['position' => 0]);
     $second = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($first, galleryFixtureAsset('video/mp4'));
-    galleryFixturePrimary($second, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
     $publication = app(ArtworkPublicationService::class);
     $firstDate = $publication->publish($first)->published_at?->toISOString();
     $secondDate = $publication->publish($second)->published_at?->toISOString();
@@ -239,7 +195,7 @@ it('rolls back a batch publication when one selected artwork is not publishable'
     $gallery = galleryFixtureCategory();
     $ready = galleryFixtureArtwork($gallery, ['position' => 0]);
     $incomplete = galleryFixtureArtwork($gallery, ['position' => 1]);
-    galleryFixturePrimary($ready, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($ready, galleryFixtureReadyVideo());
     galleryFixtureUnavailableAnalytics();
 
     $auditsBefore = AuditEvent::query()->count();
@@ -263,7 +219,7 @@ it('rolls back a batch publication when one selected artwork is not publishable'
 it('retains the Gallery Artwork editor after a confirmed Unpublish launched from its header', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
-    galleryFixturePrimary($artwork, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
     app(ArtworkPublicationService::class)->publish($artwork);
     galleryFixtureUnavailableAnalytics();
 

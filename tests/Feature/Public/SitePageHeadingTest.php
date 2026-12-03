@@ -3,7 +3,6 @@
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionEditorialService;
-use App\Domain\Content\HomePresentationResolver;
 use App\Domain\Publication\PublicationService;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -37,7 +36,7 @@ it('supports inherited and overridden page headings without altering navigation 
     $section = $service->updatePlacement($section, 'published', null);
 
     $service->updatePageHeading($section, [
-        'content_heading_enabled' => true,
+        'content_heading_mode' => 'show',
         'content_heading_alignment' => 'center',
         'content_heading_divider' => 'dotted',
     ]);
@@ -64,9 +63,9 @@ it('supports inherited and overridden page headings without altering navigation 
         ->assertOk()
         ->assertSee('Current programme');
 
-    $service->updatePageHeading($section, ['content_heading_enabled' => false]);
+    $service->updatePageHeading($section, ['content_heading_mode' => 'inherit']);
     $this->get('/heading-test-custom')->assertOk()->assertSee('Current programme');
-    app(PublicationService::class)->commit($actor, 'Publish disabled heading');
+    app(PublicationService::class)->commit($actor, 'Publish inherited heading defaults');
     $this->get('/heading-test-custom')
         ->assertOk()
         ->assertDontSee('Current programme');
@@ -75,10 +74,10 @@ it('supports inherited and overridden page headings without altering navigation 
 it('validates heading controls and uses one schema for Pages and Home', function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
     $service = app(SiteSectionEditorialService::class);
-    $home = app(HomePresentationResolver::class)->settings()->siteSection;
+    $home = SiteSection::query()->where('is_home', true)->sole();
 
     $service->updatePageHeading($home, [
-        'content_heading_enabled' => true,
+        'content_heading_mode' => 'show',
         'content_heading_override' => 'Studio',
         'content_heading_alignment' => 'right',
         'content_heading_divider' => 'strong',

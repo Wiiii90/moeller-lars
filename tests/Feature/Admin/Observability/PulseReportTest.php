@@ -167,3 +167,27 @@ it('exports JSON from the console and rejects unsafe report bounds', function ()
         ->and(Artisan::call('pulse:report', ['--format' => 'xml']))->toBe(64)
         ->and(Artisan::call('pulse:report', ['--limit' => 101]))->toBe(64);
 });
+
+it('groups outgoing HTTP telemetry by dependency authority without retaining private URL data', function (string $url, string $expected): void {
+    $value = SlowOutgoingRequests::normalizeUrl($url);
+    $groups = config('pulse.recorders.'.SlowOutgoingRequests::class.'.groups');
+
+    // Apply the actual grouping contract used by Pulse's Groups concern.
+    foreach ($groups as $pattern => $replacement) {
+        $group = preg_replace($pattern, $replacement, $value, count: $matches);
+        expect($group)->not->toBeNull();
+        if ($matches > 0) {
+            expect($group)->toBe($expected);
+
+            return;
+        }
+    }
+
+    test()->fail('An outgoing URL had no privacy-safe group.');
+})->with([
+    ['https://dependency.example.test/path?token=private#fragment', 'dependency.example.test'],
+    ['https://dependency.example.test/different?email=private', 'dependency.example.test'],
+    ['http://user:password@dependency.example.test:8080/path?secret=private', 'dependency.example.test:8080'],
+    ['http://[2001:db8::1]:8080/path?token=private', '[2001:db8::1]:8080'],
+    ['/relative?token=private', 'unknown-host'],
+]);

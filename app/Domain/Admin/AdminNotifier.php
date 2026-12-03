@@ -35,65 +35,56 @@ final class AdminNotifier
         User|int|null $user = null,
         ?string $sourceId = null,
         array $context = [],
+        AdminNotificationActivity $activity = AdminNotificationActivity::Canonical,
     ): void {
         [$title, $body, $status] = $this->normalizeMessage($title, $body, $status);
         $recipientId = $this->recipientId($user);
 
-        if ($status === 'success') {
-            $activityMessages = $this->notificationContext->consumeRecorded();
+        $activityMessages = match ($activity) {
+            AdminNotificationActivity::Independent => [],
+            AdminNotificationActivity::ActionSummary => $this->notificationContext->consumeRecorded(),
+            AdminNotificationActivity::Canonical => $status === 'success'
+                ? $this->notificationContext->consumeRecorded()
+                : [],
+        };
 
-            if ($activityMessages !== []) {
-                $activityType = is_string($context['type'] ?? null) && trim((string) $context['type']) !== ''
-                    ? trim((string) $context['type'])
-                    : 'activity';
-
-                if (count($activityMessages) === 1) {
-                    // Preserve the canonical Activity presentation for one audit.
-                    $message = $activityMessages[0];
-                    $auditEventId = (int) $message['audit_event_id'];
-                    $this->recordAndSurface(
-                        recipientId: $recipientId,
-                        sourceId: 'activity:'.$auditEventId,
-                        title: (string) $message['change'],
-                        body: $message['details'] ?? null,
-                        status: 'success',
-                        context: [
-                            ...$context,
-                            'type' => $activityType,
-                            'audit_event_id' => $auditEventId,
-                        ],
-                    );
-                } else {
-                    // Multiple append-only audits still represent ONE submitted
-                    // editorial action. Link the action's single Notification to
-                    // the latest audit and retain the other references as context.
-                    $auditEventIds = array_map(
-                        static fn (array $message): int => (int) $message['audit_event_id'],
-                        $activityMessages,
-                    );
-                    $lastAuditEventId = $auditEventIds[count($auditEventIds) - 1];
-                    $this->recordAndSurface(
-                        recipientId: $recipientId,
-                        sourceId: $sourceId ?? 'activity:'.$lastAuditEventId,
-                        title: $title,
-                        body: $body,
-                        status: 'success',
-                        context: [
-                            ...$context,
-                            'type' => $activityType,
-                            'audit_event_id' => $lastAuditEventId,
-                            'metadata' => [
-                                ...(is_array($context['metadata'] ?? null) ? $context['metadata'] : []),
-                                'audit_event_ids' => $auditEventIds,
-                            ],
-                        ],
-                    );
-                }
-
-                return;
-            }
-        } else {
+        if ($activity === AdminNotificationActivity::Canonical && $status !== 'success') {
             $this->notificationContext->discard();
+        }
+
+        if ($activityMessages !== []) {
+            $auditEventIds = array_map(
+                static fn (array $message): int => (int) $message['audit_event_id'],
+                $activityMessages,
+            );
+            $lastAuditEventId = $auditEventIds[count($auditEventIds) - 1];
+            $activityType = is_string($context['type'] ?? null) && trim((string) $context['type']) !== ''
+                ? trim((string) $context['type'])
+                : 'activity';
+            $context = [
+                ...$context,
+                'type' => $activityType,
+                'audit_event_id' => $lastAuditEventId,
+            ];
+
+            if ($activity === AdminNotificationActivity::Canonical && count($activityMessages) === 1) {
+                // A single ordinary success uses its factual Activity title.
+                // Keep authored details if the Activity has no detail text.
+                $message = $activityMessages[0];
+                $sourceId = 'activity:'.$lastAuditEventId;
+                $title = $message['headline'];
+                $body = $message['details'] !== null && $message['details'] !== ''
+                    ? $message['details']
+                    : $body;
+            } else {
+                // A logical action can partially succeed or affect many
+                // objects. Preserve its authored outcome, severity and all IDs.
+                $sourceId ??= 'activity:'.$lastAuditEventId;
+                $context['metadata'] = [
+                    ...(is_array($context['metadata'] ?? null) ? $context['metadata'] : []),
+                    'audit_event_ids' => $auditEventIds,
+                ];
+            }
         }
 
         $this->recordAndSurface(

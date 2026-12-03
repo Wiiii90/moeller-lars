@@ -2,19 +2,26 @@
 
 namespace App\Filament\Pages;
 
-use App\Domain\Content\DividerVariant;
+use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceComponentActions;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceForms;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceLifecycle;
-use App\Filament\Pages\Concerns\CustomPageWorkspacePresentationHelpers;
 use App\Filament\Pages\Concerns\CustomPageWorkspaceProjectionState;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceSecondaryForms;
-use App\Filament\Pages\Concerns\CustomPageWorkspaceTargetHelpers;
-use Filament\Pages\Page;
-use Filament\Facades\Filament;
+use App\Filament\Pages\Concerns\CustomPageWorkspaceSelectedStage;
+use App\Filament\Support\ComponentEditorTypes;
+use App\Models\CustomPageSetting;
+use App\Models\SiteSection;
 use App\Models\User;
+use Filament\Facades\Filament;
+use Filament\Pages\Page;
+use Filament\Schemas\Schema;
 use Livewire\Attributes\Session;
 
+/**
+ * @property-read Schema $customStageNewForm
+ * @property-read Schema $customStageSelectedForm
+ * @property-read Schema $customStageSettingsForm
+ */
 final class CustomPageWorkspace extends Page
 {
     public static function canAccess(): bool
@@ -27,24 +34,15 @@ final class CustomPageWorkspace extends Page
     use CustomPageWorkspaceComponentActions;
     use CustomPageWorkspaceForms;
     use CustomPageWorkspaceLifecycle;
-    use CustomPageWorkspacePresentationHelpers;
     use CustomPageWorkspaceProjectionState;
-    use CustomPageWorkspaceSecondaryForms;
-    use CustomPageWorkspaceTargetHelpers;
+    use CustomPageWorkspaceSelectedStage;
 
     private const PAGE_SIZES = [25, 50, 100];
 
     private const DEFAULT_PAGE_SIZE = 25;
 
     /** @var array<string, string> */
-    private const COMPONENT_LABELS = [
-        'image' => 'Image / Video',
-        'text' => 'Rich Text',
-        'list' => 'List',
-        'divider' => 'Divider',
-        'contact' => 'Contact',
-        'legal_disclaimer' => 'Legal Disclaimer',
-    ];
+    private const COMPONENT_LABELS = ComponentEditorTypes::LABELS;
 
     /** @var array<string, string> */
     private const CONTACT_CHILD_LABELS = [
@@ -54,7 +52,7 @@ final class CustomPageWorkspace extends Page
     ];
 
     /** @var array<string, string> */
-    private const DIVIDER_LABELS = DividerVariant::LABELS;
+    private const DIVIDER_LABELS = ComponentEditorTypes::DIVIDER_LABELS;
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -74,6 +72,19 @@ final class CustomPageWorkspace extends Page
 
     public ?string $previewUrl = null;
 
+    public bool $customPreviewAutoFocus = true;
+
+    /** Unsaved New Stage form, built from the canonical component editor schema. */
+    public array $customStageNewData = [];
+
+    /** Immediate Custom Page preferences shared with the Settings dialog. */
+    public array $customStageSettingsData = [];
+
+    /** Keep the three editorial modes visible without duplicating table ordering. */
+    public string $customStagePanel = 'create';
+
+    public ?string $customPreviewFocusedTarget = null;
+
     /** @var array<string, mixed> */
     public array $analytics = [];
 
@@ -81,15 +92,12 @@ final class CustomPageWorkspace extends Page
     public array $componentTypeOptions = self::COMPONENT_LABELS;
 
     /** @var array<string, string> */
-    public array $dividerVariantOptions = self::DIVIDER_LABELS;
-
-    /** @var array<string, string> */
     public array $availableSocialPlatforms = [];
 
     /** @var list<array{label:string,value:string,description:string}> */
     public array $metrics = [];
 
-    /** @var list<array<string, mixed>> */
+    /** @var list<mixed> Client state validated before using the workspace projection. */
     public array $components = [];
 
     public int $unfilteredComponentCount = 0;
@@ -116,5 +124,21 @@ final class CustomPageWorkspace extends Page
         $title = trim($this->pageTitle);
 
         return $title !== '' ? $title : __('Custom Page');
+    }
+
+    private function section(): SiteSection
+    {
+        /** @var SiteSection $section */
+        $section = SiteSection::query()->whereKey($this->sectionId)->where('type', SiteSectionType::CustomPage->value)->firstOrFail();
+
+        return $section;
+    }
+
+    private function settings(): CustomPageSetting
+    {
+        /** @var CustomPageSetting $settings */
+        $settings = CustomPageSetting::query()->findOrFail($this->settingsId);
+
+        return $settings;
     }
 }

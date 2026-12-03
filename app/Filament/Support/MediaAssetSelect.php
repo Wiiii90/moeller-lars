@@ -3,22 +3,22 @@
 namespace App\Filament\Support;
 
 use App\Domain\Media\MediaIngestService;
+use App\Domain\Media\MediaPreviewVariant;
 use App\Filament\Support\Controls\AdminControl;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use Closure;
 use Filament\Forms\Components\Select;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 final class MediaAssetSelect
 {
+    public const PAGE_SIZE = 30;
+
+    private const INITIAL_PAGE_SIZE = 16;
+
     private const OPTION_LABEL_CACHE = 'admin.media_asset_select.option_labels';
-
-    private const INITIAL_PREVIEW_LIMIT = 24;
-
-    private const SEARCH_RESULT_LIMIT = 30;
 
     public static function make(
         string $name,
@@ -27,7 +27,7 @@ final class MediaAssetSelect
         bool $imagesOnly = false,
         bool $includeDimensions = true,
     ): Select {
-        return self::configure(Select::make($name), $label, $imagesOnly, $includeDimensions, visual: true)
+        return self::configure(MediaAssetPicker::make($name), $label, $imagesOnly, $includeDimensions, visual: true)
             ->relationship(
                 name: $relationship,
                 titleAttribute: 'original_filename',
@@ -42,18 +42,11 @@ final class MediaAssetSelect
                     return '';
                 }
 
-                self::primeOptionLabel($record, $includeDimensions, true);
+                $label = self::optionLabel($record, $includeDimensions, true);
+                self::cacheOptionLabel((int) $record->getKey(), $includeDimensions, true, $label);
 
-                return self::optionLabel($record, $includeDimensions, true);
-            })
-            ->preload()
-            ->optionsLimit(self::INITIAL_PREVIEW_LIMIT)
-            ->getSearchResultsUsing(fn (string $search): array => self::searchOptions(
-                $search,
-                $imagesOnly,
-                $includeDimensions,
-                visual: true,
-            ));
+                return $label;
+            });
     }
 
     /**
@@ -68,7 +61,7 @@ final class MediaAssetSelect
         bool $visual = true,
     ): Select {
         $select = self::configure(
-            Select::make($name),
+            MediaAssetPicker::make($name),
             $label,
             $imagesOnly,
             true,
@@ -97,21 +90,11 @@ final class MediaAssetSelect
                     return null;
                 }
 
-                self::primeOptionLabel($asset, true, $visual);
+                $label = self::optionLabel($asset, true, $visual);
+                self::cacheOptionLabel((int) $asset->getKey(), true, $visual, $label);
 
-                return self::optionLabel($asset, true, $visual);
+                return $label;
             });
-
-        if ($visual) {
-            $select->options(fn (): array => self::searchOptions(
-                '',
-                $imagesOnly,
-                true,
-                $allowedMimeTypes,
-                $modifyQueryUsing,
-                visual: true,
-            ));
-        }
 
         return $select;
     }
@@ -127,7 +110,96 @@ final class MediaAssetSelect
         ?array $allowedMimeTypes = null,
         ?Closure $modifyQueryUsing = null,
         bool $visual = false,
+        ?int $maxResults = null,
     ): array {
+        $query = self::optionQuery($search, $imagesOnly, $allowedMimeTypes, $modifyQueryUsing);
+
+        if ($maxResults !== null) {
+            $query->limit(max(1, min($maxResults, 100)));
+        }
+
+        $assets = $query->with('variants')->get();
+
+        // This explicit synchronous search API is retained for existing
+        // consumers and tests; dialogs use pageOptions() instead.
+        $cache = request()->attributes->get(self::OPTION_LABEL_CACHE, []);
+        if (! is_array($cache)) {
+            $cache = [];
+        }
+
+        $options = [];
+        foreach ($assets as $asset) {
+            $id = (int) $asset->getKey();
+            $label = self::optionLabel($asset, $includeDimensions, $visual);
+            $options[$id] = $label;
+            $cache[self::cacheKey($id, $includeDimensions, $visual)] = $label;
+        }
+
+        request()->attributes->set(self::OPTION_LABEL_CACHE, $cache);
+
+        return $options;
+    }
+
+    /**
+     * Fetch one bounded page for the shared Storage picker. This is invoked
+     * only when the user opens its list, searches, or scrolls near the end.
+     *
+     * @param  list<string>|null  $allowedMimeTypes
+     * @return array{options:list<array{value:string,label:string}>,hasMore:bool}
+     */
+    public static function pageOptions(
+        int $offset,
+        string $search = '',
+        bool $imagesOnly = false,
+        bool $includeDimensions = true,
+        ?array $allowedMimeTypes = null,
+        ?Closure $modifyQueryUsing = null,
+        bool $visual = true,
+    ): array {
+        $query = self::optionQuery($search, $imagesOnly, $allowedMimeTypes, $modifyQueryUsing);
+        $offset = max(0, $offset);
+        $pageSize = $offset === 0 ? self::INITIAL_PAGE_SIZE : self::PAGE_SIZE;
+        $assets = $query
+            ->offset($offset)
+            ->limit($pageSize + 1)
+            // Picker labels use only the canonical thumbnail/poster.
+            // Retain every matching row so preview uniqueness and byte
+            // integrity are still checked by MediaPreviewVariant.
+            ->with(['variants' => static fn ($variants) => $variants
+                ->whereIn('variant_kind', [MediaIngestService::THUMBNAIL_KIND, MediaIngestService::VIDEO_POSTER_KIND])
+                ->where('state', 'available')
+                ->where('mime_type', 'image/webp')])
+            ->get(['media_assets.id', 'media_assets.original_filename', 'media_assets.mime_type', 'media_assets.state', 'media_assets.alt_text', 'media_assets.width', 'media_assets.height']);
+
+        $hasMore = $assets->count() > $pageSize;
+        $cache = request()->attributes->get(self::OPTION_LABEL_CACHE, []);
+        if (! is_array($cache)) {
+            $cache = [];
+        }
+
+        $options = [];
+        foreach ($assets->take($pageSize) as $asset) {
+            $id = (int) $asset->getKey();
+            $label = self::optionLabel($asset, $includeDimensions, $visual);
+            $options[] = ['value' => (string) $id, 'label' => $label];
+            $cache[self::cacheKey($id, $includeDimensions, $visual)] = $label;
+        }
+
+        request()->attributes->set(self::OPTION_LABEL_CACHE, $cache);
+
+        return ['options' => $options, 'hasMore' => $hasMore];
+    }
+
+    /**
+     * @param  list<string>|null  $allowedMimeTypes
+     * @return Builder<MediaAsset>
+     */
+    private static function optionQuery(
+        string $search,
+        bool $imagesOnly,
+        ?array $allowedMimeTypes,
+        ?Closure $modifyQueryUsing,
+    ): Builder {
         /** @var Builder<MediaAsset> $query */
         $query = MediaAsset::query();
         self::constrainAvailable($query, $imagesOnly, $allowedMimeTypes, $modifyQueryUsing);
@@ -139,35 +211,35 @@ final class MediaAssetSelect
                 ->orWhere('alt_text', 'ilike', '%'.$term.'%'));
         }
 
-        /** @var Collection<int, MediaAsset> $assets */
         if ($term === '') {
             $query->orderByDesc('created_at')->orderByDesc('id');
         } else {
             $query->orderBy('original_filename')->orderBy('id');
         }
 
-        $assets = $query->with('variants')
-            ->limit($term === '' ? self::INITIAL_PREVIEW_LIMIT : self::SEARCH_RESULT_LIMIT)
-            ->get();
-        foreach ($assets as $asset) {
-            self::primeOptionLabel($asset, $includeDimensions, $visual);
-        }
-
-        return $assets
-            ->mapWithKeys(fn (MediaAsset $asset): array => [(int) $asset->getKey() => self::optionLabel($asset, $includeDimensions, $visual)])
-            ->all();
+        return $query;
     }
 
-    public static function primeOptionLabel(MediaAsset $asset, bool $includeDimensions = true, bool $visual = false): void
+    private static function cacheOptionLabel(int $id, bool $includeDimensions, bool $visual, string $label): void
     {
-        $asset->loadMissing('variants');
         $cache = request()->attributes->get(self::OPTION_LABEL_CACHE, []);
         if (! is_array($cache)) {
             $cache = [];
         }
 
-        $cache[self::cacheKey((int) $asset->getKey(), $includeDimensions, $visual)] = self::optionLabel($asset, $includeDimensions, $visual);
+        $cache[self::cacheKey($id, $includeDimensions, $visual)] = $label;
         request()->attributes->set(self::OPTION_LABEL_CACHE, $cache);
+    }
+
+    public static function primeOptionLabel(MediaAsset $asset, bool $includeDimensions = true, bool $visual = false): void
+    {
+        $asset->loadMissing('variants');
+        self::cacheOptionLabel(
+            (int) $asset->getKey(),
+            $includeDimensions,
+            $visual,
+            self::optionLabel($asset, $includeDimensions, $visual),
+        );
     }
 
     private static function cachedOptionLabel(int $id, bool $includeDimensions, bool $visual = false): ?string
@@ -184,14 +256,14 @@ final class MediaAssetSelect
      * @param  list<string>|null  $allowedMimeTypes
      */
     private static function configure(
-        Select $select,
+        MediaAssetPicker $select,
         string|Closure $label,
         bool $imagesOnly,
         bool $includeDimensions,
         ?array $allowedMimeTypes = null,
         ?Closure $modifyQueryUsing = null,
         bool $visual = false,
-    ): Select {
+    ): MediaAssetPicker {
         if ($visual) {
             $select->extraAlpineAttributes(['class' => 'admin-media-picker--visual'], merge: true);
         }
@@ -200,8 +272,10 @@ final class MediaAssetSelect
             ->label($label)
             ->placeholder(__('Choose from Storage'))
             ->searchable()
-            ->getSearchResultsUsing(fn (string $search): array => self::searchOptions(
-                $search,
+            ->native(false)
+            ->mediaPages(fn (int $offset, ?string $search): array => self::pageOptions(
+                $offset,
+                $search ?? '',
                 $imagesOnly,
                 $includeDimensions,
                 $allowedMimeTypes,
@@ -210,6 +284,7 @@ final class MediaAssetSelect
             ))
             ->searchDebounce(AdminControl::SEARCH_DEBOUNCE_MS)
             ->searchPrompt(__('Search Storage by filename or ALT text'))
+            ->searchingMessage(__('Loading Storage files…'))
             ->noSearchResultsMessage(__('No matching files in Storage'))
             ->allowHtml();
     }
@@ -242,8 +317,7 @@ final class MediaAssetSelect
         $asset->loadMissing('variants');
         $filename = e((string) $asset->getAttribute('original_filename'));
 
-        /** @var Collection<int, MediaVariant> $variants */
-        $variant = \App\Domain\Media\MediaPreviewVariant::preview($asset);
+        $variant = MediaPreviewVariant::preview($asset);
 
         if ($visual) {
             $preview = $variant instanceof MediaVariant
@@ -254,12 +328,15 @@ final class MediaAssetSelect
                 ? e($asset->getAttribute('width').'×'.$asset->getAttribute('height'))
                 : '';
             $alt = trim((string) $asset->getAttribute('alt_text'));
+            $secondary = implode(', ', array_filter([
+                $alt !== '' ? e($alt) : '',
+                $details,
+            ], static fn (string $value): bool => $value !== ''));
 
             return '<span class="admin-media-choice">'
                 .'<span class="admin-media-choice__preview">'.$preview.'</span>'
                 .'<span class="admin-media-choice__meta"><strong>'.$filename.'</strong>'
-                .($details !== '' ? '<small>'.$details.'</small>' : '')
-                .($alt !== '' ? '<small class="admin-media-choice__alt">'.e($alt).'</small>' : '')
+                .($secondary !== '' ? '<small>'.$secondary.'</small>' : '')
                 .'</span></span>';
         }
 

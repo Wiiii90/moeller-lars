@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\BlogPost;
+use App\Models\CustomPageModule;
 use App\Models\SiteSection;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -34,13 +35,18 @@ final class BlogEditorialService
     public function createDraft(array $data): BlogPost
     {
         $actor = $this->audit->requireActor();
-        $sectionId = $this->journalSectionId($data['site_section_id'] ?? null);
+        $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
+        $sectionId = $moduleId === null
+            ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
 
-        return DB::transaction(function () use ($data, $sectionId, $actor): BlogPost {
+        return DB::transaction(function () use ($data, $sectionId, $moduleId, $actor): BlogPost {
             $payload = $data;
             $payload['site_section_id'] = $sectionId;
+            $payload['custom_page_module_id'] = $moduleId;
             $payload['state'] = 'draft';
-            $payload['position'] = $this->order->nextPosition(new BlogPost, $sectionId);
+            $payload['position'] = $moduleId === null
+                ? $this->order->nextPosition(new BlogPost, $sectionId)
+                : ((int) BlogPost::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1;
             $payload['published_at'] = null;
             $payload['scheduled_at'] = null;
 
@@ -52,6 +58,7 @@ final class BlogEditorialService
     {
         $actor = $this->audit->requireActor();
         $data['site_section_id'] = $post->getAttribute('site_section_id');
+        $data['custom_page_module_id'] = $post->getAttribute('custom_page_module_id');
         $data['gallery_presentation'] ??= $post->galleryPresentation();
         $data['image_viewer_enabled'] ??= (bool) $post->getAttribute('image_viewer_enabled');
         $validated = $this->validate($data, (int) $post->getKey());
@@ -59,11 +66,8 @@ final class BlogEditorialService
         return DB::transaction(function () use ($post, $data, $validated, $actor): BlogPost {
             /** @var BlogPost $fresh */
             $fresh = BlogPost::query()->whereKey($post->getKey())->lockForUpdate()->firstOrFail();
-            if (($fresh->getAttribute('published_at') !== null || $fresh->getAttribute('scheduled_at') !== null)
-                && $validated['slug'] !== $fresh->getAttribute('slug')) {
-                throw ValidationException::withMessages(['slug' => 'A post slug cannot change after publication or scheduling.']);
-            }
-            if ((int) $validated['site_section_id'] !== (int) $fresh->getAttribute('site_section_id')) {
+            if ((int) ($validated['site_section_id'] ?? 0) !== (int) ($fresh->getAttribute('site_section_id') ?? 0)
+                || (int) ($validated['custom_page_module_id'] ?? 0) !== (int) ($fresh->getAttribute('custom_page_module_id') ?? 0)) {
                 throw ValidationException::withMessages(['site_section_id' => 'Move posts between Journals through an explicit editorial workflow.']);
             }
 
@@ -71,6 +75,7 @@ final class BlogEditorialService
             $mediaChanged = $this->hasStructuredMediaInput($data)
                 ? $this->media->syncStructuredMedia($fresh, $data)
                 : false;
+            $this->media->reconcileCarouselPresentation($fresh);
             $this->prepareLifecycle($fresh);
             $rowChanged = $fresh->isDirty();
             if ($rowChanged) {
@@ -165,12 +170,15 @@ final class BlogEditorialService
                 throw ValidationException::withMessages(['post' => 'Unpublish or cancel the schedule before deleting this Blog post.']);
             }
             $postId = (int) $fresh->getKey();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
+            $sectionId = $fresh->getAttribute('site_section_id');
             $fresh->delete();
-            $this->order->compactAfterDeletion($fresh);
-            $this->audit->record($actor, 'blog_post.deleted', 'blog_post', $postId, [
-                'site_section_id' => $sectionId,
-            ]);
+            if ($fresh->getAttribute('custom_page_module_id') === null) {
+                $this->order->compactAfterDeletion($fresh);
+            }
+            $this->audit->record(
+                $actor, 'blog_post.deleted', 'blog_post', $postId,
+                $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+            );
         });
     }
 
@@ -189,10 +197,17 @@ final class BlogEditorialService
         if ($this->hasStructuredMediaInput($editorData)) {
             $this->media->syncStructuredMedia($post, $editorData);
         }
+        if ($this->media->reconcileCarouselPresentation($post)) {
+            $post->save();
+        }
         if (in_array((string) $post->getAttribute('state'), ['published', 'scheduled'], true)) {
             $this->media->assertPublicReady($post);
         }
-        $this->audit->record($actor, 'blog_post.created', 'blog_post', $post->getKey(), ['site_section_id' => (int) $post->getAttribute('site_section_id')]);
+        $sectionId = $post->getAttribute('site_section_id');
+        $this->audit->record(
+            $actor, 'blog_post.created', 'blog_post', $post->getKey(),
+            $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+        );
 
         return $post->fresh(['mediaUsages.mediaAsset']);
     }
@@ -229,16 +244,19 @@ final class BlogEditorialService
 
     private function prepareLifecycle(BlogPost $post, bool $validateMedia = true): void
     {
-        $this->journalSectionId($post->getAttribute('site_section_id'));
+        if ($post->getAttribute('custom_page_module_id') !== null) {
+            $this->moduleId($post->getAttribute('custom_page_module_id'));
+        } else {
+            $this->journalSectionId($post->getAttribute('site_section_id'));
+        }
         $state = (string) $post->getAttribute('state');
         $body = $post->getAttribute('body');
         if (in_array($state, ['published', 'scheduled'], true)) {
-            if (! is_string($body) || trim($body) === '') {
-                throw ValidationException::withMessages(['body' => 'Published or scheduled posts require content.']);
-            }
+            // Text is optional even for a published Blog. Present media must
+            // still be public-ready; nonempty rich text must still validate.
             if ($validateMedia) {
                 $this->media->assertPublicReady($post);
-            } else {
+            } elseif (is_string($body) && trim($body) !== '') {
                 $this->richText->assertValid($body, allowEmbeddedMedia: true, requirePublicMedia: true);
             }
         } elseif (is_string($body) && trim($body) !== '') {
@@ -254,26 +272,17 @@ final class BlogEditorialService
 
     private function validate(array $data, ?int $ignoreId = null): array
     {
-        foreach (['site_section_id', 'title', 'slug', 'state', 'position'] as $required) {
+        foreach (['title', 'state', 'position'] as $required) {
             if (! array_key_exists($required, $data)) {
                 throw ValidationException::withMessages([$required => 'Required Blog Journal form data is missing.']);
             }
         }
-        $sectionId = $this->journalSectionId($data['site_section_id']);
+        $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
+        $sectionId = $moduleId === null
+            ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
         $title = is_string($data['title']) ? trim($data['title']) : '';
         if ($title === '' || mb_strlen($title) > 240) {
             throw ValidationException::withMessages(['title' => 'The blog title is invalid.']);
-        }
-        $slug = is_string($data['slug']) ? trim($data['slug']) : '';
-        if ($slug === '' || mb_strlen($slug) > 220 || ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)) {
-            throw ValidationException::withMessages(['slug' => 'The blog slug is invalid.']);
-        }
-        $slugQuery = BlogPost::query()->where('slug', $slug);
-        if ($ignoreId !== null) {
-            $slugQuery->whereKeyNot($ignoreId);
-        }
-        if ($slugQuery->exists()) {
-            throw ValidationException::withMessages(['slug' => 'The blog slug is already in use.']);
         }
         $state = $data['state'];
         if (! is_string($state) || ! in_array($state, ['draft', 'scheduled', 'published', 'unpublished', 'archived'], true)) {
@@ -288,7 +297,7 @@ final class BlogEditorialService
             throw ValidationException::withMessages(['body' => 'The blog content must be text.']);
         }
         $presentation = $data['gallery_presentation'] ?? null;
-        if ($presentation !== null && (! is_string($presentation) || ! in_array($presentation, ['sequence', 'grid', 'mosaic', 'slideshow'], true))) {
+        if ($presentation !== null && (! is_string($presentation) || ! in_array($presentation, ['sequence', 'grid', 'mosaic', 'slideshow', 'carousel'], true))) {
             throw ValidationException::withMessages(['gallery_presentation' => 'Choose a supported Gallery presentation.']);
         }
         $viewer = $data['image_viewer_enabled'] ?? false;
@@ -296,14 +305,17 @@ final class BlogEditorialService
             throw ValidationException::withMessages(['image_viewer_enabled' => 'Choose whether Journal images can be enlarged.']);
         }
         $excerpt = $data['excerpt'] ?? null;
-        if ($excerpt !== null && (! is_string($excerpt) || mb_strlen($excerpt) > 1000)) {
+        if ($excerpt !== null && ! is_string($excerpt)) {
             throw ValidationException::withMessages(['excerpt' => 'The blog excerpt is invalid.']);
+        }
+        if (is_string($excerpt) && trim($excerpt) !== '') {
+            $this->richText->assertValid($excerpt, allowEmbeddedMedia: false);
         }
 
         return [
             'site_section_id' => $sectionId,
+            'custom_page_module_id' => $moduleId,
             'title' => $title,
-            'slug' => $slug,
             'body' => is_string($body) && trim($body) !== '' ? trim($body) : null,
             'state' => $state,
             'position' => (int) $position,
@@ -313,6 +325,22 @@ final class BlogEditorialService
             'published_at' => $this->dateTime($data['published_at'] ?? null, 'published_at'),
             'scheduled_at' => $this->dateTime($data['scheduled_at'] ?? null, 'scheduled_at'),
         ];
+    }
+
+    private function moduleId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1
+            || ! CustomPageModule::query()->whereKey($id)->where('type', 'blog')->exists()) {
+            throw ValidationException::withMessages([
+                'custom_page_module_id' => 'Choose an existing Blog component.',
+            ]);
+        }
+
+        return (int) $id;
     }
 
     private function journalSectionId(mixed $value): int
@@ -351,6 +379,7 @@ final class BlogEditorialService
     {
         return array_key_exists('cover_media_asset_id', $data)
             || array_key_exists('cover_alt_text_override', $data)
+            || array_key_exists('cover_video_controls_enabled', $data)
             || array_key_exists('gallery_images', $data);
     }
 }

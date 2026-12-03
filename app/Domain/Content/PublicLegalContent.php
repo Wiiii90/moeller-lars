@@ -30,7 +30,7 @@ final class PublicLegalContent
         $sections = [];
         foreach (self::EDITORIAL_FIELDS as $field => $label) {
             $value = $settings->getAttribute($field);
-            if (is_string($value) && trim($value) !== '') {
+            if (is_string($value) && RichTextDocument::plainText($value) !== '') {
                 $sections[] = ['slug' => self::SLUGS[$field], 'label' => $label, 'text' => trim($value)];
             }
         }
@@ -44,6 +44,6 @@ final class PublicLegalContent
 
         return $sections === []
             ? 'No legal content has been configured in General.'
-            : implode(' · ', array_column($sections, 'label')).' from General';
+            : implode(', ', array_column($sections, 'label')).' from General';
     }
 }

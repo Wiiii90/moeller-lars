@@ -2,13 +2,11 @@
 
 namespace App\Domain\Admin;
 
-use App\Domain\Content\HomeTemplate;
 use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
-use App\Models\HomePresentationSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 final class AdminOrderingState
 {
     /**
-     * @param list<int|string> $state
+     * @param  list<mixed>  $state
      * @return list<string>
      */
     public static function normalize(array $state): array
@@ -34,7 +32,7 @@ final class AdminOrderingState
     }
 
     /**
-     * @param list<string> $state
+     * @param  list<string>  $state
      * @return list<int|string>
      */
     public static function denormalize(array $state): array
@@ -54,7 +52,7 @@ final class AdminOrderingState
     /**
      * Stable identities for structured list items whose payload remains unchanged while only order changes.
      *
-     * @param list<mixed> $items
+     * @param  list<mixed>  $items
      * @return list<string>
      */
     public static function fingerprints(array $items): array
@@ -134,41 +132,6 @@ final class AdminOrderingState
             );
         }
 
-        if (preg_match('/^home-artworks:(\d+)$/', $scope, $matches) === 1) {
-            $settings = HomePresentationSetting::query()
-                ->where('site_section_id', (int) $matches[1])
-                ->first();
-            if (! $settings instanceof HomePresentationSetting) {
-                return null;
-            }
-            $configuration = $settings->configuration();
-            $artwork = is_array($configuration[HomeTemplate::Artwork->value] ?? null)
-                ? $configuration[HomeTemplate::Artwork->value]
-                : [];
-            $group = is_array($artwork['manual_group'] ?? null) && array_is_list($artwork['manual_group'])
-                ? $artwork['manual_group']
-                : [];
-
-            return self::normalize(array_values(array_filter(array_map(
-                static fn (mixed $member): ?int => is_array($member) && is_int($member['artwork_id'] ?? null)
-                    ? $member['artwork_id']
-                    : null,
-                $group,
-            ), static fn (?int $id): bool => $id !== null)));
-        }
-
-        if (preg_match('/^home-components:(\d+):(under_construction|custom)$/', $scope, $matches) === 1) {
-            $settings = HomePresentationSetting::query()
-                ->where('site_section_id', (int) $matches[1])
-                ->first();
-            if (! $settings instanceof HomePresentationSetting) {
-                return null;
-            }
-            $template = HomeTemplate::from($matches[2]);
-
-            return self::normalize(self::fingerprints($settings->components($template)));
-        }
-
         if (preg_match('/^page-components:(\d+)$/', $scope, $matches) === 1) {
             $settings = CustomPageSetting::query()
                 ->where('site_section_id', (int) $matches[1])
@@ -206,8 +169,8 @@ final class AdminOrderingState
     /**
      * Restore one ordering scope only when its current canonical state still equals the expected projection end.
      *
-     * @param list<string> $expectedCurrent
-     * @param list<string> $target
+     * @param  list<string>  $expectedCurrent
+     * @param  list<string>  $target
      */
     public function restore(string $scope, array $expectedCurrent, array $target): void
     {
@@ -229,10 +192,6 @@ final class AdminOrderingState
                 $target,
                 1,
             );
-        } elseif (preg_match('/^home-artworks:(\d+)$/', $scope, $matches) === 1) {
-            $this->restoreHomeArtworks((int) $matches[1], $target);
-        } elseif (preg_match('/^home-components:(\d+):(under_construction|custom)$/', $scope, $matches) === 1) {
-            $this->restoreHomeComponents((int) $matches[1], HomeTemplate::from($matches[2]), $target);
         } elseif (preg_match('/^page-components:(\d+)$/', $scope, $matches) === 1) {
             $this->restorePageComponents((int) $matches[1], $target);
         } elseif (preg_match('/^page-(list|contact):(\d+):(\d+)$/', $scope, $matches) === 1) {
@@ -282,8 +241,8 @@ final class AdminOrderingState
     }
 
     /**
-     * @param list<string> $target
-     * @param array<string,mixed> $extraWhere
+     * @param  list<string>  $target
+     * @param  array<string,mixed>  $extraWhere
      */
     private function restoreIdOrder(
         string $table,
@@ -315,51 +274,6 @@ final class AdminOrderingState
                 'updated_at' => now(),
             ]);
         }
-    }
-
-    /** @param list<string> $target */
-    private function restoreHomeArtworks(int $sectionId, array $target): void
-    {
-        /** @var HomePresentationSetting $settings */
-        $settings = HomePresentationSetting::query()->where('site_section_id', $sectionId)->lockForUpdate()->firstOrFail();
-        $configuration = $settings->configuration();
-        $artwork = is_array($configuration[HomeTemplate::Artwork->value] ?? null)
-            ? $configuration[HomeTemplate::Artwork->value]
-            : [];
-        $group = is_array($artwork['manual_group'] ?? null) && array_is_list($artwork['manual_group'])
-            ? $artwork['manual_group']
-            : [];
-        $byId = [];
-        foreach ($group as $member) {
-            if (is_array($member) && is_int($member['artwork_id'] ?? null)) {
-                $byId[$member['artwork_id']] = $member;
-            }
-        }
-        $ids = array_map(fn (string $identity): int => $this->integerIdentity($identity), $target);
-        $currentIds = array_keys($byId);
-        $sortedCurrent = $currentIds;
-        $sortedTarget = $ids;
-        sort($sortedCurrent);
-        sort($sortedTarget);
-        if ($sortedCurrent !== $sortedTarget) {
-            $this->conflict();
-        }
-        $artwork['manual_group'] = array_map(static fn (int $id): array => $byId[$id], $ids);
-        $configuration[HomeTemplate::Artwork->value] = $artwork;
-        $settings->setAttribute('configuration', $configuration);
-        $settings->save();
-    }
-
-    /** @param list<string> $target */
-    private function restoreHomeComponents(int $sectionId, HomeTemplate $template, array $target): void
-    {
-        /** @var HomePresentationSetting $settings */
-        $settings = HomePresentationSetting::query()->where('site_section_id', $sectionId)->lockForUpdate()->firstOrFail();
-        $configuration = $settings->configuration();
-        $components = $settings->components($template);
-        $configuration[$template->value]['components'] = $this->reorderStructured($components, $target);
-        $settings->setAttribute('configuration', $configuration);
-        $settings->save();
     }
 
     /** @param list<string> $target */
@@ -395,8 +309,8 @@ final class AdminOrderingState
     }
 
     /**
-     * @param list<mixed> $items
-     * @param list<string> $target
+     * @param  list<mixed>  $items
+     * @param  list<string>  $target
      * @return list<mixed>
      */
     private function reorderStructured(array $items, array $target): array

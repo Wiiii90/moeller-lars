@@ -94,16 +94,18 @@ test('delegated Livewire navigation preserves browser-native link behavior', () 
             new Anchor('/gallery', { target: '_blank' }),
             new Anchor('/gallery', { download: true }),
             new Anchor('/gallery', { fullLoad: true }),
-            new Anchor('/gallery', { parent: true }),
             new Anchor('/gallery', { navigate: true }),
             new Anchor('/gallery', { external: true }),
         ]) assert.equal(click(anchor), false);
+        // Routable parent links are server-rendered with wire:navigate. A
+        // parent marker alone does not turn a real destination into a toggle.
+        assert.equal(click(new Anchor('/gallery', { parent: true })), true);
         assert.equal(click(new Anchor('/gallery'), { ctrlKey: true }), false);
         assert.equal(click(new Anchor('/gallery'), { defaultPrevented: true }), false);
         assert.equal(click(new Anchor('/gallery'), { button: 1 }), false);
         globalThis.window.Livewire = null;
         assert.equal(click(new Anchor('/gallery')), false);
-        assert.equal(visited.length, 2);
+        assert.equal(visited.length, 3);
     } finally {
         if (oldWindow === undefined) delete globalThis.window;
         else globalThis.window = oldWindow;
@@ -118,9 +120,6 @@ test('public layout follows the destination metadata through CSSOM without inser
     const frameClasses = new Set();
     const meta = { dataset: {
         publicLayoutBackground: 'linear-gradient(45deg, #112233, #445566)',
-        publicLayoutMenuBackground: '#dddddd',
-        publicLayoutContentBackground: '#eeeeee',
-        publicLayoutTitleGradient: 'linear-gradient(20deg, #abcdef, #fedcba)',
         publicLayoutDividerMode: 'menu',
         publicLayoutShell: '1120px',
         publicLayoutArt: '960px',
@@ -155,12 +154,9 @@ test('public layout follows the destination metadata through CSSOM without inser
         assert.equal(headerClasses.has('site-header--divider-full'), false);
         assert.equal(headerClasses.has('site-header--divider-menu'), true);
         assert.equal(headerClasses.has('site-header--name-above'), true);
-        assert.equal(frameClasses.has('public-site--frame-layered'), true);
+        assert.equal(frameClasses.has('public-site--frame-plain'), true);
         assert.deepEqual(Object.fromEntries(values), {
             '--public-page': 'linear-gradient(45deg, #112233, #445566)',
-            '--public-menu-background': '#dddddd',
-            '--public-content-background': '#eeeeee',
-            '--public-title-paint': 'linear-gradient(20deg, #abcdef, #fedcba)',
             '--public-shell-max': '1120px',
             '--public-art-max': '960px',
             '--public-content-padding': '48px',
@@ -168,18 +164,12 @@ test('public layout follows the destination metadata through CSSOM without inser
 
         values.clear();
         meta.dataset.publicLayoutBackground = '';
-        meta.dataset.publicLayoutMenuBackground = '';
-        meta.dataset.publicLayoutContentBackground = '';
-        meta.dataset.publicLayoutTitleGradient = '';
         meta.dataset.publicLayoutArt = '';
         meta.dataset.publicLayoutDividerMode = 'fine';
         applyPublicLayoutFromMeta();
         assert.equal(headerClasses.has('site-header--divider-menu'), false);
         assert.equal(headerClasses.has('site-header--divider-fine'), true);
         assert.equal(values.get('--public-page'), '#777');
-        assert.equal(values.has('--public-menu-background'), false);
-        assert.equal(values.has('--public-content-background'), false);
-        assert.equal(values.has('--public-title-paint'), false);
         assert.equal(values.has('--public-art-max'), false);
 
         values.clear();

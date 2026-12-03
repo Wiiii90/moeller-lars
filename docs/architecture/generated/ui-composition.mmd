@@ -1,0 +1,53 @@
+%% Direct Page/Concern -> Concern trait use; not HTTP or runtime call paths.
+flowchart LR
+    U1["CustomPageWorkspace"]
+    U2["CustomPageWorkspaceComponentActions"]
+    U3["CustomPageWorkspaceForms"]
+    U4["CustomPageWorkspaceLifecycle"]
+    U5["CustomPageWorkspaceProjectionState"]
+    U6["CustomPageWorkspaceSelectedStage"]
+    U7["GalleryHeroWorkspace"]
+    U8["GalleryHeroWorkspaceProjection"]
+    U9["GalleryHeroWorkspaceSourceActions"]
+    U10["GalleryHeroWorkspaceSources"]
+    U11["GalleryWorkspace"]
+    U12["GalleryWorkspaceArtworkActions"]
+    U13["GalleryWorkspaceArtworkDialogs"]
+    U14["GalleryWorkspaceBatchActions"]
+    U15["GalleryWorkspaceDataProjection"]
+    U16["GalleryWorkspaceDirectUpload"]
+    U17["GalleryWorkspaceMoveActions"]
+    U18["GalleryWorkspaceSelectedStage"]
+    U19["GalleryWorkspaceSelectionSupport"]
+    U20["GalleryWorkspaceUploadSettings"]
+    U21["JournalWorkspace"]
+    U22["JournalWorkspaceDirectories"]
+    U23["JournalWorkspaceStage"]
+    U24["ManagesSitePageCreateDialog"]
+    U25["ManagesSitePageDialogs"]
+    U26["ManagesSitePageEditDialog"]
+    U27["ManagesSitePagesSelectedStage"]
+    U28["SitePages"]
+    U1 -->|trait| U2
+    U1 -->|trait| U3
+    U1 -->|trait| U4
+    U1 -->|trait| U5
+    U1 -->|trait| U6
+    U7 -->|trait| U8
+    U7 -->|trait| U9
+    U7 -->|trait| U10
+    U11 -->|trait| U12
+    U11 -->|trait| U13
+    U11 -->|trait| U14
+    U11 -->|trait| U15
+    U11 -->|trait| U16
+    U11 -->|trait| U17
+    U11 -->|trait| U18
+    U11 -->|trait| U19
+    U11 -->|trait| U20
+    U21 -->|trait| U22
+    U21 -->|trait| U23
+    U25 -->|trait| U24
+    U25 -->|trait| U26
+    U28 -->|trait| U25
+    U28 -->|trait| U27

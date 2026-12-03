@@ -56,3 +56,62 @@ test('stored but unreferenced and Working-only media stay private for both publi
         }
     }
 });
+
+test('keeps public Rich Text captions below images with real desktop wrap and mobile reflow', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/browser-public-spa-2');
+
+    const wrapper = page.locator('#content .rich-text__image--float-left');
+    const image = wrapper.getByRole('img', { name: 'Browser caption illustration' });
+    const caption = wrapper.getByText('Synthetic studio caption', { exact: true });
+    await expect(wrapper).toHaveCount(1);
+    await expect(caption).toBeVisible();
+    await image.evaluate(element => element.decode());
+
+    const measure = async () => wrapper.evaluate(element => {
+        const image = element.querySelector('img').getBoundingClientRect();
+        const caption = element.querySelector('.rich-text__image-caption').getBoundingClientRect();
+        return {
+            imageBottom: image.bottom,
+            captionTop: caption.top,
+            float: getComputedStyle(element).float,
+            captionWidth: caption.width,
+        };
+    });
+
+    const wide = await measure();
+    expect(wide.float).toBe('left');
+    expect(wide.captionTop).toBeGreaterThanOrEqual(wide.imageBottom - 1);
+    expect(wide.captionWidth).toBeGreaterThan(0);
+
+    const paragraph = page.locator('#content .rich-text [data-artist-line-spacing="2.0"]');
+    const ratio = await paragraph.evaluate(element => {
+        const css = getComputedStyle(element);
+        return Number.parseFloat(css.lineHeight) / Number.parseFloat(css.fontSize);
+    });
+    expect(ratio).toBeCloseTo(2, 1);
+    const authoredColor = page.locator('#content .rich-text [data-color="#245889"]');
+    await expect(authoredColor).toBeVisible();
+    await expect(authoredColor).toHaveCSS('color', 'rgb(36, 88, 137)');
+    await expect(page.getByRole('img', { name: 'Browser workingOnly media' })).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const narrow = await measure();
+    expect(narrow.float).toBe('none');
+    expect(narrow.captionTop).toBeGreaterThanOrEqual(narrow.imageBottom - 1);
+    expect(narrow.captionWidth).toBeGreaterThan(0);
+    await expect(caption).toBeVisible();
+    await expect(authoredColor).toHaveCSS('color', 'rgb(36, 88, 137)');
+});
+
+test('hidden committed pages are absent from anonymous navigation and cannot be opened directly', async ({ page }) => {
+    const response = await page.goto('/browser-public-spa-1');
+    expect(response.status()).toBe(200);
+    await expect(page.locator('#content')).toContainText('Public SPA content 1');
+
+    for (const path of ['/browser-fixture-page-1', '/browser-fixture-page-2']) {
+        await expect(page.locator(`[data-site-navigation] a[href$="${path}"]`)).toHaveCount(0);
+        const hidden = await page.request.get(path, { maxRedirects: 0 });
+        expect(hidden.status(), path).toBe(404);
+    }
+});

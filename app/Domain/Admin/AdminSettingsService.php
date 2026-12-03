@@ -5,6 +5,7 @@ namespace App\Domain\Admin;
 use App\Domain\Content\ContactSocialProfileCascade;
 use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\SocialLinks;
+use App\Jobs\PrepareMediaRightsBatch;
 use App\Models\JournalSetting;
 use App\Models\PublicContentSetting;
 use Illuminate\Database\Eloquent\Model;
@@ -98,6 +99,9 @@ final class AdminSettingsService
         if (array_key_exists('menu_type', $data)) {
             $data['menu_type'] = PublicAppearance::menuType($data['menu_type']);
         }
+        if (array_key_exists('menu_alignment', $data)) {
+            $data['menu_alignment'] = PublicAppearance::menuAlignment($data['menu_alignment']);
+        }
         if (array_key_exists('header_divider_mode', $data)) {
             $data['header_divider_mode'] = PublicAppearance::headerDivider($data['header_divider_mode']);
         }
@@ -152,8 +156,13 @@ final class AdminSettingsService
             $fresh->fill($data);
 
             if ($fresh->isDirty()) {
+                $inheritedRightsChanged = $entityType === 'public_content_setting'
+                    && $fresh->isDirty('default_media_copyright_notice');
                 $fresh->save();
                 $this->audit->record($actor, $action, $entityType, (int) $fresh->getKey());
+                if ($inheritedRightsChanged && config('media.rights_preparation_enabled', false) === true) {
+                    PrepareMediaRightsBatch::dispatch(0)->afterCommit();
+                }
             }
 
             return $fresh;

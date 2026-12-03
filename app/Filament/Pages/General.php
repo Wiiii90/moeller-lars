@@ -6,13 +6,18 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Content\RichTextDocument;
+use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\SocialLinks;
 use App\Filament\Support\AdminAngleControl;
 use App\Filament\Support\AdminColorControl;
+use App\Filament\Support\AdminColorStopList;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
+use App\Filament\Support\AdminRichText;
 use App\Filament\Support\AdminRowAction;
-use App\Filament\Support\AdminTableRepeater;
+use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\MediaAssetSelect;
@@ -23,16 +28,16 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Session;
 use Throwable;
 use UnitEnum;
 
@@ -41,11 +46,11 @@ use UnitEnum;
  */
 final class General extends Page
 {
-
     private const PERSISTED_FIELDS = [
         'favicon_media_asset_id',
         'frame_style',
         'menu_type',
+        'menu_alignment',
         'background_mode',
         'background_color',
         'background_gradient_start',
@@ -123,11 +128,52 @@ final class General extends Page
         'legal_usage_rights',
         'regional_format',
         'number_format',
+        'time_format',
+        'time_zone',
     ];
 
     protected static string|BackedEnum|null $navigationIcon = AdminIcon::General;
 
     protected static string|UnitEnum|null $navigationGroup = null;
+
+    /** One canonical mapping for the Legal selector, field, editor and Help. */
+    private const LEGAL_SECTIONS = [
+        'copyright' => [
+            'field' => 'default_media_copyright_notice',
+            'label' => 'Default Copyright Notice',
+            'maxLength' => null,
+            'helpTitle' => 'About the default copyright notice',
+            'help' => 'Used only for media that inherit the global copyright notice. Each asset can supply its own notice or explicitly use none. This does not automatically add a copyright line to Artwork detail pages.',
+        ],
+        'imprint' => [
+            'field' => 'legal_imprint',
+            'label' => 'Imprint',
+            'maxLength' => null,
+            'helpTitle' => 'About the imprint',
+            'help' => 'Identify the actual website operator, a serviceable postal address, reliable contact details and any legally required registration information. Publish only verified operator information; the Legal Disclaimer page component controls public display.',
+        ],
+        'privacy' => [
+            'field' => 'legal_privacy',
+            'label' => 'Privacy Policy',
+            'maxLength' => null,
+            'helpTitle' => 'About the privacy policy',
+            'help' => 'Describe verified processing of visitor data: hosting and access logs, contact messages and email delivery, enabled analytics, purposes, recipients, retention periods and applicable visitor rights. Check the real deployment and providers before publishing.',
+        ],
+        'usage' => [
+            'field' => 'legal_usage_rights',
+            'label' => 'Copyright & AI Use',
+            'maxLength' => null,
+            'helpTitle' => 'About copyright and AI use',
+            'help' => 'Distinguish rights in artworks from rights in photographs, explain permitted reuse and how to request a license, and state the intended terms for AI training and text/data mining. Do not claim rights or technical protections that have not been established.',
+        ],
+        'links' => [
+            'field' => 'legal_disclaimer',
+            'label' => 'External Links Notice',
+            'maxLength' => null,
+            'helpTitle' => 'About the external links notice',
+            'help' => 'Optional factual notice for links to third-party sites, including that those sites have their own content and privacy practices. Avoid blanket liability waivers; the External Links Notice appears through a published Legal Disclaimer component.',
+        ],
+    ];
 
     protected static ?string $navigationLabel = 'General';
 
@@ -149,6 +195,10 @@ final class General extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /** Server-rendered editor selection, not a second store for legal content. */
+    #[Session]
+    public string $legalTab = 'copyright';
+
     // Edit Action identity is the unique social platform, not a mutable row index.
     // Autosaved reordering must not redirect later field edits to another profile.
     public ?string $editingSocialPlatform = null;
@@ -162,11 +212,17 @@ final class General extends Page
 
     public function mount(): void
     {
+        if (! array_key_exists($this->legalTab, self::LEGAL_SECTIONS)) {
+            $this->legalTab = 'copyright';
+        }
+
         $data = $this->generalSettingsRecord()->only(self::PERSISTED_FIELDS);
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
-            $mode = $data[$surface.'_mode'] ?? null;
-            if ($mode === null || $mode === '' || $mode === PublicAppearance::MODE_DEFAULT) {
-                $data[$surface.'_mode'] = PublicAppearance::MODE_SOLID;
+            $modeField = $surface.'_mode';
+            $mode = PublicAppearance::normalizeMode($data[$modeField] ?? null, $modeField);
+            $data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+            $data[$modeField] = PublicAppearance::editableMode($mode);
+            if ($mode === null) {
                 if (! in_array($surface, ['header_name', 'header_divider_paint'], true)) {
                     $data[$surface.'_color'] = $surface === 'background'
                         ? PublicAppearance::DEFAULT_PAGE_COLOR
@@ -175,21 +231,21 @@ final class General extends Page
             }
         }
 
-        $data['frame_style'] = PublicAppearance::frameStyle($data['frame_style'] ?? null);
+        $data['frame_style'] = PublicAppearance::frameStyle($data['frame_style'] ?? null, fromStorage: true);
         $data['menu_type'] = PublicAppearance::menuType($data['menu_type'] ?? null);
-        $data['header_name_visible'] = $data['header_name_visible'] === null ? true : (bool) $data['header_name_visible'];
+        $data['menu_alignment'] = PublicAppearance::menuAlignment($data['menu_alignment'] ?? null);
+        $data['header_name_visible'] = ($data['header_name_visible'] ?? true) ? '1' : '0';
         $data['header_name_text'] = PublicAppearance::headerText($data['header_name_text'] ?? null);
         $data['header_name_alignment'] = PublicAppearance::presentedHeaderAlignment($data['header_name_alignment'] ?? null, $data['header_name_position'] ?? null);
         $data['header_name_mobile_alignment'] = PublicAppearance::headerAlignment($data['header_name_mobile_alignment'] ?? null, 'header_name_mobile_alignment');
         $data['header_name_position'] = PublicAppearance::headerPosition($data['header_name_position'] ?? null);
         $data['header_name_caps'] = PublicAppearance::headerCaps($data['header_name_caps'] ?? null);
         $data['header_name_color'] = PublicAppearance::normalizeColor($data['header_name_color'] ?? null, 'header_name_color');
-        $data['header_name_mode'] ??= PublicAppearance::MODE_SOLID;
         $data['header_name_size'] = PublicAppearance::normalizeTitleSize($data['header_name_size'] ?? null);
         $data['header_name_min_size'] = PublicAppearance::normalizeTitleMinSize($data['header_name_min_size'] ?? null);
         $data['header_divider_mode'] = PublicAppearance::headerDivider($data['header_divider_mode'] ?? null);
         $data['header_divider_color'] = PublicAppearance::normalizeColor($data['header_divider_color'] ?? null, 'header_divider_color');
-        $data['header_name_auto_scale'] = $data['header_name_auto_scale'] === null ? true : (bool) $data['header_name_auto_scale'];
+        $data['header_name_auto_scale'] = ($data['header_name_auto_scale'] ?? true) ? '1' : '0';
         $data['public_page_width'] = PublicAppearance::normalizePageWidth($data['public_page_width'] ?? null);
         $data['public_content_padding'] = PublicAppearance::normalizeContentPadding($data['public_content_padding'] ?? null);
 
@@ -247,271 +303,261 @@ final class General extends Page
                                 ->columnSpanFull(),
 
                             Group::make([
-                            Group::make([
-                                MediaAssetSelect::make(
-                                'favicon_media_asset_id',
-                                'faviconMediaAsset',
-                                'Site icon',
-                                imagesOnly: true,
-                                includeDimensions: false,
-                            )
-                                ->placeholder(__('Choose from Storage'))
-                                ->selectablePlaceholder(false)
-                                ->extraFieldWrapperAttributes(['class' => 'admin-favicon-control general-site-icon-control'])
-                                ->nullable()
-                                ->live()
-                                ->suffixAction(
-                                    Action::make('removeFavicon')
-                                        ->label('Remove site icon')
-                                        ->icon(AdminIcon::Remove->mini())
-                                        ->iconButton()
-                                        ->color('gray')
-                                        ->extraAttributes(['class' => 'general-site-icon-remove'])
-                                        ->visible(fn (callable $get): bool => filled($get('favicon_media_asset_id')))
-                                        ->action(function ($livewire): void {
-                                            if ($livewire instanceof self) {
-                                                $livewire->removeFavicon();
-                                            }
-                                        }),
-                                )
-                                ->afterStateUpdated(self::persist('favicon_media_asset_id')),
-
-                                Select::make('frame_style')
-                                    ->label('Frame style')
-                                    ->options(array_map('__', PublicAppearance::FRAME_STYLES))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('frame_style')),
-                                self::appearanceSurfaceControls('background', 'Background'),
-                            ])
-                                ->columns(1)
-                                ->extraAttributes([
-                                    'class' => 'admin-stage-panel-content general-appearance-stage__panel',
-                                    'data-appearance-panel' => 'global',
-                                    'x-bind:class' => "{ 'is-active': appearanceTab === 'global' }",
-                                    'x-bind:inert' => "appearanceTab !== 'global'",
-                                    'x-bind:aria-hidden' => "(appearanceTab !== 'global').toString()",
-                                ])
-                                ->columnSpanFull(),
-
-                            Group::make([
                                 Group::make([
-                                Select::make('header_name_visible')
-                                    ->label('Title')
-                                    ->options(['1' => __('Show'), '0' => __('Hide')])
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
-                                    ->afterStateUpdated(self::persist('header_name_visible')),
-                                TextInput::make('header_name_text')
-                                    ->label('Text')
-                                    ->required()
-                                    ->maxLength(100)
-                                    ->lazy()
-                                    ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
-                                    ->extraInputAttributes(self::commitOnEnterAttributes())
-                                    ->afterStateUpdated(self::persist('header_name_text')),
+                                    Group::make([
+                                        MediaAssetSelect::make(
+                                            'favicon_media_asset_id',
+                                            'faviconMediaAsset',
+                                            'Site icon',
+                                            imagesOnly: true,
+                                            includeDimensions: false,
+                                        )
+                                            ->placeholder(__('Choose from Storage'))
+                                            ->selectablePlaceholder(true)
+                                            ->extraFieldWrapperAttributes(['class' => 'general-site-icon-control'], merge: true)
+                                            ->nullable()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('favicon_media_asset_id')),
+
+                                        Select::make('frame_style')
+                                            ->label('Frame style')
+                                            ->options(array_map('__', PublicAppearance::FRAME_STYLES))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('frame_style')),
+                                    ])->columns(['default' => 2])->columnSpanFull(),
+                                    self::appearanceSurfaceControls('background', 'Background'),
                                 ])
-                                    ->columns(2)
+                                    ->columns(1)
+                                    ->visibleJs("appearanceTab === 'global'")
+                                    ->extraAttributes([
+                                        'class' => 'general-appearance-stage__panel',
+                                        'data-appearance-panel' => 'global',
+                                        'x-bind:class' => "{ 'is-active': appearanceTab === 'global' }",
+                                    ])
                                     ->columnSpanFull(),
+
                                 Group::make([
-                                Select::make('header_name_position')
-                                    ->label('Position')
-                                    ->options(array_map('__', PublicAppearance::HEADER_POSITIONS))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(function ($livewire): void {
-                                        if (! $livewire instanceof self) {
-                                            return;
-                                        }
+                                    Group::make([
+                                        Select::make('header_name_visible')
+                                            ->label('Title')
+                                            ->options(['1' => __('Show'), '0' => __('Hide')])
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_name_visible')),
+                                        TextInput::make('header_name_text')
+                                            ->label('Text')
+                                            ->required()
+                                            ->maxLength(100)
+                                            ->lazy()
+                                            ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
+                                            ->extraInputAttributes(self::commitOnEnterAttributes())
+                                            ->afterStateUpdated(self::persist('header_name_text')),
+                                    ])
+                                        ->columns(2)
+                                        ->columnSpanFull(),
+                                    Group::make([
+                                        Select::make('header_name_position')
+                                            ->label('Position')
+                                            ->options(array_map('__', PublicAppearance::HEADER_POSITIONS))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(function ($livewire): void {
+                                                if (! $livewire instanceof self) {
+                                                    return;
+                                                }
 
-                                        if (in_array($livewire->data['header_name_position'] ?? null, ['inside', 'outside'], true)
-                                            && ($livewire->data['header_name_alignment'] ?? null) === 'center') {
-                                            $livewire->data['header_name_alignment'] = 'left';
-                                            $livewire->persistChangedFields(['header_name_position', 'header_name_alignment']);
+                                                if (($livewire->data['header_name_position'] ?? null) === 'inside'
+                                                    && ($livewire->data['header_name_alignment'] ?? null) === 'center') {
+                                                    $livewire->data['header_name_alignment'] = 'left';
+                                                    $livewire->persistChangedFields(['header_name_position', 'header_name_alignment']);
 
-                                            return;
-                                        }
+                                                    return;
+                                                }
 
-                                        $livewire->persistChangedField('header_name_position');
-                                    }),
-                                Select::make('header_name_caps')
-                                    ->label('Lettering')
-                                    ->options(array_map('__', PublicAppearance::HEADER_CAPS))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('header_name_caps')),
-                            ])
-                                ->columns(2)
-                                ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
-                                ->columnSpanFull(),
+                                                $livewire->persistChangedField('header_name_position');
+                                            }),
+                                        Select::make('header_name_caps')
+                                            ->label('Lettering')
+                                            ->options(array_map('__', PublicAppearance::HEADER_CAPS))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_name_caps')),
+                                    ])
+                                        ->columns(2)
+                                        ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
+                                        ->columnSpanFull(),
 
-                            Group::make([
-                                Select::make('header_name_alignment')
-                                    ->label('Alignment')
-                                    ->options(fn (callable $get): array => array_map('__', PublicAppearance::headerAlignmentOptions((string) $get('header_name_position'))))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('header_name_alignment')),
-                                Select::make('header_name_mobile_alignment')
-                                    ->label('Responsive alignment')
-                                    ->options(array_map('__', PublicAppearance::HEADER_ALIGNMENT))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('header_name_mobile_alignment')),
-                            ])
-                                ->columns(2)
-                                ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
-                                ->columnSpanFull(),
+                                    Group::make([
+                                        Select::make('header_name_alignment')
+                                            ->label('Alignment')
+                                            ->options(fn (callable $get): array => array_map('__', PublicAppearance::headerAlignmentOptions((string) $get('header_name_position'))))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_name_alignment')),
+                                        Select::make('header_name_mobile_alignment')
+                                            ->label('Responsive alignment')
+                                            ->options(array_map('__', PublicAppearance::HEADER_ALIGNMENT))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_name_mobile_alignment')),
+                                    ])
+                                        ->columns(2)
+                                        ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
+                                        ->columnSpanFull(),
 
-                            Group::make([
-                                TextInput::make('header_name_size')
-                                    ->label('Size')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(PublicAppearance::MIN_TITLE_SIZE)
-                                    ->maxValue(PublicAppearance::MAX_TITLE_SIZE)
-                                    ->step(1)
-                                    ->suffix('px')
-                                    ->required()
-                                    ->lazy()
-                                    ->extraInputAttributes(self::commitOnEnterAttributes())
-                                    ->afterStateUpdated(self::persist('header_name_size')),
-                                Select::make('header_name_auto_scale')
-                                    ->label('Responsive size')
-                                    ->options(['1' => __('Allow reduction'), '0' => __('Keep selected size')])
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->formatStateUsing(static fn (mixed $state): string => $state === null || (bool) $state ? '1' : '0')
-                                    ->afterStateUpdated(self::persist('header_name_auto_scale')),
-                                TextInput::make('header_name_min_size')
-                                    ->label('Minimum size')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(PublicAppearance::MIN_RESPONSIVE_TITLE_SIZE)
-                                    ->maxValue(PublicAppearance::MAX_TITLE_SIZE)
-                                    ->suffix('px')
-                                    ->required()
-                                    ->lazy()
-                                    ->visible(fn (callable $get): bool => (bool) $get('header_name_auto_scale'))
-                                    ->extraInputAttributes(self::commitOnEnterAttributes())
-                                    ->afterStateUpdated(self::persist('header_name_min_size')),
-                            ])
-                                ->columns(2)
-                                ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
-                                ->columnSpanFull(),
-                            self::appearanceSurfaceControls('header_name', 'Title color')
-                                ->visible(fn (callable $get): bool => (bool) $get('header_name_visible')),
+                                    Group::make([
+                                        TextInput::make('header_name_size')
+                                            ->label('Size')
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(PublicAppearance::MIN_TITLE_SIZE)
+                                            ->maxValue(PublicAppearance::MAX_TITLE_SIZE)
+                                            ->step(1)
+                                            ->suffix('px')
+                                            ->required()
+                                            ->lazy()
+                                            ->extraInputAttributes(self::commitOnEnterAttributes())
+                                            ->afterStateUpdated(self::persist('header_name_size')),
+                                        Select::make('header_name_auto_scale')
+                                            ->label('Responsive size')
+                                            ->options(['1' => __('Allow reduction'), '0' => __('Keep selected size')])
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_name_auto_scale')),
+                                        TextInput::make('header_name_min_size')
+                                            ->label('Minimum size')
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(PublicAppearance::MIN_RESPONSIVE_TITLE_SIZE)
+                                            ->maxValue(PublicAppearance::MAX_TITLE_SIZE)
+                                            ->suffix('px')
+                                            ->required()
+                                            ->lazy()
+                                            ->visible(fn (callable $get): bool => (bool) $get('header_name_auto_scale'))
+                                            ->extraInputAttributes(self::commitOnEnterAttributes())
+                                            ->afterStateUpdated(self::persist('header_name_min_size')),
+                                    ])
+                                        ->columns(2)
+                                        ->visible(fn (callable $get): bool => (bool) $get('header_name_visible'))
+                                        ->columnSpanFull(),
+                                    self::appearanceSurfaceControls('header_name', 'Title color')
+                                        ->visible(fn (callable $get): bool => (bool) $get('header_name_visible')),
 
-                            ])
-                                ->columns(1)
-                                ->extraAttributes([
-                                    'class' => 'admin-stage-panel-content general-appearance-stage__panel',
-                                    'data-appearance-panel' => 'title',
-                                    'x-bind:class' => "{ 'is-active': appearanceTab === 'title' }",
-                                    'x-bind:inert' => "appearanceTab !== 'title'",
-                                    'x-bind:aria-hidden' => "(appearanceTab !== 'title').toString()",
                                 ])
-                                ->columnSpanFull(),
-
-                            Group::make([
-                                Group::make([
-                                Select::make('menu_type')
-                                    ->label('Menu type')
-                                    ->options(array_map('__', PublicAppearance::MENU_TYPES))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('menu_type')),
-                                Select::make('header_divider_mode')
-                                    ->label('Menu to page')
-                                    ->options(array_map('__', PublicAppearance::HEADER_DIVIDERS))
-                                    ->native()
-                                    ->required()
-                                    ->live()
-                                    ->afterStateUpdated(self::persist('header_divider_mode')),
-                                ])
-                                    ->columns(2)
+                                    ->columns(1)
+                                    ->visibleJs("appearanceTab === 'title'")
+                                    ->extraAttributes([
+                                        'class' => 'general-appearance-stage__panel',
+                                        'data-appearance-panel' => 'title',
+                                        'x-bind:class' => "{ 'is-active': appearanceTab === 'title' }",
+                                    ])
                                     ->columnSpanFull(),
-                                self::appearanceSurfaceControls('menu_background', 'Menu background'),
-                                self::appearanceSurfaceControls('header_divider_paint', 'Divider color'),
-                            ])
-                                ->columns(1)
-                                ->extraAttributes([
-                                    'class' => 'admin-stage-panel-content general-appearance-stage__panel',
-                                    'data-appearance-panel' => 'menu',
-                                    'x-bind:class' => "{ 'is-active': appearanceTab === 'menu' }",
-                                    'x-bind:inert' => "appearanceTab !== 'menu'",
-                                    'x-bind:aria-hidden' => "(appearanceTab !== 'menu').toString()",
-                                ])
-                                ->columnSpanFull(),
 
-                            Group::make([
                                 Group::make([
-                                TextInput::make('public_page_width')
-                                    ->label('Content width')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(PublicAppearance::MIN_PAGE_WIDTH)
-                                    ->maxValue(PublicAppearance::MAX_PAGE_WIDTH)
-                                    ->step(1)
-                                    ->suffix('px')
-                                    ->required()
-                                    ->lazy()
-                                    ->extraInputAttributes(self::commitOnEnterAttributes())
-                                    ->afterStateUpdated(self::persist('public_page_width')),
-                                TextInput::make('public_content_padding')
-                                    ->label('Content padding')
-                                    ->numeric()
-                                    ->integer()
-                                    ->minValue(PublicAppearance::MIN_CONTENT_PADDING)
-                                    ->maxValue(PublicAppearance::MAX_CONTENT_PADDING)
-                                    ->step(1)
-                                    ->suffix('px')
-                                    ->required()
-                                    ->lazy()
-                                    ->extraInputAttributes(self::commitOnEnterAttributes())
-                                    ->afterStateUpdated(self::persist('public_content_padding')),
-                            ])
-                                ->columns(2)
-                                ->extraAttributes(['class' => 'general-layout-row'])
-                                ->columnSpanFull(),
-
-                                self::appearanceSurfaceControls('page_background', 'Page background'),
-                            ])
-                                ->columns(1)
-                                ->extraAttributes([
-                                    'class' => 'admin-stage-panel-content general-appearance-stage__panel',
-                                    'data-appearance-panel' => 'page',
-                                    'x-bind:class' => "{ 'is-active': appearanceTab === 'page' }",
-                                    'x-bind:inert' => "appearanceTab !== 'page'",
-                                    'x-bind:aria-hidden' => "(appearanceTab !== 'page').toString()",
+                                    Group::make([
+                                        Select::make('menu_type')
+                                            ->label('Menu type')
+                                            ->options(array_map('__', PublicAppearance::MENU_TYPES))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('menu_type')),
+                                        Select::make('menu_alignment')
+                                            ->label('Alignment')
+                                            ->options(array_map('__', PublicAppearance::MENU_ALIGNMENTS))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('menu_alignment')),
+                                        Select::make('header_divider_mode')
+                                            ->label('Menu to page')
+                                            ->options(array_map('__', PublicAppearance::HEADER_DIVIDERS))
+                                            ->native()
+                                            ->required()
+                                            ->live()
+                                            ->afterStateUpdated(self::persist('header_divider_mode')),
+                                    ])
+                                        ->columns(2)
+                                        ->columnSpanFull(),
+                                    self::appearanceSurfaceControls('menu_background', 'Menu background'),
+                                    self::appearanceSurfaceControls('header_divider_paint', 'Divider color'),
                                 ])
-                                ->columnSpanFull(),
+                                    ->columns(1)
+                                    ->visibleJs("appearanceTab === 'menu'")
+                                    ->extraAttributes([
+                                        'class' => 'general-appearance-stage__panel',
+                                        'data-appearance-panel' => 'menu',
+                                        'x-bind:class' => "{ 'is-active': appearanceTab === 'menu' }",
+                                    ])
+                                    ->columnSpanFull(),
 
-                            Hidden::make('background_gradient_start'),
-                            Hidden::make('background_gradient_end'),
-                            Hidden::make('menu_background_gradient_start'),
-                            Hidden::make('menu_background_gradient_end'),
-                            Hidden::make('page_background_gradient_start'),
-                            Hidden::make('page_background_gradient_end'),
+                                Group::make([
+                                    Group::make([
+                                        TextInput::make('public_page_width')
+                                            ->label('Content width')
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(PublicAppearance::MIN_PAGE_WIDTH)
+                                            ->maxValue(PublicAppearance::MAX_PAGE_WIDTH)
+                                            ->step(1)
+                                            ->suffix('px')
+                                            ->required()
+                                            ->lazy()
+                                            ->extraInputAttributes(self::commitOnEnterAttributes())
+                                            ->afterStateUpdated(self::persist('public_page_width')),
+                                        TextInput::make('public_content_padding')
+                                            ->label('Content padding')
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(PublicAppearance::MIN_CONTENT_PADDING)
+                                            ->maxValue(PublicAppearance::MAX_CONTENT_PADDING)
+                                            ->step(1)
+                                            ->suffix('px')
+                                            ->required()
+                                            ->lazy()
+                                            ->extraInputAttributes(self::commitOnEnterAttributes())
+                                            ->afterStateUpdated(self::persist('public_content_padding')),
+                                    ])
+                                        ->columns(['default' => 2])
+                                        ->columnSpanFull(),
+
+                                    self::appearanceSurfaceControls('page_background', 'Page background'),
+                                ])
+                                    ->columns(1)
+                                    ->visibleJs("appearanceTab === 'page'")
+                                    ->extraAttributes([
+                                        'class' => 'general-appearance-stage__panel',
+                                        'data-appearance-panel' => 'page',
+                                        'x-bind:class' => "{ 'is-active': appearanceTab === 'page' }",
+                                    ])
+                                    ->columnSpanFull(),
+
+                                Hidden::make('background_gradient_start'),
+                                Hidden::make('background_gradient_end'),
+                                Hidden::make('menu_background_gradient_start'),
+                                Hidden::make('menu_background_gradient_end'),
+                                Hidden::make('page_background_gradient_start'),
+                                Hidden::make('page_background_gradient_end'),
                             ])
                                 ->columns(1)
                                 ->extraAttributes([
-                                    'class' => 'general-appearance-stage__scroll',
+                                    // Filament positions searchable dropdowns outside clipped
+                                    // field scrollers when this native context is present.
+                                    'class' => 'general-appearance-stage__scroll admin-visual-stage__field-scroll fi-fixed-positioning-context',
                                     'x-ref' => 'appearanceScroll',
                                 ])
                                 ->columnSpanFull(),
                         ])
                             ->columns(1)
-                            ->extraAttributes(['class' => 'general-appearance-stage__controls admin-form-controls'])
+                            ->extraAttributes(['class' => 'general-appearance-stage__controls admin-visual-stage__pane admin-visual-stage__editor-pane'])
                             ->columnSpanFull(),
 
                         View::make('filament.schemas.components.general-live-preview')
@@ -519,11 +565,8 @@ final class General extends Page
                     ])
                         ->columns(3)
                         ->extraAttributes(fn ($livewire): array => [
-                            'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split',
-                            'x-data' => "{ appearanceTab: 'global', moreSpace: false, previewDevice: 'desktop' }",
-                            'x-bind:class' => "{ 'admin-visual-stage--expanded': moreSpace }",
-                            'data-preview-device' => 'desktop',
-                            'x-bind:data-preview-device' => 'previewDevice',
+                            'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview',
+                            'x-data' => "{ appearanceTab: 'global' }",
                             'aria-label' => 'General settings and live public preview',
                         ])
                         ->columnSpanFull(),
@@ -584,45 +627,27 @@ final class General extends Page
                         ->columnSpanFull(),
 
                     Group::make([
-                        TextInput::make('default_media_copyright_notice')
-                            ->label(self::defaultCopyrightLabel())
-                            ->maxLength(500)
-                            ->nullable()
-                            ->lazy()
-                            ->columnSpanFull()
-                            ->extraInputAttributes(self::commitOnEnterAttributes())
-                            ->afterStateUpdated(self::persist('default_media_copyright_notice')),
-                        Textarea::make('legal_imprint')
-                            ->label(self::imprintLabel())
-                            ->rows(8)
-                            ->maxLength(20000)
-                            ->nullable()
-                            ->lazy()
-                            ->afterStateUpdated(self::persist('legal_imprint')),
-                        Textarea::make('legal_privacy')
-                            ->label(self::privacyLabel())
-                            ->rows(8)
-                            ->maxLength(20000)
-                            ->nullable()
-                            ->lazy()
-                            ->afterStateUpdated(self::persist('legal_privacy')),
-                        Textarea::make('legal_usage_rights')
-                            ->label(self::usageRightsLabel())
-                            ->rows(8)
-                            ->maxLength(20000)
-                            ->nullable()
-                            ->lazy()
-                            ->afterStateUpdated(self::persist('legal_usage_rights')),
-                        Textarea::make('legal_disclaimer')
-                            ->label(self::externalLinksNoticeLabel())
-                            ->rows(8)
-                            ->maxLength(20000)
-                            ->nullable()
-                            ->lazy()
-                            ->afterStateUpdated(self::persist('legal_disclaimer')),
+                        View::make('filament.schemas.components.general-legal-switcher')
+                            ->viewData(fn ($livewire): array => [
+                                'panes' => array_map(static fn (array $section): string => $section['label'], self::LEGAL_SECTIONS),
+                                'help' => array_map(static fn (array $section): array => [
+                                    'label' => $section['helpTitle'],
+                                    'text' => $section['help'],
+                                ], self::LEGAL_SECTIONS),
+                                'activePane' => $livewire->legalTab,
+                            ])
+                            ->columnSpanFull(),
+                        Group::make()
+                            ->schema(fn (): array => $this->activeLegalEditorSchema())
+                            ->columns(1)
+                            ->extraAttributes([
+                                'class' => 'general-legal-editor',
+                                'x-on:artist-rich-editor-commit.stop' => '$wire.persistActiveLegalEditor()',
+                            ])
+                            ->columnSpanFull(),
                     ])
-                        ->columns(2)
-                        ->extraAttributes(['class' => 'general-two-column-settings general-legal-settings'])
+                        ->columns(1)
+                        ->extraAttributes(['class' => 'general-legal-settings'])
                         ->columnSpanFull(),
                 ])
                     ->columns(1)
@@ -633,37 +658,46 @@ final class General extends Page
                     View::make('filament.schemas.components.admin-section-heading')
                         ->viewData(['label' => __('Regional Formats'), 'class' => 'general-form-section-heading'])
                         ->columnSpanFull(),
-                    Select::make('regional_format')
-                        ->label('Dates')
-                        ->options(RegionalFormats::OPTIONS)
-                        ->native()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(self::persist('regional_format')),
-                    Select::make('number_format')
-                        ->label('Numbers')
-                        ->options(RegionalFormats::NUMBER_OPTIONS)
-                        ->native()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(self::persist('number_format')),
+                    Group::make([
+                        Select::make('regional_format')
+                            ->label(self::regionalDatesLabel())
+                            ->options(RegionalFormats::OPTIONS)
+                            ->native()
+                            ->live()
+                            ->afterStateUpdated(self::persist('regional_format')),
+                        Select::make('number_format')
+                            ->label(self::regionalNumbersLabel())
+                            ->options(RegionalFormats::NUMBER_OPTIONS)
+                            ->native()
+                            ->live()
+                            ->afterStateUpdated(self::persist('number_format')),
+                        Select::make('time_format')
+                            ->label(self::regionalTimeLabel())
+                            ->options(fn (): array => array_map(static fn (string $value): string => __($value), RegionalFormats::TIME_OPTIONS))
+                            ->native()
+                            ->live()
+                            ->afterStateUpdated(self::persist('time_format')),
+                        Select::make('time_zone')
+                            ->label(self::regionalTimeZoneLabel())
+                            ->options(RegionalFormats::timeZoneOptions())
+                            ->searchable()
+                            // Filament limits searchable selects to 50 by default,
+                            // hiding every non-African zone from the initial list.
+                            // The IANA catalog is bounded and versioned with PHP.
+                            ->optionsLimit(count(RegionalFormats::timeZoneOptions()))
+                            ->live()
+                            ->afterStateUpdated(self::persist('time_zone')),
+                    ])
+                        ->columns(2)
+                        ->extraAttributes(['class' => 'general-two-column-settings general-regional-settings'])
+                        ->columnSpanFull(),
                 ])
-                    ->columns(2)
+                    ->columns(1)
                     ->extraAttributes(['class' => 'general-settings-section'])
                     ->columnSpanFull(),
             ])
             ->record($this->generalSettingsRecord())
             ->statePath('data');
-    }
-
-    public function removeFavicon(): void
-    {
-        if (! is_array($this->data)) {
-            return;
-        }
-
-        $this->data['favicon_media_asset_id'] = null;
-        $this->persistChangedField('favicon_media_asset_id');
     }
 
     /** Shared editor for all five global paints, including Title and Divider. */
@@ -672,10 +706,10 @@ final class General extends Page
         $gradient = static fn (callable $get): bool => PublicAppearance::isGradient($get($surface.'_mode'));
         $center = static fn (callable $get): bool => in_array($get($surface.'_mode'), [PublicAppearance::MODE_RADIAL, PublicAppearance::MODE_CONIC], true);
 
-        return Group::make([
+        return AdminPanelControl::make($label, $surface.'_enabled', [
             Group::make([
                 Select::make($surface.'_mode')
-                    ->label($label)
+                    ->label('Type')
                     ->options([
                         PublicAppearance::MODE_SOLID => 'Solid',
                         PublicAppearance::MODE_GRADIENT => 'Linear gradient',
@@ -685,9 +719,9 @@ final class General extends Page
                     ])
                     ->native()->required()->live()
                     ->columnSpan(fn (callable $get): int => $get($surface.'_mode') === PublicAppearance::MODE_SOLID ? 1 : 2)
-                    ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
                     ->afterStateUpdated(fn ($livewire) => $livewire instanceof self ? $livewire->persistSurfaceMode($surface) : null),
                 AdminColorControl::make(PublicAppearance::solidColorField($surface), 'Color')
+                    ->hiddenLabel()
                     ->required()
                     ->formatStateUsing(static fn (mixed $state): string => filled($state) ? (string) $state : match ($surface) {
                         'background' => PublicAppearance::DEFAULT_PAGE_COLOR,
@@ -706,8 +740,7 @@ final class General extends Page
                     })
                     ->visible(fn (callable $get): bool => $get($surface.'_mode') === PublicAppearance::MODE_SOLID),
             ])
-                ->columns(2)
-                ->extraAttributes(['class' => 'general-appearance-mode-row'])
+                ->columns(['default' => 2])
                 ->columnSpanFull(),
 
             Group::make([
@@ -721,7 +754,6 @@ final class General extends Page
                         ->options(['circle' => __('Circle'), 'ellipse' => __('Ellipse')])
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
                         ->afterStateUpdated(self::persist($surface.'_gradient_shape'))
                         ->visible(fn (callable $get): bool => $get($surface.'_mode') === PublicAppearance::MODE_RADIAL),
                     Select::make($surface.'_gradient_repeating')
@@ -730,7 +762,6 @@ final class General extends Page
                         ->formatStateUsing(static fn (mixed $state): string => (bool) $state ? '1' : '0')
                         ->native()
                         ->live()
-                        ->extraFieldWrapperAttributes(['class' => 'general-background-mode-control'])
                         ->afterStateUpdated(function ($livewire, mixed $state) use ($surface): void {
                             if ($livewire instanceof self) {
                                 $livewire->persistChangedField($surface.'_gradient_repeating');
@@ -739,8 +770,7 @@ final class General extends Page
                         })
                         ->visible($gradient),
                 ])
-                    ->columns(2)
-                    ->extraAttributes(['class' => 'general-appearance-parameter-row'])
+                    ->columns(['default' => 2])
                     ->columnSpanFull(),
 
                 Group::make([
@@ -753,8 +783,7 @@ final class General extends Page
                         ->afterStateUpdated(self::persist($surface.'_gradient_center_y'))
                         ->visible($center),
                 ])
-                    ->columns(2)
-                    ->extraAttributes(['class' => 'general-appearance-center-row'])
+                    ->columns(['default' => 2])
                     ->visible($center)
                     ->columnSpanFull(),
 
@@ -764,26 +793,115 @@ final class General extends Page
                     ->lazy()
                     ->afterStateUpdated(self::persist($surface.'_gradient_repeat_span'))
                     ->visible(fn (callable $get): bool => $gradient($get) && (bool) $get($surface.'_gradient_repeating')),
-                self::appearanceColorsTable($surface)->columnSpanFull(),
+                self::appearanceColorStopEditor($surface),
             ])
                 ->columns(1)
-                ->extraAttributes(['class' => 'general-appearance-gradient-fields'])
                 ->visible($gradient)
                 ->columnSpanFull(),
-        ])
-            ->columns(1)
-            ->extraAttributes(['class' => 'general-background-row'])
-            ->columnSpanFull();
+        ], onUpdated: static function ($livewire, mixed $state) use ($surface): void {
+            if ($livewire instanceof self) {
+                $livewire->persistSurfaceEnabled($surface, (bool) $state);
+            }
+        }, bodyColumns: ['default' => 1]);
     }
 
-    /** Gradient color stops use the shared AdminTableRepeater; Solid is one inline field. */
-    private static function appearanceColorsTable(string $surface): AdminTableRepeater
+    /** Only the selected persisted field is mounted as a Rich Editor. */
+    private function activeLegalEditorSchema(): array
     {
-        return AdminTableRepeater::make($surface.'_gradient_stops')
+        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? self::LEGAL_SECTIONS['copyright'];
+
+        return AdminRichText::schema(
+            $section['field'],
+            $section['label'],
+            $section['maxLength'],
+            allowEmbeddedMedia: false,
+            pageAutosave: true,
+            hideLabel: true,
+        );
+    }
+
+    /** Persist the old field before changing the one mounted editor. */
+    public function selectLegalPane(string $pane): void
+    {
+        if (! array_key_exists($pane, self::LEGAL_SECTIONS) || $pane === $this->legalTab) {
+            return;
+        }
+
+        if (! $this->persistActiveLegalEditor()) {
+            return;
+        }
+
+        $this->legalTab = $pane;
+    }
+
+    public function persistActiveLegalEditor(): bool
+    {
+        $section = self::LEGAL_SECTIONS[$this->legalTab] ?? null;
+        if ($section === null) {
+            return true;
+        }
+
+        return $this->persistChangedFields([$section['field']]);
+    }
+
+    /**
+     * The editor's Livewire state is a TipTap document, not stored HTML.
+     * Use Filament's own RichEditor state cast before passing it to the model.
+     */
+    private function persistedEditorValue(string $field): mixed
+    {
+        if ((self::LEGAL_SECTIONS[$this->legalTab]['field'] ?? null) !== $field) {
+            return $this->data[$field];
+        }
+
+        $editor = $this->form->getComponentByStatePath($field);
+        if (! $editor instanceof RichEditor) {
+            throw ValidationException::withMessages([
+                $field => 'The editor could not be accessed. Your changes remain in the current tab; please try again.',
+            ]);
+        }
+
+        $value = $editor->getState();
+
+        if (! is_string($value)) {
+            throw ValidationException::withMessages([
+                $field => 'The editor content could not be converted to text. Your changes remain in the current tab.',
+            ]);
+        }
+
+        return $value;
+    }
+
+    /** A draft entry and the saved stops share the directory row grammar. */
+    private static function appearanceColorStopEditor(string $surface): Group
+    {
+        return Group::make([
+            Group::make([
+                AdminColorControl::make($surface.'_new_stop_color', 'New color')
+                    ->hiddenLabel()
+                    ->placeholder('Color')
+                    ->dehydrated(false),
+                AdminControl::text($surface.'_new_stop_position', 'New color position')
+                    ->hiddenLabel()
+                    ->placeholder('Position')
+                    ->integer()->minValue(0)->maxValue(100)
+                    ->suffix('%')
+                    ->dehydrated(false),
+                View::make('filament.support.admin-color-stop-add')
+                    ->viewData(['surface' => $surface]),
+            ])->columns(['default' => 3])
+                ->extraAttributes(['class' => 'admin-color-stop-entry'])
+                ->columnSpanFull(),
+            self::appearanceColorStops($surface),
+        ])->columns(1)->columnSpanFull();
+    }
+
+    private static function appearanceColorStops(string $surface): AdminColorStopList
+    {
+        return AdminColorStopList::make($surface.'_gradient_stops')
             ->label('Colors')
             ->hiddenLabel()
-            ->table([TableColumn::make('Color'), TableColumn::make('Position')])
-            ->compact()
+            ->columns(['default' => 2])
             ->schema([
                 AdminColorControl::make('color', 'Color')
                     ->hiddenLabel()
@@ -795,7 +913,6 @@ final class General extends Page
                     ->integer()
                     ->minValue(0)
                     ->maxValue(100)
-                    ->default(50)
                     ->suffix('%')
                     ->required()
                     ->live(onBlur: true),
@@ -806,20 +923,53 @@ final class General extends Page
             ->reorderable(false)
             ->cloneable(false)
             ->collapsible(false)
-            ->addable()
+            ->addable(false)
             ->deletable()
             ->live()
             ->afterStateUpdated(function ($livewire) use ($surface): void {
                 if ($livewire instanceof self) {
-                    $livewire->persistAppearanceTable($surface);
+                    $livewire->persistAppearanceStops($surface);
                 }
             })
-            ->addActionLabel('Add color')
-            ->extraFieldWrapperAttributes(['class' => 'general-color-table'])
             ->columnSpanFull();
     }
 
-    public function persistAppearanceTable(string $surface): void
+    public function addAppearanceStop(string $surface): bool
+    {
+        if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
+            return false;
+        }
+
+        $record = PublicContentSetting::general();
+        $modeField = $surface.'_mode';
+        if (! PublicAppearance::surfaceEnabled($record, $surface)
+            || ! PublicAppearance::isGradient(PublicAppearance::normalizeMode($record->getAttribute($modeField), $modeField))) {
+            return false;
+        }
+
+        $field = $surface.'_gradient_stops';
+        $colorField = $surface.'_new_stop_color';
+        $positionField = $surface.'_new_stop_position';
+        $previous = $this->data[$field] ?? null;
+        $stops = is_array($previous) ? array_values($previous) : PublicAppearance::stops($record, $surface);
+        $stops[] = [
+            'color' => $this->data[$colorField] ?? null,
+            'position' => $this->data[$positionField] ?? null,
+        ];
+
+        if (! $this->saveAppearanceStops($surface, $stops)) {
+            $this->data[$field] = $previous;
+
+            return false;
+        }
+
+        $this->data[$colorField] = null;
+        $this->data[$positionField] = null;
+
+        return true;
+    }
+
+    public function persistAppearanceStops(string $surface): void
     {
         if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
             return;
@@ -831,7 +981,6 @@ final class General extends Page
         }
 
         $this->saveAppearanceStops($surface, array_values($entries));
-        $this->syncAppearanceControlState();
     }
 
     // Retain the established background editor method contract.
@@ -853,12 +1002,9 @@ final class General extends Page
 
         $mode = $this->data[$surface.'_mode'] ?? PublicAppearance::MODE_SOLID;
         $isGradient = PublicAppearance::isGradient($mode);
-        $alias = $surface.($slot === 'primary' ? '_primary_color' : '_secondary_color');
         if (! in_array($slot, ['primary', 'secondary'], true) || (! $isGradient && $slot !== 'primary')) {
             return;
         }
-        $this->resetErrorBag('data.'.$alias);
-
         if ($isGradient && is_array($this->generalSettingsRecord()->getAttribute($surface.'_gradient_stops'))) {
             $stops = PublicAppearance::stops($this->generalSettingsRecord(), $surface);
             $index = $slot === 'primary' ? 0 : count($stops) - 1;
@@ -874,9 +1020,32 @@ final class General extends Page
             $this->persistChangedFields($isGradient ? [$field] : [$surface.'_mode', $field]);
         }
 
-        foreach ($this->getErrorBag()->get('data.'.$field) as $message) {
-            $this->addError('data.'.$alias, $message);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+        $this->syncAppearanceControlState();
+    }
+
+    public function persistSurfaceEnabled(string $surface, bool $enabled): void
+    {
+        if (! is_array($this->data) || ! in_array($surface, PublicAppearance::SURFACE_PREFIXES, true)) {
+            return;
         }
+
+        if ($enabled) {
+            $this->persistSurfaceMode($surface);
+
+            return;
+        }
+
+        $modeField = $surface.'_mode';
+        $mode = $this->data[$modeField] ?? PublicAppearance::MODE_SOLID;
+        $this->data[$modeField] = PublicAppearance::disabledMode($mode, $modeField);
+        $this->persistChangedFields([$modeField]);
+        // The form always presents the configured paint type, even while the
+        // persisted mode is inactive and the panel body is disabled.
+        $this->data[$modeField] = PublicAppearance::editableMode(
+            PublicAppearance::normalizeMode($this->generalSettingsRecord()->getAttribute($modeField), $modeField),
+        );
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -898,6 +1067,7 @@ final class General extends Page
             $fields[] = $solidField;
         }
         $this->persistChangedFields($fields);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -935,12 +1105,17 @@ final class General extends Page
     }
 
     /** @param list<array{color:mixed,position:mixed}> $stops */
-    private function saveAppearanceStops(string $surface, array $stops): void
+    private function saveAppearanceStops(string $surface, array $stops): bool
     {
-        $validated = PublicAppearance::normalizeStops($stops, $surface.'_gradient_stops');
-        $this->data[$surface.'_gradient_stops'] = $validated;
-        $this->persistChangedField($surface.'_gradient_stops');
+        $field = $surface.'_gradient_stops';
+        $this->data[$field] = $stops;
+        if (! $this->persistChangedFields([$field])) {
+            return false;
+        }
+
         $this->syncAppearanceControlState();
+
+        return true;
     }
 
     public function addSocialLinkAction(): Action
@@ -960,9 +1135,7 @@ final class General extends Page
                         ->options(SocialLinks::options())
                         ->native()
                         ->required(),
-                    TextInput::make('url')
-                        ->label('Profile URL')
-                        ->url()
+                    AdminControl::url('url', 'Profile URL')
                         ->maxLength(2048)
                         ->required(),
                     TextInput::make('position')
@@ -1027,9 +1200,7 @@ final class General extends Page
                         ->options(SocialLinks::options())
                         ->native()
                         ->required(),
-                    TextInput::make('url')
-                        ->label('Profile URL')
-                        ->url()
+                    AdminControl::url('url', 'Profile URL')
                         ->maxLength(2048)
                         ->required(),
                     TextInput::make('position')
@@ -1130,6 +1301,13 @@ final class General extends Page
             return;
         }
 
+        // Inline native inputs must use the same canonical HTTP(S) rule as
+        // Filament's AdminControl::url(). Invalid input remains visible for
+        // the existing centralized validation notification.
+        if ($field === 'url' && is_string($value)) {
+            $value = app(SafeLinkPolicy::class)->normalizeHttpUrl($value) ?? $value;
+        }
+
         $this->data['social_links'][$index][$field] = $value;
         $this->persistChangedField('social_links');
     }
@@ -1185,42 +1363,64 @@ final class General extends Page
     }
 
     /** @param list<string> $fields */
-    private function persistChangedFields(array $fields): void
+    private function persistChangedFields(array $fields): bool
     {
         if (! is_array($this->data)) {
-            return;
+            return false;
         }
 
-        $record = PublicContentSetting::general();
         $changes = [];
-        foreach ($fields as $field) {
-            if (! in_array($field, self::PERSISTED_FIELDS, true) || ! array_key_exists($field, $this->data)) {
-                continue;
-            }
-            $this->clearPersistenceErrors($field);
-            $candidate = $this->normalizePersistenceValue($field, $this->data[$field]);
-            if ($candidate !== $this->normalizePersistenceValue($field, $record->getAttribute($field))) {
-                $changes[$field] = $candidate;
-            }
-        }
-
-        if ($changes === []) {
-            return;
-        }
 
         try {
+            $record = PublicContentSetting::general();
+
+            foreach ($fields as $field) {
+                if (! in_array($field, self::PERSISTED_FIELDS, true) || ! array_key_exists($field, $this->data)) {
+                    continue;
+                }
+
+                $candidate = $this->normalizePersistenceValue($field, $this->persistedEditorValue($field));
+                $previous = $this->normalizePersistenceValue($field, $record->getAttribute($field));
+                // Opening legacy text does not silently rewrite the stored copy.
+                if (in_array($field, [
+                    'default_media_copyright_notice', 'legal_imprint', 'legal_privacy',
+                    'legal_usage_rights', 'legal_disclaimer',
+                ], true) && is_string($previous) && $candidate === trim(RichTextDocument::forEditor($previous))) {
+                    continue;
+                }
+                if ($candidate !== $previous) {
+                    $changes[$field] = $candidate;
+                }
+            }
+
+            if ($changes === []) {
+                return true;
+            }
+
             $updated = app(AdminSettingsService::class)->updatePublicContent($record, $changes);
             $this->settingsRecord = null;
             if (! $updated->wasChanged()) {
-                return;
+                return true;
             }
             foreach (array_keys($changes) as $field) {
-                $this->data[$field] = $updated->getAttribute($field);
+                // Do not replace a still-mounted RichEditor's TipTap document
+                // with stored HTML. Filament owns that client-side state.
+                if ((self::LEGAL_SECTIONS[$this->legalTab]['field'] ?? null) === $field) {
+                    continue;
+                }
+
+                $value = $updated->getAttribute($field);
+                // These two native Selects use string-valued options while
+                // the canonical model stores booleans.
+                $this->data[$field] = in_array($field, ['header_name_visible', 'header_name_auto_scale'], true)
+                    ? ((bool) $value ? '1' : '0')
+                    : $value;
             }
             if (array_intersect(array_keys($changes), [
                 'favicon_media_asset_id',
                 'frame_style',
                 'menu_type',
+                'menu_alignment',
                 'background_mode',
                 'background_color',
                 'background_gradient_start',
@@ -1286,7 +1486,7 @@ final class General extends Page
                 'header_divider_paint_gradient_center_y',
                 'header_divider_paint_gradient_shape',
                 'header_name_auto_scale',
-                        'public_page_width',
+                'public_page_width',
                 'public_content_padding',
             ]) !== []) {
                 $this->dispatch('general-appearance-updated');
@@ -1297,27 +1497,30 @@ final class General extends Page
                 implode(', ', array_map($this->persistenceFeedbackLabel(...), array_keys($changes))).' updated.',
                 'success',
             );
-        } catch (ValidationException $exception) {
-            foreach ($exception->errors() as $key => $messages) {
-                $errorKey = str_starts_with($key, 'data.') ? $key : 'data.'.$key;
-                foreach ($messages as $message) {
-                    $this->addError($errorKey, $message);
-                }
-            }
 
-            $message = collect($exception->errors())->flatten()->first();
+            return true;
+        } catch (ValidationException $exception) {
+            // Inline Filament error rows are not the Admin error surface.
+            // Retain the editor document, including on an attempted tab switch.
+            $message = collect($exception->errors())->flatten()
+                ->filter(static fn (mixed $message): bool => is_string($message))
+                ->unique()->implode(' ');
             app(AdminNotifier::class)->notification(
-                'Change not saved',
-                is_string($message) ? $message : 'This setting could not be saved.',
+                count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
+                $message !== '' ? $message : 'This setting could not be saved. Your changes remain in the editor.',
                 'danger',
             );
+
+            return false;
         } catch (Throwable $exception) {
             report($exception);
-            $message = 'This setting could not be saved. Please try again.';
-            foreach (array_keys($changes) as $field) {
-                $this->addError('data.'.$field, $message);
-            }
-            app(AdminNotifier::class)->notification('Change not saved', $message, 'danger');
+            app(AdminNotifier::class)->notification(
+                count($fields) === 1 ? $this->persistenceFeedbackLabel($fields[0]).' not saved' : 'Changes not saved',
+                'An unexpected error occurred. Your changes remain in the editor; please try again.',
+                'danger',
+            );
+
+            return false;
         }
     }
 
@@ -1359,68 +1562,45 @@ final class General extends Page
         );
     }
 
-    private static function defaultCopyrightLabel(): HtmlString
+    private static function regionalDatesLabel(): HtmlString
     {
         return self::helpLabel(
-            'Default copyright notice',
-            'About the default copyright notice',
-            'Used as the inherited media copyright notice. Individual assets may override it or use no notice. This setting does not add a copyright line to artwork detail pages.',
+            'Dates',
+            'About public date formats',
+            'Controls how structured dates are displayed on the public website, including Exhibition dates. Artist-entered free-text dates and administrator date preferences are unchanged.',
         );
     }
 
-    private static function imprintLabel(): HtmlString
+    private static function regionalNumbersLabel(): HtmlString
     {
         return self::helpLabel(
-            'Imprint',
-            'About the imprint',
-            'Provider identification and contact details for the website operator. Use accurate information supplied by the responsible person.',
+            'Numbers',
+            'About public number formats',
+            'Controls decimal and thousands separators for numerical values formatted on the public website. Stored values and administrator number preferences are unchanged.',
         );
     }
 
-    private static function privacyLabel(): HtmlString
+    private static function regionalTimeLabel(): HtmlString
     {
         return self::helpLabel(
-            'Privacy Policy',
-            'About the privacy policy',
-            'Explain the actual processing of visitor data, including hosting, server logs, contact messages and analytics where applicable.',
+            'Time',
+            'About public time formats',
+            'Controls 12-hour or 24-hour time display on the public website. It does not change event timestamps or administrator preferences.',
         );
     }
 
-    private static function usageRightsLabel(): HtmlString
+    private static function regionalTimeZoneLabel(): HtmlString
     {
         return self::helpLabel(
-            'Copyright & AI Use',
-            'About copyright and AI use',
-            'Explain artwork and photographic rights, reproduction and licensing requests, and the reservation of rights for AI training and data mining.',
-        );
-    }
-
-    private static function externalLinksNoticeLabel(): HtmlString
-    {
-        return self::helpLabel(
-            'External Links Notice',
-            'About the external links notice',
-            'Optional notice about linked third-party websites. Displayed in the External Links Notice section of the Legal Disclaimer component.',
+            'Time zone',
+            'About public time zones',
+            'Displays public timestamps in the selected named time zone, including automatic daylight-saving changes. Date-only artwork and exhibition values are not shifted.',
         );
     }
 
     private static function helpLabel(string $label, string $title, string $body): HtmlString
     {
-        return new HtmlString(
-            '<span class="admin-form-label-with-help">'.$label.
-            AdminHelp::make($title, $body)->toHtml().
-            '</span>',
-        );
-    }
-
-    private function clearPersistenceErrors(string $field): void
-    {
-        $prefix = 'data.'.$field;
-        foreach ($this->getErrorBag()->keys() as $key) {
-            if ($key === $prefix || str_starts_with($key, $prefix.'.')) {
-                $this->resetErrorBag($key);
-            }
-        }
+        return AdminHelp::label(__($label), __($title), __($body));
     }
 
     private function persistenceFeedbackLabel(string $field): string
@@ -1429,6 +1609,7 @@ final class General extends Page
             'favicon_media_asset_id' => 'Site icon',
             'frame_style' => 'Frame style',
             'menu_type' => 'Menu type',
+            'menu_alignment' => 'Menu alignment',
             'contact_recipient_email' => 'Contact form recipient',
             'public_email' => 'Public email',
             'show_public_email' => 'Public email visibility',
@@ -1439,6 +1620,8 @@ final class General extends Page
             'legal_usage_rights' => 'Copyright & AI Use',
             'regional_format' => 'Public date format',
             'number_format' => 'Public number format',
+            'time_format' => 'Public time format',
+            'time_zone' => 'Public time zone',
             'default_media_copyright_notice' => 'Default copyright notice',
             'background_mode' => 'Background',
             'background_color' => 'Background color',
@@ -1479,22 +1662,19 @@ final class General extends Page
             'header_name_color', 'header_name_gradient_start', 'header_name_gradient_end', 'header_divider_color',
             'header_divider_paint_gradient_start', 'header_divider_paint_gradient_end' => $this->normalizeColorCandidate($value),
             'background_gradient_angle', 'menu_background_gradient_angle', 'page_background_gradient_angle', 'header_name_gradient_angle', 'header_divider_paint_gradient_angle' => is_numeric($value) && (string) (int) $value === trim((string) $value) ? (int) $value : ($value === '' ? null : $value),
-            'background_gradient_stops', 'menu_background_gradient_stops', 'page_background_gradient_stops', 'header_name_gradient_stops', 'header_divider_paint_gradient_stops' =>
-                is_array($value) ? array_map(static fn (mixed $stop): mixed => is_array($stop)
-                    ? ['color' => is_string($stop['color'] ?? null) ? strtoupper($stop['color']) : ($stop['color'] ?? null),
-                       'position' => is_numeric($stop['position'] ?? null) ? (int) $stop['position'] : ($stop['position'] ?? null)]
-                    : $stop, array_values($value)) : $value,
+            'background_gradient_stops', 'menu_background_gradient_stops', 'page_background_gradient_stops', 'header_name_gradient_stops', 'header_divider_paint_gradient_stops' => is_array($value) ? PublicAppearance::normalizeStops($value, $field) : $value,
             'background_gradient_repeating', 'menu_background_gradient_repeating', 'page_background_gradient_repeating', 'header_name_gradient_repeating', 'header_divider_paint_gradient_repeating' => (bool) $value,
             'background_gradient_repeat_span', 'menu_background_gradient_repeat_span', 'page_background_gradient_repeat_span', 'header_name_gradient_repeat_span', 'header_divider_paint_gradient_repeat_span',
             'background_gradient_center_x', 'menu_background_gradient_center_x', 'page_background_gradient_center_y', 'header_name_gradient_center_x', 'header_name_gradient_center_y', 'header_divider_paint_gradient_center_x', 'header_divider_paint_gradient_center_y',
-            'background_gradient_center_y', 'menu_background_gradient_center_y', 'page_background_gradient_center_x' =>
-                is_numeric($value) ? (int) $value : $value,
+            'background_gradient_center_y', 'menu_background_gradient_center_y', 'page_background_gradient_center_x' => is_numeric($value) ? (int) $value : $value,
             'header_name_visible', 'header_name_auto_scale' => (bool) $value,
             'header_name_size', 'header_name_min_size', 'public_page_width', 'public_content_padding' => is_numeric($value) && (string) (int) $value === trim((string) $value) ? (int) $value : $value,
             'social_links' => $this->normalizeSocialLinks($value),
             'public_email', 'contact_recipient_email' => $value === '' ? null : $value,
-            'default_media_copyright_notice' => is_string($value) ? (($trimmed = trim($value)) === '' ? null : $trimmed) : $value,
-            'legal_disclaimer', 'legal_imprint', 'legal_privacy', 'legal_usage_rights' => is_string($value) ? (($trimmed = trim($value)) === '' ? null : $trimmed) : $value,
+            'default_media_copyright_notice',
+            'legal_disclaimer', 'legal_imprint', 'legal_privacy', 'legal_usage_rights' => is_string($value)
+                ? (RichTextDocument::plainText($value) === '' ? null : trim($value))
+                : $value,
             default => $value,
         };
     }
@@ -1549,7 +1729,7 @@ final class General extends Page
         try {
             $record = PublicContentSetting::general();
             if ($this->normalizeSocialLinks($record->social_links) === $this->normalizeSocialLinks($links)) {
-                $this->data['social_links'] = $links;
+                $this->data['social_links'] = $record->getAttribute('social_links');
 
                 return;
             }
@@ -1588,7 +1768,9 @@ final class General extends Page
             ]);
         }
 
-        $this->data['social_links'] = $links;
+        // The model is the single persistence boundary for URL canonicalization.
+        // Show its saved value rather than retaining a bare-domain editor copy.
+        $this->data['social_links'] = $updated->getAttribute('social_links');
     }
 
     /** @param array<string, string|list<string>> $errors */

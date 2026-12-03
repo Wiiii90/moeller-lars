@@ -2,27 +2,9 @@
     $storageTargets = is_array($storageAttention['targets'] ?? null) ? $storageAttention['targets'] : [];
     $storageSegments = is_array($storageAttention['capacity_segments'] ?? null) ? $storageAttention['capacity_segments'] : [];
 
-    $usageByLabel = [];
-    foreach ($usageGroups ?? [] as $usageGroup) {
-        foreach (($usageGroup['options'] ?? []) as $option) {
-            $label = trim((string) ($option['label'] ?? ''));
-            $value = trim((string) ($option['value'] ?? ''));
-            if ($label !== '' && $value !== '') {
-                $usageByLabel[mb_strtolower($label)] = $value;
-            }
-        }
-    }
-
-    $storageTargets = array_map(static function (array $target) use ($usageByLabel): array {
+    $storageTargets = array_map(static function (array $target): array {
         $area = (string) ($target['area'] ?? 'referenced');
         $label = trim((string) ($target['label'] ?? 'Reference'));
-        $exactUsage = $usageByLabel[mb_strtolower($label)] ?? null;
-        $usageFilter = is_string($exactUsage) ? $exactUsage : match ($area) {
-            'home' => 'home',
-            'cv' => 'cv',
-            'site-identity' => 'site-identity',
-            default => null,
-        };
 
         $target['display_label'] = $area === 'site-identity' ? 'Site icon' : $label;
         $target['display_area'] = match ($area) {
@@ -34,16 +16,15 @@
             'uncatalogued' => 'Uncatalogued',
             default => (string) ($target['area_label'] ?? ucfirst(str_replace('-', ' ', $area))),
         };
-        $target['usage_filter'] = $usageFilter;
 
         return $target;
     }, $storageTargets);
 @endphp
 
 <x-admin.metrics :columns="6" class="storage-status-metrics admin-metrics--six-state" aria-label="Storage statistics">
-    <x-admin.metric class="storage-metric storage-metric--files" label="Files" :value="number_format($libraryFiles)">{{ __('Available') }}</x-admin.metric>
-    <x-admin.metric class="storage-metric storage-metric--images" label="Images" :value="number_format($libraryImages)">{{ __('Available images') }}</x-admin.metric>
-    <x-admin.metric class="storage-metric storage-metric--unreferenced" label="Unreferenced" :value="number_format($libraryUnreferenced)">{{ __('No canonical consumer') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--files" label="Files" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryFiles)">{{ __('Available') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--images" label="Images" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryImages)">{{ __('Available images') }}</x-admin.metric>
+    <x-admin.metric class="storage-metric storage-metric--unreferenced" label="Unreferenced" :value="\App\Domain\Content\RegionalFormats::adminNumber($libraryUnreferenced)">{{ __('No canonical consumer') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--used" label="Original storage" :value="$capacity['authoritative'] ?? '—'">{{ __('Counts against allowance') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--generated" label="Generated" :value="$capacity['generated'] ?? '—'">{{ __('Rebuildable derivatives') }}</x-admin.metric>
     <x-admin.metric class="storage-metric storage-metric--remaining" label="Remaining" :value="$capacity['remaining'] ?? '—'">{{ $capacity['remaining_detail'] ?? 'Storage allowance' }}</x-admin.metric>
@@ -70,7 +51,6 @@
             if (normalized === 'kind:custom') return 'custom-pages'
             if (normalized === 'site-identity') return 'site-identity'
             if (normalized === 'home') return 'home'
-            if (normalized === 'cv') return 'cv'
             return null
         },
         syncUsage(value) {
@@ -121,61 +101,49 @@
         <div
             class="media-workspace__dropzone admin-storage__dropzone"
             x-data="{
-                phase: 'idle',
-                progress: 0,
-                fileCount: 0,
-                result: '',
-                showResult(message) {
-                    this.result = message
-                    this.phase = 'result'
+                phase: 'idle', progress: 0, processingStep: '', transferDetail: '', fileCount: 0,
+                completed: 0, result: '', pendingUploads: [], uploadRunning: false,
+                async uploadFiles(input) {
+                    await window.adminMediaUploader(this, input, $wire, 'storage')
                 },
             }"
-            x-bind:aria-busy="(phase === 'uploading' || phase === 'processing').toString()"
-            x-on:livewire-upload-start="phase = 'uploading'; progress = 0; result = ''"
-            x-on:livewire-upload-progress="progress = $event.detail.progress"
-            x-on:livewire-upload-finish="
-                progress = 100
-                phase = 'processing'
-                $wire.processDirectMedia()
-                    .then((response) => showResult(response?.summary ?? 'Upload complete'))
-                    .catch(() => showResult('Upload failed'))
-            "
-            x-on:livewire-upload-error="$wire.set('directMedia', []); showResult('Upload failed')"
+            x-bind:aria-busy="uploadRunning.toString()"
         >
             <input
                 class="media-workspace__file-input"
                 id="storage-upload"
                 type="file"
-                wire:model="directMedia"
-                x-on:change="fileCount = $event.target.files.length"
-                x-bind:disabled="phase === 'uploading' || phase === 'processing'"
+                x-on:change="uploadFiles($el)"
                 accept="{{ implode(',', \App\Domain\Media\MediaTypePolicy::uploadAcceptedMimeTypes()) }}"
                 aria-label="Upload media files"
                 multiple
             >
             <div class="media-workspace__dropzone-copy">
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::UploadDropzone->value"
+                    class="media-workspace__dropzone-icon" aria-hidden="true" />
                 <strong
                     x-text="
                         phase === 'uploading'
-                            ? `Uploading ${fileCount} ${fileCount === 1 ? 'file' : 'files'} · ${progress}%`
+                            ? `Uploading file ${completed + 1} of ${fileCount} · ${progress.toFixed(1)}% · ${transferDetail}`
                             : phase === 'processing'
-                                ? `Processing ${fileCount} ${fileCount === 1 ? 'file' : 'files'}…`
+                                ? `${processingStep} · ${progress.toFixed(1)}%`
                                 : phase === 'result'
                                     ? result
                                     : 'Drop files here or choose from your device'
                     "
                 >{{ __('Drop files here or choose from your device') }}</strong>
-                <span x-show="phase === 'idle'">JPEG, PNG, WebP · {{ number_format(\App\Domain\Media\MediaTypePolicy::imageMaxBytes() / 1048576, 0) }} MiB / {{ number_format(\App\Domain\Media\MediaIngestService::MAX_PIXELS / 1000000, 0) }} MP; MP4, WebM · {{ number_format(\App\Domain\Media\MediaTypePolicy::videoMaxBytes() / 1048576, 0) }} MiB; MP3, M4A/AAC, Ogg, WAV · {{ number_format(\App\Domain\Media\MediaTypePolicy::audioMaxBytes() / 1048576, 0) }} MiB.</span>
+                <span x-show="phase === 'idle'">JPEG, PNG, WebP, MP4, WebM, MP3, M4A, Ogg, WAV. File size is limited by available site storage. Re-select an interrupted file to resume.</span>
             </div>
             <div
                 class="media-workspace__upload-progress"
-                x-show="phase === 'uploading'"
+                x-show="phase === 'uploading' || phase === 'processing'"
                 x-cloak
                 role="progressbar"
-                aria-label="Upload progress"
+                aria-label="Media upload status"
                 aria-valuemin="0"
                 aria-valuemax="100"
-                x-bind:aria-valuenow="progress"
+                x-bind:aria-valuenow="uploadRunning ? progress : null"
+                x-bind:aria-valuetext="phase === 'processing' ? processingStep + ' · ' + progress.toFixed(1) + '% complete' : null"
             >
                 <span class="media-workspace__upload-progress-track" aria-hidden="true">
                     <span class="media-workspace__upload-progress-fill" x-bind:style="`width: ${progress}%`"></span>
@@ -262,14 +230,14 @@
             @if (($storageAttention['unreferenced_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row">
                     <span>{{ __('Unused storage') }}</span>
-                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }} · {{ number_format($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 
             @if (($storageAttention['uncatalogued_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row is-warning">
                     <span>{{ __('Uncatalogued storage') }}</span>
-                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }} · {{ number_format($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 

@@ -4,30 +4,35 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionIdentityService;
 use App\Domain\Content\SiteSectionType;
-use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminRowAction;
+use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\HomeSettingsDialog;
+use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\PageHeadingFields;
+use App\Filament\Support\PageMetaDescriptionField;
 use App\Models\ArtworkCategory;
 use App\Models\SiteSection;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 trait ManagesSitePageEditDialog
 {
     /** @var array<int,array<string,mixed>> Server-owned originals for mounted optimistic edits. */
-    #[\Livewire\Attributes\Locked]
+    #[Locked]
     public array $pageDialogOriginals = [];
 
     /** @var array<int, SiteSection> */
@@ -40,16 +45,22 @@ trait ManagesSitePageEditDialog
             ->modalHeading(__('Edit page'))
             ->fillForm(function (array $arguments): array {
                 $section = $this->dialogSection($arguments);
-                $template = $section->journalTemplate();
+                $template = $section->nodeType() === SiteSectionType::Gallery
+                    ? $section->galleryTemplate()
+                    : $section->journalTemplate();
                 $this->pageDialogOriginals[(int) $section->getKey()] = $this->pageDialogPersistedState($section);
 
                 return [
                     'type' => $section->nodeType()->value,
-                    'template' => $template === null ? JournalTemplate::Blog->value : $template->value,
-                    'name' => $this->sectionLabel($section),
-                    'slug' => $section->getAttribute('slug'),
+                    'template' => $template?->value,
+                    'show_in_navigation' => (bool) $section->getAttribute('show_in_navigation'),
+                    'public_site_gate' => (bool) $section->getAttribute('public_site_gate'),
+                    'name' => (string) $section->getAttribute('title'),
+                    'slug' => $section->isHome() ? '/' : $section->getAttribute('slug'),
                     'parent_id' => $section->getAttribute('parent_id'),
-                    'position' => $this->dialogDisplayPosition($section),
+                    'home_parent_page' => $section->isHome() ? 'Top level' : null,
+                    'position' => $section->isHome() ? 1 : $this->dialogDisplayPosition($section),
+                    'meta_description' => $section->getAttribute('meta_description'),
                     ...SitePageHeading::formState($section),
                 ];
             })
@@ -57,46 +68,113 @@ trait ManagesSitePageEditDialog
                 Grid::make()
                     ->columns(['md' => 2])
                     ->schema([
-                        Select::make('type')
-                            ->label('Page type')
-                            ->options(array_map('__', SiteSectionType::compactOptions()))
-                            ->native()
-                            ->required()
-                            ->live(),
-                        Select::make('template')
-                            ->label('Template')
-                            ->options(array_map('__', JournalTemplate::options()))
-                            ->native()
-                            ->required(fn (callable $get): bool => $get('type') === SiteSectionType::Journal->value)
-                            ->visible(fn (callable $get): bool => $get('type') === SiteSectionType::Journal->value),
                         TextInput::make('name')
                             ->label('Name')
                             ->required()
                             ->maxLength(160),
+                        Select::make('type')
+                            ->label('Page type')
+                            ->options(fn (): array => array_diff_key(
+                                array_map('__', SiteSectionType::compactOptions()),
+                                $this->dialogSection($arguments)->isHome()
+                                    ? [SiteSectionType::NavigationNode->value => true] : [],
+                            ))
+                            ->native()
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(function (?string $state, Set $set) use ($arguments): void {
+                                $set('template', match ($state) {
+                                    SiteSectionType::Gallery->value => $this->dialogSection($arguments)->isHome()
+                                        ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value,
+                                    SiteSectionType::Journal->value => JournalTemplate::Blog->value,
+                                    default => null,
+                                });
+                            }),
+                        Select::make('template')
+                            ->label('Template')
+                            ->options(fn (Get $get): array => match ($get('type')) {
+                                SiteSectionType::Gallery->value => array_map('__', GalleryTemplate::options()),
+                                SiteSectionType::Journal->value => array_map('__', JournalTemplate::options()),
+                                default => [],
+                            })
+                            ->native()
+                            ->required(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true))
+                            ->visible(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true)),
                         TextInput::make('slug')
                             ->label('Public slug')
                             ->maxLength(80)
-                            ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
-                            ->required(fn (callable $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false)
-                            ->visible(fn (callable $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false),
-                        \App\Filament\Support\HierarchyParentField::make(
+                            ->regex(fn (): ?string => $this->dialogSection($arguments)->isHome()
+                                ? null : '/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
+                            ->required(fn (Get $get): bool => ! $this->dialogSection($arguments)->isHome()
+                                && (SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false))
+                            ->visible(fn (Get $get): bool => $this->dialogSection($arguments)->isHome()
+                                || (SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false))
+                            ->disabled(fn (): bool => $this->dialogSection($arguments)->isHome())
+                            ->dehydrated(fn (): bool => ! $this->dialogSection($arguments)->isHome()),
+                        HierarchyParentField::make(
                             'parent_id', fn (): array => $this->parentOptions, 'Parent page',
-                        )->visible(fn (): bool => $this->nestedNavigationEnabled),
+                        )->visible(fn (Get $get): bool => ! $this->dialogSection($arguments)->isHome()
+                            && $get('type') !== SiteSectionType::NavigationNode->value),
+                        TextInput::make('home_parent_page')
+                            ->label('Parent page')
+                            ->default('Top level')
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->visible(fn (): bool => $this->dialogSection($arguments)->isHome()),
                         TextInput::make('position')
                             ->label('Position')
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->required(),
+                            ->required()
+                            ->disabled(fn (): bool => $this->dialogSection($arguments)->isHome())
+                            ->dehydrated(fn (): bool => ! $this->dialogSection($arguments)->isHome()),
+                        PageMetaDescriptionField::make()
+                            ->visible(fn (callable $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
+                    ]),
+                Grid::make()->columns(['default' => 1, 'lg' => 2])
+                    ->visible(fn (): bool => $this->dialogSection($arguments)->isHome())
+                    ->schema([
+                        AdminControl::toggle('show_in_navigation', 'Show in public navigation')
+                            ->live()
+                            ->afterStateUpdated(function (mixed $state) use ($arguments): void {
+                                $section = $this->dialogSection($arguments);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomeNavigationVisibility($section, (bool) $state);
+                                $this->pageDialogOriginals[(int) $section->getKey()]['show_in_navigation'] = (bool) $state;
+                                $this->loadSections(navigationChanged: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
+                            }),
+                        AdminControl::toggle('public_site_gate', 'Temporarily gate the public site')
+                            ->visible(fn (): bool => $this->dialogSection($arguments)->nodeType() === SiteSectionType::CustomPage)
+                            ->live()
+                            ->afterStateUpdated(function (mixed $state) use ($arguments): void {
+                                $section = $this->dialogSection($arguments);
+                                $changed = app(SiteSectionEditorialService::class)->updateHomePublicSiteGate($section, (bool) $state);
+                                $this->pageDialogOriginals[(int) $section->getKey()]['public_site_gate'] = (bool) $state;
+                                $this->loadSections();
+                                $this->syncPagesPreviewFocus(forceRefresh: true);
+                                if ($changed) {
+                                    app(AdminNotifier::class)->notification(title: 'Page updated', status: 'success');
+                                }
+                            }),
                     ]),
                 PageHeadingFields::schema(function (string $field, mixed $value) use ($arguments): bool {
                     $section = $this->dialogSection($arguments);
                     $updated = app(SiteSectionEditorialService::class)->updatePageHeading($section, [$field => $value]);
                     $this->dialogSectionCache = [];
-                    $this->pageDialogOriginals[(int) $section->getKey()][$field] = $updated->getAttribute($field);
+                    // An override transition updates the persisted mode and
+                    // its historical visibility flag together.
+                    $this->pageDialogOriginals[(int) $section->getKey()] =
+                        $this->pageDialogPersistedState($updated);
                     $this->loadSections();
+                    $changed = $updated->wasChanged($field);
+                    if ($changed) {
+                        $this->syncPagesPreviewFocus(forceRefresh: true);
+                    }
 
-                    return $updated->wasChanged($field);
+                    return $changed;
                 }, 'Page updated')
                     ->visible(fn (): bool => $this->dialogSection($arguments)->hasPublicPage()),
             ])
@@ -125,75 +203,6 @@ trait ManagesSitePageEditDialog
         return AdminDialog::edit($action, AdminDialogSize::Large);
     }
 
-    public function editHomeAction(): Action
-    {
-        $dialog = app(HomeSettingsDialog::class);
-        $action = Action::make('editHome')
-            ->label('Edit')
-            ->modalHeading(__('Edit page'))
-            ->fillForm(function () use ($dialog): array {
-                $home = SiteSection::query()->where('type', SiteSectionType::Home->value)->firstOrFail();
-                $this->pageDialogOriginals[(int) $home->getKey()] = $this->pageDialogPersistedState($home);
-
-                return [
-                    ...$dialog->fill(),
-                    'name' => (string) $home->getAttribute('title'),
-                    'public_path' => '/',
-                    'parent_page' => 'Top level',
-                    'position' => 1,
-                ];
-            })
-            ->schema([
-                Grid::make()
-                    ->columns(['md' => 2])
-                    ->schema([
-                        TextInput::make('name')->label('Name')->required()->maxLength(160),
-                        TextInput::make('public_path')->label('Public slug')->disabled()->dehydrated(false),
-                        TextInput::make('parent_page')->label('Parent page')->disabled()->dehydrated(false),
-                        TextInput::make('position')->label('Position')->disabled()->dehydrated(false),
-                    ]),
-                ...$dialog->schema(),
-            ])
-            ->action(function (array $data) use ($dialog): void {
-                try {
-                    $changed = DB::transaction(function () use ($dialog, $data): bool {
-                        $home = SiteSection::query()->where('type', SiteSectionType::Home->value)->lockForUpdate()->firstOrFail();
-                        $before = $this->pageDialogPersistedState($home);
-                        $original = $this->pageDialogOriginals[(int) $home->getKey()] ?? [];
-                        // Heading and routing controls own their own autosaves.
-                        // Only the identity authored by this form is optimistic here.
-                        foreach (['title', 'navigation_label'] as $field) {
-                            if (($original[$field] ?? null) !== $before[$field]) {
-                                throw ValidationException::withMessages(['name' => 'This page changed since the editor was opened. Reopen the editor.']);
-                            }
-                        }
-                        $updated = app(SiteSectionIdentityService::class)->update(
-                            $home,
-                            trim((string) ($data['name'] ?? $home->getAttribute('title'))),
-                            null,
-                        );
-                        $settingsChanged = $dialog->save($data);
-                        $after = $this->pageDialogPersistedState($updated->fresh());
-                        $this->pageDialogOriginals[(int) $home->getKey()] = $after;
-
-                        return $settingsChanged || $before !== $after;
-                    });
-                } catch (ValidationException $exception) {
-                    $this->throwPageDialogValidation($exception);
-                }
-                $this->loadSections(navigationChanged: $changed);
-                if ($changed) {
-                    $this->forceRender();
-                    app(AdminNotifier::class)->notification(
-                        title: 'Page updated',
-                        status: 'success',
-                    );
-                }
-            });
-
-        return AdminDialog::edit($action, AdminDialogSize::Large);
-    }
-
     /** @param array<string, mixed> $data */
     private function savePageFromDialog(SiteSection $section, array $data): bool
     {
@@ -207,8 +216,8 @@ trait ManagesSitePageEditDialog
         }
 
         $targetType = SiteSectionType::tryFrom((string) ($data['type'] ?? ''));
-        if ($targetType === null || $targetType === SiteSectionType::Home) {
-            throw ValidationException::withMessages(['type' => 'Choose a supported editable page type.']);
+        if ($targetType === null || ($section->isHome() && $targetType === SiteSectionType::NavigationNode)) {
+            throw ValidationException::withMessages(['type' => 'Choose a supported page type. Home must display content.']);
         }
 
         $editorial = app(SiteSectionEditorialService::class);
@@ -222,6 +231,13 @@ trait ManagesSitePageEditDialog
         $slug = isset($data['slug']) ? trim((string) $data['slug']) : null;
         $section = $this->updateDialogIdentity($section, $name, $slug);
 
+        if ($section->nodeType() === SiteSectionType::Gallery) {
+            $section = $editorial->updateGalleryTemplate(
+                $section,
+                (string) ($data['template'] ?? GalleryTemplate::Standard->value),
+            );
+        }
+
         if ($section->nodeType() === SiteSectionType::Journal) {
             $section = $editorial->updateJournalTemplate(
                 $section,
@@ -229,19 +245,27 @@ trait ManagesSitePageEditDialog
             );
         }
 
-        $parentId = $this->dialogParentId($data['parent_id'] ?? null);
-        $section = $editorial->updatePlacement(
-            $section,
-            (string) $section->getAttribute('state'),
-            $parentId,
-        );
+        if (! $section->isHome()) {
+            $parentId = $this->dialogParentId($data['parent_id'] ?? null);
+            $section = $editorial->updatePlacement(
+                $section,
+                (string) $section->getAttribute('state'),
+                $parentId,
+            );
 
-        $position = $this->dialogPosition($data['position'] ?? null);
-        if ($position !== null) {
-            if ($parentId === null) {
-                $position = max(2, $position);
+            $position = $this->dialogPosition($data['position'] ?? null);
+            if ($position !== null) {
+                if ($parentId === null) {
+                    $position = max(2, $position);
+                }
+                $this->orderService()->moveTo($section, $parentId, $position - 1);
             }
-            $this->orderService()->moveTo($section, $parentId, $position - 1);
+        }
+
+        // Group Nodes have no public document or Meta Description. The field is
+        // hidden in their Edit form and must not trigger a page-metadata write.
+        if ($section->hasPublicPage()) {
+            $section = $editorial->updateMetaDescription($section, $data['meta_description'] ?? null);
         }
 
         /** @var SiteSection $fresh */
@@ -270,14 +294,26 @@ trait ManagesSitePageEditDialog
             'slug' => $slug === null ? null : (string) $slug,
             'parent_id' => $parentId === null ? null : (int) $parentId,
             'position' => (int) $section->getAttribute('position'),
+            'meta_description' => $section->getAttribute('meta_description'),
+            'show_in_navigation' => $section->isHome() ? (bool) $section->getAttribute('show_in_navigation') : null,
+            'public_site_gate' => $section->isHome() ? (bool) $section->getAttribute('public_site_gate') : null,
             ...SitePageHeading::formState($section),
         ];
     }
 
     private function updateDialogIdentity(SiteSection $section, string $name, ?string $slug): SiteSection
     {
-        if ($section->nodeType() !== SiteSectionType::Gallery) {
-            return app(SiteSectionIdentityService::class)->update($section, $name, $slug);
+        if ($section->nodeType() !== SiteSectionType::Gallery
+            || $section->isHome()
+            || $section->getAttribute('artwork_category_id') === null) {
+            // Keep independently authored navigation labels intact. Labels
+            // following the old title continue following a renamed page.
+            $oldTitle = (string) $section->getAttribute('title');
+            $label = $section->getAttribute('navigation_label');
+            $customLabel = is_string($label) && trim($label) !== ''
+                && trim($label) !== trim($oldTitle) ? $label : null;
+
+            return app(SiteSectionIdentityService::class)->update($section, $name, $slug, $customLabel);
         }
 
         /** @var ArtworkCategory $gallery */
@@ -285,8 +321,6 @@ trait ManagesSitePageEditDialog
         $galleryService = app(GalleryEditorialService::class);
         $gallery = $galleryService->update($gallery, [
             'name' => $name,
-            'description' => $gallery->getAttribute('description'),
-            'show_on_home' => (bool) $gallery->getAttribute('show_on_home'),
         ]);
 
         if (trim((string) $gallery->getAttribute('slug')) !== trim((string) $slug)) {
@@ -315,21 +349,19 @@ trait ManagesSitePageEditDialog
             foreach (['up' => AdminRowAction::MoveUp, 'down' => AdminRowAction::MoveDown] as $direction => $role) {
                 $actions[] = AdminDialog::headerAction('dialogMove'.ucfirst($direction), $role, function () use ($id, $direction): void {
                     $this->moveSection($id, $direction);
-                    $this->dialogSectionCache = [];
-                    $this->replaceMountedAction('editPage', ['section' => $id]);
+                    $this->retargetPageEditor($id);
                 })->disabled(! $this->reorderEnabled || ! ($row['can_move_'.$direction] ?? false));
             }
         }
 
-        if ($section->nodeType()->canChangePublication()) {
+        if (! $section->isHome() && $section->nodeType()->canChangePublication()) {
             $published = (string) $section->getAttribute('state') === 'published';
             $actions[] = AdminDialog::headerAction(
                 'toggleDialogPublication',
                 $published ? AdminRowAction::Unpublish : AdminRowAction::Publish,
                 function () use ($id): void {
                     $this->toggleSectionState($id);
-                    $this->dialogSectionCache = [];
-                    $this->replaceMountedAction('editPage', ['section' => $id]);
+                    $this->retargetPageEditor($id);
                 },
             );
         }
@@ -353,6 +385,7 @@ trait ManagesSitePageEditDialog
 
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
+        abort_if($section->componentOwnerId() !== null, 404);
 
         return $this->dialogSectionCache[$sectionId] = $section;
     }
@@ -367,7 +400,8 @@ trait ManagesSitePageEditDialog
         }
 
         $parentId = (int) $value;
-        if (! SiteSection::query()->whereKey($parentId)->whereNull('parent_id')->exists()) {
+        $parent = SiteSection::query()->find($parentId);
+        if (! $parent instanceof SiteSection || ! $parent->canContainSitePages()) {
             throw ValidationException::withMessages(['parent_id' => 'The parent must be a top-level page.']);
         }
 
@@ -386,6 +420,13 @@ trait ManagesSitePageEditDialog
         return (int) $value;
     }
 
+    private function retargetPageEditor(int $sectionId): void
+    {
+        $this->dialogSectionCache = [];
+        $this->cacheAction($this->editPageAction());
+        $this->replaceMountedAction('editPage', ['section' => $sectionId]);
+    }
+
     private function dialogDisplayPosition(SiteSection $section): int
     {
         $parentId = $section->getAttribute('parent_id');
@@ -395,6 +436,7 @@ trait ManagesSitePageEditDialog
                 static fn ($query) => $query->whereNull('parent_id'),
                 static fn ($query) => $query->where('parent_id', $parentId),
             )
+            ->whereNotIn('id', $parentId === null ? [] : (SiteSection::query()->find($parentId)?->componentPageIds() ?? []))
             ->orderBy('position')
             ->orderBy('id')
             ->pluck('id')

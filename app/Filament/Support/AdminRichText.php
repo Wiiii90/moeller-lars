@@ -3,23 +3,26 @@
 namespace App\Filament\Support;
 
 use App\Domain\Content\RichTextDocument;
-use App\Domain\Media\MediaPreviewVariant;
-use App\Models\MediaAsset;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\RichEditor\EditorCommand;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\View;
+use App\Livewire\Admin\RichTextMediaPicker;
 use Filament\Forms\Components\RichEditor;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Livewire as LivewireComponent;
+use Illuminate\Contracts\Support\Htmlable;
 
 final class AdminRichText
 {
     /** One visual editor shared by Journal, Custom Pages, Home and nested text. */
     public static function schema(
         string $name,
-        string $label,
+        string|Htmlable $label,
         ?int $maxLength = null,
         bool $allowEmbeddedMedia = true,
         bool $required = false,
+        bool $pageAutosave = false,
+        bool $hideLabel = false,
+        bool $stageCompact = false,
+        bool $panelEmbedded = false,
+        bool $previewLive = false,
     ): array {
         $toolbar = [
             ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
@@ -37,8 +40,7 @@ final class AdminRichText
             ->label($label)
             ->plugins([RichTextEditorPlugin::make()])
             ->json(false)
-            ->formatStateUsing(static fn (mixed $state): mixed =>
-                is_string($state) ? RichTextDocument::forEditor($state) : $state
+            ->formatStateUsing(static fn (mixed $state): mixed => is_string($state) ? RichTextDocument::forEditor($state) : $state
             )
             ->toolbarButtons($toolbar)
             ->floatingToolbars($allowEmbeddedMedia ? [
@@ -59,7 +61,22 @@ final class AdminRichText
             ->required($required)
             ->nullable()
             ->columnSpanFull()
-            ->extraFieldWrapperAttributes(['class' => 'admin-rich-text admin-rich-text--visual']);
+            // The frame and visual styles belong to the editor's actual root.
+            // Parent field wrappers own form layout, not component appearance.
+            ->extraAttributes(['class' => ($panelEmbedded ? 'admin-rich-text-editor--panel' : 'admin-rich-text-editor-frame')
+                .' admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : '')]);
+
+        if ($hideLabel) {
+            $editor->hiddenLabel();
+        }
+        if ($previewLive) {
+            // Stage draft preview is never persisted. A debounced Livewire
+            // update projects the editor's cast text into the private Preview.
+            $editor->live(debounce: 400);
+        } elseif ($stageCompact || $pageAutosave) {
+            // Other consumers synchronize on blur before their mutation.
+            $editor->live(onBlur: true);
+        }
 
         if ($allowEmbeddedMedia) {
             $editor->resizableImages();
@@ -74,129 +91,77 @@ final class AdminRichText
         // Creation and Command dialogs never autosave.
         $editorKey = 'artist-rich-text-'.$name;
         $editor->key($editorKey);
-        $fields = [
-            $editor,
-            View::make('filament.schemas.components.rich-text-link-picker')->columnSpanFull(),
-            View::make('filament.schemas.components.rich-text-color-picker')->columnSpanFull(),
-            View::make('filament.schemas.components.rich-text-spacing-picker')->columnSpanFull(),
-        ];
+        // All tool popovers share one explicit, out-of-flow surface.
+        // Filament may wrap schema components, but their order no longer
+        // determines which elements are positioned over the editor.
+        $popovers = RichTextPopover::make('filament.schemas.components.rich-text-popover-layer')
+            ->key($editorKey.'-popovers')
+            ->statePath('__rich_opening_'.$name)
+            ->dehydrated(false)
+            ->viewData(['allowEmbeddedMedia' => $allowEmbeddedMedia])
+            ->liberatedFromContainerGrid();
 
         if ($allowEmbeddedMedia) {
-            $fields[] = View::make('filament.schemas.components.rich-text-image-caption-picker')->columnSpanFull();
-
-            $picker = MediaAssetSelect::makeId(
-                '__rich_image_'.$name,
-                'Image from Storage',
-                imagesOnly: true,
-            )
-                ->nullable()
-                ->dehydrated(false)
-                ->live()
-                ->afterStateUpdated(static function (mixed $state, Select $field) use ($editor): void {
-                    $id = filter_var($state, FILTER_VALIDATE_INT);
-                    if ($id === false || $id <= 0) {
-                        return;
-                    }
-
-                    $asset = MediaAsset::query()
-                        ->whereKey($id)
-                        ->where('state', 'available')
-                        ->where('mime_type', 'like', 'image/%')
-                        ->with('variants')
-                        ->firstOrFail();
-                    $variant = MediaPreviewVariant::imageThumbnail($asset);
-                    if ($variant === null) {
-                        return;
-                    }
-
-                    // Use the owning editor object from this shared schema.
-                    // The former root-schema search could resolve the wrong
-                    // component during Livewire morphs and break Edit dialogs.
-                    $editor->runCommands([
-                        EditorCommand::make('insertContent', arguments: [[
-                            'type' => 'image',
-                            'attrs' => [
-                                'id' => (string) $id,
-                                'src' => route('admin.media.variant', $variant),
-                                'alt' => (string) ($asset->getAttribute('alt_text') ?: ''),
-                            ],
-                        ]]),
-                    ]);
-
-                    $field->state(null);
-                    $field->getLivewire()->dispatch('artist-rich-image-inserted');
-                });
-
-
-            $fields[] = Grid::make()
-                ->columns(1)
-                ->schema([
-                    View::make('filament.schemas.components.rich-text-image-picker-header'),
-                    $picker->hiddenLabel(),
-                ])
-                ->extraAttributes([
-                    'x-show' => 'imagePickerOpen',
-                    'x-ref' => 'richImagePicker',
-                    'x-cloak' => true,
-                    'x-bind:style' => '`top: ${pickerTop}px; left: ${pickerLeft}px`',
-                    // Picker is a transient Livewire field. Its native change
-                    // must not autosave an unrelated Rich Text state.
-                    'x-on:change.stop' => 'void 0',
-                    'x-on:click.outside' => 'closeImagePicker()',
-                    'x-on:keydown.escape.capture.stop.prevent' => 'closeImagePicker()',
-                    'class' => 'admin-rich-text-storage-dropdown',
-                    'role' => 'group',
-                    'aria-label' => __('Image from Storage'),
-                ])
-                ->columnSpanFull();
+            $popovers->schema(fn (RichTextPopover $component): array => [
+                LivewireComponent::make(RichTextMediaPicker::class, [
+                    'ownerId' => $component->getLivewire()->getId(),
+                    'editorKey' => $component->getKey(),
+                ])->key('media-picker'),
+            ]);
         }
 
         return [
             Grid::make()
                 ->columns(1)
-                ->schema($fields)
+                ->gap(false)
+                ->schema([$editor, $popovers])
                 ->key($editorKey.'-shell')
                 ->extraAttributes([
-                    'class' => 'admin-rich-text-editor-shell',
+                    'class' => 'admin-rich-text-editor-shell'.($stageCompact ? ' admin-rich-text-editor-shell--stage' : ''),
+                    'data-admin-rich-text-page-autosave' => $pageAutosave ? 'true' : null,
                     'x-data' => <<<'JS'
                         {
-                            linkOpen: false,
-                            linkEditor: null,
+                            activeRichPanel: null,
+                            imageOpeningId: null,
+                            richPanelAnchor: null,
                             linkSelection: null,
                             linkUrl: '',
                             linkText: '',
                             linkIsExisting: false,
                             linkNewTab: false,
                             linkInvalid: false,
-                            linkLeft: 0,
-                            linkTop: 0,
+                            linkAppliedUrl: null,
+                            linkAppliedNewTab: false,
+                            // The nested Filament Select has its own Alpine scope.
+                            // Resolve tool refs from the owning editor shell.
+                            richShell() {
+                                return this.$el.closest('.admin-rich-text-editor-shell')
+                            },
+                            richElement(ref) {
+                                return this.richShell()?.querySelector(`[x-ref='${ref}']`)
+                            },
                             openLinkEditor(event) {
                                 const editor = event.detail?.editor
                                 if (!editor || editor.isDestroyed) return
-                                if (this.linkOpen) {
-                                    this.linkOpen = false
+                                this.richShell().__artistRichEditor = editor
+                                if (this.activeRichPanel === 'link') {
+                                    this.closeRichPanel('link')
                                     return
                                 }
-
-                                this.closeImagePicker()
                                 const selection = editor.state.selection
                                 const attrs = editor.getAttributes('link')
-                                this.linkEditor = editor
                                 this.linkSelection = { from: selection.from, to: selection.to }
                                 this.linkIsExisting = editor.isActive('link') && Boolean(attrs?.href)
                                 this.linkUrl = this.linkIsExisting ? (attrs.href ?? '') : ''
                                 this.linkNewTab = this.linkIsExisting && attrs.target === '_blank'
+                                this.linkAppliedUrl = this.linkIsExisting ? this.normalizedLinkUrl() : null
+                                this.linkAppliedNewTab = this.linkNewTab
                                 this.linkText = selection.from !== selection.to
                                     ? editor.state.doc.textBetween(selection.from, selection.to, ' ')
                                     : ''
                                 this.linkInvalid = false
 
-                                this.linkOpen = true
-                                this.$nextTick(() => {
-                                    const panel = this.$refs.richLinkPanel
-                                    if (panel) this.positionInlinePanel(panel, event.detail?.anchor, 'link')
-                                    this.$refs.richLinkUrl?.focus()
-                                })
+                                this.openRichPanel('link', event.detail?.anchor)
                             },
                             normalizedLinkUrl() {
                                 let url = this.linkUrl.trim()
@@ -204,7 +169,7 @@ final class AdminRichText
                                 if (!/^[a-z][a-z\d+.-]*:/i.test(url)) {
                                     url = /^[^/@\s]+@[^/@\s]+$/.test(url)
                                         ? 'mailto:' + url
-                                        : 'https://' + url
+                                        : 'http://' + url
                                 }
 
                                 if (/^mailto:/i.test(url)) {
@@ -225,15 +190,26 @@ final class AdminRichText
                                     return null
                                 }
                             },
+                            applyLinkOnExit(event) {
+                                // Let the URL and optional label be completed together.
+                                // Leaving the popover commits once, not on each keystroke.
+                                if (this.richElement('richLinkPanel')?.contains(event.relatedTarget)) return
+                                this.applyLink()
+                            },
                             applyLink() {
-                                const editor = window.Alpine?.raw?.(this.linkEditor) ?? this.linkEditor
-                                if (!editor || editor.isDestroyed || !this.linkSelection) return
+                                const editor = this.richShell().__artistRichEditor
+                                if (!editor || editor.isDestroyed || !this.linkSelection) return false
 
+                                // Incomplete addresses stay in the input until a valid
+                                // Enter, blur or new-tab change. No partial URL is saved.
+                                if (!this.linkUrl.trim()) return false
                                 const url = this.normalizedLinkUrl()
                                 if (!url) {
                                     this.linkInvalid = true
-                                    return
+                                    return false
                                 }
+                                if (this.linkIsExisting && url === this.linkAppliedUrl
+                                    && this.linkNewTab === this.linkAppliedNewTab) return false
 
                                 const { from, to } = this.linkSelection
                                 let chain = editor.chain().focus().setTextSelection({ from, to })
@@ -254,10 +230,20 @@ final class AdminRichText
                                     result = chain.setLink(attrs).run()
                                 }
 
-                                if (result) this.finishLinkEdit()
+                                if (!result) return false
+                                if (from === to && !this.linkIsExisting) {
+                                    const label = this.linkText.trim() || url
+                                    this.linkSelection = { from, to: from + label.length }
+                                }
+                                this.linkIsExisting = true
+                                this.linkAppliedUrl = url
+                                this.linkAppliedNewTab = this.linkNewTab
+                                this.linkInvalid = false
+                                this.commitEditorChange()
+                                return true
                             },
                             removeLink() {
-                                const editor = window.Alpine?.raw?.(this.linkEditor) ?? this.linkEditor
+                                const editor = this.richShell().__artistRichEditor
                                 if (!editor || editor.isDestroyed || !this.linkSelection) return
                                 const result = editor.chain().focus()
                                     .setTextSelection(this.linkSelection)
@@ -267,177 +253,372 @@ final class AdminRichText
                                 if (result) this.finishLinkEdit()
                             },
                             finishLinkEdit() {
-                                this.linkOpen = false
-                                this.linkEditor = null
+                                this.closeRichPanel('link')
                                 this.linkSelection = null
                                 this.commitEditorChange()
                             },
-                            captionOpen: false,
-                            captionEditor: null,
                             captionText: '',
-                            captionLeft: 0,
-                            captionTop: 0,
+                            captionImagePosition: null,
                             openCaptionEditor(event) {
-                                const editor = window.Alpine?.raw?.(event.detail?.editor) ?? event.detail?.editor
-                                const image = window.ArtistRichImage?.selected(editor)
+                                const editor = event.detail?.editor
+                                const image = editor?.storage?.artistImageLayout?.selected(editor)
                                 if (!image) return
-                                if (this.captionOpen) {
-                                    this.captionOpen = false
+                                this.richShell().__artistRichEditor = editor
+                                if (this.activeRichPanel === 'caption') {
+                                    this.closeRichPanel('caption')
                                     return
                                 }
 
-                                this.captionEditor = editor
                                 this.captionText = image.caption ?? ''
-                                this.closeImagePicker()
-                                this.linkOpen = false
-                                this.captionOpen = true
-                                this.$nextTick(() => {
-                                    const panel = this.$refs.richCaptionPanel
-                                    if (!panel || !event.detail?.anchor) return
-                                    this.positionInlinePanel(panel, event.detail?.anchor, 'caption')
-                                    this.$refs.richCaptionInput?.focus()
-                                })
+                                this.captionImagePosition = image.position
+                                this.openRichPanel('caption', event.detail?.anchor)
+                            },
+                            applyCaptionOnExit(event) {
+                                if (this.richElement('richCaptionPanel')?.contains(event.relatedTarget)) return
+                                this.applyCaption()
                             },
                             applyCaption() {
-                                const editor = window.Alpine?.raw?.(this.captionEditor) ?? this.captionEditor
-                                if (!window.ArtistRichImage?.setCaption(editor, this.captionText)) return
-                                this.captionOpen = false
-                                this.captionEditor = null
-                                this.commitEditorChange()
+                                const editor = this.richShell().__artistRichEditor
+                                if (!editor?.storage?.artistImageLayout || this.captionImagePosition === null) return false
+                                const changed = editor.storage.artistImageLayout.setCaption(
+                                    editor, this.captionImagePosition, this.captionText
+                                )
+                                if (changed) this.commitEditorChange()
+                                return changed
+                            },
+                            isAutosavingEditor(shell) {
+                                return shell?.closest('.admin-dialog--edit')
+                                    || shell?.dataset.adminRichTextPageAutosave === 'true'
+                            },
+                            dispatchEditorCommit(shell) {
+                                if (shell.closest('.admin-dialog--edit')) {
+                                    shell.dispatchEvent(new Event('change', { bubbles: true }))
+                                } else {
+                                    shell.dispatchEvent(new CustomEvent('artist-rich-editor-commit', { bubbles: true }))
+                                }
                             },
                             commitEditorChange() {
-                                if (!this.$el.closest('.admin-dialog--edit')) return
+                                const shell = this.richShell()
+                                if (!this.isAutosavingEditor(shell)) return
                                 this.$nextTick(() => {
-                                    if (this.$el.isConnected) {
-                                        this.$el.dispatchEvent(new Event('change', { bubbles: true }))
+                                    if (shell.isConnected) this.dispatchEditorCommit(shell)
+                                })
+                            },
+                            colorSelection: null,
+                            colorValue: '#333333',
+                            colorAppliedValue: null,
+                            spacingValue: '1.5',
+                            spacingNodeType: 'paragraph',
+                            spacingSelection: null,
+                            // All Rich Text tools share the browser's native
+                            // top layer rather than an editor/Stage-bound popup.
+                            richPanelRefs() {
+                                return {
+                                    link: 'richLinkPanel',
+                                    color: 'richColorPanel',
+                                    spacing: 'richSpacingPanel',
+                                    caption: 'richCaptionPanel',
+                                    image: 'richImagePicker',
+                                }
+                            },
+                            captionAnchor() {
+                                const shell = this.richShell()
+                                const editor = shell?.__artistRichEditor
+                                const position = this.captionImagePosition
+                                if (!editor || editor.isDestroyed || !Number.isInteger(position)
+                                    || position < 0 || position >= editor.state.doc.content.size
+                                    || editor.state.doc.nodeAt(position)?.type.name !== 'image') return null
+
+                                const image = editor.view.nodeDOM(position)
+                                return image instanceof HTMLElement && image.isConnected && shell.contains(image)
+                                    ? image : null
+                            },
+                            visibleRichReference(element) {
+                                if (!element?.isConnected || getComputedStyle(element).visibility === 'hidden') return null
+                                const bounds = element.getBoundingClientRect()
+                                if (bounds.width <= 0 || bounds.height <= 0) return null
+                                const scrollport = element.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                                const area = scrollport?.getBoundingClientRect()
+                                const top = Math.max(0, bounds.top, area?.top ?? 0)
+                                const bottom = Math.min(window.innerHeight, bounds.bottom, area?.bottom ?? window.innerHeight)
+                                const left = Math.max(0, bounds.left, area?.left ?? 0)
+                                const right = Math.min(window.innerWidth, bounds.right, area?.right ?? window.innerWidth)
+                                return bottom > top && right > left ? { top, bottom, left, right } : null
+                            },
+                            richPanelReference(anchor) {
+                                // Filament's native floating image toolbar hides when focus
+                                // leaves it for the caption input. The image remains the
+                                // semantic owner even when the button is removed from DOM.
+                                const isCaption = this.activeRichPanel === 'caption'
+                                const caption = isCaption ? this.visibleRichReference(this.captionAnchor()) : null
+                                if (isCaption && !caption) return null
+
+                                if (isCaption ? this.visibleRichReference(anchor) : anchor?.isConnected) {
+                                    const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                    return { bounds: toolbar.getBoundingClientRect(), anchorBounds: anchor.getBoundingClientRect() }
+                                }
+
+                                if (!caption) return null
+                                // A visible portion of the selected image provides a stable
+                                // reference when the vendor toolbar no longer has a box.
+                                // Place beside its midpoint, not against a stale rectangle
+                                // or outside the owning editor's visible scrollport.
+                                const middle = caption.top + (caption.bottom - caption.top) / 2
+                                const reference = { top: middle, bottom: middle, left: caption.left }
+                                return { bounds: reference, anchorBounds: reference }
+                            },
+                            positionRichPanel(panel, anchor) {
+                                if (!panel?.matches(':popover-open')) return false
+                                const reference = this.richPanelReference(anchor)
+                                if (!reference) return false
+                                // A wrapped toolbar occupies more than the clicked button's row.
+                                // Keep every tool reachable while a native panel is open.
+                                const { bounds, anchorBounds } = reference
+                                const inset = 8
+                                const gap = 6
+                                const belowTop = Math.max(inset, bounds.bottom + gap)
+                                const aboveBottom = Math.min(window.innerHeight - inset, bounds.top - gap)
+                                const below = Math.max(0, window.innerHeight - inset - belowTop)
+                                const above = Math.max(0, aboveBottom - inset)
+                                // scrollHeight includes content hidden by a previous height limit.
+                                // Repositioning can therefore expand the same panel again.
+                                const naturalHeight = Math.max(panel.offsetHeight,
+                                    panel.scrollHeight + panel.offsetHeight - panel.clientHeight)
+                                const placeBelow = below >= naturalHeight
+                                    || (above < naturalHeight && below >= above)
+                                const available = Math.floor(placeBelow ? below : above)
+                                if (available <= 0) return false
+
+                                // The shared overflow-y:auto surface scrolls when neither side
+                                // fits the entire panel. Never clamp it over the toolbar.
+                                panel.style.maxHeight = `min(${available}px, calc(100dvh - 1rem))`
+                                const height = panel.getBoundingClientRect().height
+                                if (height <= 0 || height > available) return false
+                                const width = panel.getBoundingClientRect().width
+                                const left = Math.max(inset, Math.min(anchorBounds.left, window.innerWidth - width - inset))
+                                panel.style.left = left + 'px'
+                                panel.style.top = (placeBelow ? belowTop : aboveBottom - height) + 'px'
+                                return true
+                            },
+                            watchRichPanelGeometry(panel, anchor) {
+                                this.stopRichPanelGeometry()
+                                const shell = this.richShell()
+                                const toolbar = anchor.closest('.fi-fo-rich-editor-floating-toolbar, .fi-fo-rich-editor-toolbar') ?? anchor
+                                let frame = null
+                                let disposed = false
+                                const schedule = () => {
+                                    if (disposed || frame !== null || !shell.isConnected || !this.activeRichPanel) return
+                                    frame = requestAnimationFrame(() => {
+                                        frame = null
+                                        if (!disposed && shell.isConnected && this.activeRichPanel) this.repositionRichPanel()
+                                    })
+                                }
+                                const onMorph = ({ el, component }) => {
+                                    const root = el ?? component?.el
+                                    if (root instanceof Element && (root.contains(shell) || shell.contains(root))) schedule()
+                                }
+                                // Only an open panel subscribes. Livewire still updates all
+                                // descendants of the client-owned native popover root.
+                                const unsubscribe = [
+                                    window.Livewire.hook('morphed', onMorph),
+                                    window.Livewire.hook('island.morphed', onMorph),
+                                ]
+                                const observer = new ResizeObserver(schedule)
+                                observer.observe(toolbar)
+                                observer.observe(panel)
+                                const caption = this.activeRichPanel === 'caption' ? this.captionAnchor() : null
+                                if (caption && caption !== toolbar) observer.observe(caption)
+                                shell.__artistRichPanelGeometryCleanup = () => {
+                                    disposed = true
+                                    unsubscribe.forEach(off => off())
+                                    observer.disconnect()
+                                    if (frame !== null) cancelAnimationFrame(frame)
+                                }
+                            },
+                            stopRichPanelGeometry() {
+                                const shell = this.richShell()
+                                shell?.__artistRichPanelGeometryCleanup?.()
+                                if (shell) delete shell.__artistRichPanelGeometryCleanup
+                            },
+                            destroy() {
+                                this.stopRichPanelGeometry()
+                            },
+                            repositionRichPanel() {
+                                if (!this.activeRichPanel) return
+                                const anchor = this.richPanelAnchor
+                                if (this.activeRichPanel !== 'caption') {
+                                    if (!anchor?.isConnected) { this.closeRichPanel(); return }
+                                    const scrollport = anchor.closest('.admin-visual-stage__field-scroll, .fi-modal-content')
+                                    if (scrollport) {
+                                        const bounds = anchor.getBoundingClientRect()
+                                        const area = scrollport.getBoundingClientRect()
+                                        if (bounds.bottom <= area.top || bounds.top >= area.bottom) {
+                                            this.closeRichPanel()
+                                            return
+                                        }
+                                    }
+                                }
+                                const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
+                                if (panel?.matches(':popover-open') && !this.positionRichPanel(panel, anchor)) {
+                                    this.closeRichPanel()
+                                }
+                            },
+                            openRichPanel(kind, anchor) {
+                                this.closeRichPanel()
+                                this.activeRichPanel = kind
+                                this.richPanelAnchor = anchor ?? this.richShell()
+                                this.$nextTick(async () => {
+                                    if (this.activeRichPanel !== kind) return
+                                    const panel = this.richElement(this.richPanelRefs()[kind])
+                                    if (!panel) return
+                                    panel.style.visibility = 'hidden'
+                                    panel.showPopover()
+                                    const positioned = this.positionRichPanel(panel, this.richPanelAnchor)
+                                    panel.style.visibility = ''
+                                    if (!positioned) {
+                                        this.closeRichPanel(kind)
+                                        return
+                                    }
+                                    this.watchRichPanelGeometry(panel, this.richPanelAnchor)
+                                    if (kind === 'link') this.richElement('richLinkUrl')?.focus({ preventScroll: true })
+                                    if (kind === 'caption') this.richElement('richCaptionInput')?.focus({ preventScroll: true })
+                                    if (kind === 'color' || kind === 'spacing') panel.focus({ preventScroll: true })
+                                    if (kind === 'image') {
+                                        const opening = this.imageOpeningId
+                                        const key = panel.dataset.richTextPopoverKey
+                                        const ready = await this.$wire.callSchemaComponentMethod(key, 'beginStorageSelection', { opening })
+                                        if (ready && this.activeRichPanel === 'image' && this.imageOpeningId === opening) {
+                                            panel.querySelector('.fi-select-input-btn')?.click()
+                                        }
                                     }
                                 })
                             },
-                            colorOpen: false,
-                            colorEditor: null,
-                            colorSelection: null,
-                            colorValue: '#333333',
-                            colorLeft: 0,
-                            colorTop: 0,
-                            spacingOpen: false,
-                            spacingEditor: null,
-                            spacingValue: 'default',
-                            spacingLeft: 0,
-                            spacingTop: 0,
-                            positionInlinePanel(panel, anchor, prefix) {
-                                const bounds = this.$el.closest('.fi-modal-content')?.getBoundingClientRect()
-                                    ?? this.$el.getBoundingClientRect()
-                                const shell = this.$el.getBoundingClientRect()
-                                const box = anchor?.getBoundingClientRect() ?? shell
-                                const left = Math.max(bounds.left + 8,
-                                    Math.min(box.left, bounds.right - panel.offsetWidth - 8))
-                                const below = box.bottom + 4
-                                const top = below + panel.offsetHeight <= bounds.bottom - 8
-                                    ? below
-                                    : Math.max(bounds.top + 8, box.top - panel.offsetHeight - 4)
-                                this[prefix + 'Left'] = left - shell.left
-                                this[prefix + 'Top'] = top - shell.top
+                            closeRichPanel(kind = null) {
+                                if (kind !== null && kind !== this.activeRichPanel) return
+                                if (this.activeRichPanel === null) return
+                                this.stopRichPanelGeometry()
+                                const panel = this.richElement(this.richPanelRefs()[this.activeRichPanel])
+                                if (this.activeRichPanel === 'image') {
+                                    const opening = this.imageOpeningId
+                                    const key = panel?.dataset.richTextPopoverKey
+                                    this.imageOpeningId = null
+                                    if (opening && key) this.$wire.callSchemaComponentMethod(key, 'endStorageSelection', { opening })
+                                    const picker = panel?.querySelector('.admin-media-picker')
+                                    const media = picker ? window.Alpine?.$data(picker) : null
+                                    if (media?.isOpen) media.closePicker()
+                                    const input = panel?.querySelector('.fi-select-input')
+                                    const select = input ? window.Alpine?.$data(input)?.select : null
+                                    if (select?.isOpen) select.closeDropdown()
+                                }
+                                if (this.activeRichPanel === 'caption') this.captionImagePosition = null
+                                if (panel?.matches(':popover-open')) panel.hidePopover()
+                                this.richPanelAnchor = null
+                                this.activeRichPanel = null
                             },
                             openColorEditor(event) {
-                                const editor = window.Alpine?.raw?.(event.detail?.editor) ?? event.detail?.editor
+                                const editor = event.detail?.editor
                                 if (!editor || editor.isDestroyed) return
-                                if (this.colorOpen) { this.colorOpen = false; return }
+                                this.richShell().__artistRichEditor = editor
+                                if (this.activeRichPanel === 'color') { this.closeRichPanel('color'); return }
                                 const selection = editor.state.selection
                                 const current = editor.getAttributes('textColor')['data-color']
-                                window.Alpine.raw(this).colorEditor = editor
                                 this.colorSelection = { from: selection.from, to: selection.to }
                                 this.colorValue = /^#[0-9a-f]{6}$/i.test(current ?? '') ? current : '#333333'
-                                this.colorOpen = true
-                                this.spacingOpen = false
-                                this.linkOpen = false
-                                this.captionOpen = false
-                                this.closeImagePicker()
-                                this.$nextTick(() => {
-                                    const panel = this.$refs.richColorPanel
-                                    if (panel) this.positionInlinePanel(panel, event.detail?.anchor, 'color')
-                                })
+                                this.colorAppliedValue = /^#[0-9a-f]{6}$/i.test(current ?? '') ? current.toLowerCase() : null
+                                this.openRichPanel('color', event.detail?.anchor)
                             },
                             applyTextColor(clear = false) {
-                                const editor = window.Alpine.raw(this).colorEditor
+                                const editor = this.richShell().__artistRichEditor
                                 if (!editor || editor.isDestroyed || !this.colorSelection) return
+                                const value = this.colorValue.trim().toLowerCase()
+                                if (!clear && !/^#[0-9a-f]{6}$/.test(value)) return
+                                if ((clear && this.colorAppliedValue === null)
+                                    || (!clear && this.colorAppliedValue === value)) return
                                 let chain = editor.chain().focus().setTextSelection(this.colorSelection)
                                 if (this.colorSelection.from === this.colorSelection.to) {
                                     chain = chain.extendMarkRange('textColor')
                                 }
                                 const changed = clear ? chain.unsetTextColor().run()
-                                    : chain.setTextColor({ color: this.colorValue }).run()
+                                    : chain.setTextColor({ color: value }).run()
                                 if (changed) {
-                                    this.colorOpen = false
-                                    window.Alpine.raw(this).colorEditor = null
+                                    this.colorAppliedValue = clear ? null : value
                                     this.commitEditorChange()
                                 }
                             },
                             openSpacingEditor(event) {
-                                const editor = window.Alpine?.raw?.(event.detail?.editor) ?? event.detail?.editor
+                                const editor = event.detail?.editor
                                 if (!editor || editor.isDestroyed) return
-                                if (this.spacingOpen) { this.spacingOpen = false; return }
-                                window.Alpine.raw(this).spacingEditor = editor
-                                this.spacingValue = editor.getAttributes(
-                                    editor.isActive('heading') ? 'heading' : 'paragraph'
-                                ).artistSpacing ?? 'default'
-                                this.spacingOpen = true
-                                this.colorOpen = false
-                                this.linkOpen = false
-                                this.captionOpen = false
-                                this.closeImagePicker()
-                                this.$nextTick(() => {
-                                    const panel = this.$refs.richSpacingPanel
-                                    if (panel) this.positionInlinePanel(panel, event.detail?.anchor, 'spacing')
-                                })
+                                this.richShell().__artistRichEditor = editor
+                                if (this.activeRichPanel === 'spacing') { this.closeRichPanel('spacing'); return }
+                                this.spacingNodeType = editor.isActive('heading') ? 'heading' : 'paragraph'
+                                this.spacingSelection = {
+                                    from: editor.state.selection.from,
+                                    to: editor.state.selection.to,
+                                }
+                                this.spacingValue = editor.getAttributes(this.spacingNodeType).artistSpacing ?? '1.5'
+                                this.openRichPanel('spacing', event.detail?.anchor)
                             },
                             applySpacing() {
-                                const editor = window.Alpine.raw(this).spacingEditor
-                                if (!editor || editor.isDestroyed) return
-                                const node = editor.isActive('heading') ? 'heading' : 'paragraph'
-                                if (editor.chain().focus().updateAttributes(node, {
-                                    artistSpacing: this.spacingValue
-                                }).run()) {
-                                    this.spacingOpen = false
-                                    window.Alpine.raw(this).spacingEditor = null
+                                const editor = this.richShell().__artistRichEditor
+                                if (!editor || editor.isDestroyed || !this.spacingSelection) return
+                                const { from, to } = this.spacingSelection
+                                const changed = editor.chain().focus()
+                                    .setTextSelection({ from, to })
+                                    .updateAttributes(this.spacingNodeType, {
+                                        artistSpacing: this.spacingValue,
+                                    }).run()
+                                if (changed) {
+                                    this.closeRichPanel('spacing')
+                                    this.spacingSelection = null
                                     this.commitEditorChange()
                                 }
                             },
-                            imagePickerOpen: false,
-                            closeImagePicker() {
-                                const input = this.$refs.richImagePicker?.querySelector('.fi-select-input')
-                                const select = input ? window.Alpine?.$data(input)?.select : null
-                                if (select?.isOpen) select.closeDropdown()
-                                this.imagePickerOpen = false
-                            },
-                            pickerLeft: 0,
-                            pickerTop: 0,
-                            toggleImagePicker(event) {
-                                if (this.imagePickerOpen) {
-                                    this.closeImagePicker()
+                            onRichEditorFocusOut(event) {
+                                const shell = this.richShell()
+                                if (!this.isAutosavingEditor(shell)) return
+                                if (event.relatedTarget) {
+                                    if (!shell.contains(event.relatedTarget)) this.dispatchEditorCommit(shell)
                                     return
                                 }
-
-                                const trigger = event.target.closest('.fi-fo-rich-editor-tool')
-                                if (!trigger) return
-
-                                this.imagePickerOpen = true
-                                this.linkOpen = false
-                                this.captionOpen = false
                                 this.$nextTick(() => {
-                                    const picker = this.$refs.richImagePicker
-                                    if (!picker) return
-                                    const shell = this.$el.getBoundingClientRect()
-                                    const bounds = this.$el.closest('.fi-modal-content')?.getBoundingClientRect() ?? shell
-                                    const anchor = trigger.getBoundingClientRect()
-                                    const minLeft = Math.max(shell.left, bounds.left) + 8
-                                    const maxRight = Math.min(shell.right, bounds.right) - 8
-                                    this.pickerLeft = Math.max(
-                                        minLeft,
-                                        Math.min(anchor.left, maxRight - picker.offsetWidth),
-                                    ) - shell.left
-                                    this.pickerTop = anchor.bottom - shell.top + 4
-                                    picker.querySelector('.fi-select-input-btn')?.click()
+                                    if (!shell.isConnected || shell.contains(document.activeElement)) return
+                                    this.dispatchEditorCommit(shell)
                                 })
+                            },
+                            toggleImagePicker(event) {
+                                if (this.activeRichPanel === 'image') {
+                                    this.closeRichPanel('image')
+                                    return
+                                }
+                                const trigger = event.target.closest('.fi-fo-rich-editor-tool')
+                                const editor = event.detail?.editor
+                                if (!trigger || !editor || editor.isDestroyed) return
+                                this.richShell().__artistRichEditor = editor
+                                this.openRichPanel('image', trigger)
+                                this.imageOpeningId = crypto.randomUUID()
+                                const picker = this.richElement('richImagePicker')?.querySelector('[data-rich-text-media-picker]')
+                                const child = picker?.closest('[wire\\:id]')
+                                if (!child) { this.closeRichPanel('image'); return }
+                                window.Livewire.find(child.getAttribute('wire:id')).$set('openingId', this.imageOpeningId, false)
+                            },
+                            async insertSelectedImage(event) {
+                                const shell = this.richShell()
+                                if (this.activeRichPanel !== 'image' || !shell?.isConnected
+                                    || event.target.closest('.admin-rich-text-editor-shell') !== shell
+                                    || event.detail?.opening !== this.imageOpeningId) return
+                                const opening = this.imageOpeningId
+                                const key = this.richElement('richImagePicker')?.dataset.richTextPopoverKey
+                                if (!key) return
+                                const attributes = await this.$wire.callSchemaComponentMethod(key, 'validateStorageImage', {
+                                    payload: event.detail.payload, opening,
+                                })
+                                const editor = shell.__artistRichEditor
+                                if (!attributes || !shell.isConnected || this.activeRichPanel !== 'image'
+                                    || this.imageOpeningId !== opening || !editor || editor.isDestroyed) return
+                                if (editor.chain().focus().insertContent({ type: 'image', attrs: attributes }).run()) {
+                                    this.commitEditorChange()
+                                    this.closeRichPanel('image')
+                                }
                             },
                         }
                         JS,
@@ -445,14 +626,7 @@ final class AdminRichText
                     // A focus change inside the editor/picker never commits.
                     // The focus check runs after Alpine's state update without
                     // a timer, but only when the editor genuinely loses focus.
-                    'x-on:focusout' => <<<'JS'
-                        if (!$el.closest('.admin-dialog--edit')) return;
-                        const shell = $el;
-                        $nextTick(() => {
-                            if (!shell.isConnected || shell.contains(document.activeElement)) return;
-                            shell.dispatchEvent(new Event('change', { bubbles: true }));
-                        });
-                        JS,
+                    'x-on:focusout' => 'onRichEditorFocusOut($event)',
                     'x-on:artist-rich-link-toggle' => 'openLinkEditor($event)',
                     'x-on:artist-rich-color-toggle' => 'openColorEditor($event)',
                     'x-on:artist-rich-spacing-toggle' => 'openSpacingEditor($event)',
@@ -460,8 +634,10 @@ final class AdminRichText
                     'x-on:artist-rich-content-changed' => 'commitEditorChange()',
                     'x-on:artist-rich-caption-toggle' => 'openCaptionEditor($event)',
                     'x-on:artist-rich-image-toggle' => 'toggleImagePicker($event)',
-                    'x-on:artist-rich-image-inserted.window' => 'closeImagePicker()',
-                    'x-on:keydown.escape.window' => 'closeImagePicker(); linkOpen = false; captionOpen = false; colorOpen = false; spacingOpen = false',
+                    'x-on:artist-rich-media-selected' => 'insertSelectedImage($event)',
+                    'x-on:keydown.escape.capture.window' => 'if (activeRichPanel !== null) { $event.preventDefault(); $event.stopImmediatePropagation(); closeRichPanel() }',
+                    'x-on:scroll.window.capture' => 'if (activeRichPanel !== null) repositionRichPanel()',
+                    'x-on:resize.window' => 'if (activeRichPanel !== null) repositionRichPanel()',
                 ])
                 ->columnSpanFull(),
         ];

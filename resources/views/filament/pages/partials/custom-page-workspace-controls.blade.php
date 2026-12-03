@@ -21,7 +21,7 @@
             <x-slot:reset>
                 <div class="admin-data-control-group">
                     <span class="admin-data-control-label">{{ __('Filter') }}</span>
-                    <x-admin.clear-filters wire:click="resetComponentFilters" />
+                    <x-admin.clear-filters wire:click="resetComponentFilters" :disabled="trim($componentSearch) === '' && $componentType === 'any'" />
                 </div>
             </x-slot:reset>
 
@@ -34,20 +34,15 @@
                             <span class="admin-action__label">{{ __('Settings') }}</span>
                         </button>
                         <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('addComponent')" aria-label="Add component">
-                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::CustomPage->mini()" class="admin-action__icon" />
+                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Add->mini()" class="admin-action__icon" />
                             <span class="admin-action__label">{{ __('Add component') }}</span>
                         </button>
-                        @if ($previewUrl)
-                            <a class="admin-action admin-action--with-icon" href="{{ $previewUrl }}" target="_blank" rel="noopener" aria-label="Preview Custom Page">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </a>
-                        @else
-                            <button class="admin-action admin-action--with-icon" type="button" disabled aria-label="Preview Custom Page">
-                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Preview->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Preview') }}</span>
-                            </button>
-                        @endif
+                        <button class="admin-action admin-action--with-icon" type="button"
+                            wire:click="mountAction('layoutCanvas')" aria-label="Page layout"
+                            @disabled(! $this->hasLayoutComponents())>
+                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::ViewGrid->mini()" class="admin-action__icon" />
+                            <span class="admin-action__label">{{ __('Layout') }}</span>
+                        </button>
                     </div>
                 </div>
             </x-slot:actions>

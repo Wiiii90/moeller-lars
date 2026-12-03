@@ -5,7 +5,6 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkSelectionOrder;
-use App\Domain\Artwork\GalleryPresentation;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
@@ -19,37 +18,7 @@ trait GalleryWorkspaceMoveActions
 {
     public function moveArtwork(int $artworkId, string $direction): void
     {
-        if (! in_array($direction, ['up', 'down'], true)) {
-            throw new InvalidArgumentException('Artwork order direction must be up or down.');
-        }
-
-        if (! $this->artworkReorderingAvailable()) {
-            app(AdminNotifier::class)->notification(
-                title: 'Clear filters to reorder',
-                status: 'warning',
-            );
-
-            return;
-        }
-
-        $orderedIds = $this->orderedArtworkIds();
-        $index = array_search($artworkId, $orderedIds, true);
-        if ($index === false) {
-            return;
-        }
-
-        $targetIndex = $direction === 'up' ? $index - 1 : $index + 1;
-        if (! array_key_exists($targetIndex, $orderedIds)) {
-            return;
-        }
-
-        [$orderedIds[$index], $orderedIds[$targetIndex]] = [$orderedIds[$targetIndex], $orderedIds[$index]];
-        $this->saveArtworkOrder($orderedIds);
-        $this->refreshWorkspaceAfterMutation();
-        app(AdminNotifier::class)->notification(
-            title: 'Gallery order updated',
-            status: 'success',
-        );
+        $this->moveArtworksOneSlot([$artworkId], $direction, 'Gallery order updated');
     }
 
     public function sortArtwork(int|string $artworkId, int|string $position): void
@@ -65,21 +34,10 @@ trait GalleryWorkspaceMoveActions
             return;
         }
 
-        $artworkId = (int) $artworkId;
-        $position = (int) $position;
-        $orderedIds = $this->orderedArtworkIds();
-        $from = array_search($artworkId, $orderedIds, true);
-
-        if ($from === false || $position < 0 || $position >= count($orderedIds) || $from === $position) {
-            return;
-        }
-
-        $next = $orderedIds;
-        array_splice($next, $from, 1);
-        array_splice($next, $position, 0, [$artworkId]);
-
         try {
-            $this->saveArtworkOrder($next);
+            if (! $this->placeArtworkAtIndex((int) $artworkId, (int) $position)) {
+                return;
+            }
         } catch (ValidationException $exception) {
             $this->notifyValidationFailure('Gallery order was not updated', $exception);
 
@@ -93,7 +51,44 @@ trait GalleryWorkspaceMoveActions
         );
     }
 
+    /**
+     * Manual Edit position is one-based, unlike Livewire drag's zero-based
+     * target index. Both use the same ordering persistence and audit owner.
+     */
+    private function moveArtworkToPosition(int $artworkId, mixed $position): bool
+    {
+        $rank = filter_var($position, FILTER_VALIDATE_INT);
+        $count = count($this->orderedArtworkIds());
+        if ($rank === false || $rank < 1 || $rank > $count) {
+            throw ValidationException::withMessages(['position' => 'Choose a position from 1 to '.$count.'.']);
+        }
+
+        return $this->placeArtworkAtIndex($artworkId, $rank - 1);
+    }
+
+    /** Reorder by canonical rank; no-op positions are not persisted or notified. */
+    private function placeArtworkAtIndex(int $artworkId, int $index): bool
+    {
+        $orderedIds = $this->orderedArtworkIds();
+        $from = array_search($artworkId, $orderedIds, true);
+        if ($from === false || $index < 0 || $index >= count($orderedIds) || $from === $index) {
+            return false;
+        }
+
+        array_splice($orderedIds, $from, 1);
+        array_splice($orderedIds, $index, 0, [$artworkId]);
+        $this->saveArtworkOrder($orderedIds);
+
+        return true;
+    }
+
     public function moveSelectedArtworks(string $direction): void
+    {
+        $this->moveArtworksOneSlot(array_keys($this->selectedArtworkIdSet()), $direction, 'Selected artworks reordered');
+    }
+
+    /** @param list<int> $artworkIds */
+    private function moveArtworksOneSlot(array $artworkIds, string $direction, string $successTitle): void
     {
         if (! in_array($direction, ['up', 'down'], true)) {
             throw new InvalidArgumentException('Artwork order direction must be up or down.');
@@ -108,8 +103,7 @@ trait GalleryWorkspaceMoveActions
             return;
         }
 
-        $selectedIds = array_keys($this->selectedArtworkIdSet());
-        if ($selectedIds === []) {
+        if ($artworkIds === []) {
             app(AdminNotifier::class)->notification(
                 title: 'Select artworks first',
                 status: 'warning',
@@ -119,7 +113,7 @@ trait GalleryWorkspaceMoveActions
         }
 
         $currentIds = $this->orderedArtworkIds();
-        $orderedIds = ArtworkSelectionOrder::moveOneSlot($currentIds, $selectedIds, $direction);
+        $orderedIds = ArtworkSelectionOrder::moveOneSlot($currentIds, $artworkIds, $direction);
         if ($orderedIds === $currentIds) {
             return;
         }
@@ -127,7 +121,7 @@ trait GalleryWorkspaceMoveActions
         $this->saveArtworkOrder($orderedIds);
         $this->refreshWorkspaceAfterMutation();
         app(AdminNotifier::class)->notification(
-            title: 'Selected artworks reordered',
+            title: $successTitle,
             status: 'success',
         );
     }
@@ -245,8 +239,7 @@ trait GalleryWorkspaceMoveActions
 
     private function artworkReorderingAvailable(): bool
     {
-        return ($this->galleryContext['sort_mode'] ?? GalleryPresentation::SORT_MANUAL) === GalleryPresentation::SORT_MANUAL
-            && trim($this->search) === ''
+        return trim($this->search) === ''
             && $this->statusFilter === 'any'
             && $this->readinessFilter === 'any';
     }

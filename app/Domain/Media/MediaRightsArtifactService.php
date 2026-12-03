@@ -26,35 +26,33 @@ final class MediaRightsArtifactService
         private readonly MediaCapacityService $capacity,
     ) {}
 
-    public function prepareOriginal(MediaAsset $asset, bool $mayReserveDataMining = false): MediaRightsArtifact
+    public function prepareOriginal(MediaAsset $asset): MediaRightsArtifact
     {
         if ($asset->getAttribute('state') !== 'available') {
             throw new RuntimeException('Only available images may be prepared for publication.');
         }
 
-        return $this->prepare($asset, $asset, 'original', $mayReserveDataMining);
+        return $this->prepare($asset, $asset, 'original');
     }
 
     public function prepareThumbnail(
         MediaAsset $asset,
-        MediaVariant $variant,
-        bool $mayReserveDataMining = false,
+        MediaVariant $variant
     ): MediaRightsArtifact {
         if ($asset->getAttribute('state') !== 'available'
             || $variant->getAttribute('state') !== 'available') {
             throw new RuntimeException('Only an available image and thumbnail may be prepared.');
         }
 
-        return $this->prepare($asset, $variant, 'thumbnail', $mayReserveDataMining);
+        return $this->prepare($asset, $variant, 'thumbnail');
     }
 
     private function prepare(
         MediaAsset $asset,
         MediaAsset|MediaVariant $source,
-        string $role,
-        bool $mayReserveDataMining,
-    ): MediaRightsArtifact {
-        $revision = $this->revisions->forSource($asset, $source, $mayReserveDataMining);
+        string $role): MediaRightsArtifact
+    {
+        $revision = $this->revisions->forSource($asset, $source);
         $mime = (string) $source->getAttribute('mime_type');
         $extension = MediaTypePolicy::extensionFor($mime);
         if ($extension === null || ! MediaTypePolicy::isImage($mime)) {
@@ -99,8 +97,8 @@ final class MediaRightsArtifactService
 
         try {
             $metadata = $source instanceof MediaVariant
-                ? $this->writer->stageVariantCopy($asset, $source, $sourcePath, $stagingPath, $mayReserveDataMining)
-                : $this->writer->stageCopy($asset, $sourcePath, $stagingPath, $mayReserveDataMining);
+                ? $this->writer->stageVariantCopy($asset, $source, $sourcePath, $stagingPath)
+                : $this->writer->stageCopy($asset, $sourcePath, $stagingPath);
 
             // Staging already counts toward the generated-storage quota.
             // A hard link installs the final name without duplicating bytes.

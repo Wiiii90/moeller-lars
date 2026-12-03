@@ -5,7 +5,6 @@ namespace App\Filament\Resources\Exhibitions;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Resources\Exhibitions\Pages\EditExhibition;
-use App\Filament\Resources\Exhibitions\Pages\ListExhibitions;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\JournalEntryEditorSchema;
 use App\Models\Exhibition;
@@ -52,7 +51,6 @@ class ExhibitionResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListExhibitions::route('/'),
             'edit' => EditExhibition::route('/{record}/edit'),
         ];
     }

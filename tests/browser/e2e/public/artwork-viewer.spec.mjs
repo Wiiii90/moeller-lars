@@ -65,9 +65,10 @@ test('Gallery viewer decodes public originals and supports bounded zoom, pan, na
     const zoomIn = dialog.getByRole('button', { name: 'Zoom in', exact: true });
     const zoomOut = dialog.getByRole('button', { name: 'Zoom out', exact: true });
     const reset = dialog.getByRole('button', { name: 'Reset zoom', exact: true });
-    const previous = dialog.getByRole('button', { name: 'Previous artwork', exact: true });
-    const next = dialog.getByRole('button', { name: 'Next artwork', exact: true });
-    await expect(previous).toBeDisabled();
+    const previous = dialog.getByRole('button', { name: 'Previous media', exact: true });
+    const next = dialog.getByRole('button', { name: 'Next media', exact: true });
+    // This seeded Gallery explicitly enables cyclic Viewer navigation.
+    await expect(previous).toBeEnabled();
     await expect(next).toBeEnabled();
     await expect(zoomOut).toBeDisabled();
     const fitted = await image.boundingBox();
@@ -102,13 +103,14 @@ test('Gallery viewer decodes public originals and supports bounded zoom, pan, na
     expect((await image.boundingBox()).width).toBeCloseTo(fitted.width, 0);
     await page.keyboard.press('ArrowRight');
     await decodedArtwork(dialog, second);
-    await expect(next).toBeDisabled();
+    await expect(next).toBeEnabled();
     await expect(previous).toBeEnabled();
     await page.keyboard.press('ArrowRight');
-    await expect(dialog).toHaveAccessibleName(second.title);
-    await previous.click();
     await decodedArtwork(dialog, first);
-    await expect(previous).toBeDisabled();
+    await previous.click();
+    await decodedArtwork(dialog, second);
+    await next.click();
+    await decodedArtwork(dialog, first);
     await next.click();
     await decodedArtwork(dialog, second);
     await expect(dialog.locator(':focus')).toBeEnabled();
@@ -123,13 +125,13 @@ test('Gallery viewer decodes public originals and supports bounded zoom, pan, na
     await expect(trigger).toBeFocused();
     await trigger.click();
     await decodedArtwork(dialog, first);
-    await dialog.getByRole('button', { name: 'Close artwork viewer' }).click();
+    await dialog.getByRole('button', { name: 'Close media viewer' }).click();
     await expect(dialog).not.toBeVisible();
     await expect(trigger).toBeFocused();
     await verifyErrors();
 });
 
-test('Artwork detail sequence uses Gallery cyclic edges and defaults other Galleries to disabled edges', async ({ page }) => {
+test('Artwork detail sequence wraps when enabled and hides arrows when navigation is off', async ({ page }) => {
     const gallery = galleryFixture();
     const [first, second] = gallery.artworks;
     await page.goto(first.url);
@@ -139,107 +141,18 @@ test('Artwork detail sequence uses Gallery cyclic edges and defaults other Galle
     await page.goto(second.url);
     await expect(nav.getByRole('link', { name: 'Next artwork' })).toHaveAttribute('href', new RegExp(first.url + '$'));
 
-    // Browser Sort Gallery has no explicit settings: the default is not
-    // cyclic, and a missing arrow remains visible but disabled.
-    await page.goto('/artworks/browser-sort-artwork-1');
-    await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
+    // Browser Sort Gallery has default disabled detail navigation.
+    // The Gallery return link remains available independently of arrows.
+    const response = await page.goto('/artworks/browser-sort-artwork-1');
+    expect(response.status()).toBe(200);
+    await expect(page).toHaveURL(/\/artworks\/browser-sort-artwork-1$/);
     const defaultNav = page.getByRole('navigation', { name: 'Artwork browsing' });
-    await expect(defaultNav.getByRole('button', { name: 'No previous artwork' })).toBeDisabled();
-    await expect(defaultNav.getByRole('link', { name: 'Next artwork' })).toBeVisible();
-});
-
-test('landscape Artwork detail keeps natural image pixels, centered captions and stable arrows', async ({ page }) => {
-    // Record real Web Animations API width effects during Livewire SPA swaps.
-    // This catches a layout that changes width but skips the paper reveal.
-    await page.addInitScript(() => {
-        window.__folioWidthFrames = [];
-        const animate = Element.prototype.animate;
-        Element.prototype.animate = function (keyframes, options) {
-            if (this.id === 'content' && Array.isArray(keyframes)
-                && keyframes.some(frame => Object.hasOwn(frame, 'width'))) {
-                window.__folioWidthFrames.push(keyframes.map(frame => frame.width));
-            }
-            return animate.call(this, keyframes, options);
-        };
-    });
-    const gallery = galleryFixture();
-    const first = gallery.artworks[0]; // fixture uses 320px thumbnail
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(gallery.url);
-    await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
-
-    await page.locator('.artwork-caption-link').first().click();
-    await expect(page).toHaveURL(new RegExp(first.url + '$'));
-    await expect(page.locator('#content')).toHaveClass(/site-content--landscape-artwork/);
-    await expect.poll(() => page.evaluate(() => window.__folioWidthFrames.length)).toBe(1);
-    const opening = await page.evaluate(() => window.__folioWidthFrames[0].map(parseFloat));
-    expect(opening[1]).toBeGreaterThan(opening[0]);
-    await expect.poll(() => page.locator('#content').evaluate(el =>
-        el.getBoundingClientRect().width)).toBeGreaterThan(800);
-
-    const geometry = await page.locator('.artwork-detail').evaluate(async article => {
-        const image = article.querySelector('.artwork-detail__image');
-        await image.decode();
-        const bounds = image.getBoundingClientRect();
-        const footer = article.querySelector('.artwork-detail__footer').getBoundingClientRect();
-        const nav = article.querySelector('.artwork-folio').getBoundingClientRect();
-        const root = article.getBoundingClientRect();
-        return {
-            rendered: bounds.width, natural: image.naturalWidth,
-            imageRight: bounds.right, footerRight: footer.right,
-            footerWidth: footer.width,
-            navCenter: nav.left + nav.width / 2,
-            articleCenter: root.left + root.width / 2,
-        };
-    });
-    // A previous min-content regression collapsed even a 320px thumbnail
-    // into a 10px image and forced the caption to wrap letter-by-letter.
-    expect(geometry.natural).toBeGreaterThan(0);
-    expect(geometry.rendered).toBeGreaterThan(geometry.natural * .9);
-    expect(geometry.rendered).toBeLessThanOrEqual(geometry.natural + 1);
-    expect(geometry.footerWidth).toBeCloseTo(geometry.rendered, 0);
-    expect(geometry.imageRight).toBeCloseTo(geometry.footerRight, 0);
-    expect(geometry.navCenter).toBeCloseTo(geometry.articleCenter, 0);
-
-    // The full description rule previously stopped at 36rem (576px), even
-    // when the optional landscape content track was substantially wider.
-    const narrative = page.locator('.artwork-detail__narrative');
-    await expect(narrative).toBeVisible();
-    const textTrack = await page.locator('.artwork-detail').evaluate(article => {
-        const body = article.getBoundingClientRect();
-        const detail = article.querySelector('.artwork-detail__narrative').getBoundingClientRect();
-        return { articleLeft: body.left, articleWidth: body.width,
-            narrativeLeft: detail.left, narrativeWidth: detail.width };
-    });
-    expect(textTrack.articleWidth).toBeGreaterThan(576);
-    expect(textTrack.narrativeLeft).toBeCloseTo(textTrack.articleLeft, 0);
-    expect(textTrack.narrativeWidth).toBeCloseTo(textTrack.articleWidth, 0);
-
-    await page.setViewportSize({ width: 844, height: 390 });
-    const phoneLandscapeWidth = await page.locator('.artwork-detail__image').evaluate(image =>
-        image.getBoundingClientRect().width);
-    expect(phoneLandscapeWidth).toBeLessThanOrEqual(first.thumbnail.width + 1);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    const narrow = await page.evaluate(() => ({
-        width: document.querySelector('.artwork-detail__image').getBoundingClientRect().width,
-        scroll: document.documentElement.scrollWidth,
-        viewport: innerWidth,
-    }));
-    expect(narrow.width).toBeLessThan(390);
-    expect(narrow.scroll).toBeLessThanOrEqual(narrow.viewport + 1);
-    const narrowText = await page.locator('.artwork-detail').evaluate(article => ({
-        articleWidth: article.getBoundingClientRect().width,
-        narrativeWidth: article.querySelector('.artwork-detail__narrative').getBoundingClientRect().width,
-    }));
-    expect(narrowText.narrativeWidth).toBeCloseTo(narrowText.articleWidth, 0);
-
-    await page.goBack();
-    await expect(page).toHaveURL(new RegExp(gallery.url + '$'));
-    await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
-    await expect.poll(() => page.evaluate(() => window.__folioWidthFrames.length)).toBe(2);
-    const closing = await page.evaluate(() => window.__folioWidthFrames[1].map(parseFloat));
-    expect(closing[0]).toBeGreaterThan(closing[1]);
+    await expect(defaultNav.getByRole('link', { name: 'Back to Browser Sort Gallery gallery' }))
+        .toHaveAttribute('href', /\/browser-sort-gallery$/);
+    await expect(defaultNav.getByRole('link', { name: 'Previous artwork' })).toHaveCount(0);
+    await expect(defaultNav.getByRole('link', { name: 'Next artwork' })).toHaveCount(0);
+    await expect(defaultNav.getByRole('button', { name: 'No previous artwork' })).toHaveCount(0);
+    await expect(defaultNav.getByRole('button', { name: 'No next artwork' })).toHaveCount(0);
 });
 
 test('Viewer survives real SPA navigation and history without stale dialogs or duplicate interactions', async ({ page }) => {

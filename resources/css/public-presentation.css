@@ -1,4 +1,4 @@
-/* Public shell/layout geometry and static folio contours. */
+/* Public shell/layout geometry and physical paper surfaces. */
 
 :root {
     --public-shell-max: 800px;
@@ -6,22 +6,28 @@
     --public-gutter: clamp(.65rem, 2vw, 1.5rem);
     --public-mobile-inset: .65rem;
     --public-content-padding: 75px;
-    /* General's configured horizontal dimensions own the menu and content.
-     * Inset yields only when the shell can no longer fit the artwork. */
+    /* Resolve the reading inset from the SAME effective shell width for
+     * Menu and Page. A raw 100% changes meaning between grid tracks and
+     * padding and incorrectly uses viewport width for a capped shell.
+     * A length-valued inset avoids that context-dependent percentage. */
     --public-content-inset: max(
         var(--public-mobile-inset),
-        min(var(--public-content-padding), calc((100% - var(--public-art-max)) / 2))
+        min(
+            var(--public-content-padding),
+            calc((
+                min(var(--public-shell-max), 100dvw - 2 * var(--public-gutter))
+                - var(--public-art-max)
+            ) / 2)
+        )
     );
     --public-content-block-inset: 2rem;
-    --public-paper-return-inset: .75rem;
     --public-shell-gap: .75rem;
     --public-short-page-min-height: 15rem;
     --public-section-gap: 3.55rem;
     --public-page: #777;
-    /* Shared reference offset for Menu and Content backing papers. */
-    --public-folio-sheet-x: -3px;
-    --public-folio-sheet-y: 4px;
-    --public-folio-edge-outset: 6px;
+    /* Each backing follows its own front paper, with a restrained relief.
+     * All public page types use this same offset and tonal treatment. */
+    --public-backing-offset: .22rem;
     /* Independent global Menu and Page surfaces; both initially white. */
     --public-menu-background: #fff;
     --public-content-background: #fff;
@@ -31,9 +37,6 @@
     --public-title-size: 25px;
     --public-title-min-size: 18px;
     --public-index-rule: rgba(65, 70, 65, .22);
-    /* One neutral contour palette; individual surfaces vary the pressure. */
-    --public-folio-light: rgba(255, 255, 255, .34);
-    --public-folio-soft: rgba(255, 255, 255, .20);
     --public-ink: #555;
     --public-muted: #777;
     --public-active: #746a60;
@@ -61,6 +64,16 @@ body {
     font-size: 14px;
 }
 
+/* A scaled Admin iframe can expose blank canvas while scrolling a Public
+ * document whose page gradient is attached to the body. Give only the
+ * embedded Preview an explicit root-canvas backing with that very same
+ * configured paint. Standalone Preview and Published Public remain unchanged,
+ * including their fixed gradient and sticky header behavior. */
+html.public-preview--embedded {
+    background: var(--public-page);
+    background-attachment: fixed;
+}
+
 /* Header geometry only. Document scroll and sticky positioning live in app.css.
  * The base Menu has no implicit lower line: the selected Menu to page mode
  * alone owns any divider. */
@@ -77,22 +90,27 @@ body {
     background-attachment: fixed;
 }
 
-/* Header navigation and page content share one centered shell geometry. */
-.site-navigation,
+/* Menu and Page have one shared shell width. The Menu's real paper box
+ * lives on its surface at every viewport, not only for expanded Artwork.
+ * The navigation inside may be narrower, but never changes the paper box. */
+.site-navigation-surface,
 #content {
     width: min(calc(100% - (2 * var(--public-gutter))), var(--public-shell-max));
     min-width: 0;
     margin-inline: auto;
 }
-
-/* The connected Menu backing and Content shadow use the same base offsets.
-   The L-shape allows the menu to remain top-connected without an extra plane. */
+.site-navigation-surface {
+    position: relative;
+    display: block;
+    order: 1;
+    background: var(--public-menu-background);
+}
 .site-navigation {
     position: relative;
-    order: 1;
-    --public-menu-sheet-x: var(--public-folio-sheet-x);
-    --public-menu-sheet-y: var(--public-folio-sheet-y);
-    background: var(--public-menu-background);
+    width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+    background: transparent;
 }
 @media (scripting: enabled) {
     .site-navigation[data-site-navigation]:not([data-navigation-ready]) {
@@ -100,38 +118,9 @@ body {
     }
 }
 
-.site-navigation::before,
-.site-navigation::after {
-    position: absolute;
-    box-sizing: border-box;
-    content: "";
-    pointer-events: none;
-}
-/* Open at the top, with only a short bottom connection into the
-   sheet. The white stroke never extends past the lower menu border. */
-.site-navigation::before {
-    top: 0;
-    bottom: var(--public-menu-left-bottom, 40%);
-    left: calc(-1 * var(--public-folio-edge-outset));
-    width: var(--public-folio-edge-outset);
-    border-left: 1px solid var(--public-folio-light);
-    border-bottom: 1px solid var(--public-folio-soft);
-}
-/* The eastern line also has only its lower joined return, without
-   an overshoot into the rear paper planes. */
-.site-navigation::after {
-    top: 0;
-    bottom: var(--public-menu-right-bottom, 9%);
-    right: calc(-1 * var(--public-folio-edge-outset));
-    width: var(--public-folio-edge-outset);
-    border-right: 1px solid var(--public-folio-light);
-    border-bottom: 1px solid var(--public-folio-soft);
-}
-
 .site-navigation__rail,
 .site-navigation__submenu {
     position: relative;
-    isolation: isolate;
     display: grid;
     width: 100%;
     min-width: 0;
@@ -154,29 +143,6 @@ body {
         minmax(2.75rem, 1fr);
 }
 
-/* One CSS-drawn paper on the visible rail OR submenu. The pseudo only
-   paints the connected outside L, not the interior white surface. */
-.site-navigation__rail::before,
-.site-navigation__submenu::before {
-    position: absolute;
-    z-index: -1;
-    top: 0;
-    bottom: calc(-1 * var(--public-menu-sheet-y));
-    left: var(--public-menu-sheet-x);
-    right: calc(-1 * var(--public-menu-sheet-x));
-    content: "";
-    pointer-events: none;
-    background: var(--public-folio-soft);
-    clip-path: polygon(
-        0 0,
-        calc(-1 * var(--public-menu-sheet-x)) 0,
-        calc(-1 * var(--public-menu-sheet-x)) calc(100% - var(--public-menu-sheet-y)),
-        100% calc(100% - var(--public-menu-sheet-y)),
-        100% 100%,
-        0 100%
-    );
-}
-
 .site-navigation__rail > nav,
 .site-navigation__content > nav {
     display: flex;
@@ -187,13 +153,9 @@ body {
     grid-column: 2;
     grid-row: 1;
     align-items: stretch;
-    justify-content: flex-start;
+    justify-content: var(--public-navigation-items-alignment, flex-start);
     flex-wrap: nowrap;
     overflow: hidden;
-}
-.site-navigation__rail.is-overflowing > nav,
-.site-navigation__submenu.is-overflowing .site-navigation__content > nav {
-    justify-content: flex-start;
 }
 .site-navigation__item[hidden] { display: none; }
 .site-navigation__item.is-overwide {
@@ -216,9 +178,8 @@ body {
     align-items: stretch;
 }
 
-/* With all pages visible, preserve their natural widths and align them left.
- * When navigation is cyclic, distribute the remaining row width across the
- * whole visible window, as before the no-overflow alignment change. */
+/* Keep authored page order at either edge. Without overflow, entries retain
+ * natural widths; a cyclic window distributes the available rail width. */
 .site-navigation__rail.is-overflowing .site-navigation__item,
 .site-navigation__submenu.is-overflowing .site-navigation__item {
     flex: 1 0 max-content;
@@ -284,6 +245,9 @@ body {
     opacity: 0;
 }
 
+/* The navigation uses immediate state changes. Hover only exposes the
+   ordinary underline; it never opens a submenu or starts a transition. */
+
 .site-navigation__primary > :is(a, button, span) {
     width: 100%;
 }
@@ -335,6 +299,8 @@ body {
 
 .site-navigation__content {
     display: flex;
+    flex-direction: var(--public-navigation-child-direction, row);
+    justify-content: var(--public-navigation-group-alignment, flex-start);
     grid-column: 2;
     grid-row: 1;
     min-width: 0;
@@ -349,30 +315,23 @@ body {
     grid-row: auto;
 }
 
-/* The parent-specific return is visually distinct from the cyclic chevrons.
-   Both the label and icon share one accessible button; long names truncate
-   rather than consuming the child navigation's available width. */
+/* Every child level uses the same icon-only return button. The parent
+   name remains in the button's accessible label rather than taking rail width. */
 .site-navigation__back {
     display: inline-flex;
+    width: 2.75rem;
+    min-width: 2.75rem;
     min-height: 2.95rem;
     height: 100%;
-    min-width: 0;
-    max-width: min(38%, 10rem);
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     margin: 0;
-    padding: .9rem .4rem .82rem 0;
+    padding: 0;
     align-items: center;
-    justify-content: flex-start;
-    gap: .38rem;
+    justify-content: center;
     appearance: none;
     border: 0;
     background: transparent;
     color: var(--public-index-ink);
-    font-family: var(--public-index-typeface);
-    font-size: 15px;
-    font-weight: 400;
-    letter-spacing: 0;
-    line-height: 1.15;
     cursor: pointer;
 }
 
@@ -381,28 +340,12 @@ body {
     height: 1.05rem;
     flex: 0 0 auto;
     stroke-width: 1.45;
-}
-
-.site-navigation__back-label {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    text-decoration-line: underline;
-    text-decoration-color: transparent;
-    text-decoration-thickness: 1px;
-    text-underline-offset: .42em;
+    transform: scaleX(var(--public-return-icon-direction, 1));
 }
 
 .site-navigation__back:hover,
 .site-navigation__back:focus-visible {
     color: #292f2b;
-}
-
-.site-navigation__back:hover .site-navigation__back-label,
-.site-navigation__back:focus-visible .site-navigation__back-label {
-    text-decoration-color: var(--public-active);
 }
 
 .site-navigation__back:focus-visible {
@@ -575,67 +518,20 @@ body {
     outline-offset: .45rem;
 }
 
-/* Every public page shares the same outer Atelier sheet, regardless of
-   its content type or whether it currently contains journal entries. */
+/* Every Public Page sheet, empty or populated, fills the available frame
+ * beneath the intrinsic Menu. The lower shell gap remains outside the sheet,
+ * while long content still determines its natural height. */
 #content {
     position: relative;
+    flex: 1 0 auto;
     min-height: var(--public-short-page-min-height);
     margin-block: 0 var(--public-shell-gap);
     background: var(--public-content-background);
-    box-shadow: var(--public-folio-sheet-x) var(--public-folio-sheet-y) 0 var(--public-folio-soft);
-}
-/* The original TWO attached static edge contours remain on the Content sheet.
-   Each white sheet uses only ONE external backing shadow. */
-#content::before,
-#content::after {
-    position: absolute;
-    box-sizing: border-box;
-    content: "";
-    pointer-events: none;
-}
-#content::before {
-    top: var(--public-folio-left-top, 20px);
-    bottom: var(--public-folio-left-bottom, 55px);
-    left: calc(-1 * var(--public-folio-edge-outset));
-    width: var(--public-folio-edge-outset);
-    border-left: 1px solid var(--public-folio-light);
-    border-top: 1px solid var(--public-folio-soft);
-    border-bottom: 1px solid var(--public-folio-soft);
-    transform: skewY(-.6deg);
-}
-#content::after {
-    top: var(--public-folio-right-top, 55px);
-    right: calc(-1 * var(--public-folio-edge-outset));
-    width: var(--public-folio-edge-outset);
-    bottom: var(--public-folio-right-bottom, 18px);
-    border-right: 1px solid var(--public-folio-light);
-    border-top: 1px solid var(--public-folio-soft);
-    border-bottom: 1px solid var(--public-folio-light);
-    transform: skewY(.7deg);
 }
 
-/* Only genuinely empty section pages without a configured heading fill the
- * remaining viewport. Match rendered element children, not whitespace text:
- * unpublished or absent entries produce no elements. Home components are
- * explicitly excluded and retain the normal content-driven height. */
-#content:not(:has(> .public-content-reveal > .public-page-heading)):has(
-    > .public-content-reveal > .artwork-list:not(:has(> *)),
-    > .public-content-reveal > .exhibitions-page:not(:has(> *)),
-    > .public-content-reveal > .blog-page:not(:has(> *)),
-    > .public-content-reveal > .custom-page:not(.home-components):not(:has(> *))
-) {
-    flex: 1 0 auto;
-}
-
-/* Transparent Page keeps the original geometry without a backing sheet.
- * The configured site Background shows through, with no artificial height. */
+/* Transparent Page has no physical sheet and receives no backing. */
 #content.site-content--transparent {
     background: transparent;
-    box-shadow: none;
-}
-#content.site-content--transparent::before,
-#content.site-content--transparent::after {
-    display: none;
 }
 
 .site-content {
@@ -645,64 +541,110 @@ body {
     overflow-wrap: break-word;
 }
 
-/* Landscape Artwork details use the originally reviewed envelope:
-   up to 1000px paper and 960px image. General's global artwork width
-   also limits expansion; viewport geometry is always the final bound. */
-#content.site-content--landscape-artwork {
-    width: min(
-        calc(100% - 2 * var(--public-gutter)),
-        max(var(--public-shell-max), min(1000px, calc(var(--public-art-max) * 1.5 + 3.5rem)))
-    );
-    padding-inline: clamp(var(--public-mobile-inset), 2.5vw, 2rem);
+/* General owns the Page's physical width and Content inset for every
+ * Artwork detail layout. Expanded image fitting may size the image itself
+ * within this track; it must never widen the Page or Menu around it. */
+.site-content--fitted-artwork .artwork-detail__viewer-trigger {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
 }
 
-.site-content--landscape-artwork .artwork-detail {
-    width: min(100%, max(var(--public-art-max), min(960px, calc(var(--public-art-max) * 1.5))));
+/* Fitted image compositions retain their own internal flex layout. The
+ * shared Public frame now owns viewport filling and the external sheet gap. */
+#content:is(.site-content--fitted-media, .site-content--gallery-hero-fitted) {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
 }
-
-/* The image determines the width of the landscape media group. A block
-   with min-content collapses the responsive img to almost zero when its
-   max-width is percentage-based. fit-content preserves the image's natural
-   width (up to available space) and never enlarges a small thumbnail.
-   Excluding the caption from intrinsic sizing prevents long titles from
-   expanding that group beyond the actual image. */
-.site-content--landscape-artwork .artwork-detail__media {
-    width: fit-content;
+/* The fitted image and information remain a group, centered within the
+   Page. This internal white space is independent of the external gap. */
+.site-content--fitted-media > .public-content-reveal,
+.site-content--fitted-media .artwork-detail,
+.site-content--fitted-media .artwork-detail__fitted-group {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+/* Restore the accepted centered image-and-caption composition. The earlier
+   flex-end change pushed landscapes down without correcting the Page edge. */
+.site-content--fitted-media .artwork-detail__fitted-group,
+.site-content--gallery-hero-fitted .artwork-card__composition--gallery-hero {
+    justify-content: center;
+}
+.site-content--fitted-media .artwork-detail__media,
+.site-content--fitted-media .artwork-detail__media-stage {
+    display: flex;
+    min-height: 0;
+    flex: 0 0 auto;
+    flex-direction: column;
+}
+/* A fitted image, its Viewer trigger and its information share the same
+   visible width. The old 100%-wide trigger also activated on white space
+   beside narrow portraits. Preserve the native anchor/keyboard behavior. */
+.site-content--fitted-media .artwork-detail__viewer-trigger,
+.site-content--fitted-media .artwork-detail__footer {
+    width: min(100%, var(--public-fitted-image-width, 100%));
     max-width: 100%;
     margin-inline: auto;
 }
-.site-content--landscape-artwork .artwork-detail__image {
-    width: auto;
-    max-width: 100%;
+.site-content--fitted-media .artwork-detail__viewer-trigger {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    min-height: 0;
 }
-.site-content--landscape-artwork .artwork-detail__footer {
-    width: 0;
-    min-width: 100%;
-}
-
-.site-content--portrait-artwork .artwork-detail__media {
-    width: fit-content;
+.site-content--fitted-media .artwork-detail__image {
+    /* The image fills its actual clickable box, not a wider frame. */
+    position: static;
+    width: 100%;
     max-width: 100%;
-    margin-inline: auto;
-}
-.site-content--portrait-artwork .artwork-detail__image {
-    width: auto;
-    max-width: 100%;
-    max-height: max(12rem, calc(100dvh - 14rem));
+    height: auto;
+    margin: 0;
     object-fit: contain;
 }
-.site-content--portrait-artwork .artwork-detail__footer {
-    width: 0;
-    min-width: 100%;
+/* Images and videos share the same measured fitting width. The video
+   remains a native, controllable player instead of a Viewer-linked poster. */
+.site-content--fitted-media .artwork-detail__video {
+    width: min(100%, var(--public-fitted-image-width, 100%));
+    max-width: 100%;
+    max-height: 100svh;
+    margin-inline: auto;
+    object-fit: contain;
+}
+.site-content--fitted-media .artwork-detail__viewer-trigger--video-action {
+    margin-top: .35rem;
+    text-align: right;
+    font-size: .74rem;
+    line-height: 1.45;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+.site-content--fitted-media .artwork-detail__viewer-trigger--video-action:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: .15rem;
+}
+.site-content--fitted-media .artwork-detail__footer {
+    flex: 0 0 auto;
 }
 
-/* Artwork arrows remain on the original centered General-width track,
-   independent of the landscape media's own size. */
+/* Artwork navigation marks the outer limits of the General-owned Content
+   track. Its 50px hit targets remain, but glyphs align to the actual left/
+   right edges rather than the historic narrow Artwork track. */
 .artwork-detail .artwork-folio {
-    width: min(100%, var(--public-art-max));
+    width: 100%;
+    padding-inline: 0;
     margin-inline: auto;
 }
-/* The structural inner flow owns content width while #content keeps its static paper contours. */
+.artwork-detail .artwork-folio__leading > .artwork-folio__step {
+    justify-content: flex-start;
+}
+.artwork-detail .artwork-folio__trailing > .artwork-folio__step {
+    justify-content: flex-end;
+}
+/* The structural inner flow owns content width; Backing never changes it. */
 .public-content-reveal {
     display: flow-root;
     min-width: 0;
@@ -754,36 +696,110 @@ body {
     margin: .76rem 0 0;
 }
 
+/* Gallery starts with the existing compact phone inset. Wider viewports
+   match the page's effective General-owned side Content padding instead of
+   leaving the first Artwork cramped beneath the sticky Menu/divider.
+   Neither the Menu/Page paper width nor the gallery media track changes. */
+#content:has(> .public-content-reveal > .artwork-list) {
+    padding-top: 1rem;
+}
+@media (min-width: 40.001rem) {
+    #content:has(> .public-content-reveal > .artwork-list) {
+        padding-top: max(1rem, var(--public-content-inset));
+    }
+}
+
 .artwork-list {
+    /* Gallery-only image presentation. Reserve space for the sticky Menu and
+       Artwork information instead of sizing portraits from the paper width.
+       A later Gallery setting can own these two values without changing the
+       Artwork card or Home/individual Artwork consumers. */
+    --gallery-artwork-height: min(82svh, calc(100svh - 9rem));
+    --gallery-artwork-gap: clamp(8rem, 17svh, 10rem);
+    /* Image width is resolved against the real Gallery content width rather
+       than its shrink-to-fit viewer link or the viewport's wider paper. */
+    container-type: inline-size;
     display: block;
     width: min(100%, var(--public-art-max));
     min-width: 0;
     margin-inline: auto;
 }
 
+/* One real next-page link serves no-script visitors, keyboard users and
+   the automatic scroll observer. Enhanced loading has only three discreet dots,
+   while an actionable retry remains explicit text on network failure. */
+.gallery-load-more {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 6rem;
+    min-height: 3rem;
+    margin: 1.75rem auto 0;
+    padding: .7rem 1rem;
+    align-items: center;
+    justify-content: center;
+    color: var(--public-index-ink);
+    font-family: var(--public-index-typeface);
+    font-size: .9rem;
+    text-align: center;
+    text-underline-offset: .2em;
+}
+.gallery-load-more:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: .15rem;
+}
+/* Keep the accessible label in the link without displaying the word
+   "Loading" beneath the artworks. The native link stays textual without JS. */
+.gallery-load-more[data-gallery-load-state]:not([data-gallery-load-state="error"])
+    .gallery-load-more__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+.gallery-load-more__dots {
+    display: inline-flex;
+    min-height: .6rem;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+}
+.gallery-load-more__dots[hidden] {
+    display: none;
+}
+.gallery-load-more__dots > span {
+    width: .36rem;
+    height: .36rem;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .43;
+}
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes gallery-load-dot {
+        0%, 65%, 100% { transform: translateY(0); opacity: .38; }
+        32% { transform: translateY(-.18rem); opacity: .88; }
+    }
+    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span {
+        animation: gallery-load-dot 1.2s ease-in-out infinite;
+    }
+    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(2) {
+        animation-delay: .15s;
+    }
+    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(3) {
+        animation-delay: .3s;
+    }
+}
+
 .artwork-card,
 .artwork-detail,
-.exhibitions-page,
-.blog-page,
-.blog-post {
+.exhibitions-page {
     width: min(100%, var(--public-art-max));
     min-width: 0;
     margin-right: auto;
     margin-left: auto;
-}
-
-.artwork-list .artwork-card {
-    width: 100%;
-}
-
-/* Divided Galleries keep the ordinary total artwork-to-artwork rhythm,
-   splitting it symmetrically around each canonical divider. No leading or
-   trailing separator, and no doubled card margin at row boundaries. */
-.artwork-list--divided > .artwork-card {
-    margin-bottom: 0;
-}
-.artwork-list--divided > .artwork-list__divider {
-    margin-block: calc(var(--public-section-gap) / 2);
 }
 
 .artwork-card,
@@ -791,10 +807,110 @@ body {
     margin-bottom: var(--public-section-gap);
 }
 
+/* Detail Artworks may span the *actual* General Page content width, up to
+   the configured padding. There is no second 650px media or footer cap.
+   Fitted-image information is subsequently limited to its rendered width. */
+.artwork-detail {
+    width: 100%;
+}
+.artwork-detail__media,
+.artwork-detail__footer {
+    width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+}
+
 .artwork-card:last-child,
 .artwork-detail:last-child {
     margin-bottom: 0;
 }
+
+/* Gallery index only: natural content-height cards. The configured gap
+   alone separates Artworks regardless of portrait or landscape ratio;
+   no viewport-sized grid slot can add hidden space around short images. */
+.artwork-list > .artwork-card {
+    --gallery-drift-left: 1fr;
+    --gallery-drift-right: 1fr;
+    display: grid;
+    grid-template-columns:
+        minmax(0, var(--gallery-drift-left))
+        minmax(0, max-content)
+        minmax(0, var(--gallery-drift-right));
+    width: 100%;
+    margin-bottom: calc(var(--gallery-artwork-gap) + var(--gallery-gap-jitter, 0rem));
+}
+/* Each Artwork gets a stable 0–1rem variation beyond the larger base gap. */
+.artwork-list > .artwork-card--gallery-gap-1 { --gallery-gap-jitter: .25rem; }
+.artwork-list > .artwork-card--gallery-gap-2 { --gallery-gap-jitter: .5rem; }
+.artwork-list > .artwork-card--gallery-gap-3 { --gallery-gap-jitter: .75rem; }
+.artwork-list > .artwork-card--gallery-gap-4 { --gallery-gap-jitter: 1rem; }
+
+/* Deterministic five-stop drift. Track fractions divide only the space left
+   after intrinsic media sizing. Wide works stay nearly centered and no
+   composition can escape the General-owned Content width. */
+.artwork-list > .artwork-card--gallery-shift-0 {
+    --gallery-drift-left: 3fr;
+    --gallery-drift-right: 5fr;
+}
+.artwork-list > .artwork-card--gallery-shift-1 {
+    --gallery-drift-left: 4fr;
+    --gallery-drift-right: 5fr;
+}
+.artwork-list > .artwork-card--gallery-shift-3 {
+    --gallery-drift-left: 5fr;
+    --gallery-drift-right: 4fr;
+}
+.artwork-list > .artwork-card--gallery-shift-4 {
+    --gallery-drift-left: 5fr;
+    --gallery-drift-right: 3fr;
+}
+/* The media/caption track must have a definite width BEFORE image decoding.
+   A fit-content track otherwise shrinks to the temporary ALT fallback's
+   intrinsic width and wraps the caption into one-character lines. */
+.artwork-list .artwork-card__composition {
+    grid-column: 2;
+    width: 100cqw;
+    max-width: 100%;
+    min-width: 0;
+}
+/* The canonical server-provided thumbnail/poster aspect determines the
+   image-width track, independently of whether image bytes have arrived.
+   The fallback covers a transient missing nonce-owned dimension rule. */
+.artwork-list .artwork-card--gallery-dimensioned .artwork-card__composition {
+    width: min(100cqw, calc(var(--gallery-artwork-height) * var(--gallery-media-aspect, 1)));
+}
+/* Metadata must not make the intrinsic image/caption grouping wider than the
+   actual displayed image. Inline-size containment still allows natural text
+   height and wrapping; both rights and Artwork information keep their
+   independently configured left/center/right arrangements. */
+.artwork-list .artwork-card__composition > .artwork-card__footer,
+.artwork-list .artwork-card__composition > .public-video__controls {
+    contain: inline-size;
+    width: 100%;
+    min-width: 0;
+}
+@media (max-width: 40rem) {
+    .artwork-list {
+        --gallery-artwork-gap: clamp(1rem, 3svh, 2rem);
+    }
+    /* Keep the accepted compact smartphone rhythm without random jitter. */
+    .artwork-list > .artwork-card {
+        --gallery-gap-jitter: 0rem;
+    }
+    .artwork-list > .artwork-card--gallery-index {
+        --gallery-drift-left: 1fr;
+        --gallery-drift-right: 1fr;
+    }
+}
+.artwork-list > .artwork-card:last-child {
+    margin-bottom: 0;
+}
+/* Gallery media and Artwork information must use ONE width owner:
+   the composition track above. The shared image/video base rules already
+   fill that track at their natural aspect ratio. A second max-height on the
+   replaced media would shrink only the painted content (object-fit: contain)
+   while leaving the caption at the wider box edge. The viewport-height cap
+   belongs exclusively to the aspect-derived composition width. */
 
 .artwork-card__link,
 .artwork-detail__viewer-trigger {
@@ -810,9 +926,10 @@ body {
     cursor: default;
 }
 
-/* A gated Gallery image is hidden in HTML so <noscript> can render the
-   native fallback. JS reveals it before observation; width/height reserve
-   its stable aspect ratio while the source is still deferred. */
+/* Server-batched Gallery cards carry one native lazy-loaded image each.
+   Hide its short-lived ALT placeholder until the real thumbnail is decoded.
+   With scripting disabled the same src stays visible without a duplicate
+   <noscript> fallback; intrinsic width/height preserve the intended ratio. */
 .artwork-card__image[hidden] {
     display: none;
 }
@@ -825,12 +942,76 @@ body {
 }
 
 
+/* Gallery Hero uses the same fitted image calculation and General-owned Page
+   as individual Artwork pages. A single CSS variable is supplied by the
+   existing shared JS fitter for the active slide (not a parallel ratio/
+   viewport-height rule). The image and footer belong to one centered track. */
+.site-content--gallery-hero-fitted > .public-content-reveal,
+.site-content--gallery-hero-fitted .gallery-hero-presentation,
+.site-content--gallery-hero-fitted .gallery-hero-slide:not([hidden]),
+.site-content--gallery-hero-fitted .gallery-hero-slide > .artwork-card {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+.site-content--gallery-hero-fitted > .public-content-reveal > .public-page-heading {
+    flex: 0 0 auto;
+}
+.site-content--gallery-hero-fitted .gallery-hero-presentation,
+.site-content--gallery-hero-fitted .gallery-hero-slide:not([hidden]),
+.site-content--gallery-hero-fitted .gallery-hero-slide > .artwork-card {
+    width: 100%;
+}
+.site-content--gallery-hero-fitted .artwork-folio {
+    width: 100%;
+    padding-inline: 0;
+    flex: 0 0 auto;
+}
+.site-content--gallery-hero-fitted .artwork-folio__leading > .artwork-folio__step {
+    justify-content: flex-start;
+}
+.site-content--gallery-hero-fitted .artwork-folio__trailing > .artwork-folio__step {
+    justify-content: flex-end;
+}
+.site-content--gallery-hero-fitted .artwork-card__composition--gallery-hero {
+    display: flex;
+    width: min(100%, var(--public-fitted-image-width, 100%));
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin-inline: auto;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+.site-content--gallery-hero-fitted .artwork-card__composition--gallery-hero > :is(
+    .artwork-card__link, .artwork-card__footer, .public-video__controls
+) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+}
+.site-content--gallery-hero-fitted .artwork-card__composition--gallery-hero :is(
+    .artwork-card__image, .artwork-card__video
+) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+}
 /* Hidden Hero members are rendered once and remain out of layout and the
  * accessibility tree until the active member changes. */
-[data-home-hero-slide][hidden] {
+[data-gallery-hero-slide][hidden] {
     display: none;
 }
 
+/* Artwork images are unframed. The former inset one-pixel outline drew
+   visible side seams on portraits and made the image look narrower than
+   its aligned information footer. Keep focus indicators on interactive
+   viewer/link controls instead of decorating the media itself. */
 .artwork-image,
 .artwork-card__image,
 .artwork-detail__image {
@@ -839,8 +1020,6 @@ body {
     max-width: 100%;
     height: auto;
     margin: 0;
-    outline: 1px solid rgba(50, 47, 44, .14);
-    outline-offset: -1px;
     box-shadow: none;
 }
 
@@ -852,61 +1031,82 @@ body {
     text-align: right;
 }
 
-.artwork-caption-link {
+/* Artwork information uses one responsive arrangement independent of
+ * image width. Each row has three alignment tracks; the data model decides
+ * field inclusion and placement without empty metadata placeholders. */
+.artwork-caption {
     display: block;
-    width: fit-content;
-    max-width: 100%;
-    margin-left: auto;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+.artwork-caption__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    gap: .5rem;
+    width: 100%;
+    min-width: 0;
+    align-items: baseline;
+}
+.artwork-caption__row + .artwork-caption__row {
+    margin-top: .14rem;
+}
+.artwork-caption__group {
+    display: block;
+    min-width: 0;
+    font-family: var(--public-index-typeface);
+    font-size: .94rem;
+    line-height: 1.35;
+    color: #423b35;
+}
+.artwork-caption__group--left { grid-column: 1; text-align: left; }
+.artwork-caption__group--center { grid-column: 2; text-align: center; }
+.artwork-caption__group--right { grid-column: 3; text-align: right; }
+/* Keep punctuation with the preceding Artwork information field.
+   The whitespace between inline field elements supplies the following space;
+   a leading ::before comma could wrap alone onto the next line. */
+.artwork-caption__field:not(:last-child)::after { content: ","; }
+.artwork-caption__field--title { font-style: italic; }
+.artwork-caption__field--date { font-style: normal; }
+.artwork-caption__field--dimensions,
+.artwork-caption__field--material,
+.artwork-caption__field--credits,
+.artwork-caption__field--copyright {
+    color: var(--public-muted);
+    font-family: var(--public-typeface);
+    font-size: .74rem;
+    letter-spacing: .018em;
+    line-height: 1.45;
+}
+.artwork-caption__field--credits,
+.artwork-caption__field--copyright {
+    font-variant-numeric: tabular-nums;
+}
+.artwork-caption__title-link {
     color: inherit;
     text-decoration: none;
     cursor: pointer;
 }
-
-.artwork-caption-link:focus-visible {
+.artwork-caption__title-link:focus-visible {
     outline: 1px dotted var(--public-artwork-line-hover);
-    outline-offset: 4px;
+    outline-offset: .2rem;
 }
-
-.artwork-caption {
-    display: block;
-    min-width: 0;
-    text-align: right;
-    overflow-wrap: anywhere;
-    text-wrap: pretty;
-}
-
-.artwork-caption__primary {
-    display: block;
-    color: #423b35;
-    font-family: var(--public-index-typeface);
-    font-size: .94rem;
-    font-weight: 400;
-    line-height: 1.35;
-}
-
-.artwork-caption__title {
-    font-style: italic;
-}
-
-.artwork-caption__year {
-    font-style: normal;
-    white-space: nowrap;
-}
-
-.artwork-caption__secondary {
-    display: block;
-    margin-top: .12rem;
-    color: var(--public-muted);
-    font-family: var(--public-typeface);
-    font-size: .74rem;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: .018em;
-    line-height: 1.45;
+.artwork-detail__viewer-trigger--static { cursor: default; }
+@media (max-width: 40rem) {
+    .artwork-caption__row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        column-gap: .75rem;
+    }
+    .artwork-caption__group--left,
+    .artwork-caption__group--right { flex: 1 1 42%; }
+    .artwork-caption__group--center { flex: 1 1 100%; }
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .artwork-caption-link:hover .artwork-caption__title {
+    .artwork-caption__title-link:hover {
         text-decoration: underline;
         text-decoration-thickness: 1px;
         text-underline-offset: .2em;
@@ -1008,16 +1208,14 @@ body {
 }
 
 .artwork-detail__narrative {
-    max-width: 36rem;
+    width: 100%;
+    min-width: 0;
     margin-top: 2rem;
-    padding-top: 1rem;
-    border-top: var(--public-divider-width) solid var(--public-divider);
     color: #555;
     font-size: .78rem;
     line-height: 1.6;
 }
 
-.artwork-detail__narrative p,
 .artwork-detail__credits p {
     margin: 0;
 }
@@ -1030,13 +1228,6 @@ body {
     color: #7a7a7a;
     font-size: .64rem;
     line-height: 1.45;
-}
-
-/* The optional wider Artwork sheet must also provide its full text track
-   to the description divider and credits. The default editorial 36rem
-   measure stays unchanged everywhere else, including portrait details. */
-.site-content--landscape-artwork :is(.artwork-detail__narrative, .artwork-detail__credits) {
-    max-width: 100%;
 }
 
 .contact-details {
@@ -1092,7 +1283,19 @@ body {
 
 /* BLOG — independent spreads, never a sequence of bordered interface cards.
    The images have contrasting physical presence; text and open margins hold
-   the rest of the composition. */
+   the rest of the composition. The entire Blog uses the General-owned Page
+   content width, not the smaller Artwork reading track. */
+.blog-page,
+.blog-post {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+}
+/* Match the optional Blog index heading to the same content edges. */
+.public-content-reveal:has(> .blog-page) > .public-page-heading {
+    width: 100%;
+}
 .blog-page {
     padding: 1.5rem 0 1.3rem;
     container-type: inline-size;
@@ -1112,37 +1315,15 @@ body {
 
 /* Only illustrated entries alternate. Empty cover slots are never created. */
 .blog-entry__mount {
-    position: relative;
     float: left;
     width: min(43%, 11.6rem);
     min-width: 0;
     margin: .2rem 1.45rem .65rem .12rem;
-    padding: .34rem;
-    background: #fff;
-    outline: 1px solid #b3a493;
-    box-shadow:
-        3px 3px 0 #e5ded3,
-        4px 4px 0 #b8a996;
-}
-
-.blog-entry__mount::after {
-    position: absolute;
-    inset: -.24rem .24rem .24rem -.24rem;
-    content: "";
-    border-top: 1px solid #c6b9a8;
-    border-left: 1px solid #c6b9a8;
-    pointer-events: none;
 }
 
 .blog-entry--reverse .blog-entry__mount {
     float: right;
     margin: .2rem .15rem .65rem 1.45rem;
-}
-
-.blog-entry--reverse .blog-entry__mount::after {
-    inset: -.24rem -.24rem .24rem .24rem;
-    border-left: 0;
-    border-right: 1px solid #c6b9a8;
 }
 
 .blog-entry__cover,
@@ -1219,7 +1400,6 @@ body {
 
 .blog-entry__excerpt,
 .blog-post__body {
-    max-width: 38rem;
     color: #504943;
     font-size: .86rem;
     line-height: 1.7;
@@ -1254,72 +1434,27 @@ body {
     outline-offset: 4px;
 }
 
-.blog-page__empty {
-    margin: 1rem 0;
-    color: #71685f;
-}
-
 /* A text-only spread has no counterfeit image. The margin, not another
    rule or card, gives it a different cadence from illustrated spreads. */
 .blog-entry--text-only {
     padding-inline-start: min(1.5rem, 4%);
 }
 
-/* ARTICLE — a composed reading spread, not a gallery index enlarged.
-   Angular headpiece, artwork relief, an open reading field and independent
-   presentation for the authored image sequence. */
+/* ARTICLE — a composed reading spread with an unframed cover, open reading
+   field and independent presentation for the authored image sequence. */
 .blog-post {
     position: relative;
     padding: 1.9rem .3rem 1.55rem;
     container-type: inline-size;
 }
 .blog-post__header {
-    position: relative;
     margin: 0 0 1.7rem;
     padding: .45rem 0 1.05rem .85rem;
 }
-.blog-post__header::before {
-    position: absolute;
-    top: -.45rem;
-    left: -.55rem;
-    width: 4.5rem;
-    height: 2.5rem;
-    content: "";
-    border-top: 1px solid rgba(151, 134, 115, .62);
-    border-left: 1px solid rgba(151, 134, 115, .38);
-    transform: rotate(-1.1deg);
-    pointer-events: none;
-}
-.blog-post__header::after {
-    position: absolute;
-    bottom: 0;
-    left: .85rem;
-    width: min(8rem, 38%);
-    content: "";
-    border-bottom: 1px solid rgba(145, 128, 108, .34);
-    pointer-events: none;
-}
 .blog-post__cover-mount {
-    position: relative;
     width: fit-content;
     max-width: 100%;
     margin: 0 0 2rem;
-    padding: .36rem;
-    outline: 1px solid rgba(137, 120, 99, .55);
-    box-shadow: 3px 3px 0 rgba(206, 198, 187, .46),
-                5px 5px 0 #fff,
-                6px 6px 0 rgba(159, 146, 128, .55);
-}
-.blog-post__cover-mount::after {
-    position: absolute;
-    top: -.3rem;
-    right: -.3rem;
-    width: 1.55rem;
-    height: 1.55rem;
-    content: "";
-    border-top: 1px solid rgba(146, 128, 108, .65);
-    border-right: 1px solid rgba(146, 128, 108, .65);
-    pointer-events: none;
 }
 .blog-post__cover-media {
     display: block;
@@ -1336,7 +1471,6 @@ body {
     object-fit: contain;
 }
 .blog-post__body {
-    max-width: 38rem;
     margin: 1.45rem 0 2.1rem;
     font-size: .9rem;
     line-height: 1.77;
@@ -1351,37 +1485,17 @@ body {
     border-left: 1px solid rgba(145, 128, 108, .62);
 }
 .blog-post__gallery {
-    position: relative;
     min-width: 0;
     margin: 2.1rem 0 2.45rem;
     padding: 1.25rem 0 .55rem;
-}
-.blog-post__gallery::before {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: min(8rem, 38%);
-    content: "";
-    border-top: 1px solid rgba(145, 128, 108, .46);
-    pointer-events: none;
 }
 .blog-post__gallery .journal-entry-gallery {
     margin-top: 0;
     min-width: 0;
 }
 .blog-post__footer {
-    position: relative;
     margin: 2rem 0 0;
     padding: 1.05rem 0 0;
-}
-.blog-post__footer::before {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3.5rem;
-    content: "";
-    border-top: 1px solid rgba(145, 128, 108, .43);
-    pointer-events: none;
 }
 
 @container (max-width: 23rem) {
@@ -1397,50 +1511,114 @@ body {
     }
 }
 
-/* The external paper edges never cause horizontal scrolling when the
-   configured shell already nearly fills the viewport. */
-@media (max-width: 40rem) {
-    #content::before,
-    #content::after,
-    .site-navigation::before,
-    .site-navigation::after {
-        display: none;
-    }
-}
-
-/* EXHIBITIONS — AN EDITORIAL CATALOGUE
-   An exhibition name is the only pointer toggle; the date and venue remain
-   informational. Native details provide keyboard and disclosure semantics. */
+/* EXHIBITIONS — EDITORIAL CATALOGUE.
+   The shared Public sheet owns its configurable background and padding;
+   the index supplies only the exhibition composition and native disclosure. */
 .exhibitions-page {
     width: 100%;
     min-width: 0;
     padding: .8rem 0 1.2rem;
     container-type: inline-size;
-    --exhibition-date-track: 7.25rem;
-    --exhibition-column-gap: 1.55rem;
+    --exhibition-media-track: 4.25rem;
+    --exhibition-date-track: 6.5rem;
+    --exhibition-column-gap: 1.2rem;
     --exhibition-rule: rgba(130, 116, 100, .35);
+    /* Gallery and feature text share an exact axis: the cover column PLUS
+       the gap, or zero when the cover stacks above the text. */
+    --exhibition-gallery-offset: 0px;
+    --exhibition-title-offset: calc(var(--exhibition-media-track) + var(--exhibition-date-track) + 2 * var(--exhibition-column-gap));
+    --exhibition-cover-column: min(14rem, calc(var(--exhibition-title-offset) - var(--exhibition-column-gap)));
     color: var(--public-ink);
 }
 .exhibition-entry {
     min-width: 0;
-    margin: 0 0 2rem;
+    margin: 0 0 .7rem;
 }
-.exhibition-entry:last-of-type { margin-bottom: 0; }
-.exhibition-entry__disclosure[open] {
-    border-block: 1px solid var(--exhibition-rule);
-    padding-block: 1.2rem 1.4rem;
+.exhibition-entry:last-child { margin-bottom: 0; }
+/* Only opened folios receive the restrained catalogue separators.
+   No line outside the first/last entry. Two adjacent opened folios share
+   exactly one border: the previous entry owns their common boundary. */
+.exhibition-entry:not(:first-child) > .exhibition-entry__disclosure[open] {
+    border-top: 1px solid var(--exhibition-rule);
+}
+.exhibition-entry:not(:last-child) > .exhibition-entry__disclosure[open] {
+    border-bottom: 1px solid var(--exhibition-rule);
+}
+.exhibition-entry:has(> .exhibition-entry__disclosure[open])
+    + .exhibition-entry > .exhibition-entry__disclosure[open] {
+    border-top: 0;
 }
 .exhibition-entry__summary {
     display: grid;
     min-width: 0;
-    grid-template-columns: var(--exhibition-date-track) minmax(0, 1fr);
+    grid-template-columns: var(--exhibition-media-track) var(--exhibition-date-track) minmax(0, 1fr);
     column-gap: var(--exhibition-column-gap);
     align-items: start;
-    padding: .1rem 0 .2rem;
+    padding: 1.05rem 1.05rem 1.1rem;
     list-style: none;
     cursor: default;
-    /* Only the exhibition heading opens details on pointer devices.
-       The summary remains a native keyboard-operable disclosure. */
+    pointer-events: none;
+}
+/* Reserve the same discreet image track for every exhibition. No-cover
+   entries preserve the date and heading axes without a fake placeholder. */
+.exhibition-entry__schedule { grid-column: 2; grid-row: 1; }
+.exhibition-entry__heading { grid-column: 3; grid-row: 1; }
+.exhibition-entry__teaser {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    height: 3.7rem;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.exhibition-entry__teaser-media,
+.exhibition-entry__teaser :is(img, video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+}
+.exhibition-entry__teaser :is(img, video) {
+    object-fit: contain;
+}
+.exhibition-entry__teaser-media {
+    pointer-events: none;
+}
+.exhibition-entry__video-play {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.exhibition-entry__video-play svg {
+    display: block;
+    width: 1.85rem;
+    height: 1.85rem;
+    padding: .22rem;
+    border-radius: 50%;
+    background: rgba(31, 28, 25, .72);
+    transition: background-color 140ms ease;
+}
+.exhibition-entry__video-play:is(:hover, :focus-visible) svg {
+    background: rgba(31, 28, 25, .95);
+}
+.exhibition-entry__video-play:focus-visible {
+    outline: 2px solid var(--public-artwork-line-hover);
+    outline-offset: 2px;
+}
+.exhibition-entry__disclosure[open] .exhibition-entry__teaser {
+    visibility: hidden;
     pointer-events: none;
 }
 .exhibition-entry__summary::-webkit-details-marker { display: none; }
@@ -1457,7 +1635,7 @@ body {
     gap: .35rem;
 }
 .exhibition-entry__date {
-    color: #504941;
+    color: #746d65;
     font-family: var(--public-index-typeface);
     font-size: var(--journal-date-font-size);
     font-variant-numeric: tabular-nums;
@@ -1484,8 +1662,8 @@ body {
     color: #302b27;
     font-family: var(--public-index-typeface);
     font-size: var(--journal-exhibition-title-font-size);
-    font-weight: 400;
-    letter-spacing: .005em;
+    font-weight: 500;
+    letter-spacing: -.012em;
     line-height: 1.25;
     overflow-wrap: break-word;
     text-wrap: pretty;
@@ -1514,23 +1692,41 @@ body {
     line-height: 1.5;
     overflow-wrap: break-word;
 }
-/* Open folios have precisely two full-width rules; no card border, no
-   redundant inner divider, and no state-specific control column. */
+/* Open folios reuse the common catalogue detail layout without
+   adding an inner divider, card frame or state-specific control column. */
 .exhibition-entry__body {
     min-width: 0;
-    padding: 1.4rem 0 0;
+    padding: .45rem 1.05rem 1.4rem;
 }
 .exhibition-entry__feature {
     display: flow-root;
     min-width: 0;
 }
-.exhibition-entry__feature--text {
-    margin-inline-start: calc(var(--exhibition-date-track) + var(--exhibition-column-gap));
-}
+/* Only the media occupies the left column: address and long-form content
+   share the full remaining width, never wrap underneath the cover.
+   Narrow screens stack rather than forcing an unreadably small text column. */
 .exhibition-entry__cover {
-    width: min(100%, 17rem);
+    width: min(100%, 14rem);
     min-width: 0;
-    margin: 0;
+    margin: 0 0 1rem;
+}
+.exhibition-entry__content {
+    min-width: 0;
+}
+@container (min-width: 27rem) {
+    .exhibition-entry--with-cover {
+        --exhibition-gallery-offset: calc(var(--exhibition-cover-column) + var(--exhibition-column-gap));
+    }
+    .exhibition-entry__feature--with-cover {
+        display: grid;
+        grid-template-columns: var(--exhibition-cover-column) minmax(0, 1fr);
+        column-gap: var(--exhibition-column-gap);
+        align-items: start;
+    }
+    .exhibition-entry__feature--with-cover .exhibition-entry__cover {
+        width: 100%;
+        margin: 0;
+    }
 }
 .exhibition-entry__cover img {
     display: block;
@@ -1539,6 +1735,21 @@ body {
     max-height: 27rem;
     height: auto;
     object-fit: contain;
+}
+/* The larger cover now opens from the same left image edge.
+   Transform-only entrance avoids costly height/position animation. */
+.exhibition-entry__disclosure[open] .exhibition-entry__cover {
+    transform-origin: top left;
+    animation: exhibition-cover-enter 260ms ease-out both;
+}
+@keyframes exhibition-cover-enter {
+    from { opacity: 0; transform: translateY(-.3rem) scale(.92); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .exhibition-entry__disclosure[open] .exhibition-entry__cover {
+        animation: none;
+    }
 }
 .exhibition-entry__info {
     min-width: 0;
@@ -1573,15 +1784,11 @@ body {
 }
 .exhibition-entry__description {
     min-width: 0;
-    max-width: 38rem;
     margin: .8rem 0 0;
     color: #534f49;
     font-size: .85rem;
     line-height: 1.7;
     overflow-wrap: anywhere;
-}
-.exhibition-entry__feature--with-cover .exhibition-entry__description {
-    max-width: none;
 }
 .exhibition-entry__links {
     display: flex;
@@ -1617,76 +1824,71 @@ body {
     outline: 1px dotted currentColor;
     outline-offset: 3px;
 }
+/* The Gallery's own width container is the actual feature text lane. Querying
+   this lane (rather than the whole Exhibition page) keeps Carousel's 3/5-item
+   breakpoints and Mosaic's single-column breakpoint truthful with a cover. */
+.exhibition-entry__gallery-lane {
+    box-sizing: border-box;
+    min-width: 0;
+    width: calc(100% - var(--exhibition-gallery-offset));
+    margin-inline-start: var(--exhibition-gallery-offset);
+    container-type: inline-size;
+}
 .exhibitions-page .journal-entry-gallery {
-    clear: both;
-    margin: 1.7rem auto 0;
+    /* The Gallery lane starts on the text-column axis. Only the vertical
+       spacing belongs here: moving modes must keep their canonical centered
+       margin-inline:auto within that lane. */
+    --journal-gallery-image-limit: 28rem;
+    margin-block: 1.7rem 0;
+    padding-block: .3rem .65rem;
 }
 .exhibitions-page .journal-entry-gallery img {
-    max-height: 28rem;
+    max-height: var(--journal-gallery-image-limit);
     object-fit: contain;
 }
-@container (min-width: 27rem) {
-    .exhibition-entry__feature--with-cover .exhibition-entry__cover {
-        float: left;
-        width: min(37%, 15rem);
-        margin: 0 clamp(1rem, 3vw, 1.5rem) .85rem 0;
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+    width: min(100%, 54rem);
+    margin-inline: 0;
+}
+.exhibitions-page .journal-entry-gallery--grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+}
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+    --journal-gallery-image-limit: 24rem;
+}
+@container (max-width: 34rem) {
+    .exhibition-entry {
+        --exhibition-media-track: 3.8rem;
+        --exhibition-date-track: 6.15rem;
+        --exhibition-column-gap: .95rem;
     }
+    .exhibition-entry__summary,
+    .exhibition-entry__body { padding-inline: .8rem; }
+    .exhibition-entry__teaser { height: 3.2rem; }
 }
 @container (max-width: 26.999rem) {
-    .exhibition-entry { margin-bottom: 1.7rem; }
+    .exhibition-entry {
+        --exhibition-media-track: 3.25rem;
+        --exhibition-column-gap: .85rem;
+    }
     .exhibition-entry__summary {
-        grid-template-columns: minmax(0, 1fr);
-        row-gap: .4rem;
+        grid-template-columns: var(--exhibition-media-track) minmax(0, 1fr);
+        row-gap: .22rem;
     }
-    .exhibition-entry__body { padding-top: 1.15rem; }
-    .exhibition-entry__feature--text { margin-inline-start: 0; }
-    .exhibition-entry__cover { margin-bottom: 1rem; }
-}
-
-/* Blog only: reviewed angled corner strokes, with no color wash or
-   Exhibition date/title ornament. Keep the accepted outer sheet intact. */
-/* Blog: the outline touches the composition, rather than tracing every
-   article. Image mounts retain their own independent hard-edged relief. */
-.blog-entry::before {
-    position: absolute;
-    top: -.45rem;
-    left: -1.1rem;
-    width: 2.9rem;
-    height: 3.9rem;
-    content: "";
-    border-top: 1px solid rgba(152, 126, 98, .55);
-    border-left: 1px solid rgba(152, 126, 98, .32);
-    box-shadow: -2px -1px 0 rgba(240, 232, 218, .3);
-    transform: rotate(-1.4deg);
-    transform-origin: top left;
-    pointer-events: none;
-}
-
-.blog-entry--reverse::before {
-    left: auto;
-    right: -1.1rem;
-    border-left: 0;
-    border-right: 1px solid rgba(152, 126, 98, .32);
-    transform: rotate(1.4deg);
-    transform-origin: top right;
-}
-
-.blog-entry--text-only::before {
-    width: 4.6rem;
-    height: 2rem;
-    opacity: .65;
-}
-
-@container (max-width: 23rem) {
-    .blog-entry::before {
-        left: -.35rem;
-        width: 1.6rem;
-        height: 2.1rem;
+    .exhibition-entry__teaser {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        height: 3rem;
     }
-    .blog-entry--reverse::before {
-        right: -.35rem;
-        left: auto;
+    .exhibition-entry__schedule {
+        grid-column: 2;
+        grid-row: 1;
     }
+    .exhibition-entry__heading {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .exhibition-entry__body { padding-top: .9rem; }
 }
 
 /* The shared 46rem shell transition does not own Exhibition geometry.
@@ -1702,13 +1904,7 @@ body {
 
 }
 
-/* Artwork and page content do not shift when decorative paper edges move. */
-
-html:has(.artwork-viewer[open]) {
-    /* Reserve the original scrollbar side only while the viewer locks scroll. */
-    overflow: hidden;
-    scrollbar-gutter: stable;
-}
+/* Fullscreen root scroll locking is owned by app.css, shared with the map. */
 
 .artwork-viewer[open] {
     position: fixed;
@@ -1775,10 +1971,17 @@ html:has(.artwork-viewer[open]) {
     border-bottom: 0;
 }
 
+/* A full-width line must remain visible across the entire viewport,
+ * followed by a real gap in the sticky header (not buried in the next
+ * connected paper sheet). The gap and stroke share one ownership point. */
+.site-header--divider-full {
+    padding-bottom: var(--public-shell-gap);
+}
+
 .site-header--divider-full::after {
     position: absolute;
     right: 0;
-    bottom: 0;
+    bottom: var(--public-shell-gap);
     left: 0;
     height: 1px;
     content: "";
@@ -1814,167 +2017,189 @@ html:has(.artwork-viewer[open]) {
     background: var(--public-separator-paint, var(--public-separator-color, rgba(255, 255, 255, .68)));
 }
 
-/* Connected paper is a structural layout, not two CSS strokes made to
- * happen to meet. Header and Content share a single decoration owner in
- * the Public frame. Independent sheets retain their own contour primitives. */
-.public-paper-decoration {
-    position: absolute;
-    /* The document-scroll line must also remain visible across the sticky
-     * header's opaque background (whose established z-index is 40). */
-    z-index: 41;
-    display: none;
-    top: 0;
-    /* Backing continues below the contour return to the end of the sheet. */
-    bottom: var(--public-shell-gap);
-    left: 50%;
-    width: min(calc(100% - 2 * var(--public-gutter)), var(--public-shell-max));
-    transform: translateX(-50%);
-    pointer-events: none;
+/* Backing is ONE full-size paper under each visible Menu/Page surface.
+ * The real Menu wrapper, including sticky and wide Artwork configurations,
+ * is always the same owner. No clipped edge strips or box-shadow layers.
+ *
+ * Isolation places both paper planes inside the surface's stacking context.
+ * The rear ::before is shifted up/left, while ::after repaints the existing
+ * front surface (its CSS background variable, not a second backing).
+ * Each rear sheet uses its own front paint with a subtle brightness reduction,
+ * including gradient backgrounds, instead of an unrelated fixed paper color.
+ * Both sit behind actual navigation and content. Keeping the rear sheet
+ * above the Menu instead of trailing below its sticky lower edge prevents
+ * the backing from painting over Content while the document scrolls. */
+body.public-site--frame-backing .site-navigation-surface,
+body.public-site--frame-backing #content:not(.site-content--transparent) {
+    /* The front-color repaint below is the only front background; Plain
+     * continues to use the surface's ordinary background directly. */
+    background: transparent;
+    isolation: isolate;
 }
-
-/* One static pair of contours: no observed layout measurements, no
- * frame-by-frame inline CSS writes and no self-triggering resize loops. */
-.public-paper-decoration::before,
-.public-paper-decoration::after {
+body.public-site--frame-backing .site-navigation-surface::before,
+body.public-site--frame-backing #content:not(.site-content--transparent)::before,
+body.public-site--frame-backing .site-navigation-surface::after,
+body.public-site--frame-backing #content:not(.site-content--transparent)::after {
     position: absolute;
-    top: 0;
-    bottom: auto;
-    height: max(0px, calc(
-        100% - var(--public-content-block-inset) - var(--public-paper-return-inset)
-    ));
-    max-height: 100%;
-    box-sizing: border-box;
-    width: calc(var(--public-folio-edge-outset) + 1.35rem);
+    display: block;
+    width: 100%;
+    height: 100%;
     content: "";
     pointer-events: none;
-    border-bottom: 1px solid var(--public-folio-soft);
+}
+body.public-site--frame-backing .site-navigation-surface::before,
+body.public-site--frame-backing #content:not(.site-content--transparent)::before {
+    z-index: -2;
+    top: calc(-1 * var(--public-backing-offset));
+    left: calc(-1 * var(--public-backing-offset));
+    background: var(--public-menu-background);
+    filter: brightness(.97);
+}
+body.public-site--frame-backing #content:not(.site-content--transparent)::before {
+    background: var(--public-content-background);
 }
 
-.public-paper-decoration::before {
-    left: calc(-1 * var(--public-folio-edge-outset));
-    border-left: 1px solid var(--public-folio-light);
+/* The sticky Header paints the page background across its entire width.
+ * It occludes the Content backing's top offset until the Content box begins.
+ * The Menu backing must therefore reach the real Menu bottom, not stop an
+ * offset early and leave a background-colored notch at the paper join.
+ * Its rear sheet never protrudes below the sticky Menu into scrolling content. */
+body.public-site--frame-backing .site-navigation-surface::before {
+    height: calc(100% + var(--public-backing-offset));
 }
-
-.public-paper-decoration::after {
-    right: calc(-1 * var(--public-folio-edge-outset));
-    border-right: 1px solid var(--public-folio-light);
+body.public-site--frame-backing .site-navigation-surface::after,
+body.public-site--frame-backing #content:not(.site-content--transparent)::after {
+    z-index: -1;
+    inset: 0;
+    background: var(--public-menu-background);
 }
-
-/* Connected Menu/Page is a single physical paper. A separate page-title,
- * transparent Page or landscape artwork is never marked compatible by Blade. */
-body:is(.public-site--frame-layered, .public-site--frame-continuous, .public-site--frame-contours, .public-site--frame-backing)
-.public-paper-frame--connected > .public-paper-decoration,
-body.public-site--frame-continuous
-.public-paper-frame--compatible > .public-paper-decoration {
-    display: block;
-}
-
-/* Remove all old component strokes when one outer frame owns them. */
-.public-paper-frame--connected .site-navigation::before,
-.public-paper-frame--connected .site-navigation::after,
-.public-paper-frame--connected .site-navigation__rail::before,
-.public-paper-frame--connected .site-navigation__submenu::before,
-.public-paper-frame--connected #content::before,
-.public-paper-frame--connected #content::after {
-    display: none;
-}
-
-.public-paper-frame--connected #content {
-    box-shadow: none;
-}
-
-/* A continuous outline across otherwise separate Menu/Page sheets suppresses
- * ONLY the local white contours; each sheet keeps its own gray backing. */
-body.public-site--frame-continuous
-.public-paper-frame--compatible:not(.public-paper-frame--connected) .site-navigation::before,
-body.public-site--frame-continuous
-.public-paper-frame--compatible:not(.public-paper-frame--connected) .site-navigation::after,
-body.public-site--frame-continuous
-.public-paper-frame--compatible:not(.public-paper-frame--connected) #content::before,
-body.public-site--frame-continuous
-.public-paper-frame--compatible:not(.public-paper-frame--connected) #content::after {
-    display: none;
-}
-
-/* One gray backing plane on joined paper, independent ones when separate. */
-body:is(.public-site--frame-layered, .public-site--frame-continuous, .public-site--frame-backing)
-.public-paper-frame--connected > .public-paper-decoration {
-    box-shadow: var(--public-folio-sheet-x) var(--public-folio-sheet-y) 0 var(--public-folio-soft);
-}
-
-/* Frame components can be toggled without changing surface backgrounds or
- * adding duplicate DOM decorations. */
-body.public-site--frame-contours .site-navigation__rail::before,
-body.public-site--frame-contours .site-navigation__submenu::before {
-    display: none;
-}
-
-body.public-site--frame-contours #content {
-    box-shadow: none;
-}
-
-body.public-site--frame-backing .site-navigation::before,
-body.public-site--frame-backing .site-navigation::after,
-body.public-site--frame-backing #content::before,
-body.public-site--frame-backing #content::after,
-body.public-site--frame-backing .public-paper-decoration::before,
-body.public-site--frame-backing .public-paper-decoration::after {
-    display: none;
-}
-
-body.public-site--frame-plain .site-navigation::before,
-body.public-site--frame-plain .site-navigation::after,
-body.public-site--frame-plain .site-navigation__rail::before,
-body.public-site--frame-plain .site-navigation__submenu::before,
-body.public-site--frame-plain #content::before,
-body.public-site--frame-plain #content::after {
-    display: none;
-}
-
-body.public-site--frame-plain #content {
-    box-shadow: none;
+body.public-site--frame-backing #content:not(.site-content--transparent)::after {
+    background: var(--public-content-background);
 }
 
 .site-header--name-inside,
-.site-header--name-above,
-.site-header--name-outside {
+.site-header--name-above {
     --public-title-default: var(--public-index-ink);
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside) .site-navigation {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
+/* A visible Inside title and its cyclic navigation occupy the SAME
+ * centered reading width as Page content. Keep the interior padding when
+ * stacked so the fit calculation remains stable across layout states.
+ * The hidden-title path retains the established full-width Menu rail. */
+.site-header--name-inside:not(.site-header--title-hidden) .site-navigation {
+    padding-inline: var(--public-content-inset);
+    /* Keep this value on the stacked variant too: the fit calculation
+     * measures the same gap on either side of the state transition. */
+    column-gap: 1.5rem;
 }
 
-.site-header--name-inside:not(.is-title-stacked) .site-navigation {
-    /* A real alignment rail wider than the title itself: Left and Right
-     * must be visibly distinct rather than sharing a max-content column. */
-    grid-template-columns: minmax(15rem, 32%) minmax(0, 1fr);
+/* Menu alignment belongs to General -> Menu independently of Title.
+ * Both levels share the reading axis and keep the authored page order.
+ * The child return arrow follows the chosen edge; no duplicate renderer. */
+.site-header--menu-align-right {
+    --public-navigation-items-alignment: flex-end;
+    --public-navigation-child-direction: row-reverse;
+    --public-return-icon-direction: -1;
+}
+.site-header--menu-align-center {
+    --public-navigation-items-alignment: center;
+    --public-navigation-group-alignment: center;
+}
+.site-header--menu-align-center .site-navigation__content > nav {
+    /* Center the entire natural-width child group; allow cyclic shrinkage. */
+    flex: 0 1 auto;
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside) .site-navigation > h1 {
+/* The inner reading track belongs to General. On an Inside Menu the
+ * navigation's outer cyclic-arrow rail belongs to the actual paper padding,
+ * not inside the reading track. Extend only that rail into the existing
+ * gutter; the title and central navigation keep their measured columns.
+ * At smaller insets, retain the established 44px minimum hit target. */
+.site-header--name-inside:not(.site-header--title-hidden) :is(.site-navigation__rail, .site-navigation__submenu) {
+    --public-navigation-outer-track: max(2.75rem, var(--public-content-inset));
+}
+.site-header--name-inside.site-header--title-align-left:not(.site-header--title-hidden) :is(.site-navigation__rail, .site-navigation__submenu) {
+    width: calc(100% + var(--public-content-inset));
+    margin-inline-end: calc(-1 * var(--public-content-inset));
+    grid-template-columns:
+        minmax(2.75rem, 1fr)
+        minmax(0, calc(100% - 2.75rem - var(--public-navigation-outer-track)))
+        var(--public-navigation-outer-track);
+}
+.site-header--name-inside.site-header--title-align-left:not(.site-header--title-hidden) .site-navigation__control[data-direction="next"] {
+    justify-self: start;
+    justify-items: start;
+}
+/* Mirror the real outer arrow gutter when the artist title is on the right. */
+.site-header--name-inside.site-header--title-align-right:not(.site-header--title-hidden) :is(.site-navigation__rail, .site-navigation__submenu) {
+    width: calc(100% + var(--public-content-inset));
+    margin-inline-start: calc(-1 * var(--public-content-inset));
+    grid-template-columns:
+        var(--public-navigation-outer-track)
+        minmax(0, calc(100% - 2.75rem - var(--public-navigation-outer-track)))
+        minmax(2.75rem, 1fr);
+}
+.site-header--name-inside.site-header--title-align-right:not(.site-header--title-hidden) .site-navigation__control[data-direction="previous"] {
+    justify-self: end;
+    justify-items: end;
+}
+
+/* Inside Menu has two physical regions. The title occupies its intrinsic
+ * width plus one fixed breathing gap; navigation takes the rest of the
+ * reading track. No viewport percentage or phantom title reserve is needed.
+ * Alignment changes the physical side, not just the title text alignment. */
+.site-header--name-inside .site-navigation > .site-name-heading {
+    position: relative;
     z-index: 1;
-    grid-column: 1;
-    grid-row: 1;
     display: flex;
-    width: auto;
+    width: 100%;
     min-width: 0;
     min-height: 2.95rem;
     height: 100%;
-    padding: 0 .85rem;
+    margin: 0;
+    padding-inline: 0;
     align-items: center;
+}
+
+.site-header--name-inside .site-navigation > .site-name-heading > .site-title {
+    position: static;
+    width: max-content;
+    max-width: 100%;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.site-header--name-inside:not(.is-title-stacked):not(.site-header--title-hidden) .site-navigation {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: stretch;
+}
+
+.site-header--name-inside:not(.is-title-stacked):not(.site-header--title-hidden) .site-navigation > .site-name-heading {
+    grid-column: 1;
+    grid-row: 1;
+    /* Align the title with the Page's actual General reading inset. */
     justify-content: flex-start;
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside) .site-title {
-    position: static;
-    max-width: none;
-}
-
-.site-header:is(.site-header--name-inside, .site-header--name-outside) :is(.site-navigation__rail, .site-navigation__submenu) {
+.site-header--name-inside:not(.is-title-stacked):not(.site-header--title-hidden) :is(.site-navigation__rail, .site-navigation__submenu) {
     grid-column: 2;
     grid-row: 1;
+}
+
+/* Right reverses the order: navigation left, title right. */
+.site-header--name-inside.site-header--title-align-right:not(.is-title-stacked):not(.site-header--title-hidden) .site-navigation {
+    grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.site-header--name-inside.site-header--title-align-right:not(.is-title-stacked):not(.site-header--title-hidden) .site-navigation > .site-name-heading {
+    grid-column: 2;
+    /* Mirror the left reading edge at the right-hand General inset. */
+    justify-content: flex-end;
+}
+
+.site-header--name-inside.site-header--title-align-right:not(.is-title-stacked):not(.site-header--title-hidden) :is(.site-navigation__rail, .site-navigation__submenu) {
+    grid-column: 1;
 }
 
 /* Above menu is a stable two-row Menu composition. It is not the
@@ -2022,119 +2247,57 @@ body.public-site--frame-plain #content {
     .site-header--name-above.site-header--mobile-title-align-right .site-navigation > h1 { justify-content: flex-end; }
 }
 
-/* Desktop alignment in the reserved title area of either integrated mode. */
-.site-header:is(.site-header--name-inside, .site-header--name-outside).site-header--title-align-left .site-navigation > h1 {
-    justify-content: flex-start;
-}
-.site-header:is(.site-header--name-inside, .site-header--name-outside).site-header--title-align-center .site-navigation > h1 {
-    justify-content: center;
-}
-.site-header:is(.site-header--name-inside, .site-header--name-outside).site-header--title-align-right .site-navigation > h1 {
-    justify-content: flex-end;
-}
-
-/* Once either name no longer fits, the menu becomes a two-row sheet.
- * Both the artist name and the navigation inherit the same Menu background
- * and share exactly the same static outer frame. */
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked .site-navigation {
+/* Inside stacks as an Above Menu composition whenever the two columns
+ * cannot fit. Narrow screens always use this two-row arrangement. */
+.site-header--name-inside.is-title-stacked .site-navigation {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked .site-navigation > h1 {
-    position: relative;
+.site-header--name-inside.is-title-stacked .site-navigation > .site-name-heading {
     grid-column: 1;
     grid-row: 1;
-    width: 100%;
     min-height: 0;
     height: auto;
-    padding: .45rem max(var(--public-gutter), var(--public-mobile-inset));
+    padding: .45rem 0;
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked .site-title {
+.site-header--name-inside.is-title-stacked .site-title {
     min-width: 0;
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
 }
 
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked :is(.site-navigation__rail, .site-navigation__submenu) {
+.site-header--name-inside.is-title-stacked :is(.site-navigation__rail, .site-navigation__submenu) {
     grid-column: 1;
     grid-row: 2;
 }
 
-/* Stacked mode is responsive regardless of whether its trigger was the
- * actual title width, menu width or browser width. */
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked.site-header--mobile-title-align-left .site-navigation > h1 {
+/* Fit-driven desktop stacking still honors desktop Alignment. */
+.site-header--name-inside.is-title-stacked.site-header--title-align-left .site-navigation > .site-name-heading {
     justify-content: flex-start;
 }
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked.site-header--mobile-title-align-center .site-navigation > h1 {
-    justify-content: center;
-}
-.site-header:is(.site-header--name-inside, .site-header--name-outside).is-title-stacked.site-header--mobile-title-align-right .site-navigation > h1 {
+.site-header--name-inside.is-title-stacked.site-header--title-align-right .site-navigation > .site-name-heading {
     justify-content: flex-end;
+}
+
+/* Responsive Alignment takes over only at the mobile boundary. */
+@media (max-width: 40rem) {
+    .site-header--name-inside.is-title-stacked.site-header--mobile-title-align-left .site-navigation > .site-name-heading {
+        justify-content: flex-start;
+    }
+    .site-header--name-inside.is-title-stacked.site-header--mobile-title-align-center .site-navigation > .site-name-heading {
+        justify-content: center;
+    }
+    .site-header--name-inside.is-title-stacked.site-header--mobile-title-align-right .site-navigation > .site-name-heading {
+        justify-content: flex-end;
+    }
 }
 
 /* Page without navigation still owns one independent real title row. */
 .site-header:not(:has(.site-navigation)) {
     --public-title-default: #e5e9e6;
-}
-
-/* The optional hover presentation reuses the existing child-level DOM and
-   its links. Click, ArrowDown, Escape, and touch retain the standard rail. */
-.site-navigation__submenu.is-hover-preview {
-    position: absolute;
-    z-index: 5;
-    top: 100%;
-    left: 50%;
-    display: block;
-    width: max-content;
-    min-width: 13rem;
-    max-width: min(22rem, calc(100vw - 2 * var(--public-gutter)));
-    padding: .35rem;
-    transform: translateX(-50%);
-    background: var(--public-menu-background);
-    border: 1px solid var(--public-index-rule);
-    box-shadow: 0 5px 13px rgba(0, 0, 0, .12);
-}
-
-.site-navigation__submenu.is-hover-preview::before,
-.site-navigation__submenu.is-hover-preview > .site-navigation__control,
-.site-navigation__submenu.is-hover-preview .site-navigation__back,
-.site-navigation__submenu.is-hover-preview .site-navigation__breadcrumb-separator {
-    display: none;
-}
-
-.site-navigation__submenu.is-hover-preview .site-navigation__content,
-.site-navigation__submenu.is-hover-preview .site-navigation__content > nav {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    flex-direction: column;
-}
-
-.site-navigation__submenu.is-hover-preview .site-navigation__item {
-    width: 100%;
-    min-width: 0;
-    flex: 0 0 auto;
-}
-
-.site-navigation__submenu.is-hover-preview .site-navigation__primary {
-    justify-content: flex-start;
-}
-
-.site-header .site-navigation__submenu.is-hover-preview nav a {
-    width: 100%;
-    min-height: 2.5rem;
-    padding: .65rem .75rem;
-    justify-content: flex-start;
-    white-space: normal;
-    text-align: left;
-    overflow-wrap: anywhere;
-}
-
-.site-header .site-navigation__submenu.is-hover-preview nav a:hover,
-.site-header .site-navigation__submenu.is-hover-preview nav a:focus-visible {
-    background: rgba(120, 120, 120, .08);
 }
 
 
@@ -2166,40 +2329,4 @@ body.public-site--frame-plain #content {
 }
 .public-video__sound [hidden] {
     display: none;
-}
-
-
-/* Both footer texts share the available image width from their
- * intrinsic minimums. Their first text baselines align while longer
- * content wraps inside its own side of the row. */
-.artwork-card__footer--with-rights {
-    display: flex;
-    align-items: baseline;
-    gap: .65rem;
-}
-.artwork-card__rights {
-    min-width: 0;
-    flex: 1 1 min-content;
-    color: var(--public-muted);
-    font-family: var(--public-typeface);
-    font-size: .74rem;
-    font-weight: 400;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    text-align: left;
-}
-.artwork-card__footer--with-rights .artwork-caption-link {
-    min-width: 0;
-    flex: 1 1 min-content;
-    width: auto;
-    margin-inline: 0;
-}
-.artwork-card__footer--rights-right {
-    flex-direction: row-reverse;
-}
-.artwork-card__footer--rights-right .artwork-card__rights {
-    text-align: right;
-}
-.artwork-card__footer--rights-right .artwork-caption {
-    text-align: left;
 }

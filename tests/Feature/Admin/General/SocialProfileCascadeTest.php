@@ -1,14 +1,13 @@
 <?php
 
+use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminSettingsService;
-use App\Domain\Content\HomePresentationEditorialService;
-use App\Domain\Content\HomeTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\General;
-use App\Models\AuditEvent;
 use App\Models\AdminNotification;
+use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
-use App\Models\HomePresentationSetting;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -21,7 +20,7 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('cascades a General social profile deletion through Custom Pages and both stored Home templates', function (): void {
+it('cascades a General social profile deletion through visible and hidden Contact components on ordinary and Home Custom Pages', function (): void {
     $settingsService = app(AdminSettingsService::class);
     $links = [
         ['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'],
@@ -35,42 +34,44 @@ it('cascades a General social profile deletion through Custom Pages and both sto
     $socialChild = static fn (array $platforms): array => [
         'type' => 'social_links', 'published' => true, 'social_platforms' => $platforms,
     ];
+    $layout = CustomPageSetting::layoutBlock(false);
     $page->update(['blocks' => [
-        ['type' => 'contact', 'published' => true, 'title' => 'Main contact', 'children' => [
+        ['type' => 'contact', 'published' => true, 'name' => 'Main contact', 'children' => [
             ['type' => 'public_email', 'published' => true],
             $socialChild(['instagram', 'facebook', 'youtube']),
         ]],
-        ['type' => 'image', 'published' => false, 'media_asset_id' => null, 'image_decorative' => true,
-            'children' => [['type' => 'contact', 'published' => true, 'title' => 'Image contact',
-                'children' => [$socialChild(['facebook'])]]]],
+        $layout,
+        ['type' => 'contact', 'published' => true, 'name' => 'Hidden layout contact',
+            'layout_area_id' => $layout['areas'][0]['id'], 'children' => [$socialChild(['facebook'])]],
     ]]);
 
-    $homeSection = SiteSection::query()->where('type', SiteSection::TYPE_HOME)->firstOrFail();
-    $home = HomePresentationSetting::query()->where('site_section_id', $homeSection->getKey())->sole();
-    $configuration = HomePresentationEditorialService::defaults();
-    $configuration[HomeTemplate::Custom->value]['components'] = [
+    $homeSection = SiteSection::query()->where('is_home', true)->sole();
+    $homeSection = app(SiteSectionEditorialService::class)->convertType($homeSection, SiteSectionType::CustomPage->value);
+    $home = $homeSection->customPageSetting()->sole();
+    $home->update(['blocks' => [
         ['type' => 'contact', 'published' => true, 'children' => [$socialChild(['facebook', 'youtube'])]],
-    ];
-    $configuration[HomeTemplate::UnderConstruction->value]['components'] = [
         ['type' => 'contact', 'published' => false, 'children' => [$socialChild(['instagram', 'facebook'])]],
-    ];
-    $home->update(['configuration' => $configuration]);
+    ]]);
 
     $auditBefore = AuditEvent::query()->count();
-    app(\App\Domain\Admin\AdminActivityNotificationContext::class)->discard();
+    app(AdminActivityNotificationContext::class)->discard();
     $editor = Livewire::test(General::class)->call('deleteSocialLink', 1)->assertHasNoErrors();
 
     expect(array_column(PublicContentSetting::general()->getAttribute('social_links'), 'platform'))
         ->toBe(['instagram', 'youtube']);
     $components = $page->fresh()->components();
-    expect($components[0]['title'])->toBe('Main contact')
+    expect($components[0]['name'])->toBe('Main contact')
         ->and($components[0]['children'][0]['type'])->toBe('public_email')
         ->and($components[0]['children'][1]['social_platforms'])->toBe(['instagram', 'youtube'])
-        ->and($components[1]['children'][0]['children'][0]['social_platforms'])->toBe([]);
+        ->and($components[1]['published'])->toBeFalse()
+        ->and($components[2]['published'])->toBeTrue()
+        ->and($components[2]['layout_area_id'])->toBe($layout['areas'][0]['id'])
+        ->and($components[2]['children'][0]['social_platforms'])->toBe([]);
 
     $home = $home->fresh();
-    expect($home->components(HomeTemplate::Custom)[0]['children'][0]['social_platforms'])->toBe(['youtube'])
-        ->and($home->components(HomeTemplate::UnderConstruction)[0]['children'][0]['social_platforms'])->toBe(['instagram'])
+    expect($home->components()[0]['children'][0]['social_platforms'])->toBe(['youtube'])
+        ->and($home->components()[1]['children'][0]['social_platforms'])->toBe(['instagram'])
+        ->and($home->components()[1]['published'])->toBeFalse()
         ->and(AuditEvent::query()->count())->toBe($auditBefore + 3)
         ->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
@@ -78,7 +79,9 @@ it('cascades a General social profile deletion through Custom Pages and both sto
     // Re-adding the deleted General profile must not restore old choices.
     $settingsService->updatePublicContent(PublicContentSetting::general(), ['social_links' => $links]);
     expect($page->fresh()->components()[0]['children'][1]['social_platforms'])->toBe(['instagram', 'youtube'])
-        ->and($home->fresh()->components(HomeTemplate::Custom)[0]['children'][0]['social_platforms'])->toBe(['youtube']);
+        ->and($home->fresh()->components()[0]['children'][0]['social_platforms'])->toBe(['youtube'])
+        ->and($home->fresh()->components()[1]['children'][0]['social_platforms'])->toBe(['instagram'])
+        ->and($page->fresh()->components()[2]['children'][0]['social_platforms'])->toBe([]);
 });
 
 it('does not cascade a profile URL or ordering change', function (): void {

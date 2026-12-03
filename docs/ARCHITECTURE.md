@@ -1,273 +1,231 @@
-# Application architecture
+# System architecture
 
-## Scope
+This document explains **how the artist website works as a system**: which parts own state, how an edit travels into public delivery, and where concurrency, security and recovery boundaries sit. It is a design map for understanding or changing the application—not an inventory of classes or a collection of per-page UI requirements. Read the diagram and flows together; the linked contracts and source traces carry finer details.
 
-`moeller-lars` is a Laravel modular monolith for the public Lars Möller website and the authenticated artist administration. Production/Validation infrastructure is deliberately outside this repository and is owned by [`Wiiii90/server-platform`](https://github.com/Wiiii90/server-platform).
+**Integrated qualification boundary:** The owner-approved executable Testing transfer is `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`; [Issue #34 integration handoff](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7333527351) identifies accepted Testing `ed34649e2b7587382b6aecba1d8f61f917d2354c`, run `46797333202`, artifact `15563894416`, and the separately verified path-filtered transfer. The last WebKit case passed on Testing; the integrated Dev tree was not itself requalified. This Docs pass reconciles the architecture against that integrated application source, not a new successful release or recovery rehearsal.
 
-Accepted stack: PHP 8.3+, Laravel 13, Blade public rendering, Filament 5 for `/admin`, PostgreSQL, Vite and Pest. The public site is not a SPA.
+**Source boundary:** the initial system map was authored against `dev@0200407133ce4696817271d2141fceaca82f8aff` (25 October 2026). Its central Home, structured components, Gallery delivery, Publication, Cleanup and current shared-control boundaries have been **reconciled against the frozen `dev@ddb3f6911e9a5edd882bba2d0e44c2d95b5aa283` application (1 December 2026)**. This is still a design interpretation, **not** an executed browser/database test or verification of deployed configuration. The C4 context, container and component views describe the frozen source contract, not installed topology. Source-pinned generated graphs in [architecture evidence](architecture/README.md) have independent provenance; not all have been refreshed or natively verified.
 
-## Architectural principles
+## 1. What is the system and what is outside it?
 
-- one application and one deployable OCI image;
-- domain behavior is not defined by Filament, HTTP requests or persistence constants;
-- public routing, admin presentation and persistence have explicit boundaries;
-- one canonical write path per product concept;
-- one canonical Rich Text/media-reference technology across editor surfaces;
-- referenced media and publicly deliverable media are separate questions;
-- invalid required state fails clearly instead of silently selecting fallbacks;
-- legacy data is migration input, not runtime authority;
-- Production topology and secrets remain outside this repository.
+The application is one Laravel 13 modular monolith (PHP 8.3+, Filament 5/Livewire for authenticated administration, Blade/Livewire navigation for public pages, PostgreSQL for editorial/publication data, private media storage and generated derivatives). The artist edits the same content that visitors eventually read, but **editing, publishing, previewing, navigating and delivering media are different operations with different permissions and sources of truth**.
 
-## Site structure
+The public site is server-rendered; Livewire may replace page documents and trigger page-scoped JavaScript initialization/disposal. It is not a separate browser-only application or separately deployed frontend.
 
-Public content-heading presentation is owned by `SitePageHeading` and the
-shared `x-public.page-heading` component across Home, Gallery, Journal and
-Custom Page. It is stored on the canonical `SiteSection`, edited through
-the shared Filament `PageHeadingFields`, and written by
-`SiteSectionEditorialService`. Content headings are independent of
-navigation/title identity and off by default; Journal index titles are no
-longer hard-coded in separate public templates.
+### System context (C4 level 1)
 
+The system boundary is the artist website and its administration. People and separately operated services remain outside this boundary.
 
-The persisted site/navigation tree is represented by `SiteSection`; application behavior is defined by typed domain concepts.
-
-`App\Domain\Content\SiteSectionType` defines five runtime node types:
-
-| Type | Public page | Creatable | Children | Parent |
-| --- | --- | --- | --- | --- |
-| Home | `/` | no | no | none |
-| Gallery | yes | yes | Gallery children | Gallery or Navigation Node |
-| Journal | yes | yes | no | Navigation Node |
-| Custom Page | yes | yes | no | Navigation Node |
-| Navigation Node | no | yes | yes | none |
-
-`Home` is the singleton root. `JournalTemplate` supports Blog and Exhibitions.
-
-`SiteSection` stores type/template, title/navigation label, slug, publication state, position, parent and optional Gallery persistence reference. Runtime decisions use `SiteSectionType` / `JournalTemplate`, not raw historical strings.
-
-Journal template switching is non-destructive: changing a Journal from Blog to Exhibitions or back changes the active presentation/editorial projection but does not convert or delete the inactive template's retained entry rows.
-
-`ArtworkCategory` remains the persistence model behind the product concept **Gallery**. Contact is a reusable Custom Page component. CV/Vita content is composed through the current Custom Page/CV content model rather than a runtime Site Node type.
-
-## Public routing
-
-`App\Routing\SiteNodeRoute` owns canonical path/URL interpretation.
-
-- Home: `/`
-- Gallery, Journal, Custom Page: `/{section-slug}`
-- Journal entries: `/{section-slug}/{entry-slug}`
-- Artwork detail: `/artworks/{slug}`
-- protected preview equivalents: `/preview/...`
-- Navigation Nodes have no public URL.
-
-Protected preview media routes live below `/preview/media/...`; they permit authenticated preview of otherwise non-public MediaAssets without changing normal public-media policy.
-
-## Admin presentation and navigation
-
-`SiteNodePresentation` maps typed nodes to their canonical admin workspace. `SiteNavigation` owns the admin tree projection and active-state calculation.
-
-**Immediate navigation refresh:** Filament 5's Livewire `Sidebar` already listens to `refresh-sidebar`. The Pages editor calls `loadSections(navigationChanged: true)` only after a persisted navigation-affecting mutation, dispatching that one built-in event. The Sidebar re-renders the **editorial** `SiteNavigation` tree using committed SiteSection order and hierarchy, including new/unpublished nodes so that Add page immediately creates a Sidebar entry. This must not implicitly publish drafts. The separate `PublicNavigationService` includes every published node in the public menu; a published child whose editorial parent is unpublished appears as a top-level public menu entry rather than being silently hidden. An unpublished node is excluded from public navigation and its public route. Artist preview retains its deliberate draft exception. The retired `site_sections.show_in_navigation` column is not used by application logic and remains physically present only to preserve schema hashes and older Publication restore snapshots. Published sibling positions remain managed by the canonical SiteSection editorial/ordering services; their public-navigation query indexes are intentionally nonunique so older restorable Publication snapshots with formerly hidden position collisions remain valid. The retired column is neither read nor written by current application paths. Both projections omit Home while the single canonical Home routing configuration has Skip Home enabled. Do not add a JS DOM synchronizer, polling, forced reload, duplicate menu tree or mutation events for mere filter/pagination/no-op requests.
-
-
-Canonical workspaces:
-
-- Dashboard — site/admin overview;
-- Pages — typed site tree;
-- Home — Home presentation/editorial state;
-- Gallery — visual Artwork workspace;
-- Journal — Blog or Exhibitions collection workspace;
-- Custom Page — structured component editor including CV/Contact composition;
-- Storage — canonical reusable MediaAsset library plus whole-site capacity/recovery workspace;
-- General — site identity/contact/social/legal settings;
-- Analytics and Activity — specialist insight/history surfaces.
-
-Navigation-only nodes do not get fake editors. Persistence Resource/model names must not become artist-facing IA.
-
-## Admin UI system
-
-The canonical theme entrypoint is `resources/css/admin.css`, importing feature/shared modules from `resources/css/admin/`.
-
-The detailed admin-only UI grammar is maintained in [Admin UI contract](ADMIN-UI.md). Durable shared principles include:
-
-- one visible page heading per normal workspace;
-- no decorative kicker/eyebrow layer above that heading;
-- shared `x-admin.metrics`/`x-admin.metric` technology for factual metrics;
-- compact action/filter rows with labels above controls;
-- one visible Selection control per task surface;
-- flat stable table/grid geometry rather than card walls;
-- native Livewire ordering rather than custom HTML5 DnD;
-- consistent dialogs/overlays as a shared primitive;
-- task-specific content surfaces while reusing shared geometry/tokens.
-
-A technically running browser candidate is not UI acceptance. Current browser feedback is authoritative for iterative admin polish.
-
-## Rich Text architecture
-
-All current rich editorial surfaces share one stack:
-
-```text
-AdminRichText / Filament RichEditor (Tiptap)
-  -> visual editor document -> validated visual HTML
-  -> RichTextMediaReference (canonical Storage image IDs, legacy Markdown compatibility)
-  -> SafeRichTextRenderer (with ArtistImageLayout and ArtistTextSpacing)
-  -> public HTML
+```mermaid
+flowchart LR
+    Visitor["Person: website visitor"]
+    Artist["Person: artist / authorized editor"]
+    Operator["Person: release operator"]
+    Site["Software system: artist website and administration<br/>Edit, preview, publish and deliver content"]
+    Platform["External system: server platform<br/>HTTPS ingress, runtime, recovery"]
+    Geo["External service: Nominatim<br/>Structured address geocoding"]
+    Map["External service: map tiles<br/>OpenStreetMap"]
+    Analytics["External system: Matomo<br/>Optional tracking and reports"]
+    Mail["External service: configured mail transport"]
+    Visitor -->|"HTTPS: browse, media, Contact"| Site
+    Artist -->|"HTTPS: authenticated edit, Preview, Commit"| Site
+    Operator -->|"Approve and operate releases"| Platform
+    Platform -->|"Host exact release; provide persistence and ingress"| Site
+    Site -->|"Server-side location lookup when needed"| Geo
+    Visitor -. "Browser loads tiles when an enabled map opens" .-> Map
+    Site -->|"Send optional Contact / account-recovery mail"| Mail
+    Visitor -. "Browser tracking if enabled" .-> Analytics
+    Site -. "Admin reporting API if enabled" .-> Analytics
 ```
 
-Visual editor images use canonical Storage IDs in `<img data-id="...">`. Historical Markdown `media:<id>` references are supported without destructive backfills and are converted for editing. `RichTextMediaReference` recognizes both forms; `SafeRichTextRenderer` validates and renders the current visual HTML or legacy Markdown using canonical image assets. `ArtistImageLayout` owns public image layout/caption decoration; `ArtistTextSpacing` owns the fixed paragraph-spacing attributes.
-
-This stack is shared by Blog, Exhibitions, Custom Pages, CV and Home. Optional enlargement of public Rich Text images passes through `PublicImageViewer`, which first calls `SafeRichTextRenderer` and only then adds viewer attributes. No legacy second editor, arbitrary external images or alternate public parser is authorized.
-
-## Media architecture
-
-`MediaAsset` is the canonical reusable original; `MediaVariant` is a rebuildable derivative.
-
-Media ingestion owns durable Storage files and their database records independently from Artwork editing. New originals/variants must be ingested **before** the Artwork write transaction; creation/editing then changes Artwork fields, its primary media linkage and per-artwork ALT override together in one database transaction through the existing domain services. Failed Artwork validation must not roll back a successfully ingested MediaAsset while leaving physical files untracked; the file remains reusable in Storage. Do not ingest a file inside an outer Artwork database transaction.
-
-Gallery Artwork editing has one canonical form and writer (`ArtworkEditDialog`) shared between the Gallery workspace action and the Artwork deep-link EditRecord. The latter exists to edit unassigned drafts and as the destination of admin audit/Home links; it has no separate mutation rules. Gallery assignment changes are committed only by `ArtworkGalleryAssignmentService`, never by Filament form relationship autosave. Creation is owned by the Gallery workspace; superseded `CreateArtwork` and `ManageGalleryArtworks` resource routes/pages were removed, and callers link to `GalleryWorkspace::getUrl()` directly.
-
-Structured consumers include Artwork media, Journal Cover/Gallery, CV direct images, Custom Image components, Home Image components and site identity. Rich Text references use `media:<id>`.
-
-Two central questions are intentionally separate:
-
-- `MediaReferenceQuery`: is the asset referenced anywhere in canonical editorial data?
-- `PublicMedia`: is the asset actually eligible for ordinary public delivery now?
-
-Protected preview changes URLs/context, not asset identity or `isPublicAsset()` semantics.
-
-Journal structured Cover/Gallery runtime ALT is canonical `MediaAsset.alt_text`; legacy Journal usage override values may remain as migration evidence but are ignored by the runtime and rewritten rows store no override.
-
-For published Exhibitions, Cover is public normally; Gallery media is public only when the Exhibition's explicit `gallery_enabled` presentation feature is enabled. Disabled Gallery rows remain stored and referenced.
-
-Media-reference destination resolution for one Journal includes retained Blog and Exhibition entry worlds for that SiteSection even when only one template is currently active.
-
-See [MEDIA.md](MEDIA.md).
-
-## Home presentation
-
-`HomePresentationSetting` owns the singleton Home presentation state. Supported presentation modes are:
-
-- Artwork;
-- Under Construction;
-- Skip Home;
-- Custom.
-
-Artwork mode resolves deterministic candidates from eligible public Gallery/Artwork data with explicit tie-break state when needed. Under Construction and Custom use ordered structured components. Heading and Rich Text share canonical storage type `text`; editor-only subtype state controls which editing UI is shown without creating another persisted component type.
-
-Home and Custom Page share one public component renderer and component
-validation contract. The Home editor offers Image, Heading/Rich Text, List,
-Divider, Contact and Legal Disclaimer, with independently publishable
-components and List/Contact children. Public presentation uses canonical
-Divider variants, filters unpublished content and resolves List direct media
-and embedded Rich Text references through the same MediaAsset system.
-
-## Journals
-
-Blog Posts and Exhibitions remain separate content models owned by a Journal SiteSection.
-
-Journal settings own collection title/introduction and active template. Switching template does not transform/delete the inactive content model.
-
-### Exhibition presentation
-
-Exhibition editorial state includes structured venue/address fields plus optional presentation features:
-
-- `gallery_enabled`;
-- `map_enabled`.
-
-`location_text` is the street-address field; city and country are separate structured fields. Geocoding is an implementation detail of an enabled Map feature, not a standalone editorial “Find location” task.
-
-`ExhibitionMapPresentation` owns canonical coordinates, embed and external URL sources. The editor retains its OSM iframe preview; public Exhibitions renders one responsive, on-demand native Leaflet dialog using those coordinates (pinned local vendor files), with visible OpenStreetMap attribution and no inline iframe. Map aspect-ratio selection has been retired from the active model, editor and public UI; the historical `map_shape` column remains physically present solely to preserve current Publication snapshot schema compatibility pending an explicitly coordinated schema cutover.
-
-Archived Exhibitions remember their prior state where available. Historical archived rows introduced before that field existed are forward-reconciled deterministically from publication evidence and restore safely through current readiness rules.
-
-## Ordering
-
-Ordered editorial records persist explicit position. Native Livewire sorting (`wire:sort`, `wire:sort:item`, `wire:sort:handle`) is the admin interaction mechanism; domain ordering services remain persistence authority.
-
-Ordering Activity uses `AdminAuditService::recordOrdering()` with a stable domain scope and exact canonical before/after identity sequences. `AdminActivityOrderingProjector` groups a state-continuous sequence into one visible forensic Activity so routine sorting does not create hundreds of rows. The group remains visible regardless of whether its final order equals its starting order; identity only means there is no meaningful inverse to offer as Undo. Composition is publication-bounded and never timer-, debounce- or burst-based.
-
-Filtered/search projections do not silently become canonical reorder sequences. Ranked tables may expose a 1-based Position column as described in `docs/ADMIN-UI.md`.
-
-## Custom Pages and Contact
-
-A Custom Page owns an ordered structured component list. Supported components include normal content, List, CV List and reusable Contact composition.
-
-Parent and child mutations use canonical workspace/domain state; UI hierarchy does not imply a second persistence model. Contact child types remain structured and bounded rather than free-form duplicated components.
-
-## General settings
-
-`PublicContentSetting::general()` is the canonical site-wide settings record for favicon/site identity, public email + visibility, private Contact recipient, social links and truly global legal/public text.
-
-Text settings use event-driven persistence: local while typing, persist on normal change/blur only when normalized value differs. Toggles/selects/media choices may persist on discrete changes. SMTP/DKIM/TLS secrets remain platform/runtime state.
-
-## Analytics
-
-Self-hosted Matomo Community/Core is the canonical human-analytics source. The application owns semantic tracking and Reporting API presentation. Local aggregates cover operational/error/bot/performance signals only. Matomo failure must not break public rendering or ordinary admin work.
-
-See [ANALYTICS.md](ANALYTICS.md).
-
-## Admin Notifications, Activity and Publication
-
-Administrative state has three distinct owners:
-
-- **Notification** — one durable user-scoped `AdminNotification` record, projected immediately into the persistent header shell when its recipient is the current browser actor;
-- **Activity** — append-only factual history of successful administrative changes;
-- **Publication** — Working/LIVE/version state and publication operations.
-
-`App\Domain\Admin\AdminNotifier::notification()` is the single Notification write API. It persists the Dashboard mailbox record first and uses the project-owned `admin-header-notification` event/session channel only as the immediate presentation projection. There is no separate header-only, inbox-only or `both()` application API. `AdminActivityNotificationContext` reuses canonical Activity presentation and audit identity for successful mutation Notifications.
-The Domain service and append-only audit do **not** implicitly call the
-notifier. Every authenticated admin UI mutation must explicitly bridge
-its real success/no-op result into `AdminNotifier` exactly once at its
-single Action/field mutation owner; no-op and failed changes must emit
-no success message. This is verified in Livewire tests for data + audit
-+ mailbox + header delivery, and accepted separately in the browser.
-
-The authenticated Filament admin uses the framework-native SPA mode. The header Notification surface is rendered through the layout-level `BODY_END` hook, **after** the workspace DOM and outside Livewire page/topbar components, and is persisted with Livewire `@persist`. Page workspaces are replaced through Livewire navigation. Public-site destinations, downloads and separate application surfaces such as Pulse remain document boundaries.
-
-`AdminNotification` remains integrated into `DashboardFeed`, retention, pins and read/unread state. Stable `source_id` values provide `(user_id, source_id)` idempotency and Notifications may carry bounded action/entity/audit/publication context. Background jobs use the same notifier with an explicit recipient; without a matching browser actor they create only the durable mailbox projection.
-
-DOM observation, framework notification markup and browser round-tripping are not persistence sources. Notification retention/deletion never deletes or rewrites Activity/audit history or Publication history.
-
-See [ADMIN-NOTIFICATION-CONTRACT.md](ADMIN-NOTIFICATION-CONTRACT.md).
-
-## Audit and logical Commit
-
-`audit_events` is append-only forensic evidence for successful administrative mutations. It is the persistence source behind the visible Activity/Commit history, not a second hidden journal. Uncommitted audit events are projected as current Activity; a successful Commit links every still-uncommitted event to that Commit, after which it is inspectable through Commit details and no longer individually Undo-capable.
-
-A shell-level Commit promotes the current Working state to LIVE and closes the current Activity generation. Publication truth comes from the actual `public.*` versus `committed.*` state, not from per-event pending flags. Commit/restore/reset/revert behavior continues through canonical Publication services rather than through Notifications.
-
-Publication restore rows remain logically full snapshots, but their immutable JSON payloads are content-addressed in the shared `history_payloads` store. Publication manifests and Undo receipts may reference the same payload identity, so shared history data is stored once and garbage-collected only after all recovery roots release it. Audit evidence remains append-only in normal runtime; current Activity is the uncommitted projection of that evidence and committed Activity is viewed through its Commit. Undo receipts and older Publication restore payloads are bounded/reclaimable recovery data.
-
-The Storage allowance is a whole-site logical contract: canonical originals, generated variants and logical persistent database/application data count toward site usage. Raw PostgreSQL physical-file size is an operational metric rather than billable site usage. Storage's explicit reclaim action may clear Undo and older unprotected restore roots, but must protect LIVE/current Working restore context and must never delete Activity history.
-
-## Security and trust boundaries
-
-- public visitors read only published content/explicitly public media;
-- `/admin` requires authenticated/authorized access;
-- protected preview is authenticated and does not publish draft media/content;
-- uploads and migrated source files are untrusted input;
-- persistent admin notifications are scoped to their intended authenticated recipient;
-- secrets live in runtime/platform configuration, never Git;
-- Production and Validation do not share writable application database/media state;
-- legacy authentication/SQL/session/upload implementation is never a runtime dependency.
-
-## Persistence and migration
-
-PostgreSQL is authoritative for editorial state. Canonical uploaded originals are authoritative binary data. Generated variants are rebuildable.
-
-The legacy importer/validator is a controlled migration boundary. Existing protected canonical state evolves through forward Laravel migrations rather than destructive re-import.
-
-See [MIGRATION-INVARIANTS.md](MIGRATION-INVARIANTS.md).
-
-## Release and platform boundary
-
-This repository owns source/tests, migrations, configuration templates, Docker/runtime interface, health behavior, immutable GHCR image build and application-level verification.
-
-`server-platform` owns Production/Validation placement, ingress, runtime secrets, persistent volumes, resource limits, backups/restores, monitoring, activation and rollback.
-
-A release is identified by exact Git SHA + immutable OCI digest. CI success or a local browser candidate does not authorize Production deployment. See [RELEASE.md](RELEASE.md).
-
-## Test philosophy
-
-Tests protect durable security/data/domain contracts. Browser/product acceptance protects visual interaction quality.
-
-Do not freeze temporary CSS class names or current markup through brittle snapshots when browser acceptance is the real requirement. During reconciliation, use the narrowest evidence appropriate to the changed behavior; the final `main` PR receives the canonical full verification gate.
+Arrows describe meaningful uses, not successful delivery or permission. Tracking, reporting, map exposure and mail have their own enablement/configuration and privacy contracts; no claim that any optional integration is active. The server platform owns concrete hosts, ingress, runtime configuration and backups, not application content behavior. See [server boundary](operations/server-boundary.md), [public security and privacy](architecture/public-security-privacy-boundaries.md), [Analytics](operations/analytics.md) and [Exhibition Map](architecture/exhibition-map.md).
+
+### Container view (C4 level 2)
+
+A C4 container is an independently running application or data store, **not necessarily a Docker container**. The PHP web process, optional offline worker and data stores below form one application system; they do not imply independently versioned services or independently owned databases.
+
+```mermaid
+flowchart TB
+    Browser["Visitor or editor browser<br/>Server-rendered HTML, CSS, JS / Livewire"]
+    Ingress["Platform HTTPS ingress<br/>Outside application boundary"]
+    subgraph System["Artist website — application system"]
+        Web["Web application<br/>Apache + PHP / Laravel<br/>Public, Preview and Admin"]
+        Worker["Optional rights-preparation process<br/>Laravel database queue worker"]
+        DB[("PostgreSQL 17<br/>Working, Committed, history,<br/>operational state and queue")]
+        Files[("Private persistent filesystem<br/>Originals, canonical previews,<br/>immutable rights revisions")]
+        Web -->|"SQL: edits, reads, history, jobs"| DB
+        Web -->|"Authorized ingest / X-Sendfile / cleanup"| Files
+        Worker -->|"Claim media-rights jobs;<br/>prepare Working selections"| DB
+        Worker -->|"Read originals; stage immutable copies"| Files
+    end
+    Browser -->|"HTTPS"| Ingress
+    Ingress -->|"HTTP to application port 8080"| Web
+    Web -. "Configured geocoding / mail / reporting" .-> External["External service interfaces"]
+    Browser -. "Optional tracking / map tiles" .-> External
+```
+
+The [Dockerfile](../Dockerfile), [Apache configuration](../docker/apache-vhost.conf), [Compose definition](../compose.yaml), [filesystem configuration](../config/filesystems.php) and [database queue configuration](../config/queue.php) establish these application boundaries. The same release source contains both the HTTP application and offline rights jobs; the local Preview profile explicitly runs the queue worker as a separate process/container with shared database and private media storage. The production worker topology and activation remain separately operated facts, not inferred from that local profile. Working and Committed are separate schemas **in the same database**, not two container nodes. The browser receives assets and Blade/Livewire documents from the web application; it is not an independent SPA backend. See the [deployment and runtime view](architecture/application-runtime-boundaries.md#build-image-persistent-state-and-deliberate-migration) for environment-specific guarantees.
+
+### Web application components (C4 level 3)
+
+Within the web application, group code by behavioral responsibility and interface rather than every PHP namespace or method. The system uses the following source-grounded collaboration boundaries.
+
+```mermaid
+flowchart TB
+    Admin["Authenticated Filament / Livewire Admin"]
+    Visitor["Public HTTP / protected Preview"]
+    subgraph Web["Laravel web application"]
+        Entry["Routes, middleware, auth and controllers"]
+        Editor["Native Page, Artwork, Journal and Media editors"]
+        Commands["Editorial domain services<br/>Validation, transactions and actual mutations"]
+        Audit["Activity, Undo and Notifications<br/>Audit / receipts / recipient feedback"]
+        Pub["Publication and recovery<br/>Commit, versioning, Restore / Revert / Reset"]
+        Read["Scoped public or Working reads<br/>CommittedRead / Preview"]
+        Present["Page, component and Rich Text projections"]
+        Media["Media reference, eligibility, ingest and delivery<br/>PublicMedia / MediaIngestService"]
+        Cleanup["History-aware media cleanup<br/>PublicationMediaCleanupService"]
+        Entry --> Editor
+        Entry --> Read
+        Editor --> Commands
+        Editor -->|"Explicit feedback"| Audit
+        Commands -->|"Actual changes"| Audit
+        Commands --> Media
+        Editor -->|"Explicit Commit / recovery"| Pub
+        Audit -->|"Eligible receipt inverse"| Commands
+        Audit -->|"Undo lock boundary"| Pub
+        Pub --> Cleanup
+        Read --> Present
+        Read --> Media
+        Present -->|"Resolve authorized references"| Media
+    end
+    DB[("PostgreSQL: Working / Committed / history / operational state")]
+    FS[("Private originals and derivatives")]
+    Admin --> Entry
+    Visitor --> Entry
+    Commands --> DB
+    Audit --> DB
+    Pub --> DB
+    Read --> DB
+    Media --> DB
+    Media --> FS
+    Cleanup --> DB
+    Cleanup --> FS
+```
+
+The component view expresses responsibility and allowed collaboration, not exact runtime call direction, class inheritance or separate deployable modules. In particular, Undo shares the Publication lock without becoming a Commit; the diagram's shared lock edge does not imply a call to `PublicationService::commit()`. The [publication sequences](architecture/publication.md), [Activity/Undo](architecture/activity-undo-lifecycle.md), [notification transport](architecture/admin-notification-transport.md) and [curated method graph](architecture/admin-publication-calls.md) provide precise ordering. [Data Model](DATA-MODEL.md) owns logical entities and the separately qualified physical SQL model. [Structured Components](architecture/structured-components.md) and other domain-level views explain class/identity constraints.
+
+## 2. Domain composition and canonical ownership
+
+The public information structure is rooted in `SiteSection`, whose typed domain identity determines routes and editorial presentation. The navigation tree is **not** the content store for every page. Its children and page contents are composed from the owning domains:
+
+| Domain / identity | What it owns | Essential composition |
+| --- | --- | --- |
+| Site tree | Gallery, Journal, Custom Page and navigation-only Group Nodes; hierarchy, slugs and ordering; Home is a protected identity | `SiteSectionType`, `SiteSectionEditorialService`, `SiteNodeRoute`; public versus admin navigation derive different filtered projections |
+| Home | **One protected, published root `SiteSection` at `/`**, with `is_home=true`; no independent Home store or Skip Home redirect | Its native Gallery (Standard/Hero Artworks), Journal (Blog/Exhibitions) or Custom Page template uses the corresponding standard workspace; `show_in_navigation` and Custom Page `public_site_gate` are independent |
+| Gallery / Artwork | Standard Gallery collection and published Artwork, ordering and primary media; Hero Artworks settings | `ArtworkCategory` owns the Standard Gallery collection; Hero Artworks selects existing media/Artwork through its own settings. Neither Artwork nor media eligibility collapses into a SiteSection row |
+| Journal | One Journal section with one active Blog or Exhibitions template at a time | Switching template preserves inactive content rows; Exhibition state, cover/gallery/map and venue/organizer visibility have independent owners |
+| Custom Page / components | **One ordered, stable-ID JSON component document**, including Text, Image/Video, Layout areas, Contact, Legal Disclaimer, embedded child Page components and Empty Space | Layout areas are native component placement, not old Image-child/List/Divider rows; Gallery/Hero/Journal embedded components link real child `SiteSection` Pages rather than creating duplicate editors or content stores |
+| Reusable media | Original asset, references, variants, availability, public eligibility, rights and deletion protection | A saved media reference does **not** mean the asset is currently public or physically safe to delete |
+| Publication / history | Working-to-committed promotion across **16 current tracked tables**, checkpoints, recovery, Audit/Undo receipts and rights selection | **Commit** performs MVCC-safe changed-row `DELETE/INSERT` under the Publication advisory lock; **Restore/Revert/Reset** may rebuild Working; Revert checks the confirmed LIVE ID and parent under the lock before staging |
+
+The key design pattern is **composition without duplicate persistence/behavior owners**. An editor can arrange a Journal gallery, but media ingest still belongs to Storage and public delivery still passes eligibility. Gallery and Journal may share a viewer primitive while keeping distinct navigation scope. For exact persisted columns and relations, use [data model](DATA-MODEL.md); for product behavior, use [Public](public/site.md), [Admin](admin/ui.md), [Rich Text](content/rich-text.md), [Exhibition](content/exhibitions.md), and [Media](media.md).
+
+## 3. The central transaction: edit → audit → publication → read
+
+**Editing is not publication.** Filament actions select a domain service, validate semantic state, and persist a Working change with appropriate transaction/row locks. Audit and user feedback have their own contracts; a no-op or validation failure does not become a successful mutation. A separate artist Commit promotes the agreed state into the committed public projection.
+
+```mermaid
+sequenceDiagram
+    actor Artist
+    participant UI as Filament / Livewire
+    participant Domain as Editorial domain
+    participant Work as PostgreSQL Working
+    participant Audit as Audit / Undo
+    participant Pub as Publication / versions
+    participant Live as PostgreSQL Committed
+    participant Web as Public route / view
+    participant Media as PublicMedia / bytes
+    actor Visitor
+
+    Artist->>UI: Change a page, artwork or Journal entry
+    UI->>Domain: Validate and apply semantic command
+    Domain->>Work: Transaction and relevant row locks
+    alt Rejected or no change
+        Domain-->>UI: Error or unchanged result
+    else Actual mutation
+        Domain->>Audit: Record domain change / recovery context
+        Domain-->>UI: Updated Working state
+    end
+    Artist->>Pub: Commit pending changes
+    Pub->>Work: Inspect/lock publication inputs
+    alt Readiness fails or no meaningful change
+        Pub-->>Artist: No publication promoted
+    else Eligible commit
+        Pub->>Pub: Version checkpoint and protect recovery roots
+        Pub->>Live: Promote canonical rows/rights selections
+        Pub-->>Artist: Committed version available
+    end
+    Visitor->>Web: Request page / media
+    Web->>Live: Read authorized committed projection
+    Web->>Media: Resolve actual public media eligibility
+    Media-->>Web: Allowed immutable asset/variant or denial
+    Web-->>Visitor: Render published content
+```
+
+**The important architectural decisions are the separations, not the number of call arrows.** `PublicationService::pendingSummary()` derives semantic Working/LIVE differences over 16 tracked tables and independently selected media-rights revisions. The normal public GET/HEAD is scoped by `CommittedRead` with a repeatable-read transaction, while authenticated Preview has a distinct Working read context and dedicated in-memory Stage projections for unsubmitted drafts. `PublicMedia::isPublicAsset()` checks actual media availability *and* appropriate published consumer references, including Page/template/feature visibility. The Layout ancestor guard and the Exhibition `description_enabled` filter now both participate in public media eligibility at `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. The latter correction does not change the separate Journal public-readiness validation of stored Description Rich Text. See [public security boundaries](architecture/public-security-privacy-boundaries.md) for the residual policy distinction. The former retired Home Contact preflight path is also absent from the integrated controller. These are source corrections, not new HTTP execution by Docs. This is why “record exists”, “referenced”, “published” and “deliverable” cannot be one Boolean.
+
+The diagram summarizes an end-to-end lifecycle; it does **not** claim the exact ordering or transaction nesting of every specialized domain's audit/callback path. Before modifying a particular writer, review [editorial mutations](architecture/editorial-mutation-paths.md), [publication/read model](architecture/publication.md), [working operations](architecture/publication-working-operations.md), [audit/Undo](architecture/activity-undo-lifecycle.md) and the normative [Publication and Activity contract](admin/activity-publication.md). Do not infer that an HTTP success, toast, audit event and committed public change are the same event.
+
+### Recovery and concurrency make this a system, not a simple CRUD application
+
+A restore or revert may target a prior checkpoint while other editorial changes occur. It must distinguish **which state the artist selected** from the latest persisted state; locks, snapshot identities, stale-action rejection and protected history roots matter. Publication checkpoints use retained immutable payload references; deleting an unused current row must not destroy media still needed by a restorable historical version. A rollback or Undo cannot blindly assume that an old public projection is still current.
+
+Historical and concurrent behavior is traced in [Publication working operations](architecture/publication-working-operations.md), [activity/Undo lifecycle](architecture/activity-undo-lifecycle.md), [media reference/cleanup](architecture/media-reference-and-cleanup.md) and [migration invariants](migration/invariants.md). Tests must establish meaningful invariants, races and negative paths; cosmetic markup or pixel assertions do not establish this architecture.
+
+## 4. Cross-feature orchestration: shared editors, media and public presentation
+
+The largest integration risks are changes to **shared primitives with different consumers**:
+
+| Change center | Cross-boundary consequences to inspect |
+| --- | --- |
+| `AdminRichText`, `RichTextDocument`, `SafeRichTextRenderer` | Journal, Home, Custom Page/CV, embedded media, link and formatting policy; editor representation and public sanitized output must agree |
+| `MediaAssetSelect`, ingest, `MediaReferenceQuery`, `PublicMedia` | Storage references, Home media, Gallery Artwork, Journal cover/gallery, legal/favicons, preview permissions, quota and cleanup; sharing an asset must not clone it |
+| `SiteSection`, public navigation and protected Home | Home is the native root Page, not an independent routing store; `show_in_navigation`, Custom Page public gate, Page types, nested navigation and Working/LIVE reads are distinct filters |
+| `PublicAppearance`, shared layout, page components and browser navigation | Header/menu/divider/paper frame across Home, Gallery, Artwork, Journal and Custom Pages; single-page navigation must reinitialize/dispose media/viewers without duplicate listeners |
+| Publication, notifications and audit | A persisted semantic mutation, recipient-scoped notification, reversible action and public commit are different operations; a fix in one affects others |
+| Rights, thumbnail/poster integrity and historical media | Offline rights preparation creates selected immutable artifacts without mutating archived originals; mandatory canonical previews are not rebuilt on public GET or reclaimed as cheap derivatives; retained LIVE/history media roots govern physical deletion |
+
+For an Exhibition example, an artist may edit organizer, venue, address, opening dates, cover, gallery and optional Map separately. The Journal's active template gates display, public publication gates entry visibility, `gallery_enabled` gates whether stored gallery media is publicly exposed, and Map and media loading may involve external services. A viewer opens a *scoped* image set; a video follows the shared inline playback owner rather than image navigation. This single page therefore crosses editorial state, publication, file eligibility, rendering, browser lifecycle and privacy.
+
+For Home/Custom Page, the protected Home Page may use its **native Custom Page** structured document, while other Home templates use the same Gallery/Journal Page owners as ordinary routes. A Custom Page Layout embeds stable areas and links real child Pages; it is not the former standalone HomePresentation component store. The same canonical Rich Text/media IDs travel through different Public wrappers; a change to layout or modal geometry needs cross-consumer checks, not a second local CSS/persistence owner.
+
+Use [cross-feature compositions](architecture/cross-feature-compositions.md) for additional traces and risk seams, [Journal lifecycle](architecture/journal-content-lifecycle.md), [Public page/document lifecycle](architecture/public-spa-lifecycle.md), [exhibition/map](architecture/exhibition-map.md), [structured content](architecture/structured-components.md), and [Public implementation](public/site.md). This is the **system integration map**; those documents provide detailed traces and evidence rather than alternate normative architectures.
+
+## 5. Security, failure and ownership boundaries
+
+| Boundary | Design implication |
+| --- | --- |
+| Anonymous public ↔ authenticated admin/Preview | Public routes/content/media are not a shortcut to draft state. Preview is an authorized different read context, not an unpublish operation. |
+| Database ↔ filesystem/media | Ingest can finish before an Artwork transaction; rejected or abandoned staged media need reference-aware cleanup rather than an assumed filesystem rollback. Physical deletion is constrained by Working, committed and historical references. |
+| Rich-text input ↔ rendered HTML | Shared validation/sanitization, safe protocols and Storage image references must agree across edit/render surfaces; Content Security Policy adds a separate browser load restriction. |
+| Single server-rendered page ↔ Livewire document navigation | Shared header, document-level initialization and page-scoped disposers must not accumulate stale listeners; viewer/media navigation scope is content dependent. |
+| Application repository ↔ server-platform | Release artifact, configuration contract and health are here; actual ingress, deployment, backups, runtime secrets and Matomo infrastructure are separately operated and require independent verification. |
+| Versioned documentation ↔ runtime evidence | Code review, authored tests, executed tests, real browser behavior and artist acceptance are different evidence levels; a generated class graph is not a run-time execution trace. |
+
+Useful deep owners: [Public security and privacy](architecture/public-security-privacy-boundaries.md), [rights and consent](public/rights-privacy.md), [media cleanup](architecture/media-reference-and-cleanup.md), [application/runtime boundary](architecture/application-runtime-boundaries.md), [release](operations/release.md), [testing](operations/testing.md).
+
+## 6. Finding the right depth of information
+
+Read **this document** for the system's design and cross-domain consequences. Continue from a **question**, not from a pile of generated diagrams:
+
+| Question | Reference and authority |
+| --- | --- |
+| Which entities are persisted and how do they relate? | [Domain/data model](DATA-MODEL.md), [schema evolution evidence](architecture/schema-evolution.md) |
+| What makes a page or media asset public? | [Public contract](public/site.md), [publication trace](architecture/publication.md), [media reference and cleanup](architecture/media-reference-and-cleanup.md) |
+| How do Commit, Undo, Reset, Restore and Revert interact? | [Publication/Activity contract](admin/activity-publication.md), [recovery traces](architecture/publication-working-operations.md) |
+| How are admin controls, dialogs and responsive surfaces actually shared? | [Admin design grammar](admin/ui.md), [control](admin/controls.md), [dialog](admin/dialogs.md), [table](admin/tables.md) |
+| How do Home, Journal, Gallery and Custom content compose? | [Public contract](public/site.md), [structured components](architecture/structured-components.md), [journal lifecycle](architecture/journal-content-lifecycle.md) |
+| Where do framework routes/classes/import relations really begin? | [Runtime entrypoints](architecture/runtime-entrypoints.md), [historical structural evidence catalog](architecture/README.md) |
+| What is unverified, historic or waiting for actual testing? | [Completion and evidence matrix](architecture/completion-criteria.md), [Testing policy](operations/testing.md) |
+
+The [architecture evidence index](architecture/README.md) separates curated explanatory traces from reproducible historical inventories. Its many data files and diagrams do **not** define a competing current design.

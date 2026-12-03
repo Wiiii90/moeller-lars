@@ -18,15 +18,21 @@
     width: 100%;
 }
 
+.admin-repeater-table__table {
+    position: relative;
+    z-index: 1;
+    overflow: visible !important;
+}
+
 .admin-repeater-table__table > table {
     width: 100%;
     min-width: 0;
     table-layout: fixed;
 }
 
-.admin-repeater-table__table th:first-child { width: 55%; }
-.admin-repeater-table__table th:nth-child(2):not(:last-child) { width: 26%; }
-.admin-repeater-table__table th.admin-table__actions { width: 19%; }
+.admin-repeater-table:not(.admin-repeater-table--media) .admin-repeater-table__table th:first-child { width: 55%; }
+.admin-repeater-table:not(.admin-repeater-table--media) .admin-repeater-table__table th:nth-child(2):not(:last-child) { width: 26%; }
+.admin-repeater-table:not(.admin-repeater-table--media) .admin-repeater-table__table th.admin-table__actions { width: 19%; }
 
 .admin-repeater-table__table td {
     min-width: 0;
@@ -43,15 +49,33 @@
     padding-inline-end: var(--admin-table-edge-inset) !important;
 }
 
-.admin-repeater-table--media .admin-repeater-table__table th:first-child {
-    width: 66%;
+.admin-repeater-table--media .admin-table__col-position {
+    width: 3rem;
 }
 
-.admin-repeater-table--media .admin-repeater-table__table th.admin-table__actions {
-    width: 34%;
+.admin-repeater-table--media .admin-table__col-drag {
+    width: 2rem;
 }
 
-.admin-repeater-table--media .admin-repeater-table__table td:first-child .fi-select-input-value-label img {
+.admin-repeater-table--media .admin-repeater-table__col-controls {
+    width: 7rem;
+}
+
+.admin-repeater-table--media .admin-repeater-table__col-actions {
+    width: calc(var(--admin-row-actions-move-delete-width) + var(--admin-table-edge-inset));
+}
+
+/* The Stage media repeater declares icon-only actions in its shared view.
+ * Budget the same compact rail plus the actual cell inset. */
+.admin-repeater-table--stage-gallery .admin-repeater-table__col-actions {
+    width: calc(var(--admin-row-actions-move-delete-compact-width) + var(--admin-table-edge-inset));
+}
+
+.admin-repeater-table--media .fi-select-input .fi-dropdown-panel {
+    min-width: min(34rem, calc(100vw - 3rem));
+}
+
+.admin-repeater-table--media .admin-repeater-table__table td:nth-child(3) .fi-select-input-value-label img {
     max-width: 3.25rem;
     max-height: 3.25rem;
     object-fit: contain;
@@ -61,13 +85,15 @@
     white-space: nowrap;
 }
 
-@container admin-table (max-width: 38rem) {
-    .admin-repeater-table--media .admin-repeater-table__table td.admin-table__actions .admin-action__label {
-        display: none;
+/* Match the responsive move/delete rail's own 34rem transition. */
+@container admin-table (max-width: 34rem) {
+    .admin-repeater-table--media .admin-repeater-table__col-actions {
+        width: calc(var(--admin-row-actions-move-delete-compact-width) + var(--admin-table-edge-inset));
     }
+}
 
-    .admin-repeater-table--media .admin-repeater-table__table td.admin-table__actions .admin-action {
-        min-width: 1.5rem;
-        padding-inline: .25rem;
+@container admin-table (max-width: 38rem) {
+    .admin-repeater-table--media .admin-repeater-table__col-controls {
+        width: 5rem;
     }
 }

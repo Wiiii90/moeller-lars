@@ -7,7 +7,9 @@ test('Header dismisses one current Notification at a time and advances its queue
     await page.evaluate(() => {
         for (const index of [1, 2, 3]) {
             window.dispatchEvent(new CustomEvent('admin-header-notification', {
-                detail: { id: 'dismiss-regression-' + index, title: 'Message ' + index, status: 'info' },
+                detail: { id: 'dismiss-regression-' + index, title: 'Message ' + index,
+                    body: index === 2 ? 'Full reason, even when the header is narrow' : '',
+                    status: index === 2 ? 'danger' : index === 3 ? 'success' : 'info' },
             }));
         }
     });
@@ -15,18 +17,31 @@ test('Header dismisses one current Notification at a time and advances its queue
     const header = page.locator('[data-admin-header-notification]');
     const title = header.locator('[data-admin-header-notification-title]');
     const count = header.locator('[data-admin-header-notification-counter]');
+    const content = header.locator('[data-admin-header-notification-content]');
+    const body = header.locator('[data-admin-header-notification-body]');
+    const separator = header.locator('[data-admin-header-notification-separator]');
     const dismiss = header.getByRole('button', { name: 'Dismiss notification' });
 
     await expect(title).toHaveText('Message 1');
+    await expect(content).toHaveAttribute('title', 'Message 1');
+    await expect(body).toBeHidden();
     await expect(count).toHaveText('+2');
     await dismiss.click();
     await expect(title).toHaveText('Message 2');
+    await expect(header).toHaveAttribute('data-status', 'danger');
+    await expect(content).toHaveAttribute('title', 'Message 2: Full reason, even when the header is narrow');
+    await expect(body).toHaveText('Full reason, even when the header is narrow');
+    await expect(separator).toBeVisible();
     await expect(count).toHaveText('+1');
     await dismiss.click();
     await expect(title).toHaveText('Message 3');
+    await expect(content).toHaveAttribute('title', 'Message 3');
+    await expect(body).toBeHidden();
+    await expect(separator).toBeHidden();
     await expect(count).toBeHidden();
     await dismiss.click();
     await expect(header).toBeHidden();
+    await expect(content).not.toHaveAttribute('title', /.+/);
 });
 
 

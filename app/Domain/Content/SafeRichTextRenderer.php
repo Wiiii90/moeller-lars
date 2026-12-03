@@ -4,8 +4,10 @@ namespace App\Domain\Content;
 
 use App\Domain\Media\PublicMedia;
 use App\Filament\Support\RichTextEditorPlugin;
-use Filament\Forms\Components\RichEditor\RichContentRenderer;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\MediaAsset;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
@@ -90,7 +92,7 @@ final class SafeRichTextRenderer
                 })
                 ->toHtml();
 
-            return new HtmlString(ArtistImageLayout::decorateHtml($html, $source));
+            return $this->withPublicTextColors(ArtistImageLayout::decorateHtml($html, $source, $imageMetadata));
         }
 
         $document = $this->parse($source);
@@ -106,6 +108,48 @@ final class SafeRichTextRenderer
         }
 
         return new HtmlString((new HtmlRenderer($this->environment))->renderDocument($document));
+    }
+
+    /**
+     * Filament renders color marks with inline CSS variables, but Public CSP
+     * forbids style attributes. Only verified hexadecimal values from the
+     * already-sanitized editor HTML may become nonce-authorized color rules.
+     */
+    private function withPublicTextColors(string $html): HtmlString
+    {
+        $nonce = request()->attributes->get(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
+        if (! is_string($nonce) || $nonce === '') {
+            return new HtmlString($html);
+        }
+
+        $colors = [];
+        $html = preg_replace_callback(
+            '/<span\\b(?=[^>]*\\bclass="[^"]*\\bcolor\\b[^"]*")(?=[^>]*\\bdata-color="(#[0-9a-f]{6})")[^>]*>/i',
+            static function (array $matches) use (&$colors): string {
+                $color = strtolower($matches[1]);
+                $colors[$color] = true;
+
+                // Remove the unusable inline variable at the canonical output boundary.
+                return preg_replace('/\\sstyle="[^"]*"/i', '', $matches[0]) ?? $matches[0];
+            },
+            $html,
+        ) ?? $html;
+
+        if ($colors === []) {
+            return new HtmlString($html);
+        }
+
+        $rules = '';
+        foreach (array_keys($colors) as $color) {
+            $rules .= '.rich-text .color[data-color="'.$color.'" i]{color:'.$color.';}';
+        }
+
+        // Keep style elements in the existing public layout head stack, not
+        // inside Rich Text: inserting a style as the first or last child would
+        // change :first-child / :last-child paragraph spacing.
+        view()->startPush('public-component-styles', '<style nonce="'.e($nonce).'">'.$rules.'</style>');
+
+        return new HtmlString($html);
     }
 
     private function parse(string $source): Document
@@ -164,7 +208,7 @@ final class SafeRichTextRenderer
                     continue;
                 }
 
-                if (! $this->isAllowedExternalImageUrl($url)) {
+                if (! $this->safeLinkPolicy->isAllowedExternalImageUrl($url)) {
                     throw UnsafeRichTextException::unsupportedSyntax();
                 }
             }
@@ -191,17 +235,7 @@ final class SafeRichTextRenderer
             return;
         }
 
-        $assets = MediaAsset::query()
-            ->whereIn('id', $uniqueIds)
-            ->where('state', 'available')
-            ->where('mime_type', 'like', 'image/%')
-            ->with('variants')
-            ->get()
-            ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
-
-        if ($assets->count() !== count($uniqueIds)) {
-            throw UnsafeRichTextException::unsupportedSyntax();
-        }
+        $assets = $this->availableImageAssets($uniqueIds);
 
         if (! $requirePublicMedia) {
             return;
@@ -223,7 +257,28 @@ final class SafeRichTextRenderer
         }
     }
 
-    /** @return list<array{media_asset_id: int, alt: string}> */
+    /**
+     * @param  list<int>  $ids
+     * @return Collection<int, MediaAsset>
+     */
+    private function availableImageAssets(array $ids): Collection
+    {
+        $assets = MediaAsset::query()
+            ->whereIn('id', $ids)
+            ->where('state', 'available')
+            ->where('mime_type', 'like', 'image/%')
+            ->with('variants')
+            ->get()
+            ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
+
+        if ($assets->count() !== count($ids)) {
+            throw UnsafeRichTextException::unsupportedSyntax();
+        }
+
+        return $assets;
+    }
+
+    /** @return list<array{media_asset_id: int, alt: string, width: int, height: int}> */
     private function validateVisual(string $source, bool $allowEmbeddedMedia, bool $requirePublicMedia): array
     {
         // Reject active and remote-embed payloads before TipTap's normal HTML
@@ -238,40 +293,29 @@ final class SafeRichTextRenderer
 
         preg_match_all('/<img\\b[^>]*>/i', $source, $visualImageTags);
         $images = RichTextMediaReference::ids($source);
-        if (! $allowEmbeddedMedia && ($visualImageTags[0] ?? []) !== []) {
+        if (! $allowEmbeddedMedia && $visualImageTags[0] !== []) {
             throw UnsafeRichTextException::unsupportedSyntax();
         }
 
         // Every visual-editor image must identify a canonical Storage asset.
         // A bare external <img> would bypass the asset's publication,
         // availability and ALT checks.
-        foreach ($visualImageTags[0] ?? [] as $imageTag) {
-            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag) !== 1) {
+        $visualImageIds = [];
+        foreach ($visualImageTags[0] as $imageTag) {
+            if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
                 throw UnsafeRichTextException::unsupportedSyntax();
             }
+            $visualImageIds[] = (int) $idMatch[2];
         }
         $resolvedImages = [];
         if ($images !== []) {
-            $assets = MediaAsset::query()
-                ->whereIn('id', $images)
-                ->where('state', 'available')
-                ->where('mime_type', 'like', 'image/%')
-                ->with('variants')
-                ->get()
-                ->keyBy(fn (MediaAsset $asset): int => (int) $asset->getKey());
-
-            if ($assets->count() !== count($images)) {
-                throw UnsafeRichTextException::unsupportedSyntax();
-            }
+            $assets = $this->availableImageAssets($images);
 
             if ($requirePublicMedia) {
                 // Resolve in document order: repeated references to one asset
                 // may have different editorial ALT overrides.
-                foreach ($visualImageTags[0] ?? [] as $imageTag) {
-                    if (preg_match('/\\bdata-id\\s*=\\s*(["\\\'])([1-9]\\d*)\\1/i', $imageTag, $idMatch) !== 1) {
-                        throw UnsafeRichTextException::unsupportedSyntax();
-                    }
-                    $asset = $assets->get((int) $idMatch[2]);
+                foreach ($visualImageTags[0] as $index => $imageTag) {
+                    $asset = $assets->get($visualImageIds[$index]);
                     if (! $asset instanceof MediaAsset) {
                         throw UnsafeRichTextException::unsupportedSyntax();
                     }
@@ -287,7 +331,7 @@ final class SafeRichTextRenderer
 
                     try {
                         $alt = $this->publicMedia->altTextForAsset($asset, $override);
-                        $this->publicMedia->thumbnailVariantForAsset($asset);
+                        $variant = $this->publicMedia->thumbnailVariantForAsset($asset);
                     } catch (LogicException) {
                         throw UnsafeRichTextException::unsupportedSyntax();
                     }
@@ -295,6 +339,8 @@ final class SafeRichTextRenderer
                     $resolvedImages[] = [
                         'media_asset_id' => (int) $asset->getKey(),
                         'alt' => $alt,
+                        'width' => (int) $variant->getAttribute('width'),
+                        'height' => (int) $variant->getAttribute('height'),
                     ];
                 }
             }
@@ -311,13 +357,5 @@ final class SafeRichTextRenderer
         }
 
         return $resolvedImages;
-    }
-
-    private function isAllowedExternalImageUrl(string $url): bool
-    {
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-
-        return in_array($scheme, ['http', 'https'], true)
-            && $this->safeLinkPolicy->isAllowed($url);
     }
 }

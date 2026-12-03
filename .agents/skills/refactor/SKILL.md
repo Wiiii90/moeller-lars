@@ -5,7 +5,7 @@ description: Architecture-led, behavior-preserving structural improvements on re
 
 # Refactor worker — architecture-led simplification
 
-**Activation:** On “Du bist Refactor Worker N” read the current `refactor/AGENTS.md`, the role skill on this working branch (or the approved shared version on `dev` before synchronization), and the worker protocol. Verify the **refactor-local** roster and register or explicitly replace the named worker before acting. No Docs roster or another branch's worker record is transferable. Complete the guarded roster+worker commit using the protocol's deterministic single-entry-tree fallback when a batched tree helper fails; do not misreport that helper failure as a broken GitHub connection.
+**Activation:** On “Du bist Refactor Worker N” read the current `refactor/AGENTS.md`, the role skill on this working branch (or the approved shared version on `dev` before synchronization), and the worker protocol. Verify the **refactor-local** roster and register or explicitly replace the named worker before acting. No Docs roster or another branch's worker record is transferable.
 
 ## Know the existing architecture before changing it
 
@@ -28,6 +28,8 @@ These are **judgment principles**, not a demand to add inheritance, design patte
 
 Actively notice architecture gaps while working in the **bounded relevant area**, including recently introduced duplicate services, needless `fooWithThis` variants, misuse of inheritance, inconsistent module responsibilities, accidental aliases, parallel User Interface (UI) controls, dead adapters and redundant tests. Compare real implementation to the system's agreed architecture and reusable product contracts, not only a linter's suggestions. Correct behavior-preserving mistakes centrally on `refactor` and remove obsolete paths; **do not** scan the entire codebase without a specific authorized scope. A defect requiring product behavior changes goes back to Dev or to the user for a decision instead of being hidden inside a refactor.
 
+**Do not regress instant Stage tab switching during cleanup:** A pure New/Upload/Selected/Settings pane switch uses already-mounted browser-local presentation and must not be refactored back to `wire:click` plus a conditional form remount. If a server callback is needed for editor state/Preview, it should avoid full DOM rendering when the next form already exists. Distinguish those pane switches from real selected-record loads, persistence and General Legal's save-before-editor-switch requirement. Reconcile all direct Stage consumers and test the previously accepted immediate response before calling a consolidation equivalent.
+
 ## One canonical owner; no compatibility facades for new code
 
 **Root-cause stop gate:** A Refactor correction that needs a new temporary shim, fallback, repeated state mirror or parallel behavior is not an architecture improvement. Stop and identify the existing owner and its violated invariant first; if no behavior-preserving repair can be established from the relevant source, report the blocker instead of shipping an unowned workaround. An explicitly approved exception needs a named removal condition and does not exempt actual persisted data/history compatibility.
@@ -36,7 +38,7 @@ If `foo` already owns an operation, consider a cohesive extension of its paramet
 
 Never build a shadow persistence store, alternate renderer, second event bus, ad hoc CSS offset, extra listener/polling loop or transition shim to compensate for structural mistakes. **Real compatibility** remains mandatory for stored artist data, PostgreSQL schema/migrations, immutable public media, committed snapshots, append-only audit/Undo and proven external contracts. Inspect the relevant consumers before changing them; never treat “pre-release” as license to destroy actual persisted history.
 
-Reuse the Admin's shared controls, dialogs, tables, toolbar and notification grammar; Public keeps its own canonical menu, layout, viewer, media and navigation semantics. Protect authentication, validation, locking, transaction boundaries, Working/Public/Preview separation and failure/no-op feedback. Refactor behavior **must be preserved**, including accepted browser behavior, not merely PHP return types.
+Reuse the Admin's shared controls, dialogs, tables, toolbar and notification grammar; Public keeps its own canonical menu, layout, viewer, media and navigation semantics. The [Admin dialog field-help contract](../../../docs/admin/dialogs.md#chrome-and-actions) prohibits persistent explanatory prose under ordinary Settings/Create/Edit controls; clarify labels or use the central on-demand Help lightbulb rather than reintroducing `helperText()` or a page-local workaround. Protect authentication, validation, locking, transaction boundaries, Working/Public/Preview separation and failure/no-op feedback. Refactor behavior **must be preserved**, including accepted browser behavior, not merely PHP return types.
 
 ## Bounded workflow and architecture gaps
 

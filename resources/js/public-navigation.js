@@ -145,16 +145,6 @@ function initializeNavigationWindow(surface, restoredWindows) {
         // change. Mark the measured width now, or that callback would re-fit
         // and shift an exactly restored cyclic window immediately after load.
         observedWidth = rail.getBoundingClientRect().width;
-        const wasCycling = cycling;
-        if (surface.classList.contains('is-hover-preview')) {
-            cycling = false;
-            surface.classList.remove('is-overflowing');
-            previous.hidden = true;
-            next.hidden = true;
-            initialized = true;
-            render(items.map((_, index) => index));
-            return;
-        }
         cycling = needsNavigationOverflow(widths, availableWidth);
 
         surface.classList.toggle('is-overflowing', cycling);
@@ -183,6 +173,9 @@ function initializeNavigationWindow(surface, restoredWindows) {
         if (!cycling) return;
         render(advanceNavigationWindow(widths, visible, availableWidth, direction));
     };
+    // Navigation is a landmark of native links and buttons, not a menubar.
+    // Keep browser arrow-key scrolling intact. Tab/Shift+Tab reach visible
+    // links and the cyclic window buttons; Enter/Space activate those buttons.
     previous.addEventListener('click', () => shift(-1));
     next.addEventListener('click', () => shift(1));
 
@@ -244,38 +237,21 @@ function initializeNavigationLevels(container, mainSurface, main, restoredWindow
     windows.push(...entries.map((entry) => entry.window));
 
     let activeEntry = entries.find(({ controls }) => !controls.submenu.hidden) ?? null;
-    let hoverEntry = null;
 
-    const hideHover = () => {
-        if (hoverEntry === null) return;
-        const previous = hoverEntry;
-        hoverEntry = null;
-        previous.controls.submenu.classList.remove('is-hover-preview');
-        previous.controls.submenu.hidden = true;
-        previous.controls.parentLink.setAttribute('aria-expanded', 'false');
+    // Server-selected routes own the active branch. The client owns only the
+    // explicit Back/Escape toggle and fallback buttons without a destination.
+    const setEntryExpanded = (entry, expanded) => {
+        const { parentLink, submenu } = entry.controls;
+        submenu.hidden = !expanded;
+        parentLink.setAttribute('aria-expanded', String(expanded));
+        entry.item.dataset.submenuOpen = String(expanded);
     };
-
-    const showHover = (entry) => {
-        if (activeEntry !== null || mainSurface.hidden || container.dataset.hoverPreview !== 'true'
-            || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-        if (hoverEntry === entry) return;
-        hideHover();
-        hoverEntry = entry;
-        entry.controls.submenu.classList.add('is-hover-preview');
-        entry.controls.submenu.hidden = false;
-        entry.controls.parentLink.setAttribute('aria-expanded', 'true');
-        entry.window.refresh();
-    };
-
-    container.addEventListener('pointerleave', hideHover);
 
     const showMain = (restoreFocus = false) => {
         if (activeEntry === null) return;
         const previous = activeEntry;
         activeEntry = null;
-        previous.controls.submenu.hidden = true;
-        previous.controls.parentLink.setAttribute('aria-expanded', 'false');
-        previous.item.dataset.submenuOpen = 'false';
+        setEntryExpanded(previous, false);
         mainSurface.hidden = false;
         main.refresh();
 
@@ -290,17 +266,12 @@ function initializeNavigationLevels(container, mainSurface, main, restoredWindow
     };
 
     const showChildren = (entry, focusBack = false) => {
-        hideHover();
         if (activeEntry !== null && activeEntry !== entry) {
-            activeEntry.controls.submenu.hidden = true;
-            activeEntry.controls.parentLink.setAttribute('aria-expanded', 'false');
-            activeEntry.item.dataset.submenuOpen = 'false';
+            setEntryExpanded(activeEntry, false);
         }
         activeEntry = entry;
         mainSurface.hidden = true;
-        entry.controls.submenu.hidden = false;
-        entry.controls.parentLink.setAttribute('aria-expanded', 'true');
-        entry.item.dataset.submenuOpen = 'true';
+        setEntryExpanded(entry, true);
         entry.window.refresh();
         if (focusBack) entry.controls.back.focus({ preventScroll: true });
     };
@@ -308,43 +279,17 @@ function initializeNavigationLevels(container, mainSurface, main, restoredWindow
     for (const entry of entries) {
         const { parentLink, submenu, back } = entry.controls;
         back.addEventListener('click', () => showMain(true));
-        entry.item.addEventListener('pointerenter', (event) => {
-            if (event.pointerType === 'mouse') showHover(entry);
-        });
-
-        parentLink.addEventListener('click', (event) => {
-            if (event.button !== 0 || event.ctrlKey || event.metaKey
-                || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            showChildren(entry, true);
-        });
-        parentLink.addEventListener('keydown', (event) => {
-            if (event.key !== 'ArrowDown') return;
-            event.preventDefault();
-            showChildren(entry);
-            submenu.querySelector('.site-navigation__item:not([hidden]) a')?.focus({ preventScroll: true });
-        });
+        if (parentLink instanceof HTMLButtonElement) {
+            // Only a group without any routable item still needs a button.
+            // Real links navigate immediately to the first submenu page.
+            parentLink.addEventListener('click', () => showChildren(entry, true));
+        }
 
         submenu.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
                 showMain(true);
                 return;
-            }
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
-            const links = Array.from(submenu.querySelectorAll('.site-navigation__item:not([hidden]) a'));
-            const current = links.indexOf(document.activeElement);
-            if (current === -1 || links.length === 0) return;
-            event.preventDefault();
-            const offset = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-            const destination = current + offset;
-            if (destination >= 0 && destination < links.length) {
-                links[destination].focus();
-            } else {
-                const control = offset > 0 ? entry.window.next : entry.window.previous;
-                if (!control.hidden) control.click();
-                const updated = Array.from(submenu.querySelectorAll('.site-navigation__item:not([hidden]) a'));
-                (offset > 0 ? updated[updated.length - 1] : updated[0])?.focus();
             }
         });
     }

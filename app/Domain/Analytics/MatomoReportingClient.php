@@ -20,9 +20,30 @@ final class MatomoReportingClient
         'bounce_rate',
     ];
 
-    private const PRESETS = ['today', '7d', '30d', '12m'];
+    public const PRESETS = ['today', '7d', '30d', '12m'];
 
-    private const CACHE_SCHEMA = 6;
+    public const CACHE_SCHEMA = 8;
+
+    public static function cacheKey(string $identity, string $preset, string $freshness): string
+    {
+        return 'analytics:matomo:v'.self::CACHE_SCHEMA.":{$identity}:{$preset}:{$freshness}";
+    }
+
+    public function cacheIdentity(?string $date = null): string
+    {
+        return $this->configuration->reportingIdentity().':'.($date ?? now()->toDateString());
+    }
+
+    public static function isCurrentReport(mixed $report): bool
+    {
+        return is_array($report)
+            && ($report['schema'] ?? null) === self::CACHE_SCHEMA
+            && (
+                ($report['status'] ?? null) === 'loading'
+                || (in_array($report['status'] ?? null, ['available', 'stale'], true)
+                    && is_array($report['report_availability'] ?? null))
+            );
+    }
 
     public function __construct(private readonly MatomoConfiguration $configuration) {}
 
@@ -33,18 +54,19 @@ final class MatomoReportingClient
             throw new \InvalidArgumentException('Unsupported analytics range.');
         }
 
-        if (! (bool) config('analytics.matomo.reporting_enabled')) {
+        if (! $this->configuration->reportingEnabled()) {
             return ['status' => 'disabled', 'message' => 'Matomo reporting is disabled.'];
         }
 
         try {
             $siteId = $this->configuration->siteId();
             $range = $this->range($preset);
-            $freshKey = "analytics:matomo:v5:site:{$siteId}:{$preset}:fresh";
-            $staleKey = "analytics:matomo:v5:site:{$siteId}:{$preset}:stale";
+            $identity = $this->cacheIdentity($range['end']);
+            $freshKey = self::cacheKey($identity, $preset, 'fresh');
+            $staleKey = self::cacheKey($identity, $preset, 'stale');
 
             $cached = Cache::get($freshKey);
-            if (is_array($cached) && ($cached['schema'] ?? null) === self::CACHE_SCHEMA) {
+            if (self::isCurrentReport($cached)) {
                 $cached['cache'] = 'fresh';
 
                 return $cached;
@@ -59,7 +81,7 @@ final class MatomoReportingClient
                 return $report;
             } catch (Throwable $exception) {
                 $stale = Cache::get($staleKey);
-                if (is_array($stale) && ($stale['schema'] ?? null) === self::CACHE_SCHEMA) {
+                if (self::isCurrentReport($stale)) {
                     $stale['status'] = 'stale';
                     $stale['cache'] = 'stale';
                     $stale['message'] = 'Live Matomo reporting is unavailable. Showing cached aggregate data.';
@@ -71,8 +93,8 @@ final class MatomoReportingClient
             }
         } catch (ConnectionException) {
             return ['status' => 'unavailable', 'message' => 'Matomo Reporting API is unreachable.'];
-        } catch (LogicException|RuntimeException $exception) {
-            return ['status' => 'unavailable', 'message' => $exception->getMessage()];
+        } catch (LogicException|RuntimeException) {
+            return ['status' => 'unavailable', 'message' => 'Matomo reporting configuration or aggregate data is unavailable.'];
         } catch (Throwable) {
             return ['status' => 'unavailable', 'message' => 'Matomo Reporting API failed unexpectedly.'];
         }
@@ -217,6 +239,11 @@ final class MatomoReportingClient
             'day_of_week' => $this->normalizeRows($reports['day_of_week'], ['nb_visits', 'nb_uniq_visitors']),
         ];
 
+        // Keep availability independent of presentation text and distinguish
+        // a successful empty report from a failed request.
+        $reportAvailability = array_map(static fn (?array $report): bool => $report !== null, $reports);
+        $reportAvailability['series'] = $series !== [];
+
         $warnings = [];
         if ($previousMetrics === null) {
             $warnings[] = 'Previous-period comparison is unavailable.';
@@ -254,6 +281,7 @@ final class MatomoReportingClient
             'artwork_events' => $artworkEvents,
             'artwork_event_series' => $artworkEventSeries,
             'returning' => $this->normalizeNumericMap($reports['returning']),
+            'report_availability' => $reportAvailability,
             'warnings' => array_values(array_unique($warnings)),
         ];
     }
@@ -575,6 +603,8 @@ final class MatomoReportingClient
             }
         }
 
-        return preg_replace('/[?#].*$/', '', $label) ?: $label;
+        $safe = preg_replace('/[?#].*$/', '', $label);
+
+        return is_string($safe) && $safe !== '' ? $safe : 'Unknown';
     }
 }

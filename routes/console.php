@@ -1,18 +1,16 @@
 <?php
 
 use App\Domain\Admin\AdminLocalHistoryResetService;
-use App\Domain\Content\ExhibitionAddressNormalizer;
 use App\Domain\Contact\ContactMessageRetentionService;
+use App\Domain\Content\ExhibitionAddressNormalizer;
 use App\Domain\Media\MediaCapacityService;
-use App\Domain\Media\MediaThumbnailCutoverService;
 use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Media\MediaRightsWorkingPreparation;
+use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Media\ResumableMediaUploadService;
+use App\Domain\Migration\CutoverIntegrityService;
 use App\Domain\Migration\LegacyArtworkManifestImporter;
-use App\Domain\Migration\LegacyMigrationValidator;
-use App\Domain\Migration\LegacyPublicCvImporter;
-use App\Domain\Migration\LegacyPublicProfileImporter;
-use App\Domain\Migration\LegacyPublicProfileMediaValidator;
-use App\Domain\Migration\SiteSectionMigrationValidator;
+use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Models\MediaAsset;
 use App\Models\User;
 use App\Support\PulseReport;
@@ -23,33 +21,16 @@ use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
-// Offline and opt-in pre-release consolidation. Never invoked by HTTP or deploy.
-Artisan::command('media:thumbnails:consolidate {--apply : Convert GD thumbnails to libvips} {--rebaseline-checkpoints : Recompute pre-release checkpoint hashes while preserving their rows} {--invalidate-thumbnail-rights : Explicitly invalidate obsolete generated thumbnail rights selections}', function (MediaThumbnailCutoverService $cutover): int {
-    if (! app()->environment(['local', 'testing'])) {
-        $this->error('Thumbnail consolidation is only available on a local pre-release database.');
-        return 1;
-    }
+// Expired unfinished private transfers are reclaimed without touching the
+// canonical media registry or completed files. The scheduler must be enabled
+// independently by the operator at deployment.
+Artisan::command('media:uploads:prune', function (ResumableMediaUploadService $uploads): int {
+    $removed = $uploads->pruneExpired();
+    $this->info($removed.' expired upload sessions reclaimed.');
 
-    $preview = $cutover->preview();
-    $this->info("Original images: {$preview['assets']} · Legacy thumbnails: {$preview['variants']} · Restorable checkpoints: {$preview['checkpoints']} · Rights selections: {$preview['rights_selections']}");
-
-    if (! $this->option('apply')) {
-        $this->comment('Preview only. --apply is required to convert the thumbnail registry.');
-        if ($preview['checkpoints'] > 0) {
-            $this->warn('--rebaseline-checkpoints is additionally required to preserve but rehash pre-release history.');
-        }
-        return 0;
-    }
-
-    try {
-        $result = $cutover->apply((bool) $this->option('rebaseline-checkpoints'), (bool) $this->option('invalidate-thumbnail-rights'));
-        $this->info("Converted {$result['converted']} thumbnails. Rebaselined {$result['rebased']} checkpoints; invalidated {$result['invalidated_rights']} thumbnail rights selections for offline re-preparation; reclaimed {$result['reclaimed']} unreferenced old derivative files.");
-        return 0;
-    } catch (\Throwable $exception) {
-        $this->error($exception->getMessage());
-        return 1;
-    }
-})->purpose('Preview or execute the explicit local libvips thumbnail consolidation');
+    return 0;
+})->purpose('Prune private resumable media staging older than 48 hours');
+Schedule::command('media:uploads:prune')->daily()->withoutOverlapping()->onOneServer();
 
 // Contact messages are retained in this database for 180 days. The command
 // is preview-only unless --apply is explicit. Existing mailboxes and backup
@@ -85,9 +66,10 @@ Artisan::command('exhibitions:normalize-addresses {--apply : Apply the displayed
         return 1;
     }
 
+    $legacySource = 'legacy-public-vita';
     $records = DB::table('exhibitions')
-        ->where('legacy_source', LegacyPublicCvImporter::SOURCE)
-        ->orderBy('position')
+        ->where('legacy_source', $legacySource)
+        ->orderBy('id')
         ->get(['id', 'title', 'location_text', 'postal_code', 'city', 'country']);
 
     $candidates = [];
@@ -137,12 +119,12 @@ Artisan::command('exhibitions:normalize-addresses {--apply : Apply the displayed
         return 0;
     }
 
-    $changed = DB::transaction(function () use ($candidates): int {
+    $changed = DB::transaction(function () use ($candidates, $legacySource): int {
         $changed = 0;
         foreach ($candidates as $item) {
             $changed += DB::table('exhibitions')
                 ->where('id', $item['id'])
-                ->where('legacy_source', LegacyPublicCvImporter::SOURCE)
+                ->where('legacy_source', $legacySource)
                 ->where('location_text', $item['old'])
                 ->whereNull('city')
                 ->whereNull('postal_code')
@@ -161,7 +143,6 @@ Artisan::command('exhibitions:normalize-addresses {--apply : Apply the displayed
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
-
 
 Artisan::command('admin:reset-local-history {--force : Skip the confirmation prompt}', function (AdminLocalHistoryResetService $reset) {
     if (! app()->environment('local')) {
@@ -237,6 +218,7 @@ Artisan::command('pulse:report {--hours=24 : Lookback window in hours (1-168)} {
 Artisan::command('media:rights:prepare {--after=0 : Cursor media ID} {--limit=10 : Images per batch (1-20)} {--apply : Prepare selected Working image files}', function (MediaRightsWorkingPreparation $preparation): int {
     if (! app()->environment(['local', 'testing'])) {
         $this->error('Rights-file preparation is local/disposable-only.');
+
         return 1;
     }
 
@@ -244,18 +226,20 @@ Artisan::command('media:rights:prepare {--after=0 : Cursor media ID} {--limit=10
     $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 20]]);
     if ($after === false || $limit === false) {
         $this->error('Use --after >= 0 and --limit from 1 to 20.');
+
         return 64;
     }
 
     $apply = (bool) $this->option('apply');
     if ($apply && (! config('media.rights_preparation_enabled', false) || config('media.rights_delivery_enabled', false))) {
         $this->error('Offline preparation must be explicitly enabled while public rights delivery remains disabled.');
+
         return 1;
     }
 
     $assets = MediaAsset::query()
         ->where('id', '>', $after)
-        ->whereIn('mime_type', \App\Domain\Media\MediaTypePolicy::IMAGE_MIME_TYPES)
+        ->whereIn('mime_type', MediaTypePolicy::IMAGE_MIME_TYPES)
         ->orderBy('id')
         ->limit($limit)
         ->get(['id', 'original_filename']);
@@ -269,7 +253,7 @@ Artisan::command('media:rights:prepare {--after=0 : Cursor media ID} {--limit=10
                 if ($preparation->prepare($id)) {
                     $prepared++;
                 }
-            } catch (\Throwable $exception) {
+            } catch (Throwable $exception) {
                 $this->error('Rights preparation stopped at media #'.$id.': '.$exception->getMessage());
                 $this->warn('Last completed cursor: --after='.$lastId.'. Re-run from that cursor after correcting the error.');
 
@@ -297,21 +281,24 @@ Artisan::command('media:rights:prepare {--after=0 : Cursor media ID} {--limit=10
 
 // Dedicated existing publication cleanup owner; no new scheduler/worker.
 // Dry run is the default and no ordinary HTTP request uses this operation.
-Artisan::command('media:rights:cleanup {--limit=10 : Maximum candidate count (1-20)} {--apply : Reclaim unreferenced generated rights files}', function (\App\Domain\Publication\PublicationMediaCleanupService $cleanup): int {
+Artisan::command('media:rights:cleanup {--limit=10 : Maximum candidate count (1-20)} {--apply : Reclaim unreferenced generated rights files}', function (PublicationMediaCleanupService $cleanup): int {
     if (! app()->environment(['local', 'testing'])) {
         $this->error('Rights artifact cleanup is restricted to local/disposable testing.');
+
         return 1;
     }
 
     $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 20]]);
     if ($limit === false) {
         $this->error('Provide --limit between 1 and 20.');
+
         return 64;
     }
 
     if (! config('media.rights_preparation_enabled', false)
         || config('media.rights_delivery_enabled', false)) {
         $this->error('Rights artifact inspection requires offline preparation ON and public delivery OFF.');
+
         return 1;
     }
 
@@ -329,14 +316,16 @@ Artisan::command('media:rights:cleanup {--limit=10 : Maximum candidate count (1-
         if (! $this->option('apply')) {
             $this->comment('Preview only: no generated files or rights selections changed.');
         }
+
         return 0;
-    } catch (\Throwable $exception) {
+    } catch (Throwable $exception) {
         $this->error('Rights cleanup aborted: '.$exception->getMessage());
+
         return 1;
     }
 })->purpose('Preview or reclaim unreferenced rights copies without touching source media');
 
-Artisan::command('media:measure-capacity', function (MediaCapacityService $capacity) {
+Artisan::command('media:measure-capacity {--require-ready : Require a configured quota and successful measurement}', function (MediaCapacityService $capacity) {
     $capacity->forgetCachedSnapshot();
     $snapshot = $capacity->cachedSnapshot();
 
@@ -348,6 +337,16 @@ Artisan::command('media:measure-capacity', function (MediaCapacityService $capac
         'remaining_bytes' => $snapshot['remaining_bytes'] ?? null,
         'quota_bytes' => $snapshot['quota_bytes'] ?? null,
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+    if ($this->option('require-ready') && (
+        ! ($snapshot['configuration_valid'] ?? false)
+        || ! ($snapshot['configured'] ?? false)
+        || ! ($snapshot['measurement_available'] ?? false)
+    )) {
+        $this->error('Storage quota or capacity measurement is unavailable.');
+
+        return 1;
+    }
 
     return 0;
 })->purpose('Refresh the cached authoritative Storage capacity snapshot');
@@ -392,7 +391,7 @@ Artisan::command('admin:provision {--name=} {--email=}', function () {
     $this->info('Admin account created.');
 })->purpose('Create the first explicitly authorized administration account');
 
-Artisan::command('media:verify', function (MediaIntegrityService $integrity) {
+Artisan::command('media:verify {--retained : Also verify Committed, historical and selected rights files}', function (MediaIntegrityService $integrity) {
     $checked = 0;
     $failures = [];
 
@@ -413,24 +412,40 @@ Artisan::command('media:verify', function (MediaIntegrityService $integrity) {
         'failures' => $failures,
     ];
 
+    if ($this->option('retained')) {
+        $result['retained'] = $integrity->retainedEvidence();
+        $result['ok'] = $result['ok'] && $result['retained']['ok'];
+    }
+
     $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
     return $result['ok'] ? 0 : 1;
 })->purpose('Verify stored media files against database integrity metadata');
 
-Artisan::command('legacy:import-public-cv {manifest} {media-root}', function (LegacyPublicCvImporter $cvImporter, LegacyPublicProfileImporter $profileImporter) {
-    $count = DB::transaction(function () use ($cvImporter, $profileImporter): int {
-        $count = $cvImporter->import();
-        $profileImporter->import(
-            (string) $this->argument('manifest'),
-            (string) $this->argument('media-root'),
-        );
+// This command produces evidence only. A matching database name and an
+// explicit frozen-copy assertion are required; neither authorizes restore,
+// migration, cleanup or access to protected Validation/Production.
+Artisan::command('cutover:verify {database : Expected isolated database name} {--frozen-copy : Confirm independently isolated frozen database and media copy}', function (CutoverIntegrityService $integrity): int {
+    if (! $this->option('frozen-copy') || DB::transactionLevel() !== 0 || DB::connection()->getDriverName() !== 'pgsql') {
+        $this->error('Cutover evidence requires an independently isolated frozen PostgreSQL copy and a fresh transaction.');
 
-        return $count;
+        return 1;
+    }
+
+    $result = DB::transaction(function () use ($integrity): array {
+        DB::statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        DB::statement("SET LOCAL TIME ZONE 'UTC'");
+        if ((string) DB::scalar('SELECT current_database()') !== (string) $this->argument('database')) {
+            throw new RuntimeException('Unexpected effective cutover evidence database.');
+        }
+
+        return $integrity->inspect();
     });
 
-    $this->info("Imported {$count} verified legacy Vita source rows into Biography/Exhibition targets, public profile details and the verified Vita portrait.");
-})->purpose('Import verified public legacy Vita/profile content and portrait after the artwork snapshot import');
+    $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+    return $result['ok'] ? 0 : 1;
+})->purpose('Inspect a frozen isolated cutover copy without writing database or media');
 
 Artisan::command('legacy:import-artworks {manifest} {media-root}', function (LegacyArtworkManifestImporter $importer) {
     $result = $importer->import(
@@ -440,32 +455,3 @@ Artisan::command('legacy:import-artworks {manifest} {media-root}', function (Leg
 
     $this->info("Imported {$result['categories']} categories, {$result['artworks']} artworks and {$result['media']} original media assets.");
 })->purpose('Import a reviewed legacy artwork manifest and authoritative original media');
-
-Artisan::command('legacy:validate {manifest}', function (
-    LegacyMigrationValidator $validator,
-    LegacyPublicProfileMediaValidator $profileMediaValidator,
-    SiteSectionMigrationValidator $siteSectionValidator,
-) {
-    $manifestPath = (string) $this->argument('manifest');
-    $result = $validator->validate($manifestPath);
-    $profileMedia = $profileMediaValidator->validate($manifestPath);
-    $siteSections = $siteSectionValidator->validate();
-
-    $result['source'] = [
-        ...$result['source'],
-        'profile_media' => $profileMedia['source'],
-        'site_sections' => $siteSections['source'],
-    ];
-    $result['target'] = [
-        ...$result['target'],
-        'profile_media' => $profileMedia['target'],
-        'site_sections' => $siteSections['target'],
-    ];
-    $result['errors'] = [...$result['errors'], ...$profileMedia['errors'], ...$siteSections['errors']];
-    $result['ok'] = $result['errors'] === [];
-
-    $json = json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-    $this->line($json);
-
-    return $result['ok'] ? 0 : 1;
-})->purpose('Validate imported legacy content, media and canonical SiteSection projection against the reviewed source state');

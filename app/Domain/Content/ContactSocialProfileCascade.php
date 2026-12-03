@@ -4,11 +4,10 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Models\CustomPageSetting;
-use App\Models\HomePresentationSetting;
 
 /**
  * General owns social profile identity. Removing a profile must also remove
- * its persisted Contact selections across both component storage formats.
+ * its persisted Contact selections in Custom Page components.
  * Invoked inside the General mutation transaction, never from an editor.
  */
 final class ContactSocialProfileCascade
@@ -36,44 +35,17 @@ final class ContactSocialProfileCascade
             $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $page->getAttribute('site_section_id'));
         }
 
-        foreach (HomePresentationSetting::query()->orderBy('id')->lockForUpdate()->get() as $home) {
-            $configuration = $home->configuration();
-            $changed = false;
-
-            // Inactive Home templates retain content too, so clean both.
-            foreach ([HomeTemplate::UnderConstruction, HomeTemplate::Custom] as $template) {
-                $mode = $configuration[$template->value] ?? null;
-                if (! is_array($mode) || ! is_array($mode['components'] ?? null)) {
-                    continue;
-                }
-
-                $before = $mode['components'];
-                $after = $this->withoutPlatforms($before, $removed);
-                if ($before === $after) {
-                    continue;
-                }
-
-                $configuration[$template->value]['components'] = $after;
-                $changed = true;
-            }
-
-            if (! $changed) {
-                continue;
-            }
-
-            $home->setAttribute('configuration', $configuration);
-            $home->save();
-            $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $home->getAttribute('site_section_id'));
-        }
     }
 
     /**
      * Preserve everything except removed profile keys; keep component,
      * child, platform and publication order unchanged.
      *
-     * @param list<array<string, mixed>> $components
-     * @param list<string> $removed
-     * @return list<array<string, mixed>>
+     * The stored component list can contain legacy entries. Keep their keys and values.
+     *
+     * @param  array<array-key, mixed>  $components
+     * @param  list<string>  $removed
+     * @return array<array-key, mixed>
      */
     private function withoutPlatforms(array $components, array $removed): array
     {

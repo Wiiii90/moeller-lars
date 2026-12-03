@@ -1,8 +1,8 @@
 <?php
 
 use App\Domain\Admin\DashboardFeed;
-use App\Models\ContactMessage;
 use App\Models\AdminNotification;
+use App\Models\ContactMessage;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +52,6 @@ it('projects announcements changelog and contact into the shared feed without tu
         ->and($feed->paginate('dashboard changed')['total'])->toBe(1);
 });
 
-
 it('paginates more than three contact pages without duplicates or omissions', function (): void {
     config()->set('dashboard-feed.items', []);
     $timestamp = Carbon::parse('2026-08-27 12:00:00');
@@ -95,7 +94,6 @@ it('paginates more than three contact pages without duplicates or omissions', fu
         ->and(array_values(array_unique($visibleIds)))->toHaveCount(87);
 });
 
-
 it('searches contact sender name email and message in the database with correct pagination metadata', function (): void {
     config()->set('dashboard-feed.items', []);
 
@@ -122,7 +120,6 @@ it('searches contact sender name email and message in the database with correct 
         ->and($message['total'])->toBe(25)
         ->and([$message['start'], $message['end']])->toBe([1, 25]);
 });
-
 
 it('merges static and contact items in one global chronological order', function (): void {
     config()->set('dashboard-feed.items', [
@@ -196,65 +193,30 @@ it('paginates notifications with other feed sources while applying recipient and
         ->and($feed->paginate('Own notification 2', 'notification')['total'])->toBe(6);
 });
 
-it('renders four canonical metadata cells for the three Dashboard message kinds', function (): void {
-    config()->set('dashboard-feed.items', [
-        ['id' => 'news', 'type' => 'announcement', 'date' => '2026-10-15', 'title' => 'Welcome', 'body' => 'Announcement text'],
-        ['id' => 'release', 'type' => 'changelog', 'date' => '2026-10-14', 'title' => 'v0.3.0', 'body' => '## Added'],
-    ]);
-
-    $feed = app(DashboardFeed::class);
-    $metaFor = static function (array $entry): string {
-        $html = view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $entry])->render();
-        expect($html)->toContain('admin-detail-dialog__meta--four');
-
-        return (string) \Illuminate\Support\Str::between($html, '<dl class="admin-detail-dialog__meta admin-detail-dialog__meta--four">', '</dl>');
-    };
-
-    foreach (['static:news', 'static:release'] as $key) {
-        $meta = $metaFor($feed->entry($key));
-        expect(substr_count($meta, '<dt>'))->toBe(4)
-            ->and($meta)->toContain('<dt>Type</dt>')
-            ->and($meta)->toContain('<dt>Date</dt>')
-            ->and($meta)->toContain('<dt>Sender</dt>')
-            ->and($meta)->toContain('<dt>Status</dt>')
-            ->and($meta)->not->toContain('<dt>Time</dt>');
+it('groups only consecutive semantically identical non-audit feedback without losing individual messages', function (): void {
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $messages = [];
+    foreach ([
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 20],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['warning', 'Placement unchanged', 'Choose another position.', 10],
+        ['danger', 'Placement unchanged', 'Choose another position.', 10],
+    ] as $index => [$status, $title, $body, $entityId]) {
+        $messages[] = AdminNotification::query()->create([
+            'user_id' => $actor->id, 'source_id' => 'grouped:'.$index,
+            'type' => 'placement', 'status' => $status, 'title' => $title, 'body' => $body,
+            'entity_type' => 'site_section', 'entity_id' => $entityId,
+        ])->id;
     }
+    $feed = app(DashboardFeed::class);
+    $items = $feed->paginate('', 'notification', 1, 25)['items'];
+    $groups = $feed->groupConsecutiveNotifications($items);
 
-    $notification = [
-        'type' => 'notification',
-        'type_label' => 'Notifications',
-        'date_display' => '15 Oct 2026',
-        'time_display' => '15:36',
-        'status' => 'Read — Success',
-        'notification_status' => 'success',
-        'title' => 'Edited website page',
-        'body' => 'One completed edit',
-        'link' => null,
-        'link_label' => null,
-    ];
-    $meta = $metaFor($notification);
-    expect(substr_count($meta, '<dt>'))->toBe(4)
-        ->and($meta)->toContain('<dt>Time</dt>')
-        ->and($meta)->toContain('<dt>Status</dt>')
-        ->and($meta)->not->toContain('<dt>Sender</dt>');
-
-    // Real persisted local-test Contact fixture: no external mail is sent,
-    // and RefreshDatabase keeps it out of all actual admin inboxes.
-    $message = ContactMessage::query()->create([
-        'sender_name' => 'Contact Preview',
-        'sender_email' => 'preview@example.test',
-        'message' => 'Please send information about available artworks.',
-        'mail_delivery_status' => ContactMessage::DELIVERY_UNAVAILABLE,
-    ]);
-    $contact = $feed->entry('contact:'.$message->getKey());
-    $meta = $metaFor($contact);
-    expect(substr_count($meta, '<dt>'))->toBe(4)
-        ->and($meta)->toContain('<dt>Time</dt>')
-        ->and($meta)->toContain('<dt>Sender</dt>')
-        ->and($meta)->toContain('preview@example.test')
-        ->and($meta)->not->toContain('<dt>Status</dt>');
-
-    $contactHtml = view('filament.pages.partials.dashboard-feed-dialog', ['entry' => $contact])->render();
-    expect($contactHtml)->toContain('Mail unavailable')
-        ->and($contactHtml)->toContain('Unread');
+    expect(array_map(static fn (array $group): array => array_column($group['items'], 'notification_id'), $groups))
+        ->toBe([[$messages[5]], [$messages[4], $messages[3]], [$messages[2]], [$messages[1], $messages[0]]])
+        ->and($groups[1]['items'][0]['notification_group_unit'])->toBe('messages')
+        ->and(AdminNotification::query()->where('user_id', $actor->id)->count())->toBe(6);
 });

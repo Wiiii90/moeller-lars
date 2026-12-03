@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\CanonicalUrl;
-use App\Domain\Content\HomePresentationResolver;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Models\Artwork;
@@ -20,12 +19,11 @@ final class PublicSeoController extends Controller
     public function __construct(
         private readonly CanonicalUrl $canonical,
         private readonly SiteNodeRoute $siteNodeRoute,
-        private readonly HomePresentationResolver $home,
     ) {}
 
     public function sitemap(): Response
     {
-        if ($this->home->publicGateActive()) {
+        if (SiteSection::query()->where('is_home', true)->where('public_site_gate', true)->exists()) {
             return $this->sitemapResponse([$this->canonical->forPath('/')]);
         }
 
@@ -65,9 +63,12 @@ final class PublicSeoController extends Controller
                 ->where('site_section_id', $journal->getKey())
                 ->orderBy('position')
                 ->orderBy('id')
-                ->get(['slug']);
+                ->get(['id']);
             foreach ($posts as $post) {
-                $urls[] = $this->canonical->forPath('/'.$journal->getAttribute('slug').'/'.$post->getAttribute('slug'));
+                $path = $journal->isHome()
+                    ? route('home.journal.show', ['slug' => $post->getKey()], absolute: false)
+                    : route('journal.show', ['section' => $journal->getAttribute('slug'), 'slug' => $post->getKey()], absolute: false);
+                $urls[] = $this->canonical->forPath($path);
             }
         }
 

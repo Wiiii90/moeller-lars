@@ -2,7 +2,9 @@
 
 use App\Domain\Media\MediaIptcXmpWriter;
 use App\Domain\Media\MediaRightsProjection;
+use App\Domain\Media\PublicMedia;
 use App\Models\MediaAsset;
+use App\Models\MediaVariant;
 use Symfony\Component\Process\Process;
 
 // Real-file tests: no mocked ExifTool, no database or server mutations.
@@ -104,7 +106,7 @@ it('writes real JPEG, PNG and WebP rights metadata without changing original byt
             'rights_usage_terms' => 'Permission required',
             'license_inquiry_url' => 'https://example.org/licensing',
         ], true);
-        $result = (new MediaIptcXmpWriter(new MediaRightsProjection))->stageCopy($asset, $source, $staged, true);
+        $result = (new MediaIptcXmpWriter(new MediaRightsProjection))->stageCopy($asset, $source, $staged);
         expect(hash_file('sha256', $source))->toBe($originalHash)
             ->and(filesize($source))->toBe($originalSize)
             ->and($result['sha256'])->toBe(hash_file('sha256', $staged))
@@ -123,6 +125,16 @@ it('writes real JPEG, PNG and WebP rights metadata without changing original byt
             ->and($tags['XMP-plus:LicensorURL'] ?? null)->toBe('https://example.org/licensing')
             ->and($tags['XMP-plus:DataMining'] ?? null)->toBe('DMI-PROHIBITED-EXCEPTSEARCHENGINEINDEXING');
         expect(array_filter(array_keys($tags), static fn (string $key): bool => str_contains($key, 'GPSLatitude') || str_contains($key, 'GPSLongitude') || str_contains($key, 'SerialNumber')))->toBeEmpty();
+
+        // The exclusive staging boundary must also preserve an already
+        // prepared file when a second writer targets the same path.
+        $stagedHash = hash_file('sha256', $staged);
+        expect(fn () => (new MediaIptcXmpWriter(new MediaRightsProjection))
+            ->stageCopy($asset, $source, $staged))->toThrow(
+                RuntimeException::class, 'Refusing to overwrite an existing staged media file.',
+            );
+        expect(hash_file('sha256', $staged))->toBe($stagedHash)
+            ->and(hash_file('sha256', $source))->toBe($originalHash);
     } finally {
         foreach (glob("$dir/*") ?: [] as $file) {
             unlink($file);
@@ -153,12 +165,11 @@ it('stages actual WebP thumbnails with their own hashes and the original asset r
             'copyright_notice_mode' => MediaAsset::COPYRIGHT_OVERRIDE,
             'copyright_notice' => 'Copyright Photo Studio',
         ], true);
-        $variant = new \App\Models\MediaVariant;
+        $variant = new MediaVariant;
         $variant->setRawAttributes([
             'id' => 247,
             'media_asset_id' => 142,
-            'variant_kind' => \App\Domain\Media\PublicMedia::THUMBNAIL_KIND,
-            'transform_profile' => \App\Domain\Media\PublicMedia::PUBLIC_TRANSFORM_PROFILE,
+            'variant_kind' => PublicMedia::THUMBNAIL_KIND,
             'state' => 'available',
             'mime_type' => 'image/webp',
             'byte_size' => filesize($source),

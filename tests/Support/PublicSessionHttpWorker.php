@@ -14,6 +14,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 
@@ -73,45 +74,75 @@ foreach (['GITHUB_ACTIONS' => 'true', 'MOELLER_LARS_DISPOSABLE_TEST_DATABASE' =>
 LocalPreviewDatabaseGuard::assertDisposableTestContext();
 
 if (PHP_SAPI === 'cli') {
-    if (($argv[1] ?? '') === 'prepare') {
-        LocalPreviewDatabaseGuard::assertDestructiveCommandIsAllowed();
-        Artisan::call('migrate:fresh', ['--force' => true]);
-        $actor = User::factory()->admin()->create();
-        auth()->login($actor);
-        $editor = app(SiteSectionEditorialService::class);
-        Storage::disk('local')->put('originals/session.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));
-        $attributes = ['storage_key' => 'originals/session.png', 'original_filename' => 'session.png',
-            'mime_type' => 'image/png', 'byte_size' => 68, 'sha256' => hash_file('sha256', Storage::disk('local')->path('originals/session.png')),
-            'state' => 'available', 'alt_text' => 'Session publication fixture', 'width' => 1, 'height' => 1];
-        $asset = MediaAsset::query()->create($attributes);
-        Storage::disk('local')->copy('originals/session.png', 'variants/session.png');
-        $variant = MediaVariant::query()->create(['media_asset_id' => $asset->id, 'variant_kind' => 'thumbnail',
-            'storage_key' => 'variants/session.png', 'mime_type' => 'image/png', 'byte_size' => 68,
-            'sha256' => $asset->sha256, 'transform_profile' => 'public-v1', 'state' => 'available', 'width' => 1, 'height' => 1]);
-        Storage::disk('local')->copy('originals/session.png', 'originals/unreferenced.png');
-        $private = MediaAsset::query()->create([...$attributes, 'storage_key' => 'originals/unreferenced.png', 'original_filename' => 'unreferenced.png']);
-        foreach (['session-exhibitions', 'session-cv'] as $slug) {
-            $page = $editor->createCustomPage('Committed '.$slug, $slug);
-            $page->customPageSetting()->firstOrFail()->update(['blocks' => [[
-                'type' => 'image', 'published' => true, 'media_asset_id' => $asset->id, 'image_decorative' => false,
-            ]]]);
-            $editor->updatePlacement($page, 'published', null);
+    try {
+        if (($argv[1] ?? '') === 'prepare') {
+            // Test the effective hashing driver before any destructive migration.
+            $hash = Hash::make('public-session-fixture-probe');
+            if (! Hash::check('public-session-fixture-probe', $hash)) {
+                throw new RuntimeException('Fixture hashing preflight failed.');
+            }
+            LocalPreviewDatabaseGuard::assertDestructiveCommandIsAllowed();
+            if (Artisan::call('migrate:fresh', ['--force' => true]) !== 0) {
+                throw new RuntimeException('Public session fixture migration failed: '.Artisan::output());
+            }
+            $actor = User::factory()->admin()->create();
+            auth()->login($actor);
+            $editor = app(SiteSectionEditorialService::class);
+            $disk = Storage::disk('local');
+            $originalKey = 'originals/session.png';
+            $thumbnailKey = 'variants/session.webp';
+            $disk->makeDirectory('originals');
+            $disk->makeDirectory('variants');
+            $image = imagecreatetruecolor(1, 1);
+            if ($image === false || ! imagepng($image, $disk->path($originalKey))
+                || ! imagewebp($image, $disk->path($thumbnailKey))) {
+                throw new RuntimeException('Unable to encode the session fixture images.');
+            }
+            imagedestroy($image);
+            $attributes = ['storage_key' => $originalKey, 'original_filename' => 'session.png',
+                'mime_type' => 'image/png', 'byte_size' => $disk->size($originalKey),
+                'sha256' => hash_file('sha256', $disk->path($originalKey)),
+                'state' => 'available', 'alt_text' => 'Session publication fixture', 'width' => 1, 'height' => 1];
+            $asset = MediaAsset::query()->create($attributes);
+            $variant = MediaVariant::query()->create([
+                'media_asset_id' => $asset->id, 'variant_kind' => 'thumbnail',
+                'storage_key' => $thumbnailKey, 'mime_type' => 'image/webp', 'byte_size' => $disk->size($thumbnailKey),
+                'sha256' => hash_file('sha256', $disk->path($thumbnailKey)), 'state' => 'available', 'width' => 1, 'height' => 1,
+            ]);
+            Storage::disk('local')->copy('originals/session.png', 'originals/unreferenced.png');
+            $private = MediaAsset::query()->create([...$attributes, 'storage_key' => 'originals/unreferenced.png', 'original_filename' => 'unreferenced.png']);
+            foreach (['session-exhibitions', 'session-cv'] as $slug) {
+                $page = $editor->createCustomPage('Committed '.$slug, $slug);
+                $page->customPageSetting()->firstOrFail()->update(['blocks' => [[
+                    'type' => 'image', 'published' => true, 'media_asset_id' => $asset->id, 'image_decorative' => false,
+                ]]]);
+                $editor->updatePlacement($page, 'published', null);
+            }
+            app(PublicationService::class)->commit($actor);
+            // The binding MUST ignore a divergent Working asset and page projection.
+            $asset->update(['storage_key' => 'originals/working-only.png']);
+            DB::table('public.site_sections')->whereIn('slug', ['session-exhibitions', 'session-cv'])->update(['title' => 'Working only']);
+            $fixture = ['asset' => $asset->id, 'variant' => $variant->id, 'private' => $private->id];
+            if (file_put_contents($root.'/fixture.json', json_encode($fixture, JSON_THROW_ON_ERROR)) === false) {
+                throw new RuntimeException('Unable to write the Public session fixture.');
+            }
         }
-        DB::table('home_presentation_settings')->update(['template' => 'custom', 'skip_home' => false]);
-        app(PublicationService::class)->commit($actor);
-        // The binding MUST ignore a divergent Working asset and page projection.
-        $asset->update(['storage_key' => 'originals/working-only.png']);
-        DB::table('public.site_sections')->whereIn('slug', ['session-exhibitions', 'session-cv'])->update(['title' => 'Working only']);
-        $fixture = ['asset' => $asset->id, 'variant' => $variant->id, 'private' => $private->id];
-        file_put_contents($root.'/fixture.json', json_encode($fixture, JSON_THROW_ON_ERROR));
+        $kernel = $app->make(Kernel::class);
+        $kernel->bootstrap();
+        $stacks = [];
+        foreach (['site.section', 'media.original', 'media.variant'] as $name) {
+            $stacks[$name] = app('router')->gatherRouteMiddleware(app('router')->getRoutes()->getByName($name));
+        }
+        echo json_encode(['identity' => $identity, 'paths' => $paths, 'global' => $kernel->getGlobalMiddleware(), 'routes' => $stacks], JSON_THROW_ON_ERROR)."\n";
+    } catch (Throwable $exception) {
+        // Laravel's console exception handler may render an error with exit 0.
+        // Preserve the original causal exception and fail the prepare process.
+        do {
+            fwrite(STDERR, get_class($exception).': '.$exception->getMessage()."\n");
+            $exception = $exception->getPrevious();
+        } while ($exception !== null);
+        exit(1);
     }
-    $kernel = $app->make(Kernel::class);
-    $kernel->bootstrap();
-    $stacks = [];
-    foreach (['site.section', 'media.original', 'media.variant'] as $name) {
-        $stacks[$name] = app('router')->gatherRouteMiddleware(app('router')->getRoutes()->getByName($name));
-    }
-    echo json_encode(['identity' => $identity, 'paths' => $paths, 'global' => $kernel->getGlobalMiddleware(), 'routes' => $stacks], JSON_THROW_ON_ERROR)."\n";
     exit(0);
 }
 

@@ -1,0 +1,56 @@
+%% Import declarations only. No implied runtime calls, object instances or method invocations.
+flowchart LR
+    T1["Database/PublicationPostgresGrammar"]
+    T2["Domain/Admin/AdminMutationSnapshotBuffer"]
+    T3["Domain/Admin/AdminUndoContext"]
+    T4["Domain/Content/PublicSiteContext"]
+    T5["Domain/Media/MediaCapacityService"]
+    T6["Domain/Publication/PublicationReadContext"]
+    T7["Domain/Publication/PublicationService"]
+    T8["Filament/Auth/AdminAppAuthentication"]
+    T9["Filament/Auth/Login"]
+    T10["Filament/Auth/RequestPasswordReset"]
+    T11["Filament/Auth/ResetPassword"]
+    T12["Filament/Pages/Activity"]
+    T13["Filament/Pages/Analytics"]
+    T14["Filament/Pages/Dashboard"]
+    T15["Filament/Pages/General"]
+    T16["Filament/Pages/SitePages"]
+    T17["Filament/Resources/MediaAssets/MediaAssetResource"]
+    T18["Filament/Support/AccountMenuAction"]
+    T19["Filament/Support/AdminIcon"]
+    T20["Filament/Support/Controls/AdminControl"]
+    T21["Filament/Support/SiteNavigation"]
+    T22["Http/Middleware/DeferMatomoReporting"]
+    T23["Http/Middleware/SetAdminLocale"]
+    T24["Models/User"]
+    T25["Providers/AppServiceProvider"]
+    T26["Providers/Filament/AdminPanelProvider"]
+    T27["Support/AdminPasswordPolicy"]
+    T28["Support/LocalPreviewDatabaseGuard"]
+    T25 -->|import| T1
+    T25 -->|import| T2
+    T25 -->|import| T3
+    T25 -->|import| T4
+    T25 -->|import| T5
+    T25 -->|import| T6
+    T25 -->|import| T24
+    T25 -->|import| T27
+    T25 -->|import| T28
+    T26 -->|import| T7
+    T26 -->|import| T8
+    T26 -->|import| T9
+    T26 -->|import| T10
+    T26 -->|import| T11
+    T26 -->|import| T12
+    T26 -->|import| T13
+    T26 -->|import| T14
+    T26 -->|import| T15
+    T26 -->|import| T16
+    T26 -->|import| T17
+    T26 -->|import| T18
+    T26 -->|import| T19
+    T26 -->|import| T20
+    T26 -->|import| T21
+    T26 -->|import| T22
+    T26 -->|import| T23

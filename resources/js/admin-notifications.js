@@ -6,6 +6,7 @@ const SEEN_LIMIT = 48
 const shell = document.querySelector('[data-admin-header-notification]')
 
 if (shell) {
+    const content = shell.querySelector('[data-admin-header-notification-content]')
     const title = shell.querySelector('[data-admin-header-notification-title]')
     const separator = shell.querySelector('[data-admin-header-notification-separator]')
     const body = shell.querySelector('[data-admin-header-notification-body]')
@@ -52,6 +53,7 @@ if (shell) {
         shell.dataset.messageRevision = String(revision)
 
         if (! visible) {
+            content.removeAttribute('title')
             title.textContent = ''
             body.textContent = ''
             body.hidden = true
@@ -72,6 +74,9 @@ if (shell) {
         body.textContent = bodyText
         body.hidden = bodyText === ''
         separator.hidden = bodyText === ''
+
+        const fullMessage = bodyText === '' ? title.textContent : `${title.textContent}: ${bodyText}`
+        if (content.title !== fullMessage) content.title = fullMessage
 
         timer.textContent = `${secondsRemaining}s`
 

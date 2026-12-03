@@ -1,27 +1,35 @@
 <div
     x-ref="richColorPanel"
-    class="admin-rich-text-link-dropdown"
-    x-show="colorOpen"
-    x-cloak
+    class="admin-rich-text-popover"
+    popover="manual"
+    wire:ignore.self
     x-on:change.stop
-    x-bind:style="`top: ${colorTop}px; left: ${colorLeft}px`"
-    x-on:click.outside="colorOpen = false"
-    x-on:keydown.escape.stop.prevent="colorOpen = false"
+    x-on:click.outside="closeRichPanel('color')"
+    x-on:keydown.escape.stop.prevent="closeRichPanel('color')"
     role="group"
+    tabindex="-1"
     aria-label="{{ __('Text color') }}"
 >
-    <div class="admin-rich-text-link-dropdown__form">
-        <label class="admin-rich-text-link-dropdown__label">
-            {{ __('Text color') }}
-            <input type="color" x-model="colorValue" class="admin-rich-text-color-input" />
+    @include('filament.schemas.components.rich-text-popover-header', [
+        'title' => __('Text color'),
+        'closeAction' => "closeRichPanel('color')",
+        'removeAction' => 'color',
+    ])
+    <div class="admin-rich-text-color-picker">
+        <input
+            type="color"
+            x-model="colorValue"
+            x-on:change.stop="applyTextColor()"
+            class="admin-rich-text-color-picker__swatch"
+            aria-label="{{ __('Choose text color') }}"
+        />
+        <label class="admin-rich-text-popover__label admin-rich-text-color-picker__value">
+            {{ __('Hex color') }}
+            <input type="text" x-model="colorValue"
+                x-on:change.stop="applyTextColor()"
+                x-on:keydown.enter.prevent="applyTextColor()"
+                spellcheck="false" maxlength="7" placeholder="#333333"
+                class="admin-form-control" />
         </label>
-        <div class="admin-rich-text-link-dropdown__actions">
-            <button type="button" class="admin-rich-text-link-dropdown__button" x-on:click="applyTextColor(true)">
-                {{ __('Remove color') }}
-            </button>
-            <button type="button" class="admin-rich-text-link-dropdown__button admin-rich-text-link-dropdown__button--apply" x-on:click="applyTextColor()">
-                {{ __('Apply') }}
-            </button>
-        </div>
     </div>
 </div>

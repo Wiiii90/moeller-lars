@@ -1,19 +1,19 @@
 <?php
 
+use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
-use App\Models\SiteSection;
-use App\Models\AuditEvent;
 use App\Models\AdminNotification;
-use App\Domain\Content\SiteSectionEditorialService;
-use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Models\AuditEvent;
+use App\Models\SiteSection;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
 require_once __DIR__.'/PagesFixtures.php';
 
-it('suggests a public slug from a new page name without replacing manual edits', function (): void {
+it('generates a public slug at creation and preserves explicitly supplied slugs', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');
     Filament::setCurrentPanel('admin');
     Filament::bootCurrentPanel();
@@ -21,9 +21,13 @@ it('suggests a public slug from a new page name without replacing manual edits',
     $component = Livewire::test(SitePages::class)
         ->mountAction('addPage')
         ->set('mountedActions.0.data.name', 'Über meine Arbeiten')
-        ->assertSet('mountedActions.0.data.slug', 'uber-meine-arbeiten');
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
 
-    $component
+    expect(SiteSection::query()->where('title', 'Über meine Arbeiten')->sole()->slug)->toBe('uber-meine-arbeiten');
+
+    $component->mountAction('addPage')
+        ->set('mountedActions.0.data.name', 'Initially suggested title')
         ->set('mountedActions.0.data.slug', 'my-own-url')
         ->set('mountedActions.0.data.name', 'Anderer Titel')
         ->assertSet('mountedActions.0.data.slug', 'my-own-url')
@@ -33,7 +37,6 @@ it('suggests a public slug from a new page name without replacing manual edits',
     expect(SiteSection::query()->where('slug', 'my-own-url')->value('title'))->toBe('Anderer Titel');
 });
 
-
 it('keeps generated page slugs within the allowed length and syntax', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');
     Filament::setCurrentPanel('admin');
@@ -41,9 +44,11 @@ it('keeps generated page slugs within the allowed length and syntax', function (
 
     $component = Livewire::test(SitePages::class)
         ->mountAction('addPage')
-        ->set('mountedActions.0.data.name', str_repeat('Long Page ', 15));
+        ->set('mountedActions.0.data.name', str_repeat('Long Page ', 15))
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
 
-    $slug = $component->get('mountedActions.0.data.slug');
+    $slug = SiteSection::query()->where('title', trim(str_repeat('Long Page ', 15)))->sole()->slug;
     expect($slug)->toBeString()
         ->and(strlen($slug))->toBeLessThanOrEqual(80)
         ->and($slug)->toMatch('/^[a-z0-9]+(?:-[a-z0-9]+)*$/');
@@ -51,10 +56,12 @@ it('keeps generated page slugs within the allowed length and syntax', function (
 
 it('rejects a duplicate creation slug without creating partial page configuration and allows correction', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');
-    Filament::setCurrentPanel('admin'); Filament::bootCurrentPanel();
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
     app(SiteSectionEditorialService::class)->createCustomPage('Existing', 'duplicate-creation');
     app(AdminActivityNotificationContext::class)->discard();
-    $before = AuditEvent::query()->count(); $count = SiteSection::query()->count();
+    $before = AuditEvent::query()->count();
+    $count = SiteSection::query()->count();
     $component = Livewire::test(SitePages::class)->mountAction('addPage')
         ->set('mountedActions.0.data.name', 'New Page')->set('mountedActions.0.data.slug', 'duplicate-creation')
         ->callMountedAction()->assertHasFormErrors(['slug'])->assertNotDispatched('admin-header-notification');
@@ -65,7 +72,6 @@ it('rejects a duplicate creation slug without creating partial page configuratio
         ->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
 });
-
 
 it('creates Pages as drafts by default and publishes each supported type when configured', function (): void {
     $this->actingAs(pagesTestAdmin(), 'web');

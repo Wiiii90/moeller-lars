@@ -2,58 +2,159 @@
 
 namespace App\Domain\Content;
 
+use Ramsey\Uuid\Uuid;
+
 /**
- * Canonicalizes historical Custom Page payloads when they cross an explicit
- * migration/restore boundary. Normal editorial/runtime code must only consume
- * the canonical schema and must not call this helper.
+ * Converts historical component payloads at database migration and checkpoint
+ * restore boundaries. Live application code only consumes the current shape.
  */
 final class HistoricalCustomPageBlockCanonicalizer
 {
-    public static function canonicalize(mixed $blocks): mixed
+    public static function canonicalize(mixed $blocks, ?callable $isVideoMedia = null, string $path = 'root'): mixed
     {
         if (! is_array($blocks) || ! array_is_list($blocks)) {
             return $blocks;
         }
 
-        return array_map(static function (mixed $block): mixed {
+        // Keep historical stable-ID seed strings across the visible Layout rename:
+        // previously materialized checkpoints may already reference these IDs.
+        $normalized = [];
+        foreach ($blocks as $blockIndex => $block) {
             if (! is_array($block)) {
-                return $block;
+                $normalized[] = $block;
+
+                continue;
             }
 
-            if (($block['type'] ?? null) === 'list') {
-                $block['items'] = self::canonicalizeListItems($block['items'] ?? null);
+            $identity = $path.'.'.$blockIndex;
+            if (($block['type'] ?? null) === 'grid') {
+                $block['type'] = 'layout';
+                $block['layout_mode'] = 'rows';
+            }
+
+            if (($block['type'] ?? null) === 'divider') {
+                $layoutId = self::stableId('divider-grid', $identity);
+                $areaId = self::stableId('divider-area', $identity);
+                $layout = [
+                    'type' => 'layout',
+                    'layout_mode' => 'rows',
+                    'published' => ($block['published'] ?? true) === true,
+                    'id' => $layoutId,
+                    'columns' => 1,
+                    'rows' => 1,
+                    'gap' => 'none',
+                    'areas' => [['id' => $areaId, 'border' => $block['variant'] ?? 'thin']],
+                ];
+                if (is_string($block['layout_area_id'] ?? null)) {
+                    $layout['layout_area_id'] = $block['layout_area_id'];
+                }
+                $normalized[] = $layout;
+
+                continue;
+            }
+
+            if (($block['type'] ?? null) === 'image'
+                && is_numeric($block['media_asset_id'] ?? null)
+                && $isVideoMedia !== null
+                && $isVideoMedia((int) $block['media_asset_id'])) {
+                $block['type'] = 'video';
+            }
+
+            if (in_array($block['type'] ?? null, ['image', 'video'], true)
+                && is_array($block['children'] ?? null) && $block['children'] !== []) {
+                $children = self::canonicalize($block['children'], $isVideoMedia, $identity.'.children');
+                $mediaRight = ($block['image_alignment'] ?? 'left') === 'right';
+                $imageArea = self::stableId('media-image', $identity);
+                $copyArea = self::stableId('media-copy', $identity);
+                $layout = [
+                    'type' => 'layout',
+                    'layout_mode' => 'rows',
+                    'published' => ($block['published'] ?? true) === true,
+                    'id' => self::stableId('media-grid', $identity),
+                    'columns' => 2,
+                    'column_layout' => $mediaRight ? 'left-wide' : 'right-wide',
+                    'rows' => 1,
+                    'gap' => 'medium',
+                    'areas' => [
+                        ['id' => $mediaRight ? $copyArea : $imageArea, 'border' => 'none'],
+                        ['id' => $mediaRight ? $imageArea : $copyArea, 'border' => 'none'],
+                    ],
+                ];
+                if (is_string($block['layout_area_id'] ?? null)) {
+                    $layout['layout_area_id'] = $block['layout_area_id'];
+                }
+                if (isset($block['layout_divider_before'])) {
+                    $layout['layout_divider_before'] = $block['layout_divider_before'];
+                    unset($block['layout_divider_before']);
+                }
+                unset($block['children'], $block['layout_area_id']);
+                $block['layout_area_id'] = $imageArea;
+                $normalized[] = $layout;
+                $normalized[] = $block;
+                foreach ($children as $child) {
+                    $child['layout_area_id'] = $copyArea;
+                    $normalized[] = $child;
+                }
+
+                continue;
+            }
+            // Empty historical children do not become a separate layout.
+            if (in_array($block['type'] ?? null, ['image', 'video'], true)) {
+                unset($block['children']);
             }
 
             if (($block['type'] ?? null) === 'contact') {
                 $block = self::canonicalizeContact($block);
             }
 
-            return $block;
-        }, $blocks);
-    }
-
-    private static function canonicalizeListItems(mixed $items): mixed
-    {
-        if (! is_array($items) || ! array_is_list($items)) {
-            return $items;
+            $normalized[] = $block;
         }
 
-        return array_map(static function (mixed $item): mixed {
-            if (! is_array($item)) {
-                return $item;
-            }
-
-            if (! array_key_exists('published', $item) && array_key_exists('visible', $item)) {
-                $item['published'] = $item['visible'] === true;
-            }
-            unset($item['visible']);
-
-            return $item;
-        }, $items);
+        return $normalized;
     }
 
     /**
-     * @param  array<string, mixed>  $block
+     * Assign missing identities only at the historical import boundary.
+     * The old documents cannot express identity across reordered versions.
+     * A deterministic seed makes identical legacy Working/Committed documents
+     * and repeated restores agree without changing already persisted IDs.
+     */
+    public static function withComponentIds(mixed $blocks, int $settingsId): mixed
+    {
+        if (! is_array($blocks) || ! array_is_list($blocks)) {
+            throw new \RuntimeException("Invalid component document in Custom Page settings {$settingsId}.");
+        }
+
+        $seen = [];
+        foreach ($blocks as $index => &$block) {
+            if (! is_array($block)) {
+                throw new \RuntimeException("Invalid component {$index} in Custom Page settings {$settingsId}.");
+            }
+            $id = $block['id'] ?? (string) Uuid::uuid5(
+                Uuid::NAMESPACE_URL,
+                'moeller-lars/custom-page-settings/'.$settingsId.'/legacy-component/'.$index.'/'.($block['type'] ?? ''),
+            );
+            if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id) || isset($seen[$id])) {
+                throw new \RuntimeException("Invalid or duplicate component identity at {$settingsId}:{$index}.");
+            }
+            $seen[$id] = true;
+            $block['id'] = $id;
+        }
+        unset($block);
+
+        return $blocks;
+    }
+
+    /**
+     * Stable IDs must survive repeat migration and checkpoint restore for the
+     * same historical page. Paths distinguish multiple identical components.
+     */
+    private static function stableId(string $kind, string $path): string
+    {
+        return $kind.'-'.substr(hash('sha256', $path), 0, 24);
+    }
+
+    /** @param array<string, mixed> $block
      * @return array<string, mixed>
      */
     private static function canonicalizeContact(array $block): array
@@ -65,37 +166,15 @@ final class HistoricalCustomPageBlockCanonicalizer
                 is_array($block['social_platforms'] ?? null) ? $block['social_platforms'] : [],
                 static fn (mixed $platform): bool => is_string($platform),
             )));
-            $statusText = is_string($block['status_text'] ?? null) ? trim($block['status_text']) : null;
-            if ($statusText === '') {
-                $statusText = null;
-            }
-
             $block['children'] = [
-                [
-                    'type' => 'public_email',
-                    'published' => (bool) ($block['show_email'] ?? true),
-                ],
-                [
-                    'type' => 'social_links',
-                    'published' => true,
-                    'social_platforms' => $platforms,
-                ],
-                [
-                    'type' => 'contact_form',
-                    'published' => (bool) ($block['show_form'] ?? true) && $formState !== 'hidden',
-                    'form_state' => $formState === 'under_construction' ? 'under_construction' : 'enabled',
-                    'status_text' => $statusText,
-                ],
+                ['type' => 'public_email', 'published' => (bool) ($block['show_email'] ?? true)],
+                ['type' => 'social_links', 'published' => true, 'social_platforms' => $platforms],
+                ['type' => 'contact_form', 'published' => (bool) ($block['show_form'] ?? true) && $formState !== 'hidden'],
             ];
         }
 
-        unset(
-            $block['show_email'],
-            $block['show_form'],
-            $block['form_state'],
-            $block['social_platforms'],
-            $block['status_text'],
-        );
+        unset($block['show_email'], $block['show_form'], $block['form_state'],
+            $block['social_platforms'], $block['status_text']);
 
         return $block;
     }

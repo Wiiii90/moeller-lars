@@ -31,19 +31,17 @@ it('maps verified photo data into standard IPTC/XMP tags without inventing optio
         'XMP-dc:Rights' => '© Photo Agency',
         'XMP-xmpRights:UsageTerms' => 'Reproduction by permission',
         'XMP-plus:LicensorURL' => 'https://example.org/licensing',
+        'XMP-plus:DataMining' => 'Prohibited except for search engine indexing',
     ]);
 });
 
-it('omits default artwork copyright from externally attributed photos and does not reserve data mining without authorization', function (): void {
+it('omits default artwork copyright from externally attributed photos while preserving the site-wide mining reservation', function (): void {
     $asset = metadataTestAsset([
         'file_rights_holder' => 'Photo Agency',
         'copyright_notice_mode' => MediaAsset::COPYRIGHT_NONE,
     ]);
     $writer = new MediaIptcXmpWriter(new MediaRightsProjection);
     expect($writer->tagsForAsset($asset))->toBe([
-        'XMP-plus:CopyrightOwnerName' => 'Photo Agency',
-    ]);
-    expect($writer->tagsForAsset($asset, true))->toBe([
         'XMP-plus:CopyrightOwnerName' => 'Photo Agency',
         'XMP-plus:DataMining' => 'Prohibited except for search engine indexing',
     ]);

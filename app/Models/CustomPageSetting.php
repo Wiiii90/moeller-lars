@@ -2,31 +2,57 @@
 
 namespace App\Models;
 
-use App\Domain\Content\SafeLinkPolicy;
+use App\Domain\Content\CustomPageComponentPageService;
+use App\Domain\Content\CustomPageEmbeddedContent;
+use App\Domain\Content\DividerVariant;
+use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
-use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SocialLinks;
+use App\Domain\Media\MediaPreviewVariant;
+use App\Domain\Media\MediaTypePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['blocks'])]
+#[Fillable(['blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
 #[Guarded(['id', 'site_section_id'])]
 final class CustomPageSetting extends Model
 {
     public const COMPONENT_TYPES = [
         'image',
+        'video',
         'text',
-        'list',
-        'divider',
+        'layout',
+        'empty_space',
+        'gallery',
+        'hero_artworks',
+        'exhibitions',
+        'blog',
         'contact',
         'legal_disclaimer',
     ];
 
-    /** One shared allowlist for Image children in persistence, editing and sorting. */
-    public const IMAGE_CHILD_TYPES = ['text', 'list', 'divider', 'contact', 'legal_disclaimer'];
+    /** Media kinds share the same canonical asset lifecycle. */
+    public const MEDIA_COMPONENT_TYPES = ['image', 'video'];
+
+    public const EMBEDDED_COMPONENT_TYPES = ['gallery', 'hero_artworks', 'exhibitions', 'blog'];
+
+    public const DEFAULT_SPACE_HEIGHT = 80;
+
+    public const DEFAULT_SPACE_UNIT = 'px';
+
+    public const SPACE_HEIGHT_LIMITS = ['px' => 2000, 'vh' => 100];
+
+    public const LAYOUT_GAPS = ['none', 'small', 'medium', 'large'];
+
+    public const LAYOUT_COLUMN_LAYOUTS = ['equal', 'left-wide', 'right-wide'];
+
+    public const LAYOUT_MODES = ['rows', 'columns'];
 
     public const IMAGE_ALIGNMENTS = ['left', 'center', 'right'];
 
@@ -36,7 +62,7 @@ final class CustomPageSetting extends Model
         'contact_form',
     ];
 
-    public const DIVIDER_VARIANTS = \App\Domain\Content\DividerVariant::VALUES;
+    public const DIVIDER_VARIANTS = DividerVariant::VALUES;
 
     public const DEFAULT_IMAGE_SCALE_PERCENT = 100;
 
@@ -46,7 +72,7 @@ final class CustomPageSetting extends Model
 
     protected function casts(): array
     {
-        return ['blocks' => 'array'];
+        return ['blocks' => 'array', 'component_heading_enabled' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -63,6 +89,12 @@ final class CustomPageSetting extends Model
         return $this->belongsTo(SiteSection::class);
     }
 
+    /** @return HasMany<CustomPageModule, $this> */
+    public function modules(): HasMany
+    {
+        return $this->hasMany(CustomPageModule::class);
+    }
+
     public function assertReadyForPublic(): void
     {
         $this->validateBlocks(requirePublicMedia: true);
@@ -74,12 +106,282 @@ final class CustomPageSetting extends Model
         $this->validateBlocks(requirePublicMedia: false);
     }
 
+    /** Per-Custom-Page defaults, independent from Page Heading in General. */
+    public function componentHeadingDefault(): bool
+    {
+        return (bool) $this->getAttribute('component_heading_enabled');
+    }
+
+    public function componentHeadingAlignment(): string
+    {
+        $value = $this->getAttribute('component_heading_alignment');
+
+        return is_string($value) && in_array($value, ['left', 'center', 'right'], true)
+            ? $value : 'left';
+    }
+
+    public function componentHeadingDivider(): string
+    {
+        $value = $this->getAttribute('component_heading_divider');
+
+        return is_string($value) && in_array($value, ['none', ...self::DIVIDER_VARIANTS], true)
+            ? $value : 'none';
+    }
+
+    /** Per-component heading style inherits its Custom Page defaults until
+     * an explicit block-level override exists.
+     *
+     * @param  array<string,mixed>  $block
+     */
+    public function componentHeadingAlignmentFor(array $block): string
+    {
+        // Inherited components must not retain an old partial style override.
+        if ($this->componentHeadingOverride($block) !== true) {
+            return $this->componentHeadingAlignment();
+        }
+
+        $value = $block['heading_alignment'] ?? null;
+
+        return is_string($value) && array_key_exists($value, SitePageHeading::ALIGNMENTS)
+            ? $value : $this->componentHeadingAlignment();
+    }
+
+    /** @param array<string,mixed> $block */
+    public function componentHeadingDividerFor(array $block): string
+    {
+        if ($this->componentHeadingOverride($block) !== true) {
+            return $this->componentHeadingDivider();
+        }
+
+        $value = $block['heading_divider'] ?? null;
+
+        return is_string($value) && array_key_exists($value, SitePageHeading::DIVIDERS)
+            ? $value : $this->componentHeadingDivider();
+    }
+
+    /** Legacy mode values are read once and normalized to the existing
+     * nullable heading_enabled override. No new heading mode is authored.
+     */
+    public function componentHeadingOverride(array $block): ?bool
+    {
+        return match ($block['heading_mode'] ?? null) {
+            'inherit' => null,
+            'show' => true,
+            'hide' => false,
+            default => array_key_exists('heading_enabled', $block)
+                ? (bool) $block['heading_enabled']
+                : ((($block['type'] ?? null) === 'contact' || filled($block['title'] ?? null)) ? true : null),
+        };
+    }
+
+    public function componentHeadingVisible(array $block): bool
+    {
+        return ($block['type'] ?? null) !== 'empty_space'
+            && ($this->componentHeadingOverride($block) ?? $this->componentHeadingDefault());
+    }
+
+    public function componentHeadingText(array $block): string
+    {
+        $name = trim((string) ($block['name'] ?? ''));
+        if ($name === '') {
+            // Read-only compatibility until the next canonical save moves this
+            // historic title into the existing Name field.
+            $name = trim((string) ($block['title'] ?? ''));
+        }
+        if ($name !== '') {
+            return $name;
+        }
+
+        return match ($block['type'] ?? null) {
+            'text' => 'Rich Text',
+            'hero_artworks' => 'Hero Artworks',
+            'legal_disclaimer' => 'Legal Disclaimer',
+            default => ucwords(str_replace('_', ' ', (string) ($block['type'] ?? 'Component'))),
+        };
+    }
+
     /** @return list<array<string, mixed>> */
     public function components(): array
     {
         $blocks = $this->getAttribute('blocks');
 
         return is_array($blocks) && array_is_list($blocks) ? $blocks : [];
+    }
+
+    /** @return list<int> The existing component document owns embedded page identities. */
+    public function componentPageIds(): array
+    {
+        $ids = [];
+        foreach ($this->components() as $block) {
+            if (in_array($block['type'] ?? null, self::EMBEDDED_COMPONENT_TYPES, true)
+                && is_numeric($block['page_id'] ?? null)) {
+                $ids[] = (int) $block['page_id'];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Existing broken references may be retained or unpublished for cleanup.
+     * Never create a new broken reference or turn a hidden one back on.
+     *
+     * @param  array<string,mixed>  $block
+     */
+    public function canRetainUnavailableComponent(array $block): bool
+    {
+        $id = $block['id'] ?? null;
+        if (! $this->exists || ! is_string($id)) {
+            return false;
+        }
+        $original = $this->getOriginal('blocks');
+        foreach (is_array($original) ? $original : [] as $previous) {
+            if (is_array($previous)
+                && ($previous['id'] ?? null) === $id
+                && ($previous['type'] ?? null) === ($block['type'] ?? null)
+                && ($previous['page_id'] ?? null) === ($block['page_id'] ?? null)
+                && ($previous['module_id'] ?? null) === ($block['module_id'] ?? null)) {
+                return ! self::componentPublished($block) || self::componentPublished($previous);
+            }
+        }
+
+        return false;
+    }
+
+    /** Resolve a persistent component identity in the current ordered document. */
+    public function componentIndex(string $id): ?int
+    {
+        foreach ($this->components() as $index => $block) {
+            if (($block['id'] ?? null) === $id) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Project stored content into layout areas without duplicating data ownership.
+     * Each projected block retains its root index for the existing Preview anchors.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @return list<array<string, mixed>>
+     */
+    public static function layoutProjection(array $blocks): array
+    {
+        $areas = [];
+        foreach ($blocks as $block) {
+            if (($block['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            foreach ($block['areas'] ?? [] as $area) {
+                if (is_array($area) && is_string($area['id'] ?? null)) {
+                    // Nested Blade includes may receive an already-projected
+                    // Layout. Preserve its descendants instead of replacing
+                    // those assigned blocks with an empty cell.
+                    $areas[$area['id']] = is_array($area['blocks'] ?? null)
+                        ? $area['blocks']
+                        : [];
+                }
+            }
+        }
+
+        $roots = [];
+        foreach ($blocks as $index => $block) {
+            $block['_root_index'] ??= $index;
+            $areaId = $block['layout_area_id'] ?? null;
+            if (is_string($areaId) && array_key_exists($areaId, $areas)) {
+                $areas[$areaId][] = $block;
+            } else {
+                $roots[] = $block;
+            }
+        }
+
+        $expand = static function (array $block) use (&$expand, $areas): array {
+            if (($block['type'] ?? null) !== 'layout') {
+                return $block;
+            }
+            $block['areas'] = array_map(static fn (array $area): array => [
+                ...$area,
+                'blocks' => array_map($expand, $areas[$area['id']] ?? []),
+            ], $block['areas']);
+
+            return $block;
+        };
+
+        return array_map($expand, $roots);
+    }
+
+    /**
+     * Author new layout areas in the existing component document. Resizing
+     * reuses every surviving stable cell ID; deleting a referenced cell is
+     * rejected by document validation.
+     *
+     * @param  array<string, mixed>|null  $existing
+     * @return array<string, mixed>
+     */
+    public static function layoutBlock(bool $published, int $columns = 2, int $rows = 1, string $gap = 'medium', ?array $existing = null, string $columnLayout = 'equal', string $layoutMode = 'rows', ?array $columnWidths = null, ?string $name = null): array
+    {
+        if ($columns < 1 || $columns > 4 || $rows < 1 || $rows > 12
+            || ! in_array($gap, self::LAYOUT_GAPS, true)
+            || ! in_array($columnLayout, self::LAYOUT_COLUMN_LAYOUTS, true)
+            || ! in_array($layoutMode, self::LAYOUT_MODES, true)
+            || ($layoutMode === 'columns' && $rows !== 1)) {
+            throw ValidationException::withMessages(['columns' => 'Choose one to four columns and one to twelve rows.']);
+        }
+
+        $widths = $columnWidths === null
+            ? ($existing !== null && (int) ($existing['columns'] ?? 0) === $columns
+                ? LayoutColumnWidths::forBlock($existing)
+                : LayoutColumnWidths::forBlock(['columns' => $columns, 'column_layout' => $columnLayout]))
+            : LayoutColumnWidths::validated($columnWidths, $columns);
+        $label = trim($name ?? (string) ($existing['name'] ?? ''));
+        if (mb_strlen($label) > 160) {
+            throw ValidationException::withMessages(['name' => 'Layout name must not exceed 160 characters.']);
+        }
+
+        $count = $columns * $rows;
+        $areas = array_slice(is_array($existing['areas'] ?? null) ? $existing['areas'] : [], 0, $count);
+        while (count($areas) < $count) {
+            $areas[] = ['id' => (string) Str::uuid(), 'border' => 'none'];
+        }
+
+        return [
+            'type' => 'layout',
+            'published' => $published,
+            'id' => $existing['id'] ?? (string) Str::uuid(),
+            'columns' => $columns,
+            'layout_mode' => $layoutMode,
+            'rows' => $rows,
+            'gap' => $gap,
+            'column_layout' => $columns === 2 ? $columnLayout : 'equal',
+            'column_widths' => $widths,
+            // An empty string explicitly clears a previously named Layout.
+            'name' => $label,
+            'areas' => $areas,
+        ];
+    }
+
+    /** Names are editor labels. Existing unnamed Layouts keep an unambiguous numbered fallback. */
+    public static function layoutLabel(array $layout, array $blocks): string
+    {
+        $name = trim((string) ($layout['name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        $number = 0;
+        foreach ($blocks as $block) {
+            if (($block['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            $number++;
+            if (($block['id'] ?? null) === ($layout['id'] ?? null)) {
+                return 'Layout '.$number;
+            }
+        }
+
+        return 'Layout';
     }
 
     /** A missing or malformed historical value must never break public layout. */
@@ -105,46 +407,156 @@ final class CustomPageSetting extends Model
         return ($block['video_controls_enabled'] ?? true) !== false;
     }
 
+    /** @return array{height:int,unit:string} */
+    public static function emptySpaceDimensions(array $block): array
+    {
+        $unit = array_key_exists('unit', $block) ? $block['unit'] : self::DEFAULT_SPACE_UNIT;
+        if (! is_string($unit) || ! array_key_exists($unit, self::SPACE_HEIGHT_LIMITS)) {
+            throw ValidationException::withMessages(['unit' => 'Choose px or vh.']);
+        }
+
+        $raw = array_key_exists('height', $block) ? $block['height'] : self::DEFAULT_SPACE_HEIGHT;
+        // Filament numeric fields dehydrate to floats, including whole numbers.
+        // Accept an integral finite float only within range before casting.
+        $maximum = self::SPACE_HEIGHT_LIMITS[$unit];
+        if (is_float($raw) && is_finite($raw) && floor($raw) === $raw
+            && $raw >= 1 && $raw <= $maximum) {
+            $raw = (int) $raw;
+        }
+        $height = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => [
+                'min_range' => 1,
+                'max_range' => $maximum,
+            ]]) : false;
+        if ($height === false) {
+            throw ValidationException::withMessages(['height' => self::emptySpaceHeightMessage($unit)]);
+        }
+
+        return ['height' => $height, 'unit' => $unit];
+    }
+
+    public static function emptySpaceHeightMessage(string $unit): string
+    {
+        $unit = array_key_exists($unit, self::SPACE_HEIGHT_LIMITS) ? $unit : self::DEFAULT_SPACE_UNIT;
+
+        return 'Height must be a whole number from 1 to '.self::SPACE_HEIGHT_LIMITS[$unit].' '.$unit.'.';
+    }
+
     public static function componentPublished(array $block): bool
     {
         return ($block['published'] ?? true) === true;
     }
 
-    public static function listItemPublished(array $item): bool
+    /**
+     * Published components use the same presentation rule in Preview and LIVE.
+     * Only the protected Stage editor may expose its unsaved target and an
+     * enclosing Layout, without changing stored publication state.
+     *
+     * @param  array<string,mixed>  $block  Projected component
+     */
+    public static function componentVisibleInPresentation(array $block, ?int $editorDraftIndex = null): bool
     {
-        return ($item['published'] ?? true) === true;
+        if (self::componentPublished($block)) {
+            return true;
+        }
+
+        return $editorDraftIndex !== null && self::containsEditorDraft($block, $editorDraftIndex);
     }
 
-    /** Read old Date / Organisation / Location fields as one Context. */
-    public static function listItemContext(array $item): ?string
+    /**
+     * Traverse the same projected visibility boundary as the public renderer.
+     * An unpublished Layout suppresses its entire subtree unless the protected
+     * Stage is explicitly presenting the selected draft.
+     *
+     * @param  list<array<string,mixed>>  $blocks
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public static function visibleComponents(array $blocks, ?int $editorDraftIndex = null): \Generator
     {
-        $value = $item['context'] ?? null;
-        if (is_string($value) && trim($value) !== '') {
-            return trim($value);
+        yield from self::visibleProjectedComponents(self::layoutProjection($blocks), $editorDraftIndex);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $nodes
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private static function visibleProjectedComponents(array $nodes, ?int $editorDraftIndex): \Generator
+    {
+        foreach ($nodes as $node) {
+            if (! self::componentVisibleInPresentation($node, $editorDraftIndex)) {
+                continue;
+            }
+            yield $node;
+            if (($node['type'] ?? null) === 'layout') {
+                foreach ($node['areas'] ?? [] as $area) {
+                    yield from self::visibleProjectedComponents($area['blocks'] ?? [], $editorDraftIndex);
+                }
+            }
         }
-        $parts = [];
-        foreach (['date', 'meta', 'location'] as $key) {
-            $part = $item[$key] ?? null;
-            if (is_string($part) && trim($part) !== '') {
-                $parts[] = trim($part);
+    }
+
+    /** @param array<string,mixed> $block */
+    private static function containsEditorDraft(array $block, int $index): bool
+    {
+        if (($block['_root_index'] ?? null) === $index) {
+            return true;
+        }
+
+        if (($block['type'] ?? null) !== 'layout') {
+            return false;
+        }
+
+        foreach ($block['areas'] ?? [] as $area) {
+            if (! is_array($area)) {
+                continue;
+            }
+
+            foreach ($area['blocks'] ?? [] as $child) {
+                if (is_array($child) && self::containsEditorDraft($child, $index)) {
+                    return true;
+                }
             }
         }
 
-        return $parts === [] ? null : implode(' · ', $parts);
+        return false;
     }
 
-    /** Preserve existing optional links as part of Details when migrating. */
-    public static function listItemDetails(array $item): ?string
+    /**
+     * A Layout cannot be removed while it still owns page components.
+     * Supply the remaining component sequence for an exact deletion check.
+     *
+     * @param  list<mixed>  $remaining
+     */
+    public static function canDeleteComponent(array $component, array $remaining = []): bool
     {
-        $body = is_string($item['body'] ?? null) ? trim($item['body']) : '';
-        $url = is_string($item['url'] ?? null) ? trim($item['url']) : '';
-        if ($url !== '' && filter_var($url, FILTER_VALIDATE_URL)
-            && in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
-            $link = '[More information]('.str_replace(['(', ')'], ['%28', '%29'], $url).')';
-            $body = $body !== '' ? $body."\n\n".$link : $link;
+        if (self::componentPublished($component)) {
+            return false;
+        }
+        if (($component['type'] ?? null) !== 'layout') {
+            return true;
         }
 
-        return $body === '' ? null : $body;
+        $areaIds = array_column($component['areas'] ?? [], 'id');
+        foreach ($remaining as $other) {
+            if (is_array($other) && in_array($other['layout_area_id'] ?? null, $areaIds, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Reused by Home and Custom Page mutation owners, including bulk actions. */
+    public static function assertComponentDeletable(array $component, array $remaining = []): void
+    {
+        if (self::componentPublished($component)) {
+            throw ValidationException::withMessages(['component' => 'Unpublish the component before deleting it.']);
+        }
+        if (! self::canDeleteComponent($component, $remaining)) {
+            throw ValidationException::withMessages([
+                'component' => 'Move or delete the components inside this Layout before deleting the Layout.',
+            ]);
+        }
     }
 
     public static function contactChildPublished(array $child): bool
@@ -181,47 +593,173 @@ final class CustomPageSetting extends Model
                 continue;
             }
 
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                && $this->canRetainUnavailableComponent($block)
+                && app(CustomPageComponentPageService::class)->resolve($this, $block, required: false) === null) {
+                // Keep the complete historical payload intact until the
+                // editor explicitly removes it. No implicit migration or
+                // loss of the old source/module identifiers.
+                $normalized[] = $block;
+
+                continue;
+            }
+
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                && isset($block['module_id']) && ! isset($block['page_id'])) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'An older local module must be moved to a real child Page before editing.',
+                ]);
+            }
+
             $published = self::componentPublished($block);
-            $normalized[] = match ($type) {
-                'image' => [
-                    'type' => 'image',
+            $canonical = match ($type) {
+                'image', 'video' => [
+                    'type' => $type,
                     'published' => $published,
                     'media_asset_id' => is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null,
                     'image_decorative' => (bool) ($block['image_decorative'] ?? false),
                     ...($this->validatedImageAlignment($block) !== 'left' ? ['image_alignment' => $this->validatedImageAlignment($block)] : []),
-                    ...(self::videoControls($block) ? [] : ['video_controls_enabled' => false]),
+                    ...($type === 'video' && ! self::videoControls($block) ? ['video_controls_enabled' => false] : []),
                     ...$this->normalizedImageScale($block),
-                    ...$this->normalizedImageChildren($block),
+                ],
+                'layout' => [
+                    'type' => 'layout',
+                    'published' => $published,
+                    'id' => $block['id'] ?? null,
+                    'columns' => $block['columns'] ?? 2,
+                    'layout_mode' => $block['layout_mode'] ?? 'rows',
+                    'rows' => $block['rows'] ?? 1,
+                    'gap' => $block['gap'] ?? 'medium',
+                    'column_layout' => $block['column_layout'] ?? 'equal',
+                    ...(array_key_exists('column_widths', $block) ? ['column_widths' => $block['column_widths']] : []),
+                    ...($this->nullableTrimmedString($block['name'] ?? null) !== null
+                        ? ['name' => $this->nullableTrimmedString($block['name'] ?? null)] : []),
+                    'areas' => $this->normalizedLayoutAreas($block),
+                ],
+                'gallery' => [
+                    'type' => 'gallery',
+                    'published' => $published,
+                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
+                ],
+                'hero_artworks', 'exhibitions', 'blog' => [
+                    'type' => $type,
+                    'published' => $published,
+                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
                 ],
                 'text' => [
                     'type' => 'text',
                     'published' => $published,
-                    'title' => $this->nullableTrimmedString($block['title'] ?? null),
+                    ...($this->componentHeadingOverride($block) !== null
+                        ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'body' => $block['body'] ?? null,
-                ],
-                'list' => [
-                    'type' => 'list',
-                    'published' => $published,
-                    'title' => $this->nullableTrimmedString($block['title'] ?? null),
-                    'media_asset_id' => is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null,
-                    'items' => $this->normalizeListItems($block['items'] ?? []),
-                ],
-                'divider' => [
-                    'type' => 'divider',
-                    'published' => $published,
-                    'variant' => in_array($block['variant'] ?? null, self::DIVIDER_VARIANTS, true) ? $block['variant'] : 'thin',
                 ],
                 'contact' => [
                     'type' => 'contact',
                     'published' => $published,
-                    'title' => $this->nullableTrimmedString($block['title'] ?? null),
+                    ...($this->componentHeadingOverride($block) !== null
+                        ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'children' => $this->normalizeContactChildren($block),
                 ],
+                'empty_space' => ['type' => 'empty_space', 'published' => $published, ...self::emptySpaceDimensions($block)],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
+                if (! in_array($type, ['text', 'contact'], true)
+                    && $this->componentHeadingOverride($block) !== null) {
+                    $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
+                }
+                foreach (['heading_alignment', 'heading_divider'] as $field) {
+                    if (array_key_exists($field, $block)) {
+                        $canonical[$field] = $block[$field];
+                    }
+                }
+            }
+            if ($type !== 'layout') {
+                $name = $this->nullableTrimmedString($block['name'] ?? null);
+                if ($name === null) {
+                    // Preserve historical titles when retiring the redundant
+                    // Heading text control; future edits use Name exclusively.
+                    $name = $this->nullableTrimmedString($block['title'] ?? null);
+                }
+                if ($name !== null) {
+                    $canonical['name'] = $name;
+                }
+            }
+            if (array_key_exists('layout_area_id', $block) && $block['layout_area_id'] !== null) {
+                $canonical['layout_area_id'] = $block['layout_area_id'];
+            }
+            if (array_key_exists('layout_divider_before', $block) && $block['layout_divider_before'] !== null) {
+                $canonical['layout_divider_before'] = $block['layout_divider_before'];
+            }
+            // Layouts already own a persistent identity. All other components
+            // receive one on creation, never on a read or a reorder.
+            $canonical['id'] = $block['id'] ?? ($type === 'layout' ? null : (string) Str::uuid());
+            $normalized[] = $canonical;
         }
 
         return $normalized;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function normalizedLayoutAreas(array $layout): array
+    {
+        $areas = $layout['areas'] ?? [];
+        if (! is_array($areas) || ! array_is_list($areas)) {
+            throw ValidationException::withMessages(['blocks' => 'Layout areas must be an ordered list.']);
+        }
+
+        return array_map(static function (mixed $area): array {
+            if (! is_array($area)) {
+                throw ValidationException::withMessages(['blocks' => 'Layout cells must be structured data.']);
+            }
+
+            return ['id' => $area['id'] ?? null, 'border' => $area['border'] ?? 'none'];
+        }, $areas);
+    }
+
+    private function validateLayoutComponent(array $block): void
+    {
+        $id = $block['id'] ?? null;
+        $columns = $block['columns'] ?? null;
+        $rows = $block['rows'] ?? null;
+        $gap = $block['gap'] ?? null;
+        $columnLayout = $block['column_layout'] ?? 'equal';
+        $layoutMode = $block['layout_mode'] ?? 'rows';
+        if (array_key_exists('column_widths', $block)) {
+            LayoutColumnWidths::validated($block['column_widths'], (int) $columns);
+        }
+        if (isset($block['name'])
+            && (! is_string($block['name']) || mb_strlen($block['name']) > 160)) {
+            throw ValidationException::withMessages(['blocks' => 'Layout name is invalid.']);
+        }
+        if (! in_array($layoutMode, self::LAYOUT_MODES, true)
+            || ($layoutMode === 'columns' && $rows !== 1)
+            || ! in_array($columnLayout, self::LAYOUT_COLUMN_LAYOUTS, true)
+            || ($columns !== 2 && $columnLayout !== 'equal')) {
+            throw ValidationException::withMessages(['blocks' => 'Layout column proportions are invalid.']);
+        }
+        if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id)
+            || ! is_int($columns) || $columns < 1 || $columns > 4
+            || ! is_int($rows) || $rows < 1 || $rows > 12
+            || ! in_array($gap, self::LAYOUT_GAPS, true)) {
+            throw ValidationException::withMessages(['blocks' => 'Layout configuration is invalid.']);
+        }
+
+        $areas = $block['areas'] ?? null;
+        if (! is_array($areas) || ! array_is_list($areas) || count($areas) !== $columns * $rows) {
+            throw ValidationException::withMessages(['blocks' => 'Layout areas must match the number of columns and rows.']);
+        }
+        $seen = [];
+        foreach ($areas as $area) {
+            $areaId = is_array($area) ? ($area['id'] ?? null) : null;
+            $border = is_array($area) ? ($area['border'] ?? null) : null;
+            if (! is_string($areaId) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $areaId)
+                || isset($seen[$areaId])
+                || ! in_array($border, ['none', ...self::DIVIDER_VARIANTS], true)) {
+                throw ValidationException::withMessages(['blocks' => 'Layout area identity or border is invalid.']);
+            }
+            $seen[$areaId] = true;
+        }
     }
 
     private function validatedImageAlignment(array $block): string
@@ -234,28 +772,11 @@ final class CustomPageSetting extends Model
         return $alignment;
     }
 
-    /** Normalize the optional single nesting level using the exact same
-     * component schemas as top-level prose components. */
-    private function normalizedImageChildren(array $image): array
-    {
-        if (! array_key_exists('children', $image)) {
-            return [];
-        }
-        $children = $image['children'];
-        if (! is_array($children) || ! array_is_list($children)) {
-            throw ValidationException::withMessages(['blocks' => 'Image children must be ordered components.']);
-        }
-        $nested = new self;
-        $nested->setAttribute('blocks', $children);
-
-        return ['children' => $nested->normalizedBlocks()];
-    }
-
     /**
      * Keep the historical 100% size implicit so an unchanged legacy image
      * remains a no-op when its component editor is opened and submitted.
      *
-     * @param array<string, mixed> $block
+     * @param  array<string, mixed>  $block
      * @return array<string, int>
      */
     private function normalizedImageScale(array $block): array
@@ -285,6 +806,81 @@ final class CustomPageSetting extends Model
         }
 
         $legalDisclaimerCount = 0;
+        $layoutAreas = [];
+        $layoutOwners = [];
+        $layoutBlocks = [];
+        // Existing published revisions may contain nested Layouts. Honor
+        // their exact original parent until the editor explicitly flattens
+        // them; never invent or change a nested Layout relationship.
+        $legacyNestedParents = [];
+        $original = $this->exists ? $this->getOriginal('blocks') : null;
+        if (is_array($original)) {
+            foreach ($original as $previous) {
+                if (is_array($previous)
+                    && ($previous['type'] ?? null) === 'layout'
+                    && is_string($previous['id'] ?? null)
+                    && is_string($previous['layout_area_id'] ?? null)) {
+                    $legacyNestedParents[$previous['id']] = $previous['layout_area_id'];
+                }
+            }
+        }
+        foreach ($blocks as $layoutBlock) {
+            if (! is_array($layoutBlock) || ($layoutBlock['type'] ?? null) !== 'layout') {
+                continue;
+            }
+            $this->validateLayoutComponent($layoutBlock);
+            if (($layoutBlock['layout_area_id'] ?? null) !== null
+                && ($legacyNestedParents[$layoutBlock['id']] ?? null) !== $layoutBlock['layout_area_id']) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'Layouts must be top-level components; only content can belong to a Layout area.',
+                ]);
+            }
+            if (isset($layoutBlocks[$layoutBlock['id']])) {
+                throw ValidationException::withMessages(['blocks' => 'Layout IDs must be unique across the page.']);
+            }
+            $layoutBlocks[$layoutBlock['id']] = $layoutBlock;
+            foreach ($layoutBlock['areas'] as $area) {
+                $areaId = $area['id'];
+                if (isset($layoutAreas[$areaId])) {
+                    throw ValidationException::withMessages(['blocks' => 'Layout area IDs must be unique.']);
+                }
+                $layoutAreas[$areaId] = true;
+                $layoutOwners[$areaId] = $layoutBlock['id'];
+            }
+        }
+
+        // Legacy parent chains must still be finite for the Public renderer.
+        foreach ($layoutBlocks as $layoutId => $layoutBlock) {
+            $seen = [$layoutId => true];
+            $parent = $layoutBlock['layout_area_id'] ?? null;
+            while (is_string($parent) && isset($layoutOwners[$parent])) {
+                $ownerId = $layoutOwners[$parent];
+                if (isset($seen[$ownerId])) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'A Layout cannot contain itself.',
+                    ]);
+                }
+                $seen[$ownerId] = true;
+                $parent = $layoutBlocks[$ownerId]['layout_area_id'] ?? null;
+            }
+        }
+
+        // All newly authored Layouts remain top-level; content has one parent.
+        $areaVisible = static function (string $areaId) use ($layoutOwners, $layoutBlocks): bool {
+            $ownerId = $layoutOwners[$areaId] ?? null;
+            while (is_string($ownerId) && isset($layoutBlocks[$ownerId])) {
+                $layout = $layoutBlocks[$ownerId];
+                if (! self::componentPublished($layout)) {
+                    return false;
+                }
+                $parentId = $layout['layout_area_id'] ?? null;
+                $ownerId = is_string($parentId) ? ($layoutOwners[$parentId] ?? null) : null;
+            }
+
+            return true;
+        };
+
+        $componentIds = [];
         foreach ($blocks as $blockIndex => $block) {
             if (! is_array($block)) {
                 throw ValidationException::withMessages(['blocks' => 'Each page component must be structured data.']);
@@ -294,66 +890,76 @@ final class CustomPageSetting extends Model
             if (! is_string($type) || ! in_array($type, self::COMPONENT_TYPES, true)) {
                 throw ValidationException::withMessages(['blocks' => 'A page component has an unsupported type.']);
             }
+            $id = $block['id'] ?? null;
+            if (! is_string($id) || ! preg_match('/^[a-z0-9-]{8,64}$/i', $id) || isset($componentIds[$id])) {
+                throw ValidationException::withMessages([
+                    'blocks' => 'Component identities must be valid and unique across the page.',
+                ]);
+            }
+            $componentIds[$id] = true;
             if (! is_bool($block['published'] ?? true)) {
                 throw ValidationException::withMessages(['blocks' => 'Component publication state must be boolean.']);
             }
+            if (isset($block['name'])
+                && (! is_string($block['name']) || mb_strlen($block['name']) > 160)) {
+                throw ValidationException::withMessages(['blocks' => 'Component name must not exceed 160 characters.']);
+            }
 
-            $public = $requirePublicMedia && self::componentPublished($block);
+            $areaId = $block['layout_area_id'] ?? null;
+            if ($areaId !== null && (! is_string($areaId) || ! isset($layoutAreas[$areaId]))) {
+                throw ValidationException::withMessages(['blocks' => 'Choose a valid Layout area for this component.']);
+            }
+            $divider = $block['layout_divider_before'] ?? 'none';
+            if (! is_string($divider) || ! in_array($divider, ['none', ...self::DIVIDER_VARIANTS], true)) {
+                throw ValidationException::withMessages(['blocks' => 'Choose a supported layout separator.']);
+            }
 
-            if ($type === 'image') {
-                $this->validateImageComponent($block, $public);
-                $children = $block['children'] ?? [];
-                if (! is_array($children) || ! array_is_list($children)) {
-                    throw ValidationException::withMessages(['blocks' => 'Image children must be ordered components.']);
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
+                $alignment = $block['heading_alignment'] ?? null;
+                if ($alignment !== null && (! is_string($alignment)
+                    || ! array_key_exists($alignment, SitePageHeading::ALIGNMENTS))) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'Choose a supported component heading alignment.',
+                    ]);
                 }
-                if ($children !== [] && ! ($block['image_decorative'] ?? false)) {
-                    throw ValidationException::withMessages(['blocks' => 'Only decorative Images can contain text children.']);
+                $headingDivider = $block['heading_divider'] ?? null;
+                if ($headingDivider !== null && (! is_string($headingDivider)
+                    || ! array_key_exists($headingDivider, SitePageHeading::DIVIDERS))) {
+                    throw ValidationException::withMessages([
+                        'blocks' => 'Choose a supported component heading divider.',
+                    ]);
                 }
-                foreach ($children as $child) {
-                    $childType = is_array($child) ? ($child['type'] ?? null) : null;
-                    if (! in_array($childType, self::IMAGE_CHILD_TYPES, true)) {
-                        throw ValidationException::withMessages(['blocks' => 'Images may only contain Text, List, Divider, Contact details or Legal Disclaimer.']);
-                    }
-                    if ($childType === 'list' && ($child['media_asset_id'] ?? null) !== null) {
-                        throw ValidationException::withMessages(['blocks' => 'Lists beside an image cannot contain another image.']);
-                    }
-                    if ($childType === 'contact') {
-                        foreach ($child['children'] ?? [] as $contactChild) {
-                            if (is_array($contactChild) && ($contactChild['type'] ?? null) === 'contact_form'
-                                && self::contactChildPublished($contactChild)) {
-                                throw ValidationException::withMessages(['blocks' => 'Contact Form must remain outside an image.']);
-                            }
-                        }
-                    }
-                    if ($childType === 'legal_disclaimer') {
-                        $legalDisclaimerCount++;
-                    }
+            }
+
+            $public = $requirePublicMedia && self::componentPublished($block)
+                && ($areaId === null || $areaVisible($areaId));
+
+            if ($type === 'layout') {
+                continue;
+            }
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)) {
+                app(CustomPageEmbeddedContent::class)->assertValid($block, $public, $this);
+
+                continue;
+            }
+            if (in_array($type, self::MEDIA_COMPONENT_TYPES, true)) {
+                if (array_key_exists('children', $block)) {
+                    throw ValidationException::withMessages(['blocks' => 'Move older media children into Layout areas before editing this page.']);
                 }
-                $nested = new self;
-                $nested->setAttribute('blocks', $children);
-                $nested->validateBlocks($public);
+                $this->validateMediaComponent($block, $public);
+            }
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)
+                && array_key_exists('heading_enabled', $block)
+                && ! is_bool($block['heading_enabled'])) {
+                throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
+            }
+            if ($type === 'empty_space') {
+                self::emptySpaceDimensions($block);
             }
             if ($type === 'text') {
-                $title = $block['title'] ?? null;
-                if ($title !== null && (! is_string($title) || mb_strlen($title) > 160)) {
-                    throw ValidationException::withMessages(['blocks' => 'Text component headings must be short text.']);
-                }
                 $this->validateRichText($block['body'] ?? null, 'blocks.'.$blockIndex.'.body', $public);
             }
-            if ($type === 'list') {
-                $this->validateListComponent($block, $blockIndex, $public);
-            }
-            if ($type === 'divider') {
-                $variant = $block['variant'] ?? 'thin';
-                if (! is_string($variant) || ! in_array($variant, self::DIVIDER_VARIANTS, true)) {
-                    throw ValidationException::withMessages(['blocks' => 'Divider style is invalid.']);
-                }
-            }
             if ($type === 'contact') {
-                $title = $block['title'] ?? null;
-                if ($title !== null && (! is_string($title) || mb_strlen($title) > 160)) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact headings must be short text.']);
-                }
                 $this->validateContactComponent($block);
             }
             if ($type === 'legal_disclaimer') {
@@ -363,13 +969,10 @@ final class CustomPageSetting extends Model
                 }
             }
         }
-        if ($legalDisclaimerCount > 1) {
-            throw ValidationException::withMessages(['blocks' => 'A page can contain at most one Legal Disclaimer component.']);
-        }
     }
 
     /** @param array<string, mixed> $block */
-    private function validateImageComponent(array $block, bool $requirePublicMedia): void
+    private function validateMediaComponent(array $block, bool $requirePublicMedia): void
     {
         $this->validatedImageAlignment($block);
         if (array_key_exists('video_controls_enabled', $block) && ! is_bool($block['video_controls_enabled'])) {
@@ -395,10 +998,12 @@ final class CustomPageSetting extends Model
 
         /** @var MediaAsset|null $asset */
         $asset = MediaAsset::query()->find((int) $mediaId);
+        $type = $block['type'] ?? null;
+        $mimeType = $asset instanceof MediaAsset ? (string) $asset->getAttribute('mime_type') : '';
         if (! $asset instanceof MediaAsset
-            || (! MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))
-                && ! MediaTypePolicy::isVideo((string) $asset->getAttribute('mime_type')))) {
-            throw ValidationException::withMessages(['blocks' => 'Media components must reference an image or video from Storage.']);
+            || ($type === 'image' && ! MediaTypePolicy::isImage($mimeType))
+            || ($type === 'video' && ! MediaTypePolicy::isVideo($mimeType))) {
+            throw ValidationException::withMessages(['blocks' => 'Choose a Storage asset matching the component media type.']);
         }
         if (! is_bool($block['image_decorative'] ?? false)) {
             throw ValidationException::withMessages(['blocks' => 'Image presentation settings must be boolean.']);
@@ -416,60 +1021,8 @@ final class CustomPageSetting extends Model
             throw ValidationException::withMessages(['blocks' => 'Published non-decorative media must have canonical ALT text in Storage.']);
         }
         if (MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))
-            && \App\Domain\Media\MediaPreviewVariant::imageThumbnail($asset) === null) {
+            && MediaPreviewVariant::imageThumbnail($asset) === null) {
             throw ValidationException::withMessages(['blocks' => 'Published Custom Page images require one available public thumbnail.']);
-        }
-    }
-
-    /** @param array<string, mixed> $block */
-    private function validateListComponent(array $block, int $blockIndex, bool $requirePublicMedia): void
-    {
-        $title = $block['title'] ?? null;
-        if ($title !== null && (! is_string($title) || mb_strlen($title) > 160)) {
-            throw ValidationException::withMessages(['blocks' => 'List component headings must be short text.']);
-        }
-
-        $mediaId = $block['media_asset_id'] ?? null;
-        if ($mediaId !== null) {
-            if (filter_var($mediaId, FILTER_VALIDATE_INT) === false) {
-                throw ValidationException::withMessages(['blocks' => 'List images must reference an image from Media.']);
-            }
-            /** @var MediaAsset|null $asset */
-            $asset = MediaAsset::query()->find((int) $mediaId);
-            if (! $asset instanceof MediaAsset || ! str_starts_with((string) $asset->getAttribute('mime_type'), 'image/')) {
-                throw ValidationException::withMessages(['blocks' => 'List images must reference an image from Media.']);
-            }
-            if ($requirePublicMedia) {
-                $alt = $asset->getAttribute('alt_text');
-                if ((string) $asset->getAttribute('state') !== 'available') {
-                    throw ValidationException::withMessages(['blocks' => 'Published list images must be available.']);
-                }
-                if (! is_string($alt) || trim($alt) === '') {
-                    throw ValidationException::withMessages(['blocks' => 'Published list images must have canonical ALT text in Media.']);
-                }
-            }
-        }
-
-        $items = $block['items'] ?? [];
-        if (! is_array($items) || ! array_is_list($items)) {
-            throw ValidationException::withMessages(['blocks' => 'List component entries must be ordered.']);
-        }
-
-        foreach ($items as $itemIndex => $item) {
-            if (! is_array($item)) {
-                throw ValidationException::withMessages(['blocks' => 'A list component entry is invalid.']);
-            }
-            if (! is_bool($item['published'] ?? true)) {
-                throw ValidationException::withMessages(['blocks' => 'List entry publication state must be boolean.']);
-            }
-            $itemTitle = $item['title'] ?? null;
-            if (! is_string($itemTitle) || trim($itemTitle) === '' || mb_strlen($itemTitle) > 240) {
-                throw ValidationException::withMessages(['blocks' => 'Each list entry requires a short title.']);
-            }
-            $this->validateRichText($item['body'] ?? null, 'blocks.'.$blockIndex.'.items.'.$itemIndex.'.body', $requirePublicMedia && self::listItemPublished($item));
-            if (isset($item['context']) && (! is_string($item['context']) || mb_strlen($item['context']) > 600)) {
-                throw ValidationException::withMessages(['blocks' => 'List entry context may not exceed 600 characters.']);
-            }
         }
     }
 
@@ -501,41 +1054,7 @@ final class CustomPageSetting extends Model
                     }
                 }
             }
-            if ($type === 'contact_form') {
-                $state = $child['form_state'] ?? 'enabled';
-                if (! is_string($state) || ! in_array($state, ['enabled', 'under_construction'], true)) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact form presentation state is invalid.']);
-                }
-                $statusText = $child['status_text'] ?? null;
-                if ($state === 'under_construction' && (! is_string($statusText) || trim($statusText) === '')) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact Form needs status text while under construction.']);
-                }
-                if ($statusText !== null && (! is_string($statusText) || mb_strlen($statusText) > 500)) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact form status text is too long.']);
-                }
-            }
         }
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function normalizeListItems(mixed $items): array
-    {
-        if (! is_array($items) || ! array_is_list($items)) {
-            return [];
-        }
-
-        return array_map(function (mixed $item): array {
-            if (! is_array($item)) {
-                return [];
-            }
-
-            return [
-                'published' => self::listItemPublished($item),
-                'title' => $this->nullableTrimmedString($item['title'] ?? null),
-                'context' => self::listItemContext($item),
-                'body' => self::listItemDetails($item),
-            ];
-        }, $items);
     }
 
     /** @param array<string, mixed> $block
@@ -573,8 +1092,6 @@ final class CustomPageSetting extends Model
                 'contact_form' => [
                     'type' => 'contact_form',
                     'published' => $published,
-                    'form_state' => ($child['form_state'] ?? 'enabled') === 'under_construction' ? 'under_construction' : 'enabled',
-                    'status_text' => $this->nullableTrimmedString($child['status_text'] ?? null),
                 ],
             };
         }
@@ -602,17 +1119,5 @@ final class CustomPageSetting extends Model
         }
 
         app(SafeRichTextRenderer::class)->assertValid($value, allowEmbeddedMedia: true, requirePublicMedia: $requirePublicMedia);
-    }
-
-    private function validateUrl(mixed $value, string $field): void
-    {
-        if ($value === null || $value === '') {
-            return;
-        }
-        if (! is_string($value)
-            || ! in_array(strtolower((string) parse_url($value, PHP_URL_SCHEME)), ['http', 'https'], true)
-            || ! app(SafeLinkPolicy::class)->isAllowed($value)) {
-            throw ValidationException::withMessages([$field => 'Component links must be valid HTTP or HTTPS URLs.']);
-        }
     }
 }

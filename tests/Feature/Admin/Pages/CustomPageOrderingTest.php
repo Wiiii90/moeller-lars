@@ -1,8 +1,10 @@
 <?php
 
+use App\Domain\Admin\AdminAuditService;
+use App\Domain\Content\CustomPageEditorialService;
 use App\Filament\Pages\CustomPageWorkspace;
-use App\Models\CustomPageSetting;
-use App\Models\SiteSection;
+use App\Models\AdminNotification;
+use App\Models\AuditEvent;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -14,76 +16,79 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-/** @return array{0:SiteSection,1:CustomPageSetting} */
-
 require_once __DIR__.'/CustomPageFixtures.php';
 
-it('moves a component into and out of an Image through native sort groups without losing content', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Native hierarchy', 'native-hierarchy');
-    $asset = customPageWorkspaceImage('native-hierarchy');
+it('moves a component into and out of a Layout area without losing content', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Native layout', 'native-layout');
     $settings->update(['blocks' => [
-        ['type' => 'text', 'title' => 'Statement', 'body' => 'Keep this content'],
-        ['type' => 'image', 'media_asset_id' => $asset->id, 'image_decorative' => true],
+        ['type' => 'text', 'name' => 'Statement', 'body' => '<p>Keep this content</p>'],
+        ['type' => 'layout', 'id' => 'layout-native', 'columns' => 1, 'rows' => 1,
+            'areas' => [['id' => 'area-native']]],
     ]]);
     $before = $settings->fresh()->components();
-    $audits = \App\Models\AuditEvent::query()->count();
+    $audits = AuditEvent::query()->count();
+    $notifications = AdminNotification::query()->count();
     $component = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
-    $component->call('sortComponent', '0:text', 0, '1')->assertHasNoErrors()
-        ->assertDispatched('admin-header-notification');
-    expect($settings->fresh()->components()[0]['children'])->toBe([$before[0]])
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(1)
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($audits + 1);
-    $component->call('sortImageChild', '0.0:text', 0, 'root')->assertHasNoErrors();
+
+    $component->call('sortStageComponent', $before[0]['id'], 0, 'area-native')
+        ->assertHasNoErrors()->assertDispatched('admin-header-notification');
+    expect($settings->fresh()->components())->toBe([
+        $before[1],
+        [...$before[0], 'layout_area_id' => 'area-native'],
+    ])->and(AuditEvent::query()->count())->toBe($audits + 1)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 1);
+
+    $component->call('sortStageComponent', $before[0]['id'], 0, 'root')
+        ->assertHasNoErrors()->assertDispatched('admin-header-notification');
     expect($settings->fresh()->components())->toBe($before)
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(2)
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($audits + 2);
-    $component->call('sortComponent', '0:text', 0, 'root')
+        ->and(AuditEvent::query()->count())->toBe($audits + 2)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 2);
+
+    $component->call('sortStageComponent', $before[0]['id'], 0, 'root')
         ->assertNotDispatched('admin-header-notification');
-    expect(\App\Models\AdminNotification::query()->count())->toBe(2)
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($audits + 2);
+    expect(AuditEvent::query()->count())->toBe($audits + 2)
+        ->and(AdminNotification::query()->count())->toBe($notifications + 2);
 });
 
-it('allows canonical reorder only for a neutral complete parent sequence', function (): void {
+it('allows table sorting only for an unfiltered complete component sequence', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Reorder test', 'reorder-test');
     $settings->update(['blocks' => customPageWorkspaceBlocks(3)]);
+    $componentIds = array_column($settings->fresh()->components(), 'id');
 
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->call('reorderComponents', ['2:list', '1:list', '0:list']);
+    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
+    $editor->call('sortComponent', $componentIds[2], 0)->assertHasNoErrors();
+    $editor->call('sortComponent', $componentIds[1], 1)->assertHasNoErrors();
+    $expected = ['Component 3', 'Component 2', 'Component 1'];
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe($expected);
 
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe([
-        'Component 3',
-        'Component 2',
-        'Component 1',
-    ]);
-
-    $filtered = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->set('componentSearch', 'Component 2');
-    $filtered->call('reorderComponents', ['1:list']);
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe([
-        'Component 3',
-        'Component 2',
-        'Component 1',
-    ]);
+    $editor->set('componentSearch', 'Component 2')
+        ->call('sortComponent', $componentIds[1], 0)
+        ->assertNotDispatched('admin-header-notification');
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe($expected);
 
     [$largeSection, $largeSettings] = customPageWorkspaceRecord('Paged reorder test', 'paged-reorder-test');
     $largeSettings->update(['blocks' => customPageWorkspaceBlocks(30)]);
+    $before = $largeSettings->fresh()->components();
+    $paged = Livewire::test(CustomPageWorkspace::class, ['section' => $largeSection->id]);
+    $paged->call('sortComponent', $before[24]['id'], 0)
+        ->assertNotDispatched('admin-header-notification');
+    expect($largeSettings->fresh()->components())->toBe($before);
 
-    Livewire::test(CustomPageWorkspace::class, ['section' => $largeSection->id])
-        ->call('reorderComponents', array_map(static fn (int $index): string => $index.':list', range(24, 0)));
-
-    expect($largeSettings->fresh()->components()[0]['title'])->toBe('Component 1');
+    $paged->set('pageSize', 50)->call('sortComponent', $before[29]['id'], 0)
+        ->assertHasNoErrors();
+    expect($largeSettings->fresh()->components()[0]['name'])->toBe('Component 30');
 });
 
-
 it('persists native parent drag sorting through the canonical component order service', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('CV parent order', 'cv-parent-order');
+    [$section, $settings] = customPageWorkspaceRecord('Component order', 'component-order');
     $settings->update(['blocks' => customPageWorkspaceBlocks(3)]);
+    $componentId = $settings->fresh()->components()[2]['id'];
 
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->call('sortComponent', '2:list', 0)
+        ->call('sortComponent', $componentId, 0)
         ->assertHasNoErrors();
 
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe([
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe([
         'Component 3',
         'Component 1',
         'Component 2',
@@ -93,44 +98,54 @@ it('persists native parent drag sorting through the canonical component order se
 it('audits and notifies a real component reorder once and stays silent for repetition', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Order feedback', 'order-feedback');
     $settings->update(['blocks' => customPageWorkspaceBlocks(3)]);
-    $before = \App\Models\AuditEvent::query()->count();
+    $componentId = $settings->fresh()->components()[2]['id'];
+    $before = AuditEvent::query()->count();
     $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->call('sortComponent', '2:list', 0)->assertHasNoErrors()->assertSee('Component 3');
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe(['Component 3', 'Component 1', 'Component 2'])
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($before + 1)
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(1)
+        ->call('sortComponent', $componentId, 0)->assertHasNoErrors()->assertSee('Component 3');
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe(['Component 3', 'Component 1', 'Component 2'])
+        ->and(AuditEvent::query()->count())->toBe($before + 1)
+        ->and(AdminNotification::query()->count())->toBe(1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
-    $editor->call('sortComponent', '0:list', 0)->assertNotDispatched('admin-header-notification');
-    expect(\App\Models\AuditEvent::query()->count())->toBe($before + 1)
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(1);
+    $editor->call('sortComponent', $componentId, 0)->assertNotDispatched('admin-header-notification');
+    expect(AuditEvent::query()->count())->toBe($before + 1)
+        ->and(AdminNotification::query()->count())->toBe(1);
 });
 
-it('rejects invalid component order sequences without partial changes or feedback', function (array $targets): void {
+it('rejects invalid drag targets without partial changes or success feedback', function (?string $target, string $destination): void {
     [$section, $settings] = customPageWorkspaceRecord('Invalid order', 'invalid-order');
     $settings->update(['blocks' => customPageWorkspaceBlocks(3)]);
-    $before = \App\Models\AuditEvent::query()->count();
+    $before = $settings->fresh()->components();
+    $audits = AuditEvent::query()->count();
+    $successes = AdminNotification::query()->where('status', 'success')->count();
+    $failures = AdminNotification::query()->where('status', 'danger')->count();
+
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->call('reorderComponents', $targets)->assertHasErrors(['component'])->assertNotDispatched('admin-header-notification');
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe(['Component 1', 'Component 2', 'Component 3'])
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($before)
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(0);
+        ->call('sortComponent', $target ?? $before[1]['id'], 0, $destination)
+        ->assertDispatched('admin-header-notification');
+
+    expect($settings->fresh()->components())->toBe($before)
+        ->and(AuditEvent::query()->count())->toBe($audits)
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe($successes)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe($failures + 1);
 })->with([
-    'missing component' => [['0:list', '1:list']],
-    'duplicate component' => [['0:list', '0:list', '2:list']],
-    'wrong type' => [['0:list', '1:text', '2:list']],
+    'missing component' => ['missing-component', 'root'],
+    'stale position identifier' => ['1:image', 'root'],
+    'invalid locator' => ['invalid', 'root'],
+    'invalid table destination' => [null, 'area-native'],
 ]);
 
 it('rolls back a reordered component sequence if its audit fails', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Atomic order', 'atomic-order');
     $settings->update(['blocks' => customPageWorkspaceBlocks(3)]);
-    $before = \App\Models\AuditEvent::query()->count();
-    $audit = Mockery::mock(app(\App\Domain\Admin\AdminAuditService::class));
+    $componentId = $settings->fresh()->components()[2]['id'];
+    $before = AuditEvent::query()->count();
+    $audit = Mockery::mock(app(AdminAuditService::class));
     $audit->shouldReceive('recordOrdering')->once()->andThrow(new RuntimeException('Audit unavailable'));
-    app()->instance(\App\Domain\Admin\AdminAuditService::class, $audit);
-    app()->forgetInstance(\App\Domain\Content\CustomPageEditorialService::class);
-    expect(fn () => Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])->call('sortComponent', '2:list', 0))
+    app()->instance(AdminAuditService::class, $audit);
+    app()->forgetInstance(CustomPageEditorialService::class);
+    expect(fn () => Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])->call('sortComponent', $componentId, 0))
         ->toThrow(RuntimeException::class, 'Audit unavailable');
-    expect(array_column($settings->fresh()->components(), 'title'))->toBe(['Component 1', 'Component 2', 'Component 3'])
-        ->and(\App\Models\AuditEvent::query()->count())->toBe($before)
-        ->and(\App\Models\AdminNotification::query()->count())->toBe(0);
+    expect(array_column($settings->fresh()->components(), 'name'))->toBe(['Component 1', 'Component 2', 'Component 3'])
+        ->and(AuditEvent::query()->count())->toBe($before)
+        ->and(AdminNotification::query()->count())->toBe(0);
 });

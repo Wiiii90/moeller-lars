@@ -2,23 +2,26 @@
 
 use App\Domain\Artwork\ArtworkGalleryAssignmentService;
 use App\Domain\Artwork\ArtworkPublicationService;
+use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\PublicMedia;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Filament\Support\ArtworkEditDialog;
-use App\Models\Artwork;
+use App\Filament\Support\RichTextEditorPlugin;
 use App\Models\AdminNotification;
+use App\Models\Artwork;
 use App\Models\ArtworkMedia;
 use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\User;
-use Illuminate\Support\Facades\Storage;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
-    \Filament\Facades\Filament::setCurrentPanel('admin');
-    \Filament\Facades\Filament::bootCurrentPanel();
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
 });
 
 require_once __DIR__.'/GalleryFixtures.php';
@@ -38,7 +41,6 @@ it('moves an artwork between Galleries without mutating its MediaAsset', functio
         ->and((int) ArtworkMedia::query()->where('artwork_id', $moved->getKey())->value('media_asset_id'))->toBe((int) $asset->getKey())
         ->and(MediaAsset::query()->whereKey($asset->getKey())->exists())->toBeTrue();
 });
-
 
 it('moves an artwork through the Gallery workspace action without losing its destination or MediaAsset', function (): void {
     $source = galleryFixtureCategory();
@@ -63,8 +65,6 @@ it('moves an artwork through the Gallery workspace action without losing its des
         ->and((int) ArtworkMedia::query()->where('artwork_id', $moved->getKey())->where('role', 'primary')->value('media_asset_id'))->toBe((int) $asset->getKey())
         ->and((int) $remaining->fresh()->position)->toBe(0);
 });
-
-
 
 it('moves a selected Gallery batch in source order while preserving media and emitting one action feedback', function (): void {
     $source = galleryFixtureCategory();
@@ -110,46 +110,34 @@ it('moves a selected Gallery batch in source order while preserving media and em
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
 
-it('edits per-artwork ALT text and publishes an uploaded image without changing shared Storage metadata', function (): void {
+it('repairs missing ALT in canonical Storage metadata and publishes the linked Artwork', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $image = galleryFixtureAsset('image/jpeg', '');
-    galleryFixtureThumbnail($image);
+    testStoredImageThumbnail($image);
     galleryFixturePrimary($artwork, $image);
     $publication = app(ArtworkPublicationService::class);
-
-    expect($publication->mediaReady($image))->toBeFalse();
+    expect($publication->canPublish($artwork))->toBeFalse();
     expect(fn () => $publication->publish($artwork))->toThrow(ValidationException::class);
 
-    $dialog = app(ArtworkEditDialog::class);
-    $form = $dialog->fill($artwork);
-    expect($form['primary_alt_text'])->toBeNull();
-    $form['primary_alt_text'] = 'Oil painting depicting figures under tangled branches';
-
-    expect($dialog->save($artwork, $form))->toBeTrue();
+    $description = 'Oil painting depicting figures under tangled branches';
+    app(MediaAssetEditorialService::class)->updateMetadata($image, ['alt_text' => $description]);
     $auditsAfterSave = AuditEvent::query()->count();
-    expect($dialog->save($artwork, $form))->toBeFalse()
-        ->and(AuditEvent::query()->count())->toBe($auditsAfterSave)
-        ->and($image->fresh()->alt_text)->toBe('');
-
-    $primary = $artwork->artworkMedia()->where('role', 'primary')->firstOrFail();
-    expect($primary->alt_text_override)->toBe($form['primary_alt_text'])
-        ->and($publication->mediaReady($image, $primary->alt_text_override))->toBeTrue();
-
+    app(MediaAssetEditorialService::class)->updateMetadata($image, ['alt_text' => $description]);
+    expect(AuditEvent::query()->count())->toBe($auditsAfterSave)
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
+        ->and($publication->canPublish($artwork))->toBeTrue();
     $published = $publication->publish($artwork);
     expect($published->state)->toBe('published')
-        ->and(app(PublicMedia::class)->altText($published))->toBe($form['primary_alt_text']);
-
-    $this->get(route('preview.site.section', ['section' => $gallery->slug]))
-        ->assertOk()
-        ->assertSee($artwork->title);
+        ->and(app(PublicMedia::class)->altText($published))->toBe($description);
+    $this->get(route('preview.site.section', ['section' => $gallery->slug]))->assertOk()->assertSee($artwork->title);
 });
 
-it('saves a combined Gallery artwork edit once and preserves no-op silence after reopening', function (): void {
+it('saves a combined Gallery artwork metadata edit once and preserves no-op silence after reopening', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $image = galleryFixtureAsset();
-    galleryFixtureThumbnail($image);
+    testStoredImageThumbnail($image);
     galleryFixturePrimary($artwork, $image);
     galleryFixtureUnavailableAnalytics();
     $auditsBefore = AuditEvent::query()->count();
@@ -158,7 +146,7 @@ it('saves a combined Gallery artwork edit once and preserves no-op silence after
 
     $component = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->getKey()])
         ->mountAction('editArtwork', $arguments)
-        ->fillForm(['title' => 'Edited artwork', 'primary_alt_text' => 'An edited media description'])
+        ->fillForm(['title' => 'Edited artwork', 'description' => '<p>An edited artwork description</p>'])
         ->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertActionMounted('editArtwork')
@@ -168,43 +156,43 @@ it('saves a combined Gallery artwork edit once and preserves no-op silence after
 
     expect(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1)
         ->and($artwork->fresh()->title)->toBe('Edited artwork')
-        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBe('An edited media description')
+        ->and($artwork->fresh()->description)->toBe('<p>An edited artwork description</p>')
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
         ->and($image->fresh()->alt_text)->toBe('Artwork media')
-        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 2)
+        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 1)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 
     $component->callMountedAction()->assertNotDispatched('admin-header-notification');
     $component->unmountAction()->mountAction('editArtwork', $arguments)
-        ->assertActionDataSet(['title' => 'Edited artwork', 'primary_alt_text' => 'An edited media description'])
-        ->callMountedAction()
+        ->assertActionDataSet(['title' => 'Edited artwork']);
+    expect(RichContentRenderer::make($component->get('mountedActions.0.data.description'))
+        ->plugins([RichTextEditorPlugin::make()])->toHtml())->toBe('<p>An edited artwork description</p>');
+    $component->callMountedAction()
         ->assertHasNoFormErrors()
         ->assertNotDispatched('admin-header-notification');
 
-    expect(AuditEvent::query()->count())->toBe($auditsBefore + 2)
+    expect(AuditEvent::query()->count())->toBe($auditsBefore + 1)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });
-
 
 it('edits an unassigned draft and reassigns it using the shared Artwork editor', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork(null);
-    $asset = galleryFixtureAsset('image/jpeg', '');
-    galleryFixtureThumbnail($asset);
+    $asset = galleryFixtureAsset('image/jpeg', 'A bronze statue in profile');
+    testStoredImageThumbnail($asset);
     galleryFixturePrimary($artwork, $asset);
     $dialog = app(ArtworkEditDialog::class);
 
     $form = $dialog->fill($artwork);
     expect($form['artwork_category_id'])->toBeNull();
     $form['artwork_category_id'] = $gallery->getKey();
-    $form['primary_alt_text'] = 'A bronze statue in profile';
 
     expect($dialog->save($artwork, $form, allowGalleryAssignment: true))->toBeTrue()
         ->and((int) $artwork->fresh()->artwork_category_id)->toBe((int) $gallery->getKey())
-        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))
-            ->toBe('A bronze statue in profile')
+        ->and($artwork->artworkMedia()->where('role', 'primary')->value('alt_text_override'))->toBeNull()
+        ->and($asset->fresh()->alt_text)->toBe('A bronze statue in profile')
         ->and(app(ArtworkPublicationService::class)->publish($artwork)->state)->toBe('published');
 });
-
 
 it('updates an unassigned artwork without silently attaching it to a Gallery', function (): void {
     $artwork = galleryFixtureArtwork(null);
@@ -218,12 +206,11 @@ it('updates an unassigned artwork without silently attaching it to a Gallery', f
         ->and($artwork->fresh()->title)->toBe('Updated unassigned draft');
 });
 
-
 it('rejects detaching a published artwork through the shared editor without changing its metadata', function (): void {
     $gallery = galleryFixtureCategory();
     $artwork = galleryFixtureArtwork($gallery);
     $asset = galleryFixtureAsset('image/jpeg', 'A monochrome photograph of a sculpture');
-    galleryFixtureThumbnail($asset);
+    testStoredImageThumbnail($asset);
     galleryFixturePrimary($artwork, $asset);
     app(ArtworkPublicationService::class)->publish($artwork);
 
@@ -238,13 +225,11 @@ it('rejects detaching a published artwork through the shared editor without chan
         ->and($artwork->fresh()->title)->not->toBe('Must not be saved');
 });
 
-
-
 it('rejects a published artwork move to an unpublished Gallery without changing its membership or audit', function (): void {
     $source = galleryFixtureCategory('published');
     $destination = galleryFixtureCategory('hidden');
     $artwork = galleryFixtureArtwork($source);
-    $asset = galleryFixtureAsset('video/mp4');
+    $asset = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $asset);
     app(ArtworkPublicationService::class)->publish($artwork);
     $auditsBefore = AuditEvent::query()->count();
@@ -269,14 +254,12 @@ it('does not create an audit event when assigning an artwork to its current Gall
         ->and(AuditEvent::query()->count())->toBe($auditsBefore);
 });
 
-
-
 it('rolls back every selected Gallery move when a published artwork cannot enter the destination', function (): void {
     $source = galleryFixtureCategory('published');
     $destination = galleryFixtureCategory('hidden');
     $draft = galleryFixtureArtwork($source, ['position' => 0]);
     $published = galleryFixtureArtwork($source, ['position' => 1]);
-    galleryFixturePrimary($published, galleryFixtureAsset('video/mp4'));
+    galleryFixturePrimary($published, galleryFixtureReadyVideo());
     app(ArtworkPublicationService::class)->publish($published);
     galleryFixtureUnavailableAnalytics();
 

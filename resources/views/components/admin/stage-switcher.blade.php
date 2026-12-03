@@ -5,6 +5,9 @@
     'ariaLabel' => 'Stage view',
     'externalState' => null,
     'rememberedState' => [],
+    'paneHelp' => [],
+    'livewireActivePane' => null,
+    'livewireAction' => null,
 ])
 
 @php
@@ -15,20 +18,22 @@
 @endphp
 
 <div
-    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null) admin-stage-tabs--inline @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
+    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null || $livewireAction !== null) admin-stage-tabs--inline @endif @if ($paneHelp !== []) admin-stage-tabs--with-help @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
     role="group"
     aria-label="{{ $ariaLabel }}"
     {{ $attributes }}
+    @if ($livewireAction === null)
     x-data="{
         activePane: @js($defaultPane),
         allowedPanes: @js($paneKeys),
         storageKey: @js($storageKey),
         rememberedState: @js($rememberedState),
         init() {
-            try {
-                const stored = window.sessionStorage.getItem(this.storageKey)
-                if (this.allowedPanes.includes(stored)) this.activePane = stored
-            } catch (_) {}
+            window.adminRememberedTabs.connectAlpine(this, {
+                property: 'activePane',
+                key: this.storageKey,
+                allowed: this.allowedPanes,
+            })
 
             @if ($externalState !== null)
                 {{ $externalState }} = this.activePane
@@ -39,21 +44,10 @@
                 const current = this[name]
                 if (typeof current !== 'string' && typeof current !== 'boolean') continue
 
-                const key = this.storageKey + '.' + name
-
-                try {
-                    const stored = window.sessionStorage.getItem(key)
-                    if (stored !== null) {
-                        const restored = typeof current === 'boolean' ? stored === 'true' : stored
-                        if (permitted.includes(restored)) this[name] = restored
-                    }
-                } catch (_) {}
-
-                this.$watch(name, value => {
-                    if (!permitted.includes(value)) return
-                    try {
-                        window.sessionStorage.setItem(key, String(value))
-                    } catch (_) {}
+                window.adminRememberedTabs.connectAlpine(this, {
+                    property: name,
+                    key: this.storageKey + '.' + name,
+                    allowed: permitted,
                 })
             }
         },
@@ -64,28 +58,36 @@
             @if ($externalState !== null)
                 {{ $externalState }} = pane
             @endif
-
-            try {
-                window.sessionStorage.setItem(this.storageKey, pane)
-            } catch (_) {}
         },
     }"
+    @endif
 >
     @foreach ($normalizedPanes as $value => $label)
+        @if (isset($paneHelp[$value]))
+            <span class="admin-stage-tabs__item">
+        @endif
         <button
-            class="admin-action"
+            class="{{ isset($paneHelp[$value]) ? 'admin-stage-tabs__button' : 'admin-action' }}"
             type="button"
             data-admin-stage-slot="{{ $loop->iteration }}"
-            aria-pressed="{{ $value === $defaultPane ? 'true' : 'false' }}"
-            x-on:click="selectPane(@js($value))"
-            @if ($externalState === null)
-                x-bind:class="{ 'is-primary': activePane === @js($value) }"
-                x-bind:aria-pressed="(activePane === @js($value)).toString()"
+            aria-pressed="{{ $value === ($livewireAction === null ? $defaultPane : $livewireActivePane) ? 'true' : 'false' }}"
+            @if ($livewireAction !== null)
+                wire:click="{{ $livewireAction }}(@js($value))"
             @else
-                x-bind:class="{ 'is-primary': {{ $externalState }} === @js($value) }"
-                x-bind:aria-pressed="({{ $externalState }} === @js($value)).toString()"
+                x-on:click="selectPane(@js($value))"
+                @if ($externalState === null)
+                    x-bind:class="{ 'is-primary': activePane === @js($value) }"
+                    x-bind:aria-pressed="(activePane === @js($value)).toString()"
+                @else
+                    x-bind:class="{ 'is-primary': {{ $externalState }} === @js($value) }"
+                    x-bind:aria-pressed="({{ $externalState }} === @js($value)).toString()"
+                @endif
             @endif
         >{{ $label }}</button>
+        @if (isset($paneHelp[$value]))
+                <x-admin.help :label="$paneHelp[$value]['label']" :text="$paneHelp[$value]['text']" />
+            </span>
+        @endif
     @endforeach
     @isset($tools)
         <span class="admin-control-separator admin-stage-tabs__separator" aria-hidden="true"></span>

@@ -1,3 +1,5 @@
+ARG PHP_BASE_IMAGE=php-base-build
+
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json vite.config.js ./
@@ -5,7 +7,7 @@ RUN npm ci --ignore-scripts
 COPY resources ./resources
 RUN npm run build
 
-FROM php:8.3-apache-bookworm AS php-base
+FROM php:8.3-apache-bookworm AS php-base-build
 
 # Shared by application, release and local-preview; CPAN production checksum.
 # Bookworm's 12.57 cannot write IPTC/PLUS DataMining (requires >=12.67).
@@ -30,12 +32,14 @@ RUN apt-get update \
         libzip-dev \
         perl \
         unzip \
+        util-linux \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" gd intl opcache pdo_pgsql zip \
     && a2enmod rewrite headers xsendfile \
     && command -v vipsthumbnail \
     && command -v ffmpeg \
     && command -v ffprobe \
+    && command -v runuser \
     && sed -ri 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
     && rm -rf /var/lib/apt/lists/*
 
@@ -50,10 +54,16 @@ RUN set -eu; \
     tar -xzf /tmp/image-exiftool.tar.gz -C /opt; \
     rm /tmp/image-exiftool.tar.gz; \
     test "$(exiftool -ver)" = "$EXIFTOOL_VERSION"; \
-    exiftool -listw | grep -qw DataMining
+    exiftool -listw > /tmp/exiftool-writable-tags; \
+    grep -qw DataMining /tmp/exiftool-writable-tags; \
+    rm /tmp/exiftool-writable-tags
 
 COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/zz-moeller-lars-runtime.ini
 COPY docker/apache-mpm.conf /etc/apache2/mods-available/mpm_prefork.conf
+
+# The default release build consumes the canonical stage above. Local preview
+# may instead use its matching persistent, content-addressed PHP base image.
+FROM ${PHP_BASE_IMAGE} AS php-base
 
 FROM php-base AS dependencies
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -89,7 +99,9 @@ COPY docker/production-entrypoint.sh /usr/local/bin/moeller-lars-entrypoint
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs storage/app/private/originals storage/app/private/variants bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod +x /usr/local/bin/moeller-lars-entrypoint \
-    && printf '{"git_sha":"%s"}\n' "$APP_GIT_SHA" > /app-release.json
+    && printf '%s\n' "$APP_GIT_SHA" | grep -Eq '^[0-9a-f]{40}$' \
+    && printf '{"git_sha":"%s"}\n' "$APP_GIT_SHA" > /app-release.json \
+    && chmod 0444 /app-release.json
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD curl --fail --silent --show-error http://127.0.0.1:8080/up >/dev/null || exit 1

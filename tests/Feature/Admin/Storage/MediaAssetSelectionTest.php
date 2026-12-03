@@ -1,9 +1,10 @@
 <?php
 
 use App\Filament\Resources\MediaAssets\Pages\ListMediaAssets;
-use App\Models\MediaAsset;
-use App\Models\AuditEvent;
+use App\Filament\Support\MediaAssetSelect;
 use App\Models\AdminNotification;
+use App\Models\AuditEvent;
+use App\Models\MediaAsset;
 use App\Models\User;
 use Livewire\Livewire;
 
@@ -30,13 +31,13 @@ it('keeps file selection while switching view modes', function (): void {
     Livewire::test(ListMediaAssets::class)
         ->call('toggleAssetSelection', $asset->id)
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'grid')
+        ->set('viewMode', 'grid')
         ->assertSet('viewMode', 'grid')
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'dense')
+        ->set('viewMode', 'dense')
         ->assertSet('viewMode', 'dense')
         ->assertSet('selectedAssets', [$asset->id])
-        ->call('setViewMode', 'list')
+        ->set('viewMode', 'list')
         ->assertSet('viewMode', 'list')
         ->assertSet('selectedAssets', [$asset->id]);
 });
@@ -63,3 +64,21 @@ it('does not delete selected assets after the actor loses admin authorization', 
         ->and(AuditEvent::query()->count())->toBe($auditsBefore)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore);
 })->with(['guest' => true, 'non-admin' => false]);
+
+it('searches available Storage images by filename and ALT text', function (): void {
+    $filenameMatch = filesSelectionAsset('studio-landscape.jpg');
+    $altMatch = filesSelectionAsset('unrelated-image.jpg');
+    $altMatch->update(['alt_text' => 'Landscape detail']);
+    $unavailable = filesSelectionAsset('old-landscape.jpg');
+    $unavailable->update(['state' => 'deleted']);
+
+    $found = MediaAssetSelect::searchOptions('landscape', imagesOnly: true, visual: false);
+    expect($found)->toHaveKey($filenameMatch->getKey())
+        ->toHaveKey($altMatch->getKey())
+        ->not->toHaveKey($unavailable->getKey());
+
+    $initial = MediaAssetSelect::searchOptions('', imagesOnly: true, visual: false);
+    expect($initial)->toHaveKey($filenameMatch->getKey())
+        ->toHaveKey($altMatch->getKey())
+        ->not->toHaveKey($unavailable->getKey());
+});

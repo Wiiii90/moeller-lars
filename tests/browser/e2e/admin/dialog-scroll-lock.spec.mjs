@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { signIn, updatesLivewireField } from '../../support/admin.mjs';
+
+test.setTimeout(90_000);
 
 async function geometry(page) {
     return page.evaluate(() => ({
@@ -16,11 +18,18 @@ test('long admin pages retain their scrollbar and background position through a 
     await page.setViewportSize({ width: 1280, height: 360 });
     await page.goto('/admin/pages');
 
-    const before = await geometry(page);
-    expect(before.documentHeight, 'Fixture must have actual document overflow').toBeGreaterThan(before.viewportHeight);
-
     const open = page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true });
     const dialogHeading = page.getByRole('heading', { name: 'Add page', exact: true });
+
+    // The trigger is below the Pages editor. Bring it into view before
+    // measuring so Playwright's click preparation is not counted as modal motion.
+    await open.scrollIntoViewIfNeeded();
+    await expect(open).toBeInViewport({ ratio: 1 });
+    const before = await geometry(page);
+    expect(before.documentHeight, 'Fixture must have actual document overflow').toBeGreaterThan(before.viewportHeight);
+    const remainingBelow = before.documentHeight - before.viewportHeight - before.scrollY;
+    const wheelDelta = before.scrollY > remainingBelow ? -420 : 420;
+
     await open.click();
     await expect(dialogHeading).toBeVisible();
 
@@ -30,10 +39,19 @@ test('long admin pages retain their scrollbar and background position through a 
     expect(during.scrollY, 'Opening the modal must not move background content')
         .toBe(before.scrollY);
 
+    // Scroll toward the available document space, not an already reached
+    // boundary. Wheel dispatch does not wait for compositor scrolling.
+    await page.evaluate(() => {
+        window.__modalBackgroundScrollEvents = 0;
+        window.addEventListener('scroll', () => window.__modalBackgroundScrollEvents++, { passive: true, once: true });
+    });
     await page.mouse.move(15, 150);
-    await page.mouse.wheel(0, 420);
+    await page.mouse.wheel(0, wheelDelta);
+    await page.waitForTimeout(120);
     expect((await geometry(page)).scrollY, 'Background must remain locked while a dialog is open')
         .toBe(before.scrollY);
+    expect(await page.evaluate(() => window.__modalBackgroundScrollEvents),
+        'Backdrop wheel must not trigger background scrolling').toBe(0);
 
     await page.keyboard.press('Escape');
     await expect(dialogHeading).toBeHidden();
@@ -41,8 +59,14 @@ test('long admin pages retain their scrollbar and background position through a 
     expect(after.rootWidth).toBe(before.rootWidth);
     expect(after.scrollY).toBe(before.scrollY);
 
-    await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    // A programmatic scroll can bypass overflow:hidden. Exercise genuine
+    // wheel input over the restored document, not a nested editor scroller.
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.hover();
+    expect((await geometry(page)).scrollY).toBe(before.scrollY);
+    await page.mouse.wheel(0, wheelDelta);
+    await expect.poll(() => page.evaluate(() => window.scrollY),
+        { message: 'Document wheel scrolling must work again after closing the modal' }).not.toBe(before.scrollY);
 });
 
 test('short admin pages do not invent a scrollbar or horizontal shift while a modal opens and closes', async ({ page }) => {
@@ -82,16 +106,22 @@ test('Dashboard dialog stays positioned and background stays locked after checkb
     const modal = page.locator('.fi-modal.fi-modal-open').last();
     await expect(modal.getByRole('heading', { name: 'Dashboard settings', exact: true })).toBeVisible();
     const window = modal.locator(':scope > .fi-modal-window-ctn > .fi-modal-window');
+    await expect(window).not.toHaveClass(/fi-transition-enter/);
     const before = await window.boundingBox();
     expect(before).not.toBeNull();
 
-    const checkbox = modal.getByRole('switch', { name: 'Delete messages without confirmation' });
-    const initial = (await checkbox.getAttribute('aria-checked')) === 'true';
+    const checkbox = modal.getByRole('checkbox', { name: 'Delete without confirmation', exact: true });
+    const initial = await checkbox.isChecked();
+    const setCheckbox = async checked => {
+        const saved = page.waitForResponse(response => updatesLivewireField(response.request(), 'delete_without_confirmation'));
+        await checkbox.setChecked(checked);
+        expect((await saved).ok(), 'Dashboard settings autosave must succeed').toBe(true);
+        await expect(checkbox).toBeChecked({ checked });
+        await page.waitForLoadState('networkidle');
+    };
 
     try {
-        await checkbox.click();
-        await expect(checkbox).toHaveAttribute('aria-checked', String(!initial));
-        await page.waitForLoadState('networkidle');
+        await setCheckbox(!initial);
 
         const after = await window.boundingBox();
         expect(after).not.toBeNull();
@@ -113,10 +143,8 @@ test('Dashboard dialog stays positioned and background stays locked after checkb
         expect(scrollAfter.y).toBe(scrollBefore);
         expect(scrollAfter.events, 'Backdrop wheel event chained to document scrollbar').toBe(0);
     } finally {
-        if (await checkbox.isVisible() && ((await checkbox.getAttribute('aria-checked')) === 'true') !== initial) {
-            await checkbox.click();
-            await expect(checkbox).toHaveAttribute('aria-checked', String(initial));
-            await page.waitForLoadState('networkidle');
+        if (await checkbox.isVisible() && (await checkbox.isChecked()) !== initial) {
+            await setCheckbox(initial);
         }
         await page.keyboard.press('Escape');
         await expect(modal).toBeHidden();

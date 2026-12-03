@@ -4,6 +4,22 @@
 return [
     'items' => [
         [
+            'id' => 'announcement-v0.4.0',
+            'type' => 'announcement',
+            'date' => '2026-12-02',
+            'title' => 'A more complete editorial workspace',
+            'body_file' => 'announcements/v0-4-0.md',
+            'related_key' => 'static:changelog-v0.4.0',
+            'related_label' => 'Read the v0.4.0 changelog',
+        ],
+        [
+            'id' => 'changelog-v0.4.0',
+            'type' => 'changelog',
+            'date' => '2026-12-02',
+            'title' => 'v0.4.0 — Publication and editorial workspace',
+            'body_file' => 'versions/v0.4.0.md',
+        ],
+        [
             'id' => 'announcement-pre-release',
             'type' => 'announcement',
             'date' => '2026-10-15',

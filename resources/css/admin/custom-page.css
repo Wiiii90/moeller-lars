@@ -1,4 +1,4 @@
-/* Custom Page hierarchy and component presentation. Generic controls/actions live in shared admin modules. */
+/* Custom Page component hierarchy. Shared fields and actions live in their canonical stylesheets. */
 
 .fi-page:has(.custom-page-workspace) .fi-header {
     display: none;
@@ -21,12 +21,27 @@
 }
 
 .custom-page-component-sequence__header > span:not(:first-child),
+.custom-page-component__layout,
+.custom-page-component__name,
 .custom-page-component__type,
-.custom-page-child-row__kind,
-.custom-page-component__content,
-.custom-page-child-row__content {
-    padding-left: .65rem;
+.custom-page-component__content {
+    padding-left: .5rem;
 }
+.custom-page-component__layout,
+.custom-page-component-sequence__layout-heading { min-width: 0; }
+.custom-page-component__name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--admin-font-size-table-support);
+}
+.custom-page-component__layout-select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    font-size: .7rem;
+}
+
 
 /* Actions own the complete utility rail up to terminal Selection. Shared
  * stable-action geometry right-anchors the same five semantic slots in every
@@ -36,60 +51,9 @@
     min-width: 0;
 }
 
-.custom-page-component__actions,
-.custom-page-child-row__actions {
+.custom-page-component__actions {
     min-width: 0;
 }
-
-.custom-page-child-row__kind {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--admin-muted);
-    font-size: .7rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.custom-page-child-row.admin-hierarchy__row.is-child .admin-hierarchy__content {
-    padding-left: .65rem;
-}
-
-.custom-page-child-row.is-parent-unpublished { opacity: .58; }
-.custom-page-child-row.is-parent-unpublished:focus-within,
-.custom-page-child-row.is-parent-unpublished:hover { opacity: .78; }
-
-.admin-hierarchy__content .custom-page-child-row__date {
-    display: inline;
-    color: var(--admin-muted);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.custom-page-component__children-empty {
-    color: var(--admin-faint);
-    font-size: .7rem;
-}
-
-.custom-page-component-add-row {
-    margin: 0 0 .35rem;
-}
-
-.custom-page-dialog .fi-modal-footer-actions {
-    width: 100%;
-    align-items: center;
-    gap: .5rem;
-}
-
-.custom-page-dialog .custom-page-dialog__cancel {
-    order: 10;
-    margin-inline-end: auto;
-}
-
-.custom-page-dialog .custom-page-dialog__primary {
-    order: 30;
-    margin-inline-start: auto;
-}
-
 
 
 /* Contact and Legal Disclaimer are two-line identities: heading + one summary. */
@@ -102,43 +66,166 @@
     text-overflow: ellipsis;
 }
 
-/* A child uses the exact same six-column component row as its parent.
-   Indentation is conveyed by the shared hierarchy position/connector,
-   not by reducing the row to an arbitrary inline label. */
-.custom-page-component__children {
+/* Shared action, drag and selection primitives style the component table. */
+
+.custom-page-component__name--link {
     display: block;
-    width: 100%;
-    min-width: 0;
-    padding: 0;
+    color: var(--admin-link-ink, inherit);
+    text-decoration: none;
 }
-.custom-page-component__children .admin-hierarchy__children-rows {
-    width: 100%;
-    min-width: 0;
-}
-.custom-page-component__child-group {
-    width: 100%;
-    min-width: 0;
-}
-.custom-page-child-row {
-    width: 100%;
-    min-width: 0;
-    grid-template-columns: var(--admin-hierarchy-columns);
-    border-top: 1px solid var(--admin-line);
-}
-.custom-page-child-row .admin-hierarchy__position-cell {
-    font-variant-numeric: tabular-nums;
-}
-.custom-page-child-row .custom-page-component__content {
-    min-width: 0;
-}
-.custom-page-child-row .custom-page-component__actions {
-    min-width: 0;
+.custom-page-component__name--link:hover,
+.custom-page-component__name--link:focus-visible {
+    color: var(--admin-accent-ink, currentColor);
 }
 
-/* The native child sort group needs a hit area even before an Image has
-   children. It is a quiet blank insertion gap, not a new UI control. */
-.custom-page-component__children .admin-hierarchy__children-rows:empty {
-    min-height: 1.75rem;
+/* Visual Layout dialog uses the same canonical root/child document as the table. */
+.custom-page-layout-stage {
+    container-type: inline-size;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-top: var(--admin-stage-header-gap);
+    overscroll-behavior: contain;
 }
-.custom-page-component { position: relative; }
-/* Shared action, drag and selection primitives style both levels. */
+.custom-page-layout-stage__flow {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 1.2rem;
+    gap: .3rem;
+}
+/* An empty Area remains a real, reachable Sortable receiver. No invisible
+ * proximity zone or extra drop overlay is needed. */
+.custom-page-layout-stage__cell > .custom-page-layout-stage__flow {
+    min-height: 3rem;
+}
+.custom-page-layout-stage__item,
+.custom-page-layout-stage__layout { min-width: 0; }
+.custom-page-layout-stage__layout { container-type: inline-size; }
+.custom-page-layout-stage__header {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: .35rem;
+    font-size: .72rem;
+    margin-bottom: .2rem;
+}
+.custom-page-layout-stage__identity {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: .35rem;
+    padding: .25rem;
+    text-align: left;
+    font-size: .73rem;
+}
+.custom-page-layout-stage__identity > span {
+    overflow: hidden;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.custom-page-layout-stage__name { flex: 0 1 auto; }
+.custom-page-layout-stage__type {
+    flex: 0 1 auto;
+    color: var(--admin-muted);
+    font-size: .68rem;
+}
+.custom-page-layout-stage__component {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--admin-line);
+    border-radius: .15rem;
+    min-width: 0;
+}
+.custom-page-layout-stage__area-label {
+    color: var(--admin-muted);
+    font-size: .68rem;
+}
+.custom-page-layout-stage__cells {
+    display: grid;
+    --stage-grid-tracks: repeat(var(--stage-grid-columns, 2), minmax(0, 1fr));
+    grid-template-columns: var(--stage-grid-tracks);
+    gap: .2rem;
+    min-width: 0;
+}
+.custom-page-layout-stage__cells--columns-1 { --stage-grid-columns: 1; }
+.custom-page-layout-stage__cells--columns-2 { --stage-grid-columns: 2; }
+.custom-page-layout-stage__cells--columns-3 { --stage-grid-columns: 3; }
+.custom-page-layout-stage__cells--columns-4 { --stage-grid-columns: 4; }
+.custom-page-layout-stage__cells--layout-left-wide { --stage-grid-tracks: minmax(0, 13fr) minmax(0, 7fr); }
+.custom-page-layout-stage__cells--layout-right-wide { --stage-grid-tracks: minmax(0, 7fr) minmax(0, 13fr); }
+.custom-page-layout-stage__cell {
+    display: grid;
+    grid-template-rows: auto minmax(3rem, 1fr);
+    align-content: start;
+    gap: .18rem;
+    min-width: 0;
+    min-height: 4rem;
+    border: 1px dashed var(--admin-line);
+    border-radius: .15rem;
+    padding: .3rem;
+}
+.custom-page-layout-stage__cell:hover,
+.custom-page-layout-stage__cell:focus-within {
+    border-color: var(--admin-muted);
+    background: var(--admin-surface-subtle, transparent);
+}
+@container (max-width: 42rem) {
+    .custom-page-layout-stage__cells--columns-3,
+    .custom-page-layout-stage__cells--columns-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@container (max-width: 26rem) {
+    .custom-page-layout-stage__cells { grid-template-columns: minmax(0, 1fr); }
+    .custom-page-layout-stage__cells--columns-1 { grid-template-columns: var(--stage-grid-tracks); }
+}
+
+/* The Layout dialog is content-sized at rest. Sortable pins its measured
+ * height during a gesture via the existing x-sort configuration, preventing
+ * a moving placeholder from re-centering the entire native modal.
+ * Long canvases scroll inside the existing, bounded canvas viewport. */
+.custom-page-layout-dialog {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-block-size: min(70dvh, 52rem);
+    min-block-size: 0;
+    min-inline-size: 0;
+    gap: .5rem;
+}
+.custom-page-layout-dialog > .custom-page-layout-stage {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: min(70dvh, 52rem);
+    margin-top: 0;
+    overflow-y: auto;
+    overflow-anchor: none;
+}
+/* Same two-level row geometry as Pages: child rows do not indent Position
+ * or Drag. Only their Component identity is offset, with no arrow glyph. */
+.custom-page-component__children,
+.custom-page-component__children-rows {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+.custom-page-component__children-rows { display: grid; }
+/* Root and child selects use the same inset and column boundaries.
+   Hierarchy is conveyed by parent grouping, not a shifted Drag or select. */
+.custom-page-component-sequence__layout-heading {
+    justify-self: start;
+    text-align: left;
+}
+/* Pages' generic child indentation is not applied to Custom Page table
+ * cells: children remain grouped below their Layout, but every field,
+ * including Content, retains the identical root-row horizontal baseline. */
+.custom-page-component__header.is-child .custom-page-component__content {
+    padding-left: .5rem;
+}

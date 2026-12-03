@@ -122,6 +122,18 @@
     color: var(--admin-danger);
 }
 
+/* The semantic positive action mirrors the established danger grammar. */
+.admin-action.is-success {
+    color: var(--admin-success);
+}
+
+.admin-action.is-success:hover,
+.admin-action.is-success:focus-visible {
+    border-color: color-mix(in srgb, var(--admin-success) 42%, transparent);
+    background: color-mix(in srgb, var(--admin-success) 8%, transparent);
+    color: var(--admin-success);
+}
+
 .admin-action--state {
     min-width: 7.75rem;
 }
@@ -129,37 +141,6 @@
 .admin-order-action {
     min-width: 1.65rem;
     padding-inline: .3rem;
-}
-
-.admin-table--data tbody tr.is-selected,
-.media-workspace__table tbody tr.is-selected {
-    background: color-mix(in srgb, var(--admin-accent) 7%, var(--admin-surface));
-}
-
-.admin-table--data tbody tr.is-selected > td,
-.media-workspace__table tbody tr.is-selected > td {
-    box-shadow: inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
-}
-
-.admin-table--data tbody tr.is-selected > td:first-child,
-.media-workspace__table tbody tr.is-selected > td:first-child {
-    box-shadow: inset 2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
-}
-
-.admin-table--data tbody tr.is-selected > td:last-child,
-.media-workspace__table tbody tr.is-selected > td:last-child {
-    box-shadow: inset -2px 0 0 var(--admin-accent), inset 0 2px 0 var(--admin-accent), inset 0 -2px 0 var(--admin-accent);
-}
-
-.gallery-workspace__card.is-selected::after,
-.gallery-workspace__card:has(.gallery-workspace__selection-checkbox input:checked)::after,
-.media-workspace__grid-item.is-selected::after {
-    position: absolute;
-    inset: 0;
-    box-sizing: border-box;
-    border: 2px solid var(--admin-accent);
-    content: "";
-    pointer-events: none;
 }
 
 .admin-table__selection,
@@ -271,7 +252,8 @@
     white-space: nowrap;
 }
 
-.admin-drag-handle {
+.admin-drag-handle,
+.admin-arrangement-control [x-sortable-handle] {
     display: grid;
     width: 1.75rem;
     height: 2rem;
@@ -282,6 +264,9 @@
     background: transparent;
     color: var(--admin-faint);
     cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-drag: none;
     font: inherit;
     font-size: .82rem;
     line-height: 1;
@@ -289,13 +274,17 @@
 }
 
 .admin-drag-handle:hover,
-.admin-drag-handle:focus-visible {
+.admin-drag-handle:focus-visible,
+.admin-arrangement-control [x-sortable-handle]:hover,
+.admin-arrangement-control [x-sortable-handle]:focus-visible {
     color: var(--admin-text);
     outline: none;
 }
 
-.admin-drag-handle:active { cursor: grabbing; }
-.admin-drag-handle:disabled { cursor: not-allowed; opacity: .4; }
+.admin-drag-handle:active,
+.admin-arrangement-control [x-sortable-handle]:active { cursor: grabbing; }
+.admin-drag-handle:disabled,
+.admin-arrangement-control [x-sortable-handle]:disabled { cursor: not-allowed; opacity: .4; }
 
 .admin-position {
     display: inline-flex;
@@ -378,6 +367,42 @@
 .admin-inline-input:hover,
 .admin-inline-input:focus-visible {
     border-bottom-color: var(--admin-accent);
+}
+
+/* One compact number-and-unit control for Stage and table editing.
+ * The full six-digit 100.00 must remain visible beside its percent unit. */
+.admin-inline-percentage {
+    display: inline-grid;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 5.25rem;
+    max-width: 100%;
+    min-width: 0;
+    gap: .125rem;
+    align-items: center;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-compact);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.admin-inline-percentage > .admin-inline-percentage__input {
+    width: 100%;
+    min-width: 0;
+    padding-inline: .25rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    appearance: textfield;
+}
+
+.admin-inline-percentage__input::-webkit-inner-spin-button,
+.admin-inline-percentage__input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+}
+
+.admin-inline-percentage > span {
+    flex: 0 0 auto;
 }
 
 .admin-status {
@@ -574,16 +599,28 @@
     cursor: pointer;
 }
 
-.admin-add-row:hover,
+.admin-add-row:hover:not([aria-disabled="true"]),
 .custom-page-component-add-row:hover {
     background: var(--admin-subtle);
     color: var(--admin-text);
 }
 
-.admin-add-row:focus-visible,
+.admin-add-row:focus-visible:not([aria-disabled="true"]),
 .custom-page-component-add-row:focus-visible {
     background: var(--admin-subtle);
     color: var(--admin-text);
+    outline: 2px solid var(--admin-accent);
+    outline-offset: -2px;
+}
+
+.admin-add-row[aria-disabled="true"] {
+    opacity: .38;
+    cursor: default;
+}
+
+/* Keep the standard Add Row frame and keyboard focusability so the browser
+ * can show the inactive Source's explanation on hover or focus. */
+.admin-add-row[aria-disabled="true"]:focus-visible {
     outline: 2px solid var(--admin-accent);
     outline-offset: -2px;
 }
@@ -605,6 +642,12 @@
 .admin-add-row__mark {
     margin-inline-end: .5rem;
     color: var(--admin-text);
+}
+
+.admin-add-row__mark svg {
+    display: block;
+    width: 1rem;
+    height: 1rem;
 }
 
 .admin-add-row > span:last-child,

@@ -2,6 +2,8 @@
 
 .admin-header-notification {
     --admin-header-notification-flare: var(--admin-accent);
+    --admin-header-notification-gap: .55rem;
+    --admin-header-notification-icon-size: 1rem;
 
     position: fixed;
     inset-block-start: calc((var(--admin-topbar-height) - var(--admin-header-control-size)) / 2);
@@ -15,8 +17,8 @@
     display: grid;
     height: var(--admin-header-control-size);
     min-width: 0;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: .55rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--admin-header-notification-gap);
     align-items: center;
     margin-block: auto;
     overflow: hidden;
@@ -116,19 +118,16 @@
     animation: admin-header-notification-edge-out 700ms cubic-bezier(.62, .01, .82, .18) both;
 }
 
-.admin-header-notification[data-phase="entering"] .admin-header-notification__icon,
 .admin-header-notification[data-phase="entering"] .admin-header-notification__content,
 .admin-header-notification[data-phase="entering"] .admin-header-notification__meta {
     animation: admin-header-notification-content-in 900ms cubic-bezier(.12, .84, .16, 1) both;
 }
 
-.admin-header-notification[data-phase="leaving"] .admin-header-notification__icon,
 .admin-header-notification[data-phase="leaving"] .admin-header-notification__content,
 .admin-header-notification[data-phase="leaving"] .admin-header-notification__meta {
     animation: admin-header-notification-content-out 700ms cubic-bezier(.62, .01, .82, .18) both;
 }
 
-.admin-header-notification__icon,
 .admin-header-notification__content,
 .admin-header-notification__meta {
     position: relative;
@@ -136,59 +135,50 @@
 }
 
 .admin-header-notification__icon {
-    display: grid;
-    width: 1rem;
-    height: 1rem;
-    place-items: center;
+    display: inline-block;
+    width: var(--admin-header-notification-icon-size);
+    height: var(--admin-header-notification-icon-size);
+    margin-inline-end: var(--admin-header-notification-gap);
     color: var(--admin-header-notification-flare);
+    line-height: 0;
+    /* Center the icon on the text's capital-letter height rather than
+     * the line box, which also reserves space for descenders and leading. */
+    vertical-align: calc((1cap - var(--admin-header-notification-icon-size)) / 2);
 }
 
+.admin-header-notification__icon > span:not([hidden]),
 .admin-header-notification__icon svg {
-    grid-area: 1 / 1;
-    width: 1rem;
-    height: 1rem;
+    display: block;
+    width: var(--admin-header-notification-icon-size);
+    height: var(--admin-header-notification-icon-size);
 }
 
 .admin-header-notification__content {
-    display: flex;
-    height: 100%;
+    /* Icon, title, separator and body share one typographic line.
+     * The header grid centers that complete line beside the meta controls. */
     min-width: 0;
-    gap: .32rem;
-    align-items: center;
     overflow: hidden;
     color: var(--admin-text);
-    white-space: nowrap;
-}
-
-.admin-header-notification__title,
-.admin-header-notification__separator,
-.admin-header-notification__body {
-    display: inline-flex;
-    height: 100%;
-    min-width: 0;
-    align-items: center;
-    overflow: hidden;
-    line-height: 1;
+    font-size: var(--admin-font-size-table-support);
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
+    /* The native title tooltip preserves access to the full message on hover. */
+    pointer-events: auto;
 }
 
 .admin-header-notification__title {
-    flex: 0 1 auto;
     color: var(--admin-text);
-    font-size: var(--admin-font-size-table-support);
     font-weight: 650;
     letter-spacing: -.01em;
 }
 
 .admin-header-notification__separator {
-    flex: 0 0 auto;
     color: var(--admin-faint);
     font-size: var(--admin-font-size-table-compact);
 }
 
 .admin-header-notification__body {
-    flex: 1 1 auto;
     color: var(--admin-muted);
     font-size: var(--admin-font-size-table-compact);
 }
@@ -472,13 +462,8 @@
 
 @media (max-width: 640px) {
     .admin-header-notification {
-        gap: .4rem;
+        --admin-header-notification-gap: .4rem;
         padding-inline: .55rem .45rem;
-    }
-
-    .admin-header-notification__body,
-    .admin-header-notification__separator {
-        display: none;
     }
 
     .admin-header-notification__timer,
@@ -495,10 +480,8 @@
     .admin-header-notification[data-phase="entering"]::after,
     .admin-header-notification[data-phase="leaving"]::before,
     .admin-header-notification[data-phase="leaving"]::after,
-    .admin-header-notification[data-phase="entering"] .admin-header-notification__icon,
     .admin-header-notification[data-phase="entering"] .admin-header-notification__content,
     .admin-header-notification[data-phase="entering"] .admin-header-notification__meta,
-    .admin-header-notification[data-phase="leaving"] .admin-header-notification__icon,
     .admin-header-notification[data-phase="leaving"] .admin-header-notification__content,
     .admin-header-notification[data-phase="leaving"] .admin-header-notification__meta {
         animation: none;

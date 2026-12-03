@@ -2,6 +2,7 @@
 
 namespace App\Domain\Content;
 
+use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,28 +14,38 @@ final class PublicNavigationService
     public function __construct(
         private readonly SitePreviewContext $preview,
         private readonly SiteNodeRoute $routes,
-        private readonly HomePresentationResolver $home,
     ) {}
 
-    /** @return Collection<int, array<string, mixed>> */
+    /** @return Collection<int, covariant array{position: int, tie_breaker: int, label: string, url: ?string, destination: ?string, current: bool, active: bool, children: list<array{label: string, url: ?string, current: bool}>}> */
     public function items(): Collection
     {
         /** @var Builder<SiteSection> $query */
         $query = SiteSection::query();
 
-        if (! $this->preview->active()) {
-            $query->where('state', 'published');
-        }
+        $query->where('state', 'published');
 
-        // Home alone has an additional menu switch. Skip Home remains a
-        // separate routing choice that always excludes Home from the menu.
+        // Embedded templates have native editor identities but are content
+        // inside their owner, not independently selectable menu destinations.
+        // Include hidden owners when deriving exclusions.
+        $componentIds = CustomPageSetting::query()
+            ->where(static function (Builder $settings): void {
+                // Only a candidate filter: the model still owns identity
+                // extraction. Leave noncanonical document shapes to it too.
+                $settings->whereRaw("jsonb_typeof(blocks::jsonb) IS DISTINCT FROM 'array'");
+                foreach (CustomPageSetting::EMBEDDED_COMPONENT_TYPES as $type) {
+                    $settings->orWhereJsonContains('blocks', [['type' => $type]]);
+                }
+            })
+            ->get(['site_section_id', 'blocks'])
+            ->flatMap(static fn (CustomPageSetting $settings): array => $settings->componentPageIds())
+            ->unique()->values()->all();
+        $query->whereNotIn('id', $componentIds);
+
+        // Only Home has an independent public-menu visibility switch.
         $query->where(static function (Builder $sections): void {
-            $sections->where('type', '<>', SiteSectionType::Home->value)
+            $sections->where('is_home', false)
                 ->orWhere('show_in_navigation', true);
         });
-        if ($this->home->skipEnabled()) {
-            $query->where('type', '<>', SiteSectionType::Home->value);
-        }
 
         /** @var EloquentCollection<int, SiteSection> $sections */
         $sections = $query->orderBy('position')->orderBy('id')->get();
@@ -53,7 +64,7 @@ final class PublicNavigationService
                 $children[$parentId][] = $section;
             } else {
                 // A published child does not become invisible merely because
-                // its editorial parent is unpublished or Home is skipped.
+                // its editorial parent is unpublished.
                 $roots[] = $section;
             }
         }
@@ -67,11 +78,25 @@ final class PublicNavigationService
             ], $children[(int) $section->getKey()] ?? []);
 
             $current = $this->routes->isCurrent($section);
+            $pageUrl = $this->sectionUrl($section);
+            // A parent with its own page is the first submenu destination.
+            // A navigation-only group opens its first routable child instead.
+            $destination = $pageUrl;
+            if ($destination === null) {
+                foreach ($childItems as $childItem) {
+                    if ($childItem['url'] !== null) {
+                        $destination = $childItem['url'];
+                        break;
+                    }
+                }
+            }
+
             $items[] = [
                 'position' => (int) $section->getAttribute('position'),
                 'tie_breaker' => (int) $section->getKey(),
                 'label' => $this->label($section),
-                'url' => $this->sectionUrl($section),
+                'url' => $pageUrl,
+                'destination' => $destination,
                 'current' => $current,
                 'active' => $current || collect($childItems)->contains(static fn (array $item): bool => $item['current']),
                 'children' => $childItems,

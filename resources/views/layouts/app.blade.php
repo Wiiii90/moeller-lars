@@ -1,26 +1,22 @@
 <!doctype html>
 @php
     $publicStyleNonce = request()->attributes->get(\App\Http\Middleware\SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
-    // URL-keyed corner positions are available before the first render.
-    $folioSeed = hexdec(substr(hash('sha256', '/'.ltrim(request()->path(), '/')), 0, 8));
     $artworkHeaderDivider = trim($__env->yieldContent('artwork_header_divider', ''));
     $effectiveHeaderDivider = in_array($artworkHeaderDivider, ['fine', 'separate'], true)
         ? $artworkHeaderDivider : $publicHeaderDivider;
-    $folioPlacement = [
-        'leftTop' => (16 + (($folioSeed >> 1) % 11)).'px',
-        'leftBottom' => (46 + (($folioSeed >> 5) % 19)).'px',
-        'rightTop' => (45 + (($folioSeed >> 9) % 22)).'px',
-        'rightBottom' => (13 + (($folioSeed >> 13) % 12)).'px',
-        'menuLeftBottom' => (37 + (($folioSeed >> 17) % 10)).'%',
-        'menuRightBottom' => (6 + (($folioSeed >> 21) % 8)).'%',
-    ];
+    $artworkWideMenu = trim($__env->yieldContent('artwork_menu_surface_wide', '')) === '1';
+    // Blade already escapes the inline title sections. Preserve that output
+    // through @yield rather than encoding authored ampersands a second time.
+    $pageTitle = trim($__env->yieldContent('title'));
+    $siteTitle = \App\Domain\Content\PublicAppearance::DEFAULT_HEADER_TEXT;
+    $matomoTracking = $isPreview ? null : request()->attributes->get(\App\Http\Middleware\SecurityHeaders::MATOMO_TRACKING_ATTRIBUTE);
 @endphp
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
-        <title>@yield('title')</title>
+        <title>@if ($pageTitle !== '' && $pageTitle !== e($siteTitle))@yield('title') - @endif{{ $siteTitle }}</title>
         <meta name="description" content="{{ trim($__env->yieldContent('meta_description', 'Lars Möller — artist')) }}">
         <link rel="canonical" href="{{ trim($__env->yieldContent('canonical', app(\App\Domain\Content\CanonicalUrl::class)->current())) }}">
         @if ($isPreview)
@@ -29,16 +25,6 @@
         @if ($faviconVariant !== null)
             <link rel="icon" href="{{ app(\App\Domain\Media\PublicMedia::class)->variantUrl($faviconVariant) }}" type="{{ $faviconVariant->mime_type }}">
         @endif
-        @php
-            $matomoTracking = $isPreview ? null : app(\App\Domain\Analytics\MatomoConfiguration::class)->browserTracking();
-        @endphp
-        @if ($matomoTracking !== null)
-            <meta
-                data-matomo-tracking
-                data-matomo-base-url="{{ $matomoTracking['base_url'] }}"
-                data-matomo-site-id="{{ $matomoTracking['site_id'] }}"
-            >
-        @endif
         {{-- All public CSS is bundled in the single app.js Vite entry. --}}
         @vite('resources/js/app.js')
         {{-- Navigation uses Livewire's established document-swap runtime, not a
@@ -46,6 +32,7 @@
         @livewireStyles(['nonce' => $publicStyleNonce])
         <meta data-public-layout
             data-public-layout-frame-style="{{ $publicFrameStyle }}"
+            data-public-layout-menu-alignment="{{ $publicMenuAlignment }}"
             data-public-layout-background="{{ $publicBackgroundCss ?? '' }}"
             data-public-layout-menu-background="{{ $publicMenuBackgroundCss ?? '' }}"
             data-public-layout-content-background="{{ $publicContentBackgroundCss ?? '' }}"
@@ -57,22 +44,22 @@
             data-public-layout-title-size="{{ $publicHeaderSize }}"
             data-public-layout-title-min-size="{{ $publicHeaderMinSize }}"
             data-public-layout-divider-mode="{{ $effectiveHeaderDivider }}"
+            data-public-layout-artwork-wide-menu="{{ $artworkWideMenu ? '1' : '0' }}"
             data-public-layout-divider-color="{{ $publicHeaderDividerColor ?? '' }}"
-            data-public-layout-divider-gradient="{{ $publicHeaderDividerGradientCss ?? '' }}"
-            data-folio-left-top="{{ $folioPlacement['leftTop'] }}"
-            data-folio-left-bottom="{{ $folioPlacement['leftBottom'] }}"
-            data-folio-right-top="{{ $folioPlacement['rightTop'] }}"
-            data-folio-right-bottom="{{ $folioPlacement['rightBottom'] }}"
-            data-folio-menu-left-bottom="{{ $folioPlacement['menuLeftBottom'] }}"
-            data-folio-menu-right-bottom="{{ $folioPlacement['menuRightBottom'] }}">
+            data-public-layout-divider-gradient="{{ $publicHeaderDividerGradientCss ?? '' }}">
         @if (is_string($publicStyleNonce) && $publicStyleNonce !== '')
-            <style data-public-layout-style nonce="{{ $publicStyleNonce }}">:root {@if ($publicBackgroundCss !== null) --public-page: {{ $publicBackgroundCss }};@endif @if ($publicMenuBackgroundCss !== null) --public-menu-background: {{ $publicMenuBackgroundCss }};@endif @if ($publicContentBackgroundCss !== null) --public-content-background: {{ $publicContentBackgroundCss }};@endif @if ($publicHeaderColor !== null) --public-title-color: {{ $publicHeaderColor }};@endif @if ($publicHeaderGradientCss !== null) --public-title-paint: {{ $publicHeaderGradientCss }};@endif @if ($publicHeaderDividerColor !== null) --public-separator-color: {{ $publicHeaderDividerColor }};@endif @if ($publicHeaderDividerGradientCss !== null) --public-separator-gradient: {{ $publicHeaderDividerGradientCss }}; --public-separator-paint: {{ $publicHeaderDividerGradientCss }};@endif --public-title-size: {{ $publicHeaderSize }}; --public-title-min-size: {{ $publicHeaderMinSize }}; --public-shell-max: {{ $publicLayoutCss['shell'] }}; --public-art-max: {{ $publicLayoutCss['art'] }}; --public-content-padding: {{ $publicLayoutCss['padding'] }}; --public-folio-left-top: {{ $folioPlacement['leftTop'] }}; --public-folio-left-bottom: {{ $folioPlacement['leftBottom'] }}; --public-folio-right-top: {{ $folioPlacement['rightTop'] }}; --public-folio-right-bottom: {{ $folioPlacement['rightBottom'] }}; --public-menu-left-bottom: {{ $folioPlacement['menuLeftBottom'] }}; --public-menu-right-bottom: {{ $folioPlacement['menuRightBottom'] }}; }</style>
+            <style data-public-layout-style nonce="{{ $publicStyleNonce }}">:root {@if ($publicBackgroundCss !== null) --public-page: {{ $publicBackgroundCss }};@endif @if ($publicMenuBackgroundCss !== null) --public-menu-background: {{ $publicMenuBackgroundCss }};@endif @if ($publicContentBackgroundCss !== null) --public-content-background: {{ $publicContentBackgroundCss }};@endif @if ($publicHeaderColor !== null) --public-title-color: {{ $publicHeaderColor }};@endif @if ($publicHeaderGradientCss !== null) --public-title-paint: {{ $publicHeaderGradientCss }};@endif @if ($publicHeaderDividerColor !== null) --public-separator-color: {{ $publicHeaderDividerColor }};@endif @if ($publicHeaderDividerGradientCss !== null) --public-separator-gradient: {{ $publicHeaderDividerGradientCss }}; --public-separator-paint: {{ $publicHeaderDividerGradientCss }};@endif --public-title-size: {{ $publicHeaderSize }}; --public-title-min-size: {{ $publicHeaderMinSize }}; --public-shell-max: {{ $publicLayoutCss['shell'] }}; --public-art-max: {{ $publicLayoutCss['art'] }}; --public-content-padding: {{ $publicLayoutCss['padding'] }}; }</style>
         @endif
         {{-- Dynamic component dimensions live in nonce-authorized CSS, never
              forbidden inline style attributes. --}}
         @stack('public-component-styles')
     </head>
-    <body class="public-site public-site--frame-{{ $publicFrameStyle }}">
+    <body class="public-site public-site--frame-{{ $publicFrameStyle }}"
+        @if ($matomoTracking !== null)
+            data-matomo-tracking
+            data-matomo-base-url="{{ $matomoTracking['base_url'] }}"
+            data-matomo-site-id="{{ $matomoTracking['site_id'] }}"
+        @endif>
         @if ($isPreview)
             <div
                 class="public-preview-badge"
@@ -80,26 +67,19 @@
                 aria-label="Artist preview mode"
             >PREVIEW</div>
         @endif
-        {{-- One paper/frame ownership decision for every Public template.
-             Incompatible shapes (landscape, transparent or detached title)
-             keep two independent sheets, never mismatched joined outlines. --}}
-        @php
-            $paperCompatible = ! ($publicHeaderPosition === 'below' && $publicHeaderVisible)
-                && ! $publicPageTransparent
-                && ! str_contains($__env->yieldContent('content_class'), 'landscape-artwork');
-            $paperConnected = $paperCompatible && in_array($effectiveHeaderDivider, ['fine', 'menu', 'full'], true);
-        @endphp
-        <div class="public-paper-frame @if ($paperCompatible) public-paper-frame--compatible @endif @if ($paperConnected) public-paper-frame--connected @endif">
-            <div class="public-paper-decoration" aria-hidden="true"></div>
-        <header class="site-header site-header--name-{{ $publicHeaderPosition }} site-header--caps-{{ $publicHeaderCaps }} site-header--divider-{{ $effectiveHeaderDivider }} site-header--title-align-{{ $publicHeaderAlignment }} site-header--mobile-title-align-{{ $publicHeaderMobileAlignment }} @if ($publicHeaderGradientCss !== null) site-header--gradient-title @endif @unless ($publicHeaderVisible) site-header--title-hidden @endunless @if ($publicHeaderAutoScale) site-header--title-fluid @endif">
+        {{-- The Menu and Page each own one real backing surface in Backing
+             mode; Plain leaves both surfaces unadorned. --}}
+        <div class="public-paper-frame">
+        <header class="site-header @if ($artworkWideMenu) site-header--artwork-wide-menu @endif site-header--name-{{ $publicHeaderPosition }} site-header--caps-{{ $publicHeaderCaps }} site-header--menu-align-{{ $publicMenuAlignment }} site-header--divider-{{ $effectiveHeaderDivider }} site-header--title-align-{{ $publicHeaderAlignment }} site-header--mobile-title-align-{{ $publicHeaderMobileAlignment }} @if ($publicHeaderGradientCss !== null) site-header--gradient-title @endif @unless ($publicHeaderVisible) site-header--title-hidden @endunless @if ($publicHeaderAutoScale) site-header--title-fluid @endif">
             @if ($publicHeaderVisible && ($publicHeaderPosition === 'below' || $__env->hasSection('hide_navigation')))
                 <x-public.artist-name :home-url="$homeUrl" :title="$publicHeaderText" />
             @endif
             @unless ($__env->hasSection('hide_navigation'))
+                <div class="site-navigation-surface">
                 @php
                     $selectedNavigationParent = collect($navigationItems)->first(fn ($item) => $item['active'] && $item['children'] !== []);
                 @endphp
-                <div class="site-navigation" data-site-navigation data-hover-preview="{{ $publicNavigationHover ? 'true' : 'false' }}">
+                <div class="site-navigation" data-site-navigation>
                     @if ($publicHeaderVisible && $publicHeaderPosition !== 'below')
                         <x-public.artist-name :home-url="$homeUrl" :title="$publicHeaderText" />
                     @endif
@@ -117,9 +97,8 @@
                                 @endphp
                                 <div class="site-navigation__item @if ($navigationItem['active']) is-active @endif" data-navigation-item data-navigation-key="{{ $navigationItem['tie_breaker'] }}:{{ $navigationItem['label'] }}">
                                     <div class="site-navigation__primary">
-                                        @if ($navigationItem['url'] !== null)
-                                            <a href="{{ $navigationItem['url'] }}"
-                                                @if ($navigationItem['children'] === []) wire:navigate @endif
+                                        @if ($navigationItem['destination'] !== null)
+                                            <a href="{{ $navigationItem['destination'] }}" wire:navigate
                                                 @if ($navigationItem['current']) aria-current="page" @endif
                                                 @if ($navigationItem['children'] !== [])
                                                     aria-expanded="{{ $selectedChildParent ? 'true' : 'false' }}"
@@ -159,7 +138,6 @@
                                 <div class="site-navigation__content" data-navigation-content>
                                     <button class="site-navigation__back" type="button" data-navigation-back aria-label="Return to main navigation from {{ $navigationItem['label'] }}" title="Return to main navigation">
                                         <x-public-icon name="corner-up-left" />
-                                        <span class="site-navigation__back-label">{{ $navigationItem['label'] }}</span>
                                     </button>
                                     <span class="site-navigation__breadcrumb-separator" aria-hidden="true"></span>
                                     <nav aria-label="{{ $navigationItem['label'] }} subnavigation" data-navigation-window-scroll>
@@ -191,6 +169,7 @@
                             </div>
                         @endif
                     @endforeach
+                </div>
                 </div>
             @endunless
         </header>

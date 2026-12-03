@@ -82,7 +82,40 @@ test('public CSP authorizes real styles and scripts across SPA navigation and ba
     expect(await page.evaluate(() => window.__spaDocumentIdentity)).toBe('retained');
     expect(await authorizedPublicStyles(page, initialNonce)).toBeCloseTo(secondWidth, 0);
     states.push(await publicStyleState(page, 'forward', initialNonce));
-    expect(states[1].layout).not.toEqual(states[0].layout);
+
+    // Livewire 4.4.9 also stores a snapshot when pushing a fragment within
+    // the same document. Exercise that history path without fetching a new
+    // page or replacing the existing content tree.
+    const fragmentRequests = [];
+    const recordFragmentRequest = request => {
+        if (new URL(request.url()).pathname === '/browser-public-spa-2'
+            && ['fetch', 'xhr', 'document'].includes(request.resourceType())) {
+            fragmentRequests.push(request.url());
+        }
+    };
+    page.on('request', recordFragmentRequest);
+    await page.evaluate(() => {
+        window.__fragmentContentNode = document.querySelector('#content');
+        window.__publicNavigationStage = 'fragment';
+        window.Livewire.navigate('/browser-public-spa-2#content');
+    });
+    await expect(page).toHaveURL(/\/browser-public-spa-2#content$/);
+    for (const [stage, direction, url] of [
+        ['fragment-back', 'goBack', /\/browser-public-spa-2$/],
+        ['fragment-forward', 'goForward', /\/browser-public-spa-2#content$/],
+    ]) {
+        await page.evaluate(value => { window.__publicNavigationStage = value; }, stage);
+        await page[direction]();
+        await expect(page).toHaveURL(url);
+        expect(await page.evaluate(() => window.__fragmentContentNode === document.querySelector('#content'))).toBe(true);
+        expect(await authorizedPublicStyles(page, initialNonce)).toBeCloseTo(secondWidth, 0);
+        await expect(page.locator('#nprogress')).toHaveCount(0);
+        states.push(await publicStyleState(page, stage, initialNonce));
+    }
+    page.off('request', recordFragmentRequest);
+    expect(fragmentRequests).toEqual([]);
+    // Only the component image scale differs; General's shell settings are shared.
+    expect(states[1].layout).toEqual(states[0].layout);
     expect(states[2].layout).toEqual(states[0].layout);
     expect(states[3].layout).toEqual(states[1].layout);
     await test.info().attach('public-style-states', {
@@ -105,9 +138,9 @@ async function publicStyleState(page, stage, activeNonce) {
         inlineStyles: [...document.querySelectorAll('[style]')].map((element) => ({
             tag: element.tagName, id: element.id, value: element.getAttribute('style'),
         })),
-        layout: ['--public-shell-max', '--public-art-max', '--public-content-padding', '--public-folio-left-top']
+        layout: ['--public-shell-max', '--public-art-max', '--public-content-padding']
             .map((name) => [name, getComputedStyle(document.documentElement).getPropertyValue(name).trim()]),
-        expectedLayout: ['publicLayoutShell', 'publicLayoutArt', 'publicLayoutPadding', 'folioLeftTop']
+        expectedLayout: ['publicLayoutShell', 'publicLayoutArt', 'publicLayoutPadding']
             .map((name) => document.querySelector('meta[data-public-layout]').dataset[name]),
         rootStyle: document.documentElement.getAttribute('style'),
         revealStyle: document.querySelector('.public-content-reveal').getAttribute('style'),
@@ -121,9 +154,6 @@ async function publicStyleState(page, stage, activeNonce) {
         expect([null, undefined, '']).toContain(style.serialized);
         expect(style.applied).toBe(true);
     }
-    const screenshot = test.info().outputPath(`public-${stage}.png`);
-    await page.screenshot({ path: screenshot });
-    await test.info().attach(`public-${stage}`, { path: screenshot, contentType: 'image/png' });
     return state;
 }
 
@@ -160,72 +190,67 @@ async function authorizedPublicStyles(page, nonce) {
     });
 }
 
-test('Gallery SPA history keeps General width after repeated normal and wide-page visits', async ({ page }) => {
+test('Gallery SPA history keeps General width across Gallery and fitted Artwork visits', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/browser-gallery');
-    await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
-    const original = await page.evaluate(() => {
-        const computed = getComputedStyle(document.documentElement);
+    await expect(page.locator('#content .artwork-card').first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => typeof window.Livewire?.navigate)).toBe('function');
+    const measure = () => page.evaluate(() => {
+        const root = getComputedStyle(document.documentElement);
+        const meta = document.querySelector('meta[data-public-layout]');
         return {
-            shell: computed.getPropertyValue('--public-shell-max').trim(),
-            art: computed.getPropertyValue('--public-art-max').trim(),
-            padding: computed.getPropertyValue('--public-content-padding').trim(),
+            layout: ['--public-shell-max', '--public-art-max', '--public-content-padding']
+                .map(name => root.getPropertyValue(name).trim()),
+            metadata: [meta.dataset.publicLayoutShell, meta.dataset.publicLayoutArt, meta.dataset.publicLayoutPadding],
+            page: document.querySelector('#content').getBoundingClientRect().width,
+            menu: document.querySelector('.site-navigation').getBoundingClientRect().width,
         };
     });
-    expect(original.shell).toMatch(/^\d+px$/);
-    const shellWidth = Number.parseFloat(original.shell);
+    const baseline = await measure();
+    expect(baseline.layout).toEqual(baseline.metadata);
+    expect(baseline.layout[0]).toMatch(/^\d+px$/);
+    expect(baseline.page).toBeGreaterThan(0);
+    expect(baseline.menu).toBeGreaterThan(0);
     await page.evaluate(() => { window.__galleryDocumentIdentity = 'retained'; });
 
-    const visit = async (path, wide = false) => {
-        await page.evaluate(target => window.Livewire.navigate(target), path);
-        await expect(page).toHaveURL(new RegExp(path + '$'));
-        if (wide) {
-            await expect(page.locator('#content')).toHaveClass(/site-content--landscape-artwork/);
-        } else {
-            await expect(page.locator('#content')).not.toHaveClass(/site-content--landscape-artwork/);
-        }
-        await expect.poll(() => page.evaluate(() => {
-            const root = getComputedStyle(document.documentElement);
-            const meta = document.querySelector('meta[data-public-layout]');
-            return {
-                shell: root.getPropertyValue('--public-shell-max').trim(),
-                art: root.getPropertyValue('--public-art-max').trim(),
-                padding: root.getPropertyValue('--public-content-padding').trim(),
-                metadata: [meta.dataset.publicLayoutShell, meta.dataset.publicLayoutArt, meta.dataset.publicLayoutPadding],
-            };
-        })).toEqual({
-            ...original,
-            metadata: [original.shell, original.art, original.padding],
-        });
-        if (!wide) {
-            await expect.poll(() => page.locator('#content').evaluate(
-                element => Math.round(element.getBoundingClientRect().width),
-            )).toBe(Math.round(shellWidth));
-            expect(await page.locator('.site-navigation').evaluate(
-                element => Math.round(element.getBoundingClientRect().width),
-            )).toBe(Math.round(shellWidth));
-        }
+    const verifyShell = async () => {
+        await expect.poll(async () => {
+            const actual = await measure();
+            return Math.max(Math.abs(actual.page - baseline.page), Math.abs(actual.menu - baseline.menu));
+        }).toBeLessThanOrEqual(1);
+        const actual = await measure();
+        expect(actual.layout).toEqual(baseline.layout);
+        expect(actual.metadata).toEqual(baseline.metadata);
         expect(await page.evaluate(() => window.__galleryDocumentIdentity)).toBe('retained');
     };
 
-    // The reported Drawings -> Paintings pattern: normal Gallery -> normal Gallery.
+    const visit = async (path, detail = false) => {
+        await page.evaluate(target => window.Livewire.navigate(target), path);
+        await expect(page).toHaveURL(new RegExp(path + '$'));
+        if (detail) {
+            await expect(page.locator('#content .artwork-detail__image')).toBeVisible();
+            await expect(page.getByRole('navigation', { name: 'Artwork browsing' })).toBeVisible();
+        } else {
+            await expect(page.locator('#content .artwork-card').first()).toBeVisible();
+            await expect(page.locator('#content .artwork-detail')).toHaveCount(0);
+        }
+        await verifyShell();
+    };
+
     for (let i = 0; i < 3; i += 1) {
         await visit('/browser-sort-gallery');
         await visit('/browser-gallery');
     }
-
-    // Also test the accepted optional wider detail and the next ordinary page.
     await visit('/artworks/browser-artwork-1', true);
+    await visit('/artworks/browser-artwork-2', true);
     await visit('/browser-gallery');
     await visit('/browser-sort-gallery');
     await page.goBack();
     await expect(page).toHaveURL(/\/browser-gallery$/);
-    await expect.poll(() => page.locator('#content').evaluate(
-        element => Math.round(element.getBoundingClientRect().width),
-    )).toBe(Math.round(shellWidth));
+    await expect(page.locator('#content .artwork-card').first()).toBeVisible();
+    await verifyShell();
     await page.goForward();
     await expect(page).toHaveURL(/\/browser-sort-gallery$/);
-    await expect.poll(() => page.locator('#content').evaluate(
-        element => Math.round(element.getBoundingClientRect().width),
-    )).toBe(Math.round(shellWidth));
+    await expect(page.locator('#content .artwork-card').first()).toBeVisible();
+    await verifyShell();
 });

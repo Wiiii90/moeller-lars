@@ -27,18 +27,14 @@ final class SitePreviewContext
     {
         /** @var Builder<SiteSection> $query */
         $query = SiteSection::query()->where('type', $type);
-        if (! $this->active()) {
-            $query->where('state', 'published');
-        }
+        $query->where('state', 'published');
 
         return $query->exists();
     }
 
     public function constrainSectionQuery(Builder $query): Builder
     {
-        if (! $this->active()) {
-            $query->where('state', 'published');
-        }
+        $query->where('state', 'published');
 
         return $query;
     }
