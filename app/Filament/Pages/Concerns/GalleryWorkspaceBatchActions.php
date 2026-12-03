@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaDeletionOptions;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Models\Artwork;
 use App\Models\MediaAsset;
@@ -33,10 +35,6 @@ trait GalleryWorkspaceBatchActions
                     ->label('Also delete original media files from Storage'),
                 Hidden::make('selection_snapshot'),
             ])
-            ->modalContent(fn (): View => view(
-                'filament.resources.artworks.partials.delete-dialog',
-                $this->selectedArtworkDeletionSummary(),
-            ))
             ->action(function (array $data): void {
                 try {
                     $artworks = $this->selectedArtworks();
@@ -74,13 +72,16 @@ trait GalleryWorkspaceBatchActions
                             $artwork = Artwork::query()->find($id);
                             if (! $artwork instanceof Artwork) {
                                 $failed[] = (string) $row->getAttribute('title').': no longer available.';
+
                                 continue;
                             }
                             $usage = $artwork->artworkMedia()->where('role', 'primary')->with('mediaAsset')->first();
                             $asset = $usage?->getRelationValue('mediaAsset');
                             try {
                                 if ($asset instanceof MediaAsset && $asset->getAttribute('state') === 'available') {
-                                    app(MediaAssetEditorialService::class)->delete($asset, $artwork);
+                                    app(MediaAssetEditorialService::class)->delete($asset, new MediaDeletionOptions(
+                                        deleteArtworkIds: [$id],
+                                    ));
                                 } else {
                                     app(ArtworkDraftService::class)->delete($artwork);
                                 }
@@ -92,6 +93,7 @@ trait GalleryWorkspaceBatchActions
                                     report($exception);
                                     $deleted++;
                                     $cleanupPending++;
+
                                     continue;
                                 }
                                 if (! $exception instanceof ValidationException) {
@@ -111,6 +113,9 @@ trait GalleryWorkspaceBatchActions
                     return;
                 }
 
+                if ($deleted === 0 && $failed === [] && $cleanupPending === 0) {
+                    return;
+                }
                 if ($deleted > 0) {
                     $this->clearSelection();
                     $this->refreshWorkspaceAfterMutation();
@@ -124,6 +129,9 @@ trait GalleryWorkspaceBatchActions
                     status: $failed !== []
                         ? ($deleted > 0 ? 'warning' : 'danger')
                         : ($cleanupPending > 0 ? 'warning' : 'success'),
+                    activity: $deleted > 0 && ($failed !== [] || $cleanupPending > 0)
+                        ? AdminNotificationActivity::ActionSummary
+                        : AdminNotificationActivity::Canonical,
                 );
             });
 
@@ -133,6 +141,10 @@ trait GalleryWorkspaceBatchActions
             'Delete selected Artworks from Working. Optionally remove their original Storage files and all remaining media references. Public changes become visible after the next Site Commit.',
             'Delete',
             danger: true,
+            content: fn (): View => view(
+                'filament.resources.artworks.partials.delete-dialog',
+                $this->selectedArtworkDeletionSummary(),
+            ),
         );
     }
 

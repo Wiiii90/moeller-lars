@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Artwork\PublicArtworkViewerItem;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SafeRichTextRenderer;
@@ -14,6 +14,7 @@ use App\Domain\Media\PublicMedia;
 use App\Models\ArtworkCategory;
 use App\Models\Redirect;
 use App\Models\SiteSection;
+use App\Routing\SiteNodeRoute;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -140,7 +141,7 @@ class PublicArtworkController extends Controller
 
             return redirect($this->preview->url(
                 $page instanceof SiteSection
-                    ? (app(\App\Routing\SiteNodeRoute::class)->url($page) ?? route('home'))
+                    ? (app(SiteNodeRoute::class)->url($page) ?? route('home'))
                     : route('home'),
             ));
         }

@@ -8,7 +8,6 @@ use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Domain\Content\RegionalFormats;
-use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Publication\CommittedRead;
 use App\Models\Artwork;
@@ -29,10 +28,13 @@ trait GalleryWorkspaceDataProjection
         $records = GalleryPresentation::orderArtworks(Artwork::query()
             ->where('artwork_category_id', $this->galleryContext['id'])
             ->with([
-                'artworkMedia' => static fn ($query) => $query->where('role', 'primary')->orderBy('position'),
-                'artworkMedia.mediaAsset.variants',
+                'artworkMedia' => static fn ($query) => $query
+                    ->where('role', 'primary')->orderBy('position')
+                    ->select(['id', 'artwork_id', 'media_asset_id', 'role', 'position', 'alt_text_override']),
+                'artworkMedia.mediaAsset:id,state,mime_type,alt_text',
+                'artworkMedia.mediaAsset.variants:id,media_asset_id,variant_kind,mime_type,state,storage_key,byte_size',
             ]), $gallery)
-            ->get();
+            ->get(['id', 'analytics_key', 'title', 'slug', 'state', 'year', 'month', 'day', 'medium', 'dimensions']);
 
         $this->unfilteredArtworkCount = $records->count();
         $this->publishedCount = $records->where('state', 'published')->count();
@@ -49,12 +51,9 @@ trait GalleryWorkspaceDataProjection
 
         $publication = app(ArtworkPublicationService::class);
         $this->artworkDataset = $records->values()->map(function (Artwork $artwork, int $index) use ($galleryPublished, $artworkPagesEnabled, $count, $committedSlugs, $publication): array {
-            $readiness = $publication->readiness($artwork, $galleryPublished);
+            $readiness = $publication->readiness($artwork, $galleryPublished, includePreview: true);
             $primaryAsset = $readiness['asset'];
-            /** @var MediaVariant|null $thumbnail */
-            $thumbnail = $primaryAsset instanceof MediaAsset
-                ? MediaPreviewVariant::preview($primaryAsset)
-                : null;
+            $thumbnail = $readiness['preview'];
             $mime = $primaryAsset instanceof MediaAsset ? (string) $primaryAsset->getAttribute('mime_type') : '';
             $kind = MediaTypePolicy::isVideo($mime) ? 'video' : (MediaTypePolicy::isImage($mime) ? 'image' : 'none');
             $mediaReady = $readiness['media_problem'] === null;

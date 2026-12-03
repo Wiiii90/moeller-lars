@@ -23,7 +23,7 @@ The `.dockerignore` keeps sensitive local environment files, private originals a
 
 ## Deployment view: application contract versus platform placement
 
-This deployment view uses the integrated application source `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. The [Dockerfile](../../Dockerfile), Apache configuration and production entrypoint include the integrated boot/marker fixes; the [Compose file](../../compose.yaml) still defines the separate local Preview profile. It separates the **declared local Preview topology** from the **required deployed Release interface**. It does not assert actual server names, container network placement, running worker count or enabled integrations.
+This deployment view uses the integrated application source `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`. The [Dockerfile](../../Dockerfile), Apache configuration and production entrypoint include the integrated boot/marker fixes; the [Compose file](../../compose.yaml) still defines the separate local Preview profile. It separates the **declared local Preview topology** from the **required deployed Release interface**. It does not assert actual server names, container network placement, running worker count or enabled integrations.
 
 ```mermaid
 flowchart TB

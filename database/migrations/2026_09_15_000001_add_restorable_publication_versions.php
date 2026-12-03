@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Publication\PublicationSnapshot;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -8,6 +7,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    /**
+     * The committed tables present when the August publication migration ran.
+     * Checkpoint hashes and rows must retain this order as runtime tracking evolves.
+     *
+     * @var list<string>
+     */
+    private const TRACKED_TABLES = [
+        'artwork_categories', 'artworks', 'artwork_media', 'media_assets', 'media_variants',
+        'site_sections', 'custom_page_settings', 'journal_settings', 'journal_entry_media',
+        'home_presentation_settings', 'cv_entries', 'exhibitions', 'exhibition_media',
+        'blog_posts', 'public_content_settings', 'redirects',
+    ];
+
     public function up(): void
     {
         Schema::table('publication_checkpoints', function (Blueprint $table): void {
@@ -59,7 +71,7 @@ return new class extends Migration
         $schemaHash = $this->schemaHash();
         $snapshotHash = $this->snapshotHash('committed');
 
-        foreach (PublicationSnapshot::TABLES as $table) {
+        foreach (self::TRACKED_TABLES as $table) {
             DB::statement(
                 "INSERT INTO publication_version_rows (publication_checkpoint_id, table_name, row_key, payload) SELECT ?, ?, source.id::text, to_jsonb(source) FROM committed.{$table} AS source",
                 [$latestId, $table],
@@ -118,7 +130,7 @@ return new class extends Migration
     {
         $rows = DB::table('information_schema.columns')
             ->where('table_schema', 'public')
-            ->whereIn('table_name', PublicationSnapshot::TABLES)
+            ->whereIn('table_name', self::TRACKED_TABLES)
             ->orderBy('table_name')
             ->orderBy('ordinal_position')
             ->get([
@@ -144,7 +156,7 @@ return new class extends Migration
     {
         $context = hash_init('sha256');
 
-        foreach (PublicationSnapshot::TABLES as $table) {
+        foreach (self::TRACKED_TABLES as $table) {
             hash_update($context, "table:{$table}\n");
             $rows = DB::select("SELECT id::text AS row_key, to_jsonb(source)::text AS payload FROM {$schema}.{$table} AS source ORDER BY id");
 

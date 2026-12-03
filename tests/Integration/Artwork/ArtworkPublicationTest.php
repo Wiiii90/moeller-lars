@@ -1,12 +1,14 @@
 <?php
 
-use App\Domain\Artwork\ArtworkEditorialService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
+use App\Models\AuditEvent;
 use App\Models\MediaAsset;
 use App\Models\User;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
@@ -19,7 +21,6 @@ function editorialCategory(string $state = 'published'): ArtworkCategory
     $category->fill([
         'slug' => 'test-category-'.fake()->unique()->uuid(),
         'name' => 'Test category',
-        'show_on_home' => false,
     ]);
     $category->save();
     testGallerySection($category, ['state' => $state === 'published' ? 'published' : 'hidden']);
@@ -42,13 +43,13 @@ function editorialArtwork(ArtworkCategory $category, array $attributes = []): Ar
     return $artwork;
 }
 
-function editorialAsset(string $state = 'available'): MediaAsset
+function editorialAsset(string $state = 'available', string $mime = 'image/jpeg'): MediaAsset
 {
     $asset = new MediaAsset;
     $asset->fill([
         'storage_key' => 'originals/test-'.fake()->unique()->uuid.'.jpg',
-        'original_filename' => 'test.jpg',
-        'mime_type' => 'image/jpeg',
+        'original_filename' => $mime === 'video/mp4' ? 'test.mp4' : 'test.jpg',
+        'mime_type' => $mime,
         'byte_size' => 3,
         'sha256' => str_repeat('a', 64),
         'state' => $state,
@@ -77,7 +78,7 @@ it('publishes only an artwork with a published gallery and one available primary
     attachEditorialPrimary($artwork, $asset);
     testStoredImageThumbnail($asset);
 
-    $published = app(ArtworkEditorialService::class)->publish($artwork);
+    $published = app(ArtworkPublicationService::class)->publish($artwork);
 
     expect($published->state)->toBe('published')
         ->and($published->published_at)->not->toBeNull();
@@ -90,53 +91,88 @@ it('retains public Gallery visibility when the asset has a single canonical stor
     attachEditorialPrimary($artwork, $asset);
     testStoredImageThumbnail($asset);
 
-    app(ArtworkEditorialService::class)->publish($artwork);
+    app(ArtworkPublicationService::class)->publish($artwork);
     $public = app(PublicArtworkQuery::class)->publishedBySlug((string) $artwork->getAttribute('slug'));
 
     expect($public)->not->toBeNull()
         ->and($public?->getKey())->toBe($artwork->getKey());
 });
 
-it('keeps an existing publication timestamp stable', function (): void {
-    $artwork = editorialArtwork(editorialCategory(), ['published_at' => now()->subDay()]);
-    $asset = editorialAsset();
-    attachEditorialPrimary($artwork, $asset);
-    testStoredImageThumbnail($asset);
-    $artwork->forceFill(['state' => 'published'])->save();
-    $publishedAt = $artwork->fresh()->published_at;
-
-    $result = app(ArtworkEditorialService::class)->publish($artwork);
-
-    expect($result->published_at->equalTo($publishedAt))->toBeTrue();
-});
-
-it('rejects publication when gallery or primary media is not publishable', function (string $case): void {
-    $category = editorialCategory($case === 'hidden' ? 'hidden' : 'published');
-    $artwork = editorialArtwork($category);
-
-    if ($case === 'unavailable') {
-        attachEditorialPrimary($artwork, editorialAsset('quarantined'));
-    }
-
-    expect(fn () => app(ArtworkEditorialService::class)->publish($artwork))
-        ->toThrow(ValidationException::class);
-    expect($artwork->fresh()->state)->toBe('draft');
-})->with(['hidden', 'missing', 'unavailable']);
-
-it('rejects publication without canonical ALT or a public thumbnail', function (string $case): void {
+it('retains the first publication timestamp and does not audit an unchanged publish', function (): void {
     $artwork = editorialArtwork(editorialCategory());
     $asset = editorialAsset();
     attachEditorialPrimary($artwork, $asset);
+    testStoredImageThumbnail($asset);
+    $service = app(ArtworkPublicationService::class);
+    $published = $service->publish($artwork);
+    $publishedAt = $published->published_at;
+    $before = AuditEvent::query()->count();
 
+    $result = $service->publish($artwork);
+
+    expect($result->published_at->equalTo($publishedAt))->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($before);
+});
+
+it('rejects publication for the precise missing readiness prerequisite without changing state or Activity', function (string $case, string $problem): void {
+    $category = editorialCategory($case === 'hidden' ? 'hidden' : 'published');
+    $artwork = editorialArtwork($category);
+    $mime = match ($case) {
+        'video-poster' => 'video/mp4',
+        'audio' => 'audio/mpeg',
+        default => 'image/jpeg',
+    };
+    $asset = editorialAsset($case === 'unavailable' ? 'quarantined' : 'available', $mime);
+    if ($case !== 'missing') {
+        attachEditorialPrimary($artwork, $asset);
+    }
     if ($case === 'missing-alt') {
         $asset->update(['alt_text' => null]);
-        testStoredImageThumbnail($asset);
+    }
+    if (! in_array($case, ['missing', 'missing-thumbnail', 'video-poster', 'audio'], true)) {
+        $thumbnail = testStoredImageThumbnail($asset);
+        if ($case === 'truncated-thumbnail') {
+            Storage::disk(config('media.disk'))->put($thumbnail->storage_key, 'x');
+        } elseif ($case === 'missing-thumbnail-file') {
+            Storage::disk(config('media.disk'))->delete($thumbnail->storage_key);
+        }
     }
 
-    expect(fn () => app(ArtworkEditorialService::class)->publish($artwork))
-        ->toThrow(ValidationException::class);
-    expect($artwork->fresh()->state)->toBe('draft');
-})->with(['missing-alt', 'missing-thumbnail']);
+    $service = app(ArtworkPublicationService::class);
+    $loaded = $artwork->fresh(['artworkMedia.mediaAsset.variants']);
+    expect($service->readiness($loaded, $case !== 'hidden')['publication_problem'])->toBe($problem)
+        ->and($service->canPublish($artwork))->toBeFalse();
+    $before = AuditEvent::query()->count();
+
+    expect(fn () => $service->publish($artwork))->toThrow(ValidationException::class);
+    expect($artwork->fresh()->state)->toBe('draft')
+        ->and($artwork->fresh()->published_at)->toBeNull()
+        ->and(AuditEvent::query()->count())->toBe($before);
+})->with([
+    'hidden Gallery with ready image' => ['hidden', 'Gallery must be published'],
+    'missing primary' => ['missing', 'Primary media required'],
+    'unavailable primary' => ['unavailable', 'Primary media unavailable'],
+    'missing ALT' => ['missing-alt', 'ALT text required'],
+    'missing thumbnail row' => ['missing-thumbnail', 'Thumbnail processing required'],
+    'missing thumbnail bytes' => ['missing-thumbnail-file', 'Thumbnail processing required'],
+    'truncated thumbnail bytes' => ['truncated-thumbnail', 'Thumbnail processing required'],
+    'video without poster' => ['video-poster', 'Video poster processing required'],
+    'unsupported audio' => ['audio', 'Primary media must be image or video'],
+]);
+
+it('publishes a video only when its canonical poster is stored and keeps the image-thumbnail kind distinct', function (): void {
+    $artwork = editorialArtwork(editorialCategory());
+    $video = editorialAsset(mime: 'video/mp4');
+    attachEditorialPrimary($artwork, $video);
+    $service = app(ArtworkPublicationService::class);
+    expect($service->canPublish($artwork))->toBeFalse();
+
+    $poster = testStoredVideoPoster($video);
+    expect($service->canPublish($artwork))->toBeTrue()
+        ->and($service->publish($artwork)->state)->toBe('published')
+        ->and($video->variants()->where('variant_kind', 'thumbnail')->exists())->toBeFalse();
+    Storage::disk(config('media.disk'))->assertExists($poster->storage_key);
+});
 
 it('unpublishes without erasing the historical publication timestamp', function (): void {
     $artwork = editorialArtwork(editorialCategory(), [
@@ -145,8 +181,37 @@ it('unpublishes without erasing the historical publication timestamp', function 
     ]);
     $publishedAt = $artwork->fresh()->published_at;
 
-    $result = app(ArtworkEditorialService::class)->unpublish($artwork);
+    $result = app(ArtworkPublicationService::class)->unpublish($artwork);
 
     expect($result->state)->toBe('draft')
         ->and($result->published_at->equalTo($publishedAt))->toBeTrue();
+});
+
+it('shares the verified preview with Gallery readiness without weakening the publication gate', function (): void {
+    $artwork = editorialArtwork(editorialCategory());
+    $asset = editorialAsset();
+    attachEditorialPrimary($artwork, $asset);
+    $variant = testStoredImageThumbnail($asset);
+    $service = app(ArtworkPublicationService::class);
+    $load = static fn (): Artwork => $artwork->fresh(['artworkMedia.mediaAsset.variants']);
+
+    $ready = $service->readiness($load(), true, includePreview: true);
+    expect($ready['preview']?->getKey())->toBe($variant->getKey())
+        ->and($ready['media_problem'])->toBeNull()
+        ->and($ready['publication_problem'])->toBeNull();
+
+    $asset->update(['alt_text' => null]);
+    $missingAlt = $service->readiness($load(), true, includePreview: true);
+    expect($missingAlt['preview']?->getKey())->toBe($variant->getKey())
+        ->and($missingAlt['media_problem'])->toBe('ALT text required')
+        ->and($missingAlt['publication_problem'])->toBe('ALT text required')
+        ->and($service->readiness($load(), true)['preview'])->toBeNull()
+        ->and($service->canPublish($artwork))->toBeFalse();
+
+    $asset->update(['alt_text' => 'Restored alternative text']);
+    Storage::disk(config('media.disk'))->delete($variant->storage_key);
+    $missingBytes = $service->readiness($load(), true, includePreview: true);
+    expect($missingBytes['preview'])->toBeNull()
+        ->and($missingBytes['media_problem'])->toBe('Thumbnail processing required')
+        ->and($service->canPublish($artwork))->toBeFalse();
 });

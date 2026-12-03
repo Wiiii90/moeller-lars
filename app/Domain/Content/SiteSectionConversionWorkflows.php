@@ -2,12 +2,11 @@
 
 namespace App\Domain\Content;
 
-use App\Domain\Content\GalleryTemplate;
-use App\Models\GalleryHeroSetting;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
+use App\Models\GalleryHeroSetting;
 use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Collection;
@@ -72,7 +71,6 @@ trait SiteSectionConversionWorkflows
         });
     }
 
-
     public function updateGalleryTemplate(SiteSection $section, string $template): SiteSection
     {
         $target = GalleryTemplate::tryFrom($template);
@@ -103,7 +101,7 @@ trait SiteSectionConversionWorkflows
                 $category = ArtworkCategory::query()->create([
                     'slug' => $slug,
                     'name' => (string) $fresh->getAttribute('title'),
-                    ]);
+                ]);
                 $fresh->setAttribute('artwork_category_id', $category->getKey());
             }
             $fresh->setAttribute('template', $target->value);
@@ -278,27 +276,23 @@ trait SiteSectionConversionWorkflows
             return [$slug, JournalTemplate::Blog->value, null];
         }
 
-        if ($target === SiteSectionType::Gallery) {
-            if ($section->isHome()) {
-                // The protected start page is a Hero presentation, not an
-                // empty Artwork collection. Keep it independent of Galleries.
-                return [null, GalleryTemplate::HeroArtworks->value, null];
-            }
-
-            $gallerySlug = $slug;
-            if (ArtworkCategory::query()->where('slug', $gallerySlug)->exists()) {
-                throw ValidationException::withMessages(['type' => 'A Gallery configuration already uses this page slug.']);
-            }
-
-            $gallery = ArtworkCategory::query()->create([
-                'slug' => $gallerySlug,
-                'name' => (string) $section->getAttribute('title'),
-            ]);
-
-            return [$slug, GalleryTemplate::Standard->value, (int) $gallery->getKey()];
+        if ($section->isHome()) {
+            // The protected start page is a Hero presentation, not an
+            // empty Artwork collection. Keep it independent of Galleries.
+            return [null, GalleryTemplate::HeroArtworks->value, null];
         }
 
-        throw ValidationException::withMessages(['type' => 'Choose a supported page type.']);
+        $gallerySlug = $slug;
+        if (ArtworkCategory::query()->where('slug', $gallerySlug)->exists()) {
+            throw ValidationException::withMessages(['type' => 'A Gallery configuration already uses this page slug.']);
+        }
+
+        $gallery = ArtworkCategory::query()->create([
+            'slug' => $gallerySlug,
+            'name' => (string) $section->getAttribute('title'),
+        ]);
+
+        return [$slug, GalleryTemplate::Standard->value, (int) $gallery->getKey()];
     }
 
     private function conversionSlug(SiteSection $section, bool $forGallery): string

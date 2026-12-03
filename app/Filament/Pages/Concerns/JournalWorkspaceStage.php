@@ -127,8 +127,12 @@ trait JournalWorkspaceStage
         $raw = $this->journalTemplate() === JournalTemplate::Blog
             ? $this->selectedPostIds : $this->selectedExhibitionIds;
 
-        return collect($raw)->map(static fn (mixed $id): int => (int) $id)
-            ->filter(static fn (int $id): bool => $id > 0)->unique()->values()->all();
+        $rows = $this->journalTemplate() === JournalTemplate::Blog ? $this->posts : $this->exhibitions;
+
+        return array_values(array_intersect(
+            array_map('intval', array_column($rows, 'id')),
+            array_map('intval', $raw),
+        ));
     }
 
     public function journalStageSelectedPosition(): int
@@ -184,34 +188,32 @@ trait JournalWorkspaceStage
     }
 
     /** Selecting more rows never reloads the editor or iframe for the first row. */
-    private function onJournalStageSelectionChanged(): void
+    private function onJournalStageSelectionChanged(bool $activateSelected = true): void
     {
         $ids = $this->journalStageSelectedIds();
-        $first = in_array($this->selectedJournalEntryId, $ids, true)
-            ? $this->selectedJournalEntryId : ($ids[0] ?? null);
-        if ($first === $this->selectedJournalEntryId
-            && ($first === null || $this->journalStagePanel === 'selected')) {
+        $active = $this->selectedJournalEntryId;
+        $next = in_array($active, $ids, true) ? $active : ($ids[0] ?? null);
+        $panel = $this->journalStagePanel;
+        $nextPanel = $next === null
+            ? ($panel === 'selected' ? 'new' : $panel)
+            : ($activateSelected ? 'selected' : $panel);
+        if ($next === $active && $nextPanel === $panel) {
             return;
         }
-        if ($this->journalStagePanel === 'new') {
-            $this->rememberNewJournalEntry(false);
-        } elseif ($this->journalStagePanel === 'selected') {
-            $this->rememberSelectedJournalEdit(false);
-        }
-
-        if ($first !== null) {
-            if ($first !== $this->selectedJournalEntryId) {
-                $this->loadSelectedJournalEntry($first);
-            }
-            $this->journalStagePanel = 'selected';
-        } else {
-            $this->selectedJournalEntryId = null;
-            if ($this->journalStagePanel === 'selected') {
-                $this->journalStagePanel = 'new';
+        $this->rememberNewJournalEntry(false);
+        $this->rememberSelectedJournalEdit(false);
+        if ($next !== $active) {
+            if ($next === null) {
+                $this->selectedJournalEntryId = null;
+            } else {
+                $this->loadSelectedJournalEntry($next);
             }
         }
+        $this->journalStagePanel = $nextPanel;
         $this->persistJournalStage();
-        $this->publishJournalEditorPreview();
+        if ($nextPanel !== 'settings') {
+            $this->publishJournalEditorPreview();
+        }
     }
 
     public function showJournalStagePanel(string $panel): void
@@ -251,7 +253,7 @@ trait JournalWorkspaceStage
     public function navigateSelectedJournalEntry(int $direction): void
     {
         $ids = $this->journalStageSelectedIds();
-        if (! in_array($direction, [-1, 1], true) || $ids === []) {
+        if (! in_array($direction, [-1, 1], true) || count($ids) < 2) {
             return;
         }
         $this->rememberSelectedJournalEdit(false);
@@ -286,7 +288,7 @@ trait JournalWorkspaceStage
      * not the persisted BlogPost schema. Use the same projection for Public
      * Preview and Submit without discarding still-authored Stage draft values.
      *
-     * @param array<string, mixed> $form
+     * @param  array<string, mixed>  $form
      * @return array<string, mixed>
      */
     private function blogStagePayload(array $form): array
@@ -313,17 +315,7 @@ trait JournalWorkspaceStage
             $form = [...$form, ...$schema->getState()];
         }
         if ($this->journalTemplate() === JournalTemplate::Exhibitions) {
-            // The UI's Hide values have distinct field names, so draft restore
-            // and repeated Stage projection never invert a saved Show twice.
-            $form = JournalEntryEditorSchema::visibilityPayload($form);
-        }
-        if ($this->journalTemplate() === JournalTemplate::Exhibitions
-            && ! (bool) ($form['override_details_enabled'] ?? false)) {
-            // Disabling the panel reverts visibility to the Venue defaults.
-            // Match the domain write even before the user submits the Stage.
-            foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
-                $form['show_'.$field] = true;
-            }
+            $form = JournalEntryEditorSchema::detailsPayload($form);
         }
         foreach (['body', 'excerpt', 'description'] as $field) {
             $editor = $schema->getComponentByStatePath($field);
@@ -362,7 +354,17 @@ trait JournalWorkspaceStage
         } else {
             session()->put($key, $next);
         }
-        $this->refreshJournalPreview();
+        if ($this->journalPreviewAutoFocus) {
+            $this->refreshJournalPreview();
+        } else {
+            $url = route('preview.journal.staged-entry', ['section' => $this->sectionId, 'token' => $this->getId()]);
+            if ($next !== null) {
+                $this->dispatch('admin-live-preview-updated', onlyIfViewing: $url);
+            } else {
+                $this->dispatch('admin-live-preview-updated',
+                    onlyIfViewing: $url, url: $this->journalPreviewUrl ?? route('preview.home'));
+            }
+        }
     }
 
     public function discardNewJournalEntry(): void
@@ -486,11 +488,9 @@ trait JournalWorkspaceStage
                 }
             });
         } catch (ValidationException $exception) {
-            if ($failedId !== null) {
-                $this->selectedJournalEntryId = $failedId;
-                $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
-                $this->publishJournalEditorPreview();
-            }
+            $this->selectedJournalEntryId = $failedId;
+            $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
+            $this->publishJournalEditorPreview();
             $this->notifyValidationFailure('Selected Journal changes were not submitted', $exception);
 
             return;

@@ -15,20 +15,22 @@ final class RefreshMatomoReporting implements ShouldQueue
     public int $tries = 1;
 
     public function __construct(
-        public readonly int $siteId,
+        public readonly string $identity,
         public readonly string $preset,
     ) {}
 
     public function handle(MatomoReportingClient $client): void
     {
-        $refreshKey = MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'refreshing');
+        $refreshKey = MatomoReportingClient::cacheKey($this->identity, $this->preset, 'refreshing');
 
         try {
-            if ($this->siteId <= 0 || ! in_array($this->preset, MatomoReportingClient::PRESETS, true)) {
+            if (! in_array($this->preset, MatomoReportingClient::PRESETS, true)
+                || ! (bool) config('analytics.matomo.reporting_enabled')
+                || $this->identity !== $client->cacheIdentity()) {
                 return;
             }
 
-            $freshKey = MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'fresh');
+            $freshKey = MatomoReportingClient::cacheKey($this->identity, $this->preset, 'fresh');
             $stagedReport = Cache::get($freshKey);
 
             Cache::forget($freshKey);
@@ -44,6 +46,6 @@ final class RefreshMatomoReporting implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        Cache::forget(MatomoReportingClient::cacheKey($this->siteId, $this->preset, 'refreshing'));
+        Cache::forget(MatomoReportingClient::cacheKey($this->identity, $this->preset, 'refreshing'));
     }
 }

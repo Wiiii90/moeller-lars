@@ -13,6 +13,8 @@ export function adminLivePreview(element) {
         rotated: false,
         currentUrl: element.dataset.previewUrl || '',
         pendingFocusHash: new URL(element.dataset.previewUrl || window.location.href, window.location.href).hash,
+        pendingPreviewLoad: Boolean(element.dataset.previewUrl),
+        pendingScrollPosition: null,
         horizontalOverflow: false,
         fitScale: 1,
         zoom: 1,
@@ -103,7 +105,10 @@ export function adminLivePreview(element) {
         },
         onFrameLoad() {
             const hash = this.pendingFocusHash
+            const scroll = this.pendingScrollPosition
             this.pendingFocusHash = ''
+            this.pendingScrollPosition = null
+            this.pendingPreviewLoad = false
             const viewed = this.viewedPreviewUrl()
             if (viewed) {
                 const url = new URL(viewed)
@@ -113,7 +118,11 @@ export function adminLivePreview(element) {
             this.scheduleFit()
             this.bindFrameShortcuts()
             this.scheduleDiagnostics()
-            if (hash) this.focusEmbeddedTarget(hash)
+            if (hash) {
+                this.focusEmbeddedTarget(hash)
+            } else if (scroll && viewed) {
+                this.$refs.frame.contentWindow.scrollTo({ left: scroll.x, top: scroll.y, behavior: 'instant' })
+            }
         },
         focusEmbeddedTarget(hash) {
             const frame = this.$refs.frame
@@ -590,16 +599,48 @@ export function adminLivePreview(element) {
                 return
             }
 
-            // Selection targets remain inside the Public frame. With
-            // Auto-focus off, retain the frame's actual navigated URL.
-            const source = typeof detail?.url === 'string' && detail.url !== ''
-                ? detail.url : (this.viewedPreviewUrl() || frame.src)
-            if (typeof detail?.title === 'string' && detail.title !== '') frame.title = detail.title
-            const url = new URL(source, window.location.origin)
+            const current = this.pendingPreviewLoad
+                ? (this.currentUrl || frame.src)
+                : (this.viewedPreviewUrl() || frame.src)
+            const documentKey = value => {
+                const url = new URL(value, window.location.origin)
+                url.hash = ''
+                url.searchParams.delete('_appearance')
+                return url.toString()
+            }
+            // An editor draft is not permission to navigate away from a
+            // manually viewed Public page when Auto-focus is disabled.
+            if (typeof detail.onlyIfViewing === 'string'
+                && documentKey(current) !== documentKey(detail.onlyIfViewing)) return
+
+            const explicitTarget = typeof detail.url === 'string' && detail.url !== ''
+            const url = new URL(explicitTarget ? detail.url : current, window.location.origin)
+            if (typeof detail.title === 'string' && detail.title !== '') frame.title = detail.title
+            if (detail.focusOnly === true && documentKey(current) === documentKey(url.toString())) {
+                // A different anchor in an unchanged document needs only an
+                // embedded scroll, never a new HTTP request.
+                this.currentUrl = url.toString()
+                if (this.pendingPreviewLoad) {
+                    this.pendingFocusHash = url.hash
+                    this.pendingScrollPosition = null
+                } else if (url.hash) {
+                    this.focusEmbeddedTarget(url.hash)
+                }
+                return
+            }
+
+            // Refresh the actual viewed page without losing the artist's
+            // manual scroll position. A pending navigation remains the
+            // destination of subsequent refreshes, not the outgoing page.
+            this.pendingScrollPosition = explicitTarget ? null : this.pendingScrollPosition
+            if (!explicitTarget && !this.pendingPreviewLoad && this.viewedPreviewUrl()) {
+                this.pendingScrollPosition = {
+                    x: frame.contentWindow.scrollX,
+                    y: frame.contentWindow.scrollY,
+                }
+            }
             this.pendingFocusHash = url.hash
-            // Loading an iframe with a fragment can also bring the containing
-            // Admin document into view. Focus the target explicitly inside the
-            // iframe after load instead of navigating its fragment.
+            this.pendingPreviewLoad = true
             url.hash = ''
             url.searchParams.set('_appearance', Date.now().toString())
             this.currentUrl = url.toString() + this.pendingFocusHash

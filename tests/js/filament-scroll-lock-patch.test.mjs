@@ -7,64 +7,18 @@ const patch = readFileSync(
     new URL('../../scripts/patch-filament-scroll-lock.php', import.meta.url),
     'utf8',
 );
-const source = patch.split("$replacement = <<<'JS'\n")[1]?.split('\nJS;')[0];
+const source = patch.split("$template = <<<'JS'\n")[1]?.split('\nJS;')[0];
 
-assert.ok(source?.endsWith(',qo='), 'Versioned replacement source must exist');
+assert.ok(source?.endsWith(',__NEXT_DECLARATION__='), 'Versioned replacement source must exist');
 
-// The lock preserves scrolling geometry. Presentation belongs to the Admin
-// and Public scroll-container styles, not to the Filament runtime patch.
-const adminLayout = readFileSync(
-    new URL('../../resources/css/admin/layouts.css', import.meta.url),
-    'utf8',
-);
-const adminDialogs = readFileSync(
-    new URL('../../resources/css/admin/dialog-contract.css', import.meta.url),
-    'utf8',
-);
-const adminMedia = readFileSync(
-    new URL('../../resources/css/admin/media.css', import.meta.url),
-    'utf8',
-);
-const publicFoundation = readFileSync(
-    new URL('../../resources/css/app.css', import.meta.url),
-    'utf8',
-);
-
-test('shared root/sidebar/modal scrollbars are visually hidden without permanent gutters', () => {
-    assert.match(
-        adminLayout,
-        /html\.fi,\s*\.fi-sidebar-nav\s*\{[^}]*scrollbar-gutter:\s*auto\s*!important;[^}]*scrollbar-width:\s*none;/,
-    );
-    assert.match(adminLayout, /html\.fi::-webkit-scrollbar,\s*\.fi-sidebar-nav::-webkit-scrollbar/);
-    assert.match(
-        adminDialogs,
-        /\.fi-modal:not\(\.fi-modal-click-through\) \.fi-modal-content\s*\{[^}]*scrollbar-width:\s*none;/,
-    );
-    assert.match(adminDialogs, /\.fi-modal:not\(\.fi-modal-click-through\) \.fi-modal-content::-webkit-scrollbar/);
-    assert.match(
-        adminMedia,
-        /\.media-delete-dialog__references\s*\{[^}]*scrollbar-width:\s*none;/,
-    );
-    assert.doesNotMatch(
-        adminMedia,
-        /\.media-delete-dialog__references\s*\{[^}]*scrollbar-gutter:\s*stable;/,
-    );
-    assert.match(
-        publicFoundation,
-        /html:has\(> body\.public-site\)\s*\{[^}]*scrollbar-width:\s*none;/,
-    );
-    assert.doesNotMatch(publicFoundation, /scrollbar-gutter:\s*stable/);
-});
-
-
-function modalLock({ height, viewportHeight, scrollY = 0 }) {
-    const originalRoot = { overflow: '', overflowX: '', overflowY: '', minHeight: '' };
-    const originalBody = { position: '', top: '', left: '', width: '' };
+function modalLock({ height, viewportHeight, scrollY = 0, scrollX = 0, rootStyle = {}, bodyStyle = {} }) {
+    const originalRoot = { overflow: '', overflowX: '', overflowY: '', minHeight: '', ...rootStyle };
+    const originalBody = { position: '', top: '', left: '', width: '', ...bodyStyle };
     const root = { style: { ...originalRoot }, scrollHeight: height, clientHeight: viewportHeight };
     const body = { style: { ...originalBody } };
     const listeners = new Map();
     const window = {
-        scrollX: 0,
+        scrollX,
         scrollY,
         addEventListener(name, listener) { listeners.set(name, listener); },
         removeEventListener(name, listener) {
@@ -73,16 +27,16 @@ function modalLock({ height, viewportHeight, scrollY = 0 }) {
         scrollTo({ left, top }) { this.scrollX = left; this.scrollY = top; },
     };
     const environment = { document: { documentElement: root, body }, window };
-    const sourceWithoutNextDeclaration = source.slice(0, -',qo='.length);
+    const sourceWithoutNextDeclaration = source.slice(0, -',__NEXT_DECLARATION__='.length);
     const { acquire, release } = runInNewContext(
-        `${sourceWithoutNextDeclaration}; ({ acquire: Ns, release: js })`,
+        `${sourceWithoutNextDeclaration}; ({ acquire: __ACQUIRE_SCROLL__, release: __RELEASE_SCROLL__ })`,
         environment,
     );
 
     return { acquire, release, root, body, window, listeners, originalRoot, originalBody };
 }
 
-test('long pages retain native scroll geometry and a frozen background position', () => {
+test('long pages retain their native scrollbar and frozen scroll position', () => {
     const state = modalLock({ height: 2400, viewportHeight: 800, scrollY: 560 });
     state.acquire();
     assert.equal(state.root.style.overflowY, 'scroll');
@@ -101,7 +55,7 @@ test('long pages retain native scroll geometry and a frozen background position'
     assert.equal(state.window.scrollY, 560);
 });
 
-test('short pages do not gain scroll range or a reserved gutter', () => {
+test('short pages do not gain a native scrollbar or reserved gutter', () => {
     const state = modalLock({ height: 800, viewportHeight: 800 });
     state.acquire();
     // This fixture uses plain style objects, not CSSStyleDeclaration: the
@@ -140,5 +94,38 @@ test('nested Filament modals release the shared lock only after the last close',
     assert.equal(state.listeners.size, 1);
     state.release();
     assert.deepEqual(state.body.style, state.originalBody);
+    assert.equal(state.listeners.size, 0);
+});
+
+test('unmatched releases and subsequent acquisitions preserve original inline styles and scroll coordinates', () => {
+    const state = modalLock({
+        height: 2400,
+        viewportHeight: 800,
+        scrollX: 12,
+        scrollY: 450,
+        rootStyle: { overflow: 'auto', overflowX: 'auto', overflowY: 'scroll', minHeight: '100px' },
+        bodyStyle: { position: 'relative', top: '2px', left: '3px', width: '95%' },
+    });
+    state.release();
+    state.acquire();
+    state.acquire();
+    state.window.scrollX = 99;
+    state.window.scrollY = 800;
+    state.listeners.get('scroll')();
+    assert.equal(state.window.scrollX, 12);
+    assert.equal(state.window.scrollY, 450);
+    state.release();
+    assert.equal(state.listeners.size, 1);
+    state.release();
+    state.release();
+    assert.deepEqual(state.root.style, state.originalRoot);
+    assert.deepEqual(state.body.style, state.originalBody);
+    assert.equal(state.listeners.size, 0);
+
+    state.window.scrollY = 700;
+    state.acquire();
+    assert.equal(state.body.style.top, '-700px');
+    state.release();
+    assert.equal(state.window.scrollY, 700);
     assert.equal(state.listeners.size, 0);
 });

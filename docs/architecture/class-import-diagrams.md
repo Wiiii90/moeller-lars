@@ -1,45 +1,45 @@
 # Class import diagrams by module
 
-The **20** [detailed Mermaid diagrams](generated/class-imports) cover all **248** classes, traits and enums declared under `app/` in the historical input, together with **900** internally resolved PHP import declarations. Each module view shows its own types and the types imported from other modules through `use App\...`.
+The detailed Mermaid diagrams derive from the [native PHP symbol inventory](generated/php-symbols.json), not the historical October import audit. The complete application tree at `dev@9cae29e7bc01b17877781331568f28942163dd6c` contains 295 PHP files in 21 module groups. The operator's native inventory check at that source confirmed 295 declared types. The native revised generator `--write` and `--check` both reported **1,181 resolved imports, 21 module diagrams and zero unresolved App imports**; the aggregate contains 84 cross-module pairs and 983 cross-module imports. Published generated outputs: `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`.
 
-**Edge semantics:** An arrow `A -->|import| B` means only that PHP source file A **declares** an import of B. It does not prove that A instantiates B, invokes a method, resolves a container binding or loads the class file at runtime. The [aggregate module graph](generated/app-module-imports.mmd) summarizes the same edges; [call sites](admin-publication-calls.md) and [UI traits](ui-surfaces.md) have separate, stronger evidence.
-
-**Historical evidence boundary:** The 20 diagrams still represent `app-source-audit.json@ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027` (248 types, 900 imports / 717 cross-module). Previously reviewed import deltas are recorded as historical intermediate states in the [PHP audit](php-source-audit.md). Native extraction at `docs@8c9bd0a0` counted 249 types and 896 internal imports; it did not replace the historical input or its diagrams. There is no verified current aggregate of 901/718. These artifacts are not an inventory of the frozen December candidate.
+**Edge semantics:** An arrow `A -->|import| B` represents an explicit namespace-scope type import from A to a declared application type B. Grouped imports and aliases resolve to their declared targets; function and constant imports are excluded. Unresolved application imports are reported separately rather than turned into fabricated type edges. An arrow does not prove a runtime call, instantiated object or container binding. The [aggregate module graph](generated/app-module-imports.mmd) summarizes the same resolved declarations.
 
 ## Module views
 
-| Module | Own types | App imports | Diagram |
-| --- | ---: | ---: | --- |
-| `Database` | 1 | 2 | [Mermaid](generated/class-imports/database.mmd) |
-| `Domain/Admin` | 21 | 55 | [Mermaid](generated/class-imports/domain-admin.mmd) |
-| `Domain/Analytics` | 8 | 8 | [Mermaid](generated/class-imports/domain-analytics.mmd) |
-| `Domain/Artwork` | 10 | 42 | [Mermaid](generated/class-imports/domain-artwork.mmd) |
-| `Domain/Contact` | 1 | 1 | [Mermaid](generated/class-imports/domain-contact.mmd) |
-| `Domain/Content` | 40 | 81 | [Mermaid](generated/class-imports/domain-content.mmd) |
-| `Domain/Media` | 10 | 48 | [Mermaid](generated/class-imports/domain-media.mmd) |
-| `Domain/Migration` | 7 | 22 | [Mermaid](generated/class-imports/domain-migration.mmd) |
-| `Domain/Publication` | 7 | 11 | [Mermaid](generated/class-imports/domain-publication.mmd) |
-| `Domain/Storage` | 2 | 7 | [Mermaid](generated/class-imports/domain-storage.mmd) |
-| `Filament` | 88 | 515 | [Mermaid](generated/class-imports/filament.mmd) |
-| `Http` | 16 | 63 | [Mermaid](generated/class-imports/http.mmd) |
-| `Jobs` | 1 | 1 | [Mermaid](generated/class-imports/jobs.mmd) |
-| `Livewire` | 2 | 7 | [Mermaid](generated/class-imports/livewire.mmd) |
-| `Mail` | 1 | 0 | [Mermaid](generated/class-imports/mail.mmd) |
-| `Models` | 26 | 11 | [Mermaid](generated/class-imports/models.mmd) |
-| `Notifications` | 1 | 0 | [Mermaid](generated/class-imports/notifications.mmd) |
-| `Providers` | 2 | 24 | [Mermaid](generated/class-imports/providers.mmd) |
-| `Routing` | 1 | 2 | [Mermaid](generated/class-imports/routing.mmd) |
-| `Support` | 3 | 0 | [Mermaid](generated/class-imports/support.mmd) |
+| Module | PHP files at the checked source | Diagram |
+| --- | ---: | --- |
+| `Console` | 1 | [Mermaid](generated/class-imports/console.mmd) |
+| `Database` | 1 | [Mermaid](generated/class-imports/database.mmd) |
+| `Domain/Admin` | 26 | [Mermaid](generated/class-imports/domain-admin.mmd) |
+| `Domain/Analytics` | 8 | [Mermaid](generated/class-imports/domain-analytics.mmd) |
+| `Domain/Artwork` | 15 | [Mermaid](generated/class-imports/domain-artwork.mmd) |
+| `Domain/Contact` | 2 | [Mermaid](generated/class-imports/domain-contact.mmd) |
+| `Domain/Content` | 59 | [Mermaid](generated/class-imports/domain-content.mmd) |
+| `Domain/Media` | 18 | [Mermaid](generated/class-imports/domain-media.mmd) |
+| `Domain/Migration` | 3 | [Mermaid](generated/class-imports/domain-migration.mmd) |
+| `Domain/Publication` | 8 | [Mermaid](generated/class-imports/domain-publication.mmd) |
+| `Domain/Storage` | 2 | [Mermaid](generated/class-imports/domain-storage.mmd) |
+| `Filament` | 90 | [Mermaid](generated/class-imports/filament.mmd) |
+| `Http` | 19 | [Mermaid](generated/class-imports/http.mmd) |
+| `Jobs` | 3 | [Mermaid](generated/class-imports/jobs.mmd) |
+| `Livewire` | 3 | [Mermaid](generated/class-imports/livewire.mmd) |
+| `Mail` | 1 | [Mermaid](generated/class-imports/mail.mmd) |
+| `Models` | 29 | [Mermaid](generated/class-imports/models.mmd) |
+| `Notifications` | 1 | [Mermaid](generated/class-imports/notifications.mmd) |
+| `Providers` | 2 | [Mermaid](generated/class-imports/providers.mmd) |
+| `Routing` | 1 | [Mermaid](generated/class-imports/routing.mmd) |
+| `Support` | 3 | [Mermaid](generated/class-imports/support.mmd) |
 
 ## Reproducibility
 
-The manual local script [`scripts/generate-architecture-import-diagrams.php`](../../scripts/generate-architecture-import-diagrams.php) reads the versioned [`app-source-audit.json`](generated/app-source-audit.json). It derives exactly 20 modules from the source paths in that input, deterministically generates each module's own classes and referenced import targets, and also detects unexpected extra diagrams in `--check` mode.
+Use the existing inventory generator first and then the import diagram generator. Both run without Laravel, a database or network.
 
 ```sh
+php scripts/generate-architecture-inventory.php --check
 php scripts/generate-architecture-import-diagrams.php --write
 php scripts/generate-architecture-import-diagrams.php --check
 ```
 
-**Recorded verification on 19 October 2026:** Native `--check` in the complete `docs@8c9bd0a0` worktree passed with PHP 8.3.33: 248 historical source files, 900 import edges and exactly 20 diagrams, with no output changes. The [20 module views above](#module-views) link every file as a historical import reference. The recorded decision was to retain the versioned reference inventory. The historical aggregate graph was also checked read-only against the same JSON (20 modules, 71 cross-module pairs, 717 references). This verifies reproducibility of the pinned input only, not current Laravel calls. No generator or native checker was run during the December freeze review.
+The check compares each current module diagram and aggregate against the same inventory and rejects unexpected extra module files. Regenerate the inventory itself when stale. The native run and actual Mermaid rendering are distinct checks.
 
-The [import boundary analysis](import-boundaries.md) also demonstrates that even a strongly connected module import component is not proof of a runtime dependency cycle.
+The original 248-file/900-import audit remains historical: [source audit](php-source-audit.md), [historical machine-readable input](generated/app-source-audit.json) and the [pinned October diagrams](https://github.com/Wiiii90/moeller-lars/tree/9cae29e7bc01b17877781331568f28942163dd6c/docs/architecture/generated/class-imports). The [import boundary analysis](import-boundaries.md) explains why strongly connected source-import components do not establish runtime dependency cycles.

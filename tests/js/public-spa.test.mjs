@@ -94,16 +94,18 @@ test('delegated Livewire navigation preserves browser-native link behavior', () 
             new Anchor('/gallery', { target: '_blank' }),
             new Anchor('/gallery', { download: true }),
             new Anchor('/gallery', { fullLoad: true }),
-            new Anchor('/gallery', { parent: true }),
             new Anchor('/gallery', { navigate: true }),
             new Anchor('/gallery', { external: true }),
         ]) assert.equal(click(anchor), false);
+        // Routable parent links are server-rendered with wire:navigate. A
+        // parent marker alone does not turn a real destination into a toggle.
+        assert.equal(click(new Anchor('/gallery', { parent: true })), true);
         assert.equal(click(new Anchor('/gallery'), { ctrlKey: true }), false);
         assert.equal(click(new Anchor('/gallery'), { defaultPrevented: true }), false);
         assert.equal(click(new Anchor('/gallery'), { button: 1 }), false);
         globalThis.window.Livewire = null;
         assert.equal(click(new Anchor('/gallery')), false);
-        assert.equal(visited.length, 2);
+        assert.equal(visited.length, 3);
     } finally {
         if (oldWindow === undefined) delete globalThis.window;
         else globalThis.window = oldWindow;
@@ -153,18 +155,12 @@ test('public layout follows the destination metadata through CSSOM without inser
         assert.equal(headerClasses.has('site-header--divider-menu'), true);
         assert.equal(headerClasses.has('site-header--name-above'), true);
         assert.equal(frameClasses.has('public-site--frame-plain'), true);
-        assert.equal(frameClasses.has('public-site--frame-backing'), false);
         assert.deepEqual(Object.fromEntries(values), {
             '--public-page': 'linear-gradient(45deg, #112233, #445566)',
             '--public-shell-max': '1120px',
             '--public-art-max': '960px',
             '--public-content-padding': '48px',
         });
-
-        meta.dataset.publicLayoutFrameStyle = 'backing';
-        applyPublicLayoutFromMeta();
-        assert.equal(frameClasses.has('public-site--frame-plain'), false);
-        assert.equal(frameClasses.has('public-site--frame-backing'), true);
 
         values.clear();
         meta.dataset.publicLayoutBackground = '';

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { signIn } from '../../support/admin.mjs';
+import { expectGalleryGridMode, selectGalleryGrid, signIn } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 test.use({ viewport: { width: 1800, height: 1200 } });
@@ -39,6 +39,14 @@ const card = (page, artwork) => grid(page).getByRole('article').filter({
 });
 const handle = (page, artwork) => card(page, artwork).getByRole('button', { name: `Drag ${artwork.title} to reorder`, exact: true });
 const events = page => page.evaluate(() => window.galleryOrderFeedback.length);
+async function reloadGrid(page, state) {
+    await test.step('Reload and verify persisted Grid mode and artwork order', async () => {
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+        await expectGalleryGridMode(page, grid(page));
+        await projection(page, state);
+        expect(snapshot()).toEqual(state);
+    });
+}
 
 async function projection(page, state) {
     await expect(grid(page).getByRole('article')).toHaveCount(3);
@@ -94,7 +102,13 @@ test.beforeEach(async ({ page }) => {
     await signIn(page);
     const state = snapshot();
     expect(state.working).toHaveLength(3);
-    await page.goto(`/admin/pages/gallery/${state.gallery}`);
+    await page.goto(`/admin/pages/gallery/${state.gallery}`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Browser Sort Gallery', exact: true })).toBeVisible();
+    // Alpine updates the button and result surface immediately. That alone
+    // does not prove Livewire's session-backed preference has been written.
+    await test.step('Select Grid and await the actual preference update', async () => {
+        await selectGalleryGrid(page, grid(page));
+    });
     await projection(page, state);
     const images = grid(page).locator('img');
     await expect(images).toHaveCount(3);
@@ -105,15 +119,13 @@ test.beforeEach(async ({ page }) => {
     await grid(page).scrollIntoViewIfNeeded();
 });
 
-test('Gallery native handle drag persists Working order with one feedback and silent boundaries', async ({ page }) => {
+test('Gallery native handle drag persists Working order with one feedback and silent boundaries', async ({ page, isMobile }, testInfo) => {
     const before = snapshot();
     const [first, middle, last] = before.working;
     await dragBefore(page, last, first);
     const reordered = await changed(page, before, 0, [last.id, first.id, middle.id]);
     expect(reordered.working).not.toEqual(reordered.committed);
-    await page.reload();
-    await projection(page, reordered);
-    expect(snapshot()).toEqual(reordered);
+    await reloadGrid(page, reordered);
 
     await expect(card(page, last).getByRole('button', { name: `Move ${last.title} earlier`, exact: true })).toBeDisabled();
     await expect(card(page, middle).getByRole('button', { name: `Move ${middle.title} later`, exact: true })).toBeDisabled();
@@ -123,21 +135,39 @@ test('Gallery native handle drag persists Working order with one feedback and si
     expect(snapshot()).toEqual(reordered);
     expect(await events(page)).toBe(0);
 
-    await card(page, last).getByRole('button', { name: `Move ${last.title} later`, exact: true }).click();
+    const moveLater = card(page, last).getByRole('button', { name: `Move ${last.title} later`, exact: true });
+    if (isMobile) {
+        // The pointer drag above intentionally uses a wide contact sheet in
+        // every engine. The device projects must also exercise a real narrow
+        // touch interaction, rather than claiming a desktop viewport as mobile.
+        const viewport = testInfo.project.use.viewport;
+        expect(viewport?.width).toBeLessThan(600);
+        await page.setViewportSize(viewport);
+        await moveLater.tap();
+    } else {
+        await moveLater.click();
+    }
     const moved = await changed(page, reordered, 0, [first.id, last.id, middle.id]);
-    await page.reload();
-    await projection(page, moved);
-    expect(snapshot()).toEqual(moved);
+    await reloadGrid(page, moved);
 });
 
 test('Gallery search, status and readiness block handles until Clear restores native sorting', async ({ page }) => {
     const before = snapshot();
     const controls = page.getByLabel('Gallery controls');
+    const trigger = controls.getByRole('button', { name: 'Filters', exact: true });
+    const openFilters = async () => {
+        if (await trigger.isVisible() && await trigger.getAttribute('aria-expanded') !== 'true') {
+            await trigger.click();
+            await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        }
+    };
     const clear = controls.getByRole('button', { name: 'Clear', exact: true });
+    const status = controls.getByRole('combobox', { name: 'Status', exact: true });
+    const readiness = controls.getByRole('combobox', { name: 'Filter by publish readiness', exact: true });
     for (const apply of [
         () => page.getByPlaceholder('Title, material, dimensions').fill('Browser Sort Artwork'),
-        () => controls.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published'),
-        () => controls.getByRole('combobox', { name: 'Readiness', exact: true }).selectOption('ready'),
+        async () => { await openFilters(); await status.selectOption('published'); },
+        async () => { await openFilters(); await readiness.selectOption('ready'); },
     ]) {
         await apply();
         await projection(page, before);
@@ -147,13 +177,19 @@ test('Gallery search, status and readiness block handles until Clear restores na
         for (const control of await handles.all()) await expect(control).toBeDisabled();
         expect(snapshot()).toEqual(before);
         expect(await events(page)).toBe(0);
+        // Compact Gallery places Clear inside the filter popover; scrolling
+        // or a Livewire update can close that popover between actions.
+        await openFilters();
+        await expect(clear).toBeVisible();
         await clear.click();
         for (const artwork of before.working) await expect(handle(page, artwork)).toBeEnabled();
+    }
+    if (await trigger.isVisible() && await trigger.getAttribute('aria-expanded') === 'true') {
+        await trigger.click();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     }
     const [first, middle, last] = before.working;
     await dragBefore(page, last, first);
     const after = await changed(page, before, 0, [last.id, first.id, middle.id]);
-    await page.reload();
-    await projection(page, after);
-    expect(snapshot()).toEqual(after);
+    await reloadGrid(page, after);
 });

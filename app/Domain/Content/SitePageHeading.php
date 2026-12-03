@@ -2,8 +2,8 @@
 
 namespace App\Domain\Content;
 
-use App\Models\SiteSection;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
 use Illuminate\Validation\ValidationException;
 
 /**

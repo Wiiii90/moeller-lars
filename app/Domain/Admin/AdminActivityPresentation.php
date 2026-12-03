@@ -75,14 +75,15 @@ final class AdminActivityPresentation
         }
 
         $items = is_array($summary['items'] ?? null) ? $summary['items'] : [];
-        $count = is_array($summary) ? max(0, (int) ($summary['count'] ?? 0)) : 0;
+        $count = max(0, $summary['count'] ?? 0);
         if ($count === 1 && isset($items[0])) {
-            $field = trim((string) ($items[0]['label'] ?? 'Setting'));
+            $field = trim($items[0]['label']);
+
             return $subject.': '.$field.' updated';
         }
 
         if ($count > 1 && isset($items[0])) {
-            return $subject.': '.trim((string) ($items[0]['label'] ?? 'Setting'))
+            return $subject.': '.trim($items[0]['label'])
                 .' +'.($count - 1).' more change'.($count === 2 ? '' : 's');
         }
 
@@ -105,20 +106,20 @@ final class AdminActivityPresentation
     }
 
     /**
-     * Adjacent editing operations are one reading group, irrespective of their
-     * fields or duration. A different item always breaks the sequence.
+     * Adjacent entries with the same projected identity form a reading group.
+     * An unrelated entry always breaks the sequence; time is not an identity.
      *
      * @param  list<array<string,mixed>>  $items
      * @return list<array{key:string,items:list<array<string,mixed>>}>
      */
-    public static function adjacentEditGroups(array $items): array
+    public static function adjacentGroups(array $items, string $identityField): array
     {
         $groups = [];
         foreach ($items as $item) {
-            $identity = $item['edit_group_key'] ?? null;
+            $identity = $item[$identityField] ?? null;
             $last = count($groups) - 1;
             if (is_string($identity) && $identity !== '' && $last >= 0
-                && ($groups[$last]['items'][count($groups[$last]['items']) - 1]['edit_group_key'] ?? null) === $identity) {
+                && ($groups[$last]['items'][count($groups[$last]['items']) - 1][$identityField] ?? null) === $identity) {
                 $groups[$last]['items'][] = $item;
 
                 continue;

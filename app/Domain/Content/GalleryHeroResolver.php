@@ -4,8 +4,8 @@ namespace App\Domain\Content;
 
 use App\Domain\Artwork\PublicArtworkQuery;
 use App\Models\Artwork;
-use App\Models\MediaAsset;
 use App\Models\GalleryHeroSetting;
+use App\Models\MediaAsset;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
@@ -136,8 +136,7 @@ final class GalleryHeroResolver
             mb_strtolower($names[$a] ?? ''), mb_strtolower($names[$b] ?? ''),
         ) ?: ($a <=> $b));
         $saved = array_flip($configuration['source_order']);
-        usort($ids, static fn (int $a, int $b): int =>
-            (($saved[$a] ?? PHP_INT_MAX) <=> ($saved[$b] ?? PHP_INT_MAX))
+        usort($ids, static fn (int $a, int $b): int => (($saved[$a] ?? PHP_INT_MAX) <=> ($saved[$b] ?? PHP_INT_MAX))
             ?: strcmp(mb_strtolower($names[$a] ?? ''), mb_strtolower($names[$b] ?? ''))
             ?: ($a <=> $b));
 
@@ -170,8 +169,8 @@ final class GalleryHeroResolver
      * One effective Hero candidate projection for public, Stage and dialog
      * source rows. Media selection remains owned by the original Artwork.
      *
-     * @param Collection<int,GalleryHeroCandidate> $group
-     * @param array<string,array<string,mixed>> $stored
+     * @param  Collection<int,GalleryHeroCandidate>  $group
+     * @param  array<string,array<string,mixed>>  $stored
      * @return Collection<int,GalleryHeroCandidate>
      */
     public function applyHeroArtworkOverrides(Collection $group, array $stored): Collection
@@ -204,12 +203,13 @@ final class GalleryHeroResolver
      * Storage references without an Artwork date sort after dated Artworks
      * under artwork-date ranking, never under a fabricated date.
      *
-     * @param Collection<int,GalleryHeroCandidate> $candidates
+     * @param  Collection<int,GalleryHeroCandidate>  $candidates
      * @return Collection<int,GalleryHeroCandidate>
      */
     private function rankCandidates(Collection $candidates, string $rule): Collection
     {
         $oldest = str_starts_with($rule, 'oldest_');
+
         return $candidates->sort(function (GalleryHeroCandidate $left, GalleryHeroCandidate $right) use ($rule, $oldest): int {
             $a = $this->candidateRankingParts($left, $rule);
             $b = $this->candidateRankingParts($right, $rule);
@@ -224,6 +224,7 @@ final class GalleryHeroResolver
                     return $comparison;
                 }
             }
+
             return strcmp($left->key(), $right->key());
         })->values();
     }
@@ -241,6 +242,7 @@ final class GalleryHeroResolver
                 ->sortBy([['position', 'asc'], ['id', 'asc']])
                 ->first();
             $media = $artwork ? $primary?->getRelationValue('mediaAsset') : $candidate->mediaAsset();
+
             return [$this->rankTimestamp($media?->getAttribute('created_at')), $id];
         }
 
@@ -262,7 +264,7 @@ final class GalleryHeroResolver
      * Bulk-load selected identities. Only canonical Artwork eligibility and
      * available Storage media with ALT/preview enter the public group.
      *
-     * @param list<array<string,int>> $members
+     * @param  list<array{artwork_id?:int,media_asset_id?:int,title?:?string,year?:?int,month?:?int,day?:?int}>  $members
      * @return Collection<int,GalleryHeroCandidate>
      */
     private function selectedCandidates(array $members, ?int $sourceId = null, ?string $sourceName = null, bool $editorial = false): Collection
@@ -310,8 +312,8 @@ final class GalleryHeroResolver
      * A drawable alternative is a distinct visual asset with a positive
      * configured chance, not merely another Artwork referring to that asset.
      *
-     * @param Collection<int,GalleryHeroCandidate> $group
-     * @param array<string,int> $weights
+     * @param  Collection<int,GalleryHeroCandidate>  $group
+     * @param  array<string,int>  $weights
      */
     public function hasRandomAlternatives(Collection $group, array $weights): bool
     {
@@ -333,7 +335,7 @@ final class GalleryHeroResolver
      * Form choices use the same sourced membership as the public resolver.
      * Uncommitted source/amount edits are evaluated without persisting them.
      *
-     * @param array<string,mixed> $draft
+     * @param  array<string,mixed>  $draft
      */
     public function canRandomize(GalleryHeroSetting $settings, array $draft = []): bool
     {
@@ -366,8 +368,8 @@ final class GalleryHeroResolver
      * If there is no positively weighted alternative, keep the only possible
      * image rather than falsely allowing a zero-weighted candidate.
      *
-     * @param Collection<int,GalleryHeroCandidate> $group
-     * @param array<string,int> $weights
+     * @param  Collection<int,GalleryHeroCandidate>  $group
+     * @param  array<string,int>  $weights
      * @return array<string,int>
      */
     public function nextRandomWeights(Collection $group, array $weights, ?string $lastVisualKey): array

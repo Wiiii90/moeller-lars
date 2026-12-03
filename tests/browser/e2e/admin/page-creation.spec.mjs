@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { signIn } from '../../support/admin.mjs';
+import { createCustomPage, findCustomPage, signIn } from '../../support/admin.mjs';
 
-test('creating an unpublished Page persists across reload without publishing a public route', async ({ page }, testInfo) => {
+test('creating an unpublished Page persists across reload without publishing a public route', async ({ page, request }, testInfo) => {
   await signIn(page);
   await page.goto('/admin/pages');
   // Targeted reruns may reuse the same disposable database.
@@ -10,16 +10,11 @@ test('creating an unpublished Page persists across reload without publishing a p
   const title = 'Browser creation ' + suffix;
   const slug = 'browser-creation-' + suffix;
 
-  await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeVisible();
-  await page.locator('[data-admin-control="name"] input').fill(title);
-  await page.locator('[data-admin-control="slug"] input').fill(slug);
-  await page.getByRole('button', { name: 'Create page', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Add page', exact: true })).toBeHidden();
-  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+  await createCustomPage(page, title, slug);
 
   await page.reload();
-  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
-  const publicResponse = await page.request.get('/' + slug, { maxRedirects: 0 });
+  await findCustomPage(page, title);
+  // The standalone API request fixture does not inherit the signed-in page cookies.
+  const publicResponse = await request.get('/' + slug, { maxRedirects: 0 });
   expect(publicResponse.status()).toBe(404);
 });

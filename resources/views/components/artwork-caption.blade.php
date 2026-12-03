@@ -1,7 +1,7 @@
-@props(['artwork', 'rows' => null, 'detailUrl' => null])
+@props(['artwork' => null, 'rows' => null, 'detailUrl' => null])
 
 @php
-    $rows ??= \App\Domain\Artwork\ArtworkInformation::rows($artwork);
+    $rows ??= $artwork === null ? [] : \App\Domain\Artwork\ArtworkInformation::rows($artwork);
 @endphp
 
 @if ($rows !== [])

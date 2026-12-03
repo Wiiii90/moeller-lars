@@ -2,6 +2,7 @@
     x-ref="richLinkPanel"
     class="admin-rich-text-popover"
     popover="manual"
+    wire:ignore.self
     x-on:change.stop
     x-on:click.outside="applyLink(); closeRichPanel('link')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('link')"

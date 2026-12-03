@@ -3,8 +3,8 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Models\Exhibition;
 use App\Models\CustomPageModule;
+use App\Models\Exhibition;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -28,7 +28,7 @@ final class ExhibitionEditorialService
         $moduleId = $this->moduleId($data['custom_page_module_id'] ?? null);
         $sectionId = $moduleId === null
             ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
-        $payload = $this->venueDefaultsWhenNotOverridden($this->validatedEditorialData($data, null), null);
+        $payload = $this->projectDirectoryDefaults($this->validatedEditorialData($data, null), null);
         $payload['location_text'] = $this->streetOnly(
             $payload['location_text'] ?? null,
             $payload['city'] ?? null,
@@ -44,8 +44,6 @@ final class ExhibitionEditorialService
                 ...$this->resolveDirectoryNames($payload),
                 'site_section_id' => $sectionId,
                 'custom_page_module_id' => $moduleId,
-                'position' => $moduleId === null ? (int) ($payload['position'] ?? 0)
-                    : ((int) Exhibition::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1,
                 'state' => 'draft',
                 'archived_from_state' => null,
                 'published_at' => null,
@@ -59,9 +57,10 @@ final class ExhibitionEditorialService
                 $entry->save();
             }
 
-            $this->audit->record($actor, 'exhibition.created', 'exhibition', $entry->getKey(), [
-                'site_section_id' => $sectionId,
-            ]);
+            $this->audit->record(
+                $actor, 'exhibition.created', 'exhibition', $entry->getKey(),
+                $sectionId === null ? [] : ['site_section_id' => $sectionId],
+            );
 
             return $entry->fresh(['mediaUsages.mediaAsset']);
         });
@@ -84,8 +83,8 @@ final class ExhibitionEditorialService
                 ]);
             }
 
-            $payload = $this->venueDefaultsWhenNotOverridden(
-                $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh)), $fresh,
+            $payload = $this->projectDirectoryDefaults(
+                $this->resolveDirectoryNames($this->validatedEditorialData($data, $fresh), $fresh), $fresh,
             );
             $location = [
                 'location_text' => array_key_exists('location_text', $payload) ? $payload['location_text'] : $fresh->getAttribute('location_text'),
@@ -219,9 +218,12 @@ final class ExhibitionEditorialService
             }
 
             $id = (int) $fresh->getKey();
-            $sectionId = (int) $fresh->getAttribute('site_section_id');
+            $sectionId = $fresh->getAttribute('site_section_id');
             $fresh->delete();
-            $this->audit->record($actor, 'exhibition.deleted', 'exhibition', $id, ['site_section_id' => $sectionId]);
+            $this->audit->record(
+                $actor, 'exhibition.deleted', 'exhibition', $id,
+                $sectionId === null ? [] : ['site_section_id' => (int) $sectionId],
+            );
         });
     }
 
@@ -281,13 +283,20 @@ final class ExhibitionEditorialService
      * Reuse the independent directory services; do not duplicate preset rows
      * or change historical Exhibition snapshots when catalog data later edits.
      */
-    private function resolveDirectoryNames(array $payload): array
+    private function resolveDirectoryNames(array $payload, ?Exhibition $entry = null): array
     {
         $directories = app(ExhibitionDirectoryService::class);
         foreach (['organizer' => 'resolveOrganizerName', 'venue' => 'resolveVenueName'] as $field => $method) {
-            if (is_string($payload[$field] ?? null) && trim($payload[$field]) !== '') {
-                $payload[$field] = $directories->{$method}($payload[$field]);
+            if (! is_string($payload[$field] ?? null) || trim($payload[$field]) === '') {
+                continue;
             }
+            if ($entry !== null && $payload[$field] === trim((string) $entry->getAttribute($field))) {
+                // An unchanged historical name is not a new catalog choice.
+                unset($payload[$field]);
+
+                continue;
+            }
+            $payload[$field] = $directories->{$method}($payload[$field]);
         }
 
         return $payload;
@@ -311,7 +320,7 @@ final class ExhibitionEditorialService
             'description_enabled' => ['sometimes', 'boolean'],
             'starts_on' => ['nullable', 'string'],
             'ends_on' => ['nullable', 'string'],
-            'vernissage_at' => ['nullable', 'date'],
+            'vernissage_at' => ['nullable'],
             'organizer' => ['nullable', 'string', 'max:240'],
             'venue' => ['nullable', 'string', 'max:240'],
             'location_text' => ['nullable', 'string', 'max:500'],
@@ -363,6 +372,13 @@ final class ExhibitionEditorialService
                 }
             }
         }
+        if (array_key_exists('vernissage_at', $payload)) {
+            try {
+                $payload['vernissage_at'] = ExhibitionVernissage::normalize($payload['vernissage_at']);
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['vernissage_at' => $exception->getMessage()]);
+            }
+        }
         $start = array_key_exists('starts_on', $payload)
             ? $payload['starts_on'] : $entry?->getAttribute('starts_on');
         $end = array_key_exists('ends_on', $payload)
@@ -411,11 +427,12 @@ final class ExhibitionEditorialService
 
     /**
      * Directory values initialize independent Exhibition snapshots, not
-     * live references to mutable catalog records. The physical location
-     * comes from Venue; Website prefers Venue, then Organizer. Refresh only
+     * live references to mutable catalog records. Address and Website
+     * prefer Venue, then Organizer (the address is not mixed). Refresh only
      * when names change or a formerly enabled details override is disabled.
+     * This read-only projection is also used by the private Stage preview.
      */
-    private function venueDefaultsWhenNotOverridden(array $payload, ?Exhibition $entry): array
+    public function projectDirectoryDefaults(array $payload, ?Exhibition $entry): array
     {
         $override = (bool) ($payload['override_details_enabled']
             ?? $entry?->getAttribute('override_details_enabled') ?? false);
@@ -423,8 +440,11 @@ final class ExhibitionEditorialService
             return $payload;
         }
 
-        $venueName = trim((string) ($payload['venue'] ?? $entry?->getAttribute('venue') ?? ''));
-        $organizerName = trim((string) ($payload['organizer'] ?? $entry?->getAttribute('organizer') ?? ''));
+        // Explicit null clears a selection; an absent field retains it.
+        $venue = array_key_exists('venue', $payload) ? $payload['venue'] : $entry?->getAttribute('venue');
+        $organizer = array_key_exists('organizer', $payload) ? $payload['organizer'] : $entry?->getAttribute('organizer');
+        $venueName = is_string($venue) ? trim($venue) : '';
+        $organizerName = is_string($organizer) ? trim($organizer) : '';
         $previousVenue = trim((string) ($entry?->getAttribute('venue') ?? ''));
         $previousOrganizer = trim((string) ($entry?->getAttribute('organizer') ?? ''));
         $venueChanged = array_key_exists('venue', $payload)
@@ -432,15 +452,13 @@ final class ExhibitionEditorialService
         $organizerChanged = array_key_exists('organizer', $payload)
             && mb_strtolower($organizerName) !== mb_strtolower($previousOrganizer);
         $overrideDisabled = (bool) ($entry?->getAttribute('override_details_enabled') ?? false)
-            && array_key_exists('override_details_enabled', $payload)
-            && $payload['override_details_enabled'] === false;
+            && array_key_exists('override_details_enabled', $payload);
 
         if ($entry !== null && ! $venueChanged && ! $organizerChanged && ! $overrideDisabled) {
             return $payload;
         }
 
-        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails($venueName, $organizerName)
-            as $target => $inheritedValue) {
+        foreach (app(ExhibitionDirectoryService::class)->inheritedDetails($venueName, $organizerName) as $target => $inheritedValue) {
             $payload[$target] = $inheritedValue;
         }
         foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {

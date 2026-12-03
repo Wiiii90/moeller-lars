@@ -20,7 +20,7 @@ The legacy implementation is not reused as target runtime code. Authentication, 
 
 ### Vita source accounting
 
-The reviewed Vita textual source contains exactly **31 source rows**. The [normalized source inventory](legacy-vita-rows.json) retains original source ordinals, fields, source commit/blob, path and batch; these are not current target primary keys. Reconcile every source row and portrait through approved dispositions and the [cutover evidence contract](cutover-integrity.md).
+The reviewed Vita textual source contains exactly **31 source rows**. The [historical normalized Vita inventory](legacy-vita-rows.json) preserves the original import ordinals, fields, source commit/blob, path and batch. These ordinals are historical source identities, not current Custom Page item or Exhibition primary keys. The retired initial CV import and exact-import validator are no longer application commands; reconcile each source row and portrait against the approved editorial snapshot and explicit dispositions instead. The external original manifest/media and historical import implementation remain provenance evidence; this inventory does not recreate or certify missing current mappings. See [cutover integrity and recovery evidence](cutover-integrity.md).
 
 Approved migration accounting remains:
 
@@ -29,7 +29,7 @@ Approved migration accounting remains:
 - no duplication of Exhibition rows as public CV entries;
 - the portrait relationship/provenance remains reconciled by source identity, byte size and SHA-256.
 
-The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type. The former `cv_entries` table was retired by a forward migration. The old model, initial CV importer, profile resolver and manifest validator are now removed from current application code. Historical source evidence is not an active store or a command to rerun.
+The public placement of migrated Vita/CV content is now a **Custom Page**, not a dedicated runtime Site Node type. The former `cv_entries` table was retired by a forward migration. The obsolete initial CV importer, profile resolver, manifest validator and compatibility model are now removed; use retained historical source evidence, not a replay into the current schema.
 
 ## Legacy workshop
 

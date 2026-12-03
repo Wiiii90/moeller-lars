@@ -1211,8 +1211,6 @@ html.public-preview--embedded {
     width: 100%;
     min-width: 0;
     margin-top: 2rem;
-    padding-top: 1rem;
-    border-top: var(--public-divider-width) solid var(--public-divider);
     color: #555;
     font-size: .78rem;
     line-height: 1.6;
@@ -1317,37 +1315,15 @@ html.public-preview--embedded {
 
 /* Only illustrated entries alternate. Empty cover slots are never created. */
 .blog-entry__mount {
-    position: relative;
     float: left;
     width: min(43%, 11.6rem);
     min-width: 0;
     margin: .2rem 1.45rem .65rem .12rem;
-    padding: .34rem;
-    background: #fff;
-    outline: 1px solid #b3a493;
-    box-shadow:
-        3px 3px 0 #e5ded3,
-        4px 4px 0 #b8a996;
-}
-
-.blog-entry__mount::after {
-    position: absolute;
-    inset: -.24rem .24rem .24rem -.24rem;
-    content: "";
-    border-top: 1px solid #c6b9a8;
-    border-left: 1px solid #c6b9a8;
-    pointer-events: none;
 }
 
 .blog-entry--reverse .blog-entry__mount {
     float: right;
     margin: .2rem .15rem .65rem 1.45rem;
-}
-
-.blog-entry--reverse .blog-entry__mount::after {
-    inset: -.24rem -.24rem .24rem .24rem;
-    border-left: 0;
-    border-right: 1px solid #c6b9a8;
 }
 
 .blog-entry__cover,
@@ -1464,61 +1440,21 @@ html.public-preview--embedded {
     padding-inline-start: min(1.5rem, 4%);
 }
 
-/* ARTICLE — a composed reading spread, not a gallery index enlarged.
-   Angular headpiece, artwork relief, an open reading field and independent
-   presentation for the authored image sequence. */
+/* ARTICLE — a composed reading spread with an unframed cover, open reading
+   field and independent presentation for the authored image sequence. */
 .blog-post {
     position: relative;
     padding: 1.9rem .3rem 1.55rem;
     container-type: inline-size;
 }
 .blog-post__header {
-    position: relative;
     margin: 0 0 1.7rem;
     padding: .45rem 0 1.05rem .85rem;
 }
-.blog-post__header::before {
-    position: absolute;
-    top: -.45rem;
-    left: -.55rem;
-    width: 4.5rem;
-    height: 2.5rem;
-    content: "";
-    border-top: 1px solid rgba(151, 134, 115, .62);
-    border-left: 1px solid rgba(151, 134, 115, .38);
-    transform: rotate(-1.1deg);
-    pointer-events: none;
-}
-.blog-post__header::after {
-    position: absolute;
-    bottom: 0;
-    left: .85rem;
-    width: min(8rem, 38%);
-    content: "";
-    border-bottom: 1px solid rgba(145, 128, 108, .34);
-    pointer-events: none;
-}
 .blog-post__cover-mount {
-    position: relative;
     width: fit-content;
     max-width: 100%;
     margin: 0 0 2rem;
-    padding: .36rem;
-    outline: 1px solid rgba(137, 120, 99, .55);
-    box-shadow: 3px 3px 0 rgba(206, 198, 187, .46),
-                5px 5px 0 #fff,
-                6px 6px 0 rgba(159, 146, 128, .55);
-}
-.blog-post__cover-mount::after {
-    position: absolute;
-    top: -.3rem;
-    right: -.3rem;
-    width: 1.55rem;
-    height: 1.55rem;
-    content: "";
-    border-top: 1px solid rgba(146, 128, 108, .65);
-    border-right: 1px solid rgba(146, 128, 108, .65);
-    pointer-events: none;
 }
 .blog-post__cover-media {
     display: block;
@@ -1549,37 +1485,17 @@ html.public-preview--embedded {
     border-left: 1px solid rgba(145, 128, 108, .62);
 }
 .blog-post__gallery {
-    position: relative;
     min-width: 0;
     margin: 2.1rem 0 2.45rem;
     padding: 1.25rem 0 .55rem;
-}
-.blog-post__gallery::before {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: min(8rem, 38%);
-    content: "";
-    border-top: 1px solid rgba(145, 128, 108, .46);
-    pointer-events: none;
 }
 .blog-post__gallery .journal-entry-gallery {
     margin-top: 0;
     min-width: 0;
 }
 .blog-post__footer {
-    position: relative;
     margin: 2rem 0 0;
     padding: 1.05rem 0 0;
-}
-.blog-post__footer::before {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3.5rem;
-    content: "";
-    border-top: 1px solid rgba(145, 128, 108, .43);
-    pointer-events: none;
 }
 
 @container (max-width: 23rem) {
@@ -1922,11 +1838,12 @@ html.public-preview--embedded {
     /* The Gallery lane starts on the text-column axis. Only the vertical
        spacing belongs here: moving modes must keep their canonical centered
        margin-inline:auto within that lane. */
+    --journal-gallery-image-limit: 28rem;
     margin-block: 1.7rem 0;
     padding-block: .3rem .65rem;
 }
 .exhibitions-page .journal-entry-gallery img {
-    max-height: 28rem;
+    max-height: var(--journal-gallery-image-limit);
     object-fit: contain;
 }
 .exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
@@ -1936,8 +1853,8 @@ html.public-preview--embedded {
 .exhibitions-page .journal-entry-gallery--grid {
     grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
 }
-.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) img {
-    max-height: 24rem;
+.exhibitions-page .journal-entry-gallery:is(.journal-entry-gallery--grid, .journal-entry-gallery--mosaic) {
+    --journal-gallery-image-limit: 24rem;
 }
 @container (max-width: 34rem) {
     .exhibition-entry {
@@ -1972,52 +1889,6 @@ html.public-preview--embedded {
         grid-row: 2;
     }
     .exhibition-entry__body { padding-top: .9rem; }
-}
-
-/* Blog only: reviewed angled corner strokes, with no color wash or
-   Exhibition date/title ornament. Keep the accepted outer sheet intact. */
-/* Blog: the outline touches the composition, rather than tracing every
-   article. Image mounts retain their own independent hard-edged relief. */
-.blog-entry::before {
-    position: absolute;
-    top: -.45rem;
-    left: -1.1rem;
-    width: 2.9rem;
-    height: 3.9rem;
-    content: "";
-    border-top: 1px solid rgba(152, 126, 98, .55);
-    border-left: 1px solid rgba(152, 126, 98, .32);
-    box-shadow: -2px -1px 0 rgba(240, 232, 218, .3);
-    transform: rotate(-1.4deg);
-    transform-origin: top left;
-    pointer-events: none;
-}
-
-.blog-entry--reverse::before {
-    left: auto;
-    right: -1.1rem;
-    border-left: 0;
-    border-right: 1px solid rgba(152, 126, 98, .32);
-    transform: rotate(1.4deg);
-    transform-origin: top right;
-}
-
-.blog-entry--text-only::before {
-    width: 4.6rem;
-    height: 2rem;
-    opacity: .65;
-}
-
-@container (max-width: 23rem) {
-    .blog-entry::before {
-        left: -.35rem;
-        width: 1.6rem;
-        height: 2.1rem;
-    }
-    .blog-entry--reverse::before {
-        right: -.35rem;
-        left: auto;
-    }
 }
 
 /* The shared 46rem shell transition does not own Exhibition geometry.
@@ -2458,40 +2329,4 @@ body.public-site--frame-backing #content:not(.site-content--transparent)::after 
 }
 .public-video__sound [hidden] {
     display: none;
-}
-
-
-/* Both footer texts share the available image width from their
- * intrinsic minimums. Their first text baselines align while longer
- * content wraps inside its own side of the row. */
-.artwork-card__footer--with-rights {
-    display: flex;
-    align-items: baseline;
-    gap: .65rem;
-}
-.artwork-card__rights {
-    min-width: 0;
-    flex: 1 1 min-content;
-    color: var(--public-muted);
-    font-family: var(--public-typeface);
-    font-size: .74rem;
-    font-weight: 400;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    text-align: left;
-}
-.artwork-card__footer--with-rights .artwork-caption-link {
-    min-width: 0;
-    flex: 1 1 min-content;
-    width: auto;
-    margin-inline: 0;
-}
-.artwork-card__footer--rights-right {
-    flex-direction: row-reverse;
-}
-.artwork-card__footer--rights-right .artwork-card__rights {
-    text-align: right;
-}
-.artwork-card__footer--rights-right .artwork-caption {
-    text-align: left;
 }

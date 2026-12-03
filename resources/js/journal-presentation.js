@@ -10,6 +10,9 @@ function initializeSteppedGallery(root) {
     let index = 0;
     const fiveEligible = isCarousel && slides.length >= 5;
     let resizeObserver;
+    let activeMedia = null;
+    let activeCaption = null;
+    let captionFrame = 0;
 
     // Width is based on the widest naturally displayed media in the whole
     // Slideshow, never on the currently selected image. Canonical image and
@@ -37,6 +40,39 @@ function initializeSteppedGallery(root) {
         const contentWidth = Math.max(...ratios) * Math.max(1, stageHeight - creditSpace);
         const width = Math.min(maxWidth, Math.max(20 * fontSize, contentWidth + 2 * rail));
         root.style.setProperty('--journal-slideshow-fit-width', `${Math.round(width)}px`);
+    };
+
+    // The slot width is intentionally fixed; the actual media inside it is
+    // not. Measure only the active image/video and keep the caption on its
+    // painted track, even when object-fit adds internal letterboxing.
+    const fitCaption = () => {
+        captionFrame = 0;
+        if (!activeMedia || !activeCaption) return;
+        const { width, height } = activeMedia.getBoundingClientRect();
+        if (!(width > 0 && height > 0)) return;
+        const sourceWidth = activeMedia.naturalWidth || activeMedia.videoWidth || Number(activeMedia.getAttribute('width'));
+        const sourceHeight = activeMedia.naturalHeight || activeMedia.videoHeight || Number(activeMedia.getAttribute('height'));
+        const paintedWidth = sourceWidth > 0 && sourceHeight > 0
+            ? Math.min(width, height * sourceWidth / sourceHeight) : width;
+        const nextWidth = Math.max(1, Math.floor(paintedWidth * 100) / 100) + 'px';
+        if (activeCaption.style.getPropertyValue('--journal-caption-width') !== nextWidth) {
+            activeCaption.style.setProperty('--journal-caption-width', nextWidth);
+        }
+    };
+    const scheduleCaptionFit = () => {
+        if (!activeCaption || captionFrame) return;
+        captionFrame = requestAnimationFrame(fitCaption);
+    };
+    const observeActiveCaption = () => {
+        if (activeMedia) resizeObserver?.unobserve(activeMedia);
+        const figure = slides[index]?.querySelector('.journal-entry-media');
+        activeCaption = figure?.querySelector(':scope > figcaption') ?? null;
+        activeMedia = activeCaption ? figure.querySelector(':scope > :is(img, video)') : null;
+        if (activeMedia) resizeObserver?.observe(activeMedia);
+        scheduleCaptionFit();
+    };
+    const onMediaReady = (event) => {
+        if (event.target === activeMedia) scheduleCaptionFit();
     };
 
     // Preload only current and nearby images. The outer pair is needed only
@@ -74,6 +110,7 @@ function initializeSteppedGallery(root) {
             if (!active) slide.querySelectorAll('video').forEach((video) => video.pause());
         });
         if (status) status.textContent = `${index + 1} / ${slides.length}`;
+        observeActiveCaption();
         // Reconcile the existing Public playback owner immediately when a
         // previously peeked/hidden video becomes the active frame.
         root.dispatchEvent(new Event('journal:gallery-change', { bubbles: true }));
@@ -91,22 +128,37 @@ function initializeSteppedGallery(root) {
     previous?.addEventListener('click', goPrevious);
     next?.addEventListener('click', goNext);
     fitSlideshowWidth();
-    if (!isCarousel) {
-        window.addEventListener('resize', fitSlideshowWidth);
-        if (typeof ResizeObserver === 'function' && root.parentElement) {
-            resizeObserver = new ResizeObserver(fitSlideshowWidth);
-            resizeObserver.observe(root.parentElement);
-        }
+    const onResize = () => {
+        fitSlideshowWidth();
+        scheduleCaptionFit();
+    };
+    window.addEventListener('resize', onResize);
+    root.addEventListener('load', onMediaReady, true);
+    root.addEventListener('loadedmetadata', onMediaReady, true);
+    if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver((entries) => {
+            if (!isCarousel && entries.some((entry) => entry.target === root.parentElement)) {
+                fitSlideshowWidth();
+            }
+            scheduleCaptionFit();
+        });
+        if (!isCarousel && root.parentElement) resizeObserver.observe(root.parentElement);
     }
     render();
 
     return () => {
         previous?.removeEventListener('click', goPrevious);
         next?.removeEventListener('click', goNext);
-        window.removeEventListener('resize', fitSlideshowWidth);
+        window.removeEventListener('resize', onResize);
+        root.removeEventListener('load', onMediaReady, true);
+        root.removeEventListener('loadedmetadata', onMediaReady, true);
         resizeObserver?.disconnect();
+        if (captionFrame) cancelAnimationFrame(captionFrame);
         root.style.removeProperty('--journal-slideshow-fit-width');
-        slides.forEach((slide) => slide.querySelectorAll('video').forEach((video) => video.pause()));
+        slides.forEach((slide) => {
+            slide.querySelector('figcaption')?.style.removeProperty('--journal-caption-width');
+            slide.querySelectorAll('video').forEach((video) => video.pause());
+        });
     };
 }
 

@@ -2,7 +2,7 @@
 
 **Current source-only reconciliation:** `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), read from [`routes/web.php`](../../routes/web.php), [`bootstrap/app.php`](../../bootstrap/app.php), [`AdminPanelProvider`](../../app/Providers/Filament/AdminPanelProvider.php), [`AppServiceProvider`](../../app/Providers/AppServiceProvider.php), [`User`](../../app/Models/User.php), and [`resources/js/app.js`](../../resources/js/app.js). This is **not** an executed Laravel route list, authentication test or browser/network capture.
 
-**Historical generated artifact:** [`runtime-entrypoints.json`](runtime-entrypoints.json) remains pinned to source `dev@cbc3f5adb0c2fe942fd079ed8272af311d8c40b7`. It originally contained **21 literal GET/POST declarations** in `routes/web.php` with source lines, including a named Public Livewire-CSP asset closure. A native PHP 8.3.33 `--self-test` and `--check` succeeded on **19 October 2026** at `docs@8c9bd0a0`. That generated source-position catalog has **not** been regenerated against today's `dev`; its 21-route count is now historical.
+**Current curated artifact:** [`runtime-entrypoints.json`](runtime-entrypoints.json) has been reconciled against `dev@9cae29e7bc01b17877781331568f28942163dd6c` with 32 literal GET/POST declarations, source lines, controllers/actions and the named Public Livewire-CSP closure. The checker now accounts for the protected Preview and authenticated Admin upload prefixes. The previous native 21-route check is historical; the corrected 32-route catalog passed the operator's native check on 2 December 2026 after the prefix correction.
 
 ## Current literal Web route map
 
@@ -18,7 +18,7 @@ The current `routes/web.php` source has **32 syntactically explicit `Route::get/
 | Public `/media/original/*` and `/media/variant/*` | 2 | `PublicMediaController` checks actual public asset/variant eligibility and optional matching rights revision, plus file readability; **no request-time variant regeneration** |
 | Public gated content: Artwork, Home Journal entry, Journal entry, SiteSection | 4 | Current `EnforcePublicSiteGate` on the group; fixed Home `SiteSection.public_site_gate` redirects gated content to `/`; explicit slug patterns remain bounded |
 
-**Important distinctions:** The older [JSON route manifest](runtime-entrypoints.json) does not include today's staged Preview endpoints, resumable upload group or the fourth gated public content entry; it must not be relabeled as a current route census. The source count of 32 is also **not** the complete HTTP surface: Filament, Livewire, authentication, health and package-owned routes register dynamically. For that complete result an isolated, user-authorized `artisan route:list` is still required.
+**Important distinctions:** The [JSON route manifest](runtime-entrypoints.json) now includes the staged Preview endpoints, resumable upload group, revision-aware media paths and fourth gated public content entry. The source count of 32 is also **not** the complete HTTP surface: Filament, Livewire, authentication, health and package-owned routes register dynamically. For that complete result an isolated, user-authorized `artisan route:list` is still required.
 
 The old `EnforceHomePresentationGate` middleware does **not** exist in current source. Route level protection now uses [`EnforcePublicSiteGate`](../../app/Http/Middleware/EnforcePublicSiteGate.php) and the root Site Section. The old `throttle:5,1` string is also retired; `public-contact` is a named limiter whose effective policy belongs to its central configuration, not this literal route listing. The older `EnsureMediaVariantFile` middleware was removed; variant availability is not silently repaired on public GET.
 
@@ -76,11 +76,11 @@ A public SPA navigation still performs an ordinary server request subject to the
 
 ## Generated route catalog and execution boundary
 
-The manual repository script [`scripts/check-architecture-routes.php`](../../scripts/check-architecture-routes.php) uses PHP token inspection (`token_get_all`), not naive comment/string regex matching, to compare explicit literal Web routes against the **pinned** JSON manifest. Its previously documented `--self-test` catches false code matches, and the historical `--check` passed on the dated 21-route checkout.
+The manual repository script [`scripts/check-architecture-routes.php`](../../scripts/check-architecture-routes.php) uses PHP token inspection (`token_get_all`), not naive comment/string regex matching, to compare explicit literal Web routes against the source-reconciled JSON manifest, including both current prefix declarations. Its previously documented `--self-test` catches false code matches, and the historical `--check` passed on the dated 21-route checkout.
 
 ```sh
 php scripts/check-architecture-routes.php --self-test
 php scripts/check-architecture-routes.php --check
 ```
 
-Those commands are **not executed in this Docs review**; running the current `--check` against the old JSON may rightly report a mismatch. A future source-frozen, separately authorized regeneration must reconcile the full current route list, source line anchors and generator's accepted grammar before treating the JSON as current. Independent authenticated HTTP, contact, Preview, TDM/CSP headers, media bytes/Range, Laravel dynamic route list, SPA Back/Forward, MFA and proxy behavior still require their own isolated tests. No CI, deployment or connected Production/Validation data access was performed.
+The operator's 2 December native check at 9cae29e7 reported 32 source declarations versus the old 21-row manifest. The source-reconciled replacement and prefix correction above address that known mismatch; the subsequent native check passed: 32 literal routes across all seven groups, with the corrected six-route upload group and ten-route Preview group. Independent authenticated HTTP, contact, Preview, TDM/CSP headers, media bytes/Range, Laravel dynamic route list, SPA Back/Forward, MFA and proxy behavior still require their own isolated tests. No CI, deployment or connected Production/Validation data access was performed.

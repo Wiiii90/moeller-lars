@@ -135,6 +135,7 @@
                     $members = $group['items'];
                     $first = $members[0];
                     $memberKeys = array_column($members, 'key');
+                    $groupUnit = $first['notification_group_unit'] ?? 'messages';
                     $groupUnread = collect($members)->contains(fn (array $member): bool => str_starts_with((string) $member['status'], 'Unread'));
                     $groupSelected = count(array_intersect($memberKeys, $selectedFeedKeys)) === count($memberKeys);
                 @endphp
@@ -159,10 +160,10 @@
                                 <button class="admin-dashboard__group-toggle" type="button"
                                     x-on:click="expanded = ! expanded"
                                     x-bind:aria-expanded="expanded.toString()"
-                                    aria-label="{{ count($members) }} changes. Expand or collapse {{ $first['edit_group_title'] }}">
+                                    aria-label="{{ count($members) }} {{ __($groupUnit) }}. Expand or collapse {{ $first['notification_group_title'] }}">
                                     <x-filament::icon icon="heroicon-m-chevron-right" class="admin-dashboard__group-chevron" />
-                                    <span class="admin-dashboard__feed-title">{{ $first['edit_group_title'] }}</span>
-                                    <span class="admin-dashboard__group-count">{{ count($members) }} {{ __('changes') }}</span>
+                                    <span class="admin-dashboard__feed-title">{{ $first['notification_group_title'] }}</span>
+                                    <span class="admin-dashboard__group-count">{{ count($members) }} {{ __($groupUnit) }}</span>
                                 </button>
                                 <small class="admin-dashboard__feed-meta">
                                     <span>{{ $first['type_label'] }}</span>

@@ -2,18 +2,19 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminMediaUploadFeedback;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Artwork\ArtworkDraftService;
-use App\Domain\Admin\AdminAutoPublishPreferences;
-use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
-use App\Models\ArtworkCategory;
-use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Artwork\ArtworkPublicationService;
+use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaDeletionOptions;
 use App\Domain\Media\MediaReferenceQuery;
+use App\Domain\Media\MediaTypePolicy;
 use App\Models\Artwork;
+use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -318,10 +319,6 @@ trait GalleryWorkspaceDirectUpload
         $this->rememberStagedArtworkChanges();
         $this->selectedStagedMediaAssetId = $assetId;
         $this->galleryStagePanel = 'upload';
-        if ($this->galleryPreviewAutoFocus) {
-            $this->galleryStagePreview = 'staged';
-            $this->galleryStagePreviewArtworkId = null;
-        }
         $form = is_array($selected['form'] ?? null) ? $selected['form'] : [];
         if ($form === []) {
             $form = [
@@ -347,7 +344,7 @@ trait GalleryWorkspaceDirectUpload
         $form['primary_media_asset_id'] = $assetId;
         $this->stagedArtworkData = $form;
         $this->stagedArtworkForm->fill($form);
-        $this->publishStagedArtworkPreview();
+        $this->syncGalleryPreviewFocus();
     }
 
     /** Immediate Stage discard; never silently detach other content that
@@ -400,6 +397,7 @@ trait GalleryWorkspaceDirectUpload
 
         $artwork = app(ArtworkDraftService::class)->create($payload, $assetId);
         $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
+
         return app(ArtworkPublicationService::class)->publishSubmittedIfReady(
             $artwork,
             app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
@@ -464,10 +462,10 @@ trait GalleryWorkspaceDirectUpload
         // New-first insertion reverses a batch; process in reverse so the
         // final Manual sequence preserves the artist's staged queue order.
         $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
-        $placement = \App\Domain\Artwork\GalleryPresentation::addPlacement($gallery);
-        if ($placement === \App\Domain\Artwork\GalleryPresentation::ADD_FIRST
-            || ($placement === \App\Domain\Artwork\GalleryPresentation::ADD_FOLLOW
-                && \App\Domain\Artwork\GalleryPresentation::sortMode($gallery) === \App\Domain\Artwork\GalleryPresentation::SORT_MANUAL)) {
+        $placement = GalleryPresentation::addPlacement($gallery);
+        if ($placement === GalleryPresentation::ADD_FIRST
+            || ($placement === GalleryPresentation::ADD_FOLLOW
+                && GalleryPresentation::sortMode($gallery) === GalleryPresentation::SORT_MANUAL)) {
             $items = array_reverse($items);
         }
 
@@ -553,6 +551,7 @@ trait GalleryWorkspaceDirectUpload
                 // dead queue row when the saved Gallery Stage is reopened.
                 $removed[] = $id;
                 $missing[] = $id;
+
                 continue;
             }
 
@@ -572,6 +571,7 @@ trait GalleryWorkspaceDirectUpload
                 if ($keepInStorage) {
                     $removed[] = $id;
                     $retained[] = $id;
+
                     continue;
                 }
 
@@ -591,6 +591,7 @@ trait GalleryWorkspaceDirectUpload
                     $removed[] = $id;
                     $deleted[] = $id;
                     $cleanupDelayed[] = $id;
+
                     continue;
                 }
 
@@ -601,6 +602,7 @@ trait GalleryWorkspaceDirectUpload
                     if ($references->isReferenced($asset)) {
                         $removed[] = $id;
                         $retained[] = $id;
+
                         continue;
                     }
                 }
@@ -693,5 +695,4 @@ trait GalleryWorkspaceDirectUpload
 
         return $title === '' ? 'Untitled' : $title;
     }
-
 }

@@ -24,6 +24,7 @@ it('removes Custom Page image references before deleting the asset', function ()
     $custom->customPageSetting()->create([
         'blocks' => [[
             'type' => 'image',
+            'published' => false,
             'media_asset_id' => $asset->id,
             'image_decorative' => false,
         ]],

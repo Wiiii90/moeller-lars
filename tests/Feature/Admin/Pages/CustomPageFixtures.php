@@ -34,7 +34,7 @@ function customPageWorkspaceBlocks(int $count): array
         $blocks[] = [
             'type' => 'text',
             'published' => true,
-            'title' => 'Component '.($index + 1),
+            'name' => 'Component '.($index + 1),
             'body' => '<p>Content '.($index + 1).'</p>',
         ];
     }

@@ -6,8 +6,8 @@ use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Content\SafeRichTextRenderer;
-use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\MediaAssetEditorialService;
+use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
@@ -105,6 +105,7 @@ final class StagedArtworkPreviewController extends Controller
             'stagedPreview' => true,
         ]);
     }
+
     /**
      * Preview an existing selected Artwork with its unsubmitted compact edits.
      * Its model and existing primary-media relation are changed in memory only.
@@ -173,5 +174,4 @@ final class StagedArtworkPreviewController extends Controller
             'stagedPreview' => true,
         ]);
     }
-
-};
+}

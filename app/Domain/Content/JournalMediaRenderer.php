@@ -5,10 +5,11 @@ namespace App\Domain\Content;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
+use App\Http\Middleware\SecurityHeaders;
+use App\Models\BlogPost;
+use App\Models\Exhibition;
 use App\Models\JournalEntryMedia;
 use App\Models\JournalSetting;
-use App\Models\Exhibition;
-use App\Models\BlogPost;
 use App\Models\MediaAsset;
 use Illuminate\Support\HtmlString;
 use LogicException;
@@ -82,25 +83,26 @@ final class JournalMediaRenderer
         $alt = $this->media->altTextForAsset($asset);
         $width = (int) ($variant?->getAttribute('width') ?? 0);
         $height = (int) ($variant?->getAttribute('height') ?? 0);
-        $credit = trim((string) ($asset->getAttribute('credit') ?? ''));
-        // Blog presentation can hide all visual copyright notices while
-        // preserving separately authored credits and the stored copyright data.
-        // Other Journal surfaces retain their own inheritance/override policy.
-        $copyright = '';
-        if ($includeCopyrightNotice && ($includeInheritedCopyright || ! $this->inheritsDefaultNotice($usage))) {
-            $copyright = trim((string) ($asset->effectiveCopyrightNotice() ?? ''));
+        // A hidden figure caption does not need copyright or credit
+        // resolution. The metadata and accessible alternative text remain
+        // unchanged, including Blog's independent copyright policy.
+        $caption = '';
+        if ($showCaption) {
+            $credit = trim((string) ($asset->getAttribute('credit') ?? ''));
+            $copyright = '';
+            if ($includeCopyrightNotice && ($includeInheritedCopyright || ! $this->inheritsDefaultNotice($usage))) {
+                $copyright = trim((string) ($asset->effectiveCopyrightNotice() ?? ''));
+            }
+            $caption = trim(implode(' · ', array_filter([$credit, $copyright], static fn (string $value): bool => $value !== '')));
         }
-        // Public Journal presentations may omit visible figure captions.
-        // Asset credit, copyright inheritance and accessible ALT remain owned
-        // by their existing canonical media metadata, not this display flag.
-        $caption = trim(implode(' · ', array_filter([$credit, $copyright], static fn (string $value): bool => $value !== '')));
 
         // Video participates in viewer navigation without taking over the
         // native play/pause controls of the inline Journal presentation.
+        $originalUrl = $isVideo || $enableViewer ? $this->media->originalUrlForAsset($asset) : '';
         $viewerAttributes = $enableViewer
             ? $this->viewer->attributes(
                 'journal-media-'.(int) $usage->getKey(),
-                $this->media->originalUrlForAsset($asset),
+                $originalUrl,
                 $alt,
                 $isVideo ? 'video' : 'image',
                 ! $isVideo,
@@ -111,7 +113,7 @@ final class JournalMediaRenderer
         $videoControls = $isVideo
             && ($usage->videoControlsOverride() ?? $this->journalVideoControlsDefault($usage));
         $element = $isVideo
-            ? '<video src="'.e($this->media->originalUrlForAsset($asset)).'" aria-label="'.e($alt).'"'.$viewerAttributes
+            ? '<video src="'.e($originalUrl).'" aria-label="'.e($alt).'"'.$viewerAttributes
                 .($posterUrl !== null ? ' poster="'.e($posterUrl).'"' : '')
                 .($posterVariant !== null ? ' width="'.(int) $posterVariant->getAttribute('width').'" height="'.(int) $posterVariant->getAttribute('height').'"' : '')
                 .($videoControls ? ' controls' : '')
@@ -121,12 +123,41 @@ final class JournalMediaRenderer
                 .'></video>'
             : '<img src="'.e($this->media->variantUrl($variant)).'" alt="'.e($alt).'"'.$dimensions
                 .' loading="'.($priority ? 'eager' : 'lazy').'" decoding="async" fetchpriority="'.($priority ? 'high' : 'auto').'"'.$viewerAttributes.'>';
-        $figure = '<figure class="'.e($class).'">'
+        $sizeAttributes = '';
+        if ($showCaption && $caption !== '') {
+            $displayVariant = $isVideo ? $posterVariant : $variant;
+            $displayWidth = (int) ($displayVariant?->getAttribute('width') ?? 0);
+            $displayHeight = (int) ($displayVariant?->getAttribute('height') ?? 0);
+            $sizeAttributes = $this->captionSizeAttributes($displayWidth, $displayHeight);
+        }
+        $figure = '<figure class="'.e($class).'"'.$sizeAttributes.'">'
             .$element
             .($showCaption && $caption !== '' ? '<figcaption>'.e($caption).'</figcaption>' : '')
             .'</figure>';
 
         return new HtmlString($figure);
+    }
+
+    /** Reuse the Public head's nonce-authorized component-style stack. */
+    private function captionSizeAttributes(int $width, int $height): string
+    {
+        $nonce = request()->attributes->get(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
+        if ($width <= 0 || $height <= 0 || ! is_string($nonce) || $nonce === '') {
+            return '';
+        }
+
+        $size = $width.'x'.$height;
+        $key = 'journal-media-size-'.$size;
+        $view = view();
+        if (! $view->hasRenderedOnce($key)) {
+            $view->markAsRenderedOnce($key);
+            $ratio = number_format($width / $height, 10, '.', '');
+            $view->startPush('public-component-styles', '<style nonce="'.e($nonce).'">'
+                .'.journal-entry-media[data-journal-media-size="'.$size.'"]{--journal-media-natural-width:'.$width.'px;--journal-media-aspect:'.$ratio.';}'
+                .'</style>');
+        }
+
+        return ' data-journal-media-size="'.$size.'"';
     }
 
     /**

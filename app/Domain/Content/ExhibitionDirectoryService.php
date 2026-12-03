@@ -51,8 +51,9 @@ final class ExhibitionDirectoryService
 
     /**
      * Resolve the directory-derived detail values used by the Exhibition
-     * editor and by save-time snapshots. A Venue is the physical address;
-     * its website takes priority, followed by the Organizer website.
+     * editor and by save-time snapshots. Prefer the Venue address as a
+     * whole; use the Organizer address if the Venue has no address. Website
+     * independently prefers Venue, then Organizer.
      * The selected names themselves are never replaced with other records.
      *
      * @return array{external_url:?string,location_text:?string,postal_code:?string,city:?string,country:?string}
@@ -79,13 +80,19 @@ final class ExhibitionDirectoryService
             return $value === '' ? null : $value;
         };
 
+        $address = static fn ($record): array => [
+            'location_text' => $text($record?->getAttribute('street')),
+            'postal_code' => $text($record?->getAttribute('postal_code')),
+            'city' => $text($record?->getAttribute('city')),
+            'country' => $text($record?->getAttribute('country')),
+        ];
+        $venueAddress = $address($venue);
+        // Never combine two different physical addresses field by field.
         $details = [
             'external_url' => $text($venue?->getAttribute('website'))
                 ?? $text($organizer?->getAttribute('website')),
-            'location_text' => $text($venue?->getAttribute('street')),
-            'postal_code' => $text($venue?->getAttribute('postal_code')),
-            'city' => $text($venue?->getAttribute('city')),
-            'country' => $text($venue?->getAttribute('country')),
+            ...(array_filter($venueAddress, static fn (?string $value): bool => $value !== null) !== []
+                ? $venueAddress : $address($organizer)),
         ];
 
         $request->attributes->set($cacheKey, $details);
@@ -302,5 +309,4 @@ final class ExhibitionDirectoryService
             }
         }
     }
-
 }

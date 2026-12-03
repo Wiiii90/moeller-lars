@@ -19,6 +19,8 @@ final class PublicAppearance
 
     public const MODE_TRANSPARENT = 'transparent';
 
+    private const DISABLED_MODE_PREFIX = 'off:';
+
     public const MAX_STOPS = 12;
 
     public const DEFAULT_REPEAT_SPAN = 120;
@@ -247,13 +249,60 @@ final class PublicAppearance
             return null;
         }
 
-        if (! is_string($value) || ! in_array($value, [self::MODE_SOLID, self::MODE_GRADIENT, self::MODE_RADIAL, self::MODE_CONIC, ...($field === 'page_background_mode' ? [self::MODE_TRANSPARENT] : [])], true)) {
+        if (! is_string($value) || ! in_array(self::editableMode($value), [self::MODE_SOLID, self::MODE_GRADIENT, self::MODE_RADIAL, self::MODE_CONIC, ...($field === 'page_background_mode' ? [self::MODE_TRANSPARENT] : [])], true)) {
             throw ValidationException::withMessages([
                 $field => 'Choose Solid, Linear, Radial or Conic gradient.',
             ]);
         }
 
         return $value;
+    }
+
+    /**
+     * The existing mode column owns both active and inactive paint variants.
+     * Inactive variants retain the selected type and all color parameters.
+     * Historical null modes remain untouched and keep their legacy meaning.
+     */
+    public static function isDisabledMode(?string $mode): bool
+    {
+        return $mode !== null && str_starts_with($mode, self::DISABLED_MODE_PREFIX);
+    }
+
+    public static function editableMode(?string $mode): string
+    {
+        return self::isDisabledMode($mode)
+            ? substr($mode, strlen(self::DISABLED_MODE_PREFIX))
+            : ($mode ?? self::MODE_SOLID);
+    }
+
+    public static function disabledMode(mixed $mode, string $field): string
+    {
+        return self::DISABLED_MODE_PREFIX.self::editableMode(self::normalizeMode($mode, $field));
+    }
+
+    public static function surfaceEnabled(PublicContentSetting $settings, string $surface): bool
+    {
+        $modeField = $surface.'_mode';
+        $mode = self::normalizeMode($settings->getAttribute($modeField), $modeField);
+        if ($mode !== null) {
+            return ! self::isDisabledMode($mode);
+        }
+
+        // Legacy title and divider colors predate the optional paint mode.
+        return in_array($surface, ['header_name', 'header_divider_paint'], true)
+            && self::solidColorOverride($settings, $surface) !== null;
+    }
+
+    public static function solidColorOverride(PublicContentSetting $settings, string $surface): ?string
+    {
+        $modeField = $surface.'_mode';
+        if (self::isDisabledMode(self::normalizeMode($settings->getAttribute($modeField), $modeField))) {
+            return null;
+        }
+
+        $colorField = self::solidColorField($surface);
+
+        return self::normalizeColor($settings->getAttribute($colorField), $colorField);
     }
 
     public static function normalizeColor(mixed $value, string $field): ?string
@@ -469,7 +518,7 @@ final class PublicAppearance
 
         $modeField = $surface.'_mode';
         $mode = self::normalizeMode($settings->getAttribute($modeField), $modeField);
-        if ($mode === null) {
+        if ($mode === null || self::isDisabledMode($mode)) {
             return null;
         }
 

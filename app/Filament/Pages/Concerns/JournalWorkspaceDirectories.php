@@ -6,7 +6,6 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\ExhibitionDirectoryService;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
-use App\Filament\Support\JournalEntryEditorSchema;
 use Filament\Actions\Action;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
@@ -41,45 +40,9 @@ trait JournalWorkspaceDirectories
         return AdminDialog::viewer($action, AdminDialogSize::Large);
     }
 
-    public function addExhibitionOrganizerAction(): Action
-    {
-        $action = Action::make('addExhibitionOrganizer')
-            ->label('Add organizer')
-            ->modalHeading('Add organizer')
-            ->schema(JournalEntryEditorSchema::directoryFields('Organizer'))
-            ->action(function (Action $action, array $data): void {
-                if (! $this->changeExhibitionDirectory(
-                    fn (): bool => app(ExhibitionDirectoryService::class)->addOrganizer($data),
-                    'Organizer added',
-                )) {
-                    $action->halt();
-                }
-            });
-
-        return AdminDialog::create($action, 'Add organizer', AdminDialogSize::Default);
-    }
-
-    public function addExhibitionVenueAction(): Action
-    {
-        $action = Action::make('addExhibitionVenue')
-            ->label('Add venue')
-            ->modalHeading('Add venue')
-            ->schema(JournalEntryEditorSchema::directoryFields('Venue'))
-            ->action(function (Action $action, array $data): void {
-                if (! $this->changeExhibitionDirectory(
-                    fn (): bool => app(ExhibitionDirectoryService::class)->addVenue($data),
-                    'Venue added',
-                )) {
-                    $action->halt();
-                }
-            });
-
-        return AdminDialog::create($action, 'Add venue', AdminDialogSize::Default);
-    }
-
     /**
      * A manager's top form uses the same catalog mutation, validation and
-     * audit owner as the separate Stage quick-create dialog. Never persist an
+     * audit owner as the Stage. Never persist an
      * incomplete entry when someone merely closes the manager.
      */
     public function createExhibitionDirectory(string $kind): void

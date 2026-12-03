@@ -21,6 +21,7 @@ credentials.json
 /playwright-report/
 /test-results/
 /artifacts/performance/
+/artifacts/qualification/
 
 # Logs and local tooling
 *.log

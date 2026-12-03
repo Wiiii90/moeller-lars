@@ -1,29 +1,46 @@
 %% Import declarations only. No implied runtime calls, object instances or method invocations.
 flowchart LR
     T1["Domain/Admin/AdminAuditService"]
-    T2["Domain/Content/HistoricalCustomPageBlockCanonicalizer"]
-    T3["Domain/Media/MediaCapacityService"]
-    T4["Domain/Media/MediaReferenceQuery"]
-    T5["Domain/Publication/CommittedRead"]
-    T6["Domain/Publication/PublicationMediaCleanupService"]
-    T7["Domain/Publication/PublicationReadContext"]
-    T8["Domain/Publication/PublicationSchemaGuard"]
-    T9["Domain/Publication/PublicationService"]
-    T10["Domain/Publication/PublicationSnapshot"]
-    T11["Domain/Publication/PublicationVersionService"]
-    T12["Models/AdminActionReceipt"]
-    T13["Models/AuditEvent"]
-    T14["Models/MediaAsset"]
-    T15["Models/PublicationCheckpoint"]
-    T16["Models/User"]
-    T6 -->|import| T3
-    T6 -->|import| T4
-    T6 -->|import| T14
-    T9 -->|import| T12
-    T9 -->|import| T13
-    T9 -->|import| T15
-    T9 -->|import| T16
-    T11 -->|import| T1
-    T11 -->|import| T2
-    T11 -->|import| T15
-    T11 -->|import| T16
+    T2["Domain/Admin/AdminMutationSnapshotBuffer"]
+    T3["Domain/Content/ExhibitionDate"]
+    T4["Domain/Content/HistoricalCustomPageBlockCanonicalizer"]
+    T5["Domain/Media/MediaCapacityService"]
+    T6["Domain/Media/MediaPreviewVariant"]
+    T7["Domain/Media/MediaReferenceQuery"]
+    T8["Domain/Media/MediaRightsArtifactRevision"]
+    T9["Domain/Media/MediaTypePolicy"]
+    T10["Domain/Media/PublicMedia"]
+    T11["Domain/Publication/CommittedRead"]
+    T12["Domain/Publication/MediaRightsPublicationSelections"]
+    T13["Domain/Publication/PublicationMediaCleanupService"]
+    T14["Domain/Publication/PublicationReadContext"]
+    T15["Domain/Publication/PublicationSchemaGuard"]
+    T16["Domain/Publication/PublicationService"]
+    T17["Domain/Publication/PublicationSnapshot"]
+    T18["Domain/Publication/PublicationVersionService"]
+    T19["Models/MediaAsset"]
+    T20["Models/MediaRightsArtifact"]
+    T21["Models/MediaVariant"]
+    T22["Models/PublicationCheckpoint"]
+    T23["Models/User"]
+    T12 -->|import| T6
+    T12 -->|import| T8
+    T12 -->|import| T9
+    T12 -->|import| T10
+    T12 -->|import| T19
+    T12 -->|import| T20
+    T12 -->|import| T21
+    T12 -->|import| T22
+    T13 -->|import| T5
+    T13 -->|import| T7
+    T13 -->|import| T9
+    T13 -->|import| T19
+    T16 -->|import| T2
+    T16 -->|import| T22
+    T16 -->|import| T23
+    T18 -->|import| T1
+    T18 -->|import| T3
+    T18 -->|import| T4
+    T18 -->|import| T9
+    T18 -->|import| T22
+    T18 -->|import| T23

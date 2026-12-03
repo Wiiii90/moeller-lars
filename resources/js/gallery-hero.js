@@ -29,15 +29,15 @@ export function initializeGalleryHero(root = document, transition = (change) => 
         const onNavigation = (event) => {
             const button = event.target.closest?.('[data-gallery-hero-direction]');
             if (!button || !group.contains(button)) return;
-            const direction = button.dataset.homeHeroDirection === 'previous' ? -1
-                : button.dataset.homeHeroDirection === 'next' ? 1 : 0;
+            const direction = button.dataset.galleryHeroDirection === 'previous' ? -1
+                : button.dataset.galleryHeroDirection === 'next' ? 1 : 0;
             if (!direction) return;
             const index = slides.findIndex((slide) => !slide.hidden);
             if (index < 0) return;
             const nextIndex = adjacentHeroIndex(index, direction, slides.length);
             showSlide(nextIndex);
             slides[nextIndex].querySelector('[data-gallery-hero-direction="' +
-                button.dataset.homeHeroDirection + '"]')?.focus({ preventScroll: true });
+                button.dataset.galleryHeroDirection + '"]')?.focus({ preventScroll: true });
         };
         group.addEventListener('click', onNavigation);
         disposers.push(() => group.removeEventListener('click', onNavigation));

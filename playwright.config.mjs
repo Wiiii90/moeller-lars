@@ -22,7 +22,13 @@ export default defineConfig({
   },
   projects: [
     { name: 'component-chromium', testMatch: '**/component/**/*.spec.mjs', use: { ...devices['Desktop Chrome'] } },
-    { name: 'e2e-chromium', testMatch: '**/e2e/**/*.spec.mjs', use: { ...devices['Desktop Chrome'] } },
+    { name: 'e2e-chromium', testMatch: '**/e2e/**/*.spec.mjs',
+      testIgnore: '**/e2e/admin/publication-chain.spec.mjs', use: { ...devices['Desktop Chrome'] } },
+    // Real Commit changes the entire Committed snapshot. This narrow project
+    // must use its own freshly seeded disposable database, never the existing
+    // Public privacy/ordering fixture shared by e2e-chromium.
+    { name: 'e2e-chromium-publication', testMatch: '**/e2e/admin/publication-chain.spec.mjs',
+      use: { ...devices['Desktop Chrome'] } },
     // Reuse canonical browser scenarios on WebKit without a parallel test suite.
     // WebKit approximates Safari; native macOS Safari still needs a real-device gate.
     { name: 'e2e-webkit-desktop', testMatch: [

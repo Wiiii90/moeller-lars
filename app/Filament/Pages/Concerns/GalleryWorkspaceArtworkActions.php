@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Concerns;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkDraftService;
@@ -42,14 +43,6 @@ trait GalleryWorkspaceArtworkActions
                     ->disabled($this->availablePrimaryMediaAsset($arguments) === null),
                 Hidden::make('reference_snapshot'),
             ])
-            ->modalContent(function (array $arguments): View {
-                $asset = $this->availablePrimaryMediaAsset($arguments);
-
-                return view('filament.resources.artworks.partials.delete-dialog', [
-                    'asset' => $asset,
-                    'references' => $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [],
-                ]);
-            })
             ->action(function (array $data, array $arguments): void {
                 $artwork = $this->actionArtwork($arguments)->fresh();
                 // Skipping the Artwork confirmation never opts in to
@@ -92,6 +85,7 @@ trait GalleryWorkspaceArtworkActions
                             title: 'Artwork deleted; file cleanup incomplete',
                             body: 'The file is marked deleted and its references were removed, but physical Storage cleanup needs attention.',
                             status: 'danger',
+                            activity: AdminNotificationActivity::ActionSummary,
                         );
 
                         return;
@@ -114,6 +108,14 @@ trait GalleryWorkspaceArtworkActions
             'Delete artwork',
             danger: true,
             condition: fn (): bool => ! app(GalleryDeletionPreferences::class)->enabled(),
+            content: function (array $arguments): View {
+                $asset = $this->availablePrimaryMediaAsset($arguments);
+
+                return view('filament.resources.artworks.partials.delete-dialog', [
+                    'asset' => $asset,
+                    'references' => $asset instanceof MediaAsset ? $this->primaryMediaReferences($asset) : [],
+                ]);
+            },
         );
     }
 

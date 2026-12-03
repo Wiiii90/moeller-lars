@@ -182,75 +182,25 @@
     margin-top: var(--admin-section-gap);
 }
 
-.admin-favicon-control .fi-input-wrp,
-.admin-favicon-control .fi-select-input-btn {
-    min-height: 4.5rem;
-}
-
-.admin-favicon-control .fi-select-input-btn {
-    height: 4.5rem;
-    padding-inline-end: .75rem !important;
+/* Directory rows use the same terminal icon slot as Materials; the two
+ * editable values divide the remaining width equally. */
+.admin-color-stop-entry > .fi-sc,
+.admin-directory-row.admin-color-stop-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content !important;
+    column-gap: .4rem !important;
     align-items: center;
-    background-image: none !important;
+    min-width: 0;
 }
 
-.admin-favicon-control .fi-select-input-value-label {
+.admin-color-stop-entry > .fi-sc > *,
+.admin-color-stop-row > * {
+    min-width: 0;
+}
+
+.admin-color-stop-add {
     display: flex;
-    min-width: 0;
-    min-height: 3.25rem;
-    gap: .7rem;
     align-items: center;
-}
-
-.admin-favicon-control .fi-select-input-value-label img {
-    width: 3.25rem !important;
-    height: 3.25rem !important;
-    flex: 0 0 3.25rem;
-    border: 1px solid var(--admin-line);
-    background: var(--admin-subtle);
-    object-fit: contain;
-}
-
-.admin-favicon-control .fi-select-input-value-label strong {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--admin-muted);
-    font-size: .72rem;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.admin-favicon-control .fi-input-wrp-suffix {
-    border: 0 !important;
-}
-
-.admin-favicon-control .general-site-icon-remove {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
-    min-height: 1.75rem !important;
-    padding: 0 !important;
-    border: 1px solid transparent !important;
-    border-radius: 9999px !important;
-    background: transparent !important;
-    color: var(--admin-muted) !important;
-    box-shadow: none !important;
-}
-
-.admin-favicon-control .general-site-icon-remove:hover,
-.admin-favicon-control .general-site-icon-remove:focus-visible {
-    border-color: var(--admin-line) !important;
-    background: var(--admin-subtle) !important;
-    color: var(--admin-text) !important;
-}
-
-.admin-favicon-control .general-site-icon-remove:focus-visible {
-    outline: 1px solid var(--admin-text) !important;
-    outline-offset: 1px;
-}
-
-.admin-favicon-control__actions {
-    justify-content: flex-start;
+    justify-content: flex-end;
 }
 
 .admin-color-control.fi-fo-color-picker {
@@ -329,22 +279,36 @@
     gap: .28rem;
 }
 
-/* A label with Help occupies exactly the same line box as a plain label.
- * The icon remains an independently operable control within that line. */
+/* Let the label wrap like ordinary text, not like a pair of columns.
+ * Only the last word and its independently operable Help share a line. */
 .admin-form-label-with-help {
-    display: inline-flex;
-    gap: .2rem;
-    align-items: center;
+    display: inline;
     line-height: inherit;
 }
 
-.admin-form-label-with-help .admin-help {
-    height: 1lh;
-    flex: none;
+.admin-form-label-with-help__tail {
+    display: inline-flex;
+    gap: .2rem;
+    align-items: flex-start;
+    line-height: inherit;
+    vertical-align: baseline;
+    min-width: 0;
+    max-width: 100%;
 }
 
-.admin-form-label-with-help .admin-help__trigger {
-    height: 100%;
+.admin-form-label-with-help__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: inherit;
+}
+
+/* Center Help within the adjacent label line without changing the icon size
+ * or increasing the line box. The toolbar keeps its own existing hit slot. */
+.admin-form-label-with-help .admin-help {
+    --admin-help-hit-height: 1lh;
+    /* Uppercase label ink sits slightly above its line-box center. */
+    --admin-help-optical-offset: -.1em;
+    line-height: inherit;
 }
 
 .admin-form-controls .fi-input,
@@ -381,55 +345,86 @@
 }
 
 .admin-help {
+    --admin-help-icon-size: 1rem;
+    --admin-help-hit-width: 1rem;
+    --admin-help-hit-height: 1rem;
+    --admin-help-optical-offset: 0px;
     position: relative;
-    /* Stay above ordinary workspace chrome but below Filament modal overlay/window (z-40). */
-    z-index: 20;
     display: inline-flex;
-    width: 1rem;
-    height: 1rem;
-    margin-inline-start: 0;
+    width: var(--admin-help-hit-width);
+    height: var(--admin-help-hit-height);
+    flex: 0 0 var(--admin-help-hit-width);
     align-items: center;
+    vertical-align: middle;
+    line-height: 1;
 }
 
-/* Reuse the exact Help popover in action toolbars without inheriting
- * field-label-sized trigger geometry. Toolbar actions own their slot size. */
+/* The toolbar retains its responsive action slot without inheriting a
+ * different glyph, color, outline or hover box from the other tools. */
 .admin-help--toolbar {
-    width: auto;
-    height: auto;
+    --admin-help-hit-width: var(--admin-live-preview-tool-size, var(--admin-header-control-size));
+    --admin-help-hit-height: var(--admin-help-hit-width);
 }
 
 .admin-help__trigger {
-    display: inline-grid;
-    width: 1rem;
-    height: 1rem;
+    box-sizing: border-box;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
     padding: 0;
-    place-items: center;
+    margin: 0;
+    overflow: visible;
     border: 0;
-    border-radius: 50%;
+    border-radius: .2rem;
     background: transparent;
     color: var(--admin-muted);
+    line-height: 1;
     cursor: pointer;
 }
 
 .admin-help__trigger svg {
-    width: .78rem;
-    height: .78rem;
+    /* A fixed-size glyph can exceed a short line box. Center independently
+     * of intrinsic grid/flex sizing and do not crop the halo. */
+    position: absolute;
+    top: calc(50% + var(--admin-help-optical-offset));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: block;
+    width: var(--admin-help-icon-size);
+    height: var(--admin-help-icon-size);
+    overflow: visible;
+    max-width: none;
+    max-height: none;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 1.7;
+    stroke-width: 1.6;
+    color: inherit;
+    /* Keep identical blur radii and an independent accent color at both
+     * endpoints so the halo fades continuously, without geometry changes. */
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 0%, transparent))
+        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 0%, transparent));
+    transition: color 420ms ease-out, filter 560ms ease-out;
 }
 
-.admin-help__trigger:hover,
-.admin-help__trigger:focus-visible,
-.admin-help:focus-within .admin-help__trigger {
-    color: var(--admin-text);
+.admin-help__trigger:is(:hover, :focus-visible, [aria-expanded="true"]) svg {
+    color: var(--admin-accent);
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 70%, transparent))
+        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 35%, transparent));
+    transition: color 300ms ease-in-out, filter 380ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-help__trigger svg { transition: none; }
 }
 
 .admin-help__trigger:focus-visible {
     outline: 1px solid var(--admin-text);
-    outline-offset: 2px;
+    outline-offset: 1px;
 }
 
 .admin-help__popover {
@@ -439,10 +434,13 @@
     inset: auto;
     margin: 0;
     z-index: 100000;
+    box-sizing: border-box;
     width: min(18rem, calc(100dvw - 24px));
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
+    white-space: normal;
     overflow-wrap: anywhere;
+    text-align: start;
     padding: .55rem .65rem;
     border: 1px solid var(--admin-line-strong, #999);
     border-radius: var(--admin-overlay-corner-radius);

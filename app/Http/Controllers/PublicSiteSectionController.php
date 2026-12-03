@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Content\BlogEditorialService;
-use App\Domain\Content\JournalMediaRenderer;
+use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\ExhibitionChronology;
+use App\Domain\Content\GalleryHeroPresentationResolver;
+use App\Domain\Content\GalleryTemplate;
+use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePreviewContext;
@@ -21,10 +25,11 @@ use App\Models\Redirect;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 final class PublicSiteSectionController extends Controller
 {
@@ -65,8 +70,8 @@ final class PublicSiteSectionController extends Controller
     public function renderSection(SiteSection $section): View|RedirectResponse|JsonResponse
     {
         return match ($section->nodeType()) {
-            SiteSectionType::Gallery => $section->galleryTemplate() === \App\Domain\Content\GalleryTemplate::HeroArtworks
-                ? view('pages.gallery.hero', app(\App\Domain\Content\GalleryHeroPresentationResolver::class)->presentation($section))
+            SiteSectionType::Gallery => $section->galleryTemplate() === GalleryTemplate::HeroArtworks
+                ? view('pages.gallery.hero', app(GalleryHeroPresentationResolver::class)->presentation($section))
                 : $this->artworks->categoryForSection($section),
             SiteSectionType::CustomPage => $this->customPage($section),
             SiteSectionType::Journal => $this->journal($section),
@@ -148,6 +153,7 @@ final class PublicSiteSectionController extends Controller
         $block = $snapshot['block'] ?? null;
         $index = filter_var($snapshot['index'] ?? null, FILTER_VALIDATE_INT);
 
+        $savedBlocks = $blocks;
         $editorDraftIndex = null;
         if ($mode === 'create' && $index === count($blocks) && is_array($block)
             && in_array($block['type'] ?? null, CustomPageSetting::COMPONENT_TYPES, true)) {
@@ -156,9 +162,43 @@ final class PublicSiteSectionController extends Controller
         } elseif ($mode === 'selected' && is_int($index) && $index >= 0
             && isset($blocks[$index]) && is_array($block)
             && ($blocks[$index]['type'] ?? null) === ($block['type'] ?? null)
-            && ($snapshot['type'] ?? null) === ($block['type'] ?? null)) {
+            && ($snapshot['type'] ?? null) === ($block['type'] ?? null)
+            && ($snapshot['component_id'] ?? null) === ($blocks[$index]['id'] ?? null)) {
             $blocks[$index] = $block;
             $editorDraftIndex = $index;
+        }
+
+        if ($editorDraftIndex !== null) {
+            $placement = $snapshot['placement'] ?? null;
+            $areaId = $block['layout_area_id'] ?? null;
+            try {
+                if ($areaId !== null) {
+                    $validArea = false;
+                    foreach ($savedBlocks as $candidate) {
+                        if (($candidate['type'] ?? null) === 'layout'
+                            && in_array($areaId, array_column($candidate['areas'] ?? [], 'id'), true)) {
+                            $validArea = true;
+                            break;
+                        }
+                    }
+                    if (! $validArea) {
+                        throw ValidationException::withMessages(['layout_area_id' => 'The selected Layout Area no longer exists.']);
+                    }
+                }
+                if (is_string($placement)) {
+                    // Preserve the Stage's existing anchor/draft identity even
+                    // when the pure ordering operation changes array positions.
+                    foreach ($blocks as $originalIndex => &$candidate) {
+                        $candidate['_root_index'] = $originalIndex;
+                    }
+                    unset($candidate);
+                    $blocks = CustomPageEditorialService::placeRelativeToLayout($blocks, $editorDraftIndex, $placement);
+                }
+            } catch (ValidationException) {
+                // A stale destination is not a request to preview at Full width.
+                $blocks = $savedBlocks;
+                $editorDraftIndex = null;
+            }
         }
 
         return $this->renderCustomPage($page, $settings, $blocks, $editorDraftIndex);
@@ -185,7 +225,7 @@ final class PublicSiteSectionController extends Controller
 
         return view('pages.custom', [
             'section' => $section, 'settings' => $settings, 'blocks' => $blocks, 'assets' => $assets,
-            'embedded' => app(\App\Domain\Content\CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex, $settings),
+            'embedded' => app(CustomPageEmbeddedContent::class)->presentations($blocks, $editorDraftBlockIndex, $settings),
             'editorDraftBlockIndex' => $editorDraftBlockIndex,
             'generalSettings' => PublicContentSetting::general(), 'richText' => $this->richText, 'media' => $this->media, 'siteNodeRoute' => $this->siteNodeRoute,
         ]);

@@ -15,9 +15,6 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
-use App\Models\SiteSection;
-use Filament\Facades\Filament;
-use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
 
 trait GalleryHeroWorkspaceProjection
@@ -88,7 +85,7 @@ trait GalleryHeroWorkspaceProjection
                 : $publicArtworks->eligibleHeroGalleryCount($this->enabledGalleryIds, array_values(array_unique($reserved)));
             $regularSlots = $this->heroGroupSource === 'manual' ? 0
                 : $publicArtworks->eligibleHeroCandidateSlotsPerGallery(
-                    $this->enabledGalleryIds, 
+                    $this->enabledGalleryIds,
                     $this->heroGroupSize, array_values(array_unique($reserved)),
                 );
             $dummyPotential = 0;
@@ -122,10 +119,9 @@ trait GalleryHeroWorkspaceProjection
             $disabled = $publicArtworks->heroCandidatesByIds($this->disabledAutoHeroIds);
             $stored = app(GalleryHeroConfigurationService::class)
                 ->configuration($settings)['hero_artwork_overrides'];
-            $candidates = $disabled->map(static fn (Artwork $artwork): GalleryHeroCandidate =>
-                GalleryHeroCandidate::fromArtwork(
-                    $artwork, (int) $artwork->getAttribute('artwork_category_id'),
-                )
+            $candidates = $disabled->map(static fn (Artwork $artwork): GalleryHeroCandidate => GalleryHeroCandidate::fromArtwork(
+                $artwork, (int) $artwork->getAttribute('artwork_category_id'),
+            )
             );
             $this->excludedHeroRows = $resolver->applyHeroArtworkOverrides($candidates, $stored)
                 ->map(function (GalleryHeroCandidate $candidate): array {
@@ -235,7 +231,6 @@ trait GalleryHeroWorkspaceProjection
     {
         $this->selectedSourceIds = [];
     }
-
 
     private function analyticsDescription(): string
     {

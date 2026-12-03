@@ -3,6 +3,7 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaIngestService;
+use App\Domain\Media\MediaIntegrityService;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
@@ -49,7 +50,7 @@ function publicationImageFixture(): array
     ]);
     $gallery = ArtworkCategory::query()->create(['name' => 'Recovery gallery', 'slug' => 'recovery-gallery']);
     SiteSection::query()->create([
-        'type' => SiteSection::TYPE_GALLERY, 'title' => 'Recovery gallery', 'slug' => 'recovery-gallery',
+        'type' => SiteSection::TYPE_GALLERY, 'template' => 'standard', 'title' => 'Recovery gallery', 'slug' => 'recovery-gallery',
         'navigation_label' => 'Recovery gallery', 'state' => 'published', 'position' => 100,
         'artwork_category_id' => $gallery->id,
     ]);
@@ -114,7 +115,7 @@ it('preserves original image bytes and shared references across deletion, histor
     expect(AdminNotification::query()->count())->toBe($notifications + 1)
         ->and(collect($editor->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1)
         ->and(ArtworkMedia::query()->where('media_asset_id', $fixture['asset']->id)->count())->toBe(0)
-        ->and(Artwork::query()->whereIn('id', $fixture['artworks']->pluck('id'))->whereNull('artwork_category_id')->where('state', 'draft')->count())->toBe(2)
+        ->and(Artwork::query()->whereIn('id', $fixture['artworks']->pluck('id'))->where('artwork_category_id', $fixture['gallery']->id)->where('state', 'draft')->count())->toBe(2)
         ->and($fixture['asset']->fresh()->state)->toBe('deleted')
         ->and($fixture['variant']->fresh()->state)->toBe('deleted');
     assertPublicationImageReferences($fixture, 'committed');
@@ -193,4 +194,33 @@ it('releases original bytes only after the final recoverable source is explicitl
     foreach (array_keys($fixture['bytes']) as $key) {
         expect(Storage::disk(config('media.disk'))->exists($key))->toBeFalse();
     }
+});
+
+it('verifies historical-only originals and previews even after Working and LIVE deletion', function (): void {
+    $fixture = publicationImageFixture();
+    $actor = auth()->user();
+    $publication = app(PublicationService::class);
+    $publication->commit($actor, 'Retained media evidence');
+    app(MediaAssetEditorialService::class)->delete($fixture['asset']);
+    $publication->commit($actor, 'Deleted current state');
+    expect($fixture['asset']->fresh()->state)->toBe('deleted')
+        ->and(DB::table('committed.media_assets')->where('id', $fixture['asset']->id)->value('state'))->toBe('deleted');
+
+    $integrity = app(MediaIntegrityService::class);
+    $before = $integrity->retainedEvidence();
+    expect($before['ok'])->toBeTrue()
+        ->and($before['required'])->toBe(2)
+        ->and($before['verified'])->toBe(2);
+    $disk = Storage::disk(config('media.disk'));
+    $key = $fixture['asset']->storage_key;
+    $disk->delete($key);
+    try {
+        $missing = $integrity->retainedEvidence();
+        expect($missing['ok'])->toBeFalse()
+            ->and($missing['manifest_sha256'])->toBe($before['manifest_sha256'])
+            ->and($missing['failures'])->toContain(['key' => $key, 'issues' => ['retained:missing']]);
+    } finally {
+        $disk->put($key, $fixture['bytes'][$key]);
+    }
+    expect($integrity->retainedEvidence())->toBe($before);
 });

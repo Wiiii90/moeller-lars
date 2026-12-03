@@ -2,6 +2,7 @@
 
 namespace App\Domain\Publication;
 
+use App\Domain\Admin\AdminMutationSnapshotBuffer;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -184,7 +185,7 @@ final class PublicationService
         try {
             $this->schemaGuard->assertParity();
             $this->rightsSelections->assertWorkingReady();
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             return [
                 'status' => 'blocked',
                 'label' => 'Publication blocked',
@@ -201,6 +202,11 @@ final class PublicationService
 
     public function commit(User $actor, ?string $message = null): ?PublicationCheckpoint
     {
+        // Bulk snapshot writes bypass model events. Request the same final
+        // publication-state response used by ordinary editorial mutations,
+        // including a no-op or a rejected Commit from a stale browser.
+        app(AdminMutationSnapshotBuffer::class)->markPublicationStateMayHaveChanged();
+
         $message = is_string($message) ? trim($message) : null;
         if ($message === '') {
             $message = null;

@@ -11,7 +11,6 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\PageHeadingFields;
 use App\Models\SiteSection;
-use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -148,32 +147,35 @@ trait ManagesSitePagesSelectedStage
         }
     }
 
-    private function onPagesStageSelectionChanged(): void
+    private function onPagesStageSelectionChanged(bool $activateSelected = true): void
     {
         $ids = $this->pagesStageSelectedIds();
-        if ($ids === []) {
-            $this->pagesStageSelectedSectionId = null;
-            if ($this->pagesStagePanel === 'selected') {
-                $this->pagesStagePanel = 'create';
-            }
-            $this->syncPagesPreviewFocus();
-
+        $active = $this->pagesStageSelectedSectionId;
+        $next = in_array($active, $ids, true) ? $active : ($ids[0] ?? null);
+        $panel = $this->pagesStagePanel;
+        $nextPanel = $next === null
+            ? ($panel === 'selected' ? 'create' : $panel)
+            : ($activateSelected ? 'selected' : $panel);
+        if ($next === $active && $nextPanel === $panel) {
             return;
         }
-        if (! in_array($this->pagesStageSelectedSectionId, $ids, true)) {
-            if ($this->pagesStagePanel === 'selected') {
-                $this->rememberPagesSelectedEdit();
+
+        $this->rememberPagesSelectedEdit();
+        if ($next !== $active) {
+            if ($next === null) {
+                $this->pagesStageSelectedSectionId = null;
+            } else {
+                $this->loadPagesSelectedEntry($next);
             }
-            $this->loadPagesSelectedEntry($ids[0]);
         }
-        $this->pagesStagePanel = 'selected';
-        $this->syncPagesPreviewFocus(forceRefresh: true);
+        $this->pagesStagePanel = $nextPanel;
+        $this->syncPagesPreviewFocus(forceRefresh: $nextPanel !== $panel);
     }
 
     public function navigateSelectedPage(int $direction): void
     {
         $ids = $this->pagesStageSelectedIds();
-        if ($ids === []) {
+        if (! in_array($direction, [-1, 1], true) || count($ids) < 2) {
             return;
         }
         $this->rememberPagesSelectedEdit();
@@ -182,7 +184,7 @@ trait ManagesSitePagesSelectedStage
         $next = ($current + ($direction < 0 ? -1 : 1) + count($ids)) % count($ids);
         $this->loadPagesSelectedEntry($ids[$next]);
         $this->pagesStagePanel = 'selected';
-        $this->syncPagesPreviewFocus(forceRefresh: true);
+        $this->syncPagesPreviewFocus();
     }
 
     public function discardPagesSelectedEdit(): void
@@ -222,8 +224,7 @@ trait ManagesSitePagesSelectedStage
         $active = $this->pagesStageSelectedSectionId;
         $this->rememberPagesSelectedEdit();
         $selected = $this->pagesStageSelectedIds();
-        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool =>
-            $id !== null && in_array($id, $selected, true)
+        $ids = array_values(array_filter($all ? $selected : [$active], fn ($id): bool => $id !== null && in_array($id, $selected, true)
             && isset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id])));
         if ($ids === []) {
             return;

@@ -185,17 +185,14 @@
 }
 
 /* A catalog's draft and existing rows share the central Admin disclosure
-   and native field controls. This sheet only owns the five-field geometry
-   and the separating rule between the draft row and the catalog. */
+   and native field controls. This sheet owns only the five-field geometry
+   and catalog spacing. */
 .journal-directory {
     container: journal-directory / inline-size;
     min-width: 0;
 }
 .journal-directory__create {
     margin-bottom: .45rem;
-}
-.journal-directory__create > .admin-disclosure-row {
-    border-bottom: 1px solid var(--admin-line-strong);
 }
 .journal-directory__entries { min-width: 0; }
 .journal-directory__fields {
@@ -262,7 +259,8 @@
 .journal-entry-directory-row { min-width: 0; }
 .journal-entry-heading-row :is(.admin-control-field, .fi-fo-field),
 .journal-entry-directory-row :is(.admin-control-field, .fi-fo-field) { min-width: 0; }
-.journal-entry-directory-row .fi-fo-field-label-content,
+.journal-entry-directory-row .fi-fo-field-label-content:not(:has(> .admin-form-label-with-help)),
+.journal-entry-directory-row .admin-form-label-with-help__text,
 .journal-entry-directory-row .fi-input {
     min-width: 0;
     overflow: hidden;

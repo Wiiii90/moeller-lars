@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminOrderingState;
-use App\Domain\Content\LayoutColumnWidths;
 use App\Models\CustomPageSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -33,14 +32,18 @@ final class CustomPageEditorialService
                     $fresh, $type, (string) ($block['name'] ?? ''),
                 );
                 $block['page_id'] = (int) $page->getKey();
-                app(CustomPageComponentPageService::class)->synchronize($fresh, $block);
             }
             $blocks[] = $block;
             if ($placement !== null) {
-                $blocks = $this->placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
+                $blocks = self::placeRelativeToLayout($blocks, count($blocks) - 1, $placement);
             }
 
-            return $this->persist($fresh, $blocks);
+            $changed = $this->persist($fresh, $blocks);
+            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                app(CustomPageComponentPageService::class)->synchronize($fresh, $block);
+            }
+
+            return $changed;
         });
     }
 
@@ -72,21 +75,32 @@ final class CustomPageEditorialService
                         throw ValidationException::withMessages(['page_id' => 'A component cannot be reassigned to another Page.']);
                     }
                     $pages = app(CustomPageComponentPageService::class);
-                    $pages->resolve($fresh, $block);
-                    // An unrelated component edit must not overwrite direct
-                    // changes made in the complete child Page's own editor.
-                    if (($blocks[$index]['name'] ?? null) !== ($block['name'] ?? null)) {
-                        $pages->rename($fresh, $block);
-                    }
-                    if (CustomPageSetting::componentPublished($blocks[$index])
-                        !== CustomPageSetting::componentPublished($block)) {
-                        $pages->synchronize($fresh, $block);
+                    $page = $pages->resolve($fresh, $block, required: false);
+                    if ($page === null) {
+                        // Only the existing block's explicit unpublish is
+                        // permitted; do not reconstruct its legacy payload
+                        // from the modern editor or invent a child Page.
+                        if ($block !== [...$blocks[$index], 'published' => false]) {
+                            throw ValidationException::withMessages([
+                                'page_id' => 'The component page is unavailable. Unpublish and remove this component before replacing it.',
+                            ]);
+                        }
+                    } else {
+                        // Unrelated edits must not overwrite direct changes
+                        // made in the complete child Page's own editor.
+                        if (($blocks[$index]['name'] ?? null) !== ($block['name'] ?? null)) {
+                            $pages->rename($fresh, $block);
+                        }
+                        if (CustomPageSetting::componentPublished($blocks[$index])
+                            !== CustomPageSetting::componentPublished($block)) {
+                            $pages->synchronize($fresh, $block);
+                        }
                     }
                 }
                 $blocks[$index] = $block;
             }
             if ($placement !== null) {
-                $blocks = $this->placeRelativeToLayout($blocks, $index, $placement);
+                $blocks = self::placeRelativeToLayout($blocks, $index, $placement);
             }
 
             return $this->persist($fresh, $blocks);
@@ -97,12 +111,13 @@ final class CustomPageEditorialService
      * A full-width component can be anchored immediately before or after a
      * Layout without creating a fictitious Layout Area or persisting a
      * second ordering representation. Working and Published keep the same
-     * canonical ordered blocks document.
+     * canonical ordered blocks document. This pure operation is also used
+     * for the authenticated, non-persisted Stage preview.
      *
-     * @param list<array<string,mixed>> $blocks
+     * @param  list<array<string,mixed>>  $blocks
      * @return list<array<string,mixed>>
      */
-    private function placeRelativeToLayout(array $blocks, int $index, string $placement): array
+    public static function placeRelativeToLayout(array $blocks, int $index, string $placement): array
     {
         if (! preg_match('/^(before|after):([a-z0-9-]{8,64})$/i', $placement, $matches)) {
             throw ValidationException::withMessages([
@@ -150,8 +165,8 @@ final class CustomPageEditorialService
      * their flat indices when a layout is resized. Every content reference
      * remains valid, including when several former cells merge.
      *
-     * @param list<array<string,mixed>> $blocks
-     * @param array<string,mixed> $requested
+     * @param  list<array<string,mixed>>  $blocks
+     * @param  array<string,mixed>  $requested
      * @return list<array<string,mixed>>
      */
     private function reshapeLayout(array $blocks, int $index, array $requested): array
@@ -240,9 +255,9 @@ final class CustomPageEditorialService
      * Native sortable groups place components at the root or inside Layout
      * areas in the same canonical document used by the Public renderer.
      */
-    public function placeLayoutComponent(CustomPageSetting $settings, string $locator, int $position, string $destination): bool
+    public function placeLayoutComponent(CustomPageSetting $settings, string $componentId, int $position, string $destination): bool
     {
-        if (! preg_match('/^(\\d+):([a-z_]+)$/', $locator, $matches)
+        if (! preg_match('/^[a-z0-9-]{8,64}$/i', $componentId)
             || ($destination !== 'root'
                 && ! preg_match('/^[a-z0-9-]{8,64}$/i', $destination)
                 && ! preg_match('/^layout:[a-z0-9-]{8,64}$/i', $destination)
@@ -250,16 +265,18 @@ final class CustomPageEditorialService
             throw ValidationException::withMessages(['component' => 'Choose a valid layout destination.']);
         }
 
-        return DB::transaction(function () use ($settings, $matches, $position, $destination): bool {
+        return DB::transaction(function () use ($settings, $componentId, $position, $destination): bool {
             $fresh = $this->locked($settings);
+            $index = $fresh->componentIndex($componentId);
+            if ($index === null) {
+                throw ValidationException::withMessages(['component' => 'This component changed. Reload the workspace and try again.']);
+            }
             $blocks = $fresh->components();
-            $index = (int) $matches[1];
-            $this->assertTarget($blocks, $index, $matches[2]);
             $component = $blocks[$index];
             $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
             if ($relative) {
                 $before = AdminOrderingState::fingerprints($blocks);
-                $blocks = $this->placeRelativeToLayout($blocks, $index, $destination);
+                $blocks = self::placeRelativeToLayout($blocks, $index, $destination);
 
                 return $this->persist($fresh, $blocks, [
                     'action' => 'site_section.page_components_reordered',
@@ -404,7 +421,6 @@ final class CustomPageEditorialService
                     $fresh, $targetType, (string) ($blocks[$index]['name'] ?? ''),
                 );
                 $blocks[$index]['page_id'] = (int) $page->getKey();
-                app(CustomPageComponentPageService::class)->synchronize($fresh, $blocks[$index]);
             }
             // A populated child Page must not disappear as an accidental side
             // effect of changing its parent component's type.
@@ -412,7 +428,12 @@ final class CustomPageEditorialService
                 app(CustomPageComponentPageService::class)->delete($fresh, $previous);
             }
 
-            return $this->persist($fresh, $blocks);
+            $changed = $this->persist($fresh, $blocks);
+            if (in_array($targetType, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                app(CustomPageComponentPageService::class)->synchronize($fresh, $blocks[$index]);
+            }
+
+            return $changed;
         });
     }
 
@@ -559,7 +580,7 @@ final class CustomPageEditorialService
             'component_heading_divider' => SitePageHeading::DIVIDERS,
         ];
         if (! array_key_exists($field, $allowed)) {
-            throw new \InvalidArgumentException('Unsupported component heading setting.');
+            throw new InvalidArgumentException('Unsupported component heading setting.');
         }
         if ($field === 'component_heading_enabled') {
             if (! is_bool($value)) {
@@ -664,8 +685,11 @@ final class CustomPageEditorialService
         $before = AdminOrderingState::fingerprints($settings->components());
         $settings->fill(['blocks' => $blocks]);
         $settings->setAttribute('blocks', $settings->normalizedBlocks());
-        $settings->assertEditableComponents();
         if ($before === AdminOrderingState::fingerprints($settings->components())) {
+            // No saving event runs for an unchanged document. Validate it here;
+            // changed documents are validated by the model's saving hook.
+            $settings->assertEditableComponents();
+
             return false;
         }
 

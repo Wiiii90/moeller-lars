@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Analytics\ArtistReportingService;
+use App\Domain\Artwork\ArtworkPublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -63,7 +64,8 @@ it('shows real Gallery totals and per-artwork analytics in the workspace', funct
         ->assertSeeText('Artwork opens')
         ->assertSeeText('Attention')
         ->assertSeeText($artwork->title)
-        ->assertSeeText('30d · 4 views · 3 opens · 2 zooms · 3m 15s attention');
+        ->assertSeeText('4 views, 3 opens')
+        ->assertSeeText('2 zooms, 3m 15s attention');
 });
 
 it('renders previews with incomplete drafts and invalid legacy primary rows without a 500', function (): void {
@@ -74,8 +76,9 @@ it('renders previews with incomplete drafts and invalid legacy primary rows with
     testStoredImageThumbnail($asset);
     galleryFixturePrimary($missingAlt, $asset);
     $valid = galleryFixtureArtwork($gallery, ['title' => 'Valid visible artwork', 'position' => 2]);
-    $video = galleryFixtureAsset('video/mp4', 'Accessible moving-image description');
+    $video = galleryFixtureReadyVideo('Accessible moving-image description');
     galleryFixturePrimary($valid, $video);
+    app(ArtworkPublicationService::class)->publish($valid);
 
     // Simulate a legacy published row that no longer has a primary usage.
     $broken->forceFill(['state' => 'published'])->save();

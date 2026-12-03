@@ -2,23 +2,24 @@
 
 namespace App\Filament\Pages\Concerns;
 
-use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Filament\Support\Controls\AdminPanelControl;
-use App\Filament\Support\Controls\AdminControl;
 use App\Domain\Content\SitePageHeading;
-use Filament\Schemas\Components\Group;
-use Filament\Schemas\Schema;
-use App\Filament\Support\PageWorkspaceSettingsDialog;
-use App\Models\User;
-use Filament\Facades\Filament;
 use App\Domain\Content\SiteSectionType;
+use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
+use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceLifecycle
 {
@@ -45,20 +46,8 @@ trait CustomPageWorkspaceLifecycle
         $this->syncCustomPreviewFocus(forceRefresh: true);
     }
 
-    /**
-     * A hydrated Livewire table snapshot may predate the current component
-     * projection. Check the actual row contract shared by the table and the
-     * Layout hierarchy; rebuild only a genuinely obsolete snapshot.
-     */
+    /** Reject invalid editor state before interpreting positional mutation targets. */
     public function hydrate(): void
-    {
-        if (! $this->hasCurrentComponentProjection($this->components)) {
-            $this->loadComponentProjection();
-        }
-    }
-
-    /** @param array<mixed> $components Hydrated browser snapshot. */
-    private function hasCurrentComponentProjection(array $components): bool
     {
         $requiredKeys = [
             'workspace_url', 'component_id', 'index', 'position', 'type',
@@ -67,22 +56,16 @@ trait CustomPageWorkspaceLifecycle
             'can_move_up', 'can_move_down',
         ];
 
-        foreach ($components as $component) {
-            if (! is_array($component)) {
-                return false;
-            }
-            foreach ($requiredKeys as $key) {
-                if (! array_key_exists($key, $component)) {
-                    return false;
-                }
-            }
-            if (! is_array($component['content'])
-                || ! isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta'])) {
-                return false;
-            }
+        foreach ($this->components as $component) {
+            abort_unless(
+                is_array($component)
+                    && array_diff($requiredKeys, array_keys($component)) === []
+                    && is_array($component['content'])
+                    && isset($component['content']['primary'], $component['content']['secondary'], $component['content']['meta']),
+                409,
+                'Editor state is invalid. Reload the workspace.',
+            );
         }
-
-        return true;
     }
 
     public function getBreadcrumbs(): array
@@ -129,7 +112,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page--;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -140,7 +122,6 @@ trait CustomPageWorkspaceLifecycle
         }
 
         $this->page++;
-        $this->clearSelections();
         $this->loadComponentProjection();
     }
 
@@ -152,7 +133,7 @@ trait CustomPageWorkspaceLifecycle
     public function selectAllVisible(bool $selected): void
     {
         if (! $selected) {
-            $this->clearSelections();
+            $this->selectedComponentTargets = [];
             $this->onCustomStageSelectionChanged();
 
             return;
@@ -179,18 +160,15 @@ trait CustomPageWorkspaceLifecycle
         return AdminPanelControl::make('Show component headings', 'component_heading_enabled', [
             AdminPanelControl::inlineFields([
                 AdminControl::select('component_heading_alignment', 'Alignment')
-                ->options(SitePageHeading::ALIGNMENTS)
-                ->default('left')->native()->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updateCustomComponentHeadingSetting('component_heading_alignment', $state)),
-            AdminControl::select('component_heading_divider', 'Divider')
-                ->options(SitePageHeading::DIVIDERS)
-                ->default('none')->native()->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updateCustomComponentHeadingSetting('component_heading_divider', $state)),
+                    ->options(SitePageHeading::ALIGNMENTS)
+                    ->default('left')->native()->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updateCustomComponentHeadingSetting('component_heading_alignment', $state)),
+                AdminControl::select('component_heading_divider', 'Divider')
+                    ->options(SitePageHeading::DIVIDERS)
+                    ->default('none')->native()->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updateCustomComponentHeadingSetting('component_heading_divider', $state)),
             ]),
-        ], fn (mixed $state) =>
-            $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
+        ], fn (mixed $state) => $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
@@ -236,7 +214,7 @@ trait CustomPageWorkspaceLifecycle
                     title: 'Component heading settings updated', status: 'success',
                 );
             }
-        } catch (\Illuminate\Validation\ValidationException $exception) {
+        } catch (ValidationException $exception) {
             $this->refreshCustomStageSettings();
             $this->stageValidationFailure('Component heading settings unchanged', $exception);
         }
@@ -270,5 +248,4 @@ trait CustomPageWorkspaceLifecycle
             AdminDialogSize::Default,
         );
     }
-
 }

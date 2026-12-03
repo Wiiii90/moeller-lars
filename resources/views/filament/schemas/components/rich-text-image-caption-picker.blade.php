@@ -2,6 +2,7 @@
     x-ref="richCaptionPanel"
     class="admin-rich-text-popover"
     popover="manual"
+    wire:ignore.self
     x-on:change.stop
     x-on:click.outside="applyCaption(); closeRichPanel('caption')"
     x-on:keydown.escape.stop.prevent="closeRichPanel('caption')"

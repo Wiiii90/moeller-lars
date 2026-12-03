@@ -72,7 +72,7 @@ final class JournalEntryMediaService
      * after media removal. A bulk Storage deletion supplies all selected
      * asset IDs, so its confirmation shows the combined impact.
      *
-     * @param list<int> $removedAssetIds
+     * @param  list<int>  $removedAssetIds
      * @return array{before:int,after:int}|null
      */
     public function carouselFallbackAfterRemoving(BlogPost|Exhibition $entry, array $removedAssetIds): ?array
@@ -130,7 +130,13 @@ final class JournalEntryMediaService
 
         $source = $this->source($entry);
         if ($source !== '') {
-            $this->richText->assertValid($source, allowEmbeddedMedia: true, requirePublicMedia: true);
+            // Hidden Exhibition descriptions still retain valid Storage references.
+            // Only rendered content needs public ALT and thumbnail readiness.
+            $this->richText->assertValid(
+                $source,
+                allowEmbeddedMedia: true,
+                requirePublicMedia: ! ($entry instanceof Exhibition) || (bool) $entry->getAttribute('description_enabled'),
+            );
         }
     }
 

@@ -11,7 +11,7 @@
             {{ $row['position_label'] ?? str_pad((string) $row['position'], 2, '0', STR_PAD_LEFT) }}
         </span>
     </div>
-    <button class="admin-drag-handle custom-page-component__drag" type="button"
+    <button class="admin-drag-handle custom-page-component__drag" type="button" data-hierarchy-drag-handle="true"
         @if ($reorderEnabled) wire:sort:handle @endif
         @disabled(! $reorderEnabled)
         aria-label="Drag {{ $label }}" title="Drag to reorder"
@@ -32,13 +32,13 @@
         </select>
     </div>
     <div class="custom-page-component__layout">
-        @if ($type !== 'layout' && $layoutAreaOptions !== [])
+        @if ($type !== 'layout')
             <select class="admin-inline-select custom-page-component__layout-select"
                 aria-label="Placement for {{ $label }}"
-                wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)">
-                <option value="" @selected($row['layout_area_id'] === null)>Full width</option>
+                wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)"
+                @disabled(count($layoutAreaOptions) === 1)>
                 @foreach ($layoutAreaOptions as $areaId => $areaLabel)
-                    <option value="{{ $areaId }}" @selected($row['layout_area_id'] === $areaId)>{{ $areaLabel }}</option>
+                    <option value="{{ $areaId }}" @selected(($row['layout_area_id'] ?? 'root') === $areaId)>{{ $areaLabel }}</option>
                 @endforeach
             </select>
         @endif

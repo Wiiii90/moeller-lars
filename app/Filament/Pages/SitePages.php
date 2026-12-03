@@ -2,16 +2,17 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\SitePageHeading;
+use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
-use App\Domain\Content\SitePageHeading;
-use App\Domain\Content\SitePreviewContext;
 use App\Filament\Pages\Concerns\ManagesSitePageDialogs;
 use App\Filament\Pages\Concerns\ManagesSitePagesSelectedStage;
 use App\Filament\Support\AdminIcon;
@@ -23,8 +24,8 @@ use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
-use App\Models\SiteSection;
 use App\Models\PublicContentSetting;
+use App\Models\SiteSection;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -43,6 +44,11 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Session;
 use UnitEnum;
 
+/**
+ * @property-read Schema $pagesStageNewForm
+ * @property-read Schema $pagesStageSelectedForm
+ * @property-read Schema $pagesStageSettingsForm
+ */
 final class SitePages extends Page
 {
     use ManagesSitePageDialogs;
@@ -254,8 +260,7 @@ final class SitePages extends Page
             ? $this->selectedIds() : [$this->pagesStageSelectedSectionId];
         $previewableIds = array_values(array_map(
             static fn (array $row): int => (int) $row['id'],
-            array_filter($this->stageNavigationRows(), static fn (array $row): bool =>
-                is_string($row['preview_url']) && in_array((int) $row['id'], $selectedIds, true)
+            array_filter($this->stageNavigationRows(), static fn (array $row): bool => is_string($row['preview_url']) && in_array((int) $row['id'], $selectedIds, true)
             ),
         ));
 
@@ -268,7 +273,8 @@ final class SitePages extends Page
         if (($this->pagesPreviewAutoFocus && $changed) || $forceRefresh) {
             if ($this->pagesPreviewAutoFocus) {
                 $this->dispatch('admin-live-preview-updated',
-                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(),
+                    focusOnly: ! $forceRefresh);
             } else {
                 // Preserve a manually navigated Public page while Auto-focus is off.
                 $this->dispatch('admin-live-preview-updated');
@@ -306,9 +312,9 @@ final class SitePages extends Page
 
         // Settings previews site-wide heading defaults on Home; other modes
         // preserve the existing selection-based preview focus.
-        if ($panel === 'settings' || $this->pagesPreviewAutoFocus) {
+        if ($this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(), focusOnly: true);
         }
 
         // The visible pane already changed in the browser. Re-render only
@@ -325,20 +331,17 @@ final class SitePages extends Page
         return AdminPanelControl::make('Show page headings', 'page_heading_enabled', [
             AdminPanelControl::inlineFields([
                 AdminControl::select('page_heading_alignment', 'Alignment')
-                ->options(SitePageHeading::ALIGNMENTS)
-                ->default('left')
-                ->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
-            AdminControl::select('page_heading_divider', 'Divider')
-                ->options(SitePageHeading::DIVIDERS)
-                ->default('none')
-                ->live()
-                ->afterStateUpdated(fn (mixed $state) =>
-                    $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
+                    ->options(SitePageHeading::ALIGNMENTS)
+                    ->default('left')
+                    ->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_alignment', $state)),
+                AdminControl::select('page_heading_divider', 'Divider')
+                    ->options(SitePageHeading::DIVIDERS)
+                    ->default('none')
+                    ->live()
+                    ->afterStateUpdated(fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_divider', $state)),
             ]),
-        ], fn (mixed $state) =>
-            $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
+        ], fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
             dense: true,
@@ -566,7 +569,7 @@ final class SitePages extends Page
     {
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canChangePublication()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canChangePublication()) {
             return;
         }
 
@@ -579,15 +582,16 @@ final class SitePages extends Page
         return AdminDialog::confirm(
             Action::make('deletePage')
                 ->label('Delete')
-                ->modalContent(fn (array $arguments): ?View => $this->deleteImpactView([(int) ($arguments['section'] ?? 0)]))
                 ->action(function (array $arguments): void {
                     $this->deleteSection((int) ($arguments['section'] ?? 0));
                 }),
             heading: 'Delete page?',
+            description: 'The page will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (array $arguments): bool => ! $this->deleteWithoutConfirmation()
                 || SiteSection::query()->where('parent_id', (int) ($arguments['section'] ?? 0))->exists(),
+            content: fn (array $arguments): ?View => $this->deleteImpactView([(int) ($arguments['section'] ?? 0)]),
         );
     }
 
@@ -596,15 +600,16 @@ final class SitePages extends Page
         return AdminDialog::confirm(
             Action::make('deleteSelectedPages')
                 ->label('Delete selected')
-                ->modalContent(fn (): ?View => $this->deleteImpactView($this->selectedIds()))
                 ->action(function (): void {
                     $this->bulkDelete();
                 }),
             heading: 'Delete pages?',
+            description: 'The selected pages will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation()
                 || SiteSection::query()->whereIn('parent_id', $this->selectedIds())->exists(),
+            content: fn (): ?View => $this->deleteImpactView($this->selectedIds()),
         );
     }
 
@@ -616,7 +621,7 @@ final class SitePages extends Page
 
         /** @var SiteSection $section */
         $section = SiteSection::query()->findOrFail($sectionId);
-        if ($section->isHome() || ! $section->nodeType()->canDelete()) {
+        if ($section->isHome() || $section->componentOwnerId() !== null || ! $section->nodeType()->canDelete()) {
             return;
         }
 
@@ -722,7 +727,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->galleryTemplate()->value ?? '';
     }
 
     public function changeJournalTemplate(int $sectionId, string $template): string
@@ -745,7 +750,7 @@ final class SitePages extends Page
 
         $this->loadSections(navigationChanged: $navigationChanged);
 
-        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()?->value ?? '';
+        return SiteSection::query()->findOrFail($sectionId)->journalTemplate()->value ?? '';
     }
 
     private function loadSections(bool $navigationChanged = false): void
@@ -755,7 +760,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $topLevel */
         $topLevel = SiteSection::query()
             ->whereNull('parent_id')
-            ->with(['children' => static function (Relation $relation): void {
+            ->with(['customPageSetting', 'children' => static function (Relation $relation): void {
                 $query = $relation->getQuery();
                 $query->orderBy('position');
                 $query->orderBy('id');
@@ -764,12 +769,26 @@ final class SitePages extends Page
             ->orderBy('id')
             ->get();
 
+        $childrenByParent = [];
+        $listedSections = $topLevel->all();
+        foreach ($topLevel as $section) {
+            $componentIds = $section->componentPageIds();
+            /** @var EloquentCollection<int, SiteSection> $children */
+            $children = $section->getRelation('children')
+                ->reject(static fn (SiteSection $child): bool => in_array((int) $child->getKey(), $componentIds, true))
+                ->values();
+            $childrenByParent[(int) $section->getKey()] = $children;
+            foreach ($children as $child) {
+                $listedSections[] = $child;
+            }
+        }
+        $contentBlockers = $this->contentDeletionBlockers($listedSections);
+
         $allGroups = [];
         $allRows = [];
         $topCount = $topLevel->count();
         foreach ($topLevel->values() as $topIndex => $section) {
-            /** @var EloquentCollection<int, SiteSection> $children */
-            $children = $section->getRelation('children');
+            $children = $childrenByParent[(int) $section->getKey()];
             $label = $this->sectionLabel($section);
             $isHome = $section->isHome();
             $previous = $topIndex > 0 ? $topLevel->values()->get($topIndex - 1) : null;
@@ -782,6 +801,7 @@ final class SitePages extends Page
                 ! $isHome && $topIndex > 0 && ! $previousIsHome,
                 ! $isHome && $topIndex < $topCount - 1,
                 $children->isNotEmpty(),
+                isset($contentBlockers[(int) $section->getKey()]),
             );
 
             $childRows = [];
@@ -795,6 +815,7 @@ final class SitePages extends Page
                     $childIndex > 0,
                     $childIndex < $childCount - 1,
                     false,
+                    isset($contentBlockers[(int) $child->getKey()]),
                 );
             }
 
@@ -845,9 +866,9 @@ final class SitePages extends Page
         $this->selectedSectionIds = array_values(array_intersect($this->selectedIds(), $visibleIds));
         // Current selection is always a checked, still-visible table row.
         // Page creation must not implicitly tick a row just to populate Stage.
-        if ($this->pagesStagePanel === 'selected'
+        if ($this->pagesStageSelectedSectionId !== null
             && ! in_array($this->pagesStageSelectedSectionId, $this->pagesStageSelectedIds(), true)) {
-            $this->onPagesStageSelectionChanged();
+            $this->onPagesStageSelectionChanged(activateSelected: false);
         }
         $this->syncPagesPreviewFocus(forceRefresh: $navigationChanged);
         $this->reorderEnabled = ! $this->filtersActive && $this->totalGroups <= $this->perPage;
@@ -904,6 +925,56 @@ final class SitePages extends Page
         return $rows;
     }
 
+    /**
+     * Read only the owner identities that block deletion of listed pages.
+     * The actual delete services retain their independent locked checks.
+     *
+     * @param  list<SiteSection>  $sections
+     * @return array<int, true>
+     */
+    private function contentDeletionBlockers(array $sections): array
+    {
+        $galleryCategories = [];
+        $journalIds = [];
+        foreach ($sections as $section) {
+            $type = $section->nodeType();
+            if ($section->isHome() || ! $type->canDelete()) {
+                continue;
+            }
+
+            $id = (int) $section->getKey();
+            if ($type === SiteSectionType::Journal) {
+                $journalIds[] = $id;
+            } elseif ($type === SiteSectionType::Gallery && $section->getAttribute('state') === 'hidden'
+                && $section->getAttribute('artwork_category_id') !== null) {
+                $galleryCategories[$id] = (int) $section->getAttribute('artwork_category_id');
+            }
+        }
+
+        $blocked = [];
+        if ($galleryCategories !== []) {
+            $occupiedCategories = array_fill_keys(Artwork::query()
+                ->whereIn('artwork_category_id', array_values(array_unique($galleryCategories)))
+                ->distinct()->pluck('artwork_category_id')->all(), true);
+            foreach ($galleryCategories as $id => $categoryId) {
+                if (isset($occupiedCategories[$categoryId])) {
+                    $blocked[$id] = true;
+                }
+            }
+        }
+        if ($journalIds !== []) {
+            $posts = BlogPost::query()->whereIn('site_section_id', $journalIds)
+                ->distinct()->pluck('site_section_id');
+            $exhibitions = Exhibition::query()->whereIn('site_section_id', $journalIds)
+                ->distinct()->pluck('site_section_id');
+            foreach ($posts->concat($exhibitions) as $id) {
+                $blocked[(int) $id] = true;
+            }
+        }
+
+        return $blocked;
+    }
+
     /** @return array<string, mixed> */
     private function row(
         SiteSection $section,
@@ -913,24 +984,19 @@ final class SitePages extends Page
         bool $canMoveUp,
         bool $canMoveDown,
         bool $hasChildren,
+        bool $hasContentBlocker,
     ): array {
         $type = $section->nodeType();
         $journalTemplate = $section->journalTemplate();
         $galleryTemplate = $section->galleryTemplate();
         $navigationLabel = $section->getAttribute('navigation_label');
-        $sectionId = (int) $section->getKey();
-
         // Project the same deletion prerequisites enforced by the domain
         // services. Actual deletion must still revalidate locked records.
         $deleteHelp = match (true) {
             $section->isHome() || ! $type->canDelete() => null,
             $type !== SiteSectionType::Journal && (string) $section->getAttribute('state') !== 'hidden' => 'Unpublish the page before deleting',
-            $type === SiteSectionType::Gallery && $section->getAttribute('artwork_category_id') !== null && Artwork::query()
-                ->where('artwork_category_id', (int) $section->getAttribute('artwork_category_id'))->exists() => 'Remove the Gallery artworks before deleting',
-            $type === SiteSectionType::Journal && (
-                BlogPost::query()->where('site_section_id', $sectionId)->exists()
-                || Exhibition::query()->where('site_section_id', $sectionId)->exists()
-            ) => 'Remove the Journal entries before deleting',
+            $type === SiteSectionType::Gallery && $hasContentBlocker => 'Remove the Gallery artworks before deleting',
+            $type === SiteSectionType::Journal && $hasContentBlocker => 'Remove the Journal entries before deleting',
             default => null,
         };
 
@@ -938,7 +1004,7 @@ final class SitePages extends Page
             'id' => (int) $section->getKey(),
             'type' => $type->value,
             'is_home' => $section->isHome(),
-            'template' => $journalTemplate?->value ?? $galleryTemplate?->value,
+            'template' => $journalTemplate->value ?? $galleryTemplate?->value,
             'type_label' => $type->label(),
             'title' => (string) $section->getAttribute('title'),
             'navigation_label' => $navigationLabel,
@@ -954,6 +1020,7 @@ final class SitePages extends Page
             'has_children' => $hasChildren,
             'depth' => $depth,
             'can_reorder' => ! $section->isHome(),
+            'can_nest' => ! $section->isHome() && $type !== SiteSectionType::NavigationNode && ! $hasChildren,
             'can_move_up' => $canMoveUp,
             'can_move_down' => $canMoveDown,
             'can_delete' => ! $section->isHome() && $type->canDelete(),
@@ -1170,7 +1237,7 @@ final class SitePages extends Page
         /** @var EloquentCollection<int, SiteSection> $sections */
         $sections = SiteSection::query()->whereKey($ids)->get();
 
-        return $sections;
+        return $sections->reject(static fn (SiteSection $section): bool => $section->componentOwnerId() !== null)->values();
     }
 
     /** @return list<int> */
@@ -1204,6 +1271,9 @@ final class SitePages extends Page
                 ? $changed.' changed, '.$blocked.' blocked by page safety rules'
                 : $changed.' changed',
             status: $blocked > 0 ? 'warning' : 'success',
+            activity: $changed > 0 && $blocked > 0
+                ? AdminNotificationActivity::ActionSummary
+                : AdminNotificationActivity::Canonical,
         );
     }
 }

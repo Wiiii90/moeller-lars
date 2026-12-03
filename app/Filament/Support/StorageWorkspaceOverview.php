@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Domain\Media\MediaCapacityService;
+use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaStorageBreakdown;
 use App\Domain\Media\MediaStorageUnits;
 use App\Models\MediaAsset;
@@ -12,7 +13,8 @@ final class StorageWorkspaceOverview
 {
     public function __construct(
         private readonly MediaCapacityService $capacityService,
-        private readonly MediaStorageReferenceCatalog $references,
+        private readonly MediaReferenceCatalog $catalog,
+        private readonly MediaReferenceQuery $referenceQuery,
         private readonly MediaStorageBreakdown $breakdown,
     ) {}
 
@@ -164,12 +166,15 @@ final class StorageWorkspaceOverview
         $assets = new EloquentCollection;
         if ($authoritativeFiles !== []) {
             $query = MediaAsset::query()->whereIn('storage_key', array_keys($authoritativeFiles));
-            $this->references->eagerLoad($query);
+            $this->catalog->eagerLoad($query);
             $assets = $query->get();
         }
 
-        $referencesByAssetId = $this->references->referencesByAssetId($assets);
-        $referencedIds = $this->references->referencedIds(
+        $referencesByAssetId = [];
+        foreach ($assets as $asset) {
+            $referencesByAssetId[(int) $asset->getKey()] = $this->catalog->references($asset);
+        }
+        $referencedIds = $this->referenceQuery->referencedIds(
             $assets->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all(),
         );
 
@@ -275,7 +280,6 @@ final class StorageWorkspaceOverview
             'journal' => 'kind:journal',
             'custom-pages' => 'kind:custom',
             'home' => 'home',
-            'cv' => 'cv',
             'site-identity' => 'site-identity',
             'unassigned' => 'unreferenced',
             default => null,

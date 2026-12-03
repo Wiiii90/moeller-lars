@@ -39,9 +39,12 @@ require_once __DIR__.'/GeneralFixtures.php';
 it('persists configured social link add update order and delete without a repeater', function (): void {
     $auditBefore = generalSettingsAuditCount();
     $component = Livewire::test(General::class)
-        ->call('addSocialLink')
-        ->call('updateSocialLink', 0, 'url', 'https://example.invalid/profile')
-        ->call('updateSocialLink', 0, 'platform', 'instagram');
+        ->mountAction('addSocialLink')
+        ->fillForm(['platform' => 'instagram', 'url' => 'https://example.invalid/initial', 'position' => 1])
+        ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification')
+        ->mountAction('editSocialLink', ['index' => 0])
+        ->fillForm(['platform' => 'instagram', 'url' => 'https://example.invalid/profile', 'position' => 1])
+        ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
 
     $fresh = PublicContentSetting::general();
     expect($fresh->getAttribute('social_links')[0])->toMatchArray([

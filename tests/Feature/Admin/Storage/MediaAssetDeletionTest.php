@@ -111,8 +111,10 @@ it('batch deletion removes selected file usages before deleting the assets', fun
         ->and(ArtworkMedia::query()->where('media_asset_id', $referenced->id)->exists())->toBeFalse()
         ->and(AuditEvent::query()->where('action', 'media.deleted')->whereIn('entity_id', [$deletable->id, $referenced->id])->count())->toBe(2)
         ->and(AuditEvent::query()->where('action', 'artwork.media_reference_removed')->where('entity_id', $artwork->id)->count())->toBe(1)
-        ->and(AuditEvent::query()->where('action', 'artwork.updated')->where('entity_id', $artwork->id)->count())->toBe(1)
-        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 4)
+        ->and($artwork->fresh()->artwork_category_id)->toBe($category->id)
+        ->and($artwork->fresh()->state)->toBe('draft')
+        ->and(AuditEvent::query()->where('action', 'artwork.updated')->where('entity_id', $artwork->id)->count())->toBe(0)
+        ->and(AuditEvent::query()->count())->toBe($auditsBefore + 3)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1)
         ->and(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')->count())->toBe(1);
 
@@ -122,6 +124,6 @@ it('batch deletion removes selected file usages before deleting the assets', fun
         ->assertSet('selectedAssets', [])
         ->assertNotDispatched('admin-header-notification');
 
-    expect(AuditEvent::query()->count())->toBe($auditsBefore + 4)
+    expect(AuditEvent::query()->count())->toBe($auditsBefore + 3)
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 1);
 });

@@ -71,7 +71,7 @@ final class ArtworkDraftService
                 throw ValidationException::withMessages(['artwork_category_id' => 'The Gallery is invalid.']);
             }
 
-            $payload = $data;
+            $payload = $this->resolveMaterialName($data);
             $maxPosition = $gallery->artworks()->max('position');
             $payload['position'] = $maxPosition === null ? 0 : ((int) $maxPosition) + 1;
 
@@ -160,7 +160,7 @@ final class ArtworkDraftService
                 ]);
             }
 
-            $fresh->fill($payload);
+            $fresh->fill($this->resolveMaterialName($payload, $fresh));
 
             if ($fresh->isDirty()) {
                 $fresh->save();
@@ -200,6 +200,31 @@ final class ArtworkDraftService
         });
     }
 
+    /** @param array<string, mixed> $payload */
+    private function resolveMaterialName(array $payload, ?Artwork $artwork = null): array
+    {
+        if (! array_key_exists('medium', $payload)) {
+            return $payload;
+        }
+
+        $name = trim((string) ($payload['medium'] ?? ''));
+        if ($name === '') {
+            $payload['medium'] = null;
+
+            return $payload;
+        }
+        if ($artwork !== null && $name === trim((string) $artwork->getAttribute('medium'))) {
+            // An unchanged historical value must not restore a removed preset.
+            unset($payload['medium']);
+
+            return $payload;
+        }
+
+        $payload['medium'] = app(ArtworkMaterialPresetService::class)->resolveName($name);
+
+        return $payload;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -213,6 +238,7 @@ final class ArtworkDraftService
             'medium',
             'dimensions',
             'description',
+            'description_enabled',
             'artwork_information_override',
             'year',
             'month',
@@ -233,6 +259,7 @@ final class ArtworkDraftService
             'medium' => ['nullable', 'string', 'max:240'],
             'dimensions' => ['nullable', 'string', 'max:240'],
             'description' => ['nullable', 'string', 'max:10000'],
+            'description_enabled' => ['sometimes', 'boolean'],
             'artwork_information_override' => ['nullable', 'array'],
             'year' => ['nullable', 'integer', 'min:1000', 'max:9999'],
             'month' => ['nullable', 'integer', 'between:1,12'],
@@ -252,9 +279,6 @@ final class ArtworkDraftService
             }
             if (array_key_exists('enabled', $override) && ! is_bool($override['enabled'])) {
                 throw ValidationException::withMessages(['artwork_information_override' => 'Invalid individual Artwork information state.']);
-            }
-            if (array_key_exists('arrangement', $override)) {
-                $override['arrangement'] = ArtworkInformation::arrangement($override['arrangement']);
             }
             $payload['artwork_information_override'] = $override;
         }

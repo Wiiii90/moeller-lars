@@ -13,9 +13,7 @@
                     return
                 }
 
-                window.dispatchEvent(new CustomEvent('publication-state-changed', {
-                    detail: { pending: pending === '1' },
-                }))
+                Livewire.dispatch('publication-state-changed', { pending: pending === '1' })
             })
         })
     }

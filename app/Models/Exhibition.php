@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domain\Content\ExhibitionDate;
 use App\Domain\Content\ExhibitionMapPresentation;
+use App\Domain\Content\ExhibitionVernissage;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SafeLinkPolicy;
 use Carbon\CarbonInterface;
@@ -27,7 +28,6 @@ class Exhibition extends Model
     {
         return [
             'custom_page_module_id' => 'integer',
-            'vernissage_at' => 'datetime',
             'geocoded_at' => 'datetime',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
@@ -49,6 +49,7 @@ class Exhibition extends Model
         ];
     }
 
+    /** @return BelongsTo<SiteSection, $this> */
     public function siteSection(): BelongsTo
     {
         return $this->belongsTo(SiteSection::class);
@@ -60,6 +61,7 @@ class Exhibition extends Model
         return $this->belongsTo(CustomPageModule::class, 'custom_page_module_id');
     }
 
+    /** @return HasMany<JournalEntryMedia, $this> */
     public function mediaUsages(): HasMany
     {
         return $this->hasMany(JournalEntryMedia::class)
@@ -229,11 +231,21 @@ class Exhibition extends Model
         return $this->vernissageDisplay() !== null;
     }
 
-    public function vernissageDisplay(): ?string
+    public function setVernissageAtAttribute(mixed $value): void
     {
-        $normalized = $this->getAttribute('vernissage_at');
-        if ($normalized instanceof CarbonInterface) {
-            return RegionalFormats::publicDateTime($normalized);
+        $normalized = ExhibitionVernissage::normalize($value);
+        $previous = $this->attributes['vernissage_at'] ?? null;
+        // An unchanged instant must not dirty a legacy timestamp whose
+        // equivalent offset representation differs from our canonical UTC.
+        $this->attributes['vernissage_at'] = $previous !== null
+            && ExhibitionVernissage::normalize($previous) === $normalized ? $previous : $normalized;
+    }
+
+    public function vernissageDisplay(bool $admin = false): ?string
+    {
+        $display = ExhibitionVernissage::display($this->getAttribute('vernissage_at'), $admin);
+        if ($display !== null) {
+            return $display;
         }
 
         $legacy = trim((string) ($this->getAttribute('opening_text') ?? ''));

@@ -9,6 +9,7 @@ use App\Models\AdminNotification;
 use App\Models\ArtworkCategory;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
+use App\Models\GalleryHeroSetting;
 use Filament\Facades\Filament;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -48,11 +49,23 @@ it('initializes target configuration for safe type conversions transactionally',
         ->and(ArtworkCategory::query()->whereKey($galleryId)->exists())->toBeTrue()
         ->and($gallery->customPageSetting()->exists())->toBeFalse();
 
-    $journal = $service->convertType($gallery, SiteSectionType::Journal->value);
+    // Even an empty Standard Gallery owns artist configuration. Its
+    // collection is not disposable through an unrelated page-type change.
+    $before = AuditEvent::query()->count();
+    expect(fn () => $service->convertType($gallery, SiteSectionType::Journal->value))
+        ->toThrow(ValidationException::class, 'owns a collection');
+    expect($gallery->fresh()->type)->toBe(SiteSectionType::Gallery->value)
+        ->and($gallery->fresh()->artwork_category_id)->toBe($galleryId)
+        ->and(ArtworkCategory::query()->whereKey($galleryId)->exists())->toBeTrue()
+        ->and(AuditEvent::query()->count())->toBe($before);
+
+    // A genuinely empty Hero page has no owned Artwork collection.
+    $hero = $service->createHeroGallery('Empty Hero', 'empty-convertible-hero');
+    $journal = $service->convertType($hero, SiteSectionType::Journal->value);
     expect($journal->type)->toBe(SiteSectionType::Journal->value)
         ->and($journal->template)->toBe(JournalTemplate::Blog->value)
         ->and($journal->journalSetting()->exists())->toBeTrue()
-        ->and(ArtworkCategory::query()->whereKey($galleryId)->exists())->toBeFalse();
+        ->and(GalleryHeroSetting::query()->where('site_section_id', $hero->id)->exists())->toBeFalse();
 
     $group = $service->convertType($journal, SiteSectionType::NavigationNode->value);
     expect($group->type)->toBe(SiteSectionType::NavigationNode->value)
@@ -86,9 +99,10 @@ it('blocks destructive type conversion when custom page content exists', functio
     $page = $service->createCustomPage('Content Page', 'content-page-repair');
     $settings = $page->customPageSetting()->firstOrFail();
     $settings->setAttribute('blocks', [[
-        'type' => 'divider',
+        'type' => 'text',
         'published' => true,
-        'variant' => 'thin',
+        'name' => 'Protected content',
+        'body' => '<p>Artist content must not be discarded.</p>',
     ]]);
     $settings->save();
 

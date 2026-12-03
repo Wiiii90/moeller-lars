@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Domain\Content\ExhibitionChronology;
 use App\Domain\Content\ExhibitionDate;
+use App\Domain\Content\ExhibitionEditorialService;
+use App\Domain\Content\ExhibitionVernissage;
 use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SafeRichTextRenderer;
@@ -76,6 +78,19 @@ final class StagedJournalPreviewController extends Controller
             ]);
         }
 
+        $form = app(ExhibitionEditorialService::class)->projectDirectoryDefaults(
+            $form, $existing instanceof Exhibition ? $existing : null,
+        );
+        // A missing form key retains the saved snapshot; an explicit null
+        // is an authored clear and must never resurrect the old value.
+        $details = [];
+        foreach (Exhibition::PUBLIC_VISIBILITY_FIELDS as $field) {
+            $details[$field] = array_key_exists($field, $form)
+                ? $form[$field] : $existing?->getAttribute($field);
+            $showKey = 'show_'.$field;
+            $details[$showKey] = (bool) ($form[$showKey] ?? $existing?->getAttribute($showKey) ?? true);
+        }
+
         $exhibition = new Exhibition;
         $exhibition->forceFill([
             ...($existing instanceof Exhibition ? $existing->getAttributes() : []),
@@ -85,31 +100,21 @@ final class StagedJournalPreviewController extends Controller
             'state' => $existing?->getAttribute('state') ?? 'draft',
             'starts_on' => $this->partialDate($form['starts_on'] ?? null, 'starts_on'),
             'ends_on' => $this->partialDate($form['ends_on'] ?? ($existing?->getAttribute('ends_on')), 'ends_on'),
+            'vernissage_at' => $this->vernissage(array_key_exists('vernissage_at', $form)
+                ? $form['vernissage_at'] : $existing?->getAttribute('vernissage_at')),
             'description' => $this->richSource($form['description'] ?? $existing?->getAttribute('description')),
             'description_enabled' => (bool) ($form['description_enabled'] ?? $existing?->getAttribute('description_enabled') ?? false),
-            'organizer' => $form['organizer'] ?? null,
-            'venue' => $form['venue'] ?? null,
+            ...$details,
+            'override_details_enabled' => (bool) ($form['override_details_enabled'] ?? $existing?->getAttribute('override_details_enabled') ?? false),
             'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? false),
             'gallery_presentation' => $form['gallery_presentation'] ?? 'grid',
             'image_viewer_enabled' => (bool) ($form['image_viewer_enabled'] ?? $existing?->getAttribute('image_viewer_enabled') ?? false),
-            'location_text' => $form['location_text'] ?? $existing?->getAttribute('location_text'),
-            'postal_code' => $form['postal_code'] ?? $existing?->getAttribute('postal_code'),
-            'city' => $form['city'] ?? $existing?->getAttribute('city'),
-            'country' => $form['country'] ?? $existing?->getAttribute('country'),
-            'external_url' => $form['external_url'] ?? $existing?->getAttribute('external_url'),
             // A changed address has not yet been geocoded; keep old pins out.
             'map_enabled' => $existing instanceof Exhibition
                 && collect(['location_text', 'postal_code', 'city', 'country'])->every(
-                    static fn (string $field): bool => ($form[$field] ?? null) === $existing->getAttribute($field),
+                    static fn (string $field): bool => $details[$field] === $existing->getAttribute($field),
                 )
                 ? (bool) $existing->getAttribute('map_enabled') : false,
-            'show_organizer' => (bool) ($existing?->getAttribute('show_organizer') ?? true),
-            'show_venue' => (bool) ($existing?->getAttribute('show_venue') ?? true),
-            'show_external_url' => (bool) ($existing?->getAttribute('show_external_url') ?? true),
-            'show_location_text' => (bool) ($existing?->getAttribute('show_location_text') ?? true),
-            'show_postal_code' => (bool) ($existing?->getAttribute('show_postal_code') ?? true),
-            'show_city' => (bool) ($existing?->getAttribute('show_city') ?? true),
-            'show_country' => (bool) ($existing?->getAttribute('show_country') ?? true),
         ]);
         $exhibition->setRelation('mediaUsages', $usages);
 
@@ -119,8 +124,7 @@ final class StagedJournalPreviewController extends Controller
             ->where('state', 'published')
             ->with('mediaUsages.mediaAsset.variants')->get();
         if ($existing instanceof Exhibition) {
-            $exhibitions = $exhibitions->reject(static fn (Exhibition $item): bool =>
-                (int) $item->getKey() === (int) $existing->getKey());
+            $exhibitions = $exhibitions->reject(static fn (Exhibition $item): bool => (int) $item->getKey() === (int) $existing->getKey());
         }
         $exhibitions->push($exhibition);
         $exhibitions = ExhibitionChronology::order($exhibitions);
@@ -145,6 +149,15 @@ final class StagedJournalPreviewController extends Controller
         }
 
         return $source;
+    }
+
+    private function vernissage(mixed $value): ?string
+    {
+        try {
+            return ExhibitionVernissage::normalize($value);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 
     private function partialDate(mixed $date, string $field): ?string

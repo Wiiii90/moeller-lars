@@ -5,29 +5,69 @@
 }
 
 /*
- * The document is the sole Public scroll container. Classic desktop
- * scrollbars otherwise change its content width as routes gain/lose vertical
- * overflow, moving the shared header, content and navigation hit targets.
- * Hide only the document scrollbar chrome: native wheel, keyboard, touch,
- * focus and anchor scrolling continue. No gutter, body-width compensation,
- * layout observer, nested scroller or replacement scrollbar is created.
- * This deliberately does not apply to the separate Admin document.
+ * Keep one real native document scrollbar. The opposite balancing space is
+ * part of the painted paper frame, not a second native gutter: Chromium
+ * paints reserved gutters with only the canvas color, not its gradient.
+ * Reserve the actual scrollbar width on short and long pages alike.
+ * The separate Admin document is deliberately unaffected.
  */
 html:has(> body.public-site) {
     width: 100%;
     max-width: 100%;
-    scrollbar-width: none;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #858585 #777;
+    /* Native color-only tracks and locked gutters have a neutral backing. */
+    background-color: #777;
 }
 
-html:has(> body.public-site)::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+@media (forced-colors: active) {
+    html:has(> body.public-site) {
+        scrollbar-color: auto;
+        scrollbar-width: auto;
+    }
 }
 
-/* The document remains scrollable and sticky headers work on short and long
- * pages. Only an open native fullscreen viewer or exhibition map locks the
- * same root scrolling; neither reserves a scrollbar gutter when locked. */
+/* Chromium and WebKit can paint the real track with the authored background.
+ * Use its full viewport-sized gradient, not a gradient compressed into the
+ * narrow track. Override fixed attachment within the native track itself.
+ * Standard scrollbar properties would otherwise suppress these selectors.
+ * Keep system scrollbars in forced-colors mode. */
+@media (forced-colors: none) {
+    @supports selector(::-webkit-scrollbar) {
+        html:has(> body.public-site) {
+            scrollbar-width: auto;
+            scrollbar-color: auto;
+        }
+
+        html:has(> body.public-site)::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        html:has(> body.public-site)::-webkit-scrollbar-track {
+            background: var(--public-page);
+            background-attachment: scroll;
+            background-size: 100vw 100dvh;
+            background-position: right top;
+        }
+
+        html:has(> body.public-site)::-webkit-scrollbar-thumb {
+            border: 2px solid transparent;
+            border-radius: 8px;
+            background: #858585;
+            background-clip: padding-box;
+        }
+
+        html:has(> body.public-site)::-webkit-scrollbar-thumb:hover {
+            background-color: #626262;
+        }
+    }
+}
+
+/* Lock only native root scrolling while an Artwork Viewer or exhibition
+ * map is open. The stable native gutter also applies to this locked state. */
 html:has(> body.public-site :is(.exhibition-map-dialog:modal, .artwork-viewer[open])) {
     overflow: hidden;
 }
@@ -57,6 +97,9 @@ body.public-site .public-paper-frame {
     min-height: 100vh;
     min-height: 100dvh;
     flex-direction: column;
+    /* Balance the actual occupied root scrollbar width inside the painted
+     * frame. Overlay scrollbars contribute zero; no fixed pixel compensation. */
+    padding-inline-start: max(0px, calc(100vw - 100%));
 }
 
 body.public-site .site-header {

@@ -6,6 +6,7 @@ use App\Domain\Content\ExhibitionEditorialService;
 use App\Filament\Concerns\UsesAdminEditor;
 use App\Filament\Pages\JournalWorkspace;
 use App\Filament\Resources\Exhibitions\ExhibitionResource;
+use App\Filament\Support\JournalEntryEditorSchema;
 use App\Filament\Support\JournalEntryEditorState;
 use App\Models\Exhibition;
 use Filament\Resources\Pages\EditRecord;
@@ -19,11 +20,16 @@ class EditExhibition extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return [...$data, ...app(JournalEntryEditorState::class)->for($this->exhibition())];
+        return [
+            ...$data,
+            ...app(JournalEntryEditorState::class)->for($this->exhibition()),
+            ...JournalEntryEditorSchema::visibilityFormState($this->exhibition()),
+        ];
     }
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        $data = JournalEntryEditorSchema::detailsPayload($data);
         $data['site_section_id'] = (int) $this->exhibition()->getAttribute('site_section_id');
 
         return $data;

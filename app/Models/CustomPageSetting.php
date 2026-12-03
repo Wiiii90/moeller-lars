@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Domain\Content\CustomPageComponentPageService;
+use App\Domain\Content\CustomPageEmbeddedContent;
 use App\Domain\Content\DividerVariant;
-use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
@@ -14,8 +16,8 @@ use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable(['blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
 #[Guarded(['id', 'site_section_id'])]
@@ -26,6 +28,7 @@ final class CustomPageSetting extends Model
         'video',
         'text',
         'layout',
+        'empty_space',
         'gallery',
         'hero_artworks',
         'exhibitions',
@@ -38,6 +41,12 @@ final class CustomPageSetting extends Model
     public const MEDIA_COMPONENT_TYPES = ['image', 'video'];
 
     public const EMBEDDED_COMPONENT_TYPES = ['gallery', 'hero_artworks', 'exhibitions', 'blog'];
+
+    public const DEFAULT_SPACE_HEIGHT = 80;
+
+    public const DEFAULT_SPACE_UNIT = 'px';
+
+    public const SPACE_HEIGHT_LIMITS = ['px' => 2000, 'vh' => 100];
 
     public const LAYOUT_GAPS = ['none', 'small', 'medium', 'large'];
 
@@ -122,7 +131,7 @@ final class CustomPageSetting extends Model
     /** Per-component heading style inherits its Custom Page defaults until
      * an explicit block-level override exists.
      *
-     * @param array<string,mixed> $block
+     * @param  array<string,mixed>  $block
      */
     public function componentHeadingAlignmentFor(array $block): string
     {
@@ -167,7 +176,8 @@ final class CustomPageSetting extends Model
 
     public function componentHeadingVisible(array $block): bool
     {
-        return $this->componentHeadingOverride($block) ?? $this->componentHeadingDefault();
+        return ($block['type'] ?? null) !== 'empty_space'
+            && ($this->componentHeadingOverride($block) ?? $this->componentHeadingDefault());
     }
 
     public function componentHeadingText(array $block): string
@@ -198,6 +208,46 @@ final class CustomPageSetting extends Model
         return is_array($blocks) && array_is_list($blocks) ? $blocks : [];
     }
 
+    /** @return list<int> The existing component document owns embedded page identities. */
+    public function componentPageIds(): array
+    {
+        $ids = [];
+        foreach ($this->components() as $block) {
+            if (in_array($block['type'] ?? null, self::EMBEDDED_COMPONENT_TYPES, true)
+                && is_numeric($block['page_id'] ?? null)) {
+                $ids[] = (int) $block['page_id'];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * Existing broken references may be retained or unpublished for cleanup.
+     * Never create a new broken reference or turn a hidden one back on.
+     *
+     * @param  array<string,mixed>  $block
+     */
+    public function canRetainUnavailableComponent(array $block): bool
+    {
+        $id = $block['id'] ?? null;
+        if (! $this->exists || ! is_string($id)) {
+            return false;
+        }
+        $original = $this->getOriginal('blocks');
+        foreach (is_array($original) ? $original : [] as $previous) {
+            if (is_array($previous)
+                && ($previous['id'] ?? null) === $id
+                && ($previous['type'] ?? null) === ($block['type'] ?? null)
+                && ($previous['page_id'] ?? null) === ($block['page_id'] ?? null)
+                && ($previous['module_id'] ?? null) === ($block['module_id'] ?? null)) {
+                return ! self::componentPublished($block) || self::componentPublished($previous);
+            }
+        }
+
+        return false;
+    }
+
     /** Resolve a persistent component identity in the current ordered document. */
     public function componentIndex(string $id): ?int
     {
@@ -214,7 +264,7 @@ final class CustomPageSetting extends Model
      * Project stored content into layout areas without duplicating data ownership.
      * Each projected block retains its root index for the existing Preview anchors.
      *
-     * @param list<array<string, mixed>> $blocks
+     * @param  list<array<string, mixed>>  $blocks
      * @return list<array<string, mixed>>
      */
     public static function layoutProjection(array $blocks): array
@@ -238,9 +288,6 @@ final class CustomPageSetting extends Model
 
         $roots = [];
         foreach ($blocks as $index => $block) {
-            if (! is_array($block)) {
-                continue;
-            }
             $block['_root_index'] ??= $index;
             $areaId = $block['layout_area_id'] ?? null;
             if (is_string($areaId) && array_key_exists($areaId, $areas)) {
@@ -270,7 +317,7 @@ final class CustomPageSetting extends Model
      * reuses every surviving stable cell ID; deleting a referenced cell is
      * rejected by document validation.
      *
-     * @param array<string, mixed>|null $existing
+     * @param  array<string, mixed>|null  $existing
      * @return array<string, mixed>
      */
     public static function layoutBlock(bool $published, int $columns = 2, int $rows = 1, string $gap = 'medium', ?array $existing = null, string $columnLayout = 'equal', string $layoutMode = 'rows', ?array $columnWidths = null, ?string $name = null): array
@@ -360,6 +407,41 @@ final class CustomPageSetting extends Model
         return ($block['video_controls_enabled'] ?? true) !== false;
     }
 
+    /** @return array{height:int,unit:string} */
+    public static function emptySpaceDimensions(array $block): array
+    {
+        $unit = array_key_exists('unit', $block) ? $block['unit'] : self::DEFAULT_SPACE_UNIT;
+        if (! is_string($unit) || ! array_key_exists($unit, self::SPACE_HEIGHT_LIMITS)) {
+            throw ValidationException::withMessages(['unit' => 'Choose px or vh.']);
+        }
+
+        $raw = array_key_exists('height', $block) ? $block['height'] : self::DEFAULT_SPACE_HEIGHT;
+        // Filament numeric fields dehydrate to floats, including whole numbers.
+        // Accept an integral finite float only within range before casting.
+        $maximum = self::SPACE_HEIGHT_LIMITS[$unit];
+        if (is_float($raw) && is_finite($raw) && floor($raw) === $raw
+            && $raw >= 1 && $raw <= $maximum) {
+            $raw = (int) $raw;
+        }
+        $height = is_int($raw) || is_string($raw)
+            ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => [
+                'min_range' => 1,
+                'max_range' => $maximum,
+            ]]) : false;
+        if ($height === false) {
+            throw ValidationException::withMessages(['height' => self::emptySpaceHeightMessage($unit)]);
+        }
+
+        return ['height' => $height, 'unit' => $unit];
+    }
+
+    public static function emptySpaceHeightMessage(string $unit): string
+    {
+        $unit = array_key_exists($unit, self::SPACE_HEIGHT_LIMITS) ? $unit : self::DEFAULT_SPACE_UNIT;
+
+        return 'Height must be a whole number from 1 to '.self::SPACE_HEIGHT_LIMITS[$unit].' '.$unit.'.';
+    }
+
     public static function componentPublished(array $block): bool
     {
         return ($block['published'] ?? true) === true;
@@ -370,7 +452,7 @@ final class CustomPageSetting extends Model
      * Only the protected Stage editor may expose its unsaved target and an
      * enclosing Layout, without changing stored publication state.
      *
-     * @param array<string,mixed> $block Projected component
+     * @param  array<string,mixed>  $block  Projected component
      */
     public static function componentVisibleInPresentation(array $block, ?int $editorDraftIndex = null): bool
     {
@@ -379,6 +461,38 @@ final class CustomPageSetting extends Model
         }
 
         return $editorDraftIndex !== null && self::containsEditorDraft($block, $editorDraftIndex);
+    }
+
+    /**
+     * Traverse the same projected visibility boundary as the public renderer.
+     * An unpublished Layout suppresses its entire subtree unless the protected
+     * Stage is explicitly presenting the selected draft.
+     *
+     * @param  list<array<string,mixed>>  $blocks
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public static function visibleComponents(array $blocks, ?int $editorDraftIndex = null): \Generator
+    {
+        yield from self::visibleProjectedComponents(self::layoutProjection($blocks), $editorDraftIndex);
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $nodes
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private static function visibleProjectedComponents(array $nodes, ?int $editorDraftIndex): \Generator
+    {
+        foreach ($nodes as $node) {
+            if (! self::componentVisibleInPresentation($node, $editorDraftIndex)) {
+                continue;
+            }
+            yield $node;
+            if (($node['type'] ?? null) === 'layout') {
+                foreach ($node['areas'] ?? [] as $area) {
+                    yield from self::visibleProjectedComponents($area['blocks'] ?? [], $editorDraftIndex);
+                }
+            }
+        }
     }
 
     /** @param array<string,mixed> $block */
@@ -411,7 +525,7 @@ final class CustomPageSetting extends Model
      * A Layout cannot be removed while it still owns page components.
      * Supply the remaining component sequence for an exact deletion check.
      *
-     * @param list<array<string, mixed>> $remaining
+     * @param  list<mixed>  $remaining
      */
     public static function canDeleteComponent(array $component, array $remaining = []): bool
     {
@@ -480,6 +594,17 @@ final class CustomPageSetting extends Model
             }
 
             if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                && $this->canRetainUnavailableComponent($block)
+                && app(CustomPageComponentPageService::class)->resolve($this, $block, required: false) === null) {
+                // Keep the complete historical payload intact until the
+                // editor explicitly removes it. No implicit migration or
+                // loss of the old source/module identifiers.
+                $normalized[] = $block;
+
+                continue;
+            }
+
+            if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
                 && isset($block['module_id']) && ! isset($block['page_id'])) {
                 throw ValidationException::withMessages([
                     'blocks' => 'An older local module must be moved to a real child Page before editing.',
@@ -535,9 +660,10 @@ final class CustomPageSetting extends Model
                         ? ['heading_enabled' => $this->componentHeadingOverride($block)] : []),
                     'children' => $this->normalizeContactChildren($block),
                 ],
+                'empty_space' => ['type' => 'empty_space', 'published' => $published, ...self::emptySpaceDimensions($block)],
                 'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
             };
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
                 if (! in_array($type, ['text', 'contact'], true)
                     && $this->componentHeadingOverride($block) !== null) {
                     $canonical['heading_enabled'] = $this->componentHeadingOverride($block);
@@ -788,7 +914,7 @@ final class CustomPageSetting extends Model
                 throw ValidationException::withMessages(['blocks' => 'Choose a supported layout separator.']);
             }
 
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)) {
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
                 $alignment = $block['heading_alignment'] ?? null;
                 if ($alignment !== null && (! is_string($alignment)
                     || ! array_key_exists($alignment, SitePageHeading::ALIGNMENTS))) {
@@ -812,7 +938,8 @@ final class CustomPageSetting extends Model
                 continue;
             }
             if (in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)) {
-                app(\App\Domain\Content\CustomPageEmbeddedContent::class)->assertValid($block, $public, $this);
+                app(CustomPageEmbeddedContent::class)->assertValid($block, $public, $this);
+
                 continue;
             }
             if (in_array($type, self::MEDIA_COMPONENT_TYPES, true)) {
@@ -821,10 +948,13 @@ final class CustomPageSetting extends Model
                 }
                 $this->validateMediaComponent($block, $public);
             }
-            if (! in_array($type, ['layout', 'legal_disclaimer'], true)
+            if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)
                 && array_key_exists('heading_enabled', $block)
                 && ! is_bool($block['heading_enabled'])) {
                 throw ValidationException::withMessages(['blocks' => 'Heading visibility must be enabled or disabled.']);
+            }
+            if ($type === 'empty_space') {
+                self::emptySpaceDimensions($block);
             }
             if ($type === 'text') {
                 $this->validateRichText($block['body'] ?? null, 'blocks.'.$blockIndex.'.body', $public);
@@ -838,9 +968,6 @@ final class CustomPageSetting extends Model
                     throw ValidationException::withMessages(['blocks' => 'A page can contain at most one Legal Disclaimer component.']);
                 }
             }
-        }
-        if ($legalDisclaimerCount > 1) {
-            throw ValidationException::withMessages(['blocks' => 'A page can contain at most one Legal Disclaimer component.']);
         }
     }
 

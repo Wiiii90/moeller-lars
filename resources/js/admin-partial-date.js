@@ -1,5 +1,6 @@
 // One central picker for year, month/year and exact-date precision.
-// Stored state is ISO YYYY, YYYY-MM or YYYY-MM-DD; regional formatting is display-only.
+// Date-only fields store ISO YYYY, YYYY-MM or YYYY-MM-DD. Opening fields also
+// accept a complete instant or a date-free HH:mm clock value.
 const REGIONS = new Set(['de-DE', 'en-GB', 'en-US']);
 
 function parsedDate(value) {
@@ -62,9 +63,20 @@ function timestampForLocalTime(year, month, day, hour, minute, zone) {
     return new Date(time).toISOString();
 }
 
+function parsedClockTime(value) {
+    const match = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(String(value ?? ''));
+    return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
+}
+
 function formatTimestamp(value, locale, timeFormat, zone) {
+    const clock = parsedClockTime(value);
+    if (clock) {
+        // This is a wall-clock time; regional display never shifts it.
+        if (timeFormat !== '12') return pad(clock.hour) + ':' + pad(clock.minute);
+        return (clock.hour % 12 || 12) + ':' + pad(clock.minute) + (clock.hour < 12 ? ' AM' : ' PM');
+    }
     const date = parsedTimestamp(value);
-    if (!date) return 'Choose date and time';
+    if (!date) return 'Choose date';
 
     return new Intl.DateTimeFormat(locale, {
         timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -79,7 +91,8 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
         withTime: timeOptions !== null,
         timeFormat: timeOptions?.timeFormat === '12' ? '12' : '24',
         timeZone: timeOptions?.timeZone || 'UTC',
-        selectedDay: null,
+        selectedDate: null,
+        timeError: '',
         hour: 18,
         hour12: 6,
         minute: 0,
@@ -95,10 +108,10 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
                 : formatDate(this.value, this.region);
         },
         get is12Hour() { return this.timeFormat === '12'; },
-        get canApplyDateTime() {
-            if (!Number.isInteger(this.selectedDay) || this.selectedDay < 1
-                || this.selectedDay > new Date(Date.UTC(this.year, this.month, 0)).getUTCDate()) return false;
-            const hour = this.is12Hour ? Number(this.hour12) : Number(this.hour);
+        get validTime() {
+            const rawHour = this.is12Hour ? this.hour12 : this.hour;
+            if (rawHour === '' || rawHour === null || this.minute === '' || this.minute === null) return false;
+            const hour = Number(rawHour);
             return Number.isInteger(hour) && hour >= (this.is12Hour ? 1 : 0)
                 && hour <= (this.is12Hour ? 12 : 23)
                 && Number.isInteger(Number(this.minute))
@@ -143,17 +156,24 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
         },
         readValue() {
             if (this.withTime) {
-                const date = parsedTimestamp(this.value);
-                if (!date) { this.selectedDay = null; return; }
-                const local = zonedParts(date, this.timeZone);
-                this.year = local.year;
-                this.month = local.month;
-                this.selectedDay = local.day;
+                this.timeError = '';
+                const clock = parsedClockTime(this.value);
+                const date = clock ? null : parsedTimestamp(this.value);
+                const local = date ? zonedParts(date, this.timeZone) : clock;
+                this.selectedDate = date ? { year: local.year, month: local.month, day: local.day } : null;
+                if (!local) {
+                    this.mode = 'day';
+                    return;
+                }
+                if (date) {
+                    this.year = local.year;
+                    this.month = local.month;
+                }
                 this.hour = local.hour;
                 this.hour12 = local.hour % 12 || 12;
                 this.minute = local.minute;
                 this.period = local.hour < 12 ? 'AM' : 'PM';
-                this.mode = 'day';
+                this.mode = clock ? 'time' : 'day';
                 return;
             }
             const parsed = parsedDate(this.value);
@@ -185,22 +205,27 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
             if (this.open) { this.close(); return; }
 
             this.readValue();
-            // The native Popover API shares the browser's top layer with
-            // AdminHelp; lower form rows cannot draw through the calendar.
-            this.$refs.popover.showPopover();
+            // Keep the popup outside Stage scrollports and Filament dialogs.
+            // Position it before Alpine makes the teleported panel visible,
+            // then use its measured height after the first DOM update.
+            this.reposition(true);
             this.open = true;
-            this.reposition();
+            this.$nextTick(() => this.reposition());
             window.dispatchEvent(new CustomEvent('admin-date-picker-opened', {
-                detail: { owner: this.$el },
+                // The click expression runs on the trigger, not the Alpine root.
+                detail: { owner: this.$root },
             }));
         },
         close() {
             this.open = false;
-            if (this.$refs.popover?.matches(':popover-open')) this.$refs.popover.hidePopover();
         },
         chooseMode(mode) {
             this.mode = mode;
-            this.reposition();
+            if (mode === 'time' && this.withTime) {
+                this.selectedDate = null;
+                this.commitTime();
+            }
+            this.$nextTick(() => this.reposition());
         },
         shift(direction) {
             if (this.mode === 'year') {
@@ -212,15 +237,14 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
                 this.year = next.getUTCFullYear();
                 this.month = next.getUTCMonth() + 1;
             }
-            if (this.withTime) this.selectedDay = null;
         },
-        commit(value) {
+        commit(value, close = true) {
             if (this.value === value) {
-                this.close();
+                if (close) this.close();
                 return;
             }
             this.value = value;
-            this.close();
+            if (close) this.close();
             // The Edit dialog's existing native-change owner persists this
             // single field. Do not introduce an independent autosave action.
             this.$nextTick(() => {
@@ -229,32 +253,58 @@ export function adminPartialDateControl(entangledValue, preferredRegion, timeOpt
         },
         chooseYear(year) {
             this.year = year;
-            if (this.withTime) { this.selectedDay = null; this.mode = 'month'; return; }
+            if (this.withTime) { this.chooseMode('month'); return; }
             this.commit(String(year));
         },
         chooseMonth(month) {
             this.month = month;
-            if (this.withTime) { this.selectedDay = null; this.mode = 'day'; return; }
+            if (this.withTime) { this.chooseMode('day'); return; }
             this.commit(String(this.year) + '-' + pad(month));
         },
         chooseDay(day) {
             if (day === null) return;
-            if (this.withTime) { this.selectedDay = day; return; }
+            if (this.withTime) {
+                this.selectedDate = { year: this.year, month: this.month, day };
+                this.commitTime();
+                return;
+            }
             this.commit(String(this.year) + '-' + pad(this.month) + '-' + pad(day));
         },
-        applyDateTime() {
-            if (!this.canApplyDateTime) return;
+        commitTime() {
+            if (!this.validTime) {
+                this.timeError = 'Choose a valid hour and minute.';
+                return;
+            }
             const hour = this.is12Hour
                 ? Number(this.hour12) % 12 + (this.period === 'PM' ? 12 : 0)
                 : Number(this.hour);
-            const result = timestampForLocalTime(this.year, this.month, this.selectedDay,
-                hour, Number(this.minute), this.timeZone);
-            if (result === null) return;
-            this.commit(result);
+            const minute = Number(this.minute);
+            this.timeError = '';
+            const selected = this.selectedDate;
+            if (!selected) {
+                this.commit(pad(hour) + ':' + pad(minute), false);
+                return;
+            }
+            const result = timestampForLocalTime(selected.year, selected.month, selected.day,
+                hour, minute, this.timeZone);
+            if (result === null) {
+                this.timeError = 'This local time does not exist on the selected date.';
+                return;
+            }
+            // Avoid losing seconds or causing autosave when the same civil
+            // date and minute are selected in the open picker.
+            const previous = parsedTimestamp(this.value);
+            if (previous) {
+                const local = zonedParts(previous, this.timeZone);
+                if (local.year === selected.year && local.month === selected.month
+                    && local.day === selected.day && local.hour === hour && local.minute === minute) return;
+            }
+            this.commit(result, false);
         },
         clear() { this.commit(null); },
         isSelected(day) {
-            if (this.withTime) return this.selectedDay === day;
+            if (this.withTime) return this.selectedDate?.day === day
+                && this.selectedDate?.year === this.year && this.selectedDate?.month === this.month;
             const selected = parsedDate(this.value);
             return selected?.day === day && selected?.year === this.year && selected?.month === this.month;
         },

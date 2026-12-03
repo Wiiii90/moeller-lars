@@ -45,6 +45,14 @@ final class SafeLinkPolicy
         return $this->isAllowed($url) ? $url : null;
     }
 
+    public function isAllowedExternalImageUrl(string $url): bool
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true)
+            && $this->isAllowed($url);
+    }
+
     public function isAllowed(string $url): bool
     {
         if ($url === '' || trim($url) !== $url) {

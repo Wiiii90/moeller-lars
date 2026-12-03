@@ -14,7 +14,6 @@ function galleryFixtureCategory(string $state = 'published'): ArtworkCategory
     $gallery = ArtworkCategory::query()->create([
         'slug' => 'gallery-fixture-'.$sequence,
         'name' => 'Gallery fixture '.$sequence,
-        'show_on_home' => false,
     ]);
     testGallerySection($gallery, ['state' => $state]);
 
@@ -51,6 +50,17 @@ function galleryFixtureAsset(string $mime = 'image/jpeg', string $alt = 'Artwork
         'width' => $mime === 'video/mp4' ? null : 20,
         'height' => $mime === 'video/mp4' ? null : 10,
     ]);
+}
+
+/** Publication-ready video metadata and a genuine stored WebP poster.
+ * The original video bytes are not needed for these domain/HTTP-markup tests.
+ */
+function galleryFixtureReadyVideo(string $alt = 'Artwork media'): MediaAsset
+{
+    $asset = galleryFixtureAsset('video/mp4', $alt);
+    testStoredVideoPoster($asset);
+
+    return $asset;
 }
 
 function galleryFixturePrimary(Artwork $artwork, MediaAsset $asset): ArtworkMedia

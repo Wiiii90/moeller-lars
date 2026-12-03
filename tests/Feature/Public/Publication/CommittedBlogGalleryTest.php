@@ -19,7 +19,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     // The public Home gate is independent of Journal publication. Keep this
     // fixture focused on the Journal's real public routes.
     foreach (['public', 'committed'] as $schema) {
-        DB::table($schema.'.home_presentation_settings')->update(['template' => 'custom']);
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
     }
 
     $actor = User::factory()->admin()->create();
@@ -76,9 +76,9 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     $post = $editor->createDraft([
         'site_section_id' => $section->getKey(),
         'title' => 'Gallery publication story',
-        'slug' => 'gallery-publication-story',
         'body' => 'Two photographed works with individually authored credits.',
     ]);
+    expect($post->fresh()->slug)->toBeNull();
     $editor->update($post, [
         ...$post->fresh()->attributesToArray(),
         'gallery_presentation' => 'grid',
@@ -90,8 +90,8 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     ]);
     $editor->publish($post);
 
-    $publicUrl = route('journal.show', ['section' => $section->slug, 'slug' => $post->slug]);
-    $previewUrl = route('preview.journal.show', ['section' => $section->slug, 'slug' => $post->slug]);
+    $publicUrl = route('journal.show', ['section' => $section->slug, 'slug' => $post->getKey()]);
+    $previewUrl = route('preview.journal.show', ['section' => $section->slug, 'slug' => $post->getKey()]);
     $indexUrl = route('site.section', ['section' => $section->slug]);
     $variantUrl = route('media.variant', ['mediaVariant' => $assets[1]->variants()->firstOrFail()->getKey()]);
 
@@ -166,4 +166,49 @@ it('serves a committed Blog gallery without visual captions while retaining auth
         ->assertDontSee('Photograph by South Studio')
         ->assertDontSee('Inherited gallery rights notice')
         ->assertDontSee('Individual gallery rights notice');
+});
+
+it('uses numeric Blog entry identity while redirecting retained legacy slugs within the correct journal and publication boundary', function (): void {
+    foreach (['public', 'committed'] as $schema) {
+        DB::table($schema.'.site_sections')->where('is_home', true)->update(['public_site_gate' => false]);
+    }
+
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $sections = app(SiteSectionEditorialService::class);
+    $first = $sections->createJournal('Canonical Journal', 'canonical-journal', JournalTemplate::Blog->value);
+    $second = $sections->createJournal('Other Journal', 'other-journal', JournalTemplate::Blog->value);
+    $sections->updatePlacement($first, 'published', null);
+    $sections->updatePlacement($second, 'published', null);
+    $editor = app(BlogEditorialService::class);
+    $entry = $editor->createDraft([
+        'site_section_id' => $first->getKey(),
+        'title' => 'Retained legacy article',
+        'body' => 'Article with a retained historical URL.',
+    ]);
+    expect($entry->fresh()->slug)->toBeNull();
+    // Import a historical URL without making new editorial writes depend on slugs.
+    $entry->forceFill(['slug' => 'retained-legacy-article'])->save();
+    $editor->publish($entry);
+
+    $canonical = route('journal.show', ['section' => $first->slug, 'slug' => $entry->getKey()]);
+    $legacy = route('journal.show', ['section' => $first->slug, 'slug' => 'retained-legacy-article']);
+    $previewCanonical = route('preview.journal.show', ['section' => $first->slug, 'slug' => $entry->getKey()]);
+    $previewLegacy = route('preview.journal.show', ['section' => $first->slug, 'slug' => 'retained-legacy-article']);
+    $wrongJournal = route('journal.show', ['section' => $second->slug, 'slug' => $entry->getKey()]);
+    $wrongLegacyJournal = route('journal.show', ['section' => $second->slug, 'slug' => 'retained-legacy-article']);
+
+    $this->get($previewCanonical)->assertOk()->assertSee('Retained legacy article');
+    $this->get($previewLegacy)->assertStatus(301)->assertRedirect($previewCanonical);
+    Auth::guard('web')->logout();
+    $this->get($canonical)->assertNotFound();
+    $this->get($legacy)->assertNotFound();
+
+    $this->actingAs($actor, 'web');
+    expect(app(PublicationService::class)->commit($actor))->not->toBeNull();
+    Auth::guard('web')->logout();
+    $this->get($canonical)->assertOk()->assertSee('Retained legacy article');
+    $this->get($legacy)->assertStatus(301)->assertRedirect($canonical);
+    $this->get($wrongJournal)->assertNotFound();
+    $this->get($wrongLegacyJournal)->assertNotFound();
 });

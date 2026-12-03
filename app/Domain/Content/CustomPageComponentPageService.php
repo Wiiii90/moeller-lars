@@ -4,7 +4,6 @@ namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Artwork\GalleryEditorialService;
-use App\Filament\Support\SiteNodePresentation;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Str;
@@ -17,7 +16,11 @@ use Illuminate\Validation\ValidationException;
  */
 final class CustomPageComponentPageService
 {
-    /** @return array{string,string} */
+    /**
+     * @phpstan-assert 'gallery'|'hero_artworks'|'blog'|'exhibitions' $type
+     *
+     * @return array{string,string}
+     */
     public static function template(string $type): array
     {
         return match ($type) {
@@ -51,7 +54,7 @@ final class CustomPageComponentPageService
         }
         $title = mb_substr($title, 0, 160);
         // Slugs are stable identities. Component renames do not rewrite URLs.
-        $base = mb_substr(Str::slug($title), 0, 90);
+        $base = rtrim(mb_substr(Str::slug($title), 0, 67), '-');
         $slug = ($base !== '' ? $base : 'component').'-'.Str::lower(Str::random(12));
         $editorial = app(SiteSectionEditorialService::class);
 
@@ -64,7 +67,7 @@ final class CustomPageComponentPageService
                 'parent_section_id' => null,
             ]);
             $page = $gallery->siteSection()->firstOrFail();
-            app(SiteSectionOrderService::class)->moveTo($page, (int) $parent->getKey(), PHP_INT_MAX);
+            app(SiteSectionOrderService::class)->attachComponentPage($page, $owner);
         } else {
             $page = match ($type) {
                 'hero_artworks' => $editorial->createHeroGallery($title, $slug),
@@ -72,7 +75,7 @@ final class CustomPageComponentPageService
                     $title, $slug, $type === 'blog' ? JournalTemplate::Blog->value : JournalTemplate::Exhibitions->value,
                 ),
             };
-            app(SiteSectionOrderService::class)->moveTo($page, (int) $parent->getKey(), PHP_INT_MAX);
+            app(SiteSectionOrderService::class)->attachComponentPage($page, $owner);
         }
 
         return $page->refresh();
@@ -83,16 +86,16 @@ final class CustomPageComponentPageService
     {
         [$type, $template] = self::template((string) ($block['type'] ?? ''));
         $id = $block['page_id'] ?? null;
-        if ($id === null && ! $required) {
-            return null;
-        }
         if (! is_int($id) || $id < 1) {
-            throw ValidationException::withMessages(['page_id' => 'Save the complete page component first.']);
+            if (! $required) {
+                return null;
+            }
+            throw ValidationException::withMessages(['page_id' => 'The component page is unavailable.']);
         }
         $page = SiteSection::query()
             ->whereKey($id)->where('parent_id', $owner->getAttribute('site_section_id'))
             ->where('type', $type)->where('template', $template)->first();
-        if (! $page instanceof SiteSection) {
+        if (! $page instanceof SiteSection && $required) {
             throw ValidationException::withMessages([
                 'page_id' => 'The component page is missing, has moved or does not match its template.',
             ]);
@@ -135,7 +138,7 @@ final class CustomPageComponentPageService
         $oldTitle = (string) $page->getAttribute('title');
         $page->setAttribute('title', $title);
         if ((string) $page->getAttribute('navigation_label') === $oldTitle) {
-            $page->setAttribute('navigation_label', $title);
+            $page->setAttribute('navigation_label', SiteSection::defaultNavigationLabel($title));
         }
         $page->save();
         app(AdminAuditService::class)->record(
@@ -147,7 +150,13 @@ final class CustomPageComponentPageService
     /** Never silently delete a Gallery's Artworks or Journal's entries. */
     public function delete(CustomPageSetting $owner, array $block): void
     {
-        $page = $this->resolve($owner, $block);
+        $page = $this->resolve($owner, $block, required: false);
+        if ($page === null) {
+            // Removing an obsolete reference must not delete an unrelated
+            // Page or cascade through the historical local-module content.
+            // The caller removes the block from the owning document.
+            return;
+        }
         $editorial = app(SiteSectionEditorialService::class);
         if ((string) $page->getAttribute('state') !== 'hidden') {
             $page = $editorial->updatePlacement(
@@ -160,11 +169,5 @@ final class CustomPageComponentPageService
             return;
         }
         $editorial->deleteConfigurableSection($page);
-    }
-
-    /** @param array<string,mixed> $block */
-    public function workspaceUrl(CustomPageSetting $owner, array $block): string
-    {
-        return app(SiteNodePresentation::class)->workspaceUrl($this->resolve($owner, $block));
     }
 }

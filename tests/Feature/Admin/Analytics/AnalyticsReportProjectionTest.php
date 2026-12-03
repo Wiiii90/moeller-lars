@@ -1,11 +1,12 @@
 <?php
 
-use App\Domain\Analytics\AnalyticsReportAvailability;
-use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Analytics\MatomoReportingClient;
 use App\Filament\Pages\Analytics;
+use App\Http\Middleware\DeferMatomoReporting;
+use App\Jobs\RefreshMatomoReporting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -29,8 +30,9 @@ it('projects disabled empty and missing analytics values without inventing zeroe
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 0],
-        'countries' => [],
         'report_availability' => ['countries' => true],
+        'countries' => [],
+        'warnings' => [],
     ];
 
     expect($analytics->detailTable())
@@ -44,6 +46,7 @@ it('projects disabled empty and missing analytics values without inventing zeroe
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 1],
+        'report_availability' => ['content' => true],
         'content' => [[
             'label' => '/gallery',
             'nb_hits' => null,
@@ -51,11 +54,17 @@ it('projects disabled empty and missing analytics values without inventing zeroe
             'bounce_rate' => null,
             'avg_time_on_page' => null,
         ]],
-        'report_availability' => ['content' => true],
+        'warnings' => [],
     ];
 
     expect($analytics->detailTable()['rows'][0])
         ->toBe(['/gallery', '—', '1', '—', '—']);
+
+    // The presence of an empty or stale payload is not proof of availability.
+    $analytics->matomo['report_availability']['content'] = false;
+    expect($analytics->detailTable())->toMatchArray([
+        'state' => 'unavailable', 'rows' => [], 'total' => 0,
+    ]);
 });
 
 it('searches only the active report and resets search when the report view changes', function (): void {
@@ -63,11 +72,12 @@ it('searches only the active report and resets search when the report view chang
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 3],
+        'report_availability' => ['content' => true],
         'content' => [
             ['label' => '/gallery/blue', 'nb_hits' => 2, 'nb_visits' => 2],
             ['label' => '/journal/red', 'nb_hits' => 1, 'nb_visits' => 1],
         ],
-        'report_availability' => ['content' => true],
+        'warnings' => [],
     ];
     $analytics->search = 'blue';
 
@@ -81,11 +91,13 @@ it('searches only the active report and resets search when the report view chang
 });
 
 it('projects behavior from reports already present in the Matomo bulk payload', function (): void {
+    $this->actingAs(User::factory()->admin()->create(['admin_number_format' => 'en-US']), 'web');
     $analytics = new Analytics;
     $analytics->detailReport = 'behavior';
     $analytics->matomo = [
         'status' => 'available',
         'metrics' => ['nb_visits' => 10],
+        'report_availability' => array_fill_keys(['returning', 'visit_duration', 'pages_per_visit', 'local_time', 'day_of_week'], true),
         'returning' => ['nb_visits_returning' => 4],
         'visit_duration' => [[
             'label' => '0-10s',
@@ -107,7 +119,7 @@ it('projects behavior from reports already present in the Matomo bulk payload', 
             'nb_visits' => 5,
             'nb_uniq_visitors' => 4,
         ]],
-        'report_availability' => ['returning' => true, 'visit_duration' => true, 'pages_per_visit' => true, 'local_time' => true, 'day_of_week' => true],
+        'warnings' => [],
     ];
 
     $table = $analytics->detailTable();
@@ -141,80 +153,112 @@ it('rejects mounted analytics requests after logout or loss of administrative ac
     $component->set('search', 'Private report')->assertForbidden();
 })->with(['guest' => true, 'revoked admin' => false]);
 
-it('uses explicit report availability rather than translated warning text', function (): void {
-    $analytics = new Analytics;
-    $analytics->detailReport = 'geography';
-    $analytics->matomo = [
-        'status' => 'available',
-        'countries' => [],
-        'report_availability' => ['countries' => false],
-        'warnings' => ['Unrelated display message.'],
-    ];
-
-    expect($analytics->detailTable()['state'])->toBe('unavailable')
-        ->and(AnalyticsReportAvailability::fromReport($analytics->matomo)->isAvailable('unknown'))->toBeFalse();
-
-    $analytics->matomo['report_availability']['countries'] = true;
-    $analytics->matomo['warnings'] = ['Countries report is unavailable.'];
-
-    expect($analytics->detailTable()['state'])->toBe('empty')
-        ->and(AnalyticsReportAvailability::fromReport(['status' => 'loading'])->isAvailable('countries'))->toBeFalse();
-});
-
-it('caches structured availability and preserves it when live reporting fails', function (): void {
-    config()->set([
+function configuredReportingClient(): MatomoReportingClient
+{
+    config([
         'analytics.matomo.reporting_enabled' => true,
-        'analytics.matomo.base_url' => 'https://analytics.example.test',
+        'analytics.matomo.tracking_enabled' => false,
+        'analytics.matomo.base_url' => 'https://analytics.example.test/matomo',
         'analytics.matomo.site_id' => 1,
-        'analytics.matomo.api_token' => 'test-token',
+        'analytics.matomo.api_token' => 'reporting-fixture-one',
+        'analytics.matomo.report_timeout_seconds' => 5,
+        'analytics.matomo.report_cache_seconds' => 600,
+        'analytics.matomo.report_stale_seconds' => 86400,
     ]);
 
-    $payload = array_fill(0, 31, []);
-    $payload[0] = [
-        'nb_visits' => 0,
-        'nb_uniq_visitors' => 0,
-        'nb_actions' => 0,
-        'nb_actions_per_visit' => 0,
-        'avg_time_on_site' => 0,
-        'bounce_rate' => '0%',
+    return app(MatomoReportingClient::class);
+}
+
+it('does not share reports or pending refreshes across endpoint credential or date changes', function (): void {
+    $client = configuredReportingClient();
+    Http::fake(['*' => Http::response([], 503)]);
+    $identity = $client->cacheIdentity();
+    $key = MatomoReportingClient::cacheKey($identity, '30d', 'fresh');
+    $oldReport = [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'metrics' => ['nb_visits' => 17],
+        'report_availability' => [],
     ];
-    // A real content row has visits but no pageview count; events and countries fail independently.
-    $payload[3] = [['label' => '/gallery', 'nb_visits' => 3]];
-    $payload[10] = ['result' => 'error'];
-    $payload[20] = ['result' => 'error'];
+    Cache::put($key, $oldReport, 600);
+    expect($client->report()['metrics']['nb_visits'])->toBe(17);
+    Http::assertNothingSent();
 
-    Http::fake([
-        'https://analytics.example.test/index.php' => Http::sequence()
-            ->push($payload)
-            ->pushStatus(503),
-    ]);
+    config(['analytics.matomo.base_url' => 'https://other.example.test/matomo']);
+    expect($client->cacheIdentity())->not->toBe($identity)
+        ->and($client->report()['status'])->toBe('unavailable');
+    Http::assertSentCount(1);
 
-    $freshKey = MatomoReportingClient::cacheKey(1, '30d', 'fresh');
-    Cache::forget(MatomoReportingClient::cacheKey(1, '30d', 'stale'));
-    Cache::put($freshKey, ['schema' => 6, 'status' => 'available'], 60);
+    $other = $client->cacheIdentity();
+    $otherKey = MatomoReportingClient::cacheKey($other, '30d', 'fresh');
+    Cache::put($otherKey, [...$oldReport, 'metrics' => ['nb_visits' => 29]], 600);
+    expect($client->report()['metrics']['nb_visits'])->toBe(29);
+    $refreshKey = MatomoReportingClient::cacheKey($identity, '30d', 'refreshing');
+    Cache::put($refreshKey, true, 30);
+    (new RefreshMatomoReporting($identity, '30d'))->handle($client);
+    expect(Cache::has($refreshKey))->toBeFalse()
+        ->and(Cache::get($otherKey)['metrics']['nb_visits'])->toBe(29);
+    Http::assertSentCount(1);
 
-    $client = app(MatomoReportingClient::class);
-    $report = $client->report();
-    $availability = AnalyticsReportAvailability::fromReport($report);
+    config(['analytics.matomo.api_token' => 'reporting-fixture-two']);
+    expect($client->cacheIdentity())->not->toBe($other)
+        ->and($client->cacheIdentity('2026-01-01'))->not->toBe($client->cacheIdentity('2026-01-02'));
+    expect($client->report()['status'])->toBe('unavailable');
+    Http::assertSentCount(2);
 
-    expect($report['status'])->toBe('available')
-        ->and($report['schema'])->toBe(MatomoReportingClient::CACHE_SCHEMA)
-        ->and($availability->isAvailable('content'))->toBeTrue()
-        ->and($availability->isAvailable('events'))->toBeFalse()
-        ->and($availability->isAvailable('countries'))->toBeFalse()
-        ->and($availability->isAvailable('series'))->toBeFalse()
-        ->and($client->report()['cache'])->toBe('fresh');
-
-    $projection = app(ArtistReportingService::class)->customPage('/gallery/?source=example');
-    expect($projection['page'])->toBe([
-        'visits' => ['state' => 'available', 'value' => 3.0],
-        'views' => ['state' => 'unavailable', 'value' => null],
-    ])->and($projection['contact_messages'])->toBe(['state' => 'unavailable', 'value' => null]);
-
-    Cache::forget($freshKey);
-    $stale = $client->report();
-
-    expect($stale['status'])->toBe('stale')
-        ->and($stale['report_availability'])->toBe($report['report_availability']);
+    config(['analytics.matomo.api_token' => null]);
+    expect($client->report()['status'])->toBe('unavailable');
+    config(['analytics.matomo.reporting_enabled' => false]);
+    expect($client->report()['status'])->toBe('disabled');
     Http::assertSentCount(2);
 });
+
+it('does not replay a downstream request when a fresh report exists and the action fails', function (): void {
+    $client = configuredReportingClient();
+    Cache::put(MatomoReportingClient::cacheKey($client->cacheIdentity(), '30d', 'fresh'), [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'report_availability' => [],
+    ], 60);
+    $attempts = 0;
+    $middleware = app(DeferMatomoReporting::class);
+    expect(function () use ($middleware, &$attempts): void {
+        $middleware->handle(Request::create('/admin/analytics'), function () use (&$attempts) {
+            $attempts++;
+            throw new RuntimeException('actual action failure');
+        });
+    })->toThrow(RuntimeException::class, 'actual action failure');
+    expect($attempts)->toBe(1);
+});
+
+it('preserves the completed response when scheduling the optional report refresh fails', function (): void {
+    $client = configuredReportingClient();
+    $identity = $client->cacheIdentity();
+    Cache::shouldReceive('get')->with(MatomoReportingClient::cacheKey($identity, '30d', 'fresh'))->once()->andReturnNull();
+    Cache::shouldReceive('get')->with(MatomoReportingClient::cacheKey($identity, '30d', 'stale'))->once()->andReturnNull();
+    Cache::shouldReceive('put')->once();
+    Cache::shouldReceive('add')->once()->andThrow(new RuntimeException('cache unavailable'));
+    $response = app(DeferMatomoReporting::class)->handle(Request::create('/admin/analytics'),
+        static fn () => response('editorial response', 200));
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getContent())->toBe('editorial response');
+});
+
+it('rejects malformed reporting numeric configuration before reading cached reports', function (string $key, mixed $value): void {
+    $client = configuredReportingClient();
+    Http::preventStrayRequests();
+    Cache::put(MatomoReportingClient::cacheKey($client->cacheIdentity(), '30d', 'fresh'), [
+        'schema' => MatomoReportingClient::CACHE_SCHEMA,
+        'status' => 'available',
+        'report_availability' => [],
+        'metrics' => ['nb_visits' => 17],
+    ], 60);
+    config([$key => $value]);
+    expect($client->report()['status'])->toBe('unavailable');
+    Http::assertNothingSent();
+})->with([
+    ['analytics.matomo.site_id', true],
+    ['analytics.matomo.report_timeout_seconds', '5seconds'],
+    ['analytics.matomo.report_cache_seconds', 60.5],
+    ['analytics.matomo.report_stale_seconds', '86400seconds'],
+]);

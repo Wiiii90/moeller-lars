@@ -1,4 +1,4 @@
-        <x-admin.table>
+        <x-admin.table :hierarchy-sort="$reorderEnabled">
             <section class="custom-page-component-sequence admin-hierarchy" aria-label="Page component sequence">
             <div class="custom-page-component-sequence__header admin-hierarchy__header">
                 <span class="admin-hierarchy__ordering-heading">Position</span>
@@ -12,8 +12,15 @@
                         type="checkbox"
                         wire:change="selectAllVisible($event.target.checked)"
                         x-data
-                        x-bind:checked="$wire.selectedComponentTargets.length === {{ $visibleSelectableCount }} && {{ $visibleSelectableCount }} > 0"
-                        x-effect="$el.indeterminate = ($wire.selectedComponentTargets.length > 0) && ($wire.selectedComponentTargets.length < {{ $visibleSelectableCount }})"
+                        x-effect="
+                            const visible = $wire.components.map(row => row.target);
+                            const selected = $wire.selectedComponentTargets;
+                            const count = visible.filter(target => selected.includes(target)).length;
+                            $el.checked = visible.length > 0 && count === visible.length;
+                            $el.indeterminate = count > 0 && count < visible.length;
+                            $el.disabled = visible.length === 0;
+                            $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
+                        "
                     >
                 </label>
             </div>
@@ -27,10 +34,11 @@
                     </x-slot:actions>
                 </x-admin.empty-state>
             @else
-                @php($layoutAreaOptions = $this->layoutAreaOptions())
+                @php($layoutAreaOptions = $this->componentPlacementOptions())
                 <div class="custom-page-component-sequence__rows admin-pages__root-rows"
                     @if ($reorderEnabled)
                         wire:sort="sortComponent"
+                        wire:sort:config="hierarchySortConfig"
                         wire:sort:group="custom-components"
                         wire:sort:group-id="root"
                     @endif
@@ -38,8 +46,12 @@
                     @foreach ($this->componentHierarchyItems() as $item)
                         @php($root = $item['row'])
                         <div class="custom-page-component admin-hierarchy__group"
-                            wire:key="custom-component-root-{{ $root['target'] }}"
-                            @if ($reorderEnabled) wire:sort:item="{{ $root['target'] }}" @endif>
+                            wire:key="custom-component-root-{{ $root['component_id'] }}"
+                            @if ($reorderEnabled)
+                                data-hierarchy-sort-item
+                                data-hierarchy-can-nest="{{ $root['type'] !== 'layout' ? 'true' : 'false' }}"
+                                wire:sort:item="{{ $root['component_id'] }}"
+                            @endif>
                             @include('filament.pages.partials.custom-page-component-item', [
                                 'row' => $root, 'reorderEnabled' => $reorderEnabled,
                                 'componentTypeOptions' => $componentTypeOptions,
@@ -49,21 +61,23 @@
 
                             @if ($root['type'] === 'layout'
                                 && ($item['children'] !== [] || $reorderEnabled))
-                                <div class="admin-hierarchy__children custom-page-component__children{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__children-empty' : '' }}">
-                                    <div class="admin-hierarchy__children-rows custom-page-component__children-rows{{ $item['children'] === [] && $reorderEnabled ? ' custom-page-component__empty-child-rows' : '' }}"
+                                <div class="admin-hierarchy__children custom-page-component__children">
+                                    <div class="admin-hierarchy__children-rows custom-page-component__children-rows"
                                         aria-label="Components inside {{ $root['name'] }}"
                                         @if ($reorderEnabled)
                                             data-drop-target="true"
                                             wire:sort="sortComponent"
-                                            @if ($item['children'] === [])
-                                                wire:sort:config="{ emptyInsertThreshold: 0 }"
-                                            @endif
+                                            wire:sort:config="hierarchySortConfig"
                                             wire:sort:group="custom-components"
                                             wire:sort:group-id="layout:{{ $root['layout_id'] }}"
                                         @endif>
                                         @foreach ($item['children'] as $child)
-                                            <div wire:key="custom-component-child-{{ $child['target'] }}"
-                                                @if ($reorderEnabled) wire:sort:item="{{ $child['target'] }}" @endif>
+                                            <div wire:key="custom-component-child-{{ $child['component_id'] }}"
+                                                @if ($reorderEnabled)
+                                                    data-hierarchy-sort-item
+                                                    data-hierarchy-can-nest="true"
+                                                    wire:sort:item="{{ $child['component_id'] }}"
+                                                @endif>
                                                 @include('filament.pages.partials.custom-page-component-item', [
                                                     'row' => $child, 'reorderEnabled' => $reorderEnabled,
                                                     'componentTypeOptions' => $componentTypeOptions,

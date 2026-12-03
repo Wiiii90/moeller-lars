@@ -18,7 +18,10 @@ trait GalleryWorkspaceSelectedStage
     /** @return list<int> */
     public function selectedGalleryArtworkIds(): array
     {
-        return array_keys($this->selectedArtworkIdSet());
+        return array_values(array_intersect(
+            array_map('intval', array_column($this->artworks, 'id')),
+            array_keys($this->selectedArtworkIdSet()),
+        ));
     }
 
     public function selectedGalleryArtworkPosition(): int
@@ -72,26 +75,28 @@ trait GalleryWorkspaceSelectedStage
     }
 
     /** Explicit selection enters Selected, preserving the upload batch as-is. */
-    private function onGalleryStageSelectionChanged(): void
+    private function onGalleryStageSelectionChanged(bool $activateSelected = true): void
     {
         $ids = $this->selectedGalleryArtworkIds();
-        $first = in_array($this->selectedStageArtworkId, $ids, true)
-            ? $this->selectedStageArtworkId : ($ids[0] ?? null);
-        if ($this->galleryStagePanel === 'selected') {
-            $this->rememberSelectedGalleryArtworkChanges(false);
+        $active = $this->selectedStageArtworkId;
+        $next = in_array($active, $ids, true) ? $active : ($ids[0] ?? null);
+        $panel = $this->galleryStagePanel;
+        $nextPanel = $next === null
+            ? ($panel === 'selected' ? 'upload' : $panel)
+            : ($activateSelected ? 'selected' : $panel);
+        if ($next === $active && $nextPanel === $panel) {
+            return;
         }
-        if ($first === null) {
-            $this->selectedStageArtworkId = null;
-            if ($this->galleryStagePanel === 'selected') {
-                $this->galleryStagePanel = 'upload';
+        $this->rememberStagedArtworkChanges();
+        $this->rememberSelectedGalleryArtworkChanges(false);
+        if ($next !== $active) {
+            if ($next === null) {
+                $this->selectedStageArtworkId = null;
+            } else {
+                $this->loadSelectedGalleryArtwork($next);
             }
-        } else {
-            if ($first !== $this->selectedStageArtworkId) {
-                $this->loadSelectedGalleryArtwork($first);
-            }
-            $this->galleryStagePanel = 'selected';
         }
-
+        $this->galleryStagePanel = $nextPanel;
         $this->syncGalleryPreviewFocus();
     }
 
@@ -123,7 +128,7 @@ trait GalleryWorkspaceSelectedStage
     public function navigateSelectedGalleryArtwork(int $direction): void
     {
         $ids = $this->selectedGalleryArtworkIds();
-        if (! in_array($direction, [-1, 1], true) || $ids === []) {
+        if (! in_array($direction, [-1, 1], true) || count($ids) < 2) {
             return;
         }
         $this->rememberSelectedGalleryArtworkChanges(false);
@@ -132,7 +137,7 @@ trait GalleryWorkspaceSelectedStage
         $next = ($current + $direction + count($ids)) % count($ids);
         $this->loadSelectedGalleryArtwork($ids[$next]);
         $this->galleryStagePanel = 'selected';
-        $this->syncGalleryPreviewFocus(forceRefresh: true);
+        $this->syncGalleryPreviewFocus();
     }
 
     public function rememberSelectedGalleryArtworkChanges(bool $refreshPreview = true): void
@@ -145,13 +150,12 @@ trait GalleryWorkspaceSelectedStage
         // Reading its raw state directly mirrors the Upload queue and avoids
         // rebuilding Filament's schema merely to remember already-bound edits.
         $state = $this->selectedStageArtworkData;
-        if ($state === $this->selectedGalleryArtworkEdits[$id]['form']) {
-            return;
+        if ($state !== $this->selectedGalleryArtworkEdits[$id]['form']) {
+            $this->selectedGalleryArtworkEdits[$id]['form'] = $state;
+            $this->selectedGalleryArtworkEdits[$id]['dirty'] = true;
         }
-        $this->selectedGalleryArtworkEdits[$id]['form'] = $state;
-        $this->selectedGalleryArtworkEdits[$id]['dirty'] = true;
         if ($refreshPreview && $this->galleryStagePanel === 'selected') {
-            $this->publishSelectedGalleryArtworkPreview();
+            $this->syncGalleryPreviewFocus();
         }
     }
 

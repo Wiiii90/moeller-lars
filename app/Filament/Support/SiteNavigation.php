@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -42,14 +43,11 @@ final class SiteNavigation
         $componentPageIds = [];
         foreach ($sections as $owner) {
             $settings = $owner->getRelationValue('customPageSetting');
-            if (! $settings instanceof \App\Models\CustomPageSetting) {
+            if (! $settings instanceof CustomPageSetting) {
                 continue;
             }
-            foreach ($settings->components() as $block) {
-                if (in_array($block['type'] ?? null, \App\Models\CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
-                    && is_numeric($block['page_id'] ?? null)) {
-                    $componentPageIds[(int) $block['page_id']] = (int) $owner->getKey();
-                }
+            foreach ($settings->componentPageIds() as $id) {
+                $componentPageIds[$id] = (int) $owner->getKey();
             }
         }
 

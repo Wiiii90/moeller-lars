@@ -15,6 +15,7 @@ final class ComponentEditorTypes
         'video' => 'Video',
         'text' => 'Rich Text',
         'layout' => 'Layout',
+        'empty_space' => 'Empty Space',
         'gallery' => 'Gallery',
         'hero_artworks' => 'Hero Artworks',
         'exhibitions' => 'Exhibitions',

@@ -24,3 +24,19 @@ compose*.yml
 compose*.yaml
 README.md
 scripts/local-preview.ps1
+
+# Never copy qualification evidence or local recovery material into an image.
+artifacts/
+playwright-report/
+test-results/
+backups/
+uploads/
+legacy-snapshot*.json
+credentials.json
+*.pem
+*.key
+
+# Worker records and stale build output do not belong in the delivered image.
+.agents/
+public/build/
+resources/views/filament/generated/analytics-world-map.blade.php

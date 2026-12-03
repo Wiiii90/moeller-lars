@@ -131,6 +131,16 @@ $found = explicitRoutesIn($source);
 if (count($found) !== count($catalog['routes'])) {
     throw new RuntimeException('Source/manifest route count differs: '.count($found).' versus '.count($catalog['routes']));
 }
+// The only prefixed literal route groups in this curated source are Preview
+// and private Admin uploads. Check the real group declarations before mapping
+// their children; do not treat an unprefixed declaration as an effective URL.
+$prefixes = ['artist-preview' => '/preview', 'admin-upload' => '/admin/media-upload'];
+foreach ($prefixes as $group => $prefix) {
+    $declaration = "prefix('".substr($prefix, 1)."')";
+    if (substr_count($source, $declaration) !== 1) {
+        throw new RuntimeException("Missing or ambiguous source prefix for {$group}");
+    }
+}
 $seen = [];
 $groupCounts = [];
 foreach ($catalog['routes'] as $index => $route) {
@@ -141,7 +151,7 @@ foreach ($catalog['routes'] as $index => $route) {
     $method = $match['method'];
     $declared = $match['declared'];
     $line = $match['line'];
-    $path = ($route['group'] ?? null) === 'artist-preview' ? '/preview'.($declared === '/' ? '/' : $declared) : $declared;
+    $path = ($prefixes[$route['group'] ?? ''] ?? '').$declared;
     if (($route['method'] ?? null) !== $method || ($route['path'] ?? null) !== $path
         || ($route['line'] ?? null) !== $line || ($route['source'] ?? null) !== 'routes/web.php') {
         throw new RuntimeException("Stale declaration at route {$index}: {$method} {$path}:{$line}");

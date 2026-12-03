@@ -1,17 +1,26 @@
 %% Import declarations only. No implied runtime calls, object instances or method invocations.
 flowchart LR
     T1["Domain/Admin/AdminAuditService"]
-    T2["Domain/Admin/AdminNotifier"]
-    T3["Domain/Publication/PublicationService"]
-    T4["Domain/Storage/SiteStorageReclaimService"]
-    T5["Filament/Pages/Activity"]
-    T6["Filament/Support/Dialogs/AdminDialog"]
-    T7["Livewire/Admin/PublicationStateControl"]
-    T8["Livewire/Admin/SiteStorageReclaimControl"]
-    T7 -->|import| T1
-    T7 -->|import| T2
-    T7 -->|import| T3
-    T7 -->|import| T5
-    T8 -->|import| T2
-    T8 -->|import| T4
-    T8 -->|import| T6
+    T2["Domain/Admin/AdminNotificationActivity"]
+    T3["Domain/Admin/AdminNotifier"]
+    T4["Domain/Media/MediaPreviewVariant"]
+    T5["Domain/Publication/PublicationService"]
+    T6["Domain/Storage/SiteStorageReclaimService"]
+    T7["Filament/Pages/Activity"]
+    T8["Filament/Support/Dialogs/AdminDialog"]
+    T9["Filament/Support/MediaAssetSelect"]
+    T10["Livewire/Admin/PublicationStateControl"]
+    T11["Livewire/Admin/RichTextMediaPicker"]
+    T12["Livewire/Admin/SiteStorageReclaimControl"]
+    T13["Models/MediaAsset"]
+    T10 -->|import| T1
+    T10 -->|import| T3
+    T10 -->|import| T5
+    T10 -->|import| T7
+    T11 -->|import| T4
+    T11 -->|import| T9
+    T11 -->|import| T13
+    T12 -->|import| T2
+    T12 -->|import| T3
+    T12 -->|import| T6
+    T12 -->|import| T8

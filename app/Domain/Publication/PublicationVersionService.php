@@ -25,6 +25,14 @@ final class PublicationVersionService
 ))
 SQL;
 
+    // The override migration activates both panels for existing Exhibitions
+    // so their historical authored settings continue to apply on restore.
+    private const HISTORICAL_EXHIBITION_OVERRIDES_MISSING = "NOT jsonb_exists_any(version_row.payload, ARRAY['override_details_enabled', 'override_defaults_enabled'])";
+
+    private const HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD = '(CASE WHEN '.self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING."
+        THEN version_row.payload || jsonb_build_object('override_details_enabled', true, 'override_defaults_enabled', true)
+        ELSE version_row.payload END)";
+
     /** @var array<int, bool> */
     private array $compatibleHistoricalCheckpoints = [];
 
@@ -226,12 +234,11 @@ SQL;
     }
 
     /**
-     * Non-destructive verification of a checkpoint against today's schema.
-     * Runs the same schema projection and full row-difference calculation used
-     * by Stage Version, but does not truncate Working, restore file rights,
-     * enqueue cleanup, or change publication history.
+     * Verify the same immutable snapshot and projection as Stage Version.
+     * Report each table independently, including Committed for the LIVE
+     * checkpoint; approved Working changes are differences, not corruption.
      *
-     * @return array{checkpoint_id:int, historical_date_projection:bool, differences_from_working:int, committed_artwork_differences:?int}
+     * @return array{checkpoint_id:int, historical_date_projection:bool, differences_from_working:int, working_differences_by_table:array<string,int>, working_rights_differences:int, committed_differences_by_table:?array<string,int>}
      */
     public function verifyCheckpointReadOnly(PublicationCheckpoint $checkpoint): array
     {
@@ -239,33 +246,20 @@ SQL;
         $checkpoint->refresh();
         $this->assertRestorable($checkpoint);
 
-        $committedArtworkDifferences = null;
-        if ($this->currentLiveCheckpoint()?->getKey() === $checkpoint->getKey()) {
-            // The current LIVE checkpoint must represent Committed exactly.
-            // A nonzero result identifies a failed or incomplete historical
-            // Artwork conversion without changing any database state.
-            $payload = $this->versionPayloadExpression($checkpoint, 'artworks');
-            $row = DB::selectOne(
-                "WITH target AS (
-                    SELECT (jsonb_populate_record(NULL::committed.artworks, {$payload})).*
-                    FROM publication_version_rows AS version_row
-                    WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = 'artworks'
-                )
-                SELECT COUNT(*)::int AS aggregate
-                FROM committed.artworks AS working
-                FULL OUTER JOIN target AS committed USING (id)
-                WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
-                [(int) $checkpoint->getKey()],
-            );
-            $committedArtworkDifferences = (int) ($row->aggregate ?? -1);
-        }
+        $workingDifferences = $this->checkpointDifferencesByTable($checkpoint, 'public');
+        $rightsDifferences = $this->rightsSelections->pendingCount($checkpoint);
+        $committedDifferences = $this->currentLiveCheckpoint()?->getKey() === $checkpoint->getKey()
+            ? $this->checkpointDifferencesByTable($checkpoint, 'committed')
+            : null;
 
         return [
             'checkpoint_id' => (int) $checkpoint->getKey(),
             'historical_date_projection' => $this->hasOldArtworkDates($checkpoint)
                 || $this->hasOldExhibitionDates($checkpoint),
-            'differences_from_working' => $this->pendingCountAgainstCheckpoint($checkpoint),
-            'committed_artwork_differences' => $committedArtworkDifferences,
+            'differences_from_working' => array_sum($workingDifferences) + $rightsDifferences,
+            'working_differences_by_table' => $workingDifferences,
+            'working_rights_differences' => $rightsDifferences,
+            'committed_differences_by_table' => $committedDifferences,
         ];
     }
 
@@ -305,6 +299,11 @@ SQL;
 
     public function schemaHash(): string
     {
+        return $this->schemaHashForExhibitionColumn(false);
+    }
+
+    private function schemaHashForExhibitionColumn(bool $historicalTimestamp): string
+    {
         $rows = DB::table('information_schema.columns')
             ->where('table_schema', 'public')
             ->whereIn('table_name', PublicationSnapshot::TABLES)
@@ -327,7 +326,16 @@ SQL;
             ]);
 
         return hash('sha256', json_encode(
-            $rows->map(static fn (object $row): array => (array) $row)->all(),
+            $rows->map(static function (object $row) use ($historicalTimestamp): array {
+                $column = (array) $row;
+                if ($historicalTimestamp && $row->table_name === 'exhibitions' && $row->column_name === 'vernissage_at') {
+                    $column['data_type'] = 'timestamp with time zone';
+                    $column['udt_name'] = 'timestamptz';
+                    $column['datetime_precision'] = 6;
+                }
+
+                return $column;
+            })->all(),
             JSON_THROW_ON_ERROR,
         ));
     }
@@ -386,7 +394,9 @@ SQL;
         if ($this->hasOldExhibitionDates($checkpoint)) {
             $this->projectRestoredExhibitionDates($checkpoint);
         }
-        $this->canonicalizeRestoredCustomPageSettings();
+        if (! hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            $this->canonicalizeRestoredCustomPageSettings();
+        }
     }
 
     private function canonicalizeRestoredCustomPageSettings(): void
@@ -461,23 +471,34 @@ SQL;
 
     private function pendingCountAgainstCheckpoint(PublicationCheckpoint $checkpoint): int
     {
-        $total = 0;
+        return array_sum($this->checkpointDifferencesByTable($checkpoint, 'public'))
+            + $this->rightsSelections->pendingCount($checkpoint);
+    }
 
+    /** @return array<string,int> */
+    private function checkpointDifferencesByTable(PublicationCheckpoint $checkpoint, string $schema): array
+    {
+        if (! in_array($schema, ['public', 'committed'], true)) {
+            throw new \InvalidArgumentException('Unsupported publication snapshot schema.');
+        }
+
+        $differences = [];
         foreach (PublicationSnapshot::TABLES as $table) {
             if ($table === 'exhibitions' && $this->hasOldExhibitionDates($checkpoint)) {
-                $total += $this->historicalExhibitionDifferences($checkpoint);
+                $differences[$table] = $this->historicalExhibitionDifferences($checkpoint, $schema);
 
                 continue;
             }
+
             $payload = $this->versionPayloadExpression($checkpoint, $table);
             $row = DB::selectOne(
-                "WITH target AS (SELECT (jsonb_populate_record(NULL::public.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?) SELECT COUNT(*)::int AS aggregate FROM public.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
+                "WITH target AS (SELECT (jsonb_populate_record(NULL::{$schema}.{$table}, {$payload})).* FROM publication_version_rows AS version_row WHERE version_row.publication_checkpoint_id = ? AND version_row.table_name = ?) SELECT COUNT(*)::int AS aggregate FROM {$schema}.{$table} AS working FULL OUTER JOIN target AS committed USING (id) WHERE ".PublicationSnapshot::ROW_DIFFERENCE_SQL,
                 [(int) $checkpoint->getKey(), $table],
             );
-            $total += (int) ($row->aggregate ?? 0);
+            $differences[$table] = (int) ($row->aggregate ?? 0);
         }
 
-        return $total + $this->rightsSelections->pendingCount($checkpoint);
+        return $differences;
     }
 
     /**
@@ -487,12 +508,16 @@ SQL;
      */
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
+        if (hash_equals((string) $checkpoint->getAttribute('schema_hash'), $this->schemaHash())) {
+            return 'version_row.payload';
+        }
+
         return match ($table) {
             // Historical snapshots have no individual Artwork override.
             // A missing override uses the Gallery's published defaults.
             'artworks' => '(('.($this->hasOldArtworkDates($checkpoint)
                 ? self::HISTORICAL_ARTWORK_DATE_PAYLOAD : 'version_row.payload')
-                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb)))",
+                .") || jsonb_build_object('artwork_information_override', COALESCE(version_row.payload->'artwork_information_override', 'null'::jsonb), 'description_enabled', COALESCE(version_row.payload->'description_enabled', 'true'::jsonb)))",
             'artwork_categories' => <<<'SQL'
 ((CASE WHEN jsonb_exists(version_row.payload, 'artwork_page_layout')
     THEN version_row.payload
@@ -550,7 +575,7 @@ SQL,
 (version_row.payload || jsonb_build_object(
     'configuration',
     CASE
-        WHEN COALESCE(version_row.payload->'configuration', '{}'::jsonb) ? 'enabled_gallery_ids'
+        WHEN jsonb_exists(COALESCE(version_row.payload->'configuration', '{}'::jsonb), 'enabled_gallery_ids')
             THEN version_row.payload->'configuration'
         ELSE jsonb_set(
             COALESCE(version_row.payload->'configuration', '{}'::jsonb),
@@ -571,8 +596,8 @@ SQL,
             // Admin confirmation is now a per-user preference, not published
             // site content. Preserve old immutable snapshots without the field.
             'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled')",
-            'exhibitions' => $this->hasOldExhibitionDates($checkpoint)
-                ? "(version_row.payload - 'date_text')" : 'version_row.payload',
+            'exhibitions' => self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD
+                .($this->hasOldExhibitionDates($checkpoint) ? " - 'date_text'" : ''),
             default => 'version_row.payload',
         };
     }
@@ -603,31 +628,38 @@ SQL,
             // A different schema hash alone is never sufficient: there
             // must be real evidence of at least one specifically supported
             // source-era transformation in this checkpoint's stored rows.
-            $knownCutover = DB::table('publication_version_rows')
+            $knownCutover = DB::table('publication_version_rows AS version_row')
                 ->where('publication_checkpoint_id', $id)
                 ->where(static function ($query): void {
                     $query->where(static function ($rows): void {
                         $rows->where('table_name', 'artworks')
-                            ->whereRaw("jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override')");
+                            ->whereRaw("(jsonb_exists_all(payload, ARRAY['work_year', 'work_date', 'date_precision']) OR NOT jsonb_exists(payload, 'artwork_information_override') OR NOT jsonb_exists(payload, 'description_enabled'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'exhibitions')
-                            ->whereRaw("jsonb_exists(payload, 'date_text')");
+                            ->whereRaw("(jsonb_exists(payload, 'date_text') OR ".self::HISTORICAL_EXHIBITION_OVERRIDES_MISSING.')');
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'artwork_categories')
-                            ->whereRaw("NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home')");
+                            ->whereRaw("(NOT jsonb_exists(payload, 'artwork_page_layout') OR NOT jsonb_exists(payload, 'artwork_information') OR jsonb_exists(payload, 'show_on_home'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'site_sections')
-                            ->whereRaw("NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate') OR (payload->>'type' = 'gallery' AND COALESCE(payload->>'template', '') = '')");
- 
+                            ->whereRaw("(NOT jsonb_exists(payload, 'meta_description') OR NOT jsonb_exists(payload, 'is_home') OR NOT jsonb_exists(payload, 'public_site_gate'))");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'media_variants')
                             ->whereRaw("jsonb_exists(payload, 'transform_profile')");
                     })->orWhere(static function ($rows): void {
                         $rows->where('table_name', 'public_content_settings')
-                            ->whereRaw("jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled')");
+                            ->whereRaw("(jsonb_exists(payload, 'pages_delete_without_confirmation') OR jsonb_exists(payload, 'pages_auto_publish') OR jsonb_exists(payload, 'navigation_hover_preview') OR jsonb_exists(payload, 'navigation_nesting_enabled'))");
                     });
                 })
                 ->exists();
+
+            // The final Vernissage migration changed only this column's
+            // PostgreSQL type. Its JSON payload and all other columns remain
+            // identical, so verify that exact predecessor schema fingerprint.
+            $knownCutover = $knownCutover || hash_equals(
+                (string) $checkpoint->getAttribute('schema_hash'),
+                $this->schemaHashForExhibitionColumn(true),
+            );
 
             if (! $knownCutover) {
                 return $this->compatibleHistoricalCheckpoints[$id] = false;
@@ -733,11 +765,12 @@ SQL,
     /** @return list<array{row_key:string,payload:array<string,mixed>}> */
     private function historicalExhibitionRows(PublicationCheckpoint $checkpoint): array
     {
-        $rows = DB::table('publication_version_rows')
+        $rows = DB::table('publication_version_rows AS version_row')
             ->where('publication_checkpoint_id', $checkpoint->getKey())
             ->where('table_name', 'exhibitions')
             ->orderByRaw('row_key::bigint')
-            ->get(['row_key', 'payload']);
+            ->selectRaw('row_key, '.self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD.' AS payload')
+            ->get();
 
         $result = [];
         foreach ($rows as $row) {
@@ -768,7 +801,7 @@ SQL,
     }
 
     /** Compare the canonical current rows against the immutable original shape. */
-    private function historicalExhibitionDifferences(PublicationCheckpoint $checkpoint): int
+    private function historicalExhibitionDifferences(PublicationCheckpoint $checkpoint, string $schema): int
     {
         $expected = [];
         foreach ($this->historicalExhibitionRows($checkpoint) as $row) {
@@ -786,7 +819,7 @@ SQL,
         }
 
         $current = [];
-        foreach (DB::select("SELECT id::text AS row_key, (to_jsonb(source) - 'created_at' - 'updated_at')::text AS payload FROM public.exhibitions AS source") as $row) {
+        foreach (DB::select("SELECT id::text AS row_key, (to_jsonb(source) - 'created_at' - 'updated_at')::text AS payload FROM {$schema}.exhibitions AS source") as $row) {
             $decoded = json_decode((string) $row->payload, true, 512, JSON_THROW_ON_ERROR);
             if (! is_array($decoded)) {
                 throw new \RuntimeException('Canonical Exhibition snapshot is not a JSON object.');
@@ -869,6 +902,14 @@ SQL, [$checkpointId]);
         }
 
         try {
+            // Extra rows are not part of the canonical hash sequence and
+            // must never be accepted as part of a restorable checkpoint.
+            if (DB::table('publication_version_rows')
+                ->where('publication_checkpoint_id', $checkpoint->getKey())
+                ->whereNotIn('table_name', PublicationSnapshot::TABLES)
+                ->exists()) {
+                return false;
+            }
             $hash = hash_init('sha256');
             foreach (PublicationSnapshot::TABLES as $table) {
                 hash_update($hash, "table:{$table}\n");

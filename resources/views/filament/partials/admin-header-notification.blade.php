@@ -19,28 +19,24 @@
 >
     <script type="application/json" data-admin-header-notification-initial>@json($initialNotifications)</script>
 
-    <span class="admin-header-notification__icon" aria-hidden="true">
-        <span data-admin-header-notification-icon="success" hidden>
-            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationSuccess->mini()" />
-        </span>
-        <span data-admin-header-notification-icon="warning" hidden>
-            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationWarning->mini()" />
-        </span>
-        <span data-admin-header-notification-icon="danger" hidden>
-            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationDanger->mini()" />
-        </span>
-        <span data-admin-header-notification-icon="info" hidden>
-            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationInfo->mini()" />
-        </span>
-    </span>
-
-    <div class="admin-header-notification__content">
-        <strong
+    <div class="admin-header-notification__content" data-admin-header-notification-content>
+        <span class="admin-header-notification__icon" aria-hidden="true">
+            <span data-admin-header-notification-icon="success" hidden>
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationSuccess->mini()" />
+            </span>
+            <span data-admin-header-notification-icon="warning" hidden>
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationWarning->mini()" />
+            </span>
+            <span data-admin-header-notification-icon="danger" hidden>
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationDanger->mini()" />
+            </span>
+            <span data-admin-header-notification-icon="info" hidden>
+                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::NotificationInfo->mini()" />
+            </span>
+        </span><strong
             class="admin-header-notification__title"
             data-admin-header-notification-title
-        ></strong>
-
-        <span
+        ></strong><span
             class="admin-header-notification__separator"
             data-admin-header-notification-separator
             hidden

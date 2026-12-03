@@ -20,7 +20,7 @@ This native extraction and the earlier regular-expression audit use different ed
 
 ## Historical complete import audit
 
-**Source:** `docs@ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027`. The [machine-readable audit](generated/app-source-audit.json) and [module import graph](generated/app-module-imports.mmd) describe that revision.
+**Source:** `docs@ca162bcd5e5bbaf50bc6bdb9c6bc01640269d027`. The [machine-readable audit](generated/app-source-audit.json) and [historical module import graph](https://github.com/Wiiii90/moeller-lars/blob/9cae29e7bc01b17877781331568f28942163dd6c/docs/architecture/generated/app-module-imports.mmd) describe that revision.
 
 | Source measurement | Recorded value |
 | --- | ---: |
@@ -35,7 +35,7 @@ This native extraction and the earlier regular-expression audit use different ed
 
 The original worker recorded reading all 248 PHP files through authenticated repository access and comparing them with the complete recursive Git tree. Each declared type was unique; each of the 900 imported application symbols resolved to one declaration. The audit includes file, fully qualified type, declaration kind and line, imports, explicitly declared public methods and separate raw `::class` references.
 
-The conservative independent scanner was not the native PHP tokenizer generator. Imports do not prove instantiation, service consumption, Laravel binding or method calls. The [20 class import diagrams](class-import-diagrams.md) provide per-module detail rather than one unreadable graph of all 248 types.
+The conservative independent scanner was not the native PHP tokenizer generator. Imports do not prove instantiation, service consumption, Laravel binding or method calls. The current [class import diagrams](class-import-diagrams.md) now derive from the native inventory; the historical 20-module diagrams remain in Git.
 
 ### Historical incremental source checks
 
@@ -68,15 +68,15 @@ These are declaration counts from the original audit, not service call frequenci
 
 ## Current maintenance and reproduction
 
-**Selected application source:** `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. A complete native extraction at this revision has not been performed by this Docs worker. The old graphs are outstanding maintenance work and must not be used as evidence of completion.
+**Selected application source:** `dev@9cae29e7bc01b17877781331568f28942163dd6c`. Operator native extraction on 2 December 2026 reported 295 PHP files/types, 29 models, 162 migrations and 801 structural relationships with zero skipped files. The revised import generator's native write/check both reported 1,181 resolved imports and 21 module diagrams with no unresolved application imports. The 22 regenerated files were published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. The 3 December candidate `dev@f7c84251b5d0cbc9ce9333a45af4cdf04095469b` contains one additional forward migration (163 total). The four changed application files retain the same declared types, line anchors and file-level imports. The symbol inventory path/count delta was reconciled directly against the complete Git tree; this is not a new native generator run.
 
 | Evidence | Maintained owner / method |
 | --- | --- |
 | Source symbols and structural edges | [Inventory](inventory.md), [inventory generator](../../scripts/generate-architecture-inventory.php), [relations generator](../../scripts/generate-architecture-relations.php) |
-| Module/class imports | [Class import diagrams](class-import-diagrams.md); the existing generator consumes the audit JSON, so refreshing diagrams from the old JSON alone would reproduce stale edges |
+| Module/class imports | [Class import diagrams](class-import-diagrams.md); the existing generator now consumes the native symbol inventory and writes both current class and aggregate module diagrams |
 | Explicit Eloquent methods | [Eloquent relationships](eloquent-relations.md), separate from physical SQL constraints |
 | Concrete Admin/Publication calls | [Call sites](admin-publication-calls.md); update source anchors when behavior changes |
 | Filament trait and action composition | [UI surfaces](ui-surfaces.md); dynamic registration requires separate evidence |
 | Physical SQL relationships | [Schema evolution and physical ER qualification](schema-evolution.md#physical-schema-and-er-qualification); not inferable from a PHP type graph |
 
-For an authorized isolated native documentation batch, use the existing inventory and relation generators against the exact selected application tree, review their output, then run their documented checks. Reconcile retained import-only artifacts with the same source or remove superseded duplicate artifacts after preserving unique evidence and checking inbound links. No current-source import graph may be certified by re-rendering an outdated input. No full tokenizer run, current aggregate, native checker, or installed SQL catalog is asserted here. Framework/vendor behavior, JSON references, Livewire events and PostgreSQL foreign keys require their respective verification methods.
+For an authorized isolated native documentation batch, use the existing inventory and relation generators against the exact selected application tree, review their output, then run their documented checks. Reconcile retained import-only artifacts with the same source or remove superseded duplicate artifacts after preserving unique evidence and checking inbound links. No current-source import graph may be certified by re-rendering an outdated input. The native tokenizer and structural relationship run above is actual operator evidence; current import aggregate contains 84 cross-module pairs and 983 imports (verified in the published graph). The installed catalog and affected Blog checks have since been reviewed in [schema evolution](schema-evolution.md#physical-schema-and-er-qualification); native diagram rendering remains unverified. Framework/vendor behavior, JSON references, Livewire events and PostgreSQL foreign keys require their respective verification methods.

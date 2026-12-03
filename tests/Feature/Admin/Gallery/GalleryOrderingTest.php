@@ -29,22 +29,33 @@ function galleryOrderState(): array
     return Artwork::query()->orderBy('id')->get(['id', 'artwork_category_id', 'position'])->toArray();
 }
 
-it('orders newly created Manual Gallery Artworks first and leaves older records in relative order', function (): void {
+it('applies the selected add placement without losing the relative order of existing Artworks', function (string $placement, string $mode, int $expectedIndex, string $expectedMode, ?int $position): void {
     $gallery = galleryFixtureCategory();
-    $first = galleryFixtureArtwork($gallery, ['position' => 0]);
-    $second = galleryFixtureArtwork($gallery, ['position' => 1]);
+    $gallery->update(['add_placement' => $placement, 'sort_mode' => $mode]);
+    $first = galleryFixtureArtwork($gallery, ['position' => 0, 'year' => 2020]);
+    $second = galleryFixtureArtwork($gallery, ['position' => 1, 'year' => 2025]);
+    $previous = GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery)->pluck('id')->all();
 
     $created = app(ArtworkDraftService::class)->create([
         'artwork_category_id' => $gallery->getKey(),
         'title' => 'Newest Gallery addition',
         'slug' => 'newest-gallery-addition',
-        'artwork_date' => null,
+        'year' => 2022,
+        ...($position === null ? [] : ['position' => $position]),
     ]);
 
-    expect(Artwork::query()->where('artwork_category_id', $gallery->getKey())
-        ->orderBy('position')->pluck('id')->all())
-        ->toBe([$created->getKey(), $first->getKey(), $second->getKey()]);
-});
+    $expected = $previous;
+    array_splice($expected, $expectedIndex, 0, [$created->id]);
+    expect(GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery->fresh())->pluck('id')->all())->toBe($expected)
+        ->and($gallery->fresh()->sort_mode)->toBe($expectedMode)
+        ->and($gallery->fresh()->add_placement)->toBe($placement);
+})->with([
+    'follow Manual' => ['follow', 'manual', 0, 'manual', null],
+    'follow newest by date' => ['follow', 'newest', 1, 'newest', null],
+    'always first overrides date sorting' => ['first', 'newest', 0, 'manual', null],
+    'always last overrides date sorting' => ['last', 'newest', 2, 'manual', null],
+    'explicit Position overrides automatic placement' => ['first', 'newest', 1, 'manual', 2],
+]);
 
 it('applies date sorting consistently without overwriting manual positions', function (): void {
     $gallery = galleryFixtureCategory();
@@ -90,26 +101,6 @@ it('persists native sort once while leaving Committed order unchanged and repeat
             ->and(AuditEvent::query()->count())->toBe($audits + 1)
             ->and(AdminNotification::query()->count())->toBe($notifications + 1);
     }
-});
-
-it('moves individual and selected artworks using the same stable one-slot ordering', function (): void {
-    $gallery = galleryFixtureCategory();
-    $artworks = collect(range(0, 3))->map(fn ($position) => galleryFixtureArtwork($gallery, ['position' => $position]));
-    [$a, $b, $c, $d] = $artworks->pluck('id')->all();
-    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id]);
-    $audits = AuditEvent::query()->count();
-
-    $editor->call('moveArtwork', $c, 'up')->assertHasNoErrors();
-    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$a, $c, $b, $d]);
-
-    $editor->set('selectedArtworkIds', [$c, $b])
-        ->call('moveSelectedArtworks', 'up')->assertHasNoErrors();
-    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
-        ->and(AuditEvent::query()->count())->toBe($audits + 2);
-
-    $editor->call('moveSelectedArtworks', 'up')->assertNotDispatched('admin-header-notification');
-    expect($gallery->artworks()->orderBy('position')->pluck('id')->all())->toBe([$c, $b, $a, $d])
-        ->and(AuditEvent::query()->count())->toBe($audits + 2);
 });
 
 it('ignores malformed, foreign and out-of-range native sort requests', function (): void {

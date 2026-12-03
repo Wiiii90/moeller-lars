@@ -137,6 +137,7 @@ final class ExhibitionDate
         return self::earliest($start) <= self::latest($end);
     }
 
+    /** @return 'current'|'unknown'|'upcoming'|'past' */
     public static function temporalState(?string $start, ?string $end, DateTimeInterface $now): string
     {
         if ($start === null) {

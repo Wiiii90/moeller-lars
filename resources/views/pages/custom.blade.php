@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $section->title.' · Lars Möller')
+@section('title', $section->title)
 @section('meta_description', $section->metaDescriptionOr($section->title.' · Lars Möller'))
 @section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath($siteNodeRoute->path($section)))
 

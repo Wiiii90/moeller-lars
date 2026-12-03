@@ -25,11 +25,11 @@ it('persists and removes the site icon once per real change', function (): void 
     expect((int) PublicContentSetting::general()->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
-    $component->call('removeFavicon')->assertDispatched('general-appearance-updated');
+    $component->set('data.favicon_media_asset_id', null)->assertDispatched('general-appearance-updated');
     expect(PublicContentSetting::general()->favicon_media_asset_id)->toBeNull()
         ->and($image->fresh())->not->toBeNull()->and(generalSettingsAuditCount())->toBe($before + 2)
         ->and(AdminNotification::query()->count())->toBe(2);
-    $component->call('removeFavicon')->assertNotDispatched('admin-header-notification');
+    $component->set('data.favicon_media_asset_id', null)->assertNotDispatched('admin-header-notification');
     expect(AdminNotification::query()->count())->toBe(2);
 });
 
@@ -43,10 +43,13 @@ it('preserves the selected icon when a replacement is unavailable or not an imag
         'sha256' => hash('sha256', 'rejected-icon'), 'state' => $kind === 'unavailable' ? 'quarantined' : 'available',
     ])->id;
     $before = generalSettingsAuditCount();
-    Livewire::test(General::class)->set('data.favicon_media_asset_id', $id)->assertHasErrors(['data.favicon_media_asset_id']);
+    $component = Livewire::test(General::class)->set('data.favicon_media_asset_id', $id);
     expect((int) PublicContentSetting::query()->findOrFail(1)->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before)
-        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0);
+        ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)
+        ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
+    expect(collect($component->effects['dispatches'] ?? [])->where('name', 'admin-header-notification')
+        ->pluck('params.notification.status')->all())->toBe(['danger']);
 })->with(['missing', 'video', 'unavailable']);
 
 require_once __DIR__.'/GeneralFixtures.php';

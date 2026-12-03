@@ -4,13 +4,14 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\CustomPageEditorialService;
-use App\Domain\Content\LayoutColumnWidths;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\CustomPageSetting;
 use Filament\Actions\Action;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -40,14 +41,14 @@ trait CustomPageWorkspaceComponentActions
 
     /** One native Livewire Sortable entry for every hierarchy level.
      * The destination group ID alone determines the new parent. */
-    private function placeSortedComponent(string $target, int $position, int|string|null $groupId): void
+    private function placeSortedComponent(string $componentId, int $position, int|string|null $groupId): void
     {
         if (! $this->componentReorderEnabled()) {
             return;
         }
         try {
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
+                $this->settings(), $componentId, $position, (string) ($groupId ?? 'root'),
             );
             $this->clearSelections();
             $this->reloadWorkspace();
@@ -60,9 +61,9 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    public function sortComponent(string $target, int $position, int|string|null $groupId = null): void
+    public function sortComponent(string $componentId, int $position, int|string|null $groupId = null): void
     {
-        $this->placeSortedComponent($target, $position, $groupId ?? 'root');
+        $this->placeSortedComponent($componentId, $position, $groupId ?? 'root');
     }
 
     public function moveSelected(string $direction): void
@@ -94,14 +95,17 @@ trait CustomPageWorkspaceComponentActions
 
     public function setComponentPublished(int $index, string $type, bool $published): void
     {
-        $block = $this->componentAt($index, $type);
-        $block['published'] = $published;
-        $changed = app(CustomPageEditorialService::class)->updateBlock($this->settings(), $index, $type, $block);
-        $this->loadComponentProjection();
+        try {
+            $block = $this->componentAt($index, $type);
+            $block['published'] = $published;
+            $changed = app(CustomPageEditorialService::class)->updateBlock($this->settings(), $index, $type, $block);
+        } catch (ValidationException $exception) {
+            $this->notifyComponentValidationFailure('Component publication unchanged', $exception);
+
+            return;
+        }
+        $this->reloadWorkspace(navigationChanged: $changed && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true));
         if ($changed) {
-            if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                $this->dispatch('refresh-sidebar');
-            }
             app(AdminNotifier::class)->notification(
                 $published ? 'Component published' : 'Component unpublished',
                 status: 'success',
@@ -125,20 +129,27 @@ trait CustomPageWorkspaceComponentActions
         if ($targets === []) {
             return;
         }
-        $changed = DB::transaction(function () use ($targets, $published): bool {
-            $changed = false;
-            foreach ($targets as $target) {
-                $block = $this->componentAt($target['index'], $target['type']);
-                if (CustomPageSetting::componentPublished($block) === $published) {
-                    continue;
+        try {
+            $changed = DB::transaction(function () use ($targets, $published): bool {
+                $changed = false;
+                foreach ($targets as $target) {
+                    $block = $this->componentAt($target['index'], $target['type']);
+                    if (CustomPageSetting::componentPublished($block) === $published) {
+                        continue;
+                    }
+                    $block['published'] = $published;
+                    $changed = app(CustomPageEditorialService::class)->updateBlock(
+                        $this->settings(), $target['index'], $target['type'], $block,
+                    ) || $changed;
                 }
-                $block['published'] = $published;
-                $changed = app(CustomPageEditorialService::class)->updateBlock(
-                    $this->settings(), $target['index'], $target['type'], $block,
-                ) || $changed;            }
 
-            return $changed;
-        });
+                return $changed;
+            });
+        } catch (ValidationException $exception) {
+            $this->notifyComponentValidationFailure('Selection publication unchanged', $exception);
+
+            return;
+        }
         $this->clearSelections();
         $this->reloadWorkspace(navigationChanged: $changed);
         if ($changed) {
@@ -154,6 +165,7 @@ trait CustomPageWorkspaceComponentActions
     {
         $action = Action::make('layoutCanvas')
             ->label('Layout')
+            ->disabled(fn (): bool => ! $this->hasLayoutComponents())
             ->modalHeading(__('Layout'))
             ->modalContent(fn () => view('filament.pages.partials.custom-page-layout-dialog'));
 
@@ -189,121 +201,23 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    public function focusStageComponent(int $index, string $type): void
-    {
-        try {
-            $block = $this->componentAt($index, $type);
-        } catch (ValidationException $exception) {
-            $this->stageValidationFailure('Component selection changed', $exception);
-            return;
-        }
-
-        $this->stageLayoutFocusedTarget = $index.':'.$type;
-        $this->stageSelectedLayoutId = $type === 'layout' ? (string) ($block['id'] ?? '') : null;
-        $this->refreshCustomStageLayoutForm();
-        $this->syncCustomPreviewFocus(forceRefresh: true);
-    }
-
     /** Canvas drag changes the canonical layout-area relationship, not table markup. */
-    public function sortStageComponent(string $target, int $position, int|string|null $groupId = null): void
+    public function sortStageComponent(string $componentId, int $position, int|string|null $groupId = null): void
     {
         try {
-            $selectedLayoutId = $this->stageSelectedLayoutId;
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $target, $position, (string) ($groupId ?? 'root'),
+                $this->settings(), $componentId, $position, (string) ($groupId ?? 'root'),
             );
             if (! $changed) {
                 return;
             }
 
-            // Index-based table targets must be cleared after reordering.
-            // A selected Layout, however, has a persistent ID: restore that
-            // inspector after refreshing rather than collapsing it on drop.
             $this->clearSelections();
             $this->reloadWorkspace();
-            if ($selectedLayoutId !== null && ($selected = $this->stageLayoutById($selectedLayoutId)) !== null) {
-                $this->stageSelectedLayoutId = $selectedLayoutId;
-                $this->stageLayoutFocusedTarget = $selected['index'].':layout';
-                $this->refreshCustomStageLayoutForm();
-            }
-
             app(AdminNotifier::class)->notification(title: 'Layout placement updated', status: 'success');
         } catch (ValidationException $exception) {
             $this->reloadWorkspace();
             $this->stageValidationFailure('Layout placement unchanged', $exception);
-        }
-    }
-
-    /** Immediate Layout edits share the same domain resize/validation owner as Edit. */
-    public function setStageLayoutProperty(string $field, mixed $value): void
-    {
-        if (! in_array($field, ['name', 'layout_mode', 'columns', 'rows'], true)
-            || $this->stageSelectedLayoutId === null) {
-            return;
-        }
-
-        $selected = $this->stageLayoutById($this->stageSelectedLayoutId);
-        if ($selected === null) {
-            $this->stageSelectedLayoutId = null;
-            $this->refreshCustomStageLayoutForm();
-
-            return;
-        }
-
-        $old = $selected['block'];
-        $name = $field === 'name' ? (string) $value : (string) ($old['name'] ?? '');
-        $columns = $field === 'columns' ? (int) $value : (int) $old['columns'];
-        $mode = $field === 'layout_mode' ? (string) $value : (string) ($old['layout_mode'] ?? 'rows');
-        $rows = $mode === 'columns' ? 1 : ($field === 'rows' ? (int) $value : (int) $old['rows']);
-        $widths = LayoutColumnWidths::resize(LayoutColumnWidths::forBlock($old), $columns);
-
-        try {
-            $updated = array_replace($old, CustomPageSetting::layoutBlock(
-                CustomPageSetting::componentPublished($old),
-                $columns, $rows, (string) ($old['gap'] ?? 'medium'),
-                $old, (string) ($old['column_layout'] ?? 'equal'), $mode,
-                $widths, $name,
-            ));
-            $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), $selected['index'], 'layout', $updated, $old,
-            );
-            $this->reloadWorkspace();
-            $this->refreshCustomStageLayoutForm();
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Layout updated', status: 'success');
-            }
-        } catch (ValidationException $exception) {
-            $this->refreshCustomStageLayoutForm();
-            $this->stageValidationFailure('Layout unchanged', $exception);
-        }
-    }
-
-    /** @param list<int> $widths */
-    public function setStageLayoutColumnWidths(array $widths): void
-    {
-        if ($this->stageSelectedLayoutId === null) {
-            return;
-        }
-        $selected = $this->stageLayoutById($this->stageSelectedLayoutId);
-        if ($selected === null) {
-            return;
-        }
-
-        $original = $selected['block'];
-        try {
-            $validated = LayoutColumnWidths::validated($widths, (int) $original['columns']);
-            $changed = app(CustomPageEditorialService::class)->updateBlock(
-                $this->settings(), $selected['index'], 'layout',
-                [...$original, 'column_widths' => $validated], $original,
-            );
-            $this->reloadWorkspace();
-            $this->refreshCustomStageLayoutForm();
-            if ($changed) {
-                app(AdminNotifier::class)->notification(title: 'Layout updated', status: 'success');
-            }
-        } catch (ValidationException $exception) {
-            $this->refreshCustomStageLayoutForm();
-            $this->stageValidationFailure('Layout unchanged', $exception);
         }
     }
 
@@ -330,20 +244,21 @@ trait CustomPageWorkspaceComponentActions
             $this->reloadWorkspace(navigationChanged: true);
             app(AdminNotifier::class)->notification(title: 'Component created', status: 'success');
         } catch (ValidationException $exception) {
-            $this->stageValidationFailure('Component was not created', $exception);
+            $this->stageValidationFailure('Component was not created', $exception, $this->customStageNewForm->getStatePath());
         }
     }
 
     public function setTableComponentLayout(int $index, string $type, string $destination): void
     {
         try {
-            $this->componentAt($index, $type);
+            $component = $this->componentAt($index, $type);
             if ($type === 'layout') {
                 throw ValidationException::withMessages([
                     'component' => 'Layouts must remain at the top level.',
                 ]);
             }
-            if ($destination !== '' && ! array_key_exists($destination, $this->layoutAreaOptions())) {
+            $destination = $destination === '' ? 'root' : $destination;
+            if (! array_key_exists($destination, $this->componentPlacementOptions())) {
                 throw ValidationException::withMessages([
                     'component' => 'Choose a valid Layout and Area.',
                 ]);
@@ -352,8 +267,8 @@ trait CustomPageWorkspaceComponentActions
             // and explicit parent/Area choices. Drop-down placement appends
             // to the chosen Area; the root value restores Full width.
             $changed = app(CustomPageEditorialService::class)->placeLayoutComponent(
-                $this->settings(), $index.':'.$type, PHP_INT_MAX,
-                $destination === '' ? 'root' : $destination,
+                $this->settings(), (string) $component['id'], PHP_INT_MAX,
+                $destination,
             );
             $this->reloadWorkspace();
             if ($changed) {
@@ -365,7 +280,21 @@ trait CustomPageWorkspaceComponentActions
         }
     }
 
-    private function stageValidationFailure(string $title, ValidationException $exception): void
+    private function stageValidationFailure(string $title, ValidationException $exception, ?string $statePath = null): void
+    {
+        if ($statePath !== null) {
+            foreach ($this->componentValidationErrors($exception, $statePath) as $field => $errors) {
+                foreach ($errors as $error) {
+                    if (! in_array($error, $this->getErrorBag()->get($field), true)) {
+                        $this->addError($field, $error);
+                    }
+                }
+            }
+        }
+        $this->notifyComponentValidationFailure($title, $exception);
+    }
+
+    private function notifyComponentValidationFailure(string $title, ValidationException $exception): void
     {
         $messages = array_merge(...array_values($exception->errors()));
         app(AdminNotifier::class)->notification(
@@ -375,24 +304,45 @@ trait CustomPageWorkspaceComponentActions
         );
     }
 
+    /** Filament's native form rules can fail before the action callback runs. */
+    protected function onValidationError(ValidationException $exception): void
+    {
+        parent::onValidationError($exception);
+
+        $title = match ($this->getMountedAction()?->getName()) {
+            'addComponent' => 'Component was not created',
+            'editComponent' => 'Component unchanged',
+            default => null,
+        };
+        if ($title !== null) {
+            $this->notifyComponentValidationFailure($title, $exception);
+        }
+    }
+
     public function addComponentAction(): Action
     {
         $action = Action::make('addComponent')
             ->label('Add component')
             ->fillForm(fn (array $arguments): array => [
                 'type' => ($arguments['initialType'] ?? null) === 'layout' ? 'layout' : 'text',
-                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) ? $arguments['layoutAreaId'] : null,
+                'layout_area_id' => is_string($arguments['layoutAreaId'] ?? null) && $arguments['layoutAreaId'] !== ''
+                    ? $arguments['layoutAreaId'] : 'root',
                 'layout_divider_before' => 'none',
                 'publication_state' => app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::CUSTOM_PAGE)
                     ? 'published' : 'unpublished',
                 'media_asset_id' => null,
+                ...CustomPageSetting::emptySpaceDimensions([]),
             ])
             ->schema($this->componentEditorSchema())
             ->modalHeading(__('Add component'))
             ->action(function (array $data): void {
-                app(CustomPageEditorialService::class)->addBlock(
-                    $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
-                );
+                try {
+                    app(CustomPageEditorialService::class)->addBlock(
+                        $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
+                    );
+                } catch (ValidationException $exception) {
+                    $this->throwComponentDialogValidation('Component was not created', $exception);
+                }
 
                 $this->clearSelections();
                 $this->reloadWorkspace(navigationChanged: true);
@@ -453,7 +403,7 @@ trait CustomPageWorkspaceComponentActions
                             $this->editingComponentOriginal,
                         );
                     } catch (ValidationException $exception) {
-                        $this->throwComponentEditValidation($exception);
+                        $this->throwComponentDialogValidation('Component unchanged', $exception);
                     }
                     $this->editingComponentOriginal = $this->settings()->components()[$index];
                     if (! $changed) {
@@ -485,7 +435,7 @@ trait CustomPageWorkspaceComponentActions
                         $this->componentPlacement($data),
                     );
                 } catch (ValidationException $exception) {
-                    $this->throwComponentEditValidation($exception);
+                    $this->throwComponentDialogValidation('Component unchanged', $exception);
                 }
                 $this->editingComponentOriginal = $this->settings()->components()[$index];
 
@@ -536,7 +486,7 @@ trait CustomPageWorkspaceComponentActions
                 $this->settings(), $index, 'contact', $payload, $this->editingComponentOriginal,
             );
         } catch (ValidationException $exception) {
-            $this->throwComponentEditValidation($exception);
+            $this->throwComponentDialogValidation('Component unchanged', $exception);
         }
         $this->editingComponentOriginal = $this->componentAt($index, 'contact');
         if (! $changed) {
@@ -547,14 +497,26 @@ trait CustomPageWorkspaceComponentActions
         app(AdminNotifier::class)->notification(title: 'Component saved', status: 'success');
     }
 
-    private function throwComponentEditValidation(ValidationException $exception): never
+    private function throwComponentDialogValidation(string $title, ValidationException $exception): never
     {
-        $path = $this->getMountedActionSchema()->getStatePath();
+        $this->notifyComponentValidationFailure($title, $exception);
+
+        throw ValidationException::withMessages(
+            $this->componentValidationErrors($exception, $this->getMountedActionSchema()->getStatePath()),
+        );
+    }
+
+    /** @return array<string, list<string>> */
+    private function componentValidationErrors(ValidationException $exception, string $statePath): array
+    {
         $errors = [];
         foreach ($exception->errors() as $field => $messages) {
-            $errors[$path.'.'.($field === 'component' ? 'type' : $field)] = $messages;
+            $path = str_starts_with($field, $statePath.'.')
+                ? $field : $statePath.'.'.($field === 'component' ? 'type' : $field);
+            $errors[$path] = $messages;
         }
-        throw ValidationException::withMessages($errors);
+
+        return $errors;
     }
 
     /** @param array<string,mixed> $target */
@@ -633,7 +595,12 @@ trait CustomPageWorkspaceComponentActions
             'Change type?',
             $description,
             'Change type',
-            condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments),
+            condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments)
+                || ($this->actionComponentTarget($arguments)[1] !== $this->actionTargetComponentType($arguments)
+                    && $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== []),
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -644,7 +611,16 @@ trait CustomPageWorkspaceComponentActions
             ->color('danger')
             ->action(function (array $arguments): void {
                 [$index, $type] = $this->actionComponentTarget($arguments);
-                app(CustomPageEditorialService::class)->deleteBlock($this->settings(), $index, $type);
+                try {
+                    $changed = app(CustomPageEditorialService::class)->deleteBlock($this->settings(), $index, $type);
+                } catch (ValidationException $exception) {
+                    $this->notifyComponentValidationFailure('Component not deleted', $exception);
+
+                    return;
+                }
+                if (! $changed) {
+                    return;
+                }
                 $this->clearSelections();
                 $this->reloadWorkspace(navigationChanged: true);
                 app(AdminNotifier::class)->notification(
@@ -656,9 +632,14 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete component?',
+            'The component will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
-            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
+            condition: fn (array $arguments): bool => ! $this->customPageDeleteWithoutConfirmation()
+                || $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== [],
+            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
+                $this->componentDeleteTarget($arguments),
+            ]),
         );
     }
 
@@ -672,7 +653,13 @@ trait CustomPageWorkspaceComponentActions
                 if ($parents === []) {
                     return;
                 }
-                $changed = app(CustomPageEditorialService::class)->deleteBlocks($this->settings(), $parents);
+                try {
+                    $changed = app(CustomPageEditorialService::class)->deleteBlocks($this->settings(), $parents);
+                } catch (ValidationException $exception) {
+                    $this->notifyComponentValidationFailure('Selection not deleted', $exception);
+
+                    return;
+                }
                 if (! $changed) {
                     return;
                 }
@@ -689,10 +676,67 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete items?',
+            'The selected components will be removed from Working.',
             submitLabel: 'Delete',
             danger: true,
-            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation(),
+            condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation()
+                || $this->componentDeleteImpactGroups($this->selectedComponentTargetData()) !== [],
+            content: fn (): ?View => $this->componentDeleteImpactView($this->selectedComponentTargetData()),
         );
+    }
+
+    /** @return array{index:int,type:string} */
+    private function componentDeleteTarget(array $arguments): array
+    {
+        [$index, $type] = $this->actionComponentTarget($arguments);
+
+        return ['index' => $index, 'type' => $type];
+    }
+
+    /** @param list<array{index:int,type:string}> $targets
+     * @return list<array{parent:string,children:list<array{label:string,type:string}>}>
+     */
+    private function componentDeleteImpactGroups(array $targets): array
+    {
+        $settings = $this->settings();
+        $service = app(CustomPageComponentPageService::class);
+        $children = [];
+
+        foreach ($targets as $target) {
+            if (! in_array($target['type'], CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                continue;
+            }
+
+            $block = $this->componentAt($target['index'], $target['type'], $settings);
+            $page = $service->resolve($settings, $block, required: false);
+            if ($page === null) {
+                continue;
+            }
+
+            $children[(int) $page->getKey()] = [
+                'label' => trim((string) ($page->getAttribute('navigation_label') ?: $page->getAttribute('title'))),
+                'type' => self::COMPONENT_LABELS[$target['type']],
+            ];
+        }
+
+        if ($children === []) {
+            return [];
+        }
+
+        $parent = $settings->siteSection;
+
+        return [[
+            'parent' => trim((string) ($parent->getAttribute('navigation_label') ?: $parent->getAttribute('title'))),
+            'children' => array_values($children),
+        ]];
+    }
+
+    /** @param list<array{index:int,type:string}> $targets */
+    private function componentDeleteImpactView(array $targets): ?View
+    {
+        $groups = $this->componentDeleteImpactGroups($targets);
+
+        return $groups === [] ? null : view('filament.pages.partials.delete-children-dialog', ['groups' => $groups]);
     }
 
     /** @return list<array{index:int,type:string}> */
@@ -734,9 +778,9 @@ trait CustomPageWorkspaceComponentActions
      *
      * @return array<string, mixed>
      */
-    private function componentAt(int $index, string $expectedType): array
+    private function componentAt(int $index, string $expectedType, ?CustomPageSetting $settings = null): array
     {
-        $block = $this->settings()->components()[$index] ?? null;
+        $block = ($settings ?? $this->settings())->components()[$index] ?? null;
         if (! is_array($block) || ($block['type'] ?? null) !== $expectedType) {
             throw ValidationException::withMessages([
                 'component' => 'This component changed. Reload the workspace and try again.',

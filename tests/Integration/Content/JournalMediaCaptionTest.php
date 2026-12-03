@@ -2,6 +2,7 @@
 
 use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
@@ -39,6 +40,11 @@ it('keeps authored image credits visible when Blog copyright captions are suppre
     $blogCaption = $renderer->render($usage, includeInheritedCopyright: false, includeCopyrightNotice: false)->toHtml();
     expect($blogCaption)->toContain('Photograph by Studio')
         ->not->toContain('Inherited studio copyright');
+
+    $hiddenCaption = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($hiddenCaption)->not->toContain('<figcaption>', 'Photograph by Studio', 'Inherited studio copyright')
+        ->toContain('alt="An authored image"', 'data-viewer-alt="An authored image"');
+    expect($asset->fresh()->credit)->toBe('Photograph by Studio');
 
     $regularCaption = $renderer->render($usage)->toHtml();
     expect($regularCaption)->toContain('Photograph by Studio')
@@ -117,6 +123,10 @@ it('respects per-media video playback controls while keeping the existing defaul
 
     $usage->setAttribute('video_controls_enabled', true);
     expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    $address = e(route('media.original', ['mediaAsset' => $asset]));
+    $html = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
+    expect($html)->toContain('src="'.$address.'"', 'data-viewer-src="'.$address.'"', 'aria-label="Studio motion"')
+        ->not->toContain('<figcaption>');
 });
 
 it('renders one public caption below the correct repeated Rich Text image without losing placement', function (): void {
@@ -139,5 +149,34 @@ it('renders one public caption below the correct repeated Rich Text image withou
         ->toContain('rich-text__image--center')
         ->toContain('Studio &amp; archive')
         ->not->toContain('<script');
+    // Both repeated occurrences reserve the canonical thumbnail dimensions.
+    preg_match_all('/<img\\b[^>]*>/i', $html, $images);
+    foreach ($images[0] as $image) {
+        expect($image)->toContain('width="2"', 'height="2"');
+    }
     expect($html)->toMatch('/<img[^>]+><span class="rich-text__image-caption">Studio &amp; archive<\/span><\/span>/');
+});
+
+it('reserves the validated media dimensions before decoding without introducing inline style attributes', function (): void {
+    [$asset, $usage] = journalImageUsage();
+    $renderer = app(JournalMediaRenderer::class);
+    $variant = $asset->variants()->sole();
+    $size = $variant->width.'x'.$variant->height;
+    $nonce = 'synthetic-request-nonce';
+    request()->attributes->set(SecurityHeaders::STYLE_NONCE_ATTRIBUTE, $nonce);
+    try {
+        $first = $renderer->render($usage)->toHtml();
+        $second = $renderer->render($usage)->toHtml();
+        $uncaptioned = $renderer->render($usage, showCaption: false)->toHtml();
+        expect($first)->toContain('data-journal-media-size="'.$size.'"', 'width="'.$variant->width.'"', 'height="'.$variant->height.'"')
+            ->not->toContain(' style=');
+        expect($second)->toBe($first);
+        expect($uncaptioned)->not->toContain('data-journal-media-size=', '<figcaption>');
+        $styles = view()->yieldPushContent('public-component-styles');
+        expect(substr_count($styles, '[data-journal-media-size="'.$size.'"]'))->toBe(1)
+            ->and($styles)->toContain('nonce="'.$nonce.'"', '--journal-media-natural-width:'.$variant->width.'px');
+    } finally {
+        request()->attributes->remove(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
+        view()->flushState();
+    }
 });

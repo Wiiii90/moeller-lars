@@ -3,8 +3,8 @@
 namespace App\Domain\Artwork;
 
 use App\Domain\Admin\AdminAuditService;
-use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\GalleryHeroConfigurationService;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Content\SiteSectionType;
 use App\Models\Artwork;
@@ -38,7 +38,7 @@ final class GalleryEditorialService
                 'type' => SiteSectionType::Gallery->value,
                 'template' => GalleryTemplate::Standard->value,
                 'title' => (string) $gallery->getAttribute('name'),
-                'navigation_label' => (string) $gallery->getAttribute('name'),
+                'navigation_label' => SiteSection::defaultNavigationLabel((string) $gallery->getAttribute('name')),
                 'slug' => (string) $gallery->getAttribute('slug'),
                 'state' => 'hidden',
                 'position' => $this->nextSectionPosition($parentSectionId),
@@ -66,7 +66,13 @@ final class GalleryEditorialService
                 ? GalleryPresentation::orderArtworks($fresh->artworks()->getQuery(), $fresh)
                     ->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all()
                 : null;
-            $fresh->fill($validated);
+            $updates = $validated;
+            $storedInformation = $fresh->getAttribute('artwork_information');
+            if (isset($updates['artwork_information']) && is_array($storedInformation)
+                && $updates['artwork_information'] === ArtworkInformation::gallery($fresh)) {
+                unset($updates['artwork_information']);
+            }
+            $fresh->fill($updates);
 
             if (! $fresh->isDirty()) {
                 return $fresh;
@@ -98,7 +104,7 @@ final class GalleryEditorialService
                     $section->setAttribute('title', (string) $fresh->getAttribute('name'));
                     $navigationLabel = $section->getAttribute('navigation_label');
                     if ($navigationLabel === null || $navigationLabel === $oldName) {
-                        $section->setAttribute('navigation_label', (string) $fresh->getAttribute('name'));
+                        $section->setAttribute('navigation_label', SiteSection::defaultNavigationLabel((string) $fresh->getAttribute('name')));
                     }
                     if ($section->isDirty()) {
                         $section->save();
@@ -346,9 +352,9 @@ final class GalleryEditorialService
     }
 
     /**
-     * @param list<int> $orderedIds
-     * @param list<int> $beforeOrder
-     * @param Collection<int, Artwork>|null $lockedArtworks
+     * @param  list<int>  $orderedIds
+     * @param  list<int>  $beforeOrder
+     * @param  Collection<int, Artwork>|null  $lockedArtworks
      */
     private function writePositions(ArtworkCategory $gallery, array $orderedIds, array $beforeOrder, $actor, ?Collection $lockedArtworks = null): void
     {

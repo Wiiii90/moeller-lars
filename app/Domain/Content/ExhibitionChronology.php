@@ -10,15 +10,21 @@ use Illuminate\Database\Eloquent\Collection;
 final class ExhibitionChronology
 {
     /** @param Collection<int, Exhibition> $entries
-     *  @return Collection<int, Exhibition>
+     * @return Collection<int, Exhibition>
      */
     public static function order(Collection $entries, ?DateTimeInterface $today = null): Collection
     {
         $today ??= now();
 
-        return $entries->sort(static function (Exhibition $left, Exhibition $right) use ($today): int {
-            [$leftGroup, $leftDate, $direction] = self::key($left, $today);
-            [$rightGroup, $rightDate] = self::key($right, $today);
+        $keys = [];
+        foreach ($entries as $entry) {
+            // Object identity also distinguishes unsaved Preview entries.
+            $keys[spl_object_id($entry)] = self::key($entry, $today);
+        }
+
+        return $entries->sort(static function (Exhibition $left, Exhibition $right) use ($keys): int {
+            [$leftGroup, $leftDate, $direction] = $keys[spl_object_id($left)];
+            [$rightGroup, $rightDate] = $keys[spl_object_id($right)];
 
             $group = $leftGroup <=> $rightGroup;
             if ($group !== 0) {

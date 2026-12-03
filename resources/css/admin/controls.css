@@ -204,6 +204,7 @@
     .fi-dropdown-list,
     .fi-select-input-dropdown,
     .fi-select-input-options-ctn,
+    .admin-catalog-combo__options,
     .fi-fo-color-picker-panel,
     .fi-fo-date-time-picker-panel,
     .fi-fo-rich-editor-floating-toolbar,
@@ -220,6 +221,7 @@
     .fi-dropdown-list,
     .fi-select-input-dropdown,
     .fi-select-input-options-ctn,
+    .admin-catalog-combo__options,
     .fi-fo-color-picker-panel,
     .fi-fo-date-time-picker-panel,
     .fi-fo-rich-editor-floating-toolbar,
@@ -238,6 +240,9 @@
  * the list outside the immediate field wrapper. */
 .fi-select-input-dropdown {
     overflow: hidden;
+}
+
+:is(.fi-select-input-dropdown, .admin-catalog-combo__options) {
     border: 1px solid var(--admin-line-strong) !important;
     border-radius: var(--admin-overlay-corner-radius) !important;
     background: var(--admin-control-popup-surface) !important;
@@ -268,16 +273,17 @@
     opacity: 1;
 }
 
-.fi-select-input-options-ctn {
+:is(.fi-select-input-options-ctn, .admin-catalog-combo__options) {
     padding: var(--admin-select-option-inset) 0 !important;
 }
 
 .fi-select-input-option,
-.fi-select-input-option-group-header {
+.fi-select-input-option-group-header,
+.admin-catalog-combo__option {
     border-radius: 0 !important;
 }
 
-.fi-select-input-option {
+:is(.fi-select-input-option, .admin-catalog-combo__option) {
     box-sizing: border-box;
     /* Filament options can have width: 100%; subtract both margins so the
      * selected/hover surface never touches either popup edge. */
@@ -290,7 +296,7 @@
     line-height: 1.2;
 }
 
-.fi-select-input-option:is(:hover, :focus-visible, .fi-selected, [aria-selected="true"]) {
+:is(.fi-select-input-option, .admin-catalog-combo__option):is(:hover, :focus-visible, .fi-selected, .is-highlighted, [aria-selected="true"]) {
     background: var(--admin-select-selected-background) !important;
     outline: 0;
 }
@@ -312,7 +318,7 @@
     text-transform: uppercase;
 }
 
-.fi-select-input-empty {
+:is(.fi-select-input-empty, .admin-catalog-combo__empty) {
     padding: .7rem .5rem !important;
     color: var(--admin-muted) !important;
     font-size: var(--admin-control-value-size) !important;
@@ -658,6 +664,8 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 /* Global angle field: a compact numeric input with a ColorPicker-like dial popup.
  * The picker is teleported to the root so the scrollable Stage cannot clip it. */
 .admin-angle-control {
+    flex: 1 1 0;
+    width: 100%;
     min-width: 0;
 }
 
@@ -843,14 +851,15 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     color: var(--admin-text);
     font-size: .77rem;
 }
+.admin-partial-date__header,
 .admin-partial-date__modes,
-.admin-partial-date__navigation,
-.admin-partial-date__footer {
+.admin-partial-date__navigation {
     display: flex;
     align-items: center;
     gap: .3rem;
 }
-.admin-partial-date__modes { margin-bottom: .6rem; }
+.admin-partial-date__header { margin-bottom: .6rem; }
+.admin-partial-date__modes { flex: 1; min-width: 0; }
 .admin-partial-date__modes > button {
     flex: 1;
     padding: .4rem .15rem;
@@ -905,16 +914,9 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 }
 .admin-partial-date__weekday { color: var(--admin-muted); text-align: center; font-size: .66rem; }
 .admin-partial-date__calendar > button:disabled { cursor: default; }
-.admin-partial-date__footer {
-    justify-content: flex-end;
-    margin-top: .55rem;
-    padding-top: .4rem;
-    border-top: 1px solid var(--admin-line);
-}
-.admin-partial-date__footer > button { color: var(--admin-muted); padding: .2rem; }
 
-/* Date and date/time share one popover and calendar; time controls exist only
-   for exact timestamp fields and inherit the admin regional time preference. */
+/* Date and date/time share one popover and calendar; opening fields can
+   also store a date-free clock time and inherit the regional time preference. */
 .admin-partial-date__time {
     display: flex;
     align-items: center;
@@ -925,7 +927,14 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     border-top: 1px solid var(--admin-line);
 }
 .admin-partial-date__time-label { margin-inline-end: auto; color: var(--admin-muted); }
-.admin-partial-date__time-input { display: flex; min-width: 0; }
+.admin-partial-date__time-input {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+    line-height: 1.2;
+}
+.admin-partial-date__time-input > span { flex: none; }
 .admin-partial-date__time-input input {
     width: 3.2rem;
     min-width: 0;
@@ -941,14 +950,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     background: var(--admin-control-popover-surface);
     color: var(--admin-text);
 }
-.admin-partial-date__apply {
-    margin-inline-start: .4rem;
-    padding: .4rem .5rem;
-    background: var(--admin-subtle);
-    color: var(--admin-text);
-    font-weight: 600;
-}
-.admin-partial-date__apply:disabled { opacity: .4; cursor: default; }
 
 /* AdminPanelControl owns this frame and its internal rhythm. Panels use
  * the same flat square geometry in the Stage and Settings/Edit dialogs. */
@@ -1279,31 +1280,19 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     position: fixed;
     z-index: 10070;
     box-sizing: border-box;
-    max-height: 15rem;
+    max-height: min(15rem, calc(100dvh - 16px));
     overflow-y: auto;
-    border: 1px solid var(--admin-line-strong);
-    border-radius: var(--admin-overlay-corner-radius);
-    background: var(--admin-control-popover-surface);
-    box-shadow: var(--admin-overlay-shadow, 0 4px 15px rgba(0, 0, 0, .12));
-    padding: .18rem 0;
 }
 .admin-catalog-combo__option {
-    box-sizing: border-box;
     display: block;
-    width: 100%;
-    padding: .4rem .55rem;
     border: 0;
-    border-radius: 0;
     background: transparent;
-    color: var(--admin-text);
-    font-size: var(--admin-control-value-size);
     text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
 }
-.admin-catalog-combo__option:hover,
-.admin-catalog-combo__option:focus-visible,
-.admin-catalog-combo__option[aria-selected="true"] { background: var(--admin-subtle); }
-.admin-catalog-combo__empty { padding: .45rem .55rem; color: var(--admin-muted); font-size: .73rem; }
 /* Canonical full-width field + trailing checkbox row. The panel body owns a
    SINGLE column of these rows, and every row reserves only the checkbox's
    intrinsic width. No nested half-width input labels or grid spans. */
@@ -1317,17 +1306,19 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     min-width: 0;
 }
 .admin-option-panel__trailing-checkbox-row :is(.fi-fo-field, .admin-control-field) { min-width: 0; }
-.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(.fi-checkbox-input) {
-    display: flex;
-    /* Filament places the checkbox first in the DOM. In this specific
-       trailing-control variant the requested visual order is Hide [x]. */
-    flex-direction: row-reverse;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .35rem;
+/* Keep the canonical Boolean grid; reverse its two explicit tracks rather
+ * than competing with the shared display:grid rule. */
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label:has(> .fi-checkbox-input) {
+    grid-template-columns: minmax(0, 1fr) max-content;
     white-space: nowrap;
 }
-.admin-option-panel__trailing-checkbox-row .fi-fo-field-label-content {
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-checkbox-input {
+    grid-column: 2;
+    grid-row: 1;
+}
+.admin-option-panel__trailing-checkbox-row .fi-fo-field-label > .fi-fo-field-label-content {
+    grid-column: 1;
+    grid-row: 1;
     white-space: nowrap;
 }
 

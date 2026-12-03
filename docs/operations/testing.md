@@ -56,7 +56,7 @@ These provision isolated PostgreSQL-17/tmpfs instances and verified paths. The p
 
 ## Consolidated exact-candidate campaign
 
-Source reviewed at `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` (2 December 2026). [tests/README.md](../../tests/README.md) defines preparation and the supported runner interface. The full campaign is Windows-host PowerShell (the Public Session runner requires Windows), in an explicitly approved isolated `dev` or `testing` checkout at the exact full SHA. Prepare the locked dependencies and browser binaries only after authorized trusted audit/lock resolution. Do not create root .env or .env.testing, reset an unrelated dirty checkout, use the persistent Preview database, or bypass a guard.
+Source reviewed at `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` and corrective runner integration `dev@3aa227d236f2191211e565a6fce1535f3ada3987` (2 December 2026). [tests/README.md](../../tests/README.md) defines preparation and the supported runner interface. The full campaign is Windows-host PowerShell (the Public Session runner requires Windows), in an explicitly approved isolated `dev` or `testing` checkout at the exact full SHA. Prepare the locked dependencies and browser binaries only after authorized trusted audit/lock resolution. Do not create root .env or .env.testing, reset an unrelated dirty checkout, use the persistent Preview database, or bypass a guard.
 
 ```powershell
 & .\tests\Support\RunQualificationCampaign.ps1 -Candidate <approved-full-SHA> -Scope Full
@@ -66,6 +66,7 @@ This is the single coordinated execution interface, not authorization to launch 
 
 | Stage family | Scope and dependencies |
 | --- | --- |
+| PHP runner argument regression | Pure PowerShell test of the actual typed argument builder and invocation with stubs; failure blocks the shared isolated PHP/Browser runner stages. |
 | Locked security audits | Both PHP and JavaScript including dev/build dependencies; failure or registry unavailability blocks dependency-executing stages. |
 | Frontend and media base | JavaScript tests, production build and canonical manifest/output evidence; separately build the canonical Docker PHP/media base. |
 | PHP and physical Schema | Unit, Integration excluding dedicated concurrency, Migration, Schema, Feature, Publication concurrency and PHPStan on the base, each isolated; strict warnings/empty/skipped/risky/incomplete gates for Pest. |
@@ -74,6 +75,8 @@ This is the single coordinated execution interface, not authorization to launch 
 | Source-only documentation | Links, route manifest and eight native architecture generator checks: inventory, relations, eloquent, import-diagrams, call-graph, lifecycles, ui-surfaces and working-operations. These run independently of dependency audit/database outcomes, use --check only and expose stale artifacts; Docs must reconcile and regenerate useful outputs before final freeze. Actual diagram render review remains separate. |
 
 The [campaign implementation](../../tests/Support/RunQualificationCampaign.ps1) creates an owned `artifacts/qualification/campaign-<id>` evidence directory. Retain the manifest (exact candidate, start/finish, per-stage status/exit, lock hashes), source/frontend evidence, both audit logs, fresh structured Pest XML and Playwright JSON, profiling data, and positive isolated-runtime cleanup evidence. Schema success requires the full `postgresql-catalog.json` copied before teardown; preserve it with actual PostgreSQL version, applied migration state, isolation/identity evidence and source SHA for Docs-3. A green summary or logical Eloquent graph does not establish physical relationships. A missing required report or cleanup marker fails its stage; distinguish blocked stages from executed failures and skips. The audit-failure manifest records the blocking reason; stages not executed after that failure are not passes. Never retain credentials, private artist data or broad dumps in Git.
+
+**Native corrective follow-up:** the original [campaign at 997f7af4](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7352223527) passed 21/32 stages, with four ordinary PHP suites blocked by scalar argument handling. The corrected shared runner uses typed arrays, the pure argument regression, a narrow disposable Pest mutation cache mount, bounded progress and retained exception diagnostics. Its native results remain pending. A separately approved targeted follow-up may use the existing isolated runner for selected suites/projects and preserve earlier exact-source evidence, with the candidate/source and frontend output checks, strict flags, fresh structured results and owned cleanup. A selected run is not a Full campaign; review affected dependencies and report retained versus fresh evidence separately.
 
 The campaign is not the main-only coverage measurement, real production-image smoke, ingress/SMTP/Matomo check, representative artist-state recovery or actual device/editorial acceptance. See [Release](release.md) and [Runtime](../architecture/application-runtime-boundaries.md). No runtime stage or native Docs check was run by this review.
 
