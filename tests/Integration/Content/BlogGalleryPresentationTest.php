@@ -195,12 +195,17 @@ it('commits bodyless Blog entries for both owners while still requiring ready me
     expect($ordinary->fresh()->getAttributes())->toBe($before)
         ->and($auditIds())->toBe($beforeAudits);
     $thumbnail->update(['state' => 'available']);
+    $ordinary = $editor->schedule($ordinary, now()->addDay());
+    expect($ordinary->body)->toBeNull()
+        ->and($ordinary->state)->toBe('scheduled')
+        ->and($ordinary->scheduled_at)->not->toBeNull();
 
     foreach ([$local, $ordinary] as $entry) {
         $published = $editor->publish($entry);
         expect($published->body)->toBeNull()
             ->and($published->state)->toBe('published')
-            ->and($published->published_at)->not->toBeNull();
+            ->and($published->published_at)->not->toBeNull()
+            ->and($published->scheduled_at)->toBeNull();
     }
     expect(app(PublicationService::class)->commit($actor))->not->toBeNull();
     foreach ([$local, $ordinary] as $entry) {

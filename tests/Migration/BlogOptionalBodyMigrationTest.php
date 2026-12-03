@@ -10,9 +10,9 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-it('updates both Blog publication checks without changing existing snapshots and refuses destructive rollback', function (): void {
+it('updates both Blog publication-state constraints without changing existing snapshots and refuses destructive rollback', function (): void {
     // All DDL and data changes are inside the isolated migration test transaction.
-    $migration = require database_path('migrations/2026_12_03_000001_allow_published_blog_without_body.php');
+    $migration = require database_path('migrations/2026_12_03_000001_allow_optional_blog_body.php');
     $migration->down();
 
     $actor = User::factory()->admin()->create();
@@ -26,6 +26,11 @@ it('updates both Blog publication checks without changing existing snapshots and
         'title' => 'Retained post',
         'body' => 'Authored text',
     ]));
+    $scheduled = $editor->schedule($editor->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Scheduled retained post',
+        'body' => 'Scheduled text',
+    ]), now()->addDay());
     $publication = app(PublicationService::class);
     $versions = app(PublicationVersionService::class);
     $checkpoint = $publication->commit($actor, 'Before optional Blog body');
@@ -41,6 +46,9 @@ it('updates both Blog publication checks without changing existing snapshots and
         expect(fn () => DB::transaction(fn () => DB::table($schema.'.blog_posts')
             ->where('id', $entry->id)->update(['body' => null])))
             ->toThrow(QueryException::class, 'blog_posts_published_check');
+        expect(fn () => DB::transaction(fn () => DB::table($schema.'.blog_posts')
+            ->where('id', $scheduled->id)->update(['body' => null])))
+            ->toThrow(QueryException::class, 'blog_posts_scheduled_check');
     }
 
     $migration->up();
@@ -70,9 +78,23 @@ it('updates both Blog publication checks without changing existing snapshots and
             expect(fn () => DB::transaction(fn () => $row()->update($invalid)))
                 ->toThrow(QueryException::class, $constraint);
         }
-        expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'published bodyless posts exist in '.$schema);
+        expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'published or scheduled bodyless posts exist in '.$schema);
         expect($row()->value('body'))->toBe('   ');
         $row()->update(['body' => 'Authored text']);
+
+        $scheduledRow = static fn () => DB::table($schema.'.blog_posts')->where('id', $scheduled->id);
+        expect($scheduledRow()->update(['body' => null]))->toBe(1)
+            ->and($scheduledRow()->value('body'))->toBeNull();
+        foreach ([
+            ['title' => ' '],
+            ['scheduled_at' => null],
+        ] as $invalid) {
+            expect(fn () => DB::transaction(fn () => $scheduledRow()->update($invalid)))
+                ->toThrow(QueryException::class, 'blog_posts_scheduled_check');
+        }
+        expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'published or scheduled bodyless posts exist in '.$schema);
+        expect($scheduledRow()->value('body'))->toBeNull();
+        $scheduledRow()->update(['body' => 'Scheduled text']);
     }
 
     // Rollback is possible while both current copies and immutable history
@@ -82,20 +104,25 @@ it('updates both Blog publication checks without changing existing snapshots and
         expect(fn () => DB::transaction(fn () => DB::table($schema.'.blog_posts')
             ->where('id', $entry->id)->update(['body' => null])))
             ->toThrow(QueryException::class, 'blog_posts_published_check');
+        expect(fn () => DB::transaction(fn () => DB::table($schema.'.blog_posts')
+            ->where('id', $scheduled->id)->update(['body' => null])))
+            ->toThrow(QueryException::class, 'blog_posts_scheduled_check');
     }
     $migration->up();
 
     // A real later bodyless checkpoint remains restorable even after both
     // current schemas again contain text; rollback must preserve that history.
     $entry = $editor->update($entry, [...$entry->fresh()->attributesToArray(), 'body' => null]);
-    $bodyless = $publication->commit($actor, 'Bodyless post');
+    $scheduled = $editor->update($scheduled, [...$scheduled->fresh()->attributesToArray(), 'body' => null]);
+    $bodyless = $publication->commit($actor, 'Bodyless posts');
     expect($bodyless)->not->toBeNull();
     $bodylessHash = $bodyless->snapshot_hash;
     $entry = $editor->update($entry, [...$entry->fresh()->attributesToArray(), 'body' => 'New text']);
+    $scheduled = $editor->update($scheduled, [...$scheduled->fresh()->attributesToArray(), 'body' => 'New scheduled text']);
     expect($publication->commit($actor, 'Restored text'))->not->toBeNull();
     $workingHash = $versions->snapshotHash('public');
     $committedHash = $versions->snapshotHash('committed');
-    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'immutable history contains published bodyless posts');
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'immutable history contains published or scheduled bodyless posts');
     expect($versions->snapshotHash('public'))->toBe($workingHash)
         ->and($versions->snapshotHash('committed'))->toBe($committedHash)
         ->and($bodyless->fresh()->snapshot_hash)->toBe($bodylessHash)
@@ -105,6 +132,10 @@ it('updates both Blog publication checks without changing existing snapshots and
     expect($entry->fresh()->body)->toBeNull()
         ->and($entry->fresh()->state)->toBe('published')
         ->and(DB::table('committed.blog_posts')->where('id', $entry->id)->value('body'))->toBe('New text')
+        ->and($scheduled->fresh()->body)->toBeNull()
+        ->and($scheduled->fresh()->state)->toBe('scheduled')
+        ->and($scheduled->fresh()->scheduled_at)->not->toBeNull()
+        ->and(DB::table('committed.blog_posts')->where('id', $scheduled->id)->value('body'))->toBe('New scheduled text')
         ->and($bodyless->fresh()->snapshot_hash)->toBe($bodylessHash);
     app(PublicationSchemaGuard::class)->assertParity();
 });
