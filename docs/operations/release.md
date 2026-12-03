@@ -46,19 +46,15 @@ Do not trigger verification merely to inspect a CSS/Blade/editorial-workspace it
 
 ## Accepted candidate promotion to `main`
 
-**One-time mandatory pre-promotion reminder — public Git history:** Before the **next** user-approved transfer or push to protected `main`, the responsible release/Docs worker **must explicitly remind the user** that the formerly tracked public `docs/adr/ADR-0001-APPLICATION-STACK.md` and `docs/adr/ADR-0002-HOSTING-COST-BASELINE.md` are still present in prior Git commits (and, at the time this task was deferred, in the old `main` tip). The user intentionally deferred cleanup to this event. **Pause ordinary promotion until the user decides/authorizes the one-time repository-wide history cleanup.** This is not a routine documentation commit or Pull Request: coordinate worker freeze, private backup, complete inventory of reachable sensitive paths/content, Git-history filtering of all relevant branches/tags and relevant commit metadata, protection-aware controlled force updates, cleanup of stale refs/caches where GitHub permits, fresh clone/reconciliation instructions, and reinstatement/verification of all protections. A normal promotion Pull Request alone does **not** erase old commits. Never silently weaken branch protection, rewrite shared history, run verification or deploy without separate authorization. After the user confirms completion or explicitly cancels this one-time action, **delete this reminder paragraph**; do not make a new file or permanent special workflow.
-
-
 When an exact integrated `dev` candidate has browser/product acceptance and the owner authorizes promotion:
 
 1. Finish durable documentation, curated test/refactor integration and acceptance-issue/release-note reconciliation against the accepted Dev source. The historical v0.4 milestone closeout does not qualify a later candidate.
-2. Complete the outstanding separately authorized history-sanitization gate above before promotion.
-3. Build a reviewed **filtered release export on the current protected `main` base** with the accepted application, tests and permanent documentation; do not make worker-bearing Dev history a parent. The shared [branch integration boundary](../../.agents/README.md#branch-integration--prevent-temporary-files-from-escaping) governs exclusions. Preserve target-local policy rather than importing a foreign `AGENTS.md`.
-4. Review the complete tree differences against the exact accepted Dev source, including every excluded branch-local path and intentional target-local difference. Run the existing guard in an authorized checkout: `php scripts/check-branch-transfer.php --base=<full-main-HEAD> --candidate=<full-export-SHA> --target=main`. Check the resulting tree and introduced history for worker/Org coordination data and other private material. The guard checks the introduced range, not all previously reachable history; it does not replace the separate history-sanitization gate.
-5. Put the checked export on the temporary promotion branch `chore/promote-<short-dev-sha>-to-main` and open its protected-main Pull Request (PR). Never use permanent `dev` itself as the PR head. Review required protection checks and obtain any separate manual workflow authorization; a PR or merge does not start verification automatically.
-6. Merge the reviewed promotion only after required gates pass. Verify the resulting main tree matches the reviewed export and permanent Dev still exists. Do not require worker-bearing Dev commits to become ancestors of main; preserve the accepted source SHA and actual export/main SHA as distinct provenance.
-7. With separate explicit authorization, dispatch canonical `release.yml` on the intended main revision; confirm the run source and exact immutable image digest before using the artifact.
-8. With separate explicit deployment authorization, update protected Validation from that final main release image, preserving editorial data. Verify release identity, health, migrations/media and remaining release-candidate checks.
+2. Build a reviewed **filtered release export on the current protected `main` base** with the accepted application, tests and permanent documentation; do not make worker-bearing Dev history a parent. The shared [branch integration boundary](../../.agents/README.md#branch-integration--prevent-temporary-files-from-escaping) governs exclusions. Preserve target-local policy rather than importing a foreign `AGENTS.md`.
+3. Review the complete tree differences against the exact accepted Dev source, including every excluded branch-local path and intentional target-local difference. Run the existing guard in an authorized checkout: `php scripts/check-branch-transfer.php --base=<full-main-HEAD> --candidate=<full-export-SHA> --target=main`. Check the resulting tree and introduced history for worker/Org coordination data and other private material. The guard checks the introduced range, not all previously reachable history.
+4. Put the checked export on the temporary promotion branch `chore/promote-<short-dev-sha>-to-main` and open its protected-main Pull Request (PR). Never use permanent `dev` itself as the PR head. Review required protection checks and obtain any separate manual workflow authorization; a PR or merge does not start verification automatically.
+5. Merge the reviewed promotion only after required gates pass. Verify the resulting main tree matches the reviewed export and permanent Dev still exists. Do not require worker-bearing Dev commits to become ancestors of main; preserve the accepted source SHA and actual export/main SHA as distinct provenance.
+6. With separate explicit authorization, dispatch canonical `release.yml` on the intended main revision; confirm the run source and exact immutable image digest before using the artifact.
+7. With separate explicit deployment authorization, update protected Validation from that final main release image, preserving editorial data. Verify release identity, health, migrations/media and remaining release-candidate checks.
 
 The temporary promotion branch prevents automatic merged-PR head deletion from affecting permanent Dev. It must carry the filtered candidate rather than unrestricted Dev ancestry.
 
@@ -70,10 +66,10 @@ When protected Validation is required:
 
 1. work on the intended source branch and run risk-appropriate targeted checks;
 2. push the exact branch/SHA;
-3. run `scripts/validation-preview.ps1 <branch-or-sha>`;
-4. the helper resolves exact SHA, dispatches/waits for `preview.yml`;
-5. after success use the existing platform helper printed by that script;
-6. perform browser acceptance against protected Validation.
+2. run `scripts/validation-preview.ps1 <branch-or-sha>`;
+3. the helper resolves exact SHA, dispatches/waits for `preview.yml`;
+4. after success use the existing platform helper printed by that script;
+5. perform browser acceptance against protected Validation.
 
 The preview workflow is not release qualification. Once a candidate has been accepted and promoted to `main`, use the canonical verified `main` release image for release-candidate Validation instead of rebuilding it through `preview.yml`. Do not invent host commands/topology outside the existing platform contract.
 
