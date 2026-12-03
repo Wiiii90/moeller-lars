@@ -36,9 +36,13 @@ SQL;
     // Fingerprints of deployed source schemas, including their original
     // PostgreSQL column positions. Do not recalculate them from restored tables.
     private const SEPTEMBER_BACKFILL = '46f79bbb00382f343fdb26b65a8a78b3bb429c594f2809c50f5984eedde6e90b';
+
     private const SEPTEMBER_HOME = '4cb0b8a47b718a772fd4a5460c0a7fe79a620b31dcb2d65597241dc989309ce7';
+
     private const NOVEMBER_HERO = '091a736a8781694c834d2bfc3164b9c908f94cf60c124a33f455bf7fb9452946';
+
     private const NOVEMBER_LIVE = 'd9aef7be0b6ac32953473d7458350f0cc9300a3e1b0959531f50d1849b485029';
+
     private const NOVEMBER_PROJECTION_TARGET = '77e325bd7b76a2b00c795106e5ff12f9a92bb7f3b710568bd4ad93e2a5fe0b97';
 
     // 7cb1abf57. The backfilled initial checkpoint used this same hash
