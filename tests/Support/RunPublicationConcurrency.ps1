@@ -93,10 +93,16 @@ $sourceSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify qualification source.' }
 if ($navigationProbe -and $sourceSha -cne $args[1]) { throw 'NavigationProbe candidate does not match local HEAD.' }
 if ($nativeSourceVolume -and $sourceSha -cne $nativeSourceOptions.Candidate) { throw 'NativeSourceVolume candidate does not match local HEAD.' }
-# The permanent manual release gate also verifies a filtered promotion branch.
-# A generic CI flag does not authorize an arbitrary branch or destructive test.
-$releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
-    $env:GITHUB_REF -eq "refs/heads/$branch" -and $env:GITHUB_SHA -eq $sourceSha -and
+# The permanent release gate verifies explicit branch dispatches and the
+# detached synthetic merge checkout for pull requests targeting protected main.
+# A generic CI flag does not authorize an arbitrary ref or destructive test.
+$releaseDispatch = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
+    -not [string]::IsNullOrEmpty($branch) -and $env:GITHUB_REF -eq "refs/heads/$branch"
+$releasePullRequest = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and
+    $env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_REF -cmatch '^refs/pull/[1-9][0-9]*/merge$' -and
+    [string]::IsNullOrEmpty($branch) -and $QualificationSuite -ne 'Coverage'
+$releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and ($releaseDispatch -or $releasePullRequest) -and
+    $env:GITHUB_SHA -eq $sourceSha -and
     $env:GITHUB_WORKFLOW_REF -eq "$($env:GITHUB_REPOSITORY)/.github/workflows/release.yml@$($env:GITHUB_REF)" -and
     $QualificationSuite -in @('Unit', 'Integration', 'Migration', 'Feature', 'Analyse', 'Coverage')
 if ($branch -notin @('dev', 'testing') -and -not $releaseVerify) {
@@ -105,8 +111,8 @@ if ($branch -notin @('dev', 'testing') -and -not $releaseVerify) {
 if ($QualificationSuite -eq 'Coverage' -and $linux) {
     throw 'Coverage requires the configured native PHP coverage driver, not the application image.'
 }
-if ($releaseVerify -and ($branch -eq '' -or (Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
-    throw 'Release verification requires the exact branch checkout without application environment files.'
+if ($releaseVerify -and ((Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
+    throw 'Release verification requires the exact approved checkout without application environment files.'
 }
 $rootEnvironmentFiles = @()
 if ($QualificationSuite) {
