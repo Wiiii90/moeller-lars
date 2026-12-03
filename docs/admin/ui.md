@@ -43,9 +43,15 @@ Do not add a decorative kicker above the page heading.
 
 Do not interpret this as a requirement to add fake metrics or a fake toolbar to a page that does not need them.
 
-**Admin and public navigation are separate projections of the same site tree.** The Filament Sidebar is the editorial navigation: it includes existing draft and published pages in their persisted order. The public menu includes only published content; a published child of an unavailable editorial parent becomes a public root entry. Preview has its separate authenticated draft exception. Skip Home affects both projections, but does not remove other draft pages from the Admin Sidebar. Historical navigation-visibility columns retained for Publication restores do not define current visibility; the canonical domain services do.
+**Admin and public navigation are separate projections of the same site tree.** The Filament Sidebar is the editorial navigation: it includes existing draft and published pages in their persisted order, including component-owned Gallery/Hero/Journal editor children shown with dashed connectors. The public menu includes only eligible published ordinary Pages, not component-owned editor children; an ordinary published child of an unavailable editorial parent becomes a public root entry. Preview has its separate authenticated draft exception. The Home Page is always a published `/` root; its explicit **Show in public navigation** flag controls only its optional menu entry, not the route or the draft Admin Sidebar. Legacy page-visibility fields retained for History do not replace the current publication rules; only the Home-specific navigation flag remains an active independent menu visibility control.
 
-After a **successful persisted navigation change** (page creation/editing, publication, deletion, hierarchy/order or applicable Home/Pages settings), `SitePages::loadSections(navigationChanged: true)` emits Filament's existing `refresh-sidebar` event once. The native Sidebar re-queries `SiteNavigation`; filtering, paging, opening a modal, validation errors and no-ops must not trigger a refresh. This does not publish drafts and does not introduce a second JavaScript tree, polling, forced reload or duplicate state. The public counterpart is documented in the [Public implementation contract](../public/site.md).
+**Current sidebar destinations (source checked through `dev@fdd07599`):** [AdminPanelProvider](../../app/Providers/Filament/AdminPanelProvider.php) constructs one explicit ungrouped sequence: **Dashboard → General → Pages → Storage → Activity → Analytics → Preview → Commit → View Site**. The Pages entry is both the link to the management workspace and the root of the recursive editorial tree. [SiteNavigation](../../app/Filament/Support/SiteNavigation.php) loads Site Sections with their Custom Page settings, orders by position then ID, builds child lists from persisted parent IDs and identifies embedded editor Pages by their actual owner's component references. `SiteNodePresentation` provides the native template workspace destination and semantic icon; a Group Node has no workspace link. Navigation label takes precedence over title. The active branch is computed from the original request's path and required destination query parameters (important for different Pages sharing one workspace route); a matching descendant marks its ancestors active. This does not override the user's stored disclosure choice. The [responsive shell contract](responsive.md#shellheader-geometry) owns the shared indentation, connector and disclosure geometry.
+
+**Preview, Commit and View Site are different operations.** Preview opens the protected `preview.home` route in a new tab; View Site opens the public `home` route in a new tab, reading committed public state rather than Working. Commit does not navigate to either page. Its pending status initially comes from `PublicationService::hasPendingChanges()`; the sidebar listens to `publication-state-changed` and enables the existing `publication-commit` action only when changes are pending. The persistent Livewire publication control receives that event and calls the existing publication service. `AttachPublicationState` adds `X-Publication-Pending: 0|1` to Livewire responses when the mutation buffer indicates publication state may have changed; the registered response interceptor dispatches the state event. Missing/invalid headers leave the displayed state unchanged, and a failed status read is reported without inventing a pending value. This is a separate feedback channel from refreshing the site tree, not a second publishing implementation. The [Activity and publication contract](activity-publication.md) owns actual Commit eligibility, validation, history and transaction semantics.
+
+**Sidebar label contract (`dev@3aa227d2`):** Filament 5.12.1 supplies the native item label as a `label` prop. The existing recursive sidebar item override uses that label for visible text, accessible icon/link naming and the collapsed tooltip; existing slot rendering remains supported for the template's current consumers. The single native Commit link keeps its pending-state gate and existing dispatch. The original qualification could not locate its accessible name; corrected native browser acceptance remains pending.
+
+**Refresh after persisted changes, not routine interaction.** `SitePages::loadSections(navigationChanged: true)` dispatches Filament's existing `refresh-sidebar` event once per qualifying reload; Pages create, real order changes, type/template changes, deletion, publication and changed settings use this path. Bulk operations may refresh after at least one successful change even if another selected item was blocked. The Custom Page workspace also dispatches the same event through `reloadWorkspace(navigationChanged: true)` following qualifying component mutations, including creation, deletion or renaming of native editor Pages. Its current call sites are conservative: component creation/deletion and changed edit/convert operations can request a refresh even for a non-embedded component; single-component publication limits that refresh to embedded editor types, while bulk publication uses the changed result. Do not claim that every refresh proves the navigation projection itself changed. Filtering, paging, opening a modal, wholly rejected mutations and unchanged edits must not be used as refresh triggers. The native Sidebar re-queries its one projection; neither refresh path publishes drafts or creates a polling loop, second JavaScript tree or forced full reload. The [public site contract](../public/site.md) owns the independent public menu.
 
 ## 3. Page/action control group
 
@@ -72,12 +78,7 @@ PAGE
 Settings  Add component  Preview
 ```
 
-```text
-CUSTOM / UNDER CONSTRUCTION
-Settings  Add component  Preview
-```
-
-For Home, the label is the active template name rather than the generic word Home when that is the meaningful control context.
+Home uses its active Gallery, Journal or Custom Page editor and the relevant native task controls. The retired Under Construction/Home component editor is **not** a fourth action-group example or a second button set.
 
 Rules:
 
@@ -130,22 +131,13 @@ For Visual Stages, reuse the shared stage height, pane/divider geometry and sema
 
 A screenshot-specific span, page-local Selection offset, page-local standard-toolbar grid or duplicate shared-stage geometry is a contract violation unless the shared primitive demonstrably cannot represent the task.
 
-### General Appearance: compact controls, dialogs for additions
+### General Appearance: one control family, fixed Stage height
 
-The global Background/Menu/Page and Title controls retain a concise two-column
-line-based grammar with the shared ColorPicker and numeric field. Do not
-surface a Filament Repeater's card chrome, default rounded Add button,
-red per-row trash icons or explanatory helper paragraphs inside the Stage.
-Solid paints use one inline shared ColorPicker beside their mode Select.
-Gradients use the **actual shared** x-admin.table, never Filament's separately
-styled table repeater. The shared AdminTableRepeater adapts Filament's
-field/action lifecycle to that canonical table, with 2–12 Color/Position rows.
-Use the existing AdminColorControl in the cells and x-admin.add-row below.
-Never recreate the table with local radius/border/row chrome, native browser
-color inputs, card repeaters, edit dialogs, helper prose or red trash actions.
-The global angle control has an inline editable degree value and opens
-the shared rotary picker on interaction; it does not show a persistent
-dial beside the number. Do not duplicate this component within General.
+The General **Contact delivery** metric reports `Configured` or `Not ready` with `Configuration only` (integrated `dev@56b4afb8`). It uses `ContactDeliveryReadiness::snapshot()` against General settings, not a live mail probe or proof of SMTP delivery. Public email and private recipient remain distinct; see [Public Contact](../public/site.md#custom-pages-cv-and-contact).
+
+The five optional General paints — Global Background, Title color, Menu background, Divider color and Page background — reuse the **same** `AdminPanelControl` disclosure/enable boundary with the existing `AdminColorControl` and Filament fields. Solid shows one inline ColorPicker. Linear/Radial/Conic use the shared **native non-table Filament Repeater**, whose compact rows hold Color and numeric Position, built-in removal and Add color. Two to twelve stops are validated by the single `PublicAppearance` Domain owner; typed degrees/angle picker, optional repeat span and Radial/Conic center/shape are part of that same field family. **Do not restore the retired `x-admin.table` color-stop interface, hidden duplicate inputs, a second palette/dialog or an extra AdminTableRepeater implementation.**
+
+The General Appearance Stage uses one **fixed shared outer height** and a bounded internal scroller for Global/Title/Menu/Page tabs. Disabling a paint, adding/removing stops, switching a tab or changing the Preview device must not expand the Stage or move its toolbar. The former More/Less Space button and dynamic expanded Stage are retired; a legitimate design-wide height change belongs to the single shared Stage token. The [Admin paint-control owner](controls.md#public-appearance-controls) defines persistence, disable/`off:<mode>` semantics and default inheritance; the [responsive General Stage owner](responsive.md#general-appearance-stage-and-live-preview) defines the fixed frame, toolbar/scrollport and common Preview lifecycle. **No independent General-specific table, expanded-height preference or second preview implementation is authorized.** Browser performance and field interaction remain a separate verification step.
 
 
 
@@ -195,7 +187,7 @@ Rules:
 - the shared table contract reserves the terminal `--admin-table-selection-width` rail inside the Selection trigger for that badge; do not add page-local margins, padding nudges or duplicate trigger grids that move the badge off the checkbox axis;
 - the badge/checkbox axis is a desktop/table invariant until an intentional responsive breakpoint changes the composition; once controls or rows deliberately stack/reflow, exact cross-row pixel alignment may relax;
 - visual card/contact-sheet surfaces without one trailing table Selection column, such as Gallery, do not invent a fake column or axis merely to satisfy the table rule;
-- invalid actions remain visible but disabled when that makes capability/state clearer;
+- invalid actions remain visible but disabled, including empty selections and domain-ineligible mixed states; the [single Tables/Hierarchy action contract](tables.md#action-order) owns the actual selected-state and sort/filter eligibility rules across Gallery, Journal, Pages, Home and Dashboard;
 - do not duplicate separate “selected parents” and “selected children” menus in the same toolbar;
 - mixed selections must not cause ambiguous mutations;
 - destructive bulk actions require the same domain safeguards as row actions;
@@ -211,57 +203,23 @@ Ranked task tables expose a readable one-based **Position** when editorial order
 
 ## 9. Drag and ordering
 
-Pages site-tree reordering, Custom Page Image-child placement and Home component ordering are **distinct domain operations** that share the established native Livewire drag primitive and the [Table/Hierarchy contract](tables.md#component-sequences). The Table owner preserves the user-accepted Pages root-before/middle/after and deliberate nesting gestures, empty-child target sizing, root separator and action/selection/keyboard behavior. No second pointer engine, extra drop surface, page-specific state machine or replacement layout is permitted as a shortcut. A backend reorder assertion does not substitute for a real drag/hover/drop review.
+Pages site-tree reordering, Custom Page **Layout-area placement** and Gallery/Journal item ordering are **distinct domain operations** that share the established native Livewire drag primitive and the [Table/Hierarchy contract](tables.md#component-sequences). The Table owner preserves the user-accepted Pages root-before/middle/after and deliberate nesting gestures, empty-child target sizing, root separator and action/selection/keyboard behavior. No second pointer engine, extra drop surface, page-specific state machine or replacement layout is permitted as a shortcut. A backend reorder assertion does not substitute for a real drag/hover/drop review.
 
 ## 10. Custom Page component table and Home child hierarchy
 
-The [Table/Hierarchy contract](tables.md#component-sequences) owns the shared six-column grammar, native ordering, selectable independent Image children, Home's separately scoped Contact/List children, component selection at narrow widths, Domain-owned publication and atomically applied mixed actions. Custom Page Contact/List options are edited **within their parent**, not as independently rendered child rows; Home retains its distinct visible child presentation. These are two consumers of shared tables, not interchangeable editorial data models.
+The [Table/Hierarchy contract](tables.md#component-sequences) owns Custom Page's current **Position/Drag, Name, Component, Placement, Content, Actions and Selection** grammar and its genuine **Layout-area** child rows. Gallery, Hero Artworks, Blog and Exhibitions embedded templates are **real child Pages in the sidebar**, with dashed connector strokes and a **Name-cell-only** link to each full editor; they are not nested pseudo-pages, additional settings dialogs or extra rows below the component. Contact options are edited within their owning component, while the other active Gallery, Journal and Pages editors retain their own domain semantics. Table/Layout hierarchy and Site Section/Page hierarchy are different domain relationships.
 
-[Public Custom Page presentation](../public/site.md) owns Image float/wrap, Contact Form width, headings, spacing and rendered content; the [central structured-component model](../architecture/structured-components.md) owns types and stored value normalization. A source-level structure or shared table is not itself user acceptance.
+[Public Custom Page presentation](../public/site.md) owns Layout/embedded-module rendering, Image/media presentation, Contact Form width, headings and spacing; the [central structured-component model](../architecture/structured-components.md) distinguishes the current Layout/`page_id` model from dated historical Image-child evidence. A source-level structure or shared table is not itself user acceptance.
 
-## 11. Home component table
+## 11. Gallery Hero and other editor consumers
 
-Home Custom and Under Construction use the same shared table primitives as Custom Page, **not an identical set of child rows**. [Component sequences](tables.md#component-sequences) defines the current Home child/parent selection, action, ordering, disabled-state and Add Row behavior; [Notifications](notifications.md#admin-mutation-feedback-integration) defines exactly one successful message per real committed mutation and none for no-op/invalid actions. Do not convert Home's existing child workflows merely to make its DOM resemble Custom Page.
+The active Gallery Hero workspace, Journal and Pages editors reuse the established Stage, Table and Control primitives while retaining **their own domain models**. Do not recreate the retired Home component table or make one editor's native drag and bulk-action semantics override another's. [Component sequences](tables.md#component-sequences) owns Custom Page Layout placement and [Notifications](notifications.md#admin-mutation-feedback-integration) requires one meaningful feedback path per persisted mutation, never a false success for no-ops.
 
 ## 12. Journal table references
 
 The **[Journal split/fold table contract](tables.md#journals-splitfold-composition)** owns the complete Blog/Exhibitions column and action matrices, distinct calendar versus publication state, essential metadata, seven fixed Blog action slots, and container-based Wide/Compact/Narrow transitions. Shared table pressure is implemented in `table-contract.css`; the Journal stylesheet only sizes and styles Journal-specific content. There is no second action rail or alternate responsive table policy here.
 
-The **[Admin Dialog contract](dialogs.md#journal-blogexhibitions-edit-aktionen)** owns Journal Create/Edit modal lifecycle and header actions. Blog uses Basics/Text/Gallery sections; the Exhibition editor uses the flat shared responsive schema and the [Exhibition editorial contract](../content/exhibitions.md) governs its specific fields and Gallery media table. Neither a tabular Journal row nor this UI overview defines a separate persistence owner.
-
-**Admin copy rule:** Never use middots/interpuncts (`·`) as separators
-in Admin labels, captions, dates, metadata, metrics, status summaries, tooltips,
-option names or source examples intended as product copy. When two facts
-appear to need a decorative separator, **first redesign the presentation**:
-separate fields, proper labels, spacing, line breaks, table columns or the
-existing visual divider. Only use a comma or colon when ordinary language
-calls for it. Do not mechanically swap one decorative separator for another.
-Preserve artist-authored content, proper names and external literal data.
-Inspect any changed UI strings for this regression. The table-specific
-detail belongs to [Table contract](tables.md).
-
-## Multi-view data surfaces — List, Grid and Dense
-
-Where an Admin collection offers multiple representations, the canonical
-view-selector order is **List**, **Grid**, **Dense**. The shared View toolbar
-shows both icon and name when Wide space permits, and compacts all view
-options to icons together at the established responsive state. The selected
-view persists as normal browser-session presentation state, not a second
-copy of collection data.
-
-**List and Dense are genuine ordinary Admin tables**, sharing the same table
-shell, header, content, semantic columns, actions, terminal selection and
-responsive fold grammar across domains. Dense removes the thumbnail and
-compresses secondary metadata and row height rather than rebuilding the
-collection into faux cards. Grid may be a *domain-specific visual surface*:
-Storage's reusable Media grid and Gallery's larger Artwork contact sheet
-deliberately differ; their shared name does not require matching card shape.
-Neither List nor Dense may be simulated by applying CSS rows to Grid cards.
-
-Filter controls in a dense toolbar continue to use the one canonical
-`x-admin.controls` overflow popover, including its shared Clear action.
-Task-heavy collections may opt into the earlier shared filter-collapse
-threshold; they must not invent a page-specific popup or second filter state.
+The **[Admin Dialog contract](dialogs.md#journal-blogexhibitions-edit-actions)** owns Journal Create/Edit modal lifecycle and header actions. Blog uses Basics/Text/Gallery sections; the Exhibition editor uses the flat shared responsive schema and the [Exhibition editorial contract](../content/exhibitions.md) governs its specific fields and Gallery media table. Neither a tabular Journal row nor this UI overview defines a separate persistence owner.
 
 ## 13. Gallery and Storage are accepted style references
 
@@ -358,8 +316,6 @@ when `Current Home artwork` already communicates the section.
 
 Likewise avoid eyebrow/kicker labels on every row/card. Information hierarchy should come from page heading, metric strip, control labels, table headers and section titles.
 
-**Metadata presentation:** Never insert a decorative interpunct between ordinary interface values or dates. Prefer separately labelled facts, typographic grouping or distinct fields. If the values genuinely form one grammatical phrase, use normal punctuation (`Gallery, 16 Nov 2026`). Do not default to another symbol such as a vertical bar in place of the middle dot. Date details use the existing canonical regional Artwork-date formatter, not a guessed year or a new formatting helper. Preserve punctuation that belongs to artist-authored content and historical titles.
-
 ## 16. Dialogs and overlays
 
 **[Admin Dialogs](dialogs.md)** owns the shared Filament Action modal lifecycle: native backdrop, focus/Escape/X, confirmation semantics, header-action rail, Edit change/save path, widths and responsive content frame. The **framework alone** owns the document scroll lock; the accepted long-/short-page behavior is preserved through the existing version-guarded build patch, never a page-local JavaScript lock. Do not create second dialogs, page-specific transforms, native `wire:confirm` prompts or fixed-width compensations.
@@ -368,11 +324,11 @@ The UI-level invariant is **one coherent dialog language** across workspaces: sa
 
 ## 17. Rich Text editor UI
 
-The shared `AdminRichText` uses one editor and the existing Edit mutation boundary across Journal, Home and Custom Pages. Image positioning, captions, inline links, color/spacing, safe output and legacy Markdown conversion are specified **once** in [Editorial Rich Text](../content/rich-text.md). Dialog placement belongs to [Dialogs](dialogs.md); canonical media identity and ALT rules belong to [Media](../media.md). No page-specific editor, nested Action popup or second save path.
+The shared `AdminRichText` uses one editor and the existing Edit mutation boundary across Journal and Custom Pages. Image positioning, captions, inline links, color/spacing, safe output and legacy Markdown conversion are specified **once** in [Editorial Rich Text](../content/rich-text.md). Dialog placement belongs to [Dialogs](dialogs.md); canonical media identity and ALT rules belong to [Media](../media.md). No page-specific editor, nested Action popup or second save path.
 
 ## 18. Media picker behavior
 
-Use the shared `MediaAssetSelect` for media selection across Admin consumers. The accepted Storage contact-sheet presentation, bounded default/search results and native Filament keyboard/selection lifecycle are owned by [Controls](controls.md#rich-text-and-reusable-media-selection). For an editor popup, [Rich Text](../content/rich-text.md#image-media-and-layout) specifies panel close/escape/click-away and the single underlying asset reference. Never preload an unbounded media catalog or introduce a second picker solely for one page.
+Use the shared `MediaAssetSelect` for media selection across Admin consumers. The Storage contact-sheet presentation, **16-first/30-next incremental option pages without a total-results cap**, stable top-layer width and Filament keyboard/selection lifecycle are owned by [Controls](controls.md#rich-text-and-reusable-media-selection). For an editor popup, [Rich Text](../content/rich-text.md#image-media-and-layout) specifies panel close/escape/click-away and the single underlying asset reference. Never preload an unbounded media catalog or introduce a second picker solely for one page.
 
 ## 19. Performance as UI quality
 
@@ -390,7 +346,18 @@ Avoid adding caches blindly before identifying what is repeated or unnecessarily
 
 ## 20. Empty states
 
-Empty states should be concise and task-oriented. Ordinary table/list empties use the shared compact, muted `x-admin.empty-state minimal` rather than a large heading or blank panel. Use `Empty` with no records and `No matches` when a filter/search removes the visible results; add the centrally rendered `x-admin.clear-filters` eraser only when there is an actionable filter to reset. Keep contextual Add actions where relevant and avoid duplicate explanatory paragraphs. The [Admin table contract](tables.md#control-to-table-boundary) owns borders, spacing and zero-count pagination.
+Empty states should be concise and task-oriented.
+
+Good:
+
+```text
+No matching exhibitions
+Clear filters
+```
+
+Avoid paragraphs explaining obvious states.
+
+If the empty state is caused by active filters, distinguish it from a genuinely empty dataset.
 
 ## 21. Responsive behavior
 
@@ -475,109 +442,51 @@ Rules:
 
 If a browser pass shows one stage or separator at a different vertical position, first determine whether the shared token/primitive is being bypassed. Do not immediately add a local correction.
 
+The shared [Editorial Editor/Preview Stage contract](responsive.md#editorial-editorpreview-stages-current-source-through-deve1218132) owns split proportions, fixed heading/tab rows, bounded form scrolling with the shared fade and reactive Preview behavior across Gallery, Pages, Custom Pages, Journal and Hero Artwork. Feature styles may compose only their internal controls, not another Stage outer layout.
+
 Shared admin navigation/action semantics use `App\Filament\Support\AdminIcon`. Prefer semantic catalog entries over scattered Heroicon literals for meanings already represented by the catalog, and keep distinct meanings visually distinguishable rather than reusing one glyph for unrelated concepts.
-
-### Stage is supplementary; toolbar access is complete
-
-The Visual Stage is an optional shortcut and presentation surface, **not the
-exclusive owner of a feature**. Its primary purpose is to surface the most
-important basic operations, a preview or data visualization, and convenient
-quick-add or direct-edit interactions. Artists must be able to complete the
-same editorial workflow without opening or using the Stage.
-
-Every setting, filter, selection and state-changing operation exposed through a
-Stage must also be reachable from the workspace's Search/Toolbar controls or
-from the Settings, Add, Manage or other clearly named actions opened there.
-These paths must use the same existing domain owner, permission checks,
-validation, persistence and change feedback; a second feature implementation
-for the dialog path is prohibited. Stage-only *passive visualization* may be
-supplementary, but it must not be required to discover or perform an action.
-When a Stage is hidden, reduced for Narrow/Minimal layouts or not yet built,
-no editorial capability may disappear.
-
-For each new or revised Stage, review a concrete parity inventory: list every
-Stage control, its equivalent toolbar/dialog entry, and its mutation owner;
-verify the path without Stage interaction at Wide and Minimal widths. If a
-Stage-only operation is found, restore access through the existing toolbar and
-dialog actions instead of making the Stage mandatory.
 
 See [Admin browser workflow](browser-review.md) for the direct/worker browser-reconciliation loop around these contracts.
 
-### Gradient tables and stable Appearance Stage height
+### General Appearance composition ownership
 
-The [Admin control contract](controls.md#public-appearance-controls-source-to-dev2ad31502ea4e) owns the shared ColorPicker, gradient-stop validation and table adapter; the [table contract](tables.md#general-appearance-color-stop-table) owns Add/Delete row presentation. [General Appearance Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) owns stable, capped More Space geometry and the single iframe's same-viewport rendering/lifecycle. These rules apply equally to Background, Title, Menu, Page and Divider color; no local alternate table, state or measurement system is introduced.
+[General paint controls](controls.md#public-appearance-controls) own the five enableable colors, compact native non-table Repeater and persisted mode/parameter validation. [General Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) own one fixed outer height and a bounded tab-specific field scrollport; switching paint modes does not turn the Stage into a resizable page section. [Public Appearance](../public/site.md#global-public-appearance-surfaces) owns the same normalized values in protected Preview and committed public CSS. This index does not duplicate their table or sizing rules.
 
 ## 27. Administration language and regional display
 
-**Source basis:** the currently published `dev` implementation of `AccountMenuAction`,
-`RegionalFormats`, `General`, the user and public setting models, and the
-regional-preferences migration. This is source review, not executed migration or
-browser acceptance.
+**Source basis:** selected implementation paths on `dev@74e629274ac28828d9ce9e9c881ab87e7490f2d3`; source/contract review, not newly executed tests or browser acceptance.
 
-The authenticated administration supports a per-user UI language
-(`users.admin_language`: `en` or `de`). In the top-right user badge,
-**Account** opens the security-sensitive committed form for name, email,
-password and multi-factor authentication. The separate **Settings** action
-replaces the former Language menu item and contains Language and four
-personal regional preferences:
+The authenticated Filament SPA supports per-user `admin_language` values:
+`en` (English) and `de` (Deutsch). This is independent of the same user's
+`admin_region` preference (de-DE/en-GB/en-US) for dates and numbers.
+Both are managed in Account. The top-right user-badge dropdown retains
+its existing Theme → Account → Logout order, with the new Language action
+inserted directly after Account. Its label is simply "Language" (or "Sprache"
+in German), without displaying the current value. Both entry points update
+the same users.admin_language preference.
+Changing Language requires a full SPA page reload, because a pre-existing
+Livewire/Alpine tree contains already rendered server-side labels.
 
-- Dates: `users.admin_region` (`de-DE`, `en-GB`, `en-US`);
-- Numbers: `users.admin_number_format` (`de-DE`, `en-US`);
-- Time: `users.admin_time_format` (12-hour or 24-hour clock);
-- Time zone: `users.admin_time_zone` (named time-zone identifier).
+`SetAdminLocale` is a persistent authenticated admin middleware, including
+Livewire updates. Public routes MUST NOT inherit a signed-in editor's language
+or region. Public date and numeric formats are controlled in General via
+`regional_format`; the public language is unchanged (English).
 
-The Settings modal reuses `AdminDialog::edit()` and its existing discrete
-change-event autosave. It has no Save footer or red required stars; its
-native X only closes the dialog. Allowlisted values remain validated.
-Unchanged values do not write or notify. A language change reloads the
-administration because existing Livewire/Alpine labels were rendered under
-the previous locale. Ordinary regional changes keep the modal open.
-The Account/password form does **not** autosave credentials.
+The default source language for artist-admin UI is English.
+Laravel translations live in `lang/de.json` and German validation/auth
+messages in `lang/de`. All own visible labels, headings, option labels,
+errors, tooltips, navigation, dialogs, and Blade text should use Laravel
+translation at **render time**, not be stored translated in canonical
+publication/audit data. Where information originates from artist content,
+never translate or mutate it.
 
-**General → Regional Formats** owns a separate set of **Public** options:
-`regional_format`, `number_format`, `time_format`, and `time_zone` on
-the public content settings, using the existing editorial/committed
-publication model. These four fields autosave using General's existing
-field mutation owner. They share the Contact/Legal two-column alignment,
-with regular row spacing and a single-column narrow layout. Editing an
-admin's personal preferences cannot mutate the Public preferences or
-change the language of published prose.
+Filament package translations are used for framework-owned controls.
+New artist-facing strings need an English source and German translation
+in the same change; do not add a fake placeholder language switch.
+Do not rely on APP_LOCALE=de as a substitute for personal preferences,
+and do not change public language when an admin changes theirs.
 
-`RegionalFormats` is the single date, number and time-presentation owner.
-The user-specific numeric display preference is migrated from the former
-admin date-region choice; the new time format defaults to 24 hours and
-the time zone defaults to `UTC`. Actual timestamps are converted to
-the selected named time zone for date-time presentation, including
-daylight-saving transitions, while date-only values are not shifted.
-Stored canonical timestamps and publication data are never reformatted.
-Some native browser date/time **inputs** still use browser/operating-system
-presentation independently of the PHP formatter; forcing every picker to
-a non-native mode is not an accepted general change.
-
-Time-zone choices are generated from PHP's
-`DateTimeZone::listIdentifiers(DateTimeZone::ALL)`, not an individually
-hardcoded list. Labels include the locality and seasonal time-zone
-abbreviations, but abbreviations and current offsets are **not** unique
-identifiers: distinct localities must not be merged merely because their
-current clock times match. Both searchable Filament selectors explicitly
-raise their option limit to the complete generated catalog rather than
-showing only the framework's first 50 alphabetic results. The selected
-named identifier is persisted; actual time-zone rules come from the
-runtime's time-zone database.
-
-`SetAdminLocale` is the authenticated administration locale middleware,
-including Livewire updates. Public routes must not inherit a signed-in
-editor's language or personal region; the public language remains English.
-The admin source language is English, `lang/de.json` owns translated
-application labels, and the framework owns its package translations.
-Translate UI strings at render time; do not rewrite artist-authored content,
-historical data, or canonical audit/publication values.
-
-**Outstanding verification owners:** the Testing workstream must validate
-the isolated forward migration, independent User/Public persistence,
-discrete autosave and no-op notification behavior, locale reload, date/number
-and 12/24-hour output, and daylight-saving transitions. Browser acceptance
-must establish actual selector coverage beyond Africa, keyboard/search
-selection, close/reopen state, native-input behavior, and regional form
-alignment at wide and narrow widths. Source review alone does not certify
-those behaviors; user visual approval remains separate.
+End-to-end review must include new sessions, navigation, action modals,
+date/number controls, validation, storage, journal, gallery, custom pages,
+general, dashboard and Livewire navigations. The code has not been
+browser-accepted simply because translations and middleware exist.

@@ -4,9 +4,9 @@
     "counts": {
         "pages": 9,
         "concerns": 23,
-        "livewire": 2,
+        "livewire": 3,
         "trait_uses": 23,
-        "literal_actions": 73
+        "literal_actions": 68
     },
     "units": [
         {
@@ -18,178 +18,186 @@
             "traits": [],
             "public_methods": [
                 {
+                    "name": "getTitle",
+                    "line": 45
+                },
+                {
+                    "name": "canAccess",
+                    "line": 108
+                },
+                {
                     "name": "mount",
-                    "line": 99
+                    "line": 115
                 },
                 {
                     "name": "updatedSearch",
-                    "line": 117
+                    "line": 133
                 },
                 {
                     "name": "updatedAreaFilter",
-                    "line": 124
+                    "line": 140
                 },
                 {
                     "name": "updatedFamilyFilter",
-                    "line": 134
+                    "line": 150
                 },
                 {
                     "name": "updatedDateFilter",
-                    "line": 144
+                    "line": 160
                 },
                 {
                     "name": "updatedHourFilter",
-                    "line": 157
+                    "line": 173
                 },
                 {
                     "name": "updatedPerPage",
-                    "line": 179
+                    "line": 195
                 },
                 {
                     "name": "previousActivityPage",
-                    "line": 188
+                    "line": 204
                 },
                 {
                     "name": "nextActivityPage",
-                    "line": 194
+                    "line": 210
                 },
                 {
                     "name": "previousCommitPage",
-                    "line": 200
+                    "line": 216
                 },
                 {
                     "name": "nextCommitPage",
-                    "line": 206
+                    "line": 222
                 },
                 {
                     "name": "setViewMode",
-                    "line": 212
+                    "line": 228
                 },
                 {
                     "name": "toggleActivitySelection",
-                    "line": 226
+                    "line": 242
                 },
                 {
                     "name": "toggleCommitSelection",
-                    "line": 231
+                    "line": 247
                 },
                 {
                     "name": "toggleVisibleActivitySelection",
-                    "line": 237
+                    "line": 253
                 },
                 {
                     "name": "toggleVisibleCommitSelection",
-                    "line": 243
+                    "line": 259
                 },
                 {
                     "name": "clearSelection",
-                    "line": 248
+                    "line": 264
                 },
                 {
                     "name": "openSelectedDetails",
-                    "line": 254
+                    "line": 270
                 },
                 {
                     "name": "refreshWorkspaceSnapshot",
-                    "line": 364
+                    "line": 380
                 },
                 {
                     "name": "openActivityDetails",
-                    "line": 468
+                    "line": 485
                 },
                 {
                     "name": "openPublicationReview",
-                    "line": 475
+                    "line": 492
                 },
                 {
                     "name": "openCommitDetails",
-                    "line": 480
+                    "line": 497
                 },
                 {
                     "name": "resetStagedChangesAction",
-                    "line": 487
+                    "line": 504
                 },
                 {
                     "name": "undoSelectedActivityAction",
-                    "line": 502
+                    "line": 518
                 },
                 {
                     "name": "restoreSelectedCommitAction",
-                    "line": 517
-                },
-                {
-                    "name": "revertSelectedCommitAction",
                     "line": 532
                 },
                 {
+                    "name": "revertSelectedCommitAction",
+                    "line": 546
+                },
+                {
                     "name": "undoActivityAction",
-                    "line": 547
+                    "line": 560
                 },
                 {
                     "name": "restoreVersionAction",
-                    "line": 579
+                    "line": 591
                 },
                 {
                     "name": "revertCurrentCommitAction",
-                    "line": 601
+                    "line": 612
                 },
                 {
                     "name": "activityDetailsAction",
-                    "line": 623
+                    "line": 633
                 },
                 {
                     "name": "publicationReviewAction",
-                    "line": 638
+                    "line": 648
                 },
                 {
                     "name": "commitDetailsAction",
-                    "line": 652
+                    "line": 662
                 }
             ],
             "literal_actions": [
                 {
                     "name": "resetStagedChanges",
-                    "line": 490
+                    "line": 507
                 },
                 {
                     "name": "undoSelectedActivity",
-                    "line": 505
+                    "line": 521
                 },
                 {
                     "name": "restoreSelectedCommit",
-                    "line": 520
-                },
-                {
-                    "name": "revertSelectedCommit",
                     "line": 535
                 },
                 {
+                    "name": "revertSelectedCommit",
+                    "line": 549
+                },
+                {
                     "name": "undoActivity",
-                    "line": 550
+                    "line": 563
                 },
                 {
                     "name": "restoreVersion",
-                    "line": 582
+                    "line": 594
                 },
                 {
                     "name": "revertCurrentCommit",
-                    "line": 604
+                    "line": 615
                 },
                 {
                     "name": "activityDetails",
-                    "line": 626
+                    "line": 636
                 },
                 {
                     "name": "publicationReview",
-                    "line": 641
+                    "line": 651
                 },
                 {
                     "name": "commitDetails",
-                    "line": 655
+                    "line": 665
                 },
                 {
                     "name": "undoActivityEvent",
-                    "line": 1092
+                    "line": 1103
                 }
             ]
         },
@@ -202,48 +210,56 @@
             "traits": [],
             "public_methods": [
                 {
+                    "name": "getTitle",
+                    "line": 27
+                },
+                {
+                    "name": "canAccess",
+                    "line": 81
+                },
+                {
                     "name": "mount",
-                    "line": 69
+                    "line": 88
                 },
                 {
                     "name": "setRange",
-                    "line": 74
-                },
-                {
-                    "name": "setDetailReport",
-                    "line": 85
-                },
-                {
-                    "name": "updatedDetailReport",
                     "line": 96
                 },
                 {
+                    "name": "setDetailReport",
+                    "line": 107
+                },
+                {
+                    "name": "updatedDetailReport",
+                    "line": 118
+                },
+                {
                     "name": "updatedSearch",
-                    "line": 106
+                    "line": 128
                 },
                 {
                     "name": "updatedDetailPageSize",
-                    "line": 111
+                    "line": 133
                 },
                 {
                     "name": "previousDetailPage",
-                    "line": 120
+                    "line": 142
                 },
                 {
                     "name": "nextDetailPage",
-                    "line": 125
-                },
-                {
-                    "name": "detailReportOptions",
-                    "line": 132
-                },
-                {
-                    "name": "detailTableLayout",
                     "line": 147
                 },
                 {
+                    "name": "detailReportOptions",
+                    "line": 154
+                },
+                {
+                    "name": "detailTableLayout",
+                    "line": 169
+                },
+                {
                     "name": "detailTable",
-                    "line": 234
+                    "line": 256
                 }
             ],
             "literal_actions": []
@@ -257,37 +273,33 @@
             "traits": [
                 {
                     "name": "CustomPageWorkspaceComponentActions",
-                    "line": 17
+                    "line": 34
                 },
                 {
                     "name": "CustomPageWorkspaceForms",
-                    "line": 18
+                    "line": 35
                 },
                 {
                     "name": "CustomPageWorkspaceLifecycle",
-                    "line": 19
-                },
-                {
-                    "name": "CustomPageWorkspacePresentationHelpers",
-                    "line": 20
+                    "line": 36
                 },
                 {
                     "name": "CustomPageWorkspaceProjectionState",
-                    "line": 21
+                    "line": 37
                 },
                 {
-                    "name": "CustomPageWorkspaceSecondaryForms",
-                    "line": 22
-                },
-                {
-                    "name": "CustomPageWorkspaceTargetHelpers",
-                    "line": 23
+                    "name": "CustomPageWorkspaceSelectedStage",
+                    "line": 38
                 }
             ],
             "public_methods": [
                 {
+                    "name": "canAccess",
+                    "line": 27
+                },
+                {
                     "name": "getTitle",
-                    "line": 102
+                    "line": 122
                 }
             ],
             "literal_actions": []
@@ -301,142 +313,251 @@
             "traits": [],
             "public_methods": [
                 {
+                    "name": "getTitle",
+                    "line": 46
+                },
+                {
+                    "name": "canAccess",
+                    "line": 77
+                },
+                {
                     "name": "mount",
-                    "line": 67
+                    "line": 84
                 },
                 {
                     "name": "updatedFeedSearch",
-                    "line": 75
-                },
-                {
-                    "name": "updatedFeedType",
-                    "line": 80
-                },
-                {
-                    "name": "updatedFeedPageSize",
-                    "line": 89
-                },
-                {
-                    "name": "updatedNotificationFilter",
                     "line": 96
                 },
                 {
-                    "name": "resetFeed",
+                    "name": "updatedFeedType",
+                    "line": 101
+                },
+                {
+                    "name": "updatedFeedPageSize",
                     "line": 110
                 },
                 {
-                    "name": "previousFeedPage",
+                    "name": "updatedNotificationFilter",
                     "line": 117
                 },
                 {
+                    "name": "resetFeed",
+                    "line": 131
+                },
+                {
+                    "name": "previousFeedPage",
+                    "line": 138
+                },
+                {
                     "name": "nextFeedPage",
-                    "line": 125
+                    "line": 146
                 },
                 {
                     "name": "openFeedEntry",
-                    "line": 134
+                    "line": 155
                 },
                 {
                     "name": "openRelatedFeedEntry",
-                    "line": 143
+                    "line": 164
+                },
+                {
+                    "name": "openNotificationGroup",
+                    "line": 177
+                },
+                {
+                    "name": "pinNotificationGroup",
+                    "line": 193
+                },
+                {
+                    "name": "toggleNotificationGroupRead",
+                    "line": 201
+                },
+                {
+                    "name": "deleteNotificationGroup",
+                    "line": 224
                 },
                 {
                     "name": "toggleFeedPin",
-                    "line": 152
+                    "line": 244
                 },
                 {
                     "name": "reorderPinnedFeed",
-                    "line": 157
+                    "line": 249
                 },
                 {
                     "name": "bulkPin",
-                    "line": 166
+                    "line": 258
                 },
                 {
                     "name": "bulkUnpin",
-                    "line": 172
+                    "line": 264
                 },
                 {
                     "name": "markFeedRead",
-                    "line": 178
-                },
-                {
-                    "name": "markFeedUnread",
-                    "line": 185
-                },
-                {
-                    "name": "deleteFeedEntry",
-                    "line": 200
-                },
-                {
-                    "name": "toggleSelectAll",
-                    "line": 212
-                },
-                {
-                    "name": "bulkMarkRead",
-                    "line": 227
-                },
-                {
-                    "name": "bulkMarkUnread",
-                    "line": 240
-                },
-                {
-                    "name": "bulkDelete",
-                    "line": 253
-                },
-                {
-                    "name": "markContactUnread",
                     "line": 270
                 },
                 {
+                    "name": "markFeedUnread",
+                    "line": 277
+                },
+                {
+                    "name": "deleteFeedEntry",
+                    "line": 294
+                },
+                {
+                    "name": "toggleSelectAll",
+                    "line": 306
+                },
+                {
+                    "name": "toggleNotificationGroupSelection",
+                    "line": 319
+                },
+                {
+                    "name": "bulkMarkRead",
+                    "line": 340
+                },
+                {
+                    "name": "bulkMarkUnread",
+                    "line": 355
+                },
+                {
+                    "name": "bulkDelete",
+                    "line": 370
+                },
+                {
+                    "name": "markContactUnread",
+                    "line": 389
+                },
+                {
                     "name": "deleteContactMessage",
-                    "line": 280
+                    "line": 395
                 },
                 {
                     "name": "markNotificationUnread",
-                    "line": 293
+                    "line": 409
                 },
                 {
                     "name": "deleteNotification",
-                    "line": 298
+                    "line": 414
                 },
                 {
                     "name": "dashboardSettingsAction",
-                    "line": 305
+                    "line": 419
                 },
                 {
                     "name": "deleteFeedEntryAction",
-                    "line": 374
+                    "line": 494
                 },
                 {
                     "name": "deleteSelectedAction",
-                    "line": 387
+                    "line": 507
+                },
+                {
+                    "name": "deleteNotificationGroupAction",
+                    "line": 520
+                },
+                {
+                    "name": "feedGroupAction",
+                    "line": 533
                 },
                 {
                     "name": "feedEntryAction",
-                    "line": 400
+                    "line": 554
                 }
             ],
             "literal_actions": [
                 {
                     "name": "dashboardSettings",
-                    "line": 338
+                    "line": 456
                 },
                 {
                     "name": "deleteFeedEntry",
-                    "line": 377
+                    "line": 497
                 },
                 {
                     "name": "deleteSelected",
-                    "line": 390
+                    "line": 510
+                },
+                {
+                    "name": "deleteNotificationGroup",
+                    "line": 523
+                },
+                {
+                    "name": "feedGroup",
+                    "line": 536
                 },
                 {
                     "name": "feedEntry",
-                    "line": 403
+                    "line": 557
                 },
                 {
                     "name": "deleteDialogEntry",
-                    "line": 629
+                    "line": 863
+                }
+            ]
+        },
+        {
+            "name": "GalleryHeroWorkspace",
+            "kind": "page",
+            "path": "app/Filament/Pages/GalleryHeroWorkspace.php",
+            "slug": "pages/gallery/hero/{section}",
+            "view": "filament.pages.gallery-hero-workspace",
+            "traits": [
+                {
+                    "name": "GalleryHeroWorkspaceProjection",
+                    "line": 28
+                },
+                {
+                    "name": "GalleryHeroWorkspaceSourceActions",
+                    "line": 29
+                },
+                {
+                    "name": "GalleryHeroWorkspaceSources",
+                    "line": 30
+                }
+            ],
+            "public_methods": [
+                {
+                    "name": "canAccess",
+                    "line": 40
+                },
+                {
+                    "name": "getTitle",
+                    "line": 140
+                },
+                {
+                    "name": "mount",
+                    "line": 145
+                },
+                {
+                    "name": "loadHeroAnalytics",
+                    "line": 157
+                },
+                {
+                    "name": "updatedSourceSearch",
+                    "line": 173
+                },
+                {
+                    "name": "updatedSourcePerPage",
+                    "line": 179
+                },
+                {
+                    "name": "resetSourceFilters",
+                    "line": 188
+                },
+                {
+                    "name": "goToSourcePage",
+                    "line": 195
+                },
+                {
+                    "name": "settingsAction",
+                    "line": 201
+                }
+            ],
+            "literal_actions": [
+                {
+                    "name": "settings",
+                    "line": 204
                 }
             ]
         },
@@ -449,77 +570,117 @@
             "traits": [
                 {
                     "name": "GalleryWorkspaceArtworkActions",
-                    "line": 25
+                    "line": 40
                 },
                 {
                     "name": "GalleryWorkspaceArtworkDialogs",
-                    "line": 26
+                    "line": 41
                 },
                 {
                     "name": "GalleryWorkspaceBatchActions",
-                    "line": 27
+                    "line": 42
                 },
                 {
                     "name": "GalleryWorkspaceDataProjection",
-                    "line": 28
+                    "line": 43
                 },
                 {
                     "name": "GalleryWorkspaceDirectUpload",
-                    "line": 29
-                },
-                {
-                    "name": "GalleryWorkspaceFormSupport",
-                    "line": 30
+                    "line": 44
                 },
                 {
                     "name": "GalleryWorkspaceMoveActions",
-                    "line": 31
+                    "line": 45
                 },
                 {
-                    "name": "GalleryWorkspaceReadinessSupport",
-                    "line": 32
+                    "name": "GalleryWorkspaceSelectedStage",
+                    "line": 46
                 },
                 {
                     "name": "GalleryWorkspaceSelectionSupport",
-                    "line": 33
+                    "line": 47
                 },
                 {
                     "name": "GalleryWorkspaceUploadSettings",
-                    "line": 34
+                    "line": 48
                 },
                 {
                     "name": "WithFileUploads",
-                    "line": 35
+                    "line": 49
                 }
             ],
             "public_methods": [
                 {
+                    "name": "canAccess",
+                    "line": 33
+                },
+                {
                     "name": "mount",
-                    "line": 82
+                    "line": 128
+                },
+                {
+                    "name": "dehydrate",
+                    "line": 149
+                },
+                {
+                    "name": "stagedArtworkForm",
+                    "line": 156
+                },
+                {
+                    "name": "galleryBackgroundPreviewTarget",
+                    "line": 169
+                },
+                {
+                    "name": "syncStagedArtworkPreview",
+                    "line": 192
+                },
+                {
+                    "name": "toggleGalleryPreviewAutoFocus",
+                    "line": 270
+                },
+                {
+                    "name": "updatedSelectedArtworkIds",
+                    "line": 354
+                },
+                {
+                    "name": "galleryStagePreviewTitle",
+                    "line": 359
+                },
+                {
+                    "name": "galleryStagePreviewUrl",
+                    "line": 369
                 },
                 {
                     "name": "getTitle",
-                    "line": 92
+                    "line": 396
+                },
+                {
+                    "name": "toggleArtworkSelection",
+                    "line": 404
+                },
+                {
+                    "name": "toggleVisibleArtworkSelection",
+                    "line": 417
                 },
                 {
                     "name": "updatedSearch",
-                    "line": 99
+                    "line": 431
                 },
                 {
                     "name": "updatedStatusFilter",
-                    "line": 104
+                    "line": 437
                 },
                 {
                     "name": "updatedReadinessFilter",
-                    "line": 113
+                    "line": 447
                 },
                 {
                     "name": "resetFilters",
-                    "line": 122
+                    "line": 457
                 },
                 {
                     "name": "renameArtwork",
-                    "line": 130
+                    "line": 466
                 }
             ],
             "literal_actions": []
@@ -533,259 +694,114 @@
             "traits": [],
             "public_methods": [
                 {
-                    "name": "mount",
-                    "line": 83
+                    "name": "getTitle",
+                    "line": 182
                 },
                 {
-                    "name": "getBreadcrumbs",
-                    "line": 100
+                    "name": "canAccess",
+                    "line": 206
                 },
-                {
-                    "name": "setPreviewDevice",
-                    "line": 105
-                },
-                {
-                    "name": "form",
-                    "line": 114
-                },
-                {
-                    "name": "removeFavicon",
-                    "line": 376
-                },
-                {
-                    "name": "persistAppearanceColor",
-                    "line": 386
-                },
-                {
-                    "name": "syncAppearanceControlState",
-                    "line": 419
-                },
-                {
-                    "name": "addSocialLinkAction",
-                    "line": 432
-                },
-                {
-                    "name": "editSocialLinkAction",
-                    "line": 491
-                },
-                {
-                    "name": "addSocialLink",
-                    "line": 602
-                },
-                {
-                    "name": "updateSocialLink",
-                    "line": 613
-                },
-                {
-                    "name": "moveSocialLink",
-                    "line": 623
-                },
-                {
-                    "name": "sortSocialLink",
-                    "line": 637
-                },
-                {
-                    "name": "deleteSocialLink",
-                    "line": 656
-                },
-                {
-                    "name": "persistChangedField",
-                    "line": 668
-                },
-                {
-                    "name": "socialRows",
-                    "line": 730
-                }
-            ],
-            "literal_actions": [
-                {
-                    "name": "removeFavicon",
-                    "line": 144
-                },
-                {
-                    "name": "addSocialLink",
-                    "line": 435
-                },
-                {
-                    "name": "editSocialLink",
-                    "line": 494
-                }
-            ]
-        },
-        {
-            "name": "HomePresentation",
-            "kind": "page",
-            "path": "app/Filament/Pages/HomePresentation.php",
-            "slug": "pages/home",
-            "view": "filament.pages.home-presentation",
-            "traits": [
-                {
-                    "name": "WithFileUploads",
-                    "line": 54
-                },
-                {
-                    "name": "HomePresentationChildren",
-                    "line": 55
-                }
-            ],
-            "public_methods": [
                 {
                     "name": "mount",
-                    "line": 207
-                },
-                {
-                    "name": "loadHomeAnalytics",
                     "line": 213
                 },
                 {
-                    "name": "updatedSourceSearch",
-                    "line": 227
+                    "name": "getBreadcrumbs",
+                    "line": 278
                 },
                 {
-                    "name": "updatedSourceStatusFilter",
-                    "line": 233
+                    "name": "form",
+                    "line": 283
                 },
                 {
-                    "name": "updatedSourceHomeFilter",
-                    "line": 242
+                    "name": "selectLegalPane",
+                    "line": 824
                 },
                 {
-                    "name": "updatedSourcePerPage",
-                    "line": 251
+                    "name": "persistActiveLegalEditor",
+                    "line": 837
                 },
                 {
-                    "name": "resetSourceFilters",
-                    "line": 260
+                    "name": "addAppearanceStop",
+                    "line": 937
                 },
                 {
-                    "name": "goToSourcePage",
-                    "line": 269
+                    "name": "persistAppearanceStops",
+                    "line": 972
                 },
                 {
-                    "name": "updatedComponentSearch",
-                    "line": 275
+                    "name": "persistAppearanceColor",
+                    "line": 987
                 },
                 {
-                    "name": "updatedComponentType",
-                    "line": 281
+                    "name": "persistAppearanceMode",
+                    "line": 992
                 },
                 {
-                    "name": "resetComponentFilters",
-                    "line": 290
+                    "name": "persistSurfaceColor",
+                    "line": 997
                 },
                 {
-                    "name": "toggleVisibleComponentSelection",
-                    "line": 298
+                    "name": "persistSurfaceEnabled",
+                    "line": 1027
                 },
                 {
-                    "name": "settingsAction",
-                    "line": 317
+                    "name": "persistSurfaceMode",
+                    "line": 1052
                 },
                 {
-                    "name": "addHeroArtworkAction",
-                    "line": 363
+                    "name": "syncAppearanceControlState",
+                    "line": 1074
                 },
                 {
-                    "name": "removeHeroArtwork",
-                    "line": 382
+                    "name": "appearanceStops",
+                    "line": 1100
                 },
                 {
-                    "name": "sortHeroArtwork",
-                    "line": 392
+                    "name": "addSocialLinkAction",
+                    "line": 1121
                 },
                 {
-                    "name": "moveHeroArtwork",
-                    "line": 414
+                    "name": "editSocialLinkAction",
+                    "line": 1178
                 },
                 {
-                    "name": "setHeroPercentage",
-                    "line": 436
+                    "name": "addSocialLink",
+                    "line": 1287
                 },
                 {
-                    "name": "addComponentAction",
-                    "line": 456
+                    "name": "updateSocialLink",
+                    "line": 1298
                 },
                 {
-                    "name": "editComponentAction",
-                    "line": 516
+                    "name": "moveSocialLink",
+                    "line": 1315
                 },
                 {
-                    "name": "editListComponentAction",
-                    "line": 521
+                    "name": "sortSocialLink",
+                    "line": 1329
                 },
                 {
-                    "name": "setComponentPublished",
-                    "line": 669
+                    "name": "deleteSocialLink",
+                    "line": 1348
                 },
                 {
-                    "name": "changeComponentTypeAction",
-                    "line": 683
+                    "name": "persistChangedField",
+                    "line": 1360
                 },
                 {
-                    "name": "removeComponentAction",
-                    "line": 729
-                },
-                {
-                    "name": "deleteSelectedComponentsAction",
-                    "line": 750
-                },
-                {
-                    "name": "publishSelectedHomeItems",
-                    "line": 776
-                },
-                {
-                    "name": "moveComponent",
-                    "line": 795
-                },
-                {
-                    "name": "sortComponent",
-                    "line": 812
-                },
-                {
-                    "name": "moveSelectedComponents",
-                    "line": 839
-                },
-                {
-                    "name": "toggleGalleryEligibility",
-                    "line": 862
-                },
-                {
-                    "name": "toggleVisibleSourceSelection",
-                    "line": 879
-                },
-                {
-                    "name": "setSelectedGalleryEligibility",
-                    "line": 894
-                },
-                {
-                    "name": "sourceRows",
-                    "line": 927
+                    "name": "socialRows",
+                    "line": 1528
                 }
             ],
             "literal_actions": [
                 {
-                    "name": "settings",
-                    "line": 320
+                    "name": "addSocialLink",
+                    "line": 1124
                 },
                 {
-                    "name": "addHeroArtwork",
-                    "line": 366
-                },
-                {
-                    "name": "addComponent",
-                    "line": 459
-                },
-                {
-                    "name": "changeComponentType",
-                    "line": 699
-                },
-                {
-                    "name": "removeComponent",
-                    "line": 732
-                },
-                {
-                    "name": "deleteSelectedComponents",
-                    "line": 753
+                    "name": "editSocialLink",
+                    "line": 1181
                 }
             ]
         },
@@ -794,198 +810,215 @@
             "kind": "page",
             "path": "app/Filament/Pages/JournalWorkspace.php",
             "slug": "pages/journal/{section}",
-            "view": null,
-            "traits": [],
-            "public_methods": [
+            "view": "filament.pages.journal-workspace",
+            "traits": [
                 {
-                    "name": "mount",
-                    "line": 93
+                    "name": "JournalWorkspaceDirectories",
+                    "line": 61
                 },
                 {
-                    "name": "getView",
-                    "line": 104
+                    "name": "JournalWorkspaceStage",
+                    "line": 62
+                }
+            ],
+            "public_methods": [
+                {
+                    "name": "canAccess",
+                    "line": 73
+                },
+                {
+                    "name": "mount",
+                    "line": 141
                 },
                 {
                     "name": "getTitle",
-                    "line": 112
+                    "line": 154
                 },
                 {
                     "name": "updatedSearch",
-                    "line": 119
+                    "line": 161
                 },
                 {
                     "name": "updatedStatusFilter",
-                    "line": 124
+                    "line": 166
                 },
                 {
                     "name": "updatedTimingFilter",
-                    "line": 135
+                    "line": 177
                 },
                 {
                     "name": "updatedPageSize",
-                    "line": 143
+                    "line": 185
                 },
                 {
                     "name": "resetFilters",
-                    "line": 149
+                    "line": 191
                 },
                 {
                     "name": "previousPage",
-                    "line": 157
+                    "line": 199
                 },
                 {
                     "name": "nextPage",
-                    "line": 165
+                    "line": 207
                 },
                 {
                     "name": "canDragSort",
-                    "line": 173
+                    "line": 215
                 },
                 {
                     "name": "sortPost",
-                    "line": 182
+                    "line": 224
                 },
                 {
-                    "name": "sortExhibition",
-                    "line": 197
+                    "name": "sortJournalGalleryMedia",
+                    "line": 249
                 },
                 {
                     "name": "togglePostSelection",
-                    "line": 212
+                    "line": 299
                 },
                 {
                     "name": "toggleExhibitionSelection",
-                    "line": 217
+                    "line": 306
                 },
                 {
                     "name": "toggleVisibleSelection",
-                    "line": 222
+                    "line": 313
                 },
                 {
-                    "name": "movePost",
-                    "line": 234
-                },
-                {
-                    "name": "moveExhibition",
-                    "line": 245
-                },
-                {
-                    "name": "publishPost",
-                    "line": 256
-                },
-                {
-                    "name": "unpublishPost",
-                    "line": 262
-                },
-                {
-                    "name": "archivePost",
-                    "line": 268
-                },
-                {
-                    "name": "restorePostDraft",
-                    "line": 274
-                },
-                {
-                    "name": "publishExhibition",
-                    "line": 280
-                },
-                {
-                    "name": "unpublishExhibition",
-                    "line": 286
-                },
-                {
-                    "name": "moveSelectedEntries",
-                    "line": 292
-                },
-                {
-                    "name": "publishSelectedPosts",
-                    "line": 317
-                },
-                {
-                    "name": "archiveSelectedPosts",
+                    "name": "toggleJournalPreviewAutoFocus",
                     "line": 329
                 },
                 {
-                    "name": "unpublishSelectedPosts",
-                    "line": 341
+                    "name": "journalStagePreviewUrl",
+                    "line": 337
                 },
                 {
-                    "name": "restoreSelectedPosts",
-                    "line": 353
+                    "name": "journalStagePreviewTitle",
+                    "line": 362
                 },
                 {
-                    "name": "journalSettingsAction",
-                    "line": 365
+                    "name": "movePost",
+                    "line": 413
                 },
                 {
-                    "name": "addPostAction",
-                    "line": 418
+                    "name": "publishPost",
+                    "line": 428
                 },
                 {
-                    "name": "editPostAction",
-                    "line": 443
+                    "name": "unpublishPost",
+                    "line": 434
                 },
                 {
-                    "name": "schedulePostAction",
+                    "name": "restorePostDraft",
+                    "line": 440
+                },
+                {
+                    "name": "publishExhibition",
+                    "line": 446
+                },
+                {
+                    "name": "unpublishExhibition",
+                    "line": 452
+                },
+                {
+                    "name": "moveSelectedEntries",
+                    "line": 458
+                },
+                {
+                    "name": "publishSelectedPosts",
                     "line": 479
                 },
                 {
-                    "name": "addExhibitionAction",
+                    "name": "unpublishSelectedPosts",
+                    "line": 491
+                },
+                {
+                    "name": "restoreSelectedPosts",
                     "line": 503
                 },
                 {
+                    "name": "journalSettingsAction",
+                    "line": 515
+                },
+                {
+                    "name": "journalStageSettingsForm",
+                    "line": 587
+                },
+                {
+                    "name": "addPostAction",
+                    "line": 617
+                },
+                {
+                    "name": "editPostAction",
+                    "line": 644
+                },
+                {
+                    "name": "schedulePostAction",
+                    "line": 682
+                },
+                {
+                    "name": "addExhibitionAction",
+                    "line": 709
+                },
+                {
                     "name": "editExhibitionAction",
-                    "line": 528
+                    "line": 742
                 },
                 {
                     "name": "deletePostAction",
-                    "line": 685
+                    "line": 896
                 },
                 {
                     "name": "deleteExhibitionAction",
-                    "line": 690
+                    "line": 901
                 },
                 {
                     "name": "deleteSelectedPostsAction",
-                    "line": 731
+                    "line": 944
                 },
                 {
                     "name": "deleteSelectedExhibitionsAction",
-                    "line": 750
+                    "line": 965
+                },
+                {
+                    "name": "selectedEntryCapabilities",
+                    "line": 1389
                 }
             ],
             "literal_actions": [
                 {
                     "name": "journalSettings",
-                    "line": 367
+                    "line": 517
                 },
                 {
                     "name": "addPost",
-                    "line": 420
+                    "line": 619
                 },
                 {
                     "name": "editPost",
-                    "line": 445
+                    "line": 646
                 },
                 {
                     "name": "schedulePost",
-                    "line": 481
+                    "line": 684
                 },
                 {
                     "name": "addExhibition",
-                    "line": 505
+                    "line": 711
                 },
                 {
                     "name": "editExhibition",
-                    "line": 530
+                    "line": 744
                 },
                 {
                     "name": "deleteSelectedPosts",
-                    "line": 733
+                    "line": 946
                 },
                 {
                     "name": "deleteSelectedExhibitions",
-                    "line": 752
+                    "line": 967
                 }
             ]
         },
@@ -998,111 +1031,151 @@
             "traits": [
                 {
                     "name": "ManagesSitePageDialogs",
-                    "line": 32
+                    "line": 54
+                },
+                {
+                    "name": "ManagesSitePagesSelectedStage",
+                    "line": 55
                 }
             ],
             "public_methods": [
                 {
+                    "name": "getTitle",
+                    "line": 65
+                },
+                {
+                    "name": "canAccess",
+                    "line": 144
+                },
+                {
                     "name": "mount",
-                    "line": 109
-                },
-                {
-                    "name": "updatedSearch",
-                    "line": 114
-                },
-                {
-                    "name": "updatedTypeFilter",
-                    "line": 120
-                },
-                {
-                    "name": "updatedStatusFilter",
-                    "line": 126
-                },
-                {
-                    "name": "updatedPerPage",
-                    "line": 132
-                },
-                {
-                    "name": "resetFilters",
-                    "line": 142
-                },
-                {
-                    "name": "previousPage",
                     "line": 151
                 },
                 {
-                    "name": "nextPage",
-                    "line": 161
+                    "name": "updatedSearch",
+                    "line": 158
                 },
                 {
-                    "name": "toggleSelectAll",
-                    "line": 171
+                    "name": "updatedTypeFilter",
+                    "line": 164
                 },
                 {
-                    "name": "sortSection",
+                    "name": "updatedStatusFilter",
+                    "line": 170
+                },
+                {
+                    "name": "updatedPerPage",
+                    "line": 176
+                },
+                {
+                    "name": "resetFilters",
                     "line": 186
                 },
                 {
-                    "name": "moveSection",
-                    "line": 233
+                    "name": "previousPage",
+                    "line": 195
                 },
                 {
-                    "name": "editPlacementAction",
-                    "line": 260
+                    "name": "nextPage",
+                    "line": 205
+                },
+                {
+                    "name": "updatedSelectedSectionIds",
+                    "line": 215
+                },
+                {
+                    "name": "togglePagesPreviewAutoFocus",
+                    "line": 220
+                },
+                {
+                    "name": "pagesStagePreviewUrl",
+                    "line": 228
+                },
+                {
+                    "name": "pagesStagePreviewTitle",
+                    "line": 246
+                },
+                {
+                    "name": "stageNavigationRows",
+                    "line": 286
+                },
+                {
+                    "name": "showPagesStagePanel",
+                    "line": 291
+                },
+                {
+                    "name": "pagesStageSettingsForm",
+                    "line": 352
+                },
+                {
+                    "name": "updatePagesStageHeadingDefault",
+                    "line": 369
+                },
+                {
+                    "name": "pagesStageNewForm",
+                    "line": 395
+                },
+                {
+                    "name": "discardStagePage",
+                    "line": 444
+                },
+                {
+                    "name": "createStagePage",
+                    "line": 449
+                },
+                {
+                    "name": "toggleSelectAll",
+                    "line": 473
+                },
+                {
+                    "name": "sortSection",
+                    "line": 489
+                },
+                {
+                    "name": "moveSection",
+                    "line": 541
                 },
                 {
                     "name": "toggleSectionState",
-                    "line": 314
+                    "line": 568
                 },
                 {
                     "name": "deletePageAction",
-                    "line": 326
+                    "line": 580
                 },
                 {
                     "name": "deleteSelectedPagesAction",
-                    "line": 342
+                    "line": 598
                 },
                 {
                     "name": "bulkPublish",
-                    "line": 385
+                    "line": 643
                 },
                 {
                     "name": "bulkUnpublish",
-                    "line": 390
+                    "line": 648
                 },
                 {
                     "name": "convertSectionType",
-                    "line": 422
+                    "line": 688
+                },
+                {
+                    "name": "changeGalleryTemplate",
+                    "line": 713
                 },
                 {
                     "name": "changeJournalTemplate",
-                    "line": 443
-                },
-                {
-                    "name": "startAddingPage",
-                    "line": 464
-                },
-                {
-                    "name": "cancelAddingPage",
-                    "line": 472
-                },
-                {
-                    "name": "createPage",
-                    "line": 480
+                    "line": 733
                 }
             ],
             "literal_actions": [
                 {
-                    "name": "editPlacement",
-                    "line": 263
-                },
-                {
                     "name": "deletePage",
-                    "line": 329
+                    "line": 583
                 },
                 {
                     "name": "deleteSelectedPages",
-                    "line": 345
+                    "line": 601
                 }
             ]
         },
@@ -1116,129 +1189,97 @@
             "public_methods": [
                 {
                     "name": "moveComponent",
-                    "line": 17
-                },
-                {
-                    "name": "reorderComponents",
-                    "line": 36
+                    "line": 24
                 },
                 {
                     "name": "sortComponent",
-                    "line": 83
+                    "line": 64
                 },
                 {
                     "name": "moveSelected",
-                    "line": 88
-                },
-                {
-                    "name": "moveSelectedComponents",
-                    "line": 129
+                    "line": 69
                 },
                 {
                     "name": "setComponentPublished",
-                    "line": 134
+                    "line": 96
                 },
                 {
                     "name": "publishSelected",
-                    "line": 148
+                    "line": 116
                 },
                 {
                     "name": "unpublishSelected",
-                    "line": 153
+                    "line": 121
+                },
+                {
+                    "name": "layoutCanvasAction",
+                    "line": 164
+                },
+                {
+                    "name": "showCustomStagePanel",
+                    "line": 175
+                },
+                {
+                    "name": "sortStageComponent",
+                    "line": 205
+                },
+                {
+                    "name": "discardStageComponent",
+                    "line": 224
+                },
+                {
+                    "name": "createStageComponent",
+                    "line": 230
+                },
+                {
+                    "name": "setTableComponentLayout",
+                    "line": 251
                 },
                 {
                     "name": "addComponentAction",
-                    "line": 192
-                },
-                {
-                    "name": "nestComponent",
-                    "line": 221
-                },
-                {
-                    "name": "moveImageChild",
-                    "line": 240
-                },
-                {
-                    "name": "unnestImageChild",
-                    "line": 264
-                },
-                {
-                    "name": "sortImageChild",
-                    "line": 276
-                },
-                {
-                    "name": "editImageChildAction",
-                    "line": 283
-                },
-                {
-                    "name": "setImageChildPublished",
-                    "line": 367
-                },
-                {
-                    "name": "moveImageChildSibling",
-                    "line": 382
-                },
-                {
-                    "name": "deleteImageChildAction",
-                    "line": 393
-                },
-                {
-                    "name": "changeImageChildTypeAction",
-                    "line": 410
+                    "line": 322
                 },
                 {
                     "name": "editComponentAction",
-                    "line": 431
-                },
-                {
-                    "name": "editListComponentAction",
-                    "line": 436
+                    "line": 358
                 },
                 {
                     "name": "changeComponentTypeAction",
-                    "line": 577
+                    "line": 565
                 },
                 {
                     "name": "deleteComponentAction",
-                    "line": 614
+                    "line": 607
                 },
                 {
                     "name": "deleteSelectedAction",
-                    "line": 633
-                },
-                {
-                    "name": "deleteSelectedComponentsAction",
-                    "line": 668
+                    "line": 646
                 }
             ],
             "literal_actions": [
                 {
+                    "name": "layoutCanvas",
+                    "line": 166
+                },
+                {
                     "name": "addComponent",
-                    "line": 194
+                    "line": 324
                 },
                 {
-                    "name": "editImageChild",
-                    "line": 285
-                },
-                {
-                    "name": "deleteImageChild",
-                    "line": 395
-                },
-                {
-                    "name": "changeImageChildType",
-                    "line": 412
+                    "name": "editComponent",
+                    "line": 360
                 },
                 {
                     "name": "changeComponentType",
-                    "line": 588
+                    "line": 576
                 },
                 {
                     "name": "deleteComponent",
-                    "line": 616
+                    "line": 609
                 },
                 {
                     "name": "deleteSelected",
-                    "line": 635
+                    "line": 648
                 }
             ]
         },
@@ -1249,7 +1290,32 @@
             "slug": null,
             "view": null,
             "traits": [],
-            "public_methods": [],
+            "public_methods": [
+                {
+                    "name": "customStageSelectedForm",
+                    "line": 118
+                },
+                {
+                    "name": "customStageNewForm",
+                    "line": 125
+                },
+                {
+                    "name": "layoutAreaOptions",
+                    "line": 470
+                },
+                {
+                    "name": "componentPlacementOptions",
+                    "line": 492
+                },
+                {
+                    "name": "hasLayoutComponents",
+                    "line": 497
+                },
+                {
+                    "name": "stageLayoutItems",
+                    "line": 782
+                }
+            ],
             "literal_actions": []
         },
         {
@@ -1262,7 +1328,7 @@
             "public_methods": [
                 {
                     "name": "mount",
-                    "line": 22
+                    "line": 26
                 },
                 {
                     "name": "hydrate",
@@ -1270,61 +1336,63 @@
                 },
                 {
                     "name": "getBreadcrumbs",
-                    "line": 85
+                    "line": 71
                 },
                 {
                     "name": "getHeading",
-                    "line": 90
+                    "line": 76
                 },
                 {
                     "name": "updatedComponentSearch",
-                    "line": 95
+                    "line": 81
                 },
                 {
                     "name": "updatedComponentType",
-                    "line": 100
+                    "line": 86
                 },
                 {
                     "name": "updatedPageSize",
-                    "line": 109
+                    "line": 95
                 },
                 {
                     "name": "resetComponentFilters",
-                    "line": 115
+                    "line": 101
                 },
                 {
                     "name": "previousPage",
-                    "line": 122
+                    "line": 108
                 },
                 {
                     "name": "nextPage",
-                    "line": 133
+                    "line": 118
+                },
+                {
+                    "name": "updatedSelectedComponentTargets",
+                    "line": 128
                 },
                 {
                     "name": "selectAllVisible",
-                    "line": 144
+                    "line": 133
+                },
+                {
+                    "name": "customStageSettingsForm",
+                    "line": 182
+                },
+                {
+                    "name": "updateCustomComponentHeadingSetting",
+                    "line": 205
                 },
                 {
                     "name": "pageSettingsAction",
-                    "line": 161
+                    "line": 223
                 }
             ],
             "literal_actions": [
                 {
                     "name": "pageSettings",
-                    "line": 163
+                    "line": 236
                 }
             ]
-        },
-        {
-            "name": "CustomPageWorkspacePresentationHelpers",
-            "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/CustomPageWorkspacePresentationHelpers.php",
-            "slug": null,
-            "view": null,
-            "traits": [],
-            "public_methods": [],
-            "literal_actions": []
         },
         {
             "name": "CustomPageWorkspaceProjectionState",
@@ -1333,13 +1401,85 @@
             "slug": null,
             "view": null,
             "traits": [],
-            "public_methods": [],
+            "public_methods": [
+                {
+                    "name": "toggleCustomPreviewAutoFocus",
+                    "line": 64
+                },
+                {
+                    "name": "customStagePreviewUrl",
+                    "line": 73
+                },
+                {
+                    "name": "updatedCustomStageNewData",
+                    "line": 192
+                },
+                {
+                    "name": "rememberStageNewComponent",
+                    "line": 197
+                },
+                {
+                    "name": "updatedCustomStageSelectedData",
+                    "line": 204
+                },
+                {
+                    "name": "canDeleteSelectedComponents",
+                    "line": 262
+                },
+                {
+                    "name": "componentHierarchyItems",
+                    "line": 313
+                }
+            ],
             "literal_actions": []
         },
         {
-            "name": "CustomPageWorkspaceSecondaryForms",
+            "name": "CustomPageWorkspaceSelectedStage",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/CustomPageWorkspaceSecondaryForms.php",
+            "path": "app/Filament/Pages/Concerns/CustomPageWorkspaceSelectedStage.php",
+            "slug": null,
+            "view": null,
+            "traits": [],
+            "public_methods": [
+                {
+                    "name": "customStageSelectedIds",
+                    "line": 28
+                },
+                {
+                    "name": "customStageSelectedPosition",
+                    "line": 43
+                },
+                {
+                    "name": "rememberCustomSelectedEdit",
+                    "line": 78
+                },
+                {
+                    "name": "navigateSelectedCustomComponent",
+                    "line": 125
+                },
+                {
+                    "name": "discardCustomSelectedEdit",
+                    "line": 140
+                },
+                {
+                    "name": "discardAllCustomSelectedEdits",
+                    "line": 151
+                },
+                {
+                    "name": "submitCustomSelectedEdit",
+                    "line": 163
+                },
+                {
+                    "name": "submitAllCustomSelectedEdits",
+                    "line": 168
+                }
+            ],
+            "literal_actions": []
+        },
+        {
+            "name": "GalleryHeroWorkspaceProjection",
+            "kind": "concern",
+            "path": "app/Filament/Pages/Concerns/GalleryHeroWorkspaceProjection.php",
             "slug": null,
             "view": null,
             "traits": [],
@@ -1347,14 +1487,188 @@
             "literal_actions": []
         },
         {
-            "name": "CustomPageWorkspaceTargetHelpers",
+            "name": "GalleryHeroWorkspaceSourceActions",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php",
+            "path": "app/Filament/Pages/Concerns/GalleryHeroWorkspaceSourceActions.php",
             "slug": null,
             "view": null,
             "traits": [],
-            "public_methods": [],
-            "literal_actions": []
+            "public_methods": [
+                {
+                    "name": "addDummyGalleryAction",
+                    "line": 30
+                },
+                {
+                    "name": "clearDraftDummyGallery",
+                    "line": 61
+                },
+                {
+                    "name": "editHeroArtworkAction",
+                    "line": 70
+                },
+                {
+                    "name": "editRegularHeroGalleryAction",
+                    "line": 120
+                },
+                {
+                    "name": "regularHeroGalleryMembers",
+                    "line": 171
+                },
+                {
+                    "name": "editDummyGalleryAction",
+                    "line": 186
+                },
+                {
+                    "name": "renameDummyGallery",
+                    "line": 244
+                },
+                {
+                    "name": "deleteDummyGalleryAction",
+                    "line": 255
+                },
+                {
+                    "name": "dummyEditorMembers",
+                    "line": 288
+                },
+                {
+                    "name": "addDraftDummyMedia",
+                    "line": 331
+                },
+                {
+                    "name": "addDraftDummyArtwork",
+                    "line": 350
+                },
+                {
+                    "name": "addDummyMediaFromStorage",
+                    "line": 364
+                },
+                {
+                    "name": "addDummyArtwork",
+                    "line": 373
+                },
+                {
+                    "name": "updateDraftDummyMember",
+                    "line": 382
+                },
+                {
+                    "name": "updateDummyMember",
+                    "line": 402
+                },
+                {
+                    "name": "toggleDraftDummyMember",
+                    "line": 418
+                },
+                {
+                    "name": "toggleDummyMember",
+                    "line": 430
+                },
+                {
+                    "name": "removeDraftDummyMember",
+                    "line": 449
+                },
+                {
+                    "name": "removeDummyMember",
+                    "line": 457
+                },
+                {
+                    "name": "toggleDummyGallery",
+                    "line": 466
+                }
+            ],
+            "literal_actions": [
+                {
+                    "name": "addDummyGallery",
+                    "line": 33
+                },
+                {
+                    "name": "editHeroArtwork",
+                    "line": 76
+                },
+                {
+                    "name": "editRegularHeroGallery",
+                    "line": 123
+                },
+                {
+                    "name": "editDummyGallery",
+                    "line": 189
+                },
+                {
+                    "name": "deleteDummyGallery",
+                    "line": 258
+                }
+            ]
+        },
+        {
+            "name": "GalleryHeroWorkspaceSources",
+            "kind": "concern",
+            "path": "app/Filament/Pages/Concerns/GalleryHeroWorkspaceSources.php",
+            "slug": null,
+            "view": null,
+            "traits": [],
+            "public_methods": [
+                {
+                    "name": "setAutomaticHeroCandidateEnabled",
+                    "line": 20
+                },
+                {
+                    "name": "updateHeroStageSetting",
+                    "line": 37
+                },
+                {
+                    "name": "moveHeroSource",
+                    "line": 81
+                },
+                {
+                    "name": "setHeroPercentage",
+                    "line": 99
+                },
+                {
+                    "name": "toggleGalleryEligibility",
+                    "line": 113
+                },
+                {
+                    "name": "setRegularHeroGalleryEnabled",
+                    "line": 119
+                },
+                {
+                    "name": "sourceCandidateSelectionId",
+                    "line": 134
+                },
+                {
+                    "name": "visibleSourceSelectionTargets",
+                    "line": 140
+                },
+                {
+                    "name": "toggleSourceExpansion",
+                    "line": 156
+                },
+                {
+                    "name": "toggleVisibleSourceSelection",
+                    "line": 181
+                },
+                {
+                    "name": "selectedSourceCapabilities",
+                    "line": 233
+                },
+                {
+                    "name": "setSelectedGalleryEligibility",
+                    "line": 288
+                },
+                {
+                    "name": "removeSelectedDummyMembersAction",
+                    "line": 340
+                },
+                {
+                    "name": "sourceRows",
+                    "line": 388
+                }
+            ],
+            "literal_actions": [
+                {
+                    "name": "removeSelectedDummyMembers",
+                    "line": 343
+                }
+            ]
         },
         {
             "name": "GalleryWorkspaceArtworkActions",
@@ -1365,62 +1679,54 @@
             "traits": [],
             "public_methods": [
                 {
-                    "name": "removeArtworkAction",
-                    "line": 28
+                    "name": "deleteArtworkAction",
+                    "line": 31
                 },
                 {
                     "name": "previewArtworkAction",
-                    "line": 57
-                },
-                {
-                    "name": "deletePrimaryMediaAction",
-                    "line": 71
+                    "line": 122
                 },
                 {
                     "name": "publishArtworkAction",
-                    "line": 147
+                    "line": 136
                 },
                 {
                     "name": "unpublishArtworkAction",
-                    "line": 180
+                    "line": 169
                 }
             ],
             "literal_actions": [
                 {
-                    "name": "removeArtwork",
-                    "line": 30
+                    "name": "deleteArtwork",
+                    "line": 33
                 },
                 {
                     "name": "previewArtwork",
-                    "line": 59
-                },
-                {
-                    "name": "deletePrimaryMedia",
-                    "line": 73
+                    "line": 124
                 },
                 {
                     "name": "publishArtwork",
-                    "line": 149
+                    "line": 138
                 },
                 {
                     "name": "unpublishArtwork",
-                    "line": 182
+                    "line": 171
                 },
                 {
                     "name": "previewViewPublic",
-                    "line": 285
+                    "line": 274
                 },
                 {
                     "name": "previewEditArtwork",
-                    "line": 295
+                    "line": 284
                 },
                 {
                     "name": "previewLifecycle",
-                    "line": 306
+                    "line": 295
                 },
                 {
-                    "name": "previewDeletePrimaryMedia",
-                    "line": 320
+                    "name": "previewDeleteArtwork",
+                    "line": 308
                 }
             ]
         },
@@ -1434,25 +1740,21 @@
             "public_methods": [
                 {
                     "name": "addArtworkAction",
-                    "line": 24
+                    "line": 28
                 },
                 {
                     "name": "editArtworkAction",
-                    "line": 93
+                    "line": 94
                 }
             ],
             "literal_actions": [
                 {
                     "name": "addArtwork",
-                    "line": 26
+                    "line": 30
                 },
                 {
                     "name": "editArtwork",
-                    "line": 96
-                },
-                {
-                    "name": "dialogRemoveArtwork",
-                    "line": 157
+                    "line": 97
                 }
             ]
         },
@@ -1465,38 +1767,30 @@
             "traits": [],
             "public_methods": [
                 {
-                    "name": "removeSelectedArtworksAction",
-                    "line": 17
-                },
-                {
                     "name": "deleteSelectedArtworksAction",
-                    "line": 53
+                    "line": 24
                 },
                 {
                     "name": "publishSelectedArtworksAction",
-                    "line": 90
+                    "line": 191
                 },
                 {
                     "name": "unpublishSelectedArtworksAction",
-                    "line": 125
+                    "line": 226
                 }
             ],
             "literal_actions": [
                 {
-                    "name": "removeSelectedArtworks",
-                    "line": 19
-                },
-                {
                     "name": "deleteSelectedArtworks",
-                    "line": 55
+                    "line": 26
                 },
                 {
                     "name": "publishSelectedArtworks",
-                    "line": 92
+                    "line": 193
                 },
                 {
                     "name": "unpublishSelectedArtworks",
-                    "line": 127
+                    "line": 228
                 }
             ]
         },
@@ -1519,29 +1813,50 @@
             "traits": [],
             "public_methods": [
                 {
-                    "name": "processDirectPrimaryMedia",
-                    "line": 31
+                    "name": "notifyDirectPrimaryTransferFailure",
+                    "line": 168
                 },
                 {
-                    "name": "batchAddArtworksAction",
-                    "line": 123
+                    "name": "beginDirectPrimaryMediaBatch",
+                    "line": 174
+                },
+                {
+                    "name": "queueResumablePrimaryMediaAsset",
+                    "line": 184
+                },
+                {
+                    "name": "finishDirectPrimaryMediaBatch",
+                    "line": 212
+                },
+                {
+                    "name": "stagedArtworkPosition",
+                    "line": 249
+                },
+                {
+                    "name": "navigateStagedArtwork",
+                    "line": 274
+                },
+                {
+                    "name": "selectStagedArtwork",
+                    "line": 306
+                },
+                {
+                    "name": "discardStagedMedia",
+                    "line": 353
+                },
+                {
+                    "name": "createSelectedStagedArtwork",
+                    "line": 407
+                },
+                {
+                    "name": "createAllStagedArtworks",
+                    "line": 440
+                },
+                {
+                    "name": "discardAllStagedMedia",
+                    "line": 519
                 }
             ],
-            "literal_actions": [
-                {
-                    "name": "batchAddArtworks",
-                    "line": 126
-                }
-            ]
-        },
-        {
-            "name": "GalleryWorkspaceFormSupport",
-            "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/GalleryWorkspaceFormSupport.php",
-            "slug": null,
-            "view": null,
-            "traits": [],
-            "public_methods": [],
             "literal_actions": []
         },
         {
@@ -1558,40 +1873,73 @@
                 },
                 {
                     "name": "sortArtwork",
-                    "line": 54
+                    "line": 24
                 },
                 {
                     "name": "moveSelectedArtworks",
-                    "line": 95
+                    "line": 85
                 },
                 {
                     "name": "moveArtworkToGalleryAction",
-                    "line": 134
+                    "line": 129
                 },
                 {
                     "name": "moveSelectedToGalleryAction",
-                    "line": 152
+                    "line": 147
                 }
             ],
             "literal_actions": [
                 {
                     "name": "moveArtworkToGallery",
-                    "line": 136
+                    "line": 131
                 },
                 {
                     "name": "moveSelectedToGallery",
-                    "line": 154
+                    "line": 149
                 }
             ]
         },
         {
-            "name": "GalleryWorkspaceReadinessSupport",
+            "name": "GalleryWorkspaceSelectedStage",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/GalleryWorkspaceReadinessSupport.php",
+            "path": "app/Filament/Pages/Concerns/GalleryWorkspaceSelectedStage.php",
             "slug": null,
             "view": null,
             "traits": [],
-            "public_methods": [],
+            "public_methods": [
+                {
+                    "name": "selectedGalleryArtworkIds",
+                    "line": 19
+                },
+                {
+                    "name": "selectedGalleryArtworkPosition",
+                    "line": 27
+                },
+                {
+                    "name": "selectedGalleryArtworkForm",
+                    "line": 34
+                },
+                {
+                    "name": "showGalleryStagePanel",
+                    "line": 103
+                },
+                {
+                    "name": "navigateSelectedGalleryArtwork",
+                    "line": 128
+                },
+                {
+                    "name": "rememberSelectedGalleryArtworkChanges",
+                    "line": 143
+                },
+                {
+                    "name": "revertSelectedGalleryArtworkChanges",
+                    "line": 162
+                },
+                {
+                    "name": "submitSelectedGalleryArtworkChanges",
+                    "line": 176
+                }
+            ],
             "literal_actions": []
         },
         {
@@ -1614,91 +1962,175 @@
             "public_methods": [
                 {
                     "name": "gallerySettingsAction",
-                    "line": 23
+                    "line": 30
+                },
+                {
+                    "name": "galleryStageSettingsForm",
+                    "line": 363
+                },
+                {
+                    "name": "changeGallerySortAction",
+                    "line": 377
+                },
+                {
+                    "name": "updateGalleryStageSetting",
+                    "line": 447
+                },
+                {
+                    "name": "changeGalleryStageSort",
+                    "line": 489
                 },
                 {
                     "name": "materialPresetsAction",
-                    "line": 90
+                    "line": 511
+                },
+                {
+                    "name": "addMaterialPreset",
+                    "line": 524
+                },
+                {
+                    "name": "renameMaterialPreset",
+                    "line": 532
+                },
+                {
+                    "name": "deleteMaterialPreset",
+                    "line": 540
                 }
             ],
             "literal_actions": [
                 {
                     "name": "gallerySettings",
-                    "line": 25
+                    "line": 32
+                },
+                {
+                    "name": "changeGallerySort",
+                    "line": 390
                 },
                 {
                     "name": "materialPresets",
-                    "line": 92
+                    "line": 513
                 }
             ]
         },
         {
-            "name": "HomePresentationChildren",
+            "name": "JournalWorkspaceDirectories",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/HomePresentationChildren.php",
+            "path": "app/Filament/Pages/Concerns/JournalWorkspaceDirectories.php",
             "slug": null,
             "view": null,
             "traits": [],
             "public_methods": [
                 {
-                    "name": "addHomeChildAction",
-                    "line": 116
+                    "name": "exhibitionOrganizersAction",
+                    "line": 15
                 },
                 {
-                    "name": "editHomeChildAction",
-                    "line": 135
+                    "name": "exhibitionVenuesAction",
+                    "line": 29
                 },
                 {
-                    "name": "deleteHomeChildAction",
-                    "line": 190
+                    "name": "createExhibitionDirectory",
+                    "line": 48
                 },
                 {
-                    "name": "sortHomeChild",
-                    "line": 199
+                    "name": "saveExhibitionOrganizerField",
+                    "line": 78
                 },
                 {
-                    "name": "moveHomeChild",
-                    "line": 213
+                    "name": "saveExhibitionVenueField",
+                    "line": 87
                 },
                 {
-                    "name": "publishHomeChild",
-                    "line": 222
+                    "name": "deleteExhibitionOrganizerPreset",
+                    "line": 96
+                },
+                {
+                    "name": "deleteExhibitionVenuePreset",
+                    "line": 104
                 }
             ],
             "literal_actions": [
                 {
-                    "name": "addHomeChild",
-                    "line": 118
+                    "name": "exhibitionOrganizers",
+                    "line": 17
                 },
                 {
-                    "name": "editHomeChild",
-                    "line": 137
-                },
-                {
-                    "name": "deleteHomeChild",
-                    "line": 192
+                    "name": "exhibitionVenues",
+                    "line": 31
                 }
             ]
         },
         {
-            "name": "ManagesHomePagePresentation",
+            "name": "JournalWorkspaceStage",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/ManagesHomePagePresentation.php",
+            "path": "app/Filament/Pages/Concerns/JournalWorkspaceStage.php",
             "slug": null,
             "view": null,
             "traits": [],
             "public_methods": [
                 {
-                    "name": "changeHomeTemplate",
-                    "line": 16
+                    "name": "journalNewForm",
+                    "line": 36
                 },
                 {
-                    "name": "toggleSkipHome",
-                    "line": 43
+                    "name": "journalSelectedForm",
+                    "line": 42
                 },
                 {
-                    "name": "changeSkipHomeTarget",
-                    "line": 74
+                    "name": "updatedNewJournalFormData",
+                    "line": 94
+                },
+                {
+                    "name": "updatedSelectedJournalFormData",
+                    "line": 101
+                },
+                {
+                    "name": "rememberNewJournalEntry",
+                    "line": 108
+                },
+                {
+                    "name": "journalStageSelectedIds",
+                    "line": 125
+                },
+                {
+                    "name": "journalStageSelectedPosition",
+                    "line": 138
+                },
+                {
+                    "name": "showJournalStagePanel",
+                    "line": 219
+                },
+                {
+                    "name": "navigateSelectedJournalEntry",
+                    "line": 253
+                },
+                {
+                    "name": "rememberSelectedJournalEdit",
+                    "line": 269
+                },
+                {
+                    "name": "discardNewJournalEntry",
+                    "line": 370
+                },
+                {
+                    "name": "submitNewJournalEntry",
+                    "line": 377
+                },
+                {
+                    "name": "discardSelectedJournalEdit",
+                    "line": 407
+                },
+                {
+                    "name": "discardAllSelectedJournalEdits",
+                    "line": 418
+                },
+                {
+                    "name": "submitSelectedJournalEdit",
+                    "line": 430
+                },
+                {
+                    "name": "submitAllSelectedJournalEdits",
+                    "line": 435
                 }
             ],
             "literal_actions": []
@@ -1731,24 +2163,26 @@
             "view": null,
             "traits": [
                 {
-                    "name": "ManagesHomePagePresentation",
-                    "line": 7
-                },
-                {
                     "name": "ManagesSitePageCreateDialog",
-                    "line": 8
+                    "line": 15
                 },
                 {
                     "name": "ManagesSitePageEditDialog",
-                    "line": 9
-                },
-                {
-                    "name": "ManagesSitePagesSettings",
-                    "line": 10
+                    "line": 16
                 }
             ],
-            "public_methods": [],
-            "literal_actions": []
+            "public_methods": [
+                {
+                    "name": "pagesSettingsAction",
+                    "line": 28
+                }
+            ],
+            "literal_actions": [
+                {
+                    "name": "pagesSettings",
+                    "line": 48
+                }
+            ]
         },
         {
             "name": "ManagesSitePageEditDialog",
@@ -1760,43 +2194,62 @@
             "public_methods": [
                 {
                     "name": "editPageAction",
-                    "line": 33
-                },
-                {
-                    "name": "editHomeAction",
-                    "line": 115
+                    "line": 41
                 }
             ],
             "literal_actions": [
                 {
                     "name": "editPage",
-                    "line": 35
-                },
-                {
-                    "name": "editHome",
-                    "line": 118
+                    "line": 43
                 }
             ]
         },
         {
-            "name": "ManagesSitePagesSettings",
+            "name": "ManagesSitePagesSelectedStage",
             "kind": "concern",
-            "path": "app/Filament/Pages/Concerns/ManagesSitePagesSettings.php",
+            "path": "app/Filament/Pages/Concerns/ManagesSitePagesSelectedStage.php",
             "slug": null,
             "view": null,
             "traits": [],
             "public_methods": [
                 {
-                    "name": "pagesSettingsAction",
-                    "line": 13
+                    "name": "pagesStageSelectedForm",
+                    "line": 34
+                },
+                {
+                    "name": "pagesStageSelectedIds",
+                    "line": 88
+                },
+                {
+                    "name": "pagesStageSelectedPosition",
+                    "line": 99
+                },
+                {
+                    "name": "rememberPagesSelectedEdit",
+                    "line": 134
+                },
+                {
+                    "name": "navigateSelectedPage",
+                    "line": 175
+                },
+                {
+                    "name": "discardPagesSelectedEdit",
+                    "line": 190
+                },
+                {
+                    "name": "discardAllPagesSelectedEdits",
+                    "line": 201
+                },
+                {
+                    "name": "submitPagesSelectedEdit",
+                    "line": 212
+                },
+                {
+                    "name": "submitAllPagesSelectedEdits",
+                    "line": 217
                 }
             ],
-            "literal_actions": [
-                {
-                    "name": "pagesSettings",
-                    "line": 29
-                }
-            ]
+            "literal_actions": []
         },
         {
             "name": "PublicationStateControl",
@@ -1808,11 +2261,43 @@
             "public_methods": [
                 {
                     "name": "commitPublication",
-                    "line": 15
+                    "line": 17
                 },
                 {
                     "name": "render",
-                    "line": 61
+                    "line": 74
+                }
+            ],
+            "literal_actions": []
+        },
+        {
+            "name": "RichTextMediaPicker",
+            "kind": "livewire",
+            "path": "app/Livewire/Admin/RichTextMediaPicker.php",
+            "slug": null,
+            "view": null,
+            "traits": [
+                {
+                    "name": "InteractsWithSchemas",
+                    "line": 20
+                }
+            ],
+            "public_methods": [
+                {
+                    "name": "boot",
+                    "line": 32
+                },
+                {
+                    "name": "mount",
+                    "line": 38
+                },
+                {
+                    "name": "form",
+                    "line": 44
+                },
+                {
+                    "name": "render",
+                    "line": 75
                 }
             ],
             "literal_actions": []
@@ -1826,27 +2311,27 @@
             "traits": [
                 {
                     "name": "InteractsWithActions",
-                    "line": 18
+                    "line": 19
                 },
                 {
                     "name": "InteractsWithSchemas",
-                    "line": 19
+                    "line": 20
                 }
             ],
             "public_methods": [
                 {
                     "name": "freeStorageAction",
-                    "line": 21
+                    "line": 22
                 },
                 {
                     "name": "render",
-                    "line": 52
+                    "line": 66
                 }
             ],
             "literal_actions": [
                 {
                     "name": "freeStorage",
-                    "line": 23
+                    "line": 24
                 }
             ]
         }
@@ -1856,139 +2341,139 @@
             "from": "CustomPageWorkspace",
             "to": "CustomPageWorkspaceComponentActions",
             "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 17
+            "line": 34
         },
         {
             "from": "CustomPageWorkspace",
             "to": "CustomPageWorkspaceForms",
             "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 18
+            "line": 35
         },
         {
             "from": "CustomPageWorkspace",
             "to": "CustomPageWorkspaceLifecycle",
             "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 19
-        },
-        {
-            "from": "CustomPageWorkspace",
-            "to": "CustomPageWorkspacePresentationHelpers",
-            "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 20
+            "line": 36
         },
         {
             "from": "CustomPageWorkspace",
             "to": "CustomPageWorkspaceProjectionState",
             "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 21
+            "line": 37
         },
         {
             "from": "CustomPageWorkspace",
-            "to": "CustomPageWorkspaceSecondaryForms",
+            "to": "CustomPageWorkspaceSelectedStage",
             "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 22
+            "line": 38
         },
         {
-            "from": "CustomPageWorkspace",
-            "to": "CustomPageWorkspaceTargetHelpers",
-            "path": "app/Filament/Pages/CustomPageWorkspace.php",
-            "line": 23
+            "from": "GalleryHeroWorkspace",
+            "to": "GalleryHeroWorkspaceProjection",
+            "path": "app/Filament/Pages/GalleryHeroWorkspace.php",
+            "line": 28
+        },
+        {
+            "from": "GalleryHeroWorkspace",
+            "to": "GalleryHeroWorkspaceSourceActions",
+            "path": "app/Filament/Pages/GalleryHeroWorkspace.php",
+            "line": 29
+        },
+        {
+            "from": "GalleryHeroWorkspace",
+            "to": "GalleryHeroWorkspaceSources",
+            "path": "app/Filament/Pages/GalleryHeroWorkspace.php",
+            "line": 30
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceArtworkActions",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 25
+            "line": 40
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceArtworkDialogs",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 26
+            "line": 41
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceBatchActions",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 27
+            "line": 42
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceDataProjection",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 28
+            "line": 43
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceDirectUpload",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 29
-        },
-        {
-            "from": "GalleryWorkspace",
-            "to": "GalleryWorkspaceFormSupport",
-            "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 30
+            "line": 44
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceMoveActions",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 31
+            "line": 45
         },
         {
             "from": "GalleryWorkspace",
-            "to": "GalleryWorkspaceReadinessSupport",
+            "to": "GalleryWorkspaceSelectedStage",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 32
+            "line": 46
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceSelectionSupport",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 33
+            "line": 47
         },
         {
             "from": "GalleryWorkspace",
             "to": "GalleryWorkspaceUploadSettings",
             "path": "app/Filament/Pages/GalleryWorkspace.php",
-            "line": 34
+            "line": 48
         },
         {
-            "from": "HomePresentation",
-            "to": "HomePresentationChildren",
-            "path": "app/Filament/Pages/HomePresentation.php",
-            "line": 55
+            "from": "JournalWorkspace",
+            "to": "JournalWorkspaceDirectories",
+            "path": "app/Filament/Pages/JournalWorkspace.php",
+            "line": 61
         },
         {
-            "from": "ManagesSitePageDialogs",
-            "to": "ManagesHomePagePresentation",
-            "path": "app/Filament/Pages/Concerns/ManagesSitePageDialogs.php",
-            "line": 7
+            "from": "JournalWorkspace",
+            "to": "JournalWorkspaceStage",
+            "path": "app/Filament/Pages/JournalWorkspace.php",
+            "line": 62
         },
         {
             "from": "ManagesSitePageDialogs",
             "to": "ManagesSitePageCreateDialog",
             "path": "app/Filament/Pages/Concerns/ManagesSitePageDialogs.php",
-            "line": 8
+            "line": 15
         },
         {
             "from": "ManagesSitePageDialogs",
             "to": "ManagesSitePageEditDialog",
             "path": "app/Filament/Pages/Concerns/ManagesSitePageDialogs.php",
-            "line": 9
-        },
-        {
-            "from": "ManagesSitePageDialogs",
-            "to": "ManagesSitePagesSettings",
-            "path": "app/Filament/Pages/Concerns/ManagesSitePageDialogs.php",
-            "line": 10
+            "line": 16
         },
         {
             "from": "SitePages",
             "to": "ManagesSitePageDialogs",
             "path": "app/Filament/Pages/SitePages.php",
-            "line": 32
+            "line": 54
+        },
+        {
+            "from": "SitePages",
+            "to": "ManagesSitePagesSelectedStage",
+            "path": "app/Filament/Pages/SitePages.php",
+            "line": 55
         }
     ]
 }

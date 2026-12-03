@@ -1,297 +1,151 @@
-# Filament- und Livewire-Komposition
+# Filament and Livewire composition: source-pinned inventory and current boundaries
 
-**Nativer Generator-Quellstand:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, ausgeführt am 19.10.2026 mit PHP 8.3.33: **9 Pages, 23 Concerns, 2 Livewire-Komponenten**, insgesamt 34 Einheiten. `--write` und `--check` bestätigen 23 interne Trait-Kanten und 73 literale Actions; dynamische Registrierungen bleiben außerhalb der Extraktion. Später auf `dev` gelesene fachliche Traces behalten ihre separat angegebenen SHAs.
+This technical reference combines the current generated UI inventory with source-checked orchestration; historical observations are explicitly labeled. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; a source-composition graph does not establish a runtime route or permission model.
 
-## Pages und tatsächliche Slug-Deklarationen
+**Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers are historical. The operator's native `--write`/`--check` at `dev@9cae29e7bc01b17877781331568f28942163dd6c` on 2 December 2026 confirmed **9 Filament Pages, 23 Concerns, 3 Livewire components, 23 trait uses and 68 literal Actions**. The refreshed [UI inventory](generated/ui-surfaces.json) and [composition graph](generated/ui-composition.mmd) were published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. No browser or database execution is implied.
 
-| Page | `$slug` aus der Klasse | Besonderheit |
+## Historical Page declarations and routes
+
+The table records **the former classes and their literal `$slug` declarations**, not a list of present editor entrypoints or complete URLs.
+
+| Historical Page | Former class slug | Interpretation at the pinned revision |
 | --- | --- | --- |
-| [Dashboard](../../app/Filament/Pages/Dashboard.php) | `''` | eigene Feed-, Auswahl- und Notification-Actions |
-| [General](../../app/Filament/Pages/General.php) | `general` | Form, Social Links, Appearance |
-| [SitePages](../../app/Filament/Pages/SitePages.php) | `pages` | besitzt Trait `ManagesSitePageDialogs` |
-| [HomePresentation](../../app/Filament/Pages/HomePresentation.php) | `pages/home` | nutzt `HomePresentationChildren`, zusätzlich `WithFileUploads` von Livewire |
-| [GalleryWorkspace](../../app/Filament/Pages/GalleryWorkspace.php) | `pages/gallery/{gallery}` | nutzt zehn interne `GalleryWorkspace*`-Concerns |
-| [CustomPageWorkspace](../../app/Filament/Pages/CustomPageWorkspace.php) | `pages/custom/{section}` | nutzt aktuell **sieben** interne `CustomPageWorkspace*`-Concerns (historischer Vorgängerkatalog: zehn) |
-| [JournalWorkspace](../../app/Filament/Pages/JournalWorkspace.php) | `pages/journal/{section}` | `getView()` wählt View dynamisch anhand des Journal-Templates |
-| [Activity](../../app/Filament/Pages/Activity.php) | kein explizites `$slug` | Undo, Restore und Revert im Workspace |
-| [Analytics](../../app/Filament/Pages/Analytics.php) | kein explizites `$slug` | eigene Reporting- und Filterlogik |
+| Dashboard | `''` | Feed, selection, notifications |
+| General | `general` | Appearance, account-facing General settings, social links |
+| SitePages | `pages` | Navigation and Page hierarchy |
+| HomePresentation | `pages/home` | **Retired standalone Home editor**, absent from current `dev` |
+| GalleryWorkspace | `pages/gallery/{gallery}` | Gallery and Artwork editor |
+| CustomPageWorkspace | `pages/custom/{section}` | Structured Custom Pages |
+| JournalWorkspace | `pages/journal/{section}` | Blog and Exhibition journals |
+| Activity | no explicit literal slug | Publication history, Undo and recovery |
+| Analytics | no explicit literal slug | Reporting and filters |
 
-Diese Slugs sind **Page-Eigenschaften**, keine behaupteten vollständigen URL-Pfade. `AdminPanelProvider` setzt zusätzlich den Panelpfad `admin`; Filament leitet daraus und seiner Discovery weitere Routen ab. Für die endgültige URL-/Middleware-Liste ist ein isoliertes `artisan route:list` nötig.
+The Admin panel's own route prefix is provided by its panel provider. Literal slug fields are not an exhaustive route inventory, and dynamic framework route generation requires its own safe, separately authorized runtime check. **Current Home** is the fixed protected root [`SiteSection`](../../app/Models/SiteSection.php) at `/` and uses the native Page editor matching its current template; the removed standalone Home entry must not be re-created from this inventory.
 
-## Composition statt scheinbarer Monolithen
+## Historical composition graph
 
 ```mermaid
 flowchart TD
-    Pages["Filament Admin Pages"] --> Gallery["GalleryWorkspace"]
+    Pages["Filament Admin Pages, October 2026"] --> Gallery["GalleryWorkspace"]
     Pages --> Custom["CustomPageWorkspace"]
     Pages --> Site["SitePages"]
-    Pages --> Home["HomePresentation"]
-    Gallery --> G["10 GalleryWorkspace Concerns"]
-    Custom --> C["7 aktuelle CustomPageWorkspace Concerns"]
-    Site --> S["ManagesSitePageDialogs"]
-    Home --> H["HomePresentationChildren"]
-    Site -. "weiter delegierte Traits im Concern" .-> Other["ManagesSitePage*"]
-    Livewire["Eigenständige Livewire Controls"] --> Publication["PublicationStateControl"]
+    Pages --> Home["HomePresentation — retired"]
+    Gallery --> G["Historical GalleryWorkspace concerns"]
+    Custom --> C["Historical CustomPageWorkspace concerns"]
+    Site --> S["Historical ManagesSitePageDialogs"]
+    Home --> H["Historical HomePresentationChildren — retired"]
+    Site -. "Delegated traits" .-> Other["Earlier ManagesSitePage concerns"]
+    Livewire["Separate Livewire controls"] --> Publication["PublicationStateControl"]
     Livewire --> Storage["SiteStorageReclaimControl"]
 ```
 
-Der nativ regenerierte Graph enthält **19 direkte Page-zu-Concern- und vier Concern-zu-Concern-Kanten**. Die vier Concern-Kanten stammen von `ManagesSitePageDialogs`. Trait-Use ist eine PHP-Strukturbeziehung, kein Runtime-Aufruf. Fachliche Methode ≠ Filament-Action ≠ HTML-/Livewire-Event.
+The historical extractor found **19 direct Page-to-Concern edges and 4 Concern-to-Concern edges**. A trait-use edge represents PHP composition, not a runtime callback, public route or permission boundary. Earlier deleted `CustomPageWorkspaceChildOrdering`, `CustomPageWorkspaceChildProjection` and `CustomPageWorkspaceListContactActions` are historical refactor evidence; likewise later Image-child-specific owners are not today's component model. The current [`CustomPageWorkspace`](../../app/Filament/Pages/CustomPageWorkspace.php) composes the active forms, lifecycle, projection, selected Stage and component action concerns around **one Layout-based ordered document**.
 
-### Entfallene Custom-Page-Child-Owner
+## Current Livewire ownership
 
-`CustomPageWorkspaceChildOrdering.php`,
-`CustomPageWorkspaceChildProjection.php` und
-`CustomPageWorkspaceListContactActions.php` wurden beim früheren Child-Cleanup gelöscht, ebenso ihre Trait-Nutzung und die damaligen separaten Child-Selection-/Action-Routen. Die damalige Parent-only-Tabelle und List-/Contact-Child-Konfiguration sind historische Refactor-Provenienz, keine Beschreibung des später wieder erweiterten dekorativen Image-Child-Modells. Dessen aktuelle, separat versionierte Pfade stehen weiter unten. Der [JSON-UI-Katalog](generated/ui-surfaces.json) und [Mermaid-Graph](generated/ui-composition.mmd) wurden nun nativ regeneriert; die drei entfernten Traits sind darin nicht mehr enthalten. Die spätere dekorative Image-Child-Fachentwicklung wird in den folgenden getrennt versionierten Source-Traces beschrieben.
+- [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php) owns the explicit user-triggered Commit UI. [Admin Activity and Publication](../admin/activity-publication.md) owns the response pending-header and Sidebar/Activity synchronization, not the generated Action count.
+- [`SiteStorageReclaimControl`](../../app/Livewire/Admin/SiteStorageReclaimControl.php) owns the Storage reclaim action. Its Filament Action name is not an independent HTTP route.
 
-## Eigenständige Livewire-Komponenten
+## Extractor contract and regeneration boundary
 
-- [`PublicationStateControl`](../../app/Livewire/Admin/PublicationStateControl.php) besitzt `commitPublication()` und `render()`. Der Commit-Aktionspfad muss mit `PublicationService`, Header-State und tatsächlich eingebundenem Blade-Hook betrachtet werden.
-- [`SiteStorageReclaimControl`](../../app/Livewire/Admin/SiteStorageReclaimControl.php) besitzt `freeStorageAction()` mit einer Filament-Action sowie `render()`. Der Action-Name ist keine eigenständige HTTP-Route.
-
-## Source-Extractor
-
-[generate-architecture-ui-surfaces.php](../../scripts/generate-architecture-ui-surfaces.php) erzeugt beim manuellen lokalen Aufruf:
+The manual, repository-owned [generator](../../scripts/generate-architecture-ui-surfaces.php) produces [`generated/ui-surfaces.json`](generated/ui-surfaces.json) (declared classes, direct trait-use, literal Actions and source lines) and the [Mermaid composition graph](generated/ui-composition.mmd). The pinned extraction is **syntactic**: computed Action names, inherited framework methods, dynamic closures, UI events and actual handler lifecycles are not fully represented.
 
 ```sh
 php scripts/generate-architecture-ui-surfaces.php --write
 php scripts/generate-architecture-ui-surfaces.php --check
 ```
 
-Ergebnis: `generated/ui-surfaces.json` mit Klassen, direktem Trait-Use, deklarierten öffentlichen Methoden, statisch benannten `Action::make('...')`-Actions sowie Quellzeilen; `generated/ui-composition.mmd` zeigt Page-zu-Concern-Traits. Der Extraktor ist **bewusst syntaktisch**, erkennt keine berechneten Action-Namen, vererbten Methoden, Dialog-Closures oder JavaScript-Interaktionen vollständig.
+The operator executed both commands successfully against the 2 December source above. The previous 34-unit catalog is historical; the generated outputs were transferred and will be rechecked in the full qualification. The actual registered routes, interaction and diagram rendering remain separate gates.
 
-**Eingecheckte Ergebnisse:** [JSON](generated/ui-surfaces.json) und [Mermaid](generated/ui-composition.mmd) sind auf dem oben genannten Checkout nativ regeneriert und geprüft: **34 Einheiten, 23 interne Trait-Kanten und 73 literale Actions**. Die obsolete 37/26/72-Version wurde ersetzt. Geprüfter Diff: drei entfernte Traits, veränderte Methoden-/Action-Fundstellen und Quellzeilen. Berechnete Header-Actions, vererbte Methoden, Eventpfade und Laufzeitverhalten werden dadurch weiterhin nicht vollständig erfasst. Kein Laravel-/Livewire-/Browserlauf.
+## Pages Edit: title, navigation label and true no-op
 
-## Pages → Edit: Titel, Navigation Label und No-op (statischer Negativpfad)
+**Current source cross-check, `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), source only:** [`SitePages::sectionLabel()`](../../app/Filament/Pages/SitePages.php) still prefers a nonempty `navigation_label` for **table/sidebar presentation**. That is intentionally **not** the editor's title source. [`ManagesSitePageEditDialog::editPageAction()->fillForm()`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) now puts the actual saved `SiteSection.title` into editable `data.name`. The current save path locks and reloads the persisted record, compares the full persisted `pageDialogOriginals` snapshot, and passes `data.name` to the canonical `updateDialogIdentity()`. It does not silently turn the *display label* into the page title.
 
-**Geprüfte Quellen:** [SitePages::sectionLabel()](../../app/Filament/Pages/SitePages.php),
-[ManagesSitePageEditDialog](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php),
-[SiteSectionIdentityService](../../app/Domain/Content/SiteSectionIdentityService.php),
-[JournalSettingsService](../../app/Domain/Content/JournalSettingsService.php),
-[GalleryEditorialService](../../app/Domain/Artwork/GalleryEditorialService.php).
-Quellstand erneut mit `dev@470f2daa900f2d68db9c7e5fe2b227db20e44bc7` verglichen; neue gemeinsame `PageHeadingFields` ändern **nicht** die unten beschriebene Name-/Navigationslabel-Zielzuordnung. **Keine ausgeführte Livewire-Reproduktion**.
+For non-Gallery Pages (including the protected Home), `updateDialogIdentity()` reads the existing `navigation_label` independently. If it is nonempty and differs from the old page title, the exact custom label is passed as `SiteSectionIdentityService::update($section, $name, $slug, $customLabel)`. A label that previously followed the old title is allowed to follow a **genuine** title rename. The central Identity service remains the single persistence owner for the title, navigation label and slug. The Page Heading fields are a **different axis**: they govern optional public content headings and use their existing `SiteSectionEditorialService::updatePageHeading()` field callback, not a second title store.
 
-1. `SitePages::sectionLabel()` priorisiert ein nichtleeres
-   `navigation_label` gegenüber `title`. Als Tabellen-/Parent-Label ist
-   diese Darstellung sinnvoll; in `editPageAction()->fillForm()`
-   landet dieselbe Präsentationsangabe jedoch als editierbares `data.name`.
-2. `savePageFromDialog()` lädt den neuesten Persistenzstand,
-   kann zuerst `convertType()` ausführen und gibt anschließend `data.name`
-   immer an `updateDialogIdentity()` weiter – **auch ohne manuelle
-   Namensänderung**. Für Journal, Custom Page und Navigation Node ruft diese
-   `SiteSectionIdentityService::update($section, $name, $slug)` ohne viertes
-   `navigationLabel`-Argument auf. Dort wird ein `null`-Label zu `$name`
-   aufgelöst und `title` **und** `navigation_label` werden gespeichert.
-3. Beispiel: Titel `Journal`, eigenes Navigation Label `Neuigkeiten`.
-   `Pages → Edit` zeigt im Feld **Name** `Neuigkeiten`. Ein sonstiger
-   erfolgreicher Edit oder ein unverändertes `callMountedAction` kann danach
-   `title = Neuigkeiten` speichern; im Journal kann zusätzlich das ursprünglich
-   dem alten Titel folgende `listing_title` mitsynchronisiert werden.
-   `pageDialogPersistedState()` vergleicht ausdrücklich beide Identitätswerte;
-   dadurch wird ein solcher scheinbarer No-op als echte Änderung behandelt,
-   einschließlich Audit und Erfolgsmeldung. Mit gleichen Ausgangswerten
-   (`title === navigation_label`) tritt diese spezifische Abweichung nicht auf.
-4. Der **Gallery**-Zweig ist anders, aber ebenfalls betroffen:
-   `updateDialogIdentity()` ruft `GalleryEditorialService::update()`
-   mit dem präsentierten Label als `name` auf. Dessen Sync aktualisiert
-   Gallery-`name` und SiteSection-`title`; ein unabhängig angepasstes
-   `navigation_label` kann bestehen bleiben. Auch hier wird also eine
-   Anzeige-Eigenschaft ungewollt zur kanonischen Titelquelle.
-5. Ein Typwechsel schützt davor nicht: `convertType()` übernimmt
-   `title`/`navigation_label` zunächst unverändert, anschließend läuft
-   dieselbe Identitätszuweisung auf dem neuen Typ. Nicht ausführbare
-   Typwechsel haben eigene Domain-Guards und dürfen nicht als erfolgreicher
-   Regressionsfall deklariert werden.
+The Gallery-specific branch uses the existing `GalleryEditorialService::update($gallery, ['name' => $name])` and canonical slug owner. That service synchronizes the Site Section title and only updates `navigation_label` when it is absent or still equals the previous Gallery name; a separately authored label stays independent. The protected Home uses the **same current `editPage`** with the fixed `/` route, first root position and no Group Node conversion; its navigation visibility and optional public-site gate are separate controls, not the retired `HomeSettingsDialog` or `editHomeAction`.
 
-**Neue, separat korrekt besessene Page-Heading-Achse:** [`PageHeadingFields`](../../app/Filament/Support/PageHeadingFields.php) ist nun gemeinsames Add-/Edit-/Home-Schema für die **optionale sichtbare Content-Überschrift**, nicht für SiteSection-`title` oder `navigation_label`. Im Pages **Edit** ruft jedes `afterStateUpdated` gezielt `SiteSectionEditorialService::updatePageHeading()` auf (Row-Lock, validierte Field-Änderung, No-op ohne Audit); **Add** speichert diese Daten erst nach Anlage des neuen Nodes und nicht beim bloßen Ausfüllen. [`SitePageHeadingAutosaveTest.php`](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/SitePageHeadingAutosaveTest.php) beschreibt mehrere Livewire-Feldänderungen, anschließenden Action-No-op, Reopen und Public-Render, sowie das Home Heading bei Root-Route `/`. Diese neue Quelle ist **nicht** der fehlende Test für getrennte Title/Navigationlabels.
+**Older source defect, not today's implementation:** The 2026-10-31-era source review of this document found that a previous `fillForm()` reused `sectionLabel()` as `data.name`, while the subsequent save did not preserve the independently authored navigation label. Thus an unchanged Pages Edit could overwrite a Journal title or a Gallery name and fabricate a mutation/notification. This was an appropriate **source-only** negative finding at the pinned old revision but is **not** a presently open defect in the current implementation. Do not copy the former failure text or old Home actions into a current architecture rule.
 
-**Home Edit neu integriert:** [`ManagesSitePageEditDialog::editHomeAction()`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) kombiniert `HomeSettingsDialog` mit editierbarem **Name** und den absichtlich read-only Feldern **Public slug = /**, **Parent = Top level**, **Position = 1**. Der Save ruft `SiteSectionIdentityService::update($home, $name, null)` und danach `HomeSettingsDialog::save()` innerhalb der äußeren DB-Transaktion. Da der Identity-Service den fehlenden vierten `navigationLabel`-Parameter als `$name` interpretiert, gilt hier zusätzlich: Ein **von `title` abweichendes** explizites Home-`navigation_label` könnte schon bei ansonsten unverändertem Edit auf den Seitennamen zurückgesetzt werden. Das ist ein weiterführender **statischer Negativfall**. Der neue Home-Test prüft die unveränderliche Root-Route und wiederholten Save bei Standardzustand, **nicht** diese getrennte Label-Konstellation.
-
-**Bestehende Testgrenze:** [SiteSectionHierarchyTest](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/SiteSectionHierarchyTest.php)
-(Zeilen 825–875) testet Successive Edit, No-op und Invalid Slug **nur für
-anfangs identische** Titel/Labels. [JournalSettingsAutosaveTest](../../tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php)
-(Zeilen 71–105) bestätigt zwar das individuell gesetzte Journal-Label,
-führt danach aber kein Pages-Edit aus. Es fehlt die Kombination.
-
-**Gezielte Regressionstests auf `testing`/`dev`, nicht hier auszuführen
-oder durch geänderte Erwartungen zu kaschieren:**
-
-| Ausgangszustand / Aktion | Zu prüfende Invariante |
+| Source-checked current invariant | Independent acceptance still needed |
 | --- | --- |
-| Journal `title=Journal`, `navigation_label=Neuigkeiten`, Pages Edit unverändert ausführen | Titel und Label bleiben unverändert; kein neuer Audit, keine Success-Notification |
-| Gleiches Journal, nur Position/Slug/Template ändern | Geänderte Eigenschaft persistiert, getrennte Identität bleibt erhalten; Listing Title und Redirect nur nach ihrer eigenen Policy |
-| Gleiches Journal, Pages Name tatsächlich ändern | Editor-Semantik klar festlegen: Titel ändern, ohne ein eigenes Navigation Label implizit zu überschreiben |
-| Custom Page und Navigation Node mit verschiedenem Titel/Label | No-op sowie gewöhnliche Edit-Felder lassen beide Identitätswerte intakt |
-| Gallery mit verschiedenem Titel/Label | Pages Edit verändert ohne explizite Namensänderung weder Gallery-Name noch SiteSection-Titel |
-| Home mit `title=Atelier`, eigenem `navigation_label=Studio` | Home Edit ohne Namensänderung behält beide Werte getrennt, kein Audit/Notifier aufgrund impliziter Label-Rücksetzung |
-| Sicherer Typwechsel mit getrenntem Titel/Label | Keine stille Umdeutung durch nachfolgende Identity-Aktion; Domain-Conversion-Guards bleiben gültig |
-| Reopen und mehrfaches `callMountedAction` | Kein neuer Audit/Notifier bei echtem No-op; Anzeige- und Identitätsfelder weiterhin korrekt |
+| With `title=Journal`, `navigation_label=News`, an unchanged Pages Edit must leave both untouched. | A real Livewire Save, close/reopen, unchanged Audit/Notification counts and both values in database. |
+| Changing only slug, position or template keeps a separately authored `navigation_label` distinct. | Publication, rerouting and No-op/real-difference transitions in a disposable database. |
+| A genuine title change updates the canonical title and only follows a label that was still tied to the old title. | Journal listing-title coupling, Gallery title synchronization and URL redirects across Save/Preview. |
+| Home retains the canonical `/` slug, first position, protected type/publication rules and independent menu choice. | Home Edit with independently customized title/navigation label, including concurrent edits. |
+| A stale opened Edit form is rejected if the full persisted baseline changed. | Two-session interleaving with expected validation and no partial unrelated mutation. |
 
-**Architekturursache:** Ein für Navigation/Tabellen richtiger
-**Presentation-Resolver** wird als **Persistenzwert für den Seitentitel**
-wiederverwendet. Eine Korrektur gehört in den einzigen bestehenden
-Pages-Dialog-/Identity-Datenfluss; keine parallele Identity-Pipeline einführen.
-Das ist ein **quellbelegter produktiver Fehlerpfad**, kein hier ausgeführter
-Browser- oder Datenbanknachweis.
+Authored tests, older source links and static comparison alone do not prove these runtime/browser cases. [Admin Dialogs](../admin/dialogs.md#pages-and-general-social-media-dialog-identities) owns the current editor lifecycle; [Public Site](../public/site.md#site-navigation) owns navigation/public eligibility. A second identity mechanism or duplicate Home Page editor is not authorized.
 
-## Native Hierarchie-Placement: Pages und Custom Pages
+## Native Page hierarchy and Custom Page Layout placement
 
-**Quellstand `dev@883ff5e0`; keine hier ausgeführte Livewire-/Browser-Validierung.** Der frühere, delegierte JS-Controller `admin-hierarchy-drag.js` samt gesondertem JS-Gesture-Test wurde bewusst entfernt. Stattdessen deklarieren [Pages](../../resources/views/filament/pages/site-pages.blade.php) und [Custom Pages](../../resources/views/filament/pages/partials/custom-page-workspace-sequence.blade.php) jeweils **eine native Livewire-`wire:sort:group` für alle erlaubten Sibling-Gruppen** derselben Editorfläche; `wire:sort:group-id` kennzeichnet den Zielparent (`root` oder konkrete ID/Index). Die vormaligen `data-hierarchy-drop`-Sonderziele sind aus den beiden Blades entfernt; Drag ist kein unabhängiger JS-Owner mehr.
+**Current source cross-check: `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), read-only.** Two different domain relationships use native Livewire sorting and the shared Admin Table grammar; they must never be treated as the same parent/child model.
 
-| Ebene | Source-Dispatch | Änderung und Guard |
+| Relationship | Native entry and state | Persistence authority and limits |
 | --- | --- | --- |
-| Pages root/children | `wire:sort="sortSection"`, gemeinsame `site-pages`-Gruppe, `root` oder Parent-ID → [`SitePages::sortSection()`](../../app/Filament/Pages/SitePages.php) | `SiteSectionOrderService::moveTo()` validiert Platzierung und schreibt kanonische DB-Reihenfolge; nur bei aktivem `reorderEnabled` |
-| Custom root/children | gemeinsame `custom-components`-Gruppe, `wire:sort="sortComponent"` bzw. `sortImageChild`, Ziel-`root` oder Image-Index → [`placeSortedComponent()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) | [`CustomPageEditorialService::placeComponent()`](../../app/Domain/Content/CustomPageEditorialService.php) parst `index:type` oder `imageIndex.childIndex:type`, sperrt Settings-Row, entfernt Source, korrigiert beim vorhergehenden Top-Level-Source-Entfernen den Zielindex, verweigert zusätzlich Root-Selbstparenting, validiert dekoratives Image/zulässigen Typ/kein Image-List-Medium/keine aktive Contact Form und fügt an Zielposition atomar ein. No-op läuft über persistierten Vergleich, UI nur bei Change erfolgreich. |
+| **Pages / Site Sections** | [`site-pages.blade.php`](../../resources/views/filament/pages/site-pages.blade.php), `wire:sort:group="site-pages"`, root or persisted parent ID; [`SitePages::sortSection()`](../../app/Filament/Pages/SitePages.php) | [`SiteSectionOrderService`](../../app/Domain/Content/SiteSectionOrderService.php) owns actual parent/position and protected Home position. Ordinary navigation nesting follows its own domain guards, not the Custom Page Layout model. |
+| **Custom Page components** | [component sequence](../../resources/views/filament/pages/partials/custom-page-workspace-sequence.blade.php) and [component rows](../../resources/views/filament/pages/partials/custom-page-component-row.blade.php), one `custom-components` sortable group with root and `layout:{id}` receiving targets | [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php) owns one ordered `CustomPageSetting.blocks` document with stable component IDs, optional `layout_area_id` and native Layout areas. No nested `Image.children`, List-item or Divider-child rows exist in this active model. |
 
-Der [gemeinsame Child-Row-Renderer](../../resources/views/filament/pages/partials/custom-page-component-row.blade.php) besitzt ein echtes `wire:sort:handle`; `wire:sort:item` verwendet die normalisierte Position/Typ-Locator-Zeichenfolge beider Ebenen. Eine leere dekorative Image-Zielgruppe bleibt als Sortable-Container im DOM, damit ein Child direkt hineingezogen werden kann. `CustomPageWorkspaceProjectionState::componentReorderEnabled()` verlangt eine ungefilterte, vollständig sichtbare Root-Sequenz (kein Search-/Type-Filter, erste Seite, Gesamtzahl innerhalb Page-Size), **aber nicht mindestens zwei Siblings**. Daher erhält auch die einzige Child-/Root-Zeile einen `wire:sort:handle`, wenn native Cross-Level-Platzierung möglich ist; die expliziten Move-Up/Down-Buttons bleiben getrennt an Positionsgrenzen deaktiviert. [Normativer Owner](../admin/tables.md#component-sequences). Parentwahl im Edit-Dialog über [`HierarchyParentField`](../../app/Filament/Support/HierarchyParentField.php) bleibt ein zusätzlicher **User-Eingabeweg zum bestehenden Domainowner**, keine zweite Drag-Engine.
+An ordinary component can be positioned **Full width** (`root`), **Before/After a Layout** at full width or inside a real Layout Area. Before/after is a canonical sequence-order operation, **not** a persisted fake area. A Layout component remains top-level. The Placement selector is visible but disabled when no Layout exists; the Layout canvas action is disabled when no Layout component exists. The canvas only moves existing content. These are current controls, not additional data stores. [Structured Components](structured-components.md#layout-validation-and-public-projection) owns schema and public projection; [Admin Tables](../admin/tables.md#component-sequences) owns real gestures, selection and responsive rows.
 
-**Gezielte offene Negativfälle:** Native Cross-Group-Drops root→Image, Image→root, ImageA→ImageB, leeres Image, identischer Parent/Position, ungültige Form/List mit Media, gleichartige Komponenten nach Concurrent-Reorder, Position bei verschobenen Rootindizes, Keyboard/Touch und die Wechselwirkung mit gemischter Selection. Weder ein entfernter JS-Test noch ungelesene Filament-/Sortable-Implementierungsdetails beweisen diese Browsergesten. Die JSON-Mutation gehört weiterhin dem [Structured-Content-Audit](structured-components.md), der normative Interaktionsvertrag dem [Admin Table Contract](../admin/tables.md#component-sequences).
+**Source/runtime boundary:** The old deleted `admin-hierarchy-drag.js` pointer engine and decorative Image-child sorting model are historical. The browser still needs isolated checks for valid root/area drops, empty Layout areas, simultaneous selection, cross-device drag/focus, stale target and rollback. A test or a source-level `wire:sort` declaration is not an accepted browser interaction.
 
-### Livewire-Hydration: veraltete Child-Projektionen
+### Current Livewire hydration and edit targets
 
-[`CustomPageWorkspaceLifecycle::hydrate()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceLifecycle.php) führt seit `dev@9c01a9d0` vor Action-/Sortable-Callbacks einen **Shape-Guard** für aus alten Livewire-Snapshots wiederhergestellte Root- und Child-Projektionen aus: `target/content/index/type`, Parent-`accepts_children/can_move_*` und ein Array `children` sowie Child-`image_index/position/can_move_*`. Bei unvollständiger Projektion lädt er `loadComponentProjection()` einmal neu. Diese neue Defensivmaßnahme verhindert die Wiederverwendung einer **alten vierteiligen Child-Zeilenform** im aktuellen gemeinsamen Blade; sie prüft ausdrücklich **nicht**, ob gleichartige Komponenten seit dem Öffnen in anderer Reihenfolge gespeichert wurden. Ein syntaktisch vollständiger Snapshot mit veraltetem `index:type` besteht den Shape-Guard weiterhin; stabile Component-ID/Revision bleibt deshalb offen. Browser-/Livewire-Regression: vor Refactor geöffnetes Tab, anschließend Parent-/Child-Edit und Drag; daneben neuer vollständiger Snapshot mit konkurrierendem gleichartigen Reorder. Testquellen lediglich inspiziert.
+[`CustomPageWorkspaceLifecycle::hydrate()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceLifecycle.php) validates the *shape* of the component projection, including current `workspace_url`, `component_id`, `layout_area_id`, `layout_id`, `target` and current action keys. Incomplete older component rows are reprojected. That check does **not** establish semantic freshness for an otherwise valid target after a concurrent reorder.
 
-### Divider-Parent-Feld und Dialogschema für bereits gespeicherten Typ
+The mounted [`CustomPageWorkspaceComponentActions::editComponentAction()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) still takes an action target expressed as **absolute index plus component type**. Its ordinary Edit path records `editingComponentOriginal` when the action is mounted and passes that expected block to [`CustomPageEditorialService::updateBlock()`](../../app/Domain/Content/CustomPageEditorialService.php). Inside the locked transaction, `assertUnchangedBlock()` compares the saved component against that expected block using [`AdminOrderingState::fingerprints()`](../../app/Domain/Admin/AdminOrderingState.php). The recursively canonicalized hash includes the existing **stable component ID and complete block payload**, so an otherwise same-type swapped component with a different ID is rejected on this ordinary Edit path; the old claim of **type-only Edit validation** is no longer accurate. The updated block retains the canonical persisted ID even though the form itself does not contain an editable ID.
 
-Ab `dev@b82da472` wird in den [Root- und Child-Edit-Actions](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) der **persistierte `editingType`** explizit an [`componentEditorSchema()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceForms.php) übergeben. Dadurch wird der Parent-Selektor auch beim Edit eines **Divider-Child** zuverlässig erstellt; die frühere Sichtbarkeit, die vom reaktiven Grid-`Get('type')` abhing, entscheidet nicht mehr über die Existenz des Felds. Nur zugelassene `IMAGE_CHILD_TYPES` können Parent wählen; `list` mit eigener Bildreferenz und `contact` mit aktiver Form werden **deaktiviert**, nicht als zulässige Image-Children akzeptiert. [`CustomPageSetting::IMAGE_CHILD_TYPES`](../../app/Models/CustomPageSetting.php) enthält jetzt `divider`. Quelle beweist weder das erfolgreiche Livewire-Rehydratisieren eines geöffneten Dialogs noch stabile `index:type`-Identität bei konkurrierendem Reorder; die entsprechenden Negativtests gehören zum folgenden **Child-Actions-Owner**. [Normative UI-Regeln](../admin/ui.md#10-custom-page-component-table-and-home-child-hierarchy).
+The protected Stage draft-preview boundary is separate. [`PublicSiteSectionController::stagedCustomPage()`](../../app/Http/Controllers/PublicSiteSectionController.php) checks the selected component's stable ID, type and original index before overlaying draft content, and uses the same pure placement helper for relative Layout position. It never writes Working or LIVE. A stale/removed Layout destination is not silently projected as Full width. [Structured Components](structured-components.md#layout-validation-and-public-projection) retains the detailed projection contract.
 
-## Custom Page Image-Children: Komponentenaktionen und Selektionsgrenze
+**Do not generalize the ordinary Edit guard to every command.** The current `setComponentPublished()`, individual Delete, Type Change, table placement and some bulk operations still accept positional `index:type` targets, and some service calls omit an explicit `expectedBlock` snapshot. Domain locks and type validation protect atomicity and legal transitions, but an independently re-ordered **same-type** row can require a stronger stale-target identity/revision check. Whether the exact negative case can occur in real mounted Livewire sessions is **not established by source reading**. Do not claim that all component actions are fully concurrency-safe or that all are vulnerable.
 
-**Quellstand `dev@4efcfba3`, keine in diesem Workstream ausgeführte Browser-/DB-/Livewire-Verifikation.** Die [Child-Projektion](../../app/Filament/Pages/Concerns/CustomPageWorkspacePresentationHelpers.php) liefert je eingebetteter Komponente ihre vollständige Content-/Position-/Action-Projektion. [`custom-page-component-row.blade.php`](../../resources/views/filament/pages/partials/custom-page-component-row.blade.php) ist derselbe Zeilen-Owner für Top-Level und Child; [Sequence Blade](../../resources/views/filament/pages/partials/custom-page-workspace-sequence.blade.php) setzt beide ein. Das behebt die kurzzeitig vorhandene Source-Divergenz `title/meta` vs `content` der ersten Child-Projektion. Das entfernte `DecorativeImageChildren`-Repeater-Form ist kein paralleler Eingabeweg.
+### Historical Home/Image-child evidence — not current editors
 
-[`editImageChildAction()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) teilt `componentEditorSchema` und `componentPayload` mit normalen Komponenten. `updateImageChild` speichert Content, `unnestImageChild` oder `moveImageChild` verschiebt bei geändertem Parent in der **gleichen äußeren Transaktion**; einzelne `persist()`-Aufrufe dürfen nicht ohne Beleg als genau ein Audit-Receipt zusammengezogen werden. Separate Publish-/Move-/Delete-/Convert-Methoden verwenden [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php) mit Settings-Row-Lock. `imageChildTarget()` prüft Parentindex, Childindex und Typ, **nicht** eine feste Child-ID oder erwartete JSON-Revision: ein Concurrent-Reorder gleichartiger Children kann dieselbe Typprüfung bestehen.
+At earlier source snapshots (including `dev@4efcfba3` and `dev@21e907f`), an Image-child Repeater, `editImageChildAction()`, `CustomPageWorkspaceTargetHelpers`, `HomePresentation` and `HomePresentationEditorialService` supported a different component model. Their former `imageIndex.childIndex:type` and index/type-only mutations produced legitimate historical race questions, especially when two same-type children could be swapped. **Those classes/actions are removed from current `dev`**; they cannot be cited as current UI or used as evidence that the present Custom Page Editor retains Image/List/Divider children.
 
-**Child-Selection samt gemischtem Bulk-Owner (Quellstand `dev@883ff5e0`):** [`selectedComponentTargetData()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php) parst `imageIndex.childIndex:type` für alle sichtbaren Child-Ziele; Select-All/Toolbar und Bulk Publish/Move/Delete verwenden sie. [`moveSelected()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) sortiert jetzt **zuerst Children nach ihrem noch gültigen Imageindex, zuletzt Root-Parents**, innerhalb **einer äußeren DB-Transaktion**. Das zuvor dokumentierte konkrete Parent-vor-Child-Indexdrift-Risiko ist damit im aktuellen Quellpfad adressiert. [`deleteSelectedAction()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) umschließt jetzt ebenfalls sämtliche Child-Delete-Aufrufe und das abschließende Parent-`deleteBlocks()` in **einem äußeren `DB::transaction`**. Ein späterer Domain-Fehler soll alle vorherigen SQL-Löschungen dieser Action zurückrollen; **kein ausgeführter Rollback-Test**. Bei der Auswahl von Parent und dessen Child wird das Child explizit nicht separat gelöscht; das Parent-Delete ist Owner des gesamten JSON-Baums.
+Current Home is the protected root [`SiteSection`](../../app/Models/SiteSection.php) at `/`. Depending on its native Page type, it uses the standard Gallery, Journal or Custom Page editor; it is **not** a second HomePresentation component store. The dedicated public Hero Artworks Page uses the existing Gallery/Hero template owner rather than the removed Home component editor. Historical source and old assertions remain in Git revisions; do not generate compatible parallel UI paths to keep these dated notes alive.
 
-**Weiter offen:** Absolute Image-/Child-Index + Typ sind **keine** stabile Identität über konkurrierende Reorders oder andere Sessions. Die Bulk-Delete-Action meldet nach normaler Ausführung weiterhin bedingungslos `Selection deleted` / `items processed`, ohne No-op-/Change-Kardinalität abzuleiten; Audit-Receipts können je einzelnem Domain-`persist()` entstehen. Leerer-/bereits-verschobener Target, kombinierte Selektion von mehreren Children eines Images, gleichzeitiges Edit+Sort und Browser-Drop müssen real geprüft werden. Die neue äußere Transaktion ist eine **Source-Garantie des Aufrufrahmens**, kein ausgeführter Isolationstest.
+## Identity, stale edits, and serialization
 
-**Reproduzierbare Negativfälle:** zwei verschachtelte Text-Children mit identischem Typ gleichzeitig in zwei Tabs reordern/editieren; Edit plus Reparent, im Ziel ungültiger Parent nach Content-Änderung (Rollback + Audit), Child Publish/Unpublish und Type-Change, Child-Checkbox und Select-All unter Livewire-Reprojektion, gemischter Parent-/Child-Bulk Move in zwei Sitzungen, Child-Bulk Delete mit späterem Validationfehler und behauptetem vollständig atomarem Rollback, No-op-/Audit-/Notification-Kardinalität und Zeilen-Alignment. Die Testquellen/Status ersetzen keinen ausgeführten Livewire- oder Browsernachweis. [JSON-Domain](structured-components.md#zusätzliche-geordnete-ebene-imagechildren-seit-dev81c12c83) und [Admin Table Contract](../admin/tables.md#component-sequences) sind getrennte Owners.
+**Current source-reconciled conclusions; no native concurrency/browser execution.** Distinguish the following protections and remaining checks rather than assigning a single blanket status to “concurrency.”
 
-## Custom Page: komponentenbezogene Edit-Zielauflösung
-
-**Source-Fix auf `dev@21e907f` (drei neue Commits nach dem
-Folio-Detailstand):** [CustomPageWorkspaceTargetHelpers](../../app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php)
-hat wieder einen einzigen `componentAt(int $index, string $expectedType)`-
-Leseweg. `actionComponentTarget()` prüft `componentIndex` und
-`componentType`; `actionComponent()` liest über `componentAt()` den
-persistierten Komponentenblock **am absoluten Sequenzindex** aus
-`settings()->components()`. Stimmt die gespeicherte Komponente nicht
-mit dem beim Action-Mount übergebenen Typ überein oder fehlt sie, folgt
-eine `ValidationException` mit Reload-Hinweis. Das erkennt fehlende Indizes und **Typkonvertierungen oder Reorder
-auf einen anderen Typ**, garantiert aber keine stabile Identität bei einem
-Index, dessen nachfolgender Block denselben Typ wie der ursprüngliche hat.
-
-Der neue [CustomPageWorkspaceTest](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/CustomPageWorkspaceTest.php)
-(ungefähr Zeilen 463–493) montiert `editComponent` ausdrücklich auf Index
-2 einer `text/divider/text`-Sequenz und erwartet eine Änderung **nur des
-dritten Rich-Text-Blocks**. Der frühere fehlende Methodenpfad ist
-**quellseitig wieder vorhanden**; der zugehörige Livewire-Test wurde
-hier lediglich gelesen, nicht ausgeführt. Die UI-Akzeptanz und
-fehlende/stale Zieltypen sind weitere gezielte Runtime-Negativfälle.
-
-**Zusätzliche quellenbelegte Konkurrenzlücke:** Der Edit-Action-Mount trägt
-nur `componentIndex` und `componentType`. Sowohl
-`CustomPageWorkspaceTargetHelpers::componentAt()` als auch
-`CustomPageEditorialService::assertTarget()` vergleichen lediglich
-`blocks[$index]['type']` mit diesem Typ. Gleichzeitig kann
-`CustomPageEditorialService::reorderBlocks()` eine vollständige
-Komponentenfolge auf Basis derselben absoluten Indexreferenzen umordnen.
-Wenn zwei verschiedene `text`-Blöcke A/B die Positionen wechseln, während
-ein anderes Fenster einen Edit von A unter dem alten Index offen hat,
-bleibt die Typprüfung erfolgreich, aber `updateBlock()` kann den
-**nunmehr dort liegenden Block B** mit dem Payload von A überschreiben.
-Die neue Text/Divider/Text-Assertion überprüft dieses Interleaving nicht.
-Dies ist ein **statischer Race-/Stale-Target-Negativpfad**, keine hier
-ausgeführte gleichzeitige Livewire-Reproduktion.
-
-**Gezielter Regressionstest:** Editor 1 mountet `editComponent` für
-`text A` am Index 0; Editor 2 ordnet `text B` (ebenfalls `text`)
-auf Index 0 um; Editor 1 speichert. Erwartet wird eine explizite
-Konfliktvalidierung **oder** ein gezieltes Update von A anhand einer
-kanonischen stabilen Identität. Keinesfalls darf B unbeabsichtigt
-überschrieben werden. Ebenso eine Variante für zwei gleichartige
-`list`-Komponenten mit verschachteltem Item-Edit prüfen. Die Lösung
-gehört in den bestehenden Domain-Target-/Revision-Guard, nicht in eine
-zweite Action-Pipeline.
-
-### Home-Komponenten: dieselbe Identitätsgrenze
-
-Der [HomePresentation-Editor](../../app/Filament/Pages/HomePresentation.php)
-(`homeComponentEditingAction()`, ungefähr Zeilen 525–626) lädt über
-`componentFromArguments()` (ungefähr Zeilen 1461–1482) nur anhand
-von `index` und `type`. Auf Speichern setzt
-[HomePresentationEditorialService::updateComponent()](../../app/Domain/Content/HomePresentationEditorialService.php)
-innerhalb von `mutateComponents()` die neue Komponente an
-`components[$index]`; `assertTarget()` kontrolliert den gespeicherten
-Typ, nicht eine eindeutige unveränderliche Block-Identität.
-`moveComponent()` und `reorderComponents()` können zwei Blöcke
-desselben Typs permutieren, ohne diese Typprüfung zu verändern.
-
-Der zuvor beschriebene Konkurrenzfall gilt deshalb **auch für Home**
-in den strukturierte-Komponenten-Templates: Ein offener Editor für
-`text A` an Index 0 und eine zwischenzeitliche Vertauschung mit
-`text B` gleicher Persistenzart können beim späteren Save B überschreiben.
-Auch `heading` und `rich_text` sind dort beide gespeicherte `text`-
-Komponenten; die UI-Unterarten sind keine eindeutigen Persistenzidentitäten.
-Dies ist eine **statisch belegte Identitäts-/Interleaving-Lücke**,
-kein hier ausgeführter Mehrfenster-Test.
-
-[Test HomeComponentTypeEditingTest](../../tests/Feature/Admin/Home/HomeComponentTypeEditingTest.php)
-prüft direkte Typumwandlung, Content-Regeln und Zieltypen, aber keinen
-konkurrierenden Edit/Reorder zweier gleichartiger Blöcke. Ergänzungsfall:
-Home Custom mit `text A` und `text B`, Editor A öffnen, in anderem
-Livewire-Kontext beide Blöcke tauschen, ursprünglichen Editor absenden;
-das Ergebnis muss A gezielt treffen oder als Stale-Target abgelehnt
-werden, niemals B überarbeiten. Zweite Variante:
-`heading`/`rich_text` (beide `type=text`) und List mit
-verschachtelten Child-Änderungen. Für Home und Custom Page soll
-**ein gemeinsam begründetes** Target-/Revision-Konzept gelten, keine
-unabhängigen lokalen Sonderlösungen.
-
-## Abschlussbefund: Identität, Stale-Edit und Serialisierung
-
-**Fachlicher Source-Abschluss, nicht Produktfix:** ursprünglicher Code-Trace `dev@45ec3a0d30b6898ca121573a33544094f89bd7c6`; damals unabhängig geschriebene Test-Assertions `testing@636f4972` sind nach dem Merge **in der einzigen aktuellen `dev`-Teststruktur** unter den gleichen Dateipfaden vorhanden (erneut auf `dev@fbc93f71` als Testquelle eingesehen, nicht ausgeführt). Die drei folgenden Konfliktklassen dürfen nicht zu einem pauschalen „Concurrency geschützt/ungeschützt“ vermischt werden. Die ausführlichen Mutationspfade stehen in den vorhergehenden Abschnitten, der [Admin-Tabellenvertrag](../admin/tables.md#component-sequences) bleibt alleiniger normativer UI-Owner.
-
-| Grenze | Was der Source-Guard tatsächlich leistet | Reproduzierbare Interleaving-Frage / Ausführungsgrenze |
+| Boundary | Source-verified behavior | Independent negative test |
 | --- | --- | --- |
-| **Pages Identität statt Presentation** | [`SitePages::sectionLabel()`](../../app/Filament/Pages/SitePages.php) bevorzugt Navigation Label zur Anzeige; [`ManagesSitePageEditDialog`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) befüllt daraus `name` und übergibt dieses bei Save an [`SiteSectionIdentityService::update()`](../../app/Domain/Content/SiteSectionIdentityService.php). Dessen fehlendes viertes Label-Argument ersetzt ein eigenes Navigationslabel durch `name`. | Beginne mit `title=Journal`, `navigation_label=Neuigkeiten`; öffne Pages Edit, speichere unverändert oder ändere nur ein anderes Feld. Invariante: **beide Identitätswerte bleiben korrekt; echter No-op ohne Audit/Notifier**. Der [`PageEditDialogTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/PageEditDialogTest.php) erwartet Schutz gegen konkurrierende **Name-/Slug-Änderungen**, prüft aber nicht diesen getrennten Label-Fall. |
-| **Gleichzeitiger Content-Edit derselben Position** | [`CustomPageEditorialService::updateBlock()/updateImageChild()`](../../app/Domain/Content/CustomPageEditorialService.php) serialisieren ihre Einzelmutation über die gesperrte Settings-Row, gleichen beim Schreiben aber **Index + gespeicherten Typ** ab. Ein erfolgreicher Lock löst nicht die Frage, ob ein *vorher geöffnetes* Dialogpayload noch auf den ursprünglich gesehenen Inhalt referiert. | Editor A offen; Editor B ändert den Block **ohne** Reorder; A speichert alten Payload. `CustomPageComponentEditingTest` auf [aktuellem `dev`](https://github.com/Wiiii90/moeller-lars/blob/fbc93f71cecc2eacde63466b9988bc9296ec4645/tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php) erwartet für Root-, Child-, Image-Autosave- und Parent-Änderungen einen **Formfehler `type`, keine neue Notification/Audit und erhaltenen B-Inhalt**. Das sind **Test-Assertions**, kein hier verifizierter Runtime-Schutz. |
-| **Edit A, dann gleichartiger Reorder A↔B, dann Save A** | [`CustomPageWorkspaceTargetHelpers::componentAt()/imageChildAt()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php) und der Domain-Owner prüfen `index:type` beziehungsweise `imageIndex.childIndex:type`, **keine feste Komponenten-ID oder erwartete Revision**. [Home `componentFromArguments()`](../../app/Filament/Pages/HomePresentation.php) und [`HomePresentationEditorialService::assertTarget()`](../../app/Domain/Content/HomePresentationEditorialService.php) haben dieselbe Locator-Grenze. [`CustomPageWorkspaceLifecycle::hydrate()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceLifecycle.php) prüft die **Form** alter Projektionen, nicht einen Reorder. | Zwei unterschiedliche `text`-Blöcke A/B (oder Image-Children) vertauschen sich während A offen bleibt; der alte Index zeigt anschließend auf B **mit identischem Typ**. Erwartet: A gezielt ändern **oder** Konflikt ablehnen; nie B still überschreiben. Varianten: Home `heading`↔`rich_text` (beide `type=text`), Child unter verschobenem Image, Home-/Custom-List gleicher Art. [`CustomPageOrderingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/CustomPageOrderingTest.php) prüft Root↔Image und No-op **in einer Abfolge**, nicht zwei parallele Sitzungen. [`HomeComponentTypeEditingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Home/HomeComponentTypeEditingTest.php) erwartet Stale-Reject **nach Typänderung** (Text→Divider), nicht nach gleicher Typpermutation. |
-| **Sibling/Parent-Bulk-Mutation** | [`moveSelected()` und `deleteSelectedAction()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) verwenden eine äußere SQL-Transaktion; Move verarbeitet zuerst Child-Locators und dann Parents. [`placeComponent()`](../../app/Domain/Content/CustomPageEditorialService.php) schützt einzelne Placement-Mutationen mit Row-Lock und Parent-/Type-Guards. | Die atomare SQL-Grenze **verhindert nicht**, dass eine Selektion aus einem älteren Browserzustand fachlich die falsche gleichartige Zeile bezeichnet. Prüfen: gemischte Parent-/Child-Selektion, zweiter Tab reordnet vor Submit, Fehler nach einer Teilaktion, No-op-/Audit-/Notifier-Kardinalität. [`CustomPageOrderingTest`](https://github.com/Wiiii90/moeller-lars/blob/636f497260103eef8e1ff8d7df8afd05f2669223/tests/Feature/Admin/Pages/CustomPageOrderingTest.php) enthält auch einen Audit-Failure-Rollback-Fall, **keinen** parallelen Bulk-Race-Nachweis. |
+| **Pages Edit identity** | [`ManagesSitePageEditDialog`](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php) fills editable Name from `title`, and its identity update preserves an independently authored `navigation_label`. The old label-as-title collision is historical. | Two sessions, separate title/label, unchanged Edit and actual title edit; no false Audit/Notification. [Current identity review](#pages-edit-title-navigation-label-and-true-no-op). |
+| **Normal Custom Page component Edit** | Index/type lookup, **then** full expected-block fingerprint inside a locked update. An otherwise same-type swapped ID is rejected by the ordinary mounted Edit write. | Mount Edit A → reorder A/B with same type in session B → save A; expect field conflict, unchanged B, no false success. Check edit media callback and remount as separate paths. |
+| **Custom component command, selection, placement and type conversion** | A number of direct actions still use positional `index:type` without a complete expected-block snapshot, even though component IDs exist. Bulk move/delete uses the shared canonical service; delete/publish now have genuine `changed` guards, unlike prior descriptions. | Preselect → same-type reorder elsewhere → Publish/Delete/Convert/Placement/Move; verify identity, transaction rollback, Audit/Notification cardinality and correct post-mutation projection. |
+| **Historic Image-child and Home component Actions** | The old sources were removed. The active component model is Layout with one flat ordered block document and a protected Home Site Section. | Historical assertions remain evidence of old behavior only; do not run them as claims about current removed classes. |
 
-**Sinnvolle, begrenzte Anschlussabnahme:** zwei getrennte Livewire-Sessions an **einer ausdrücklich wegwerfbaren PostgreSQL-Datenbank** mit festgelegter zeitlicher Folge (Mount A → Mutation B → Submit A). Für den ersten Test zusätzlich den No-op mit explizit verschiedenen Page-`title/navigation_label`; für den zweiten Content-Update ohne Reorder; für den dritten Vertauschung zweier *gleichartiger* Root-, Child- und Home-Komponenten. Immer (a) erhaltene Originalidentität/Inhalte, (b) SQL-Rollback, (c) Audit-/Receipt-/Notification-Kardinalität und (d) Reopen-Projektion prüfen. Browser-DnD/Keyboard und Focus bleiben separate UI-Akzeptanz. **Diese Tests wurden hier nicht ausgeführt.** Alle aktuellen Testfälle stammen aus der einen `dev`-Suite; die alten Link-SHAs in der oberen Matrix sind datierte Quellenbelege, keine getrennt gepflegte Testarchitektur.
+The full source-level race investigation at earlier `dev@45ec3a0d` and historic `testing@636f4972` belongs to Git history, **not** a presently open Image-child/Home implementation defect. New concurrent tests must use the single current `dev` suite and disposable, isolated PostgreSQL sessions; they have **not** been run here. Canonical component editors must preserve identity and must not silently mutate another same-type record. Do not add a separate action executor or another component data store to implement the guard.
 
-**Dokumentationsentscheidung:** Der kombinierte Source-/Testnachweis dieser Identitätsgrenzen ist **fachlich abgeschlossen**. Produktfix, belastbare concurrent Laufzeitabnahme und ihre Ausführungsergebnisse gehören zum aktuellen `dev`-Implementierungs-/Testworkflow, nicht in weitere Architektur-Zwischenschichten auf `docs`. Gleichartige Locators nicht irreführend als „stable child target“ verstehen; sie sind **positions- und typgebundene** Ziele.
+## Historical nine-workspace source audit: mutations and feedback
 
-## Abschlussaudit: neun Admin-Workspaces, Mutation bis Feedback
+**Pinned historical audit: `dev@25bc40144f315189d6768fa698a624f280c9f95f`, source only.** This section records why the individual workspaces were investigated; **it is not a present-tense inventory of every current Filament Action or current defect**. The previously independent Testing assertions were later merged into the single `dev` test suite. No current implementation, browser run or database concurrency test is implied by that merge. Current product rules are in [Notifications](../admin/notifications.md#admin-mutation-feedback-integration), [Admin Dialogs](../admin/dialogs.md) and [Admin Tables](../admin/tables.md).
 
-**Fachlicher Source-Abschluss auf `dev@25bc40144f315189d6768fa698a624f280c9f95f`.** Erfasst sind die neun redaktionellen Hauptoberflächen mit ihren durch die aktuelle PHP-Quelle erreichbaren Action-/Callback-Familien, **nicht** ein generierter Vollkatalog jeder dynamischen Filament-Action. Die [Notification-Norm](../admin/notifications.md#admin-mutation-feedback-integration), [Tabellen-/Dialog-Owner](../README.md#normative-ownership-and-conflict-resolution) und die bisher modellierten [Identity-Races](#abschlussbefund-identität-stale-edit-und-serialisierung) bleiben eigenständig. Die frühere Aufteilung `testing`/ `dev` ist **historisch**: Beide Referenzen stehen jetzt auf demselben Merge-HEAD; neue Tests werden ausschließlich unter diesem `dev`-SHA inspiziert, **hier nicht ausgeführt**.
-
-| Workspace / aktuelle Einstiegspunkte | Mutations- und Persistenz-Owner | No-op / Fehlschlag, Audit und Erfolgsmeldung — Source-Grenze |
+| Investigated workspace | Canonical responsibility | Historical source-review questions and current boundary |
 | --- | --- | --- |
-| **Dashboard**: [`Dashboard`](../../app/Filament/Pages/Dashboard.php) Feed-Pin/Read/Unread/Delete, Selection, Settings | [`DashboardFeed`](../../app/Domain/Admin/DashboardFeed.php), `DashboardFeedPins`, Release-State, `ContactMessage`/`AdminNotification`; persönliche Settings direkt an `User` mit `isDirty()` + Retention-Prune | Inbox-/Read-/Pin-Aktionen sind **bewusst still**; sie erzeugen kein eigenes redaktionelles Audit/Notification. Settings meldet Erfolg nur bei `isDirty()`. **Feedback-Differenz:** Dialog-`deleteContactMessage()` meldet Erfolg, Tabellen-`deleteFeedEntry()`/Bulk-`bulkDelete()` löschen dieselbe Kontaktkategorie ohne Success-Notifier; Row-/Bulk-Feedbacknorm bewusst entscheiden, kein daraus abgeleiteter Datenverlust. Bulk verwendet eine gemeinsame DB-Transaktion. |
-| **General**: [`General::persistChangedFields()`/`saveSocialLinks()`](../../app/Filament/Pages/General.php), Social Edit/Move/Delete | [`AdminSettingsService::updatePublicContent()`](../../app/Domain/Admin/AdminSettingsService.php), inklusive Social-Profile-Cascade; `PublicContentSetting` | UI-Vergleich blockiert identische Werte; Service liest `lockForUpdate`, prüft bei Social die erwartete frühere `social_links`-Liste und auditiert nur `isDirty()`. Notification nur bei tatsächlicher Änderung; ValidationException führt bei Feld-Persistenz zu Danger, bei Social-Dialog zu Field-Error. **Früherer zweiparametriger Service-Snapshot ist nach dem Merge veraltet.** |
-| **Pages**: [`SitePages`](../../app/Filament/Pages/SitePages.php), [Edit-/Create-Concerns](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php), Sort/Move/Publish/Delete/Convert/Template | `SiteSectionEditorialService`, `SiteSectionOrderService`, Galerie- und Journal-Domain-Services | Sort/Move meldet nur bei `changed`; invalid/filtered → Warning/Danger. **Bulk-State/Delete iteriert einzelne Domainmutationen ohne gemeinsame äußere DB-Transaktion**: einige Elemente können gespeichert/auditiert sein, andere blocked; die Nachricht fasst `changed/blocked` zusammen. Frühere [Title-vs-Navigation-Identity-Grenze](#abschlussbefund-identität-stale-edit-und-serialisierung) bleibt eine gesonderte fachliche Source-Frage. |
-| **Home**: [`HomePresentation`](../../app/Filament/Pages/HomePresentation.php), Settings, Hero, Components inkl. Child-Selection, Source-Gallery | `HomeSettingsDialog`, `HomeHeroConfigurationService`, [`HomePresentationEditorialService`](../../app/Domain/Content/HomePresentationEditorialService.php), `GalleryEditorialService` | Settings/Child-Publish/Move/Sort und Gallery-Source-Bulk haben tatsächlichen `changed`-Guard; Domain-Komponentenmutationen laufen in Row-locked Transaktionen mit `bool`-Result. **`deleteSelectedComponentsAction()` ignoriert dagegen das `bool`-Result von `changeSelection(...,'delete')` und sendet für jede nichtleere Selektion Success**, selbst wenn eine künftige/vom Service als No-op beantwortete Operation keine Änderung auslöst. Ob der Negativfall bei gültigen heutigen Selektionen erreichbar ist, **nicht** ausgeführt. |
-| **Gallery**: [`GalleryWorkspace`](../../app/Filament/Pages/GalleryWorkspace.php) + [Artwork-/Batch-](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php), [Move-](../../app/Filament/Pages/Concerns/GalleryWorkspaceMoveActions.php) und [Settings-Concern](../../app/Filament/Pages/Concerns/GalleryWorkspaceUploadSettings.php) | `ArtworkDraftService`, `ArtworkPublicationService`, `ArtworkGalleryAssignmentService`, `GalleryEditorialService` | Selection validiert Zugehörigkeit und vollständige ID-Menge. Publish-/Unpublish-Batches zählen echte Statewechsel unter **einer äußeren DB-Transaktion**; 0 Änderungen → kein Success. Settings vergleicht `wasChanged()`/Slug. Remove/Delete/Reassign-Batches laufen ebenfalls transaktional, haben aber eigene Auswahl-/Validation-Fehler. Audits aus Domain-Service, Notification an Action-Grenze, keine behauptete Browserprüfung. |
-| **Journal**: [`JournalWorkspace`](../../app/Filament/Pages/JournalWorkspace.php) Schedule/Edit/Create, Entry Publish/Archive/Restore, Sort und Bulk | `BlogEditorialService`, `ExhibitionEditorialService`, `JournalSettingsService`, `JournalEntryOrderService` | Einzelaktionen vergleichen gespeicherten Mutation-State; Settings bewahren Originalwerte und melden nur Differenzen. **`runEntryBatch()` hat eine gemeinsame äußere DB-Transaktion**: bei Validation-/Throwable-Fehler werden `[0,1]` und Warning statt behaupteter partieller Erfolge zurückgegeben. Gleiches zukünftiges Schedule-Datum mit erneutem Audit ist bereits im [Journal-Owner](journal-content-lifecycle.md) source-traced, nicht hier erneut modelliert. |
-| **Custom Page**: [`CustomPageWorkspace`](../../app/Filament/Pages/CustomPageWorkspace.php), [ComponentActions-Concern](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php), Edit/Child/Sort/Bulk | [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php); gesperrte `CustomPageSetting`-Row und geordnete JSON-Komponenten | Publizieren/Sortieren/Verschieben prüft `bool changed`; gemischte Parent-/Child-Selektion in einer äußeren Bulk-Transaktion, Child-Löschung vor Parents. **Bulk Delete meldet die Anzahl ausgewählter Targets als „processed“ unabhängig vom Domain-`bool`**; Validation/Rollback-Kardinalität und Same-Type-Stale-Locators bleiben getrennte [Source-Negativfälle](#abschlussbefund-identität-stale-edit-und-serialisierung). |
-| **Storage**: [`ListMediaAssets`](../../app/Filament/Resources/MediaAssets/Pages/ListMediaAssets.php), Direct Upload, Metadata-Edit, Einzel-/Bulk-Delete, Reclaim | `MediaIngestService`, `MediaAssetEditorialService`, `SiteStorageReclaimService` über getrennten Livewire-Reclaim-Control; [Referenz-/Cleanup-Owner](media-reference-and-cleanup.md) | Metadata-Edit nur bei Changed Success; Direct Upload unterscheidet Added/Duplicates/Failures. **Bulk-Delete arbeitet bewusst pro Asset**: Fehler führen zu Restselektion und Warning; eine bereits `state=deleted` gespeicherte Datei mit fehlgeschlagener physischer Bereinigung wird als logisch gelöscht **und** Warnfall gezählt. Kein implizit atomarer Byte-Cleanup aller Dateien. |
-| **Activity**: [`Activity`](../../app/Filament/Pages/Activity.php), Einzel-/Selected Undo, Reset, Restore, Revert | `AdminUndoService`, `PublicationVersionService`, `PublicationService`, `AdminAuditService`; [Lock-/Context-Matrix](publication-working-operations.md#fachlicher-abschluss-bestätigtes-revert-ziel-locks-und-zweiphasiger-commit) | Selected Undo läuft **pro Receipt**, zählt `undone/skipped`, kein Gesamtrollback; Undo einzelner Fehler → Warning. Reset ohne Staging zeigt **Info**, keine vorgetäuschte Mutation. Restore/Revert auditiert Staging, nicht sofortigen LIVE-Wechsel; bestätigte Revert-Ziel-ID/Lock-Probleme bleiben eigene Domain-Befunde. |
+| **Dashboard** | `DashboardFeed`, pinned/read/unread entries, user preferences and contact notifications | Read/pin actions are intentionally silent; Contact Delete feedback differs between explicit dialog and row/bulk actions in the **historical** trace. Confirm policy in the current notification owner before changing anything. |
+| **General** | `AdminSettingsService` and `PublicContentSetting`; individual Social edit workflow | Source guards included row lock, expected former social list and dirty-field checks. An older missing expected-argument description was later obsolete; avoid rewriting the service from that trace. |
+| **Pages** | `SitePages`, `SiteSectionEditorialService` and `SiteSectionOrderService` | Individual row placement, state and delete actions have domain guards. Historical bulk operations had per-record results; review the current exact transaction before promising all-or-nothing. The former title/navigation-label conflation was corrected at current `dev@50998968` (see [identity](#identity-stale-edits-and-serialization)). |
+| **Home (historical)** | Former `HomePresentation`/`HomeSettingsDialog`/`HomePresentationEditorialService` | The former Home component selection/Delete notification issue and Home child hierarchy are **retired source evidence**. Current Home is a protected Site Section using the native Page editor; do not carry over removed Action/Component bugs as live. |
+| **Gallery** | `GalleryWorkspace`, `ArtworkDraftService`, `ArtworkPublicationService`, `GalleryEditorialService` | Artwork publish/unpublish batches and source-specific Remove/Delete/Reassign have distinct persistence and notification paths. The current Materials dialog is a per-change viewer, not the old batch Apply Repeater. |
+| **Journal** | `JournalWorkspace`, `BlogEditorialService`, `ExhibitionEditorialService` and entry order | Historic traces distinguished one-entry state changes and transactional batch behavior. The newer Exhibition Details/Hide and date-free Vernissage controls are documented in [Exhibition Editorial](../content/exhibitions.md), not in this dated matrix. |
+| **Custom Page** | `CustomPageWorkspace` and `CustomPageEditorialService` | The old Image-child parent/child bulk ordering is retired. Current Layout-root component actions now use the single component sequence; normal mounted Edit uses a full expected-block fingerprint but not every direct action shares that guard (see [identity](#identity-stale-edits-and-serialization)). |
+| **Storage** | `MediaIngestService`, `MediaAssetEditorialService`, `SiteStorageReclaimService` and reference-aware cleanup | Metadata changes, upload duplicates/errors and per-asset logical Delete differ from durable **physical file** cleanup. Never infer an all-files atomic cleanup from a bulk action label. |
+| **Activity** | `AdminUndoService`, `PublicationVersionService`, `PublicationService` and Audit | Undo, Reset, Restore and Revert differ in mutability and notification. The previous confirmed-Revert target race was fixed in current source; [Publication](publication.md) and its [historical operations trace](publication-working-operations.md) own that distinction. |
 
-### Konkrete, abgrenzbare Feedback-/Atomizitäts-Negativtests (nicht ausgeführt)
+### Focused acceptance questions — not executed here
 
-1. **Dashboard Kontaktlöschung, gleicher Datentyp, verschiedene Aktionen:** einen gespeicherten Contact zuerst über Dialog-Delete, separat über Tabellen-Delete und Bulk-Delete entfernen. Persistenz, Contact-Zählung, Fehlschlagsstatus und **ob eine Success-Notification fachlich beabsichtigt ist** getrennt prüfen. Header-/Inbox-Read/Pin-Silent-Policy nicht versehentlich auf redaktionelle Mutation verallgemeinern.
-2. **Home Bulk Delete No-op-Resultat:** eine gültige Root-/Child-Selektion, Parent-plus-Child-Selektion und eine durch frischen State effektiv unveränderte Aktion (nur soweit Domain akzeptiert) durch `changeSelection()` verfolgen. Erwartet: eine Erfolgsmeldung **nur nach tatsächlich persistiertem Change**, sonst keine neue Erfolgsnachricht/Audit. Source beweist derzeit nur, dass der Action-Callback das vorhandene `bool` nicht abfragt, **keine beobachtete No-op-Regression**.
-3. **Pages vs Journal vs Storage vs Activity Bulk:** einen absichtlich ungültigen Eintrag zwischen zwei gültigen platzieren; prüfen, dass Pages pro Element teilweise persistieren kann, Journal alle Entry-Writes zurückrollt, Storage einzelne logisch gelöschte Assets mit Cleanup-Warning zählt und Activity getrennte Undo-Receipts verarbeitet. **Nicht** aus gemeinsamem „Delete selected“-Label eine globale Transaktionsgarantie ableiten.
-4. **General-Social-Concurrency auf aktuellem `dev`:** zwei Editor-Sessions mit unterschiedlichen `social_links`-Vorversionen; die erwartete Liste muss beim Service-`lockForUpdate` abgeglichen werden. Der dritte `expected`-Parameter ist im **aktuellen** `AdminSettingsService` vorhanden. Nicht den früheren Legacy-Quellstand als aktuelle fehlende Funktion dokumentieren.
+1. **Dashboard Contact Delete feedback:** compare one explicit dialog Delete with equivalent row/bulk Delete, including persistence, count, failures and intended notification. Do not equate silent Read/Pin actions with an editorial Delete contract.
+2. **Bulk transaction differences:** place an invalid item between valid entries for Pages, Journal, Storage and Activity in a disposable database. Confirm whether each owner is intentionally per-record, all-or-nothing, independently recoverable, or a staged mutation; never infer global atomicity from a common “Delete selected” label.
+3. **General social concurrent update:** mount two editors with distinct expected `social_links` revisions; the canonical service must compare expected state under row lock and report an actual conflict without a false success.
+4. **Custom Page same-type stale identity:** distinguish full-snapshot guarded mounted Edit from positional Type Change, direct state, Table Placement and selection commands; assert target ID, domain rollback and Audit/Notification counts across two sessions. Do **not** retest the removed Image-child/Home component controllers as if current.
 
-**Source-Einordnung:** Diese neun Familien besitzen jetzt benannte Eintritte, Persistenz-Owner, Success-/No-op-Guards, domänenabhängige Transaktionsgrenzen und benannte spätere Negativfälle. Der **fachliche Breiten-Audit ist abgeschlossen**, keine neuen Backend-/CI-/Playwright-/DB-Läufe. Ein vollständiger dynamisch aufgelöster Filament-/Livewire-Action- und Callgraph mit allen möglichen Framework-Callback-Registrierungen ist **nicht** durch die neun Quell-Ausschnitte bewiesen und gehört, falls weiterhin gewünscht, in die spätere sichere Generator-/Runtime-Prüfung. Die ursprünglich auf getrennten Branches geschriebenen Tests sind jetzt **eine** aktuelle `dev`-Teststruktur; die selektive [Assertion-Matrix](completion-criteria.md#testabdeckung-eine-dev-testsuite-authored-assertions) hält die offenen Runtime-/Concurrency-Fälle ohne paralleles Testsuite-System fest.
+The completed historical nine-workspace breadth trace is not a completeness proof of the current application. Current Livewire and Filament registration involves dynamic framework code outside that source selection. The contemporary native inventory was regenerated as recorded above; its source-only scope does not replace the registered-route and interaction gates.
 
-## Aktueller Admin-Änderungskorridor (selektiv bis dev@2ad31502ea4e)
+## Source-reviewed Admin composition after the pinned inventory
 
-**Neue gemeinsame Komposition (dev@74e629274ac2, nur Source):** `AdminRichText` verwendet jetzt den Native RichEditor mit `RichTextEditorPlugin`, `MediaRichTextAttachmentProvider` (kein direkter File-Upload), eingebetteter zentraler `MediaAssetSelect`-Selektion und gemeinsamer Inline-Link-/Bildkontext-Toolbar. Die Benutzer-Sprache gehört zum Account und zum persistenten `SetAdminLocale`-Middleware-Owner; `RegionalFormats` trennt Admin-/Public-Date-/Numbers. Filament-Journal-Einträge besitzen eigenes Viewer-Opt-in für Bildmedien und Exhibition-Feldsichtbarkeit, aber keine zweite Gallery, keine separaten Medien-IDs. Die [Cross-feature-Matrix](cross-feature-compositions.md#4-regression-risk-seams-and-evidence) führt **alle Konsumenten und Prüfungsebenen** auf. Pages/Custom Page Drag sowie Modal-Klickfläche müssen gegen die akzeptierten jeweiligen UI-Gesten geprüft werden, bevor Refactors gemeinsame Sort- oder Modal-Owner verändern. Die historischen UI-Katalogzahlen/Workspace-Matrizen wurden nicht auf neuestem `dev` neu generiert.
+Later source changes incorporated the shared [`AdminRichText`](../../app/Filament/Support/AdminRichText.php) and `RichTextEditorPlugin`, native Storage media selection, [Admin language/RegionalFormats](../admin/ui.md), unified Admin controls, native Stage and Live Preview, [Gallery/Artwork editing](../admin/dialogs.md#gallery-artwork-editcreate-and-materials) and [Exhibition field/date semantics](../content/exhibitions.md). The [cross-feature composition reference](cross-feature-compositions.md) records specific shared risks without becoming a second normative UI manual.
 
-Seit dem ursprünglichen neun-Workspace-Audit wurden die Gallery-Actions (eigener Upload, Artwork-Edit, direktes Unpublish, Draft-/Primärmedien-Detach, optionaler Delete), die General-Appearance-Stage und Dashboard-Release-Kommunikation weiterentwickelt. `PublicAppearance` zentralisiert drei Hintergrund-Surfaces, Artist-Title- und Menu-Divider-Paint mit Solid/Linear/Radial/Conic, 2–12 Stops und gemeinsamem Angle-/Color-Control; General stellt dafür dieselbe `AdminTableRepeater`-/`x-admin.table`-Komposition und Stage-Primitives bereit; nur der aktive Tab darf beim Expand die Höhe und Scroll-Grenze bestimmen. `DashboardFeedReleaseState` hält userbezogene Read-/Auto-Pin-Informationen zur versionierten Release-Kommunikation. Bei nicht-destruktiven Header-Actions bleibt der editierende Dialog offen, soweit der Action-Lifecycle das ausdrücklich vorsieht.
-
-Die alten fixen UI-Zählungen und das `generated/ui-surfaces.json` sind ein **historischer Checkout-Generatorstand** und beweisen keine Neun-Workspace-Vollinventur auf diesem aktuell gelesenen `dev`-SHA. Für eine neu aktuelle Gesamtzahl ist nach explizitem Import des passenden Quellstands der native Inventargenerator im vollständig synchronisierten `docs`-Worktree erneut zu prüfen; hier keine Browserabnahme oder Filament-Lifecycle-Ausführung.
-
+Current Gallery and Journal editing, General Appearance, Dashboard release communication and nested modal ownership have continued to evolve since that historical audit. Source-gated contracts must be followed at their owning documents; old generated UI counts and former Home component diagrams must **not** be presented as a fresh source inventory. This historical evidence does not establish browser acceptance. Current native generator/check evidence is recorded at the beginning of this file.

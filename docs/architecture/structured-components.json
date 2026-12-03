@@ -1,98 +1,271 @@
 {
-  "format": "structured-content-inventory-v1",
-  "source_code_ref": "a71ec7d1b28d09cec1399998239b09bdaefdea11",
-  "scope": "Source-reviewed normalized PHP JSON shapes, not a JSON Schema validator or SQL foreign-key catalogue.",
-  "owners": {
-    "customPage": "app/Models/CustomPageSetting.php::normalizedBlocks;validateBlocks",
-    "home": "app/Domain/Content/HomePresentationEditorialService.php::validateComponents;validateConfiguration",
-    "routing": "app/Domain/Content/HomeRoutingSettingsService.php"
+  "format": "structured-content-inventory-v2",
+  "source_code_ref": "430bcd9746a253ce75b577a668c4508b81aed6f8",
+  "scope": "Curated, source-reviewed canonical normalized JSON shape; not an executable JSON Schema, database catalog, or installed constraint proof.",
+  "sources": {
+    "document": "app/Models/CustomPageSetting.php::normalizedBlocks;validateBlocks;layoutProjection;normalizeContactChildren",
+    "child_page": "app/Domain/Content/CustomPageComponentPageService.php::template;create;resolve",
+    "layout_widths": "app/Domain/Content/LayoutColumnWidths.php::validated",
+    "dividers": "app/Domain/Content/DividerVariant.php::VALUES",
+    "editorial": "app/Domain/Content/CustomPageEditorialService.php::addBlock;updateBlock;placeLayoutComponent;deleteBlocks",
+    "historical": "app/Domain/Content/HistoricalCustomPageBlockCanonicalizer.php"
+  },
+  "document": {
+    "storage": "custom_page_settings.blocks",
+    "shape": "ordered flat list of component records",
+    "required_normalized_fields": [
+      "id",
+      "type",
+      "published"
+    ],
+    "optional_common_fields": [
+      "name",
+      "layout_area_id",
+      "layout_divider_before"
+    ],
+    "id": {
+      "pattern": "^[a-z0-9-]{8,64}$",
+      "case_insensitive_pattern": true,
+      "unique_within_page": true
+    },
+    "published_default_when_missing": true,
+    "name_max_length": 160,
+    "heading_overrides": {
+      "fields": [
+        "heading_enabled",
+        "heading_alignment",
+        "heading_divider"
+      ],
+      "excluded_types": [
+        "layout",
+        "empty_space",
+        "legal_disclaimer"
+      ],
+      "value_owner": "app/Domain/Content/SitePageHeading.php"
+    },
+    "layout_divider_before": [
+      "none",
+      "thin",
+      "subtle",
+      "strong",
+      "dotted"
+    ],
+    "effective_public_visibility": "Published component and all containing Layouts must be published; owner/child publication and media eligibility are separate checks.",
+    "legacy_exception": "Retain exact existing unavailable embedded payload only through the explicit editorial cleanup boundary; no new broken reference or re-publication."
   },
   "components": [
     {
       "type": "image",
       "fields": [
-        "type",
-        "published",
         "media_asset_id",
-        "image_decorative"
+        "image_decorative",
+        "image_alignment",
+        "image_scale_percent"
       ],
-      "publicRule": "Available image required; ALT text mandatory unless decorative"
+      "defaults": {
+        "image_decorative": false,
+        "image_alignment": "left",
+        "image_scale_percent": 100
+      },
+      "public_rule": "Matching image, available asset, canonical ALT unless decorative, valid canonical image thumbnail."
+    },
+    {
+      "type": "video",
+      "fields": [
+        "media_asset_id",
+        "image_decorative",
+        "image_alignment",
+        "image_scale_percent",
+        "video_controls_enabled"
+      ],
+      "defaults": {
+        "image_decorative": false,
+        "image_alignment": "left",
+        "image_scale_percent": 100,
+        "video_controls_enabled": true
+      },
+      "public_rule": "Matching video and available asset, canonical ALT unless decorative. Model image-thumbnail check does not apply to video; the shared media lifecycle owns required video previews."
     },
     {
       "type": "text",
       "fields": [
-        "type",
-        "published",
-        "title",
         "body"
       ],
-      "publicRule": "Title max 160; body is canonical safe rich text"
+      "rule": "Canonical Rich Text validation, including public embedded media eligibility when effectively published."
     },
     {
-      "type": "list",
+      "type": "layout",
       "fields": [
-        "type",
-        "published",
-        "title",
-        "media_asset_id",
-        "items"
+        "columns",
+        "rows",
+        "layout_mode",
+        "gap",
+        "column_layout",
+        "column_widths",
+        "areas"
       ],
-      "items": [
-        "published",
-        "date",
-        "title",
-        "meta",
-        "location",
-        "url",
-        "body"
-      ],
-      "publicRule": "Item title nonempty <=240; optional safe HTTP(S) URL; nested public-media guards"
+      "defaults": {
+        "columns": 2,
+        "rows": 1,
+        "layout_mode": "rows",
+        "gap": "medium",
+        "column_layout": "equal"
+      },
+      "rule": "Stable Layout and area identities; no newly nested Layout; area count equals columns * rows."
     },
     {
-      "type": "divider",
+      "type": "empty_space",
       "fields": [
-        "type",
-        "published",
-        "variant"
+        "height",
+        "unit"
       ],
-      "variants": [
-        "thin",
-        "subtle",
-        "strong",
-        "dotted"
-      ]
+      "defaults": {
+        "height": 80,
+        "unit": "px"
+      },
+      "limits": {
+        "px": [
+          1,
+          2000
+        ],
+        "vh": [
+          1,
+          100
+        ]
+      },
+      "rule": "Whole integer height; no heading or media."
+    },
+    {
+      "type": "gallery",
+      "fields": [
+        "page_id"
+      ],
+      "child_page": {
+        "type": "gallery",
+        "template": "standard"
+      },
+      "rule": "Positive integer ID resolves exact real child Page under owning Custom Page; published child required for public rendering. New component creates its own child; reassignment prohibited."
+    },
+    {
+      "type": "hero_artworks",
+      "fields": [
+        "page_id"
+      ],
+      "child_page": {
+        "type": "gallery",
+        "template": "hero_artworks"
+      },
+      "rule": "Positive integer ID resolves exact real child Page under owning Custom Page; published child required for public rendering. New component creates its own child; reassignment prohibited."
+    },
+    {
+      "type": "exhibitions",
+      "fields": [
+        "page_id"
+      ],
+      "child_page": {
+        "type": "journal",
+        "template": "exhibitions"
+      },
+      "rule": "Positive integer ID resolves exact real child Page under owning Custom Page; published child required for public rendering. New component creates its own child; reassignment prohibited."
+    },
+    {
+      "type": "blog",
+      "fields": [
+        "page_id"
+      ],
+      "child_page": {
+        "type": "journal",
+        "template": "blog"
+      },
+      "rule": "Positive integer ID resolves exact real child Page under owning Custom Page; published child required for public rendering. New component creates its own child; reassignment prohibited."
     },
     {
       "type": "contact",
       "fields": [
-        "type",
-        "published",
         "children"
       ],
-      "childTypes": [
-        "public_email",
-        "social_links",
-        "contact_form"
-      ],
-      "publicRule": "Each child type at most once"
+      "rule": "At most one of each normalized Contact child type; General owns the actual email and configured social profiles."
     },
     {
       "type": "legal_disclaimer",
-      "fields": [
-        "type",
-        "published"
-      ],
-      "publicRule": "At most one per component sequence"
+      "fields": [],
+      "rule": "At most one component per Page; canonical General legal copy, no heading override."
     }
   ],
-  "contactChildren": [
+  "media": {
+    "alignment": [
+      "left",
+      "center",
+      "right"
+    ],
+    "scale_percent": [
+      25,
+      200
+    ],
+    "default_scale_percent": 100,
+    "default_alignment": "left",
+    "video_controls_default": true
+  },
+  "layout": {
+    "columns": [
+      1,
+      4
+    ],
+    "rows": [
+      1,
+      12
+    ],
+    "modes": [
+      "rows",
+      "columns"
+    ],
+    "columns_mode_rows": 1,
+    "gaps": [
+      "none",
+      "small",
+      "medium",
+      "large"
+    ],
+    "column_layouts": [
+      "equal",
+      "left-wide",
+      "right-wide"
+    ],
+    "non_two_column_layout": "equal",
+    "column_widths": {
+      "count": "columns",
+      "integer_percent_range": [
+        5,
+        100
+      ],
+      "sum_for_multiple_columns": 100
+    },
+    "area_record": {
+      "fields": [
+        "id",
+        "border"
+      ],
+      "border_values": [
+        "none",
+        "thin",
+        "subtle",
+        "strong",
+        "dotted"
+      ],
+      "border_default": "none",
+      "count": "columns * rows",
+      "id_unique_across_page": true
+    },
+    "relationship": "layout_area_id is an application-validated JSON reference, not a physical FK.",
+    "historical_nesting": "Only unchanged persisted legacy nested Layout parent may survive; cycles rejected."
+  },
+  "contact_children": [
     {
       "type": "public_email",
       "fields": [
         "type",
         "published"
-      ],
-      "valueSource": "generalSettings.public_email"
+      ]
     },
     {
       "type": "social_links",
@@ -101,83 +274,39 @@
         "published",
         "social_platforms"
       ],
-      "valueSource": "selected supported General social links"
+      "rule": "Unique selected supported General platforms."
     },
     {
       "type": "contact_form",
       "fields": [
         "type",
-        "published",
-        "form_state",
-        "status_text"
+        "published"
       ],
-      "states": [
-        "enabled",
-        "under_construction"
-      ],
-      "publicRule": "Under-construction requires nonempty text, max 500"
+      "rule": "No retired form_state/status_text in current normalized payload."
     }
   ],
-  "home": {
-    "templates": [
-      "artwork",
-      "under_construction",
+  "native_home": {
+    "identity": "SiteSection.is_home",
+    "route": "/",
+    "types": [
+      "gallery",
+      "journal",
       "custom"
     ],
-    "legacyTemplate": "skip_home",
-    "routingColumns": [
-      "skip_home",
-      "skip_target_section_id"
-    ],
-    "configurationKeys": [
-      "artwork",
-      "under_construction",
-      "custom"
-    ],
-    "artwork": {
-      "heroModes": [
-        "automatic",
-        "fixed",
-        "random"
-      ],
-      "poolRules": [
-        "newest",
-        "year"
-      ],
-      "fields": [
-        "show_details",
-        "show_gallery_link",
-        "show_navigation",
-        "enable_viewer",
-        "hero_mode",
-        "fixed_artwork_id",
-        "pool_rule",
-        "pool_year",
-        "manual_include_ids"
-      ]
-    },
-    "underConstruction": {
-      "fields": [
-        "public_site_gate",
-        "components"
-      ],
-      "componentsOwner": "CustomPageSetting::assertEditableComponents"
-    },
-    "custom": {
-      "fields": [
-        "components"
-      ],
-      "componentsOwner": "CustomPageSetting::assertEditableComponents"
-    },
-    "editorKindToPersistedType": {
-      "heading": "text",
-      "rich_text": "text",
-      "image": "image",
-      "divider": "divider",
-      "list": "list",
-      "contact": "contact",
-      "legal_disclaimer": "legal_disclaimer"
-    }
+    "custom_page_owner": "Same CustomPageSetting document; no HomePresentationSetting or independent Home block store."
   },
-  "verification": "Component/child/divider constants cross-checked against PHP; nested fields curated from normalizedBlocks/validateBlocks; runtime behavior and DB FKs not verified."
+  "ordering": {
+    "table": "sortComponent(componentId, position, groupId)",
+    "canvas": "sortStageComponent(componentId, position, groupId)",
+    "domain": "placeLayoutComponent(settings, componentId, position, destination)",
+    "destinations": [
+      "root",
+      "area ID",
+      "layout:<id>",
+      "before:<layout-id>",
+      "after:<layout-id>"
+    ],
+    "rule": "Stable component ID resolved under lock; retired index:type locator rejected."
+  },
+  "verification": "Curated against exact integrated PHP source; JSON parsed and allowlist checked. No generator, runtime, browser or physical schema verification."
 }

@@ -2,24 +2,26 @@ sequenceDiagram
     participant UI as Activity / Filament
     participant V as PublicationVersionService
     participant DB as PostgreSQL
-    participant GC as PublicationMediaCleanupService
-    participant A as AdminAuditService
-    participant N as AdminNotifier
-    UI->>UI: Reset-Bestaetigungsdialog
+    participant GC as Media cleanup
+    participant RS as Rights selections
+    participant A as Admin audit
+    UI->>UI: Confirm Reset changes?
     UI->>V: resetStagedChanges(actor)
-    V->>DB: BEGIN + Advisory Lock + Schema-Paritaet
-    V->>DB: pendingCount(Working vs LIVE)
-    alt Kein fachlicher Diff
-        V->>DB: workingContext loeschen
-        DB-->>V: COMMIT; 0
-        UI->>N: Nothing staged (info)
-    else Diff vorhanden
-        V->>GC: queueAbandonedWorkingMedia
-        V->>DB: Working durch committed.* ersetzen
-        V->>DB: workingContext loeschen
+    V->>DB: BEGIN; advisory lock; assert schema parity
+    V->>V: Compute pending Working vs LIVE including rights
+    alt No semantic difference
+        V->>RS: Restore current LIVE rights selections
+        V->>DB: Clear Working context
+        DB-->>V: COMMIT
+        V-->>UI: 0; refresh; Nothing staged
+    else Pending changes
+        V->>GC: Queue abandoned Working media
+        V->>DB: Rebuild Working from committed rows
+        V->>RS: Restore current LIVE rights selections
+        V->>DB: Clear Working context
         V->>A: publication.stage_reset
         DB-->>V: COMMIT
-        V->>GC: drain nach Commit
-        UI->>N: Staged changes reset (success)
+        V->>GC: Drain eligible cleanup
+        V-->>UI: Changed count; refresh; Staged changes reset
     end
-    Note over UI,DB: LIVE und vorhandene Audit-/Checkpoint-Historie bleiben bestehen
+    Note over UI,DB: Transaction failure rolls back Working mutations; LIVE and history are retained

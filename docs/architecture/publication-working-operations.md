@@ -1,115 +1,104 @@
-# Activity → Working: Restore, Revert und Reset
+# Activity to Working: Restore, Revert, and Reset
 
-**Quellenbasis:** `app/Filament/Pages/Activity.php`, `app/Filament/Support/AdminPublicationHistory.php`, `app/Domain/Publication/PublicationVersionService.php` und `app/Domain/Publication/PublicationService.php` bei `dev` = `337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7`. [JSON-Verzeichnis](publication-working-operations.json) belegt konkrete Quellstellen; die [drei erzeugten Diagramme](generated/working-operations) sind daraus reproduzierbar. **Statische Quellprüfung, kein durchgeführter Browser- oder Datenbanktest.**
+**Current source cross-check:** `dev@50998968a1aeca3eeea8bdff64c4b33d91028960` (1 December 2026), read-only: [`Activity`](../../app/Filament/Pages/Activity.php), [`AdminPublicationHistory`](../../app/Filament/Support/AdminPublicationHistory.php), [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php), [`PublicationService`](../../app/Domain/Publication/PublicationService.php), [`PublicationSnapshot`](../../app/Domain/Publication/PublicationSnapshot.php), and [`PublicationMediaCleanupService`](../../app/Domain/Publication/PublicationMediaCleanupService.php). **Neither a two-session PostgreSQL test nor a Livewire/browser action was executed here.** The current normative [Activity and Publication contract](../admin/activity-publication.md) owns eligibility, terminology and user-facing behavior; this document explains the SQL, version lineage, historical race and verification boundaries.
 
-Diese Operationen sind **nicht** identisch mit einem individuellen Activity-Undo und **nicht** identisch mit Commit. Sie ersetzen Working-Tabellen; der öffentlich gelesene `committed`-Zustand bleibt zunächst unverändert. Die Activity-UI verwendet Filament-Confirmation-Actions (je eine Einzel-/Selection-Variante für Restore und Revert und eine Reset-Action).
+**Current sequence evidence:** The [operation manifest](publication-working-operations.json) and [three sequence diagrams](generated/working-operations) now describe the integrated `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46` source. All 52 manifest anchors were resolved against that exact source (one moved after the all-table read-only comparison refactor). Complete Git trees establish identical blobs for all three source paths on `dev@3aa227d236f2191211e565a6fce1535f3ada3987`; no anchor or sequence change is justified by that correction transfer. The [operator's native preflight](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7348641144) reported three flows and 52 anchors; the [campaign disposition](https://github.com/Wiiii90/moeller-lars/issues/34#issuecomment-7352223527) reported all ten Docs checks and Publication concurrency 10/10 passed at `997f7af4`. Preserve the current Dev generated artifacts. Docs did not execute a generator, renderer or runtime test. The former implementation and diagrams remain available at [the historical revision](https://github.com/Wiiii90/moeller-lars/blob/5e2e8ac3da2438f00b998674f2e21817582623ab/docs/architecture/publication-working-operations.json).
 
-## UI-Guards und eindeutige Zuständigkeiten
+## Operation ownership and eligibility
 
-| Operation | UI-Auswahl und Vorprüfung | Domain-Methoden |
+Restore, Revert and Reset are **Working-state replacements**, not individual [Activity receipt Undo](activity-undo-lifecycle.md) and not a public Commit. The current `committed.*` LIVE state remains unchanged by these staging operations; publishing their resulting Working document requires a separate explicit Commit with a nonzero semantic diff.
+
+| Operation | UI entry and selected identity | Canonical locked operation |
 | --- | --- | --- |
-| Restore | `AdminPublicationHistory::project`: `can_restore = ! live && snapshot_available && schema_hash == current_schema_hash`. Genau eine Selection bzw. Detail-Action, dann erneute Prüfung. | `PublicationVersionService::stageVersion(checkpoint, actor)` |
-| Revert | `can_revert = live && parent snapshot_available && parent.schema_hash == current_schema_hash`. Nur aktueller LIVE-Eintrag und restorable Parent; Auswahl wird erneut geprüft. | `PublicationVersionService::stageRevertOfCurrent(actor)` |
-| Reset | Bestätigungsdialog „Reset changes?“, keine Checkpoint-Auswahl. | `PublicationVersionService::resetStagedChanges(actor)` |
+| **Restore** | Exactly one compatible non-LIVE checkpoint with an available restorable snapshot. `Activity` rechecks selection through `AdminPublicationHistory` before dispatch. | `PublicationVersionService::stageVersion(checkpoint, actor)` refreshes checkpoint eligibility **under lock**, compares the current Working state to that snapshot, replaces Working and records Restore provenance. |
+| **Revert** | Only the **artist-confirmed current LIVE checkpoint**, whose parent is restorable. The selected ID is passed to the Domain owner, not discarded at the UI boundary. | `PublicationVersionService::stageRevertOfCurrent(actor, expectedLiveCheckpointId)` resolves LIVE and parent **under the lock**, rejects a changed LIVE head before replacing Working, and records the reverted LIVE ID as source. |
+| **Reset** | Explicit **Reset changes?** confirmation; no historical version selection. | `PublicationVersionService::resetStagedChanges(actor)` compares Working to **current LIVE** (including selected rights revisions), replaces Working only when needed, and clears stale Restore/Revert context. |
 
-Die **UI-Eligibility** ist keine Sicherheitsgrenze: `PublicationVersionService::assertRestorable` und `PublicationSchemaGuard::assertParity` prüfen vor der Datenmutation erneut. Für Restore wird die gewählte `PublicationCheckpoint`-ID im Action-Handler geladen; ungültige ID führt zu 404, fehlende Snapshot-Verfügbarkeit oder Schemaabweichung zu ValidationException und Warn-Notification.
+A stale UI projection is not a security or concurrency guard. The Domain validates schema parity and the selected checkpoint's restorable payload. All mutation paths require an authorized Admin actor and use the shared Publication transaction/advisory lock.
 
-## Serialisierungsgrenze: Wer bestimmt welches Ziel unter Lock?
+## Transaction and representation boundaries
 
-**Lock-Source-Trace erneut geprüft bei `dev@11f7e101` (`PublicationService`, `PublicationVersionService`, `PublicationSnapshot`); ohne DB-Ausführung.** Alle vier Domain-Operationen besitzen einen `DB::transaction`-Aufruf und erwerben `pg_advisory_xact_lock(PublicationSnapshot::LOCK_KEY)`; daraus folgt **nur eine gemeinsame Serialisierung der teilnehmenden Operationen**, nicht automatisch eine unveränderliche Bestätigung aus einer früheren UI-Projektion.
+Each operation opens a `DB::transaction` and acquires `pg_advisory_xact_lock(PublicationSnapshot::LOCK_KEY)` before its protected version selection and mutation. That serializes participating Publication operations against each other; it does **not** prove that arbitrary earlier user-interface reads were current. Complete SQL replacement and audit/context writes are transactionally tied; media file cleanup is not.
 
-| Domain-Operation | Vor dem Shared-Lock | Unter Shared-Lock | Nach SQL-Commit |
-| --- | --- | --- | --- |
-| `PublicationService::commit` | Eingabe-Längenprüfung; UI-/Preflight-Pending kann veraltet sein | `assertParity()`; zusätzlich `LOCK TABLE public.<tracked> IN SHARE MODE`; **PendingSummary erneut**; bei null Diff nur Kontext löschen, sonst Parent/Historie bestimmen, LIVE-Tabellen ersetzen, Checkpoint/Events/Receipts verknüpfen | `mediaCleanup->drain()` **nur mit neuem Checkpoint** |
-| `stageVersion(checkpoint)` / Restore | Ausgewählte Checkpoint-ID aus Admin-Request; ein altes UI-`can_restore` ist nicht autoritativ | `assertParity()`, `assertRestorable(checkpoint)`, Diff, Working-Replace, Restore-Context, Audit; **kein früher Null-Diff-No-op** | `drain()`, dann geänderten Wert + Checkpoint zurückmelden |
-| `resetStagedChanges` | Confirmation/Actor | `assertParity()`, aktuelle `pendingCount()`; Null-Diff löscht nur Working-Context; andernfalls Working aus LIVE ersetzen, Context löschen, Audit | `drain()` **nur bei geänderten Rows** |
-| `stageRevertOfCurrent` | **`currentLiveCheckpoint()` und `live->parent()` werden vor BEGIN/Lock gelesen**, fehlende Werte sofort abgelehnt | `assertParity()`, **nur** `assertRestorable(parent)`; keine erneute Prüfung, ob der zuvor gelesene LIVE noch aktuell ist; Working-Replace, Context-Source = gelesener LIVE, Audit | `drain()`; Rückgabe von refreshed Parent/LIVE (Refresh ist keine atomare Neuauswahl unter Lock) |
+**Working replacement still uses `TRUNCATE public.<tracked_tables>`, followed by ordered INSERTs** into the Working schema. The current [`PublicationVersionService::replaceWorkingFromCheckpoint()`](../../app/Domain/Publication/PublicationVersionService.php) reads `publication_version_rows`, constructs typed rows in `PublicationSnapshot::RESTORE_TABLES` order and uses exact stored row payloads for matching schema hashes. For recognized historical schema mismatches, the service projects supported legacy fields and component documents (including the legacy `grid`/Image-child model) using `HistoricalCustomPageBlockCanonicalizer`; current-schema blocks are not re-canonicalized. The historical Artwork/Exhibition date projection also uses its explicit version-era conversion path rather than inventing fields. `replaceWorkingFromSchema('committed')` performs the equivalent Working rebuild from LIVE.
 
-Die `SHARE`-Tabellensperren bei Commit und die für das Ersetzen nötigen `TRUNCATE`-Sperren sind **zusätzliche** PostgreSQL-Datenbankmechanismen; die Domaincode-Stellen beweisen keine ausgeführte Mehrsession-Serialisierungsprobe. Fehler beim nachgelagerten **Datei-Cleanup** liegen außerhalb der bereits committeten Working-/LIVE-Transaktion. Die konkrete hypothetische H→H2-Pfaddifferenz bleibt ausschließlich im [Revert-Race-Diagramm](#statische-race-sequenz-revert-ziel-vor-dem-lock), nicht in einem zweiten generischen Publication-Diagramm. Die **normative** Forderung, den Revert-Head unter derselben Serialisierungsgrenze zu revalidieren, steht im [Publication-Vertrag](../admin/activity-publication.md#transactions-and-locks). Zwei unabhängige PostgreSQL-Sessions sind weiterhin erforderlich, um tatsächliche Konflikt-/Rollback-Semantik zu belegen.
+This is **different** from current [`PublicationService::commit()`](../../app/Domain/Publication/PublicationService.php): the Working-to-LIVE operation no longer uses wholesale `TRUNCATE committed.*`. It computes a semantic pending diff under lock, deletes only changed/absent committed records in reverse FK order, then inserts missing Working records in forward order. The current tracked set has **16 tables**. The distinct SQL strategies must not be conflated. The [Publication architecture](publication.md#explicit-commit) owns the current Commit sequence.
 
-## 1. Restore: historischer Snapshot → Working
+| Domain operation | Under the shared Publication lock | After the SQL transaction |
+| --- | --- | --- |
+| **Commit** | Assert schema parity; additionally `SHARE`-lock Working; recompute semantic Pending, including rights selections; choose parent and source; update LIVE rows and checkpoint/Audit/receipts only for actual change | Drain eligible deferred media cleanup when a real checkpoint was published; no-op returns null |
+| **Restore** | Refresh selected checkpoint; verify restorable snapshot/schema; compare Working to target; queue abandoned Working media; replace Working; restore rights selection; record context `restore` and Audit | Drain cleanup; return selected checkpoint and count of rows different **from the prior Working** |
+| **Revert** | Verify confirmed LIVE ID is still current; find its parent; assert restorable; compare Working to parent; queue abandoned media; replace Working; restore rights; set context `revert` with source **LIVE ID** and Audit | Drain cleanup; return parent target, reverted LIVE checkpoint and count |
+| **Reset** | Compare Working with current LIVE including rights selections; if no diff, clear Working context without new Audit; otherwise queue abandoned media, rebuild Working, restore rights selection, clear context and Audit `publication.stage_reset` | Drain cleanup only for changed Working rows; report **Nothing staged** on no-op |
 
-[Sequenzdiagramm](generated/working-operations/restore.mmd) · Quellen: [`Activity`](../../app/Filament/Pages/Activity.php), [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php)
+**Counts and rights:** `PublicationVersionService::pendingCount()` and `pendingCountAgainstCheckpoint()` aggregate row deltas across the currently tracked tables plus `MediaRightsPublicationSelections` differences. The reported `changed` from Restore/Revert compares the *old Working* with the chosen target, **not** necessarily the final Working-versus-LIVE pending count. Likewise, a changed working-context or staged Audit event alone cannot force a new public Commit when its semantic Working-versus-LIVE diff is zero.
 
-1. `Activity` prüft ausgewählten Commit per `AdminPublicationHistory`, lädt `PublicationCheckpoint` und verlangt einen Admin-Actor.
-2. In einer **Transaktion mit Advisory Lock** folgen Schema-Parität, Verfügbarkeit und Hash-Kompatibilität des Snapshots sowie ein Vergleich zum gegenwärtigen Working.
-3. Noch aus dem bisherigen Working benötigte Medien werden für Cleanup berücksichtigt; die 15 getrackten Working-Tabellen werden geleert und in `PublicationSnapshot::RESTORE_TABLES`-Reihenfolge aus `publication_version_rows` geladen.
-4. Historische `custom_page_settings.blocks` werden im Restore durch `HistoricalCustomPageBlockCanonicalizer` an die heutige Komponentenform angepasst. Ein Restore ist folglich **nicht zwingend byteidentisch** mit den ursprünglichen JSON-Payloads.
-5. `publication_working_context` erhält `operation=restore` und `source_publication_checkpoint_id=<Ziel-ID>`; `publication.version_restored` wird auditiert. Nach Transaktions-Commit läuft `PublicationMediaCleanupService::drain()`.
-6. Nach erfolgreichem Rückgabewert meldet `Activity` eine **explizite** Success-Notification und zeigt die erneut berechnete Pending-Zahl. LIVE und frühere Checkpoints wurden noch nicht publiziert/verändert.
+## Restore: historical checkpoint to Working
 
-**No-op-Unterscheidung:** `stageVersion` besitzt *keinen* frühen Rücksprung bei `changed=0`. Es setzt auch dann Working-Kontext und auditiert den Restore-Vorgang. Die Änderungssumme ist der Vergleich gegen den **vorherigen Working-Zustand**, nicht automatisch die Diff-Zahl gegen LIVE nach der Operation.
+[Current Restore sequence](generated/working-operations/restore.mmd).
 
-## 2. Revert: aktuelles LIVE → Parent → Working
+1. The selected checkpoint ID is rechecked in the Activity action; the Domain refreshes the checkpoint model under the Publication lock and verifies `snapshot_available`/schema compatibility.
+2. The service measures differences from the existing Working state, queues media that the replacement would abandon, rebuilds Working using the historical row payloads and applies explicit source-era projections only for recognized compatible schema changes, preserving exact current-schema payloads. Missing historical Artwork description visibility defaults to true; both absent Exhibition override flags project to true together, while explicit flags are preserved. The exact predecessor Vernissage timestamp schema hash is recognized for the type-only transition. Original checkpoint integrity and projected shape validation remain mandatory.
+3. It restores the matching Working rights revisions, sets `publication_working_context` to `operation=restore` and `source_publication_checkpoint_id=<selected target>`, and audits `publication.version_restored`.
+4. Database commit precedes media cleanup. On successful staging, Activity recomputes pending against LIVE and reports **Version restored to working state**. The public website and existing checkpoints remain unchanged until a later explicit Commit.
 
-[Sequenzdiagramm](generated/working-operations/revert.mmd)
+**Zero-difference nuance:** `stageVersion()` has no early return for `changed=0` against the selected historical snapshot: it still records the staged Restore context and its Audit event if the operation is otherwise valid. The final public Pending value might be zero. A later semantic no-op Commit clears the context without creating a checkpoint; do not infer automatic deletion of the earlier staged Audit event.
 
-`AdminPublicationHistory` bietet Revert nur für den aktuellen LIVE-Checkpoint mit kompatiblem Parent-Snapshot. `stageRevertOfCurrent` ermittelt **selbst** den neuesten LIVE-Checkpoint und seinen Parent, prüft beide auf Existenz, öffnet dann eine Transaktion mit demselben Advisory Lock und kontrolliert Schema/Parent. Vorhandene Working-Änderungen werden durch den historischen Parent-Inhalt ersetzt. Der Kontext vermerkt `operation=revert` und **die ID des zu revertierenden LIVE-Commits**, nicht die ID des Parent; das Audit-Event heißt `publication.commit_revert_staged`.
+## Revert: confirmed LIVE to its restorable parent
 
-Die UI meldet danach `Commit revert staged`. Erst ein späterer `PublicationService::commit` veröffentlicht den Parent-Inhalt als **neuen** Commit mit `operation=revert`, Parent = bisheriger LIVE und Source = bisheriger LIVE. Die historischen Checkpoints bleiben bestehen.
+[Current Revert sequence](generated/working-operations/revert.mmd) — confirmed LIVE identity is rechecked under lock.
 
-**Offene konkurrierende Änderungsgrenze:** Die Ermittlung von `currentLiveCheckpoint()` und `parent()` erfolgt im Code **vor** der Transaktion mit Advisory Lock. Eine mögliche Race-Bedingung mit parallelem Commit muss gesondert unter realen DB-Transaktionen geprüft werden; die bloße Existenz des Locks beweist keine vollständige Serialisierung dieses vorgelagerten Reads. Keine eigenmächtige Runtime-Reparatur auf dem Dokumentationsbranch.
+Current `Activity::performRevertSelectedCommit()` and the single-commit Revert action recheck the selected checkpoint, then call `performRevertCurrentCommit(confirmedCheckpointId)`. The latter explicitly passes the ID to `PublicationVersionService::stageRevertOfCurrent(actor, expectedLiveCheckpointId)`.
 
-### Statische Race-Sequenz: Revert-Ziel vor dem Lock
+Inside the advisory-locked transaction the service **chooses the current LIVE checkpoint**, compares it with the confirmed ID, then loads and validates the parent snapshot. A newer LIVE revision **between UI confirmation and the lock** causes a validation error **before** Working, context or staging Audit are changed. This closes both previously source-identified target-selection windows: (a) UI selection versus Domain target and (b) Domain target versus acquisition of the lock. The artist must refresh and explicitly confirm the new LIVE version rather than silently reverting a different one.
+
+On accepted Revert, the restorable **parent** replaces Working; `publication_working_context` records `operation=revert` with the **reverted LIVE checkpoint ID**, and `publication.commit_revert_staged` captures the selected parent as source metadata. A subsequent real Commit creates a **new checkpoint** in the history lineage; the original LIVE and its parent remain historical records. The Revert operation does **not** delete the original checkpoint or publish the staged parent instantly.
+
+### Historical Revert race: target selected before locking
+
+The following is a **counterexample for old `dev@337da15`**, not an executable current trace. The previous `stageRevertOfCurrent()` loaded LIVE `H` and parent `P` *before* acquiring the advisory lock and did not verify an artist-confirmed H ID. An interleaving with another Commit could therefore stage P after a newer LIVE `H2` had been published, yet attribute the Revert context to old H.
 
 ```mermaid
 sequenceDiagram
-    participant R as Request R: Revert current
-    participant C as Request C: Publish new commit
-    participant DB as PostgreSQL / Publication
+    participant R as Old Revert request
+    participant C as Concurrent Commit request
+    participant DB as PostgreSQL
 
-    R->>DB: currentLiveCheckpoint() -> H
-    R->>DB: H.parent() -> P
-    Note over R,DB: Noch keine Revert-Transaktion und kein Advisory Lock
-    C->>DB: BEGIN; pg_advisory_xact_lock
-    C->>DB: Working -> committed; checkpoint H2 (parent H)
-    C->>DB: COMMIT; Lock frei
-    R->>DB: BEGIN; pg_advisory_xact_lock
-    R->>DB: assertParity(); assertRestorable(P)
+    R->>DB: Read current LIVE -> H outside lock
+    R->>DB: Read H parent -> P outside lock
+    C->>DB: BEGIN; publication advisory lock
+    C->>DB: Publish Working as new LIVE H2 (parent H)
+    C->>DB: COMMIT; release lock
+    R->>DB: BEGIN; publication advisory lock
+    R->>DB: Validate old parent P only
     R->>DB: Replace Working from P
-    R->>DB: Set working_context(revert, source = H)
-    R->>DB: COMMIT; Lock frei
+    R->>DB: Store revert context source H
+    R->>DB: COMMIT; release lock
 ```
 
-In diesem zulässigen **hypothetischen Interleaving** wird nach dem neu erstellten LIVE **H2** weiterhin der ursprünglich gelesene historische Parent **P** ins Working gestellt; die Revert-Metadaten beziehen sich jedoch auf **H**. [`stageRevertOfCurrent()`](../../app/Domain/Publication/PublicationVersionService.php) prüft innerhalb des Locks `assertRestorable(P)`, berechnet einen Pending-Diff und ändert Working, prüft aber **nicht erneut**, ob `currentLiveCheckpoint() === H`. Der Checkpoint-Reihenfolgeanker im späteren [`PublicationService::commit()`](../../app/Domain/Publication/PublicationService.php) ist unabhängig davon **unter Lock** und kann H2 als Parent der neu veröffentlichten Version verwenden, während der gespeicherte Revert-Source noch H ist.
+This was a **hypothetical** concurrency failure from dated source inspection, not proof it occurred in Production, Preview or a real two-session test. The required correction—select LIVE/parent and compare the confirmed target ID **under the same lock**—is now present at `dev@50998968`. The [old generated Mermaid](https://github.com/Wiiii90/moeller-lars/blob/5e2e8ac3da2438f00b998674f2e21817582623ab/docs/architecture/generated/working-operations/revert.mmd) remains available in Git history, not as a current implementation diagram.
 
-Das ist eine mögliche **Auseinanderentwicklung von Nutzerintention, gewähltem Working-Snapshot und Revert-Provenienz**, kein Beleg für eine bereits durchgeführte Doppelveröffentlichung, verlorene Daten oder fehlgeschlagene Transaktion. Eine spätere kanonische Korrektur müsste unter der **gleichen** Serialisierungsgrenze sowohl LIVE und Parent bestimmen beziehungsweise die ursprünglich vom Nutzer bestätigte aktuelle HEAD-ID erneut gegen LIVE prüfen, bevor Working überschrieben und der Revert-Kontext gespeichert wird. Sie darf den bestehenden History-/Receipt-Vertrag nicht umgehen.
+## Reset: Working to current LIVE
 
-**Reproduzierbarer Testauftrag für isolierte PostgreSQL-Instanz:** mit zwei unabhängigen DB-Sessions/Revert-vor-Lock- und Commit-Interleaving H→H2 erzwingen, den Revert-Guard und seine erwartete Validation/Retry-Semantik prüfen, danach Working-Hash, `publication_working_context`, Parent/Source des nächsten Commits, Audit und User-Notification kontrollieren. Keine Änderung am Produktions- oder Preview-Schema für diesen Nachweis.
+[Current Reset sequence](generated/working-operations/reset.mmd).
 
+After **Reset changes?**, the service computes current Pending under advisory lock. If Pending is zero, it restores the rights Working selection to the current LIVE reference, clears any staged working context and returns **0** without creating a `publication.stage_reset` Audit event or draining media cleanup. Activity shows **Nothing staged**.
 
+When Pending is nonzero, the service queues abandoned Working media, truncates/reloads the **Working** tracked tables from current `committed.*`, restores rights selection, clears the context and appends the single `publication.stage_reset` Audit event. After successful SQL commit, deferred cleanup may drain. Activity shows **Staged changes reset** with a Working-row difference count. No previous Audit event or historical checkpoint is removed by Reset.
 
-## Fachlicher Abschluss: bestätigtes Revert-Ziel, Locks und zweiphasiger Commit
+## Commit after staging, race checks and recovery
 
-**Quellbasis:** `dev@11f7e101` — `Activity::performRevertSelectedCommit()`, `Activity::performRevertCurrentCommit()`, `AdminPublicationHistory::checkpoint()/project()`, `PublicationVersionService::stageRevertOfCurrent()/resetStagedChanges()/stageVersion()`, `PublicationService::commit()`. **Testquellen, eigenständiger Stand:** `testing@14af6804`, `tests/Integration/Publication/PublicationRestoreTest.php`, `PublicationCommitWorkflowTest.php` und `PublicationVersionHistoryTest.php`; Vergleichsquelle `dev@11f7e101`, `tests/Integration/Publication/PublicationVersioningTest.php`. Die auf `testing` vorhandenen Fälle sind **Assertions im Repository**, keine durch diesen Workstream ausgeführten Tests und kein Nachweis der Kompatibilität mit `dev`.
+A staged Restore/Revert is a **shared global Working state**, not an actor-private draft. A different Admin can invoke a later Commit; the first successful meaningful Commit under the lock uses the then-current Working rows and current parent/source context, and clears that context. A second Commit with no remaining semantic diff returns null. This is a separate multi-user review/intent policy risk from the now-closed pre-lock Revert-target bug.
 
-| Zeitfenster / Fall | Tatsächlicher Source-Guard und Zustand | Fachliche Grenze / nötiger Negativfall |
-| --- | --- | --- |
-| Veraltete Commits-Auswahl **vor** der erneuten UI-Prüfung | `Activity` holt den selektierten Checkpoint per `AdminPublicationHistory::checkpoint(id)` neu; `can_revert` verlangt LIVE und kompatiblen Parent. | Ein inzwischen nicht mehr aktuelles H wird bei dieser erneuten Abfrage zurückgewiesen. Das ist **nur ein UI-Recheck**, kein Lock und keine dauerhafte Bindung der Bestätigung. |
-| Neuer H2 **zwischen** erfolgreichem UI-Recheck und Domain-Zielauswahl | `performRevertCurrentCommit()` reicht **keine bestätigte H-ID** an `stageRevertOfCurrent(actor)` weiter. Der Service wählt seinerseits `currentLiveCheckpoint()`/Parent neu. | Bei einem inzwischen aktuellen H2 kann die Domain den **anderen** Head H2 statt des bestätigten H stagen. Die Anforderung „Revert genau des bestätigten aktuellen Commits“ braucht eine unter Lock verglichene erwartete H-ID; allein „den jeweils neuesten Head unter Lock wählen“ schützt nicht die Nutzerintention. |
-| Neuer H2 **zwischen** Domain-Read H/Parent P und Advisory Lock | Der Service schließt H/P in die Closure ein und prüft nach `pg_advisory_xact_lock` ausschließlich `assertRestorable(P)`. | Der bestehende [H→H2-Interleaving-Beleg](#statische-race-sequenz-revert-ziel-vor-dem-lock) zeigt eine mögliche Staging-/Provenienzabweichung. Es gibt weder einen zweiten LIVE-Recheck noch einen Vergleich H mit einem erwarteten ID-Token. |
-| Revert bereits gestaged; **ein anderer Commit-Aufruf** folgt vor dem eigenen | Working und `publication_working_context` sind **global**, nicht actor-/Session-gebunden. Der erste erfolgreiche `PublicationService::commit()` nimmt unter Lock die dann aktuellen Working-Daten, Parent und Source auf und **löscht** den Working-Kontext. Ein späterer Net-zero-Commit erzeugt keinen zweiten Checkpoint. | Hier ist **kein eigenständiger fortlebender stale Revert-Context nach einem erfolgreichen Commit** aus dem Normalpfad belegt. Offen ist stattdessen die tatsächliche Mehrnutzer-/Review-Akzeptanz, wenn ein anderer Actor das bereits gestagte Working publiziert. Dies nicht mit dem vor-lockigen H→H2-Fehler vermengen. |
-| `stageVersion` oder `stageRevertOfCurrent` mit `changed=0` gegenüber bisherigem Working | Beide Methoden schreiben trotzdem Kontext und Audit, rufen nach Commit Cleanup auf und die UI zeigt Staging-Erfolg. `changed` vergleicht Working mit dem *gewählten Snapshot*, **nicht** zwingend Working mit LIVE. | `PendingSummary` kann danach 0 **oder** größer 0 sein. Ein späterer `commit()` mit 0 LIVE-Diff löscht nur den Kontext, ohne neuen Checkpoint; das bereits erzeugte Stage-Audit wird dadurch nicht automatisch gelöscht. Getrennter No-op-/Audit-/Notifier-Test erforderlich. |
-| Schema-, Snapshot- oder FK-Fehler während Working-Replacement | `assertParity()`, `assertRestorable()` und SQL-Replace liegen in der Transaktion. `drain()` folgt **erst nach erfolgreichem** DB-Commit; Cleanup-Fehler dürfen nicht mit zurückgerollter Datenmutation gleichgesetzt werden. | Zwei-Sessions-Test muss Working-Hash, Kontext, Checkpoint-/Audit-/Notification-Kardinalität, DB-Rollback und Cleanup-Recovery separat prüfen. |
+**Current-source counterexamples to execute only in a disposable isolated test environment:**
 
-**Authored Coverage und Grenze:** `testing/PublicationRestoreTest.php` enthält die sequentiellen Reset-, Restore-plus-Commit- und Revert-plus-Commit-Assertions einschließlich Parent/Source und Medien-FK-Reihenfolge. `testing/PublicationCommitWorkflowTest.php` prüft Pending/Recheck, HTTP-LIVE-vs-Preview, Commit-Idempotenz und einzelne Livewire-Notifier-Assertions. `testing/PublicationVersionHistoryTest.php` prüft Hash/Snapshot und DB-Deletion-Guard. `dev/PublicationVersioningTest.php` enthält ebenfalls sequentielle Restore-/Revert- und Retention-Fälle. **Keine dieser gelesenen Assertions** erzwingt den zweifachen Interleaving-Abstand UI→Domain beziehungsweise Domain-Read→Lock, die Mehractor-Staging-Übernahme oder den Zero-Diff-Staging-Feedbackfall.
+- Confirm LIVE **H**, then publish **H2** from another transaction **before** `stageRevertOfCurrent()` acquires the lock. Revert must reject stale confirmation and preserve Working, context and Audit/receipts; no new Revert checkpoint should appear.
+- Commit **H2** while a Revert request is blocked waiting on the Publication advisory lock. After the lock, Revert must read H2 and reject the earlier confirmed H; a pre-lock parent must never be reused.
+- Restore/Revert a snapshot already equal to Working, both when it equals and differs from LIVE. Distinguish staged Audit/Context, Pending and later no-op Commit behavior.
+- Trigger a schema/FK or historical snapshot restoration failure inside the DB transaction. Verify rollback of tracked Working rows, rights state, working context and Audit—not an assumed file-side rollback.
+- Stage a Revert, then let another permitted actor Commit it. Verify the intended notification/review behavior, parent/source version and subsequent zero-diff Commit.
+- Exercise cleanup queue, protected historical media and retry after SQL commit; do not treat a file-cleanup error as proof the Publication transaction rolled back.
 
-**Endlicher Dokumentationsbefund:** Besitz und Serialisierungsgrenzen sind quellenbasiert erklärt; die zwei **Zielidentitäts-/Head-Race-Fenster** bleiben Implementierungs-/Laufzeitarbeit auf `dev`/`testing`. Für einen späteren isolierten Test: bestätigte H-ID im UI festhalten; per zweiter PostgreSQL-Session H2 (a) vor der Domain-Zielauswahl und (b) zwischen Domain-Read und Lock publizieren; dabei niemals Working überschreiben, wenn der bestätigte H nicht mehr LIVE ist; erwartete Validation/Warnung statt Erfolg, unveränderte Working-Daten, Kontext, Audit/Receipt/Notifier und kein neuer Revert-Checkpoint. Danach den getrennten mehractorigen Staging-/Commit- und `changed=0`-Fall prüfen. Der **normative Owner** bleibt [Admin Activity/Publication – Transactions and locks](../admin/activity-publication.md#transactions-and-locks); hier stehen nur Quellbelege, Interleavings und Testgrenzen.
+**Evidence classification:** Historic [`PublicationVersioningTest.php`](https://github.com/Wiiii90/moeller-lars/blob/337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7/tests/Integration/Publication/PublicationVersioningTest.php) and later source-pinned `testing@14af6804` Restore/Commit/VersionHistory assertions describe sequential paths, history/source relationships and some no-op behavior. They **do not** execute or prove the concurrent interleavings above in this Docs review. The current curated manifest's anchors were checked by remote source inspection and source-blob parity; the operator's native generator check is independently pinned above. Actual diagram rendering and affected final-candidate runtime qualification remain separate gates.
 
-## 3. Reset: Working → aktueller LIVE-Inhalt
-
-[Sequenzdiagramm](generated/working-operations/reset.mmd)
-
-Reset verlangt den bestätigten Dialog, dann `requireActor()`. Unter Advisory Lock und Schema-Guard vergleicht `pendingCount()` die getrackten Tabellen. **Falls der Diff null ist:** `clearWorkingContext()`, kein neuer Audit-Event, kein Media-Cleanup, Info-Notification `Nothing staged`. **Falls Änderungen vorliegen:** bestehende Working-Medien für Cleanup vormerken, sämtliche Working-Tabellen mit `committed.*` ersetzen, Working-Kontext löschen, ein `publication.stage_reset`-Audit-Event schreiben und nach erfolgreichem DB-Commit `drain()` ausführen. Die UI meldet `Staged changes reset`.
-
-Es werden **keine historischen Audit-Events und keine PublicationCheckpoints gelöscht**. Reset ist kein Restore einer frei gewählten Version, sondern ein Zurücksetzen der aktuellen Working-Kopie auf das **jetzige LIVE**.
-
-## Nachfolgender Commit und History
-
-`PublicationService::commit()` prüft unter Lock erneut den fachlichen Working/LIVE-Diff. Nur bei Diff entstehen ein neuer Checkpoint, Snapshot-Manifest und die Zuordnung ungebundener Audit-Events zur neuen Publication-Generation. Bei Restore wird der neue Checkpoint mit `operation=restore` und `source_publication_checkpoint_id=<wiederhergestellte Version>` angelegt; bei Revert entsprechend `operation=revert` und Source = vorheriger LIVE-Checkpoint. Bei **keinem** verbleibenden Diff löscht `commit()` den Working-Kontext und gibt `null` zurück, ohne neuen Checkpoint.
-
-Die bestehenden [Publication-Versioning-Integrationstests](https://github.com/Wiiii90/moeller-lars/blob/337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7/tests/Integration/Publication/PublicationVersioningTest.php) haben Quellfälle zu Reset ohne History-Verlust, Restore-plus-Commit, Revert-plus-Commit und FK-gerechter Medien-Reihenfolge. Diese Testdateien wurden geprüft, aber **nicht in dieser Runde ausgeführt**.
-
-### Qualitätssicherung und Grenzen
-
-Die drei Katalogflows besitzen **konkrete Code-Zeilen als Anker**; der [lokale Generator](../../scripts/generate-architecture-working-operations.php) kontrolliert diese bei `--write` bzw. `--check` und baut `restore.mmd`, `revert.mmd`, `reset.mmd`. Das beweist, dass die Stellen noch existieren, nicht dass jeder Lauf alle Pfade nimmt. Die drei Mermaid-Dateien wurden unmittelbar aus dem Manifest geschrieben. Am 19.10.2026 besteht der native `--check` mit PHP 8.3.33 auf `docs@8c9bd0a0`: drei Flows, 36 exakte Anker in drei Dateien; Ausgaben unverändert. Das historische Manifest bleibt versioniert. Konkurrierende DB-Operationen, Livewire-Klicks und Restore mit fehlenden Media-Payloads bleiben ungetestet.
+The single normative [Activity and Publication contract](../admin/activity-publication.md#transactions-and-locks) remains the owner of the actual product requirements. No parallel publication system, extra session-local Revert queue or duplicate Pending channel is authorized.

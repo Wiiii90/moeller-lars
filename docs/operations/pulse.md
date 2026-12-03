@@ -1,6 +1,6 @@
 # Laravel Pulse report export
 
-`pulse:report` is the copy/paste and machine-readable companion to the protected Laravel Pulse dashboard. It reads the same stored Pulse aggregates that back the dashboard cards; it does not install another monitor, enable another recorder, poll external systems or write telemetry.
+`pulse:report` is the copy/paste and machine-readable companion to the protected Laravel Pulse dashboard. It reads the same stored Pulse aggregates that back the dashboard cards; it does not install another monitor, enable another recorder or poll external systems. The exporter itself does not write telemetry. Source checked at `dev@47f1b084a80f05b12407bcfa42e439e8dcec447b` against `app/Support/PulseReport.php`, `routes/console.php`, `config/pulse.php` and the `viewPulse` gate in `AppServiceProvider`; no runtime export or platform wrapper was executed.
 
 The report exists for two use cases:
 
@@ -32,14 +32,7 @@ Bounds are intentionally conservative:
 
 A requested window can be longer than the configured Pulse retention. In that case the report can only contain data that still exists. The report always includes the configured storage and ingest retention so that this limitation remains visible in copied evidence.
 
-On the managed Validation environment, `server-platform` exposes the same command through its lifecycle helper once the platform release containing that wrapper is active:
-
-```sh
-server-platform-moeller-lars-validation pulse-report --hours=24
-server-platform-moeller-lars-validation pulse-report --hours=24 --format=json
-```
-
-The wrapper executes the application-owned command inside the already-running Validation application container. It does not start Validation, enable Pulse or mutate the database.
+On managed Validation, use the platform-owned lifecycle helper if the active platform release exposes the report operation. The application contract is the Artisan command above; verify the installed wrapper and target identity through the platform owner. A report request is not authorization to start Validation or enable telemetry.
 
 ## Report schema
 
@@ -57,7 +50,7 @@ Top-level metadata includes:
 
 Telemetry sections are:
 
-- `servers` — the latest `system` values recorded by `pulse:check`, including CPU percentage, memory MiB, configured storage filesystem values and last update time;
+- `servers` — the latest retained `system` values recorded by `pulse:check`, including CPU percentage, recorded memory/storage MB fields, last update time and a `recently_reported` flag (within 30 seconds). This latest-value section is not filtered by the requested aggregate window or row limit;
 - `queues` — queue lifecycle counts grouped by Pulse's `connection:queue` key;
 - `slow_requests` — route/method/action aggregates that exceeded the configured slow-request threshold;
 - `slow_queries` — SQL pattern/location aggregates that exceeded the slow-query threshold;
@@ -125,15 +118,15 @@ In particular it does not add:
 - exception messages or complete stack traces;
 - full outgoing URLs beyond what the configured Pulse grouping policy already stores.
 
-This application's outgoing-request recorder groups requests by dependency hostname to avoid retaining tokens or private query parameters in Pulse grouping keys.
+At `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`, `config/pulse.php` replaces the malformed delimiter pattern with a case-insensitive anchored `~` expression that extracts the authority after optional userinfo (host including explicit port) and excludes path, query and fragment. The catch-all group maps unmatched input to `unknown-host`. [PulseReportTest](../../tests/Feature/Admin/Observability/PulseReportTest.php) owns the regression. The earlier delimiter concern is corrected in source; actual retained keys, grouping behavior for representative URLs and historical stored telemetry are not verified by Docs. The new grouping does not retroactively sanitize old telemetry. The SQL recorder captures query text, not bindings; literal values already embedded in SQL text can still be sensitive.
 
-Treat a report as operational diagnostic evidence nonetheless. Do not paste it into public channels without reviewing the contained route names, SQL patterns and source locations.
+Treat a report as operational diagnostic evidence nonetheless. Review/redact route names, SQL text, source locations, server names, configured directories and outgoing-request keys before sharing it. The exporter does not independently sanitize retained keys.
 
 ## Read-only and load characteristics
 
 `pulse:report` performs bounded reads through Laravel Pulse's public `values`, `aggregate` and `aggregateTypes` APIs. It does not write to the Pulse tables, clear/trim telemetry, dispatch jobs or refresh external data.
 
-The default 50-row section limit and maximum 100-row explicit limit keep an accidental export bounded. Generating a report creates short-lived database read work only while the command is running; there is no background process associated with the exporter.
+The default 50-row section limit and maximum 100-row explicit limit apply to the interval aggregate queries, not the latest-server section. They bound returned aggregate rows, not necessarily database work over retained records. Generating a report creates database read work while the command is running; there is no background process associated with the exporter. Dashboard access uses the configured web/Authorize middleware and application `viewPulse` administrator gate. Pulse recording, ingest and `pulse:check` collection are separate runtime concerns; the export neither starts nor verifies them.
 
 ## Recommended evidence workflow
 

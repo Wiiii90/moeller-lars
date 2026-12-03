@@ -1,75 +1,110 @@
 {
   "format": "publication-working-operations-v1",
-  "code_ref": "337da15bc7d4fcbae45f0bb3ed38a99fa4a5e4b7",
-  "scope": "Curated source-anchored UI-to-domain operations. Evidence lines are checked, not dynamic runtime traces.",
+  "code_ref": "56b4afb8d62996478ed06f83b54951f7ce08ac46",
+  "scope": "Curated, source-anchored UI-to-domain operations at the integrated Dev revision; not a runtime trace. Native generator and Mermaid rendering still require final verification.",
   "flows": [
     {
       "id": "restore",
-      "title": "Restore: historischen Snapshot in Working laden",
+      "title": "Restore: stage a historical checkpoint in Working",
       "evidence": [
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 517,
+          "line": 532,
           "anchor": "public function restoreSelectedCommitAction()"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 579,
+          "line": 591,
           "anchor": "public function restoreVersionAction()"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 323,
+          "line": 339,
           "anchor": "private function performRestoreSelectedCommit()"
         },
         {
           "path": "app/Filament/Support/AdminPublicationHistory.php",
-          "line": 282,
+          "line": 283,
           "anchor": "'can_restore' => ! $live && $restorable"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 421,
+          "line": 437,
           "anchor": "private function performRestoreVersion(int $checkpointId)"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 72,
-          "anchor": "public function stageVersion(PublicationCheckpoint $checkpoint, User $actor)"
+          "line": 98,
+          "anchor": "public function stageVersion("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 77,
+          "line": 101,
+          "anchor": "pg_advisory_xact_lock"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 102,
+          "anchor": "$this->schemaGuard->assertParity();"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 105,
+          "anchor": "$checkpoint->refresh();"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 106,
           "anchor": "$this->assertRestorable($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 78,
+          "line": 107,
           "anchor": "$this->pendingCountAgainstCheckpoint($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 81,
+          "line": 109,
+          "anchor": "$this->mediaCleanup->queueAbandonedWorkingMedia();"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 110,
           "anchor": "$this->replaceWorkingFromCheckpoint($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 82,
-          "anchor": "$this->setWorkingContext('restore', (int) $checkpoint->getKey());"
+          "line": 111,
+          "anchor": "$this->rightsSelections->restoreWorking($checkpoint);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 85,
+          "line": 112,
+          "anchor": "$this->setWorkingContext('restore',"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 115,
           "anchor": "'publication.version_restored'"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 295,
+          "line": 398,
           "anchor": "$this->canonicalizeRestoredCustomPageSettings();"
         },
         {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 123,
+          "anchor": "$this->mediaCleanup->drain();"
+        },
+        {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 441,
+          "line": 454,
+          "anchor": "pendingSummary()['total']"
+        },
+        {
+          "path": "app/Filament/Pages/Activity.php",
+          "line": 457,
           "anchor": "title: 'Version restored to working state'"
         }
       ],
@@ -79,96 +114,142 @@
         "    participant H as AdminPublicationHistory",
         "    participant V as PublicationVersionService",
         "    participant DB as PostgreSQL",
-        "    participant GC as PublicationMediaCleanupService",
-        "    participant A as AdminAuditService",
-        "    participant N as AdminNotifier",
-        "    UI->>H: can_restore (nicht LIVE, Snapshot + kompatibler Schemahash)",
-        "    alt Gate verweigert",
-        "        H-->>UI: Warnung, keine Mutation",
-        "    else Restore erlaubt",
+        "    participant GC as Media cleanup",
+        "    participant RS as Rights selections",
+        "    participant A as Admin audit",
+        "    UI->>H: Check selected checkpoint eligibility",
+        "    alt Selection unavailable",
+        "        H-->>UI: Reject selection; no staging",
+        "    else Eligible selection",
         "        UI->>V: stageVersion(checkpoint, actor)",
-        "        V->>DB: BEGIN + Advisory Lock + Schema-Paritaet",
-        "        V->>V: assertRestorable; pendingCountAgainstCheckpoint",
-        "        V->>GC: queueAbandonedWorkingMedia",
-        "        V->>DB: Working leeren und Snapshot in RESTORE_TABLES-Reihenfolge laden",
-        "        V->>DB: Custom-Page-Bloecke historisch kanonisieren",
-        "        V->>DB: workingContext = restore + source checkpoint ID",
-        "        V->>A: publication.version_restored",
-        "        DB-->>V: COMMIT",
-        "        V->>GC: drain nach Commit",
-        "        V-->>UI: changed, checkpoint",
-        "        UI->>N: Version restored to working state (success)",
-        "        Note over UI,DB: LIVE bleibt bis zu einem eigenen Commit unveraendert",
-        "    end"
+        "        V->>DB: BEGIN; advisory lock; assert schema parity",
+        "        V->>DB: Refresh selected checkpoint under lock",
+        "        V->>V: assertRestorable; compare prior Working",
+        "        alt Validation fails",
+        "            V->>DB: Roll back",
+        "            V-->>UI: Publication warning",
+        "        else Restorable (including zero difference)",
+        "            V->>GC: Queue abandoned Working media",
+        "            V->>DB: Rebuild Working in dependency order",
+        "            alt Current schema hash matches",
+        "                V->>DB: Use exact stored row payloads",
+        "            else Recognized compatible historical schema",
+        "                V->>DB: Apply explicit historical projections",
+        "            end",
+        "            V->>RS: Restore target rights selections into Working",
+        "            V->>DB: Set restore context to selected checkpoint",
+        "            V->>A: publication.version_restored",
+        "            DB-->>V: COMMIT",
+        "            V->>GC: Drain eligible cleanup after commit",
+        "            V-->>UI: Changed count and checkpoint",
+        "            UI->>UI: Recompute pending vs LIVE; refresh; notify",
+        "        end",
+        "    end",
+        "    Note over UI,DB: LIVE and existing checkpoint history unchanged until a separate Commit"
       ]
     },
     {
       "id": "revert",
-      "title": "Revert: Parent des aktuellen LIVE-Commits in Working bereitstellen",
+      "title": "Revert: stage the restorable parent of confirmed LIVE",
       "evidence": [
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 532,
+          "line": 546,
           "anchor": "public function revertSelectedCommitAction()"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 601,
+          "line": 612,
           "anchor": "public function revertCurrentCommitAction()"
         },
         {
           "path": "app/Filament/Support/AdminPublicationHistory.php",
-          "line": 283,
+          "line": 284,
           "anchor": "'can_revert' => $live && $parentRestorable"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 343,
-          "anchor": "private function performRevertSelectedCommit()"
+          "line": 375,
+          "anchor": "$this->performRevertCurrentCommit($checkpointId);"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 447,
-          "anchor": "private function performRevertCurrentCommit()"
+          "line": 463,
+          "anchor": "private function performRevertCurrentCommit(int $confirmedCheckpointId)"
+        },
+        {
+          "path": "app/Filament/Pages/Activity.php",
+          "line": 468,
+          "anchor": "$confirmedCheckpointId,"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 133,
-          "anchor": "public function stageRevertOfCurrent(User $actor)"
+          "line": 165,
+          "anchor": "public function stageRevertOfCurrent("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 114,
+          "line": 168,
+          "anchor": "pg_advisory_xact_lock"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 169,
+          "anchor": "$this->schemaGuard->assertParity();"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 170,
           "anchor": "$live = $this->currentLiveCheckpoint();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 140,
+          "line": 175,
+          "anchor": "&& (int) $live->getKey() !== $expectedLiveCheckpointId"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 181,
           "anchor": "$parent = $live->parent()->first();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 148,
+          "line": 186,
           "anchor": "$this->assertRestorable($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 152,
+          "line": 187,
+          "anchor": "$this->pendingCountAgainstCheckpoint($parent);"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 190,
           "anchor": "$this->replaceWorkingFromCheckpoint($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 153,
-          "anchor": "$this->setWorkingContext('revert', (int) $live->getKey());"
+          "line": 191,
+          "anchor": "$this->rightsSelections->restoreWorking($parent);"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 156,
+          "line": 192,
+          "anchor": "$this->setWorkingContext('revert',"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 195,
           "anchor": "'publication.commit_revert_staged'"
         },
         {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 204,
+          "anchor": "$this->mediaCleanup->drain();"
+        },
+        {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 462,
+          "line": 479,
           "anchor": "title: 'Commit revert staged'"
         }
       ],
@@ -178,81 +259,108 @@
         "    participant H as AdminPublicationHistory",
         "    participant V as PublicationVersionService",
         "    participant DB as PostgreSQL",
-        "    participant GC as PublicationMediaCleanupService",
-        "    participant A as AdminAuditService",
-        "    participant N as AdminNotifier",
-        "    UI->>H: can_revert (LIVE + restorable Parent)",
-        "    alt Kein LIVE, Parent oder kompatibler Snapshot",
-        "        H-->>UI: Warnung, keine Mutation",
-        "    else Revert erlaubt",
-        "        UI->>V: stageRevertOfCurrent(actor)",
-        "        V->>DB: aktuellen LIVE-Checkpoint und Parent lesen",
-        "        V->>DB: BEGIN + Advisory Lock + Schema-Paritaet",
-        "        V->>V: assertRestorable(parent)",
-        "        V->>GC: queueAbandonedWorkingMedia",
-        "        V->>DB: Working durch Parent-Snapshot ersetzen",
-        "        V->>DB: workingContext = revert + aktuelle LIVE-ID",
-        "        V->>A: publication.commit_revert_staged",
-        "        DB-->>V: COMMIT",
-        "        V->>GC: drain nach Commit",
-        "        UI->>N: Commit revert staged (success)",
-        "        Note over UI,DB: Kein historischer Checkpoint wird geloescht",
-        "        Note over UI,DB: Erst neuer Commit publiziert den Parent-Zustand",
-        "    end"
+        "    participant GC as Media cleanup",
+        "    participant RS as Rights selections",
+        "    participant A as Admin audit",
+        "    UI->>H: Check confirmed LIVE H and restorable parent",
+        "    alt Selection unavailable",
+        "        H-->>UI: Warning; no mutation",
+        "    else Eligible selection",
+        "        UI->>V: stageRevertOfCurrent(actor, confirmed H)",
+        "        V->>DB: BEGIN; advisory lock; assert schema parity",
+        "        V->>DB: Read current LIVE under lock",
+        "        alt LIVE absent or ID differs from confirmed H",
+        "            V->>DB: Roll back before mutation",
+        "            V-->>UI: Reject stale confirmation; refresh and reconfirm",
+        "        else Current LIVE is H",
+        "            V->>DB: Read H parent P",
+        "            V->>V: Verify restorable P; compare prior Working",
+        "            alt Parent unavailable or incompatible",
+        "                V->>DB: Roll back",
+        "                V-->>UI: Publication warning",
+        "            else Restorable parent",
+        "                V->>GC: Queue abandoned Working media",
+        "            V->>DB: Rebuild Working in dependency order",
+        "            alt Current schema hash matches",
+        "                V->>DB: Use exact stored row payloads",
+        "            else Recognized compatible historical schema",
+        "                V->>DB: Apply explicit historical projections",
+        "            end",
+        "                V->>RS: Restore P rights selections",
+        "                V->>DB: Set revert context source to H",
+        "                V->>A: publication.commit_revert_staged; parent P metadata",
+        "                DB-->>V: COMMIT",
+        "                V->>GC: Drain eligible cleanup",
+        "                V-->>UI: Changed count; P; reverted H",
+        "                UI->>UI: Recompute pending; refresh; notify",
+        "            end",
+        "        end",
+        "    end",
+        "    Note over UI,DB: A separate Commit publishes staged content as a new checkpoint"
       ]
     },
     {
       "id": "reset",
-      "title": "Reset: unpublizierte Working-Aenderungen verwerfen",
+      "title": "Reset: discard staged Working changes",
       "evidence": [
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 487,
+          "line": 504,
           "anchor": "public function resetStagedChangesAction()"
         },
         {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 398,
+          "line": 414,
           "anchor": "private function performResetStagedChanges()"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 98,
-          "anchor": "public function resetStagedChanges(User $actor)"
+          "line": 128,
+          "anchor": "public function resetStagedChanges("
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 103,
+          "line": 131,
+          "anchor": "pg_advisory_xact_lock"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 132,
+          "anchor": "$this->schemaGuard->assertParity();"
+        },
+        {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 133,
           "anchor": "$changed = $this->pendingCount();"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 104,
+          "line": 134,
           "anchor": "if ($changed < 1) {"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 111,
+          "line": 142,
           "anchor": "$this->replaceWorkingFromSchema('committed');"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 105,
-          "anchor": "$this->clearWorkingContext();"
-        },
-        {
-          "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 117,
+          "line": 149,
           "anchor": "'publication.stage_reset'"
         },
         {
           "path": "app/Domain/Publication/PublicationVersionService.php",
-          "line": 125,
+          "line": 157,
           "anchor": "if ($changed > 0) {"
         },
         {
+          "path": "app/Domain/Publication/PublicationVersionService.php",
+          "line": 158,
+          "anchor": "$this->mediaCleanup->drain();"
+        },
+        {
           "path": "app/Filament/Pages/Activity.php",
-          "line": 413,
+          "line": 429,
           "anchor": "title: $changed > 0 ? 'Staged changes reset' : 'Nothing staged'"
         }
       ],
@@ -261,27 +369,29 @@
         "    participant UI as Activity / Filament",
         "    participant V as PublicationVersionService",
         "    participant DB as PostgreSQL",
-        "    participant GC as PublicationMediaCleanupService",
-        "    participant A as AdminAuditService",
-        "    participant N as AdminNotifier",
-        "    UI->>UI: Reset-Bestaetigungsdialog",
+        "    participant GC as Media cleanup",
+        "    participant RS as Rights selections",
+        "    participant A as Admin audit",
+        "    UI->>UI: Confirm Reset changes?",
         "    UI->>V: resetStagedChanges(actor)",
-        "    V->>DB: BEGIN + Advisory Lock + Schema-Paritaet",
-        "    V->>DB: pendingCount(Working vs LIVE)",
-        "    alt Kein fachlicher Diff",
-        "        V->>DB: workingContext loeschen",
-        "        DB-->>V: COMMIT; 0",
-        "        UI->>N: Nothing staged (info)",
-        "    else Diff vorhanden",
-        "        V->>GC: queueAbandonedWorkingMedia",
-        "        V->>DB: Working durch committed.* ersetzen",
-        "        V->>DB: workingContext loeschen",
+        "    V->>DB: BEGIN; advisory lock; assert schema parity",
+        "    V->>V: Compute pending Working vs LIVE including rights",
+        "    alt No semantic difference",
+        "        V->>RS: Restore current LIVE rights selections",
+        "        V->>DB: Clear Working context",
+        "        DB-->>V: COMMIT",
+        "        V-->>UI: 0; refresh; Nothing staged",
+        "    else Pending changes",
+        "        V->>GC: Queue abandoned Working media",
+        "        V->>DB: Rebuild Working from committed rows",
+        "        V->>RS: Restore current LIVE rights selections",
+        "        V->>DB: Clear Working context",
         "        V->>A: publication.stage_reset",
         "        DB-->>V: COMMIT",
-        "        V->>GC: drain nach Commit",
-        "        UI->>N: Staged changes reset (success)",
+        "        V->>GC: Drain eligible cleanup",
+        "        V-->>UI: Changed count; refresh; Staged changes reset",
         "    end",
-        "    Note over UI,DB: LIVE und vorhandene Audit-/Checkpoint-Historie bleiben bestehen"
+        "    Note over UI,DB: Transaction failure rolls back Working mutations; LIVE and history are retained"
       ]
     }
   ]

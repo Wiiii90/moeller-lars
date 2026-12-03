@@ -1,7 +1,7 @@
 {
   "format": "curated-method-calls-v1",
-  "source_code_ref": "a71ec7d1b28d09cec1399998239b09bdaefdea11",
-  "scope": "Source-anchored direct calls in Admin/Publication services. Not an exhaustive runtime call graph.",
+  "source_code_ref": "430bcd9746a253ce75b577a668c4508b81aed6f8",
+  "scope": "Selected source-anchored direct calls in six Admin/Publication service implementations, including Commit rights/buffer boundaries, Undo lifecycle delegation and representative Restore calls. Not exhaustive.",
   "edges": [
     {
       "from": "AdminAuditService",
@@ -40,7 +40,7 @@
       "to": "AdminAuditService",
       "method": "recordOrdering",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 75,
+      "line": 71,
       "anchor": "$this->audit->recordOrdering("
     },
     {
@@ -48,7 +48,15 @@
       "to": "AdminAuditService",
       "method": "record",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 84,
+      "line": 80,
+      "anchor": "$this->audit->record("
+    },
+    {
+      "from": "AdminUndoService",
+      "to": "AdminAuditService",
+      "method": "record",
+      "path": "app/Domain/Admin/AdminUndoService.php",
+      "line": 93,
       "anchor": "$this->audit->record("
     },
     {
@@ -56,7 +64,7 @@
       "to": "AdminSnapshotReceiptService",
       "method": "restore",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 96,
+      "line": 92,
       "anchor": "$this->snapshots->restore($receipt)"
     },
     {
@@ -64,7 +72,7 @@
       "to": "AdminLifecycleRegistry",
       "method": "applyInverse",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 125,
+      "line": 110,
       "anchor": "$this->lifecycle->applyInverse("
     },
     {
@@ -72,7 +80,7 @@
       "to": "AdminOrderingState",
       "method": "restore",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 71,
+      "line": 67,
       "anchor": "$this->orderingState->restore("
     },
     {
@@ -80,7 +88,7 @@
       "to": "AdminUndoContext",
       "method": "withoutReceipts",
       "path": "app/Domain/Admin/AdminUndoService.php",
-      "line": 53,
+      "line": 49,
       "anchor": "$this->undoContext->withoutReceipts("
     },
     {
@@ -88,7 +96,15 @@
       "to": "AdminActivityNotificationContext",
       "method": "consumeRecorded",
       "path": "app/Domain/Admin/AdminNotifier.php",
-      "line": 43,
+      "line": 45,
+      "anchor": "$this->notificationContext->consumeRecorded()"
+    },
+    {
+      "from": "AdminNotifier",
+      "to": "AdminActivityNotificationContext",
+      "method": "consumeRecorded",
+      "path": "app/Domain/Admin/AdminNotifier.php",
+      "line": 47,
       "anchor": "$this->notificationContext->consumeRecorded()"
     },
     {
@@ -96,7 +112,7 @@
       "to": "AdminActivityNotificationContext",
       "method": "discard",
       "path": "app/Domain/Admin/AdminNotifier.php",
-      "line": 69,
+      "line": 52,
       "anchor": "$this->notificationContext->discard()"
     },
     {
@@ -104,7 +120,7 @@
       "to": "PublicationSchemaGuard",
       "method": "assertParity",
       "path": "app/Domain/Publication/PublicationService.php",
-      "line": 138,
+      "line": 222,
       "anchor": "$this->schemaGuard->assertParity()"
     },
     {
@@ -112,7 +128,7 @@
       "to": "PublicationVersionService",
       "method": "capture",
       "path": "app/Domain/Publication/PublicationService.php",
-      "line": 220,
+      "line": 287,
       "anchor": "$this->versions->capture("
     },
     {
@@ -120,7 +136,7 @@
       "to": "PublicationVersionService",
       "method": "workingContext",
       "path": "app/Domain/Publication/PublicationService.php",
-      "line": 194,
+      "line": 246,
       "anchor": "$this->versions->workingContext()"
     },
     {
@@ -128,7 +144,15 @@
       "to": "PublicationVersionService",
       "method": "clearWorkingContext",
       "path": "app/Domain/Publication/PublicationService.php",
-      "line": 178,
+      "line": 232,
+      "anchor": "$this->versions->clearWorkingContext()"
+    },
+    {
+      "from": "PublicationService",
+      "to": "PublicationVersionService",
+      "method": "clearWorkingContext",
+      "path": "app/Domain/Publication/PublicationService.php",
+      "line": 317,
       "anchor": "$this->versions->clearWorkingContext()"
     },
     {
@@ -136,7 +160,7 @@
       "to": "PublicationMediaCleanupService",
       "method": "drain",
       "path": "app/Domain/Publication/PublicationService.php",
-      "line": 249,
+      "line": 327,
       "anchor": "$this->mediaCleanup->drain()"
     },
     {
@@ -144,7 +168,7 @@
       "to": "PublicationSchemaGuard",
       "method": "assertParity",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 26,
+      "line": 102,
       "anchor": "$this->schemaGuard->assertParity()"
     },
     {
@@ -152,7 +176,7 @@
       "to": "PublicationMediaCleanupService",
       "method": "queueAbandonedWorkingMedia",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 80,
+      "line": 109,
       "anchor": "$this->mediaCleanup->queueAbandonedWorkingMedia()"
     },
     {
@@ -160,7 +184,7 @@
       "to": "PublicationMediaCleanupService",
       "method": "drain",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 93,
+      "line": 123,
       "anchor": "$this->mediaCleanup->drain()"
     },
     {
@@ -168,8 +192,96 @@
       "to": "AdminAuditService",
       "method": "record",
       "path": "app/Domain/Publication/PublicationVersionService.php",
-      "line": 83,
+      "line": 113,
       "anchor": "$this->audit->record("
+    },
+    {
+      "from": "AdminAuditService",
+      "to": "AdminActionReceiptService",
+      "method": "recordOrderingProjection",
+      "path": "app/Domain/Admin/AdminAuditService.php",
+      "line": 89,
+      "anchor": "$this->receipts->recordOrderingProjection($event, $actor, $projection)"
+    },
+    {
+      "from": "AdminAuditService",
+      "to": "AdminMutationSnapshotBuffer",
+      "method": "markPublicationStateMayHaveChanged",
+      "path": "app/Domain/Admin/AdminAuditService.php",
+      "line": 168,
+      "anchor": "$this->mutationSnapshots->markPublicationStateMayHaveChanged()"
+    },
+    {
+      "from": "AdminUndoService",
+      "to": "AdminLifecycleRegistry",
+      "method": "findTarget",
+      "path": "app/Domain/Admin/AdminUndoService.php",
+      "line": 154,
+      "anchor": "$this->lifecycle->findTarget("
+    },
+    {
+      "from": "PublicationService",
+      "to": "AdminMutationSnapshotBuffer",
+      "method": "markPublicationStateMayHaveChanged",
+      "path": "app/Domain/Publication/PublicationService.php",
+      "line": 208,
+      "anchor": "app(AdminMutationSnapshotBuffer::class)->markPublicationStateMayHaveChanged()"
+    },
+    {
+      "from": "PublicationService",
+      "to": "MediaRightsPublicationSelections",
+      "method": "assertWorkingReady",
+      "path": "app/Domain/Publication/PublicationService.php",
+      "line": 239,
+      "anchor": "$this->rightsSelections->assertWorkingReady()"
+    },
+    {
+      "from": "PublicationService",
+      "to": "MediaRightsPublicationSelections",
+      "method": "captureCheckpoint",
+      "path": "app/Domain/Publication/PublicationService.php",
+      "line": 295,
+      "anchor": "$this->rightsSelections->captureCheckpoint($checkpoint)"
+    },
+    {
+      "from": "PublicationVersionService",
+      "to": "MediaRightsPublicationSelections",
+      "method": "restoreWorking",
+      "path": "app/Domain/Publication/PublicationVersionService.php",
+      "line": 111,
+      "anchor": "$this->rightsSelections->restoreWorking($checkpoint)"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ArtworkPublicationService",
+      "method": "publish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 79,
+      "anchor": "$this->container->make(ArtworkPublicationService::class)->publish($this->artwork($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ArtworkPublicationService",
+      "method": "unpublish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 80,
+      "anchor": "$this->container->make(ArtworkPublicationService::class)->unpublish($this->artwork($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ExhibitionEditorialService",
+      "method": "publish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 81,
+      "anchor": "$this->container->make(ExhibitionEditorialService::class)->publish($this->exhibition($target))"
+    },
+    {
+      "from": "AdminLifecycleRegistry",
+      "to": "ExhibitionEditorialService",
+      "method": "unpublish",
+      "path": "app/Domain/Admin/AdminLifecycleRegistry.php",
+      "line": 82,
+      "anchor": "$this->container->make(ExhibitionEditorialService::class)->unpublish($this->exhibition($target))"
     }
   ]
 }

@@ -39,16 +39,16 @@ For a browser/product-accepted release candidate, Validation should run the exac
 
 - application source and migrations;
 - Docker build/runtime interface;
-- exact Git-SHA release identity embedded in the image;
+- exact Git-SHA release identity embedded in the immutable image and exposed only through the anchored `/app-release.json` Apache alias with JSON/no-store response;
 - `/up` application health endpoint;
-- PostgreSQL migration command/expectations;
+- separate forward migration command and web boot refusal of pending migrations; effective configuration and PHP-actor path/cache checks;
 - canonical media persistence declaration;
 - `media:verify` and migration/reconciliation commands;
-- application release smoke behavior;
+- application release smoke behavior (independently approved SHA through ingress, pending migrations, configuration and measured Storage quota);
 - required environment-variable names, including the mail transport/sender interface;
 - CI verification and GHCR image publication.
 
-The application container listens on its documented internal HTTP interface. Concrete host ports, proxy/container network names and filesystem volume placement are platform details.
+The application container listens on internal HTTP port 8080. At `dev@56b4afb8d62996478ed06f83b54951f7ce08ac46`, the production entrypoint executes explicit CLI commands after environment checks without the Apache-only schema/cache/Storage warmup; the web boot requires all migrations applied. The platform must arrange a deliberate migration step before activation and forward the exact marker through HTTPS ingress without replacing it with a platform-generated or stale value. PHP runtime paths must be readable, writable and traversable by the actual www-data actor. A missing quota may permit existing content browsing; release readiness requires the configured allowance and successful measurement. Concrete host ports, proxy/container network names and filesystem volume placement are platform details.
 
 ## Platform-owned contract
 
@@ -96,7 +96,7 @@ Authoritative application state consists of:
 - PostgreSQL editorial/domain data;
 - canonical original media.
 
-Generated media variants may be backed up conservatively but are conceptually rebuildable.
+Canonical required image thumbnails/video posters and any selected or retained immutable rights artifacts are recovery-critical whenever referenced by the restored state. Preserve matching files and registry/checkpoint identity, or verify an explicitly reviewed recovery method before activation. Do not treat them as disposable caches merely because they were generated; the current application has no public-request regeneration fallback. The [release recovery contract](release.md#restore-verification) owns the application verification gate.
 
 Recovery must attach database and media from a consistent recoverable state to an explicitly identified application release and then run the application-level verification described in [RELEASE.md](release.md).
 
@@ -106,6 +106,6 @@ A backup is not considered proven merely because files exist; the platform resto
 
 A successful CI run or GHCR image publication does not authorize Production mutation.
 
-Before Production deployment/cutover, the exact candidate must pass the project release gates, including isolated Validation/browser acceptance where required and current platform backup/rollback readiness. When authentication mail changes, the target environment's reset-mail delivery must be exercised without leaking credentials/reset URLs into logs.
+Before Production deployment/cutover, the exact candidate must pass the project release gates, including isolated Validation/browser acceptance where required and current platform backup/rollback readiness. The source-side Contact delivery readiness checks recipient, sender and configured transport; SMTP host, port and smtp/smtps scheme/URL are checked without a network connection. A valid configuration is not real mail delivery; verify actual Contact and password-reset mail under separately approved target checks without exposing credentials, private recipient data or reset URLs. The [isolated release-image smoke](../architecture/application-runtime-boundaries.md#release-marker-location-versus-public-url) uses only owned disposable resources and cannot establish the real platform's ingress, quota, SMTP, Matomo or backup readiness.
 
 See [RELEASE.md](release.md) and [MIGRATION-PLAN.md](../migration/plan.md).

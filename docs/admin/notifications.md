@@ -7,7 +7,7 @@ A project Notification **message** has two projections:
 - the **Dashboard mailbox** stores a user-scoped `AdminNotification` record;
 - the **header Notification surface** delivers the message immediately when its recipient is the admin currently using the browser.
 
-**One `AdminNotifier::notification()` invocation generates one logical Notification.** With several verified Activity presentations from the same successful action, it aggregates their audit IDs into one action message; with a single eligible audit, it uses the canonical Activity Change/Details. Source-reviewed on `dev@fbc93f71` and rechecked against the unified notifier owner on `dev@434975e1bd09`; neither is an executed browser result.
+**One `AdminNotifier::notification()` invocation produces one logical Notification.** Current source `dev@1a95bc30` adds explicit `AdminNotificationActivity` policies: **Canonical** ordinary success, **ActionSummary** for a confirmed batch or partial outcome and **Independent** for unrelated system feedback. One call still writes at most one mailbox row and sends one header/pending payload; an authored test is not runtime acceptance.
 
 Activity and Publication remain separate domain systems. The header is never a persistence source and the Dashboard mailbox is never reconstructed from browser state.
 
@@ -19,9 +19,9 @@ A Notification call:
 
 1. normalizes bounded plain-text title, body, status and context;
 2. resolves the recipient from an explicit user or the authenticated admin;
-3. for `status=success`, consumes still-existing Activity presentations: one eligible audit uses its canonical Change/Details and `activity:<id>` source; **multiple** eligible audits use the submitted action title/body, last audit ID as reference/default `source_id` and the complete ordered `metadata.audit_event_ids`; if none exist, the supplied message is used. Each branch calls `recordAndSurface()` only once;
-4. for non-success statuses, discards any pending Activity presentation and delivers the explicit message once;
-5. each `recordAndSurface()` upserts at most one durable row per `(user_id, source_id)` and surfaces the message only for the matching browser actor (or places it in the bounded session queue). A nonmatching background recipient gets mailbox persistence without an immediate header event.
+3. selects the optional `activity` policy (`Canonical` by default): Canonical **success** consumes still-recorded Audit presentations, Canonical non-success **discards** them, `ActionSummary` consumes them **regardless of severity**, and `Independent` neither consumes nor discards unrelated pending Activity;
+4. for **one** Canonical success Activity, uses its headline/Change and Details (falling back to the caller's body when Details is empty) and source `activity:<id>`; **multiple** Canonical Activities or **any** ActionSummary with recorded Activity retain caller-authored title/body/severity, use the last ID as audit link and include ordered `metadata.audit_event_ids`, defaulting source to `activity:<last-id>` when none is provided; with no consumed Activity the supplied message remains;
+5. calls `recordAndSurface()` **once**, deduplicating only the mailbox record for `(user_id, source_id)` while surfacing a message to the matching browser actor (or bounded session queue). A different recipient receives no header in the current browser.
 
 There is no parallel `inbox()`, `both()`, framework-toast or compatibility API.
 
@@ -29,7 +29,7 @@ Background jobs and other server-side processes use the same method with an expl
 
 Pre-authentication messages cannot have an admin mailbox recipient. They may use the same immediate session/header transport, but they do not fabricate an `AdminNotification` owner.
 
-**Architekturbelege und offene Runtime-Grenzen:** Der beschreibende [Notification-Transportgraph](../architecture/admin-notification-transport.md) verfolgt Audit-Context, `firstOrCreate`, Livewire-/Session-Header, JS-FIFO, benutzerspezifische Dashboard-Reads sowie den aus `pruneFor()` ableitbaren Pin/Retention-Grenzfall. Diese Quellprüfung ersetzt keine ausgeführte Akzeptanz des hier normativen Vertrags.
+**Source trace and open runtime boundaries:** The [Notification transport architecture](../architecture/admin-notification-transport.md) follows Audit context, `firstOrCreate`, Livewire/session delivery, JS FIFO, per-user Dashboard reads and the pin/retention boundary inferable from `pruneFor()`. Its source review does **not** replace executed acceptance of this normative contract.
 
 ## Source identity and idempotency
 
@@ -45,7 +45,7 @@ storage-capacity:critical:2026-09-14
 
 Ordinary one-off admin messages receive an origin-generated Notification source id.
 
-With exactly one eligible Activity, `AdminActivityNotificationContext` supplies the canonical Change/Details and audit ID. With **multiple** eligible Activities, one action-level Notification references the last `audit_event_id` and retains the complete `metadata.audit_event_ids` list; append-only Activity stays the forensic record.
+With **one Canonical success** Activity, `AdminActivityNotificationContext` supplies the factual headline/Change, Details and audit ID. With several, one action-level Notification retains the caller's result and all `metadata.audit_event_ids`. **ActionSummary** keeps caller-authored copy and severity **even for one Audit**, including warning after partial success. **Independent** must not consume or discard another action's request-local Audit presentation. Append-only Activity stays forensic, and the Notifier is not an implicit success detector.
 
 **Idempotency scope:** `AdminNotification::firstOrCreate()` deduplicates only the **mailbox row** for a stable recipient/source pair. The current implementation calls `surfaceNotification()` even when `firstOrCreate()` returns an existing row. Thus a retry with the same source id can still yield an additional header event or pending-session message. This is a **source-observed behavior**, not a claim that duplicate presentation is the intended acceptance contract. A focused runtime test should determine whether header delivery should also be suppressed on a repeated source. Do not claim exactly-once UI transport based on the database uniqueness key alone.
 
@@ -69,19 +69,24 @@ Notification delivery must happen after successful mutation; a no-op,
 failed validation or rolled-back operation emits no success message.
 For nested/selected actions, put feedback at the single existing
 mutation boundary; do not duplicate notifications in outer Actions.
-If the operation also generates Activity, the notifier consumes its
-canonical Change/Details/audit-event context rather than creating
-competing descriptions. Non-admin/background services may need a
-different recipient and should not be forced to emit an admin UI event.
+Use **Canonical** for ordinary successful edits with one factual Activity headline/Details. Use **ActionSummary** for a batch or partial outcome retaining the user's meaningful result/severity and every successful Audit ID, even if severity is warning. Use **Independent** only for a separate system message that must not consume or discard the ongoing action's Audit context. Do not add a second notifier or request-local queue. Non-admin/background services may need a different recipient and no immediate header event.
 
 **Required proof:** for representative edit/selection/ordering flows
-including Pages/Home heading, Home List/Contact child, General, Journal,
+including Pages/Home heading, native Custom Page Contact, General, Journal,
 Custom Page, Gallery and Storage, exercise the **real** Livewire action/
-form-update path. Assert persisted data, Activity and **action-level Notification cardinality**: one for a single-Activity edit, **one aggregate message** for one submitted action with multiple eligible Activities, and full `metadata.audit_event_ids`. Assert the matching mailbox row and header event for the actor; separate user actions remain separate Notification calls. Repeat the same value and
+form-update path. Assert persistence, Activity and **action-level Notification cardinality**: one Canonical message for a single ordinary Activity; one authored ActionSummary with ordered audit IDs for a partial-success warning or multiple Audits; and Independent messages that leave request-local Activity unchanged. Assert the matching mailbox row and header event for the actor; separate user actions remain separate Notification calls. Repeat the same value and
 test invalid input: no success Notification and no duplicate audit.
 Close/reopen edits to confirm persisted state. A test merely asserting
 a Domain service updated a row does not prove Notification delivery.
 Source inspection and unexecuted tests are hypotheses, not runtime proof.
+
+## Header single-line message geometry
+
+**Current source through `dev@232ef1af` (1 December 2026):** The persistent [`admin-header-notification.blade.php`](../../resources/views/filament/partials/admin-header-notification.blade.php) contains one status-icon grid cell, **one** message-content cell and one timer/count/dismiss cell. The message content contains its title (`strong`), an optional colon, and an optional body (`span`) **in the same inline text flow**, rather than a stacked title/body row. [`notifications.css`](../../resources/css/admin/notifications.css) uses `grid-template-columns: auto minmax(0, 1fr) auto`, `align-items: center`, fixed native Header-control height and `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` on that middle cell. Title/body **never create a second header line**. The status icon is a fixed **1rem** grid and SVG, vertically centered on that line; it must not appear above its message baseline. Keep the existing clear leading icon rail and separate trailing control rail; do not make a wider inner box or adjust body font size until the real available width is exhausted.
+
+[`admin-notifications.js`](../../resources/js/admin-notifications.js) sets the title and body with `textContent` (not HTML injection), shows the colon only when the body exists, and sets the content element's native `title` tooltip to the **complete message** even when it is ellipsized. The timer, pending-count chip and X dismiss retain their own right-side positions and queue lifecycle, and reduced-motion behavior remains accepted by the same CSS owner. The source **does not truncate the durable mailbox fields to one line**; this is a Header-only presentation rule.
+
+**Validation boundary:** Inspect actual long canonical Activity headlines, explicit action Notifications, localization expansions and mobile Header with timer/count, and compare icon-to-text alignment and tooltip accessibility in real Filament/Livewire browsers. CSS and JS source alone establish the intended one-line geometry, **not** which long messages were seen by users, an executed Screenshot/browser result or a guarantee of screen-reader tooltip access. Fix accidental multi-line headings in the *single header presentation owner* where possible, without imposing one-line limits on Dashboard messages or replacing the canonical notifier.
 
 ## Header shell
 
@@ -117,41 +122,16 @@ Mailbox behavior includes:
 
 Deleting or pruning a Notification never deletes Activity or Publication history.
 
+## Dashboard Notification grouping: adjacent identity, not a time-window guess
 
-### Consecutive editorial-edit groups
+**Current source through `dev@1a95bc30`:** [`DashboardFeed::projectNotification()`](../../app/Domain/Admin/DashboardFeed.php) derives an optional `notification_group_key` per durable row. [`DashboardFeed::groupConsecutiveNotifications()`](../../app/Domain/Admin/DashboardFeed.php) calls `AdminActivityPresentation::adjacentGroups()`: **only neighboring rendered feed items with the same nonempty key** share a collapsed group. An unrelated Contact, Release item or Notification breaks adjacency regardless of how close its timestamp is. No new persisted group, notification merge or inferred all-events-in-one-minute window is created.
 
-The Dashboard chronologically groups consecutive successful edits of the same
-record by the same actor into one **expandable table presentation**, regardless
-of which field was changed. An intervening unrelated entry interrupts a group.
-There is no time threshold and no additional stored group or synthetic
-Notification. Grouping is limited to the visible page; filtering and ordinary
-pagination retain their existing semantics. Pinned entries remain individual
-priority rows.
+- **Ordinary editorial changes:** successful single-object `*.updated`/`*.slug_changed` with real Audit can share `edit:<actor>:<entity-type>:<entity-id>`; a submitted ActionSummary is excluded even when it has just one Audit.
+- **Ordering:** a real state-continuous `AdminActivityOrderingProjection` provides its `projection_id` as `ordering:<id>`; similar-looking messages at a similar time are not enough.
+- **Repeated feedback without Audit:** identical warning/danger/info messages **with a nonempty body** may group by a hash of the stored **user, severity, type, title, body, entity, publication, action and metadata**; this is a message group, not proof of repeated edits.
+- **Other messages:** do not group. [The Dashboard feed row](../../resources/views/filament/pages/partials/dashboard-feed.blade.php) supports Open, Pin, Read/Unread, Delete and Selection over the **individual persisted members**, not a synthetic extra row. Its actions remain subject to user scope, confirmation, retention and real Livewire change detection.
 
-Collapsed groups retain the canonical table columns and provide **Open all**,
-**Pin all**, **Read/Unread all**, and **Delete all**. Opening presents the real
-messages in one viewer and marks those messages read. If any member is unread,
-the group's read command marks all as read; only when every member is read does
-it offer Mark all unread. Pin applies to each real Notification. Group deletion
-removes each underlying Notification once, preserving user-scoped permissions,
-pin cleanup and retention rules. Expanding keeps each child message's regular
-actions. Group and multi-selection operate only on real message keys, never an
-additional parent identity.
-
-The shared Dashboard deletion confirmation may offer the canonical **Delete
-messages without confirmation** checkbox. Checking it changes the saved
-Dashboard preference only after the destructive action is confirmed; cancelling
-does not change the preference. When the preference is already enabled,
-deletion uses the established direct-action path.
-
-The Notification title identifies the edited object and field concisely. Its
-viewer displays available canonical Audit field changes as labeled **Before**
-and **After** values rather than repeating the same detail in both title and
-body. The same structured detail presentation is reused for individual and
-grouped messages. Historical generic titles can be projected more
-informatively when linked Audit evidence survives, without rewriting mailbox
-or immutable Activity records. Other non-Audit messages retain their authored
-content.
+Real checks remain necessary for different actors/targets, interrupted groups, ordering projections, mixed warning/context, page boundaries, preserving authored ActionSummary copy and group-level bulk actions. Source inspection is **not** Dashboard browser acceptance.
 
 ## Versioned Dashboard release communication
 
@@ -176,7 +156,7 @@ must not recursively generate a Notification.
 
 Activity is immutable factual history of successful administrative mutations.
 
-For successful mutations, Notification copy should reuse the canonical Activity `Change` and `Details` presentation when available. The Notification may link to the related audit event through `audit_event_id`.
+Ordinary **Canonical** successes reuse factual Activity headline/Change and Details; explicit **ActionSummary** results preserve their own title/body/status and associated last/full Audit ID references. **Independent** system feedback does not consume unrelated pending Activity.
 
 This does not make Notification a second audit log: Activity remains the forensic record, while Notification is the user-facing mailbox message and immediate status projection.
 
@@ -214,7 +194,7 @@ Do not maintain:
 
 Coverage should prove at least:
 
-- a simple single-Activity success produces one canonical mailbox message and header event; an action with multiple eligible Activity presentations produces **one aggregated message** and header event with full audit-ID metadata;
+- a single-Activity Canonical success produces one factual mailbox/header message; one ActionSummary with one or several Audits produces an authored-result message with all ID metadata (including partial-success warning); Independent feedback preserves pending Activity;
 - repeated stable `source_id` values deduplicate stored mailbox rows; investigate whether a repeated header event is intended or should be suppressed (not yet runtime verified);
 - explicit `source_id` values remain idempotent per recipient;
 - background delivery persists without requiring a browser session;

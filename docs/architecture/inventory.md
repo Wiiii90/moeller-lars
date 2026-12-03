@@ -1,169 +1,59 @@
-# Quellcodeinventar: initiale Architekturaufnahme
+# Application source inventory
 
-**Belegstand:** `82879135c0ab18dd88b07663c1e214a4ade0e45b` (ursprünglicher `docs`-/`dev`-HEAD). Erfasst über den vollständigen, nicht abgeschnittenen Git-Tree dieses Commits: **763 Dateien**, davon **26** unter `app/Models` und **73** unter `database/migrations`. Die Zahlen messen Dateibestände, **nicht** Implementierungsvollständigkeit. Keine lokale App, Datenbank, Test-Suite oder CI wurde dafür ausgeführt.
+This reference identifies the source inventory methods and the engineering boundaries they support. It is not a second application specification. Use [system architecture](../ARCHITECTURE.md), [Data Model](../DATA-MODEL.md) and the [architecture index](README.md) for the maintained design.
 
-## 1. Fachliche Module und Datenflüsse
+**Selected application source:** `dev@9cae29e7bc01b17877781331568f28942163dd6c` (2 December 2026). Native operator inventory and relationship checks reported 295 PHP files/types, 29 models, 162 migrations and 801 structural edges without skipped files. Generated outputs are published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. These are source measurements, not runtime coverage. The complete candidate tree at `dev@f7c84251b5d0cbc9ce9333a45af4cdf04095469b` has 295 application PHP files and 163 migration files. Compared with the published inventory revision, the four changed application files retain their file-level imports, type declarations and type line anchors; the only additional migration path is the 3 December Blog body correction. The existing generated symbol inventory has been reconciled to that deterministic path/count delta, not rerun by Org.
 
-Die folgenden neun Ordner existieren unter `app/Domain/`. Verantwortlichkeiten wurden anhand benannter Implementierungen geprüft; die Module sind **PHP-Namensräume, keine getrennten Laufzeitprozesse**.
+## 1. Domain modules and authoritative owners
 
-| Modul | Eingänge / maßgebliche Implementierungen | Daten und abhängige Bereiche |
-| --- | --- | --- |
-| `Admin` | `AdminAuditService`, `AdminActionReceiptService`, `AdminUndoService`, `AdminActivityOrderingProjector`, `AdminNotifier`, `DashboardFeed` | Audit-Ereignisse, Undo-Belege, Ordering-Projektion und eigene Inbox. Notifications werden **explizit** versendet und nicht aus Eloquent-Updates abgeleitet. |
-| `Analytics` | `app/Domain/Analytics/` | Matomo-/Metrikgrenze; Jobs, Retention und tatsächliche Anbieter-Aufrufe noch zu kartieren. |
-| `Artwork` | `app/Domain/Artwork/` | Gallery-Zuordnung, Artwork-Lebenszyklus, Mediennutzung; mit Content-/Media-Servicepfaden verschränkt. |
-| `Contact` | `app/Domain/Contact/` und `PublicContactController` | Formularannahme, Persistenz und Mailtransport sind getrennte Verantwortlichkeiten. |
-| `Content` | `SiteSectionEditorialService`, `BlogEditorialService`, `ExhibitionEditorialService`, `HomeRoutingSettingsService`, `PublicNavigationService` | Site Nodes, Journal, Home, komponentenbasierte Seiten und öffentliche Navigation. |
-| `Media` | `MediaIngestService`, `MediaAssetEditorialService`, `MediaReferenceQuery`, `PublicMedia` | Originale, Varianten, referenzierte Daten, öffentlich auslieferbare Inhalte und logische Löschung. |
-| `Migration` | `app/Domain/Migration/` | Legacy-Import und Reconciliation, nicht mit aktuellem Runtime-Modell gleichsetzen. |
-| `Publication` | `PublicationService`, `PublicationVersionService`, `PublicationSnapshot`, `PublicationSchemaGuard`, `CommittedRead` | Working `public.*`, LIVE `committed.*`, Commit-Linie, Retention und Restore. |
-| `Storage` | `app/Domain/Storage/` | Speicherberechnung und Reclamation; nicht identisch mit dem Original-Binary-Storage allein. |
+The original source inventory identified nine domain namespaces. The following navigation map describes their responsibilities, not independent processes, bounded contexts with separate databases or an exhaustive class list.
 
-`app/Filament/` ist das Admin-Präsentations-/Interaktionssystem, `app/Http/` enthält Webcontroller und Request-Middleware, `app/Livewire/` eigenständige Livewire-Controls. Diese Bereiche sind **Aufrufer und Adapter**, nicht zusätzliche fachliche Datenquellen.
-
-## 2. Vollständiger Eloquent-Dateikatalog (26)
-
-Die Reihenfolge ist nach fachlicher Nutzung statt alphabetischem Klassenordner gewählt. Jede Klasse liegt in `app/Models/<Name>.php`. Die Einstufung **aktiv/kompatibel** ist keine Aufforderung, Dateien ohne Migrationsprüfung zu löschen.
-
-| Teilbereich | Klassen |
+| Namespace | Responsibility and current explanatory owner |
 | --- | --- |
-| Seiten / Content-Konfiguration | `SiteSection`, `CustomPageSetting`, `HomePresentationSetting`, `JournalSetting`, `PublicContentSetting`, `Redirect` |
-| Artwork / Journal | `ArtworkCategory`, `Artwork`, `ArtworkMedia`, `ArtworkMaterialPreset`, `BlogPost`, `Exhibition`, `JournalEntryMedia` |
-| Medien | `MediaAsset`, `MediaVariant` |
-| Redaktion, Audit, History | `User`, `AuditEvent`, `AdminActionReceipt`, `AdminActivityOrderingEvent`, `AdminActivityOrderingProjection`, `AdminNotification`, `PublicationCheckpoint`, `PublicationCheckpointEvent` |
-| Andere Persistenz | `ContactMessage`, `DailyMetric` |
-| Legacy-Kompatibilität | `CvEntry` |
+| `Domain/Admin` | Audit, Undo receipts, Activity grouping and Notifications — [Activity and Undo](activity-undo-lifecycle.md), [Notifications](../admin/notifications.md) |
+| `Domain/Analytics` | Matomo reporting and operational metrics boundary — [system runtime](application-runtime-boundaries.md) |
+| `Domain/Artwork` | Gallery collection, Artwork lifecycle, media readiness and publication — [Artwork and Gallery](artwork-gallery-publication.md) |
+| `Domain/Contact` | Contact submission, persistence and delivery — [runtime entrypoints](runtime-entrypoints.md) |
+| `Domain/Content` | Native SiteSection types/templates, Journal editorial state, Home identity, structured components and navigation — [structured components](structured-components.md), [Journal lifecycle](journal-content-lifecycle.md) |
+| `Domain/Media` | Canonical originals, variants, rights, usages, eligibility and deletion — [Media reference and cleanup](media-reference-and-cleanup.md) |
+| `Domain/Migration` | Legacy import and reconciliation — [migration invariants](../migration/invariants.md); not the current runtime model |
+| `Domain/Publication` | Working/LIVE comparison, Commit, checkpoints, restoration and retention — [Publication](publication.md) |
+| `Domain/Storage` | Capacity, reclamation and storage accounting — [Media](../media.md), [Admin performance](../admin/performance.md) |
 
-**Nicht aus Modellklassen ableitbar:** technische SQL-Tabellen, Views, Partial Indexes, CHECK Constraints, beide PostgreSQL-Schemata und JSON-Strukturen. Insbesondere `history_payloads`, `publication_version_row_manifests` und der logische `publication_version_rows`-Zugriff gehören zur Architekturanalyse, ohne dass dafür jeweils eine gleichnamige Eloquent-Klasse existieren muss.
+Filament, HTTP controllers and middleware, and Livewire are entrypoints/adapters; they do not define additional authoritative editorial stores. Source import or service-locator edges alone do not prove runtime interaction. The [import analysis](import-boundaries.md) owns the distinction.
 
-**Legacy-Grenze:** `CvEntry` ist nach der Migration `database/migrations/2026_09_16_235901_finalize_legacy_cv_retirement.php` kein aktives `cv_entries`-Runtime-Persistenzmodell. Das verbleibende PHP-Modell ist nicht mit einem aktuellen Tabellenvertrag gleichzusetzen. CV/Vita ist als strukturiertes Custom-Page-Content-Modell zu untersuchen.
+## 2. Models, persistent relationships and SQL
 
-## 3. Persistenz und Publication
+The [Data Model](../DATA-MODEL.md) now distinguishes the four native Page/node types, Gallery and Journal templates, protected Home identity, component-owned Pages, independent media usages and publication/history state. The [Eloquent relationship catalog](eloquent-relations.md) describes selected declarations and their limitations. Neither the old 26-model inventory nor a Model class name establishes current physical table presence.
 
-`PublicationSnapshot::TABLES` ist der **geschlossene fachliche Commit-Umfang**, nicht die Liste aller Datenbanktabellen:
+`PublicationSnapshot::TABLES` defines the **16 current** tracked application tables at the selected source. [Schema evolution](schema-evolution.md#current-16-table-workinglive-set) owns their exact membership and restore order. The original 15-member set, including the retired `home_presentation_settings`, is historical; it must not be used as the current comparison or SQL inventory. The retired `CvEntry` compatibility class and its obsolete import/validation paths have been removed; `cv_entries` is not an active table. `history_payloads`, `publication_version_row_manifests` and the `publication_version_rows` View demonstrate why physical persistence cannot be inferred from Model declarations alone.
 
-```text
-artwork_categories    artworks            artwork_media
-media_assets          media_variants      site_sections
-custom_page_settings  journal_settings    journal_entry_media
-home_presentation_settings               exhibitions
-exhibition_media      blog_posts          public_content_settings
-redirects
-```
+The [physical schema and ER qualification](schema-evolution.md#physical-schema-and-er-qualification) owns the actual installed columns, foreign keys, cardinalities, indexes, constraints and Working/LIVE parity. A source scan cannot establish those facts. The original candidate's clean migration failure has been corrected in the integrated historical backfill; the reported positive isolated migration evidence belongs to the accepted Testing revisions. The actual 3 December catalog and paired source evidence are reviewed in the linked physical schema qualification. See the [physical schema qualification](schema-evolution.md#physical-schema-and-er-qualification).
 
-**Quellen:** `app/Domain/Publication/PublicationSnapshot.php`, `PublicationService.php`, `PublicationVersionService.php`, `PublicationSchemaGuard.php`.
+## 3. HTTP and browser entrypoints
 
-- Die 15 Tabellen werden zwischen `public` (Working) und `committed` (LIVE) verglichen. `created_at` und `updated_at` sind beim fachlichen Vergleich ausgenommen, anders als fachliche Zeitstempel.
-- `RESTORE_TABLES` gibt eine eigene, FK-bewusste Restore-Reihenfolge vor.
-- `exhibition_media` bleibt auch dann Teil dieser technischen Snapshots, wenn die aktuelle Journal-Mediennutzung von `journal_entry_media` getragen wird. Nicht ohne Schema-/History-Plan herauslösen.
-- `PublicationService::commit` nutzt Transaktion und PostgreSQL Advisory Lock; ältere Versionen sind nicht schon deshalb restorable, weil Commit-Metadaten existieren.
-- Audit-/Notification-/Undo-/History-Tabellen bilden eigenständige Zustände außerhalb des Publication-Diff. Eine nicht vorhandene Modellklasse beweist keine nicht vorhandene Tabelle.
+Current route definitions belong to [routes/web.php](../../routes/web.php); their trust boundaries and controller entrypoints are described in [runtime entrypoints](runtime-entrypoints.md). The old route list in this inventory was not a registered `route:list` result and has been superseded. The frozen source additionally includes the native Home Journal path, TDM reservation, protected Stage Preview, resumable Admin media uploads and revision-aware media routes. Do not maintain a second route table here.
 
-Für eine korrekte ERD müssen sämtliche Migrationen in einer **wegwerfbaren** PostgreSQL-Umgebung aufgebaut und per `pg_catalog`/`information_schema` inklusive Foreign Keys, Indizes, Views und Constrainttypen inspiziert werden. Das geschieht nicht auf einer dauerhaft genutzten DB und wurde **noch nicht** durchgeführt.
+The frozen [Public JavaScript entrypoint](../../resources/js/app.js) installs document-level delegation and page-local presenters with an explicit disposal boundary. The current [Public SPA lifecycle diagram](public-spa-lifecycle.md#server-rendered-page-livewire-owned-document-swap) and its owner table explain this composition; this inventory does not duplicate that graph or imply a complete browser-loaded asset graph.
 
-## 4. HTTP- und Browser-Eingänge
+## 4. Historical baseline and reproducibility
 
-Die konkreten Public-Routen werden in `routes/web.php` registriert:
+**Original source inventory:** `82879135c0ab18dd88b07663c1e214a4ade0e45b`, a complete non-truncated Git tree: **763 tracked files, 26 Model paths and 73 migration files**. No application, database, test suite or CI execution formed part of that snapshot. Its exact original 26 model names, 15 tracked table names, source-era HTTP routes, 12 JavaScript paths, initial call chains and four documented mismatches are preserved in the [original inventory text before this normalization](https://github.com/Wiiii90/moeller-lars/blob/40e08080db215265157a3af533a321bb7d642b9f/docs/architecture/inventory.md). Those include retired Home routing, legacy CV persistence, reference-aware media deletion and Notification fan-out. Treat historical interpretations as source-era observations, not current product requirements.
 
-| Eingang | Controller/Middleware | Kontext |
-| --- | --- | --- |
-| `GET /` | `PublicHomeController::show` | Home-Inhalt oder gültiges Skip-Home-Routing |
-| `GET /{section}` | `PublicSiteSectionController::show`, Home-Gate | öffentliche Site Node |
-| `GET /{section}/{slug}` | `PublicSiteSectionController::journalEntry`, Home-Gate | aktiver Journal-Eintrag |
-| `GET /artworks/{slug}` | `PublicArtworkController::show`, Home-Gate | Artwork Detail |
-| `POST /contact` | `PublicContactController::submit`, Home-Gate und Throttle | Kontaktformular; kein öffentlicher GET |
-| `GET /media/original/{mediaAsset}`, `GET /media/variant/{mediaVariant}` | `PublicMediaController` | eigene PublicMedia-Policy; Varianten-Middleware |
-| `/preview/*` | `ProtectArtistPreview`, Public- und AdminMedia-Controller | explizit geschützter Vorschaupfad |
-| `/admin/media-preview/*`, `/admin/media-download/*` | `AdminMediaController` | separate Admin-Medienoberfläche |
-| `GET /sitemap.xml`, `GET /robots.txt` | `PublicSeoController` | SEO |
+The later native extraction at `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c` recorded 249 types, 896 internal imports and 675 structural edges. Exact counts, extraction differences and historical deltas belong to [PHP source audit](php-source-audit.md); the old independent 248/900 import audit is not interchangeable with that extraction.
 
-Die Tabelle ist ein **Quellinventar von `routes/web.php`**, kein `route:list`-Beleg: Filament- und Framework-Routen müssen später zur tatsächlichen registrierten Routermenge ergänzt werden.
+| Reference | Scope and reproduction |
+| --- | --- |
+| [PHP symbols](generated/php-symbols.json) | [Inventory generator](../../scripts/generate-architecture-inventory.php): PHP tokenizer, declared types, fully qualified names, source anchors, imports and migration paths |
+| [PHP relationships](generated/php-relationships.json), [module relationships](generated/module-relationships.mmd) | [Relations generator](../../scripts/generate-architecture-relations.php): explicit inheritance/interface/trait, constructor, Eloquent and service-locator references; not runtime call frequency |
+| [Class import diagrams](class-import-diagrams.md) | Import-only diagrams derived from the current native symbol inventory; historical audit remains separately identified |
+| [Lifecycles](lifecycles.md), [lifecycle input](lifecycles.json) | [Lifecycle generator](../../scripts/generate-architecture-lifecycles.php): curated states and source-anchored transitions, including distinct persisted and time-dependent predicates |
+| [Publication call sites](admin-publication-calls.md), [call-site input](admin-publication-calls.json), [call-site diagram](generated/admin-publication-calls.mmd) | Selected explicit methods and anchors, not an exhaustive runtime call graph |
 
-Der öffentliche GET/HEAD-Zustand entsteht in `bootstrap/app.php` → `UseCommittedPublicState` → `CommittedRead` → `PublicationReadContext` → `PublicationPostgresGrammar`. Ausnahmen sind u. a. `admin/*`, `preview/*`, `livewire/*` und `up`. Weitere Abgrenzung: [Publication-Ablauf](publication.md).
+The initial lifecycle artifact recorded five models and 35 transitions; the original call-site review recorded 21 direct calls. Both figures are historical evidence rather than current completeness counts.
 
-Browserseitige Entry-Dateien aus `resources/js` (12 Dateien; noch keine Behauptung über geladenen Asset-Graph):
+## 5. Completion boundary
 
-```text
-admin-action-titles.js      admin-dialog-geometry.js
-admin-notifications.js      admin-password-tools.js
-admin-storage-viz.js        admin-viz.js
-app.js                      artwork-viewer.js
-home-hero.js                journal-presentation.js
-matomo.js                   public-navigation.js
-```
+The source inventory must be updated as part of the [complete maintenance cycle](../../.agents/skills/docs/SKILL.md#complete-maintenance-cycles-and-current-diagrams). Use the existing generators and check modes in an authorized coherent isolated checkout of the exact selected source. Review their actual coverage, source identity and all retained outputs; update or remove obsolete duplicates and reconcile their consumers. Preserve needed historical evidence through Git rather than a second current inventory. The current [coverage and verification map](completion-criteria.md) owns the completion criteria.
 
-Künftige Instanz-/Zustandsmodelle müssen auch `public-navigation.js` (vollständige Menüelementfenster mit zyklischer Navigation), `artwork-viewer.js`, Filament Edit-Actions und `admin-notifications.js` einbeziehen; keine davon ist durch ein Eloquent-ERD erklärt.
-
-## 5. Erste quellengeprüfte Beziehungsketten
-
-```text
-public GET/HEAD
-  → UseCommittedPublicState
-  → CommittedRead [Repeatable Read]
-  → PublicationReadContext
-  → PublicationPostgresGrammar [tracked tables → committed.*]
-
-admin Exhibition Edit
-  → JournalEntryEditorSchema
-  → AdminControl [Toggle change bridge]
-  → AdminDialog [callMountedAction]
-  → JournalWorkspace::editExhibitionAction
-  → ExhibitionEditorialService::update [validation, lock, geocoding]
-  → AdminAuditService::record [nur echte Änderungen]
-  → AdminNotifier::notification [expliziter Aufruf durch Workspace]
-
-admin Commit
-  → PublicationService::commit [Lock, Schema-Guard, Diff]
-  → committed.* ersetzen
-  → PublicationVersionService::capture [Snapshot, Hash, History]
-  → publication_checkpoint_events / Undo-Grenze
-  → PublicationMediaCleanupService::drain [nach Commit]
-```
-
-Die konkreten Verzweigungen und Belegstellen stehen in [Publication](publication.md) und [Exhibition Map](exhibition-map.md).
-
-## 6. Bereits nachgewiesene Dokumentationsabweichungen
-
-| Aussage in Altdokumenten | Tatsächlicher Gegenbeleg | Bearbeitung |
-| --- | --- | --- |
-| Skip Home als vierter aktiver Home-Inhaltsmodus | `HomeTemplate::options()` bietet Artwork, Under Construction, Custom; Skip Home ist aktuelle Routingkonfiguration in `HomeRoutingSettingsService` | `README.md`, `ARCHITECTURE.md`, `DATA-MODEL.md` korrigieren |
-| `CvEntry` als aktive CV-Persistenz | retire-Migration und aktueller Custom-Page-Aufbau | historisches Modell getrennt dokumentieren |
-| „Referenzierte Medien können nicht gelöscht werden“ als pauschale Aussage | `MediaAssetEditorialService::delete` kann referenzierte Einträge bewusst lösen und Auswirkungen auditieren | Lösch-/Reclamation-Vertrag präzisieren |
-| Pro `AdminNotifier::notification` stets nur ein Datensatz | Bei mehreren aufgezeichneten Activity-Meldungen ruft die Implementierung `recordAndSurface` mehrfach auf | Kardinalität korrekt und mit Ausnahmebedingungen dokumentieren |
-
-## Reproduzierbarer Typindex
-
-Das zugehörige **generierende Programm** steht unter `scripts/generate-architecture-inventory.php` und nutzt `token_get_all` statt eines regulären Ausdrucks über Kommentare und Zeichenketten. Ergebnis nach lokalem `--write`: `docs/architecture/generated/php-symbols.json`, mit konkreten FQCNs, Typkategorien, Zeilen, Dateipfaden, syntaktischen Imports und einer vollständigen PHP-Migrationsdateiliste. Ein vorhandenes Ergebnis lässt sich über `--check` vergleichen.
-
-**Status:** Generator ist implementiert und mit einem minimalen Beispiel geprüft. Das erzeugte Inventar aus dem vollständigen Projekt ist noch auszuführen und zu überprüfen; es wäre falsch, bereits generierte Vollständigkeit zu behaupten.
-
-## Statische Beziehungskanten
-
-`scripts/generate-architecture-relations.php` liest die Token-Struktur zu den mit dem ersten Generator erfassten Dateien und verzeichnet nachweisbare Vererbungs-/Interface-/Trait-, Konstruktor-, Eloquent-Relation- und explizite Service-Locator-Beziehungen. Die Verweise werden nur auf bekannte Projekt-Typen normalisiert. Syntaktische Imports gelten **nicht** automatisch als Laufzeitabhängigkeit. Multitypdateien und dynamische Ziele werden nicht stillschweigend erfunden, sondern als Abdeckungslücke behandelt.
-
-Die generierte Modul-Mermaid-Grafik zählt solche Kanten, **nicht** echte Aufrufhäufigkeiten. Das Datenbankschema muss unabhängig davon aus einem sauber migrierten PostgreSQL-Katalog abgeleitet werden.
-
-## Fachliche Lebenszyklen
-
-Die [fünf quellverankerten Zustandsmodelle](lifecycles.md) enthalten 35 kuratierte Übergänge und unterscheiden persistierte Zustände von zeitabhängigen Public-Prädikaten. Die maschinenlesbare Eingabe ist [lifecycles.json](lifecycles.json), der Generator liegt unter `scripts/generate-architecture-lifecycles.php`. Das ist ein erster Ausschnitt.
-
-## Schemahistorie und physische Datenbank
-
-Die [Schema-Evolution](schema-evolution.md) erfasst nachgeprüfte Migrations-Etappen und verwechselt `publication_version_rows` nicht mit einer aktuellen physischen Tabelle; seit dem Shared-History-Payload-Refactor ist es eine SQL-View mit Triggern. Ein tatsächlicher `pg_catalog`-Export bleibt offen.
-
-## Überprüfte Service-Aufrufstellen
-
-[21 direkte Methodenaufrufe](admin-publication-calls.md) in der Admin-/Publication-Achse sind mit Klasse, Methode, Dateipfad, exakter Zeile und Textanker modelliert. Die zugehörige [JSON-Quelle](admin-publication-calls.json) und das [Mermaid-Diagramm](generated/admin-publication-calls.mmd) sind ein überprüfter Querschnitt, **kein vollständiger Laufzeitaufrufgraph**.
-
-## Vollständige Anwendungs-PHP-Klassen und Imports
-
-Der [Quellenkatalog](php-source-audit.md) trennt nun das native Ergebnis auf `docs@8c9bd0a0` (**249 Typen: 218 Klassen, 24 Traits, 7 Enums; 896 interne Imports; 675 statische Beziehungen**) vom historischen 248/900-Importaudit. Die [Symbole](generated/php-symbols.json), [Beziehungen](generated/php-relationships.json) und [Modulbeziehungen](generated/module-relationships.mmd) sind nativ erzeugt und geprüft; der alte [Importmodulgraph](generated/app-module-imports.mmd) bleibt historische Referenz.
-
-## 7. Nacharbeit, ohne Scheingenauigkeit
-
-- Der native Symbol-/Strukturgraph ist erzeugt und geprüft; vollständige dynamische Verwendungsauflösung bleibt außerhalb seiner dokumentierten Syntaxgrenzen.
-- Tatsächliches DB-Schema aus einer isoliert migrierten PostgreSQL-Datenbank, einschließlich `public`/`committed`, Constraints und SQL-Views.
-- Eloquent-Relationen, Polymorphie, JSON-Strukturen, Domain-Enums und sämtliche Zustandsübergänge.
-- Filament-Resource-/Action-Register, Livewire-Events, Blade-/JS-Komponentengraph und externe Aufrufe.
-- Abdeckungsprüfung: jede erkannte Einheit einem Architekturmodell oder ausdrücklich begründeten Ausschluss zuordnen.
-
-Diese Lücken bleiben offen markiert, bis der jeweilige Extraktor und seine Ergebnisse geprüft sind. **Ein inventarisierter Dateiname ist noch kein geprüftes Laufzeitverhalten.**
+A named class, import, route declaration, SQL migration or authored test is not a verified runtime behavior. The generator and physical database gates remain separate. The operator's native source checks above are recorded separately from the later physical catalog review and focused application qualification; diagram rendering remains separate. No database or CI execution by this Docs pass.

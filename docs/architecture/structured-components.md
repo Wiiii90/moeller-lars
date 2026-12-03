@@ -1,163 +1,234 @@
-# Strukturierte Content-Daten: Custom Pages, Home, Contact
+# Structured editorial components — Custom Pages and embedded child Pages
 
-**Aktueller Quellvergleich:** `dev@81c12c836fdce03a478866ec3d147ebc818b24a6` für Custom-Page-Image-Children, List/Contact, Repeater-Ordnung, Adoption und den Public-Float-Renderer. Der [maschinenlesbare Typkatalog](structured-components.json) ist weiterhin ein **eingefrorener älterer Quellstand `a71ec7d1b28d09cec1399998239b09bdaefdea11`**. Er enthält die neuen Felder `context` und `contact.title` noch nicht; ohne vollständigen Regenerierungslauf darf seine Quellreferenz nicht umetikettiert werden. Er ist kein ausführbarer JSON-Schema-Validator.
+**Current source boundary:** Integrated application `dev@430bcd9746a253ce75b577a668c4508b81aed6f8`. The selected class, value and sequence diagrams and interface/test contracts below describe source behavior, not a fresh execution of integrated Dev. The curated [structured component inventory](structured-components.json) lists the current normalized field shapes and restrictions; it is not an executable JSON Schema or physical database catalog. The retired six-type/HomePresentation inventory remains in Git history, not a parallel current model.
 
-Ein klassisches Eloquent- oder SQL-ERD bildet diese Zusammenhänge nicht ab: `CustomPageSetting.blocks` und `HomePresentationSetting.configuration` enthalten **geordnete, geschachtelte JSON-Daten**. Medienreferenzen sind IDs im Payload, nicht automatisch Datenbank-Fremdschlüssel. Die genauen SQL-Spaltentypen und Constraints bleiben Aufgabe des gesonderten PostgreSQL-Katalogexports.
+## Ownership and identity
 
-## Struktur- und Verantwortungsgraph
+The active structured editor is [`CustomPageSetting`](../../app/Models/CustomPageSetting.php). Its `blocks` property is **one ordered flat JSON component document**, validated and normalized by that model when persisted. Every component has its own stable `id` and `published` value; a missing historical publication flag means true. A Layout component owns stable **area IDs** and an area configuration; another component belongs to that Layout by a `layout_area_id` referencing one of those areas. At read/render time [`layoutProjection()`](../../app/Models/CustomPageSetting.php) projects the resulting areas and component children. This is not a second independently stored component tree. Positions are editorial, not identities.
+
+Complete Gallery, Hero Artworks, Blog or Exhibitions components are different: they own **real `SiteSection` child Pages**, referenced by `page_id` and checked against the owning Custom Page and the exact native Page/template type. [`CustomPageComponentPageService`](../../app/Domain/Content/CustomPageComponentPageService.php) uses the existing Gallery/Journal/Hero factories, native Page order service, publication and deletion guards. The Admin sidebar renders those real children with dashed connector strokes; the **Name cell only** links to the child's full canonical editor. No table-local module editor, duplicate mini-settings dialog or second Gallery/Journal persistence owner exists. The ordinary public Page hierarchy still supports one child level. **Component-owned editor Pages are an explicit exception to that public nesting model:** a nested Custom Page may hold its real Gallery/Hero/Journal editor children even when this produces another level in the **Admin sidebar**. `SiteSectionOrderService::attachComponentPage()` is the dedicated creation-time attachment path; `SiteSection::componentOwnerId()` derives ownership from the existing `page_id` references, not a second database flag. Ordinary Pages moves/edits exclude these owned children, and `PublicNavigationService` filters them out of the public menu. This does not authorize ordinary third-level submenus.
+
+## Application class structure
+
+The selected UML class view describes actual application classes and their responsibilities at `dev@430bcd97`. It is not the physical SQL entity-relationship model. Association multiplicities below describe the application's usable object/relationship contract: a Page may have no parent or one parent and may have children, and a Page may have one Custom Page settings record when appropriate. The valid Custom Page editor requires its settings. Historical/missing records and actual database uniqueness, optionality and cascades must be assessed separately in [Schema evolution](schema-evolution.md#physical-schema-and-er-qualification). No fictional subclasses named GalleryPage, LayoutComponent or BlogPage are needed: the Page is a typed SiteSection and component values are JSON records.
 
 ```mermaid
-flowchart TD
-    Page["CustomPageSetting.blocks[]"] --> Block["Component: published, type"]
-    Home["HomePresentationSetting.configuration"] --> Construction["under_construction.components[]"]
-    Home --> Custom["custom.components[]"]
-    Home --> Hero["artwork: Hero-Optionen"]
-    Construction --> Block
-    Custom --> Block
-    Block --> Image["image: media_asset_id, decorative, scale, alignment?, children?"]
-    Image -->|"nur decorative"| ImageChildren["ordered image.children[]"]
-    ImageChildren --> ProseText["text: title/body"]
-    ImageChildren --> ProseList["list: items[] (ohne zweites image)"]
-    ImageChildren --> ProseDivider["divider: variant"]
-    ImageChildren --> ProseContact["contact: email/social (ohne form)"]
-    ImageChildren --> ProseLegal["legal_disclaimer (max einmal pro Page)"]
-    Block --> Text["text: title/body"]
-    Block --> List["list: items[] + media_asset_id"]
-    List --> Entry["List item: published, title, context, body"]
-    Block --> Divider["divider: variant"]
-    Block --> Contact["contact: title, children[]"]
-    Contact --> Email["public_email"]
-    Contact --> Social["social_links"]
-    Contact --> Form["contact_form"]
-    Block --> Legal["legal_disclaimer"]
-    Image -. "JSON reference" .-> Media["MediaAsset"]
-    List -. "JSON reference" .-> Media
+classDiagram
+  direction TB
+  class SiteSection {
+    +nodeType() SiteSectionType
+    +isHome() bool
+    +canContainSitePages() bool
+    +parent() BelongsTo
+    +children() HasMany
+    +customPageSetting() HasOne
+    +componentOwnerId() nullable_int
+  }
+  class SiteSectionType {
+    <<enumeration>>
+    Gallery
+    Journal
+    CustomPage
+    NavigationNode
+  }
+  class CustomPageSetting {
+    +siteSection() BelongsTo
+    +components() array
+    +componentPageIds() array
+    +componentIndex(id) nullable_int
+    +normalizedBlocks() array
+    +assertEditableComponents() void
+    +visibleComponents(blocks, editorDraftIndex) Generator
+    +assertReadyForPublic() void
+    +layoutProjection(blocks) array
+  }
+  class CustomPageEditorialService {
+    +addBlock(settings, block, placement) bool
+    +updateBlock(settings, index, expectedType, block, expectedBlock, placement) bool
+    +placeLayoutComponent(settings, componentId, position, destination) bool
+    +deleteBlocks(settings, targets) bool
+  }
+  class CustomPageComponentPageService {
+    +create(owner, type, name) SiteSection
+    +resolve(owner, block, required) nullable_SiteSection
+    +rename(owner, block) void
+    +synchronize(owner, block) void
+    +delete(owner, block) void
+  }
+  class SiteSectionOrderService {
+    +moveTo(section, parentSectionId, position) bool
+    +attachComponentPage(section, owner) bool
+  }
+  class CustomPageEmbeddedContent {
+    +assertValid(block, public, owner) nullable_SiteSection
+    +presentation(block, owner) nullable_array
+    +presentations(blocks, editorDraftIndex, owner) array
+  }
+  SiteSection "0..1" -- "0..*" SiteSection : parent / children
+  SiteSection "1" -- "0..1" CustomPageSetting : settings
+  SiteSection ..> SiteSectionType : typed identity
+  CustomPageEditorialService ..> CustomPageSetting : lock and persist
+  CustomPageEditorialService ..> CustomPageComponentPageService : native child lifecycle
+  CustomPageComponentPageService ..> SiteSection : resolve typed child
+  CustomPageComponentPageService ..> SiteSectionOrderService : attach new editor
+  SiteSectionOrderService ..> SiteSection : locked placement
+  CustomPageEmbeddedContent ..> CustomPageComponentPageService : validate and resolve
+  CustomPageEmbeddedContent ..> CustomPageSetting : visibility projection
 ```
 
-**Kanonischer Owner:** [`CustomPageSetting`](../../app/Models/CustomPageSetting.php) normalisiert und validiert `blocks` beim Speichern; `assertReadyForPublic()` zieht strengere Medienvoraussetzungen nach. [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php) besitzt die strukturierten Admin-Mutationen. [`HomePresentationEditorialService`](../../app/Domain/Content/HomePresentationEditorialService.php) verwendet für Under Construction und Custom **denselben Komponentenvalidator** über `CustomPageSetting::assertEditableComponents()`. Kein paralleles Home-Typsystem.
+Signatures are selected and abbreviated for readability; the linked PHP classes remain the exact interface authorities. Association lines are application relationships, dashed arrows are observed service dependencies, not inheritance or SQL foreign keys.
 
-## Sechs persistierte Komponententypen
+### Component document structure
 
-Die folgenden Werte entsprechen `CustomPageSetting::COMPONENT_TYPES`:
+The separate value-structure diagram explains composition in the ordered JSON document. The `record` nodes are conceptual data shapes, not PHP classes or SQL tables. Each component is held exactly once in the flat list. Layout areas are contained in Layout records; the optional placement reference selects one area without physically nesting the component record inside that area. The embedded Page remains a real independent SiteSection identity, not a component record nested in JSON.
 
-| Typ | Normalisierte Felder | Wichtige Regeln |
-| --- | --- | --- |
-| `image` | `type, published, media_asset_id, image_decorative, image_scale_percent?, image_alignment?, children?` | Größe 25–200 % (100 % implizit), Ausrichtung `left|right` (`left` implizit und nicht gespeichert); unabhängig von `image_decorative`. `children` nur bei dekorativen Images als eine Ebene unterstützter Komponenten; öffentlich verfügbarer MediaAsset und ALT-Text bei nichtdekorativen Bildern |
-| `text` | `type, published, title, body` | Titel höchstens 160 Zeichen, Body über kanonische Rich-Text-Validierung |
-| `list` | `type, published, title, media_asset_id, items` | Titel höchstens 160 Zeichen; Liste geordneter Untereinträge; optionale Bildreferenz |
-| `divider` | `type, published, variant` | `thin`, `subtle`, `strong` oder `dotted`, Default `thin` (siehe [DividerVariant](../../app/Domain/Content/DividerVariant.php)) |
-| `contact` | `type, published, title, children` | Optionale Überschrift bis 160 Zeichen; geordnete Untertypen, jeder höchstens einmal |
-| `legal_disclaimer` | `type, published` | Maximal einmal pro Custom-Page-Komponentenfolge **inklusive zulässiger Image-Children** |
+```mermaid
+classDiagram
+  direction TB
+  class CustomPageSetting
+  class ComponentRecord {
+    <<record>>
+    id
+    type
+    published
+    layout_area_id
+  }
+  class LayoutAreaRecord {
+    <<record>>
+    id
+    border
+  }
+  class SiteSection
+  class MediaAsset
+  class ContactOptionRecord {
+    <<record>>
+    type
+    published
+  }
+  CustomPageSetting "1" *-- "0..*" ComponentRecord : ordered blocks
+  ComponentRecord "1" *-- "0..*" LayoutAreaRecord : areas if Layout
+  ComponentRecord "0..*" --> "0..1" LayoutAreaRecord : layout_area_id
+  ComponentRecord "0..*" --> "0..1" SiteSection : page_id if embedded
+  ComponentRecord "0..*" --> "0..1" MediaAsset : media_asset_id if media
+  ComponentRecord "1" *-- "0..3" ContactOptionRecord : children if Contact
+```
 
-`published` ist bei allen Komponenten und Untereinträgen separat. Fehlt das Flag, werten die jeweiligen PHP-Methoden es standardmäßig als `true`. Es handelt sich **nicht** um den Veröffentlichungszustand der Seite oder den globalen LIVE-Commit.
+These are bounds of the JSON shape, not database constraints or permission to share one embedded editor among components. Layout has a nonempty validated area grid; complete embedded types require their own matching real child except retained unavailable legacy references allowed only for cleanup. Media types require the appropriate asset/preview for publication. The type-specific rules below constrain the optional fields.
 
-### Image size: optionales Persistenzfeld
+## Current component types
 
-`CustomPageSetting::DEFAULT_IMAGE_SCALE_PERCENT = 100`, `MIN = 25`,
-`MAX = 200`. Der **Custom-Page-Image-Editor** bietet den ganzzahligen
-Prozentwert mit 1-%-Schritten. `normalizedImageScale()` speichert
-`image_scale_percent` nur, wenn der gültige Wert **nicht 100** ist:
-Ein historisches Image ohne Feld bleibt bei unveränderter Editor-Eingabe
-ein **No-op**, statt unnötig JSON- und Audit-Diffs zu erzeugen.
-`imageScalePercent()` liefert für fehlende oder historisch ungültige
-Werte einen sicheren Layout-Fallback von 100 %. Ausdrücklich gesetzte
-ungültige neue Werte werden beim Speichern abgelehnt, nicht still
-korrigiert. In
-[`component-sequence.blade.php`](../../resources/views/pages/partials/component-sequence.blade.php)
-skaliert der Prozentsatz die etablierten Breiten von 28 rem bzw.
-20 rem im Narrow-Layout, jeweils durch `min(100%, ...)` auf den
-Elterncontainer begrenzt. Der Bildinhalt selbst erhält kein Zoom,
-kein zweites Media-Asset und keine neue Upload-Pipeline.
+`CustomPageSetting::COMPONENT_TYPES` is the authoritative current allowlist. It contains **eleven** values; do not describe the retired six-type Image-child/List/Divider model as current.
 
-Diese Feldoption ist am geprüften Stand explizit **im Custom-Page-Dialog**
-vorhanden. Der gemeinsame Public-Komponentenrenderer kann den
-Wert auch bei Home lesen; daraus folgt aber **nicht**, dass bereits
-eine entsprechende Home-Edit-Kontrolle eingebaut wurde. Der
-[Featuretest](https://github.com/Wiiii90/moeller-lars/blob/81c12c836fdce03a478866ec3d147ebc818b24a6/tests/Feature/Admin/SitePages/CustomPageWorkspaceTest.php)
-prüft laut Quelltext Default, explizite 150 %, Rückkehr zum impliziten
-100-%-Zustand und No-op; dieser Test wurde hier nicht ausgeführt.
-
-### Image alignment: getrennt vom dekorativen Verhalten (seit `dev@ebbf6e1d`)
-
-[`CustomPageSetting::imageAlignment()`](../../app/Models/CustomPageSetting.php) liest `image_alignment=right` oder verwendet das historische implizite `left`. `normalizedBlocks()` und [`CustomPageWorkspaceSecondaryForms::imageAlignmentPayload()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceSecondaryForms.php) persistieren **nur Right** und validieren `left|right`; im [Image-Edit-Schema](../../app/Filament/Pages/Concerns/CustomPageWorkspaceForms.php) ist dies eine eigene Select-Einstellung, **unabhängig von Decorative Image**. [Public Blade](../../resources/views/pages/partials/component-sequence.blade.php) setzt den Alignment-Klassennamen; [`custom-pages.css`](../../resources/css/custom-pages.css) richtet Standalone-Images durch Auto-Margin rechts aus, dekorative Images mit Children hingegen durch links-/rechtsseitigen **Float**. Ein Bild ohne Children erzeugt weiterhin keinen Child-Wrapper. No-op bei historischem Left/neu gewähltem Left ist eine Persistenzregel aus dem Source, kein ausgeführter Featuretest.
-
-### Zusätzliche geordnete Ebene: `image.children[]` (seit `dev@81c12c83`)
-
-Die öffentliche **Top-Level-Komponentenliste bleibt geordnet und flach**. Ein **dekoratives** Image kann jedoch optional die zweite geordnete JSON-Ebene `children[]` besitzen. Das ist eine echte Ownership-Beziehung, nicht eine CSS-Nachbarschaftsheuristik oder ein generischer Baum beliebiger Tiefe. [`CustomPageSetting::normalizedImageChildren()`](../../app/Models/CustomPageSetting.php) übergibt deren Werte erneut an `normalizedBlocks()`; [`validateBlocks()`](../../app/Models/CustomPageSetting.php) verbietet Kinder unter nichtdekorativen Images, unsupported Child-Typen, ineinander verschachtelte Images und tiefere Children, List mit eigenem `media_asset_id`, aktive Contact Forms sowie die Wiederholung von Legal Disclaimer über die **gesamte** Page. Children besitzen jeweils eigenes `published`-Flag und die gewöhnlichen `text`-/`list`-/`divider`-/`contact`-Normalisierer. Fehlende `children`-Keys werden nicht künstlich als leere Listen persistiert; vorhandene Reihenfolgen müssen echte JSON-Listen ergeben.
-
-| Kindtyp | Vererbte Datenstruktur | Abweichender Kontext |
-| --- | --- | --- |
-| `text` | `published, title?, body?` | Überschrift/Rich-Text, einschließlich bereits vorhandener kanonischer Storage-Media-Markdownreferenzen; **kein** zweites `image`-Element |
-| `list` | `published, title?, items[]` | Liste ohne eigene Bildreferenz; Entry/Context/Published/Details bleiben erhalten, eingebettete Alt-Media-Referenzen in Details sind separat zu berücksichtigen |
-| `divider` | `published, variant` | Auch neben einem Image erlaubt; zentrale Varianten `thin`, `subtle`, `strong`, `dotted`; in der öffentlichen Darstellung mit `flow-root`, damit die Regel nicht unter einen Float läuft |
-| `contact` | `published, title?, children[]` | Erlaubt Public Email und Social Links als Details, **keine** publizierte Contact Form |
-| `legal_disclaimer` | `published` | Allgemeiner General-Legal-Text; maximal einmal über Top-Level und Image-Children |
-
-**Editor-Projektion (aktuell `dev@4efcfba3`):** Ein dekoratives Image besitzt die geordnete persistierte JSON-Liste `children[]`, **nicht mehr** einen Child-Repeater im Image-Edit-Dialog. [`CustomPageWorkspacePresentationHelpers::imageChildSummaries()`](../../app/Filament/Pages/Concerns/CustomPageWorkspacePresentationHelpers.php) liefert pro Kind `image_index`, `index`, `position`, `type/type_label`, `content{primary,secondary,meta}`, `published`, Move-Flags, `editable` und einen positionsbasierten `target`. Die [neue gemeinsame Zeilen-View](../../resources/views/filament/pages/partials/custom-page-component-row.blade.php) rendert Parent und Child über dieselben sechs Spalten und bindet Child-Edit/Publish/Move/Delete/Type-Change an die existierenden Filament-/Livewire-Action-Owner. [`custom-page-workspace-sequence.blade.php`](../../resources/views/filament/pages/partials/custom-page-workspace-sequence.blade.php) bindet sie für beide Hierarchieebenen ein; der zwischenzeitlich unvollständige alte `child['title']/['meta']`-Renderer wurde in `dev@8982c562` ersetzt. `DecorativeImageChildren.php` ist **gelöscht** und darf nicht als aktiver UI-Owner genannt werden.
-
-**Eigenständige Child-Mutationen:** [`CustomPageWorkspaceComponentActions`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) stellt `editImageChildAction`, `setImageChildPublished`, `moveImageChildSibling`, `deleteImageChildAction` und `changeImageChildTypeAction`. [`CustomPageEditorialService`](../../app/Domain/Content/CustomPageEditorialService.php) führt `updateImageChild`, `deleteImageChild`, `moveImageChildByDirection`, `convertImageChild` unter Row-Lock und DB-Transaktion aus; `editImageChildAction` verwendet dasselbe Component-Editor-Schema wie Top-Level und kombiniert bei Bedarf Content-Save plus Unnest/Reparent in einer **äußeren** Transaktion. Image Edit sichert beim Fehlen von `image_children` im Form-Payload die vorhandenen Children, ändert sie aber nicht direkt. Der alte `adopt_component_index`-Formzweig ist entfernt; vorhandene `updateImageAndNest`-Domainsemantik nicht automatisch als neuen UI-Weg deuten.
-
-**Noch offene Quellgrenzen (Quellabgleich bis `dev@57eafe78`):** Die `imageChildTarget`-Validierung kontrolliert `imageIndex/childIndex/type`, nicht eine dauerhafte Child-ID/Revision; parallel vertauschte gleichartige Children bleiben Stale-Target-Risiko. **Die frühere Parent-only-Selection-Aussage ist überholt:** [`selectedComponentTargetData()`](../../app/Filament/Pages/Concerns/CustomPageWorkspaceTargetHelpers.php) parst auch `imageIndex.childIndex:type`, und `moveSelected()` verarbeitet Children vor Root-Parents. Bulk Delete besitzt eine äußere Transaktion. Die weiterhin offenen Failure-/Audit-/No-op-/Concurrency-Fälle gehören zum [einzigen UI-Detail-Owner](ui-surfaces.md#custom-page-image-children-komponentenaktionen-und-selektionsgrenze); der Quellpfad ist **nicht** browser-/DB-getestet.
-
-**Native Hierarchie-Placement (Stand `dev@a316e59b`):** `CustomPageWorkspaceComponentActions::sortComponent()/sortImageChild()` führen nun über `placeSortedComponent()` zur einzigen Domainmethode [`CustomPageEditorialService::placeComponent()`](../../app/Domain/Content/CustomPageEditorialService.php). Die ursprünglichen JS-Drop-Marker und `admin-hierarchy-drag.js` sind entfernt. `placeComponent` akzeptiert `root` oder dekorativen Imageindex als Target-Gruppe, verarbeitet root/Child-Locators unter Settings-Row-Lock und setzt JSON nach Validierung in einer Transaktion. Andere explizite Move-/Unnest-/Edit-Methoden existieren weiterhin als UI-Alternativen. [Native Sort-Trace](ui-surfaces.md#native-hierarchie-placement-pages-und-custom-pages). Der neue Domain-Guard verbietet `parent === sourceIndex` explizit; gleichartige Index/Typ-Target-Races bleiben ohne erwartete Revision offen.
-
-[CustomPageEditorialService](../../app/Domain/Content/CustomPageEditorialService.php) hält die JSON-Mutation mit Row-Lock in DB-Transaktionen: `nestBlock(sourceIndex,type,imageIndex)` verschiebt erlaubte Top-Level-Prose in ein dekoratives Image; `unnestImageChild(imageIndex,childIndex)` stellt ein Child **hinter** dem Image auf Page-Ebene; `moveImageChild(fromImage,childIndex,toImage)` verschiebt den tatsächlichen Child-Payload zwischen zwei dekorativen Images; `sortImageChild(imageIndex,childIndex,position)` ändert ausschließlich die Child-Sibling-Reihenfolge. Ein Umzug zum **gleichen** Image ist No-op; ungültige Ziele führen zur ValidationException, nicht zu einer stillen Kopie. `updateAndNestBlock(settings,sourceIndex,type,updated,imageIndex)` kombiniert **erst** `updateBlock`, **dann** `nestBlock` unter einer äußeren DB-Transaktion; eine fehlschlagende zweite Operation muss die erste Persistenz samt Audit im DB-Transaktionskontext zurückrollen. Dass beide Mutationsmethoden gesonderte Audit-Vorgänge auslösen können, ist bei Notification-/Receipt-Kardinalität zu prüfen, nicht als garantiert genau eine Activity zu behaupten.
-
-Der gemeinsame [`HierarchyParentField`](../../app/Filament/Support/HierarchyParentField.php) erscheint in Custom-Page-Edit als `parent_image_index` vor Text/List/Contact-Daten **nur** für nestbare Kombinationen (List ohne eigenes MediaAsset, Contact ohne aktive Form, passender Typ); alte Angaben wie `move_into_image` sind nicht der aktuelle Formvertrag. Der Parent-Select `Page level` ist in dieser **Top-Level-Edit-Aktion** ein Nullwert/kein neuer Nest-Wunsch; Child-Unnesting ist über den nativen Root-Gruppen-Drop oder die Parentwahl im eigenen Child-Edit möglich; einen besonderen `Move out`-Button gibt es im aktuellen Child-Row-Design nicht. Die editierte List enthält weiterhin `Entry / Context / Published / Details`.
-
-**Offener Source-Negativpfad:** Auch die neuen Image-Child-Edit-/Delete-/Move-Actions verwenden absolute JSON-Indizes (`imageIndex/childIndex`) und den gespeicherten Typ statt einer stabilen Komponentenidentität. Ein konkurrierendes Umordnen zweier gleichartiger Top-Level-Blocks oder Image-Children kann bei späterem Action-Save/Child-Drop ein veraltetes Ziel referenzieren; der Row-Lock allein ersetzt keine erwartete Revision. Kanonische Regression: zwei gleichartige Texte/Listen, Edit in Fenster A offen, Reorder/Nest/Move in B, dann Save/Drop in A; Ergebnis muss A betreffen oder eine sichtbare Konfliktvalidierung auslösen, keinesfalls Daten von B überschreiben. Der frühere JS-Gesture-Test wurde zusammen mit dem nicht mehr vorhandenen Drag-Controller entfernt; die aktuellen PHP-/Livewire-Quellen für native Cross-Group-Sortierung sind **nur quellengeprüft**, hier nicht ausgeführt. **Normativer UI-Owner:** [Admin Table Contract](../admin/tables.md#component-sequences).
-
-**Öffentliche Darstellung:** [`component-sequence.blade.php`](../../resources/views/pages/partials/component-sequence.blade.php) ruft für `image.children` dieselbe View **einmal eingebettet** auf, mit Prefix für eindeutige Heading-IDs und ohne zusätzliches `aria-label`. Image und Children teilen die Containerklasse `custom-page__image-group`, das Figure wird gefloatet; Text fließt nativ erst neben und dann unter dem Bild. Ein nächster **Top-Level**-Contact-Block samt Form beginnt danach im normalen vollen Fluss. Ein reguläres Image ohne Children absorbiert keine Geschwister; es findet kein automatischer Typwechsel oder zweiter Gallery-Renderer statt. Die normative UI-/Responsive-Regel steht ausschließlich im [Public-Vertrag](../public/site.md#custom-pages-cv-and-contact).
-
-**Neu entdeckte Referenzlücke:** Die öffentliche Teilvalidierung steigt für Rich Text in published Children hinab; [`RichTextMediaReference::idsFromCustomPageBlocks()`](../../app/Domain/Content/RichTextMediaReference.php), [`MediaReferenceQuery`](../../app/Domain/Media/MediaReferenceQuery.php) und [`PublicMedia::publishedCustomPageReferencesAsset()`](../../app/Domain/Media/PublicMedia.php) lesen dagegen bisher **keine rekursiven Children-Medienreferenzen**. Dadurch können ausschließlich dort verwendete `media:<id>`-Bilder zugleich für Storage als unreferenziert und für PublicMedia als nicht veröffentlicht gelten. [Sicherheits-/Mediennegativefälle](public-security-privacy-boundaries.md#5-publicmedia-berechtigung-bei-verschachtelten-referenzen) dokumentieren die Testmatrix; **kein ausgeführter Runtime-/DB-Test**. Der Fix gehört auf `dev`, nicht als redundanter Reader auf `docs`.
-
-### Ebene 2: `list.items[]`
-
-`CustomPageSetting::normalizeListItems()` persistiert pro List-Eintrag die Felder **`published, title, context, body`**. Der Titel ist erforderlich und auf 240 Zeichen begrenzt; `context` ist optionaler Freitext mit maximal **600 Zeichen**, etwa für Jahr, Organisation oder andere Angaben. `body` bleibt der kanonische Rich-Text-Inhalt. Der gemeinsame [`ComponentListEditor`](../../app/Filament/Support/ComponentListEditor.php) für Home und Custom Page zeigt **Entry, Context, Published und Details**. Der Details-Editor hat keine Embedded-Media-Einfügeaktion (`allowEmbeddedMedia: false`); die getrennte Modelvalidierung älterer Rich-Text-Daten bleibt weiterhin maßgeblich. Im [Public-Renderer](../../resources/views/pages/partials/component-sequence.blade.php) nutzt jeder List-Record eine eigene `.custom-page__list-line`: Title und optionaler Context sind zwei Zellen eines lokalen Grids, auch innerhalb des umflossenen Child-Textes dekorativer Bilder. Diese Zeilengestaltung ersetzt nicht den nativen Float der Image-Gruppe; [Public-Vertrag](../public/site.md#custom-pages-cv-and-contact).
-
-**Legacy-Eingabedaten:** `listItemContext()` bevorzugt einen gesetzten nichtleeren `context`; andernfalls kombiniert es vorhandene `date`, `meta` und `location`-Werte mit ` · `. `listItemDetails()` hängt einen optionalen gültigen HTTP(S)-`url`-Wert als Markdown-Link **More information** an den bestehenden Body an. Die nachfolgende Normalisierung schreibt ausschließlich die vier neuen Felder und entfernt die separaten alten Schlüssel. Auch `HomePresentation` projiziert bestehende Einträge beim Öffnen des gemeinsamen Editors über diese beiden Methoden. Das ist **Quellbeleg für eine Kompatibilitätsprojektion**, kein tatsächlich ausgeführter historischer Datenmigrations- oder Undo-Test.
-
-### Ebene 2: `contact.children[]`
-
-| Untertyp | Felder | Datenquelle / Bedingung |
-| --- | --- | --- |
-| `public_email` | `type, published` | General Settings enthalten die tatsächlich angezeigte Adresse |
-| `social_links` | `type, published, social_platforms[]` | Auswahl erlaubter Plattformen; Rendering filtert bereits konfigurierte Social-Links |
-| `contact_form` | `type, published, form_state, status_text` | `enabled` oder `under_construction`; letzterer Zustand braucht Statustext bis 500 Zeichen |
-
-Die Normalisierung dedupliziert Contact-Kinder anhand ihres Typs. [`contact.blade.php`](../../resources/views/components/contact.blade.php) blendet ihre nicht publizierten Einträge außerhalb der Preview aus.
-
-**Custom Page UI:** Contact ist **eine einzige Parent-Tabellenzeile**. Im Parent-Create-/Edit-Dialog werden die optionale Heading (Default-Anzeige `Contact`) sowie Public Email, Social Media Links und Contact Form einschließlich Plattformwahl, Formdarstellung und Statustext bearbeitet. Neue Komponenten starten mit drei aktivierten Optionen. Die bisherigen Child-Mutation-Traits und Child-Zeilen sind auf Custom Page entfernt; die JSON-Kinder bleiben aber persistierte Untertypen. `CustomPageWorkspaceSecondaryForms::contactComponentPayload()` bewahrt bereits verfasste Social-Plattformen, Formmodus und Statustext, auch wenn ihr jeweiliges Toggle die Eingabe vorübergehend ausblendet. `contact.blade.php` rendert die optionale Überschrift. **Home** hat derzeit weiterhin eine eigene Contact-Child-Tabellenprojektion mit eigenen Targets; die gleiche JSON-Domain erzwingt keine identische Editor-UI.
-
-
-## Home: drei verschiedene Ebenen
-
-1. **Inhaltstemplate:** [`HomeTemplate::options()`](../../app/Domain/Content/HomeTemplate.php) bietet `artwork`, `under_construction`, `custom`. Der Enum-Rest `skip_home` ist historische Kompatibilität, **keine vierte auswählbare Inhaltsart**.
-2. **Moduskonfiguration:** `artwork` enthält unter anderem `hero_mode` (`automatic`, `fixed`, `random`), `pool_rule` (`newest`, `year`), feste Artwork-ID, Kandidatenliste und Anzeigeoptionen. Fixed/Year/Random besitzen eigene Eligibility-Guards. `under_construction` hat `public_site_gate` und `components[]`; `custom` enthält `components[]`. Beide Component-Arrays nutzen die oben beschriebenen sechs Typen.
-3. **Routingzustand:** `skip_home` (Bool) und `skip_target_section_id` (optionale SiteSection) sind eigene Spalten bzw. Verantwortlichkeiten des [HomeRoutingSettingsService](../../app/Domain/Content/HomeRoutingSettingsService.php). Inhalt bleibt dabei gespeichert.
-
-**Editor-Mapping:** Die Home-Bearbeitungsarten `heading` und `rich_text` sind **beide** als `type = text` serialisiert: einmal Titel, einmal Body. Sie dürfen nicht als zusätzliche gespeicherte Component-Typen oder SQL-Tabellen erscheinen.
-
-## Tatsächliche Reihenfolge: Kandidat, Normalisierung und öffentliche Readiness
-
-Die drei ähnlich benannten Prüfungen haben **unterschiedliche Eingangssemantik**:
-
-| Aufruf | Prüfreihenfolge und Reichweite |
+| Type | Current persisted data and boundaries |
 | --- | --- |
-| `CustomPageSetting::saving` (Eloquent-Modell) | Setzt `blocks = normalizedBlocks()` **vor** `validateBlocks(requirePublicMedia: false)`. Validiert damit im Modell-Hook den **normalisierten** Zustand, nicht jede einzelne Roh-Eingabeform |
-| `CustomPageSetting::assertEditableComponents()` | Prüft `validateBlocks(false)` unmittelbar gegen den gerade gesetzten `blocks`-Wert; [HomePresentationEditorialService::validateComponents()](../../app/Domain/Content/HomePresentationEditorialService.php) nutzt diesen Weg für beide Home-Component-Arrays **vor** dem Speichern |
-| `CustomPageSetting::assertReadyForPublic()` | Prüft `validateBlocks(true)`: Publizierte Top-Level-Components **einschließlich veröffentlichter dekorativer Image-Children** und veröffentlichter Listeneinträge verlangen zusätzlich öffentlich bereite Medien/Embedded-Rich-Text; gespeichert-editierbar und aktuell öffentlich lieferbar sind getrennte Zustände |
+| `image` | `media_asset_id`, decoration flag, optional `image_alignment` (`left`, `center`, `right`) and `image_scale_percent` (25–200; 100 is implicit). Required image thumbnail and ALT when public and informative; no nested `children` payload. |
+| `video` | Same canonical media identity/presentation family, optional `video_controls_enabled` (default on). Supported-video MIME must match the MediaAsset. The same 25–200% image/media sizing rule applies. |
+| `text` | Rich `body` validated/rendered through the one [`SafeRichTextRenderer`](../../app/Domain/Content/SafeRichTextRenderer.php), without a separate editor or storage. |
+| `layout` | Stable `id`, optional `name`, 1–4 `columns`, 1–12 `rows`, `layout_mode` (`rows` or `columns`), gap (`none/small/medium/large`), column layout/widths, and an ordered `areas` list of stable IDs with optional borders. `columns` mode requires one row; new Layouts remain top level. |
+| `empty_space` | A normal positionable, publishable component with optional Name and **no heading or media**. Its single vertical `height` uses integer `px` (1–2000) or `vh` (1–100), default **80 px**; `CustomPageSetting::emptySpaceDimensions()` normalizes native Filament integral numeric values (including an integral finite float), but rejects fractional, null or out-of-range explicit values rather than silently replacing them with defaults. No separate Spacer model, child rows or alternative layout store. |
+| `gallery`, `hero_artworks` | `page_id` of a real, type/template-matched child Gallery or Hero Page; uses the existing native Gallery/Hero settings and media. |
+| `blog`, `exhibitions` | `page_id` of a real, type/template-matched Journal child Page; uses its full native Blog or Exhibitions editor and rendering. |
+| `contact` | `children[]` of at most one each of `public_email`, `social_links` (validated selected platforms) and `contact_form`; these are form options within **one Contact component**, not independent SiteSections or table child rows. |
+| `legal_disclaimer` | Single permitted occurrence per Custom Page, uses the canonical General legal content rather than copied per-block text. |
 
-**Quellbasierte Beispiele für Normalisierung im Eloquent-`saving`-Hook:**
+For native child renames, the title is limited to 160 characters and the optional navigation label to 120. `SiteSection::defaultNavigationLabel()` returns null for a longer title, so a derived default falls back to the full title instead of storing an oversized label. Explicit distinct navigation labels are preserved by the existing rename boundary. A component can carry its editor Name and heading presentation overrides without creating another Heading or Text component; `empty_space`, `layout` and `legal_disclaimer` deliberately have no component heading override. Old `title` values can be read into the current Name when normalizing; renaming an embedded component updates its own Page title but **does not silently change its stable slug**. An Image or Video has its own media asset reference; removing or moving a component is not permission to delete the canonical original.
 
-- Ein nicht geordnetes `blocks`-Array wird von `normalizedBlocks()` zu `[]` normalisiert, **bevor** der nachfolgende Validator dessen Arrayform prüft. Nichtarray-Einträge in einer geordneten Liste werden übersprungen. Das ist nicht identisch mit der ValidationException eines unnormalisierten Home-Kandidaten.
-- Unbekannte Component-`type`-Werte bleiben als Minimaldatensatz erhalten und werden anschließend **abgewiesen**. Ein ungültiger Divider-`variant` wird dagegen auf `thin` zurückgeführt.
-- Fehlende `published`-Flags gelten als `true`; andere Rohwerte werden durch die `=== true`-Semantik zu Boolean normalisiert. `image_decorative` wird zu Boolean konvertiert.
-- Eine nicht geordnete List-`items`-Sammlung wird zu `[]`; ein normalisierter, aber weiterhin vorhandener Listeneintrag braucht einen gültigen Titel. Contact-`children` werden nach bekanntem Untertyp gefiltert und beim Normalisieren **dedupliziert**; der Validator sieht dadurch im Modell-`saving`-Pfad nicht mehr jede zuvor doppelte Rohkomponente. Dagegen verhindert der konkrete [Home-Child-Mutation-Owner](../../app/Domain/Content/HomePresentationEditorialService.php) das Hinzufügen eines zweiten gleichnamigen Contact-Kinds schon vor Persistenz.
-- Die öffentliche Image-Readiness erfordert einen existierenden Bild-Asset im State `available`, bei nicht dekorativen Bildern Canonical ALT; List-Bilder brauchen ALT unabhängig von Dekorativ-Flags. Bei Rich Text hängt `requirePublicMedia` auch vom eigenen `published`-Status des Listeneintrags ab.
+## Layout validation and public projection
 
-**Abgrenzung:** Das sind direkte PHP-Aussagen, keine Empfehlungen, künftig Rohdaten stillschweigend zu verändern. Besonders direkte Model-Saves, importierte historische Blöcke und Home-/Custom-Editor-Pfade sollten separat gegen unerwarteten **Datenverlust durch Normalisierung** und gegen korrekte Validation-/Audit-/Undo-Semantik geprüft werden. Eine schematische JSON-Beschreibung allein kann diese effektive Operationsreihenfolge nicht beweisen.
+Every Layout area ID and component ID must be unique, well-formed and stable. Normalized identity uses the 8–64 character alphanumeric/hyphen pattern; names are limited to 160 characters. Optional `layout_divider_before` and area `border` use `none`, `thin`, `subtle`, `strong` or `dotted`. Explicit `column_widths` contains one integer percentage per column, each 5–100, totaling 100 for multiple columns. A one-column Layout may be narrower than 100%. The linked inventory distinguishes normalized field presence from publication and ancestry requirements. The number of areas must equal `columns × rows`; resizing preserves surviving area identities and refuses to discard an area still used by a component. An ordinary content component has at most one `layout_area_id`. New Layouts may not be nested inside Layouts, though a previously persisted nested Layout relationship is preserved exactly during legacy validation/restore until explicitly flattened; the validator rejects cycles. A published component inside an unpublished Layout does not become public merely because its own `published` flag is true.
 
-## Sicherheits- und Dokumentationsgrenzen
+The Admin table has one **Position + Drag | Name | Component | Placement | Content | Actions | Selection** grammar. Empty Space participates in the same canonical ordering, Layout placement, component publication and deletion boundaries as other ordinary non-Layout blocks. Its `Content` cell summarizes the numeric height and unit rather than duplicating the type label. Its New/Edit form places Name and Component together, then Height and Unit together; Unit has the shared on-demand Help bulb explaining fixed CSS pixels versus viewport-relative height. Stage selection uses the existing draft/Preview pathway, not a second spacing editor. Layout components expose receiving groups; their actual component children are regular rows in that Layout group. The `Placement` select has an **explicit `root` = Full width** choice, plus **Before Layout (full width)**, **Inside Layout: Area N**, and **After Layout (full width)** for each existing Layout. The stored document remains one ordered flat list: `root` means no persisted area reference, and before/after changes list order via the same domain helper instead of fabricating an area. The table select remains visible but disabled when only Full width exists; the Layout canvas action is disabled until at least one Layout exists. The separate Layout canvas dialog reorders existing components across valid root/area targets only; it has no additional Layout creation action or in-canvas settings inspector. The linked Gallery and Journal component `Content` cells show native Artwork/Post/Exhibition counts; Hero Artworks reports its native source-selection mode, not a redundant component type label. Full embedded template components remain one row; their real Page is independently navigable in the Admin sidebar. The [Admin Table/Hierarchy contract](../admin/tables.md#component-sequences) owns the current drag/selection/action semantics and the [Public website contract](../public/site.md#custom-pages-cv-and-contact) owns rendering geometry.
 
-Der Typkatalog ist aus [`normalizedBlocks()` und `validateBlocks()`](../../app/Models/CustomPageSetting.php), Home-Konfigurationsvalidierung und dem tatsächlich verwendeten Rendering-Pfad abgeleitet. Bei Änderungen die Quellen erneut vergleichen. Es ist **keine** Aussage über bereits gelaufene Datenbankmigrationen oder vorhandene SQL-Fremdschlüssel. JSON-Medienreferenzen, Medienlöschung und Rich-Text-Verweise müssen zusätzlich in der kanonischen Media-Referenzarchitektur behandelt werden. Speziell die Undo-/Activity-Semantik von Home-Contact-Child-Aktionen, Custom-Image-Child-Edits und der Adoption einer bestehenden Parent-Komponente darf nicht allein aus dem JSON-Format abgeleitet werden. Die reale Publication- und Medienreferenz-Coverage muss **rekursiv** geprüft werden.
+`CustomPageSetting::componentVisibleInPresentation()` applies the same saved component visibility rules in Preview and Public. At `dev@56b4afb8`, `visibleComponents(blocks, editorDraftIndex)` traverses the existing Layout projection, skips invisible branches and yields visible nodes with their root indices. Embedded Page presentations and Contact preflight share this traversal; Contact does not pass a private Stage draft index. This aligns ancestor visibility without changing the saved flat document or duplicating the renderer. For Empty Space, the public Layout/component renderer emits only an `aria-hidden` blank vertical block sized by a nonce-protected, dimension-specific CSS class; the selected protected Stage draft may add a non-sizing dashed outline, but Public and ordinary Preview show no line, placeholder text or painted surface. This is vertical space within the current component flow, not an extra page margin or a second layout algorithm. The **protected Stage editor** may additionally expose its particular unsaved draft and enclosing Layout for local review, but this does not change publication state. Its private Preview applies the same pure `CustomPageEditorialService::placeRelativeToLayout()` ordering as a saved edit, and checks the **selected component's stable ID as well as type and original index** before substituting the draft. A removed Layout/area is not interpreted as a request to preview Full width: the invalid preview placement falls back to the saved document without committing the stale draft. If the last Layout disappears, only the *New* Stage draft defaults back to `root`; independently edited Selected drafts retain their conflict boundary instead of being silently rewritten. Public eligibility validates canonical media and true child Page publication; [`CustomPageEmbeddedContent`](../../app/Domain/Content/CustomPageEmbeddedContent.php) reads the linked Page through native Gallery/Journal/Hero presenters and never borrows arbitrary unrelated Page content. Stored Working state, published state, History and Preview require their own [Publication](publication.md) boundaries.
+
+## Editorial transaction and interface contracts
+
+Source basis: [CustomPageEditorialService](../../app/Domain/Content/CustomPageEditorialService.php), [CustomPageComponentPageService](../../app/Domain/Content/CustomPageComponentPageService.php), [SiteSectionOrderService](../../app/Domain/Content/SiteSectionOrderService.php) and [CustomPageEmbeddedContent](../../app/Domain/Content/CustomPageEmbeddedContent.php), checked at `dev@430bcd97`. These contracts describe Working mutations; only a separate Commit may change LIVE.
+
+### Create an embedded native editor
+
+```mermaid
+sequenceDiagram
+  participant UI as Authorized editor
+  participant E as CustomPageEditorialService
+  participant S as CustomPageSetting / database
+  participant P as CustomPageComponentPageService
+  participant F as Native Gallery / SiteSection factory
+  participant O as SiteSectionOrderService
+  participant A as AdminAuditService
+  UI->>E: addBlock(settings, block, placement)
+  E->>S: Begin transaction; lock settings; read blocks
+  alt Unsupported type or supplied page_id/module_id
+    E-->>UI: Validation exception; rollback
+  else New complete template component
+    E->>P: create(owner, type, name)
+    P->>F: Create hidden native Page and required settings
+    F-->>P: New SiteSection
+    P->>O: attachComponentPage(page, owner)
+    O->>S: Lock and validate Page / sibling groups; persist placement
+    O->>A: Record navigation order
+    P-->>E: Refreshed SiteSection
+    E->>E: Add page_id; append / place block
+    E->>S: Normalize and validate full document; save if changed
+    E->>A: Record changed component document
+    E->>P: synchronize(owner, block)
+    P->>S: Update child publication state if needed
+    alt All operations succeed
+      E->>S: Commit Working transaction
+      E-->>UI: Changed result
+    else Validation, write or audit fails
+      E->>S: Roll back Working transaction
+      E-->>UI: Error
+    end
+  end
+```
+
+The sequence is a selected successful/error path for an embedded addition; ordinary value components omit the native Page creation/synchronization calls. The audit calls shown are not a complete event count: native factories and publication services retain their own audit behavior. Attachment is a restricted creation-time operation for a hidden, root Gallery/Journal editor, not general permission to attach existing pages or bypass ordinary nesting restrictions. The canonical persisted `page_id` is assigned by the service, never accepted from a new component form.
+
+### Mutation and read invariants
+
+| Interface / stable identity | Preconditions and rejection | Result / postcondition |
+| --- | --- | --- |
+| `addBlock(settings, block, placement)` | Existing settings locked; supported type; single Legal Disclaimer; embedded creation rejects supplied `page_id` or `module_id`; valid placement. | Append/position a normalized component with stable ID; embedded child created, attached and synchronized in the same transaction. |
+| `updateBlock(settings, index, expectedType, block, expectedBlock, placement)` | Resolve numeric index or stable ID on locked current settings; expected type and optional expected payload must match; retain existing ID; no embedded Page reassignment; validate area and content. Unavailable embedded reference allows only exact existing payload with explicit unpublish. | Persist normalized document, update only actually changed child name/publication; unchanged document returns false without component audit. |
+| `placeRelativeToLayout(blocks, index, placement)` | Existing non-Layout target component; valid `before:<layout-id>` / `after:<layout-id>` with actual Layout. | Pure list transformation: remove area assignment and reinsert next to Layout, preserving identity. No database or audit side effect. |
+| `placeLayoutComponent(settings, componentId, position, destination)` | Stable 8–64 character alphanumeric/hyphen component ID; resolve against the locked document, not a row index. Destination is `root`, an existing area ID, `layout:<id>`, or `before:<id>` / `after:<id>`; Layouts cannot be newly nested. | Reorder the same record; a Layout-level receiving group maps the insertion seam to an area, and a direct area receiver preserves its explicit ID. Clamp position to the actual sibling range; compare normalized document fingerprints, persist/audit only on change. Reject a missing component or target. |
+| `deleteBlocks(settings, targets)` | Lock settings, resolve all targets, require every selected component to be unpublished, and validate remaining Layout dependencies before deletion; embedded native guards forbid removal of populated Gallery/Journal. | Empty target set returns false; otherwise remove selected components and eligible owned pages atomically. An obsolete reference must be explicitly unpublished before deletion; optional child resolution prevents deletion of unrelated Pages. Failure rolls back the full selection. |
+| `moveTo(section, parentSectionId, position)` | Nonnegative index, current actor, locked identities; Home fixed first; Group Node root-only, no self-parent, invalid depth or ordinary-children nesting; owned editor cannot move independently. | Rewrite canonical sibling groups and record changed order; no-op returns false. Ordinary position excludes embedded editor identities. |
+| `resolve(owner, block, required)` | Supported embedded type, positive integer Page ID, exact owner parent and type/template. | Return matching SiteSection; missing/invalid identity returns null only for optional lookup, otherwise validation error. Unsupported component type remains an error. |
+| `visibleComponents(blocks, editorDraftIndex = null)` | Project the ordered document; evaluate each ancestor Layout and node; only protected Stage callers may provide the current draft index. | Yield visible projected nodes; do not mutate publication or expose a hidden branch on ordinary Public/Preview. |
+| `presentation(block, owner)` | Validation requires a real matching published child; caller's visibility projection checks component/ancestor Layout eligibility. | Reuse validated Page and its native renderer; validation failure returns null, never arbitrary unrelated content. Does not publish or mutate. |
+
+Deletion is a single transaction over the entire component selection; ordinary Pages bulk deletion instead uses per-root transactions. See [dialog cascade semantics](../admin/dialogs.md#confirm). Authorization at the mounted Admin action remains separate from the persistence/identity checks; requiring an audit actor is not a substitute for authorization.
+
+Changed-document persistence now validates the normalized document through the existing model `saving` hook, instead of validating it twice. The unchanged-document branch explicitly calls `assertEditableComponents()` because no save event runs. Publication readiness remains a distinct gate. See the [performance contract](../admin/performance.md#site-navigation-and-pages).
+
+### Requirement-to-test traceability
+
+These are existing authored checks at the cited Dev SHA. The matrix locates concrete requirements and exact test cases; it neither introduces a second test suite nor claims execution or complete coverage. Testing owns actual runs and missing regression coverage.
+
+| Invariant | Existing test file and case (exact title) |
+| --- | --- |
+| Stable mounted editor and concurrent-edit rejection | [CustomPageComponentEditingTest](../../tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php): `keeps a changed component safe from a stale mounted editor` |
+| Permission rejection, no mutation on error | Same file: `rejects Custom Page component requests after administrative access is lost`; `rejects an invalid image replacement at the mounted field without mutation or false success` |
+| Shared ancestor visibility / global Contact endpoint | [ContactWorkflowTest](../../tests/Feature/Public/Contact/ContactWorkflowTest.php): `uses Committed ancestor Layout visibility for Contact submissions and restores eligibility when republished`; `keeps the global Contact endpoint available when a different published form is eligible`; native Home case |
+| Changed/no-op validation | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `validates changed component edits and keeps unchanged edits silent` |
+| No-op silence and transaction rollback | [CustomPageComponentEditingTest](../../tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php): `saves a component once refreshes its projection and repeats without audit or feedback`; `rolls back content and Layout assignment together when auditing fails` |
+| Flat document and valid Layout references | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `rejects invalid Layout membership and cyclic nesting without changing the saved document`; `moves components between Layout areas without changing unrelated content` |
+| Stable-ID sorting, no-op and rollback | [CustomPageOrderingTest](../../tests/Feature/Admin/Pages/CustomPageOrderingTest.php): `moves a component into and out of a Layout area without losing content`; `allows table sorting only for an unfiltered complete component sequence`; `rejects invalid drag targets without partial changes or success feedback` (includes retired index:type, missing component and invalid destination); `rolls back a reordered component sequence if its audit fails` |
+| Native Page creation, stable rename, publication and foreign-reference rejection | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `creates an owned native child page for every embedded complete template and refuses foreign reassignment` (four-template dataset); [CustomPageRoutingTest](../../tests/Feature/Admin/Pages/CustomPageRoutingTest.php): `excludes all embedded page types from navigation even when their owner is hidden` |
+| Safe deletion and conversion | [CustomPageComponentsTest](../../tests/Integration/Content/CustomPageComponentsTest.php): `refuses to delete an embedded Gallery while it still owns an Artwork and permits explicit safe removal`; [CustomPageComponentEditingTest](../../tests/Feature/Admin/Pages/CustomPageComponentEditingTest.php): `allows explicit cleanup of a stored obsolete component without deleting a borrowed native Page`; `rejects duplicate Legal Disclaimer components and stale type conversion without mutating the existing document` |
+| Ordinary hierarchy and Home protection | [PageHierarchyTest](../../tests/Feature/Admin/Pages/PageHierarchyTest.php): `rejects self parenting level three and nesting a page that already has children`; `keeps Home fixed at the top level and preserves its publication delete and conversion guards`; `rolls back both hierarchy groups when cross-parent sorting cannot record its audit` |
+| Client snapshot fails closed | [CustomPageListingTest](../../tests/Feature/Admin/Pages/CustomPageListingTest.php): `rejects invalid hydrated component rows instead of rebuilding them` |
+
+The integrated [native page-ordering browser suite](../../tests/browser/e2e/admin/page-ordering.spec.mjs) also contains `Custom Page native table drag enters empty Layouts, transfers the final child and preserves its identity`. The four native factories and populated Gallery deletion now have explicit Integration coverage; that does not prove all Journal/ancestry/concurrency cases or multi-depth sidebar geometry. See the existing [browser qualification contract](../admin/browser-review.md#focused-shared-dialog-hierarchy-and-editorial-acceptance-coverage) for the distinction between accepted Testing source, runtime evidence and remaining artist acceptance.
+
+## Historical content compatibility — not a second live model
+
+[`HistoricalCustomPageBlockCanonicalizer`](../../app/Domain/Content/HistoricalCustomPageBlockCanonicalizer.php) is restricted to database migration and checkpoint restore. It converts old `grid` to `layout`, old `divider` into an area border in a one-cell Layout, and old decorative `image.children[]` / video children into a two-area Layout containing the original media and the former child content. Empty child lists do not create an extra Layout. It also distinguishes historical video media by actual MIME and translates earlier Contact flags into canonical Contact child options. Deterministic legacy IDs are assigned at the historical boundary, not on normal reads or reorders, because Working/Committed and restored checkpoints must agree.
+
+An obsolete `module_id` without a real `page_id` is **not** an active complete component Page: current model validation rejects editing it until a legitimate migration/association occurs. The historical `CustomPageModule` relationship is retained only for persisted data/restore compatibility, **not** as an alternative module store. Former `HomePresentationSetting`, Home components, `ComponentListEditor`, Image-child actions and older JSON List/Divider component types are not current source owners. Do not revive them as compatibility UI simply because an old architecture diagram referred to them.
+
+## Safety and verification boundary
+
+Canonical media access and cleanup follow [Media](../media.md). A Layout edit must not lose stable area references; selection and reordering must not target a different component after a concurrent reorder; Page publication and child deletion must not bypass native guards or orphan populated Galleries/Journals. The source has a single current row projection/hydration contract: `CustomPageWorkspaceLifecycle::hydrate()` checks each hydrated component row for the actual required table keys and a `content` map containing `primary`, `secondary` and `meta`. A malformed or obsolete client snapshot now **fails closed with HTTP 409** (`Editor state is invalid. Reload the workspace.`) **before positional mutation targets are interpreted**. It is not automatically rebuilt from the server or accepted through compatibility fields such as retired `embedded_children`/`module_id`. This does not substitute for the existing component identity/concurrent-edit guards. The new focused feature regression was authored on `dev`, not executed in this Docs review. On an authorized isolated environment, verify Create → real sidebar child → Name link → full editor → independent edit/rename → Layout placement → Preview/Public → publish/unpublish/delete safeguards. **No runtime/database/browser verification was performed in this Docs review.**

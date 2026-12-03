@@ -1,18 +1,20 @@
-# Fachliche Lebenszyklen: Zustände, Guards und Seiteneffekte
+# Domain lifecycles: persisted state, guards and cross-domain effects
 
-Die fünf hier begonnenen Zustandsautomaten sind in [lifecycles.json](lifecycles.json) mit konkreten PHP-Quellpfaden und Textankern abgelegt. [generate-architecture-lifecycles.php](../../scripts/generate-architecture-lifecycles.php) erzeugt daraus reproduzierbare [Mermaid-Diagramme](generated/lifecycles). Die Textanker werden geprüft, die **fachliche Korrektheit ist weiterhin manuell gegen die Methoden zu überprüfen**. Am 19.10.2026 besteht der native `--check` mit PHP 8.3.33 auf `docs@8c9bd0a0`: fünf Modelle, 35 Übergänge, sechs Quelldateien; Manifest und Diagramme unverändert. Das bestätigt Textanker und Rendering, keine erneute vollständige Semantikprüfung gegenüber neuerem `dev` und keine dynamische Laufzeitanalyse.
+**Current source-only reconciliation:** `dev@a76840e2c63bfe4142e6efde7dcd9ad74392c2ba` (1 December 2026). The states below are explanatory projections of the active [Blog](../../app/Domain/Content/BlogEditorialService.php), [Exhibition](../../app/Domain/Content/ExhibitionEditorialService.php), [Artwork](../../app/Domain/Artwork/ArtworkPublicationService.php), [Site Section](../../app/Domain/Content/SiteSectionEditorialService.php), [Media](../../app/Domain/Media/MediaAssetEditorialService.php) and [Publication](../../app/Domain/Publication/PublicationVersionService.php) services. A diagram does **not** substitute for row-lock/transaction source inspection or a runtime test. It is not necessarily a complete enum of every source-era SQL value.
 
-## 1. BlogPost
+**Historical generated provenance:** [`lifecycles.json`](lifecycles.json) and [the generated Mermaid graphs](generated/lifecycles) were checked at `docs@8c9bd0a0` on **19 October 2026**, with PHP 8.3.33: **five models, 35 curated edges and six source files**. Their source-line anchors were valid for that checkout, **not rechecked or regenerated against the reviewed `dev`**. The diagrams here are independently source-reconciled narrative, not mislabeled new generated artifacts.
+
+## 1. BlogPost: editorial states and scheduled eligibility
 
 ```mermaid
 stateDiagram-v2
-    [*] --> draft: createDraft
+    [*] --> draft: create
     draft --> published: publish
     scheduled --> published: publish
     unpublished --> published: publish
     draft --> scheduled: schedule
-    unpublished --> scheduled: schedule
     scheduled --> scheduled: reschedule
+    unpublished --> scheduled: schedule
     published --> unpublished: unpublish
     draft --> archived: archive
     scheduled --> archived: archive
@@ -21,188 +23,155 @@ stateDiagram-v2
     scheduled --> draft: restoreDraft
     unpublished --> draft: restoreDraft
     archived --> draft: restoreDraft
-    draft --> removed: delete
-    unpublished --> removed: delete
-    archived --> removed: delete
+    draft --> deleted: delete
+    unpublished --> deleted: delete
+    archived --> deleted: delete
 ```
 
-**Guards** ([BlogEditorialService](../../app/Domain/Content/BlogEditorialService.php)): Publish nur von Draft, Scheduled oder Unpublished, mit geeignetem Body und öffentlichen Medien. Schedule setzt ein zukünftiges Datum voraus. Aus Archived ist nur Restore-to-Draft möglich, bevor erneut publiziert werden kann. Delete verweigert Published und Scheduled.
+[`BlogEditorialService`](../../app/Domain/Content/BlogEditorialService.php) permits Publish from Draft/Scheduled/Unpublished, Schedule with a future timestamp from Draft/Scheduled/Unpublished, and refuses Delete while Published or Scheduled. Archive and Restore Draft retain their own guards. `deleted` is **row removal**, not a persisted Blog state. Existing Published Publish is a no-op; a generic `transition()` can return unchanged for an ineligible `onlyFrom` without throwing. **Scheduling the identical future instant currently lacks a semantic equality guard** and records Audit on the successful path even if the state remains the same. [Journal lifecycle](journal-content-lifecycle.md#blogpost-lifecycle-and-genuine-empty-body-semantics) owns that precise source discrepancy and its focused test.
 
-**No-ops:** Die gemeinsame `transition()`-Methode gibt bei einem nicht erlaubten `onlyFrom`-Ausgangszustand einfach den unveränderten Datensatz zurück. Insbesondere kann ein falsches `unpublish()` oder `restoreDraft()` ohne Ausnahme enden. Bereits Published bei `publish()` ist ebenfalls ein No-op. `removed` im Diagramm bedeutet **gelöschte Zeile**, keinen gespeicherten Zustandswert.
+The ordinary public read predicate is **not another state transition**: [`BlogPost::scopePubliclyVisible()`](../../app/Models/BlogPost.php) includes `published` with `published_at <= now()` or `scheduled` with `scheduled_at <= now()`. Reaching the deadline does not change the stored state or publish Working automatically. The Blog Journal Site Section must be published under the correct active template and the row must be in committed LIVE data.
 
-**Unabhängige öffentliche Eligibility:** [BlogPost::scopePubliclyVisible()](../../app/Models/BlogPost.php) liefert Published mit `published_at <= now()` oder Scheduled mit `scheduled_at <= now()`. Ein fälliger Scheduled Post **wechselt nicht automatisch seinen gespeicherten Status**. Die zugehörige veröffentlichte SiteSection, das aktive Journal und Working/LIVE sind weitere Sichtbarkeitsgrenzen.
+A Blog body may be empty even while Published or Scheduled. Deleting its last embedded media token **does not silently Unpublish or deschedule it** in current `JournalEntryMediaService`; the older opposite claim is obsolete.
 
-## 2. Exhibition
+## 2. Exhibition: editorial state is independent of date precision
 
 ```mermaid
 stateDiagram-v2
     [*] --> draft: createDraft
-    draft --> published: publish
-    archived --> published: publish
+    draft --> published: publish if ready
+    archived --> published: publish if ready
     published --> draft: unpublish
     draft --> archived: archive
     published --> archived: archive
-    archived --> published: restore if ready
-    archived --> draft: restore or downgrade
-    draft --> removed: delete
-    archived --> removed: delete
+    archived --> published: restore former published if ready
+    archived --> draft: restore / readiness downgrade
+    draft --> deleted: delete
+    archived --> deleted: delete
 ```
 
-Die Grundlage ist [ExhibitionEditorialService](../../app/Domain/Content/ExhibitionEditorialService.php). Publish von Draft oder Archived erfordert `assertPublicReady()`: insbesondere gültige Datumsevidenz, Koordinaten für aktivierte Maps und geeignete Public-Medien. Unpublish setzt Draft, keinen eigenständigen Unpublished-Status. Archive speichert `archived_from_state`. Restore berücksichtigt die frühere Veröffentlichung, führt aber bei mangelnder aktueller Readiness sicher auf Draft zurück. Published kann nicht gelöscht werden.
+[`ExhibitionEditorialService`](../../app/Domain/Content/ExhibitionEditorialService.php) checks valid date evidence, actual Map coordinates when enabled, and public media readiness before publishing. Unpublish stores **`draft`**, not an `unpublished` Exhibition enum. Archive stores `archived_from_state`; Restore from Archived can fall back to Draft rather than restore unsafe Public content. Published rows cannot be deleted without Unpublish. Already Published Publish remains a no-op.
 
-**Eine zweite, unabhängige Achse** liefert [Exhibition::temporalState()](../../app/Models/Exhibition.php):
+The independent [`ExhibitionDate::temporalState()`](../../app/Domain/Content/ExhibitionDate.php) uses `YYYY`/`YYYY-MM`/`YYYY-MM-DD` ranges:
 
-| Zeitbedingung | Präsentationswert |
+| Chronology | Derived display status |
 | --- | --- |
-| Kein `starts_on` | `unknown` |
-| Vor Start | `upcoming` |
-| Start erreicht, noch nicht nach `ends_on` | `current` |
-| Nach Ende | `past` |
-| Nur Startdatum, genau am Starttag | `current` |
-| Nur Startdatum, nach dem Starttag | `past` |
+| Missing Start | `unknown` |
+| Today strictly before the earliest possible Start | `upcoming` |
+| Today after the latest possible End, or after the single Start period | `past` |
+| Today within possible range and both boundaries have day precision | `current` |
+| Today within a partly imprecise range | `unknown`, **not** an invented current day |
 
-Dies ist keine Datenbanktransitionsfolge. Eine Draft-Exhibition kann Upcoming sein; eine Published-Exhibition kann Past sein.
+Temporal status does not mutate Exhibition editorial state. A Published Exhibition can be Past; a Draft can be Upcoming. `vernissage_at` is an independent opening fact (full date/time or time-only `HH:mm`), and the public opening label does not automatically expire after that instant. Description, Gallery, Map, directory snapshots and individual Hide switches are **separate presentation axes**, owned by [Exhibition Editorial](../content/exhibitions.md) and [Journal Lifecycle](journal-content-lifecycle.md).
 
-## 3. Artwork
+## 3. Artwork: canonical Publish and Undo
 
 ```mermaid
 stateDiagram-v2
-    draft --> published: publish
+    draft --> published: ArtworkPublicationService publish
     published --> draft: unpublish
     published --> draft: primary media deleted
 ```
 
-Die Gallery-Action-Aufrufstellen in [GalleryWorkspaceArtworkActions](../../app/Filament/Pages/Concerns/GalleryWorkspaceArtworkActions.php) und [GalleryWorkspaceBatchActions](../../app/Filament/Pages/Concerns/GalleryWorkspaceBatchActions.php) verwenden den [ArtworkPublicationService](../../app/Domain/Artwork/ArtworkPublicationService.php). Publish erfordert eine Gallery mit publizierter SiteSection, genau ein Primärmedium, verfügbaren MediaAsset und passenden ALT-Text. Bilder brauchen die passende verfügbare Thumbnail-Variante; die Medienprüfung behandelt Video getrennt. Bereits Published erzeugt kein neues Publish-Audit-Ereignis.
+Gallery row/Edit/selected Actions call [`ArtworkPublicationService::publish()`](../../app/Domain/Artwork/ArtworkPublicationService.php). Canonical readiness requires one primary, suitable available Image/Video, effective ALT from Asset **or usage override**, one real WebP thumbnail for Image or valid Video Poster for Video, nonempty Artwork title/slug and a publishable Gallery context. Already Published does not record another `artwork.published` Audit. Gallery selected batches use one outer SQL transaction; a later validation failure rolls back the selected batch. Physical file presence is not implied by an Eloquent relation.
 
-**Indirekte Änderung:** [MediaAssetEditorialService](../../app/Domain/Media/MediaAssetEditorialService.php) kann bei der Löschung des Primärmediums ein veröffentlichtes Artwork auf Draft zurücksetzen und aus der Gallery lösen. Dieser bereichsübergreifende Übergang gehört ins Modell.
+[`MediaAssetEditorialService`](../../app/Domain/Media/MediaAssetEditorialService.php) can detach a primary, unpublish its Artwork and remove Gallery presentation while retaining unrelated shared Assets. Media deletion does not itself commit LIVE.
 
-**Tatsächlich zwei verwendete Publish-Pfade:** Die Gallery nutzt `ArtworkPublicationService`, während `AdminLifecycleRegistry` als Undo-Inverse `ArtworkEditorialService::publish()` verwendet. Beide besitzen derzeit **nicht identische Medien-Readiness-Guards**: Asset-ALT versus ALT-Override sowie die Video-/Thumbnail-Anforderung. Belege, Auswirkungen und die noch ausstehende Testverifikation stehen unter [Importgrenzen und Undo-Publish](import-boundaries.md).
+**Integrated source correction (`dev@430bcd97`):** [`AdminLifecycleRegistry::applyInverse()`](../../app/Domain/Admin/AdminLifecycleRegistry.php) now calls `ArtworkPublicationService::publish()` or `unpublish()` for the inverse. The same arrows and readiness owner apply to regular Gallery mutations and eligible lifecycle Undo; the former undefined `mediaReady()` call is removed. Undo additionally requires the receipt actor/state/lock checks and verifies the restored state before consuming the receipt. See the [Artwork Undo sequence](artwork-gallery-publication.md#artwork-undo-uses-canonical-publish). This is a source-reconciled transition, not a new runtime qualification.
 
-## 4. SiteSection
+## 4. SiteSection and the protected Home Page
 
 ```mermaid
 stateDiagram-v2
     hidden --> published: updatePlacement
-    published --> hidden: updatePlacement, excluding Home
+    published --> hidden: updatePlacement except Home
 ```
 
-[SiteSectionEditorialService::updatePlacement()](../../app/Domain/Content/SiteSectionEditorialService.php) lässt `published` und `hidden` zu. Home muss Published bleiben. Parent-Validierung und Umpositionierungen gehören zur selben Mutation; ein unveränderter Zustand erzeugt keinen Audit-Eintrag. `published` in **Working** ist noch kein vollständiger LIVE-Commit.
+[`SiteSectionEditorialService::updatePlacement()`](../../app/Domain/Content/SiteSectionEditorialService.php) owns state, parent and ordering changes. Ordinary Site Sections may change publication/placement through its guarded transaction; unchanged values must not create spurious Audit. A Page's `published` state in Working is **not** a LIVE Commit. A navigation-only Group Node and a content Page remain distinct `SiteSection` types.
 
-## 5. MediaAsset
+**Home is now one protected Site Section, not an independent old HomePresentation store.** Its `is_home` identity fixes route `/`, published root state and nondeletability; it uses the standard Gallery, Journal or Custom Page template/editors, never the removed Under Construction or Skip Home redirect. Three orthogonal Home dimensions remain:
+
+| Home dimension | Current owner | Independent meaning |
+| --- | --- | --- |
+| **Page type/template** | `SiteSection` and its native Gallery/Hero, Journal or Custom Page editors | Which content Page renders at `/`; no separate `home_presentation_settings` state |
+| **Public site gate** | `SiteSection.public_site_gate` through `SiteSectionEditorialService` and `EnforcePublicSiteGate` | Only Home **Custom Page** may enable the gate; gated public content routes redirect to Home, but it does not invent a Skip target |
+| **Navigation** | `SiteSection.show_in_navigation` only for Home | Whether the otherwise published Home Page is linked in Public Menu; independent of gate and content type |
+
+The retired `HomePresentationSetting`, `HomeRoutingSettingsService` and `HomePresentationResolver` classes and `home_presentation_settings.skip_home`/`skip_target_section_id` options belong to historical source and migration records; they must not be redrawn as current routes or current Livewire Actions. The [native Page contract](../public/site.md) and [Page/Custom composition](ui-surfaces.md#native-page-hierarchy-and-custom-page-layout-placement) own detailed UI and Public routing.
+
+## 5. MediaAsset: logical state versus physical bytes
 
 ```mermaid
 stateDiagram-v2
     [*] --> available: ingest
-    available --> deleted: logical delete
+    available --> deleted: canonical logical Delete
 ```
 
-[MediaIngestService](../../app/Domain/Media/MediaIngestService.php) schreibt Original und gegebenenfalls Variante vor der DB-Erstellung und versucht bei einem Fehler die schon angelegten Binärdateien zu bereinigen. [MediaAssetEditorialService::delete()](../../app/Domain/Media/MediaAssetEditorialService.php) markiert den Datensatz und Varianten logisch als Deleted, trennt nötigenfalls Referenzen und kann andere Entitäten mitändern. Physische Löschung erfolgt gesondert mit Schutz von LIVE- und historisch restorablem Zustand. Ein `MediaAsset`-State ist nicht gleich der Existenz einer Datei im Storage.
+[`MediaIngestService`](../../app/Domain/Media/MediaIngestService.php) writes the original and canonical required preview before the catalog transaction, with compensating cleanup on a failed ingest. [`MediaAssetEditorialService::delete()`](../../app/Domain/Media/MediaAssetEditorialService.php) takes the Publication advisory lock, resolves/detaches supported Working references, marks the Asset and variants `deleted`, Audits one actual deletion, and **queues the original/variant keys in the durable outbox in the same SQL transaction**.
 
-**Hinweis zu weiteren persistierten Werten:** Die ursprünglichen DB-CHECK-Constraints erlaubten für Artworks und Exhibitions zusätzlich Hidden/Archived sowie für MediaAssets Quarantined. Die obigen Graphen zeigen **nachverfolgte aktuelle Workflow-Transitionen**, nicht bereits sämtliche historisch oder physisch zulässigen Werte. Details und ausstehende Endschema-Verifikation stehen in [Schemaentwicklung](schema-evolution.md).
+The post-transaction cleanup service separately verifies LIVE, retained historical snapshot, current Working state and exact storage-key ownership before deleting bytes. An immediate disk failure leaves the queued cleanup intent for later drain. A repeated Delete of an already deleted Asset does **not** create another success/Audit. The `MediaAsset.state` is not the existence of files on disk. Existing canonical thumbnail/poster files are **not** deleted by ordinary Free storage in anticipation of public request-time regeneration; that old runtime pipeline was removed. See [Media cleanup](media-reference-and-cleanup.md#logical-delete-and-the-durable-outbox).
 
-## 6. Home: drei orthogonale Zustandsachsen (neu, `dev@f69e0e7e`)
+Retained source-era database values, CHECK constraints and snapshot payloads may differ from these current workflow diagrams. [Schema Evolution](schema-evolution.md) owns migration history and future `pg_catalog` verification.
 
-Home ist **keine einzelne vierwertige Zustandsmaschine**. Aktueller Source in [`HomePresentationSetting`](../../app/Models/HomePresentationSetting.php), [`HomeRoutingSettingsService`](../../app/Domain/Content/HomeRoutingSettingsService.php), [`HomePresentationResolver`](../../app/Domain/Content/HomePresentationResolver.php), [`SiteSectionEditorialService`](../../app/Domain/Content/SiteSectionEditorialService.php) und [`PublicNavigationService`](../../app/Domain/Content/PublicNavigationService.php) besitzt drei unabhängige Achsen:
+## 6. Working, LIVE and recoverable Publication history
 
-| Achse | Gespeichert in | Werte/Guard | No-op/Seiteneffekt |
-| --- | --- | --- | --- |
-| Inhaltstemplate | `home_presentation_settings.template` | `artwork`, `under_construction`, `custom`; historische `skip_home`-Enum-Form wird auf Artwork-Inhalt + separates Routing abgebildet | `changeTemplate()` ersetzt **nicht** die separat gespeicherte Skip-Home-Zielwahl |
-| Root-Routing | `home_presentation_settings.skip_home`, `skip_target_section_id` | aktiv/inaktiv; explizites Ziel nur **publizierte** top-level SiteSection mit öffentlichem Pfad und Content-Seite, nie Home/Navigation Node | `HomeRoutingSettingsService::update()` sperrt Row, prüft `isDirty`, speichert und auditiert nur bei Änderung; bei inaktivem Skip wird Ziel-ID auf null gesetzt |
-| Menüzugehörigkeit | `site_sections.show_in_navigation` **nur Home** | eigener Bool; Publikum sieht Home im Menü nur bei `published && show_in_navigation && !skip_home` | separater Domain-Lock + Audit/No-op; weder Root-Routing noch Template werden geändert |
+Publication is not one boolean or one editorial state machine:
 
-`skipTargetForSettings()` nimmt zuerst ein **zur Lesezeit noch gültiges** explizites Ziel. Andernfalls sucht es ab der Position von Home in `position/id`-Reihenfolge die nächste veröffentlichte Top-Level-Content-Seite. Fehlt eine, gibt es `null` zurück; der öffentliche Resolver muss entsprechend den Home-Content-Fallback statt einer Endlosschleife verwenden. Die Vorschau hat eine eigene URL-Projektion. Die Menüprojektion enthält weiterhin veröffentlichte Kinder auch dann, wenn deren Editorial-Parent nicht in ihrer gefilterten Ergebnismenge enthalten ist; diese werden zu sichtbaren Root-Items **nur im projizierten Menü**, nicht in der Datenbank umgehängt.
-
-```mermaid
-flowchart LR
-    T["Inhalt: Artwork / Under Construction / Custom"] --> R["Home Resolver"]
-    S{"Skip Home aktiviert?"} -->|nein| R
-    S -->|ja| V{"Gültiges Ziel vorhanden?"}
-    V -->|ja| D["Separate Zielroute"]
-    V -->|nein| R
-    M{"Home publiziert UND Menüflag UND nicht Skip?"} -->|ja| N["Home im Public-Menü"]
-    M -->|nein| O["Kein Home-Menüeintrag"]
-    N -. "Menü ändert Routing nicht" .-> R
-```
-
-Die parallelen Wege sind **bewusst keine zeitliche Sequenz**: Der Renderer liest Template/Routing; der Navigator entscheidet eine separate Menüsichtbarkeit. Die Source-Fallmatrix zur Livewire-Action, Transaktion, Audit und Notification steht unter [Editorial-Mutationspfade](editorial-mutation-paths.md).
-
-## 7. Publication: Working-Context, LIVE-Head und Snapshot-Verfügbarkeit
-
-**Quellen:** [`PublicationService::commit()`](../../app/Domain/Publication/PublicationService.php), [`PublicationVersionService`](../../app/Domain/Publication/PublicationVersionService.php), [`PublicationCheckpoint`](../../app/Models/PublicationCheckpoint.php). Diese drei Aspekte dürfen nicht zu einem einzigen `published`-Boolean zusammengeschoben werden:
-
-- **Working (public-Schema):** bearbeitbare fachliche Tabellen. Ihre Unterschiede gegenüber `committed.*` sind ein **abgeleiteter Row-Diff**, kein zwingend persistierter Dirty-Boolean.
-- **LIVE:** Inhalt der Tabellen unter `committed.*` plus neuester `PublicationCheckpoint` nach Commit; **vorherige** Working-Edits werden durch einen normalen öffentlichen Request nicht automatisch ausgeliefert.
-- **Version/History:** `publication_checkpoints`, `publication_version_rows`, `schema_hash`, `snapshot_available`, Parent- und Source-Checkpoint sind eigenständige Provenienz-/Recovery-Daten. Ein History-Metadatensatz mit `snapshot_available=false` bleibt historisch existent, ist aber **nicht restorable**.
-
-| Operation | Transaktion, Guard und Änderung | No-op/Fehler/Seitenwirkung |
-| --- | --- | --- |
-| `stageVersion(old)` | Advisory Lock und Schema-Parität; `assertRestorable()` verlangt Snapshot + kompatiblen Hash; ersetzt Working aus dem Version-JSON und markiert Working-Context `operation=restore` mit Source `old.id` | Auch wenn die Diffzahl null ist: Working-Context und `publication.version_restored`-Audit werden gesetzt; Media-Cleanup wird nach dem DB-Commit gedraint |
-| `stageRevertOfCurrent()` | Aktuellen LIVE und Parent lesen, anschließend unter Advisory Lock Parent-Kompatibilität und Working-Replacement; Kontext `operation=revert`, Source = alter LIVE | Erste Version ohne Parent / fehlender Snapshot werfen ValidationException; **LIVE/Parent wurden vor Lock gelesen** und unter Lock nicht erneut gegen HEAD geprüft: Interleaving-Risiko |
-| `resetStagedChanges()` | Advisory Lock, Schema-Parität, Working-Diff; bei echtem Diff Working aus LIVE restaurieren, Context löschen und `publication.stage_reset` auditieren | Diff=0: nur Context-Clear, keine neue Reset-Audit-Aufzeichnung; kein Cleanup-Drain. Historische Snapshots werden nicht gelöscht |
-| `commit()` | Advisory Lock, Schema-Parität, SHARE TABLE Lock, neue Working/LIVE-Diff-Berechnung; nur bei echtem Diff `committed.*` atomar ersetzen, Checkpoint/Versionrows erfassen, Audit-Lebenszyklus an Checkpoint binden und zugehörige Undo-Receipts freigeben | Diff=0: Context-Clear, Rückgabe `null`, **kein** neuer Checkpoint. `mediaCleanup->drain()` läuft bei echtem Commit **nach** Ende der DB-Transaktion; Dateisystemfehler sind nicht ein DB-Rollback |
-
-```mermaid
-stateDiagram-v2
-    state "Working (uncommitted edits möglich)" as W
-    state "Working aus historischer Version geladen" as R
-    state "Working aus LIVE-Parent geladen" as V
-    state "Working entspricht LIVE" as C
-    [*] --> W
-    W --> R: stageVersion (Guard + Audit)
-    W --> V: stageRevertOfCurrent (Guard + Audit)
-    W --> C: resetStagedChanges
-    R --> C: resetStagedChanges
-    V --> C: resetStagedChanges
-    R --> W: weitere Edit-Aktionen
-    V --> W: weitere Edit-Aktionen
-    W --> C: commit bei echtem Diff
-    R --> C: commit bei echtem Diff
-    V --> C: commit bei echtem Diff
-```
-
-**Graph-Geltungsgrenze:** Die Zustände sind **fachliche Working-Relationen und Kontextmarker**, nicht gespeicherte diskrete Enum-Zustände. Auch nach einem Stage mit null ermittelten Änderungszeilen kann ein `restore/revert`-Kontext bestehen; nach `commit` mit null Diff wird er entfernt. `commit` ist der einzige hier dargestellte Übergang, der LIVE neu erzeugt; Reset/Restore/Revert tun das **nicht**. Für die tatsächliche historische Version und Transaktionsrace siehe die bereits detaillierte [Restore-/Revert-/Reset-Untersuchung](publication-working-operations.md). Kein synchroner Snapshot- oder Dateisystemerfolg wird über diese Grenzen hinaus behauptet.
-
-## 8. Journal-Templatewechsel: Präsentation statt Inhaltsmigration
-
-[SiteSectionEditorialService::updateJournalTemplate()](../../app/Domain/Content/SiteSectionEditorialService.php) akzeptiert ausschließlich `JournalTemplate::Blog` oder `JournalTemplate::Exhibitions`. Unter `DB::transaction` und `SiteSection::lockForUpdate()` validiert er zuerst `nodeType=Journal`. Derselbe Wert führt zu einem **No-op** ohne Template-Audit. Bei wirklichem Wechsel stellt `ensureJournalSetting()` die bestehende Settings-Relation bereit, setzt nur `site_sections.template`, speichert und zeichnet `site_section.journal_template_updated` auf. **Weder `blog_posts` noch `exhibitions` werden gelöscht, verschoben oder konvertiert.**
-
-[`JournalSettingsService::update()`](../../app/Domain/Content/JournalSettingsService.php) kombiniert diesen bestehenden Template-Owner mit der [`SiteSectionIdentityService`](../../app/Domain/Content/SiteSectionIdentityService.php) für `title`, `navigation_label` und `slug`. Die äußere Transaktion umfasst beide Suboperationen und damit die Identitäts-/Redirect-Arbeit. War das Navigationslabel unmodifiziert mit dem früheren Titel identisch, darf es den neuen Titel übernehmen; bewusst getrennte Labels werden erhalten. Dies ist von der bereits dokumentierten möglichen [Pages-Edit-Titel/Label-Abweichung](ui-surfaces.md#pages--edit-titel-navigation-label-und-no-op-statischer-negativpfad) zu unterscheiden. Journal-Settings und allgemeines Pages-Edit können unterschiedliche Eingangsprojektionen haben; die Existenz einer korrekten Domain-Methode beweist nicht alle UI-Eingangspfade.
-
-**Zwei getrennte Leser des aktuellen Templates:**
-
-1. Der [Admin-`JournalWorkspace`](../../app/Filament/Pages/JournalWorkspace.php) lädt bei `mount()` den aktuellen SiteSection-`template`-Enum und wählt in `getView()` entweder die Blog- oder Exhibitions-Arbeitsfläche. Nicht aktive Datensätze bleiben im jeweiligen Domain-Modell erhalten. Ein bereits offenes anderes Browserfenster muss bei Templatewechsel gesondert auf Stale-State geprüft werden; die statische `mount()`-Abfrage allein synchronisiert keine Livewire-Instanz automatisch.
-2. Der [öffentliche Controller](../../app/Http/Controllers/PublicSiteSectionController.php) verzweigt in `journal()` ebenfalls nach dem **aktuellen** Template. `blogJournal()` filtert Posts über `BlogEditorialService::publicQuery()` bzw. in der Preview alle nicht archivierten BlogPosts; `exhibitionsJournal()` verwendet veröffentlichte bzw. Preview-nichtarchivierte Exhibitions. Die Blog-Detailroute `journalEntry()` verlangt **ausdrücklich** `template=blog`. Bei aktivem Exhibition-Template hat ein früheres Blog-Detail unter derselben Journal-Slug daher keinen passenden Controller-Eintrag und liefert 404, auch wenn der BlogPost-Datensatz fortbesteht.
-
-```mermaid
-stateDiagram-v2
-    state "Journal template = Blog" as B
-    state "Journal template = Exhibitions" as E
-    B --> E: updateJournalTemplate, audit (entries retained)
-    E --> B: updateJournalTemplate, audit (entries retained)
-    B --> B: same template (no-op)
-    E --> E: same template (no-op)
-```
-
-Die Zustandsmaschine betrifft **nur das gespeicherte Template des Site Nodes**, nicht die Publication-/Archived-/Scheduled-States der Einträge und nicht das Working/LIVE-Commit. Die zugehörige physische Medienreferenz `JournalEntryMedia` gehört entweder einem BlogPost **oder** einer Exhibition (kein zweiter Storage-Katalog beim Templatewechsel). Der [Schema-Beleg](schema-evolution.md) beschreibt den genau-ein-Owner-CHECK.
-
-**Fehler-/Regressionstest-Matrix (nur Testquellen, nicht ausgeführt):**
-
-| Fall | Erwartete Domain-/Öffentlichkeitsfolge |
+| Layer | State and mutation authority |
 | --- | --- |
-| Blog → Exhibitions → Blog | Original-BlogPosts einschließlich Body/IDs erhalten; erneutes Blog-Mount verwendet die vorhandenen Posts |
-| Inaktives Blog-Detail bei Exhibition-Template | Kein öffentliches Blog-Detail unter dieser Journal-Route, nicht ein stilles Delete |
-| Unverändertes Template | Kein `site_section.journal_template_updated`-Audit aus diesem Domain-Owner |
-| Templatewechsel mit aktualisiertem Titel/Slug | Identität/Redirect und Template im selben äußeren Transaktionsrahmen; explizites Listing-Heading darf separat bleiben |
-| Templatewechsel in offenem parallelem Journal-Dialog | Stale UI-/Action-Target als **offener** Browser-/Livewire-Negativtest |
-| Veröffentlichung/Preview | Aktiver Journal-Typ, Eintragszustand und Working/LIVE-Publication separat prüfen |
+| **Working** | Canonical editable `public.*` application rows; pending changes are **derived** from a semantic Working-versus-LIVE comparison, not stored as a reliable global dirty flag |
+| **LIVE** | `committed.*` rows and a new `PublicationCheckpoint` only after a genuine explicit Commit |
+| **History** | Checkpoint parent/source lineage, schema/snapshot hash, available recoverable version payloads and shared history blobs; a retained checkpoint with `snapshot_available=false` is still historic but cannot be restored as Working |
 
-[`JournalSettingsAutosaveTest.php`](../../tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php) definiert explizit den Erhalt von BlogPosts, einen Switch über Journal Settings und Pages, Redirect-/Label-/Listing-Heading-Fälle sowie Notification- und Dialog-Mount-Tests. Für diesen Dokumentationsbranch wurden die Tests **nicht ausgeführt**.
+```mermaid
+flowchart TD
+    W["Working edits"] -->|Restore eligible checkpoint| R["Working from historical version"]
+    W -->|Revert artist-confirmed LIVE| V["Working from LIVE parent"]
+    W -->|Reset| E["Working equals current LIVE"]
+    R -->|Further edit| W
+    V -->|Further edit| W
+    R -->|Reset| E
+    V -->|Reset| E
+    W -->|Commit real semantic diff| C["New LIVE checkpoint"]
+    R -->|Commit real semantic diff| C
+    V -->|Commit real semantic diff| C
+    E -->|Further edit| W
+```
 
-## Quellen- und Vollständigkeitsregel
+- **Restore (`stageVersion`):** the selected compatible historical snapshot replaces Working under the Publication advisory lock. Even if the target matches existing Working rows, the service can record a Restore context/Audit; an eventual zero-diff Commit does not fabricate a new checkpoint.
+- **Revert (`stageRevertOfCurrent`):** the artist-confirmed LIVE checkpoint ID is carried to the Domain method. **Current LIVE and its parent are resolved and the confirmed ID compared under the same advisory lock before Working changes.** The previous claim that both were read only before locking is historical and was corrected on `dev`. Revert stages the parent in Working; it does not change LIVE until the subsequent real Commit.
+- **Reset (`resetStagedChanges`):** restores Working from current LIVE if semantic Pending exists (including Media Rights selection) and clears staged context. With no difference it clears context without a Reset Audit.
+- **Commit (`PublicationService::commit`):** recomputes semantic Pending under lock, preserves LIVE on null change and otherwise updates only changed/absent committed rows through ordered **DELETE/INSERT**, then records a new checkpoint/history and binds outstanding Audit/Undo receipts. It **does not TRUNCATE LIVE** in its current implementation. Physical Media cleanup happens outside the completed SQL transaction.
 
-Der historische generierte Ursprungskatalog umfasste **fünf** Modelle und **35** kuratierte Kanten. Zusätzlich sind jetzt **Home-Achsen** und **Publication-Working-Kontext** anhand aktueller Quellen manuell modelliert; sie sind **nicht** in den eingefrorenen Generatorzahlen enthalten. Activity/Undo ist inzwischen als eigener Quell-Lifecycle in [activity-undo-lifecycle.md](activity-undo-lifecycle.md) dokumentiert. Die **MediaVariant-Datei-Recovery** ist mit eigenem Guard-, Hash-, Request- und Reclaim-Diagramm in [media-reference-and-cleanup.md](media-reference-and-cleanup.md#rekonstruierbare-mediavariants-ein-file-lifecycle-ohne-neue-identität) nachgezogen; sie ist **kein zusätzliches persistiertes Enum**. Weiter offen bleiben vor allem vollständige UI-interne Browserzustände, konkurrierende identische Komponenten und physische Runtime-Verifikation. Weder das Mermaid-Modell noch die Generatorausgabe beweisen sämtliche physischen Datenbank-/Laufzeittransitionen. Für jeden weiteren Workflow müssen auch No-op-, Fehler-, Rollback- und indirekte Fremdservicepfade erfasst werden.
+Restore/Reset/Revert may still rebuild **Working** via protected TRUNCATE/INSERT; this does not contradict Commit's MVCC-safe row-difference LIVE update. See [Publication architecture](publication.md), the [Working operation trace](publication-working-operations.md) and [Activity/Undo](activity-undo-lifecycle.md). Neither historical Mermaid nor this review constitutes a two-session race test.
+
+## 7. Journal template switch: presentation, not row migration
+
+[`SiteSectionEditorialService::updateJournalTemplate()`](../../app/Domain/Content/SiteSectionEditorialService.php) updates only a valid Journal Section's `JournalTemplate::Blog` or `JournalTemplate::Exhibitions`, preserving BlogPost and Exhibition rows. Unchanged template is a no-op; a changed template writes `site_section.journal_template_updated` Audit. [`JournalSettingsService::update()`](../../app/Domain/Content/JournalSettingsService.php) can combine this with title/navigation label/slug identity and redirect handling in one outer transaction. An independently authored navigation label is not automatically replaced by a name edit; see the [Pages identity boundary](ui-surfaces.md#pages-edit-title-navigation-label-and-true-no-op).
+
+```mermaid
+stateDiagram-v2
+    state "Blog template" as B
+    state "Exhibitions template" as E
+    B --> E: updateJournalTemplate, keep both data families
+    E --> B: updateJournalTemplate, keep both data families
+    B --> B: same template, no-op
+    E --> E: same template, no-op
+```
+
+The [Admin JournalWorkspace](../../app/Filament/Pages/JournalWorkspace.php) and [PublicSiteSectionController](../../app/Http/Controllers/PublicSiteSectionController.php) read the active template independently. A public Blog detail belonging to an inactive Blog template is not routed as a visible Exhibition; the saved Post still exists. Template switching does not implicitly synchronize an already open Livewire editor in another tab. The [Journal lifecycle](journal-content-lifecycle.md) owns individual entry eligibility, schedule, Viewer and media semantics.
+
+**Unexecuted negative checks:** switch Blog→Exhibitions→Blog preserving IDs/body and ordering, reject inactive public Detail routes, no Audit for same template, preserve independent title/navigation labels, compare concurrent mounted editor target, and check Working versus LIVE read after a committed template change. [JournalSettingsAutosaveTest](../../tests/Feature/Admin/Journal/JournalSettingsAutosaveTest.php) is authored test source, not a result obtained here.
+
+## Evidence and regeneration boundary
+
+The five-model/35-edge source-pinned manifest above is **historical**; the newer Home, Publication and Journal dimensions are independently reviewed, not part of that generated count. The current [Architecture index](README.md) and [Completion Criteria](completion-criteria.md) distinguish source, authored assertions, isolated database tests and real browser/production acceptance. No native generator/check, GitHub Action, migration, branch transfer or runtime action has been executed.
+
+The original generator can be rechecked only at an approved frozen-source Docs gate:
 
 ```sh
 php scripts/generate-architecture-lifecycles.php --write
 php scripts/generate-architecture-lifecycles.php --check
 ```
+
+Rebuilding stale source positions in an active Dev workstream is not itself documentation completion; first validate that any retained generated graph has an actual reader use and remove obsolete duplicates rather than making them current by date alone.

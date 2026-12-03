@@ -56,7 +56,7 @@ A page may depend on several of these contracts, but each **shared rule** has on
 
 The [engineering evidence index](architecture/README.md) is for tracing a specific implementation boundary: Admin mutation paths, Public navigation, media cleanup, database relations, generated source inventories and historical investigations. Read it **when you have a technical question**, not as a prerequisite to understanding the product. [Coverage and evidence classification](architecture/completion-criteria.md) distinguishes extracted source, written tests, executed checks and unverified runtime/artist acceptance.
 
-Generated inventories may reflect an older pinned revision. Regenerate retained artifacts **only at the authorized final Docs integration gate** after reconciling the frozen source. Do not interpret diagrams or declarations as executed runtime evidence.
+Maintained diagrams and generated inventories must match the source baseline of a completed documentation maintenance cycle. Older pinned artifacts are outstanding reconciliation work, not an acceptable replacement for current references. Regenerate useful retained outputs in an authorized isolated environment, verify structure and links, and remove redundant or superseded outputs. Historical evidence should be linked to its exact revision where needed. Do not interpret diagrams or declarations as executed runtime evidence.
 
 ## Contributing to documentation
 
