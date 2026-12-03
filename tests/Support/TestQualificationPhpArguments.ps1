@@ -63,7 +63,7 @@ foreach ($suite in @('Unit', 'Feature', 'Migration', 'Integration')) {
         -Expected (@('vendor/bin/pest', "--testsuite=$suite") + $tail + $strict)
 }
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite Coverage -Runtime $runtimeRoot -Additional $strict) `
-    -Expected (@('vendor/bin/pest', '--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency') + $tail + $strict)
+    -Expected (@('vendor/bin/pest', "--coverage-clover=$runtimeRoot/coverage.xml", '--exclude-group=concurrency') + $tail + $strict)
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Suite Integration -Runtime $runtimeRoot -Additional (@('--exclude-group=concurrency') + $strict)) `
     -Expected (@('vendor/bin/pest', '--testsuite=Integration') + $tail + @('--exclude-group=concurrency') + $strict)
 Assert-Arguments -Actual @(Get-QualificationPestArguments -Runtime $runtimeRoot) `
@@ -121,5 +121,15 @@ Assert-Arguments -Actual $captured -Expected @(
     '-d', "sys_temp_dir=$containerRoot/php-temp", '-d', "upload_tmp_dir=$containerRoot/php-upload",
     'artisan', 'migrate', '--force'
 )
+$pinnedBrowserInputs = $false
+$QualificationSuite = 'Coverage'
+function id { if ($args[0] -eq '-u') { '1000' } else { '1001' }; $global:LASTEXITCODE = 0 }
+Invoke-QualificationPhp -PhpArguments @('artisan')
+if ($LASTEXITCODE -ne 23) { throw 'Coverage container failure was swallowed' }
+[string[]]$coverageUser = @(if ($IsLinux) { '--user'; '1000:1001' })
+Assert-Arguments -Actual $captured -Expected (@('run', '--rm', '--entrypoint', 'php', '--network', 'container:owned') + @($coverageUser) + @(
+    'moeller-lars-coverage:local', '-d', 'memory_limit=2G', '-d', 'variables_order=EGPCS',
+    '-d', "sys_temp_dir=$containerRoot/php-temp", '-d', "upload_tmp_dir=$containerRoot/php-upload", 'artisan'
+))
 Write-Host 'Qualification PHP argument regression passed.'
 exit 0

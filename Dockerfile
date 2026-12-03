@@ -61,6 +61,12 @@ RUN set -eu; \
 COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/zz-moeller-lars-runtime.ini
 COPY docker/apache-mpm.conf /etc/apache2/mods-available/mpm_prefork.conf
 
+# Coverage-only derivative of the same PHP/media base; never shipped in release.
+FROM php-base-build AS php-coverage
+RUN pecl install pcov-1.0.12 \
+    && docker-php-ext-enable pcov \
+    && php -r 'exit(extension_loaded("pcov") && ini_get("pcov.enabled") ? 0 : 1);'
+
 # The default release build consumes the canonical stage above. Local preview
 # may instead use its matching persistent, content-addressed PHP base image.
 FROM ${PHP_BASE_IMAGE} AS php-base
