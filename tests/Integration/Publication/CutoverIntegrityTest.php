@@ -46,30 +46,41 @@ it('records all publication tables, actor and immutable history evidence without
         ->and($after['actor_evidence'])->toBe($before['actor_evidence'])
         ->and($after['tables']['public'])->toBe($before['tables']['public']);
 
-    $workingSettings = DB::table('public.custom_page_settings')->where('site_section_id', $page->id);
-    $committedSettings = DB::table('committed.custom_page_settings')->where('site_section_id', $page->id);
-    expect($workingSettings->count())->toBe(1)
-        ->and($committedSettings->count())->toBe(1)
-        ->and($committedSettings->value('id'))->toBe($settings->id);
-    $workingBlocks = $workingSettings->value('blocks');
+    // Use fresh builders: value() sets LIMIT 1 and PostgreSQL's limited
+    // UPDATE changes that builder's selected columns to ctid.
+    $workingSettings = static fn () => DB::table('public.custom_page_settings')->where('site_section_id', $page->id);
+    $committedSettings = static fn () => DB::table('committed.custom_page_settings')->where('site_section_id', $page->id);
+    expect($workingSettings()->count())->toBe(1)
+        ->and($committedSettings()->count())->toBe(1)
+        ->and($committedSettings()->value('id'))->toBe($settings->id);
+    $workingBlocks = DB::selectOne(
+        'SELECT blocks::text AS blocks FROM public.custom_page_settings WHERE id = ?', [$settings->id], false,
+    )->blocks;
     $invalidBlocks = [[
         'id' => '00000000-0000-4000-8000-000000000001',
         'type' => 'image',
         'published' => false,
         'media_asset_id' => 987654,
     ]];
-    expect($committedSettings->update([
+    expect($committedSettings()->where('id', $settings->id)->update([
         'blocks' => json_encode($invalidBlocks, JSON_THROW_ON_ERROR),
     ]))->toBe(1);
-    // PostgreSQL JSONB does not preserve object key order.
-    $storedBlocks = json_decode($committedSettings->value('blocks'), true, flags: JSON_THROW_ON_ERROR);
+    // Read the exact persisted JSONB text on the same connection, not a
+    // reused mutation builder or an implicitly selected first column.
+    $stored = DB::selectOne(
+        'SELECT blocks::text AS blocks FROM committed.custom_page_settings WHERE id = ?', [$settings->id], false,
+    );
+    expect($stored)->not->toBeNull();
+    $storedBlocks = json_decode($stored->blocks, true, flags: JSON_THROW_ON_ERROR);
     expect($storedBlocks)->toHaveCount(1)
         ->and($storedBlocks[0])->toHaveCount(4)
         ->and($storedBlocks[0]['id'])->toBe($invalidBlocks[0]['id'])
         ->and($storedBlocks[0]['type'])->toBe('image')
         ->and($storedBlocks[0]['published'])->toBeFalse()
         ->and($storedBlocks[0]['media_asset_id'])->toBe(987654)
-        ->and($workingSettings->value('blocks'))->toBe($workingBlocks);
+        ->and(DB::selectOne(
+            'SELECT blocks::text AS blocks FROM public.custom_page_settings WHERE id = ?', [$settings->id], false,
+        )->blocks)->toBe($workingBlocks);
 
     $referenceEvidence = $service->inspect();
     $references = $referenceEvidence['current_references'];
