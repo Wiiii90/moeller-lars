@@ -7,8 +7,11 @@ use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
 use App\Models\AuditEvent;
 use App\Models\BlogPost;
+use App\Models\JournalEntryMedia;
+use App\Models\MediaAsset;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 it('defaults older Blog galleries to their original image sequence and saves an authored presentation', function (): void {
@@ -152,4 +155,62 @@ it('records Blog creation and deletion for retained module and ordinary Journal 
             expect($events->last()->metadata['site_section_id'])->toBe($section->id);
         }
     }
+});
+
+it('commits bodyless Blog entries for both owners while still requiring ready media', function (): void {
+    Storage::fake('bodyless-blog-media');
+    config(['media.disk' => 'bodyless-blog-media']);
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $sections = app(SiteSectionEditorialService::class);
+    $page = $sections->createCustomPage('Bodyless Blog module', 'bodyless-blog-module');
+    $module = $page->customPageSetting()->firstOrFail()->modules()->create(['type' => 'blog']);
+    $section = $sections->createJournal('Media-only Blog', 'media-only-blog', JournalTemplate::Blog->value);
+    $editor = app(BlogEditorialService::class);
+
+    $asset = MediaAsset::query()->create([
+        'storage_key' => 'originals/bodyless-blog.jpg',
+        'original_filename' => 'bodyless-blog.jpg',
+        'mime_type' => 'image/jpeg',
+        'byte_size' => 14,
+        'sha256' => hash('sha256', 'bodyless-image'),
+        'state' => 'available',
+        'alt_text' => 'Media-only post image',
+    ]);
+    Storage::disk(config('media.disk'))->put($asset->storage_key, 'bodyless-image');
+    $thumbnail = testStoredImageThumbnail($asset);
+    $local = $editor->createDraft(['custom_page_module_id' => $module->id, 'title' => 'No text']);
+    $ordinary = $editor->createDraft([
+        'site_section_id' => $section->id,
+        'title' => 'Only an image',
+        'cover_media_asset_id' => $asset->id,
+    ]);
+
+    $thumbnail->update(['state' => 'stale']);
+    $before = $ordinary->fresh()->getAttributes();
+    $auditIds = static fn () => AuditEvent::query()->where('entity_type', 'blog_post')
+        ->where('entity_id', $ordinary->id)->orderBy('id')->pluck('id')->all();
+    $beforeAudits = $auditIds();
+    expect(fn () => $editor->publish($ordinary))->toThrow(ValidationException::class, 'Journal media requires ALT text');
+    expect($ordinary->fresh()->getAttributes())->toBe($before)
+        ->and($auditIds())->toBe($beforeAudits);
+    $thumbnail->update(['state' => 'available']);
+
+    foreach ([$local, $ordinary] as $entry) {
+        $published = $editor->publish($entry);
+        expect($published->body)->toBeNull()
+            ->and($published->state)->toBe('published')
+            ->and($published->published_at)->not->toBeNull();
+    }
+    expect(app(PublicationService::class)->commit($actor))->not->toBeNull();
+    foreach ([$local, $ordinary] as $entry) {
+        $committed = DB::table('committed.blog_posts')->where('id', $entry->id)->sole();
+        expect($committed->body)->toBeNull()
+            ->and($committed->state)->toBe('published')
+            ->and($committed->published_at)->not->toBeNull()
+            ->and($committed->site_section_id)->toBe($entry->site_section_id)
+            ->and($committed->custom_page_module_id)->toBe($entry->custom_page_module_id);
+    }
+    expect(DB::table('committed.journal_entry_media')->where('blog_post_id', $ordinary->id)
+        ->where('role', JournalEntryMedia::ROLE_COVER)->sole()->media_asset_id)->toBe($asset->id);
 });
