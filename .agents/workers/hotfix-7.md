@@ -2,13 +2,19 @@
 
 - Branch: `hotfix/v0.4.1`
 - Lease: 5
-- State: Active; awaiting explicit issue assignment.
-- Checked registration base: `8ebae467f300e82be3cd8aff99cc55df91bed90e`
+- State: Active; assigned, awaiting design discussion and implementation approval
+- Registration base: `8ebae467f300e82be3cd8aff99cc55df91bed90e`
 
-## Assignment and scope
+## Assignment
 
-Activated by the user's numbered worker assignment. No specific issue, feature, or implementation claim has been assigned. No application changes authorized outside an explicit assigned scope.
+Own #223: correct Contact submission feedback and unintended Custom Page separators, preserving intentional artist-authored dividers and existing submission/publication behavior. Identify exact surfaces and underlying owners with the user; coordinate actual shared-behavior changes with #221 and authentication-mail presentation if relevant with #218.
 
-## Evidence and next step
+The current [issue](https://github.com/Wiiii90/moeller-lars/issues/223) is the detailed acceptance contract. This is an owner-authorized assignment, not approval to implement before the discussion.
 
-Branch-local workflow, shared implementation method, protocol and roster consulted. Await an explicit assignment, then inspect the actual source owner and direct consumers before proposing a correction. No application changes, tests, deployment or CI initiated.
+## Current evidence and next step
+
+Registration verified; branch-local method and protocol consulted. No application changes, test execution or deployment recorded. Read the current issue and actual branch source (entrypoint, canonical owner, direct consumers and relevant existing tests); present a source-grounded proposed plan to the owner and resolve design or policy questions before implementation. After explicit approval, complete the assigned scope and focused regression coverage. Integrate intervening branch commits before publishing; shared source files are not exclusive reservations. No unsolicited Continuous Integration, deployment or protected-data mutation.
+
+## Out-of-scope findings
+
+None.

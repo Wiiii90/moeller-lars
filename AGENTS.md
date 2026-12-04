@@ -259,7 +259,7 @@ Hotfix workers implement assigned production fixes/features and own their focuse
 
 ## Direct hotfix collaboration and release integration
 
-Work only on `hotfix/v0.4.1` with disjoint explicit file/feature claims and checked branch-local leases. Read current HEAD before each write, reconcile concurrent changes, review actual diff, publish against exact expected HEAD with non-force fast-forward. No side branch, worktree, automatic integration or other branch writes by workers. Follow the Hotfix release/filtered export and selective dev reconciliation procedure in the shared protocol; owner authorization is required for qualification, PR, promotion and deployment. Shared product behavior, cleanup, source-first and evidence standards remain unchanged.
+Work only on `hotfix/v0.4.1` with explicit feature assignments and checked branch-local leases. Shared files are not exclusively reserved: different workers may edit separate functions or sections. Read current HEAD before publishing, integrate intervening commits, resolve actual conflicts, review actual diff and publish against exact expected HEAD with non-force fast-forward. No side branch, worktree, automatic integration or other branch writes by workers. Follow the Hotfix release/filtered export and selective dev reconciliation procedure in the shared protocol; owner authorization is required for qualification, PR, promotion and deployment. Shared product behavior, cleanup, source-first and evidence standards remain unchanged.
 
 ## Routine source-inspection and remote I/O discipline
 

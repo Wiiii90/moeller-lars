@@ -2,25 +2,18 @@
 
 - Branch: `hotfix/v0.4.1`
 - Lease: 3
-- State: Active; awaiting assignment
+- State: Active; assigned, awaiting design discussion and implementation approval
 - Registration base: `a4db985993a2dee689f588fc3d42bd9f4bf9eaa9`
 
 ## Assignment
 
-No maintenance issue has been assigned yet. The owner activated this numbered worker and requested work; do not infer an issue or claim another worker's scope.
+Own #218: complete authentication surfaces and all existing password/security controls in Account & security (`AccountMenuAction::configure()`), including Generate Password, login redesign, reset/recovery, authentication mail and the issue's bounded security review. Do not redesign Settings or implement #222. Agree visual and security-policy decisions with the owner before implementation.
 
-## Progress and evidence
+The current [issue](https://github.com/Wiiii90/moeller-lars/issues/218) is the detailed acceptance contract. This is an owner-authorized assignment, not approval to implement before the discussion.
 
-- Read the dev routing entry, branch-local AGENTS.md, shared Dev implementation method and worker protocol.
-- Register the roster and this record atomically on the active maintenance branch.
+## Current evidence and next step
 
-## Next step
-
-Read the explicit issue assignment and inspect its current branch implementation, canonical owner and direct consumers before proposing or implementing changes.
-
-## Blockers
-
-No assigned maintenance scope yet. No application changes, tests or deployment performed.
+Registration verified; branch-local method and protocol consulted. No application changes, test execution or deployment recorded. Read the current issue and actual branch source (entrypoint, canonical owner, direct consumers and relevant existing tests); present a source-grounded proposed plan to the owner and resolve design or policy questions before implementation. After explicit approval, complete the assigned scope and focused regression coverage. Integrate intervening branch commits before publishing; shared source files are not exclusive reservations. No unsolicited Continuous Integration, deployment or protected-data mutation.
 
 ## Out-of-scope findings
 
