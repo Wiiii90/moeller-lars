@@ -15,6 +15,8 @@ Use [architecture evidence](../../../docs/architecture/README.md) to investigate
 
 ## Clean Code and SOLID as engineering constraints
 
+- **Semantic symmetry:** Compare real peer responsibilities and dependencies, not merely spelling. Inventory equivalent operations, file/class/trait/function names, folder/namespace boundaries and complexity before choosing consistent naming grammar and coherent responsibility clusters. Gallery/Journal/Custom Page Stage selection, navigation, form editing, submission and discard are useful starting peers; distinguish real New/Selected and domain differences. Use the comparison to expose misplaced or mixed responsibilities and make code/catalogs human-readable and extensible. Align genuine equivalents and document justified asymmetry; no artificial equal line counts, empty counterparts, one-file-per-function fragmentation, forced inheritance or aliases. Migrate actual callers, registration/discovery and directly affected tests, remove obsolete names in the same scoped correction, preserve behavior, applied migrations, persisted data, historical snapshots and public routes. Verify the peer inventory and net diff before declaring the slice complete.
+
 - **Single Responsibility:** each component/service/function has a coherent reason to change. Pull real domain responsibilities out of presentation and keep side effects explicit, without one-class-per-line wrappers.
 - **Open/Closed:** keep existing extension points stable where variation actually exists; don't invent strategy factories and hooks for hypothetical futures.
 - **Liskov Substitution:** shared implementations preserve observable inputs, errors, authorization and data guarantees; subclasses must not silently weaken contracts.
