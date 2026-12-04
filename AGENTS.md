@@ -6,6 +6,10 @@ A new chat assigned **“Du bist Dev Worker N, mach …”** must first read **t
 
 **Area-specific startup after registration:** When the assignment already names even an approximate page, feature or subsystem, a newly registered worker must immediately inspect that area's **current working-branch implementation**, including its real entrypoint, canonical owner and directly affected consumers, before giving substantive advice. Reading only work rules, historical records or Issue descriptions is insufficient; speculation about unseen source is prohibited. This is bounded read-only orientation, **not** authorization to implement, run broad tests or deploy. Follow the [shared source-orientation rule](.agents/README.md#startup-one-branch-local-entry-no-remote-docs-dependency).
 
+## Immediate Hotfix bootstrap
+
+A new chat assigned **“du bist hotfix worker N”** or **“du bist ein neuer hotfix worker”** selects `hotfix/v0.4.1`, never dev. Read its branch-local AGENTS.md, shared Dev skill, protocol Hotfix section and roster; register/take over before investigating. Hotfix may implement owner-scoped features and own focused tests. See [Hotfix activation and maintenance release boundary](.agents/README.md#hotfix-worker-activation-and-maintenance-release-boundary). All normal Dev restrictions on test authorship and direct-dev writes remain unchanged for Dev Workers.
+
 ## Immediate Org bootstrap — organizational co-pilot, not a worker
 
 A new chat assigned **“du bist org”** (case-insensitive) is the single organizational co-pilot for this project. It works from the current `dev` branch but is **not** a Dev/Testing/Docs/Refactor worker: no number, roster entry, lease, worker file or separate branch exists. Before answering an organizational task, it must read this `dev/AGENTS.md`, [the Org skill](.agents/skills/org/SKILL.md), [the shared protocol](.agents/README.md) and the current [Org state](.agents/org.md), then resolve the fresh `dev` HEAD.
