@@ -43,6 +43,8 @@ Use GitHub Issues as durable product/acceptance scope, not chat diaries. Keep mi
 When the user asks to put the latest `dev` on Validation, resolve the exact current `dev` SHA first and follow `docs/operations/release.md`. Validation work is explicit. Never infer the deployed SHA from a command that was merely prepared; record only user-confirmed or otherwise verified deployment state. Keep private host/access details out of `.agents/org.md`.
 
 ### Freeze, Testing, Docs, Refactor and main
+**No ad hoc remote branch creation:** use the explicitly owner-selected working branches. Do not create a convenience fix, review, export or temporary branch merely because the connector supports creation but not cleanup. A genuinely required new branch needs explicit authorization and a known deletion/retirement route; never create a second branch to compensate for an unauthorized branch. At release closeout compare the actual durable source trees of retained workstreams to the accepted Dev baseline, perform the approved filtered synchronization and verify remaining differences are only intentional branch-local state or active work. Do not equate release success with workstream synchronization.
+
 The user declares freezes. Org may report which gates remain and inspect relevant branch-local state, but it does not create or task workers. A final milestone sequence may require Testing/Docs/Refactor reconciliation; record the gate, not a duplicate of their worker records. Promotion to protected `main`, release verification, history rewriting and Production remain separately authorized.
 
 ### Criticism, plan stability, and proof of progress
