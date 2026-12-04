@@ -51,11 +51,16 @@ test('the same control round-trips year, month and exact day and emits one real 
 });
 
 test('date selection and regional formatting share one canonical ISO value', () => {
-    for (const [region, expected] of [
-        ['de-DE', '17.06.2027'],
-        ['en-GB', '17/06/2027'],
-        ['en-US', '06/17/2027'],
+    for (const [region, expected, monthExpected] of [
+        ['de-DE', '17.06.2027', '06.2027'],
+        ['en-GB', '17/06/2027', '06/2027'],
+        ['en-US', '06/17/2027', '06/2027'],
     ]) {
+        const month = editor('2027-06', region);
+        assert.equal(month.picker.mode, 'month');
+        assert.equal(month.picker.display, monthExpected);
+        assert.equal(month.picker.value, '2027-06');
+        assert.deepEqual(month.events, []);
         const { picker, events } = editor('2027-06-17', region);
         assert.equal(picker.value, '2027-06-17');
         assert.equal(picker.display, expected);

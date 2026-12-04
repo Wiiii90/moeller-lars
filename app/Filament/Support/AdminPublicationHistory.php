@@ -36,7 +36,7 @@ final class AdminPublicationHistory
         $paginator = $this->queryForFilters($area, $family, $search, $date, $hour)
             ->with([
                 'adminUser:id,name',
-                'parent:id,hash,snapshot_available,schema_hash,snapshot_hash',
+                'parent:id,hash,operation,snapshot_available,schema_hash,snapshot_hash',
                 'source:id,hash,snapshot_available,schema_hash,snapshot_hash',
             ])
             ->orderByDesc('published_at')
@@ -170,7 +170,7 @@ final class AdminPublicationHistory
         $checkpoint = PublicationCheckpoint::query()
             ->with([
                 'adminUser:id,name',
-                'parent:id,hash,snapshot_available,schema_hash,snapshot_hash',
+                'parent:id,hash,operation,snapshot_available,schema_hash,snapshot_hash',
                 'source:id,hash,snapshot_available,schema_hash,snapshot_hash',
             ])
             ->find($checkpointId);
@@ -251,7 +251,8 @@ final class AdminPublicationHistory
         $hash = (string) ($checkpoint->getAttribute('hash') ?? '');
         $schemaHash = $checkpoint->getAttribute('schema_hash');
         $snapshotAvailable = (bool) $checkpoint->getAttribute('snapshot_available');
-        $restorable = $this->versions->isRestorable($checkpoint);
+        $status = $this->versions->checkpointStatus($checkpoint);
+        $restorable = $status === 'restorable';
         $parentRestorable = $parent instanceof PublicationCheckpoint
             && $this->versions->isRestorable($parent);
         $message = $checkpoint->getAttribute('message');
@@ -279,6 +280,13 @@ final class AdminPublicationHistory
             'live' => $live,
             'snapshot_available' => $snapshotAvailable,
             'restorable' => $restorable,
+            'snapshot_status_label' => match ($status) {
+                'restorable' => 'Restorable',
+                'snapshot_unavailable' => 'Metadata only',
+                'inspect_only_retired_home', 'inspect_only_home_with_unhashed_cv' => 'Inspect only',
+                'invalid_snapshot' => 'Snapshot verification failed',
+                default => 'Unsupported schema',
+            },
             'legacy' => ! $snapshotAvailable,
             'can_restore' => ! $live && $restorable,
             'can_revert' => $live && $parentRestorable,

@@ -1,6 +1,8 @@
 name: Verify and build release image
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +33,7 @@ jobs:
         with:
           php-version: '8.3'
           extensions: gd, intl, mbstring, pdo_pgsql, zip
-          coverage: pcov
+          coverage: none
 
       - uses: actions/setup-node@v7
         with:
@@ -87,35 +89,34 @@ jobs:
       - name: Run JavaScript tests
         run: npm run test:js
 
-      # Coverage uses the native PCOV driver, in its own verified cluster.
-      # The canonical runtime's exact ExifTool distribution is reused rather
-      # than trusting a possibly incompatible runner-installed version.
-      - name: Prepare native media tools for measured coverage
+      # Use the same canonical PHP/media base as the ordinary suites, with
+      # a coverage-only extension. Production images do not contain PCOV.
+      - name: Build coverage-only qualification image
         if: github.ref == 'refs/heads/main'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvips-tools ffmpeg
-          php -r 'if (!extension_loaded("pcov")) exit(1);'
-          image=moeller-lars-local-preview:latest
-          exiftool_path=$(docker run --rm --entrypoint sh "$image" -ec 'dirname "$(command -v exiftool)"')
-          test -n "$exiftool_path"
-          tool_root=$(mktemp -d "$RUNNER_TEMP/moeller-exiftool.XXXXXXXX")
-          tool_container=$(docker create "$image")
-          trap 'docker rm "$tool_container" >/dev/null' EXIT
-          docker cp "$tool_container:$exiftool_path/." "$tool_root"
-          "$tool_root/exiftool" -listw > "$tool_root/writable-tags.txt"
-          grep -qw DataMining "$tool_root/writable-tags.txt"
-          echo "$tool_root" >> "$GITHUB_PATH"
+        run: docker build --target php-coverage --tag moeller-lars-coverage:local .
 
       - name: Measure PHP line coverage for release qualification
+        id: coverage
         if: github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           stage="$PWD/artifacts/qualification/campaign-$(tr -d '-' </proc/sys/kernel/random/uuid)/coverage"
           mkdir -p "$stage"
-          MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Coverage --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
+          echo "directory=$stage" >> "$GITHUB_OUTPUT"
+          MOELLER_LARS_QUALIFICATION_REPORT_DIRECTORY="$stage" pwsh -NoProfile -File tests/Support/RunPublicationConcurrency.ps1 -QualificationSuite Coverage -Linux --compact --fail-on-warning --fail-on-empty-test-suite --fail-on-skipped --fail-on-risky --fail-on-incomplete
           php -r '$report = simplexml_load_file($argv[1]); if (!$report || !isset($report->project->metrics)) { fwrite(STDERR, "Missing Clover project metrics\n"); exit(1); } $metrics = $report->project->metrics; $total = (int) $metrics["statements"]; $covered = (int) $metrics["coveredstatements"]; if ($total < 1) { fwrite(STDERR, "No coverable statements in report\n"); exit(1); } $summary = sprintf("PHP app/ line coverage: %.2f%% (%d/%d executable statements; standard PHP suites, specialized concurrency runners excluded)", $covered * 100 / $total, $covered, $total); echo $summary, PHP_EOL; file_put_contents(getenv("GITHUB_STEP_SUMMARY"), "\n### PHP coverage\n\n".$summary."\n", FILE_APPEND);' "$stage/coverage.xml"
+
+      - name: Retain coverage diagnostics
+        if: always() && steps.coverage.outputs.directory != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-coverage-${{ github.run_attempt }}
+          path: |
+            ${{ steps.coverage.outputs.directory }}/qualification.log
+            ${{ steps.coverage.outputs.directory }}/pest-results.xml
+            ${{ steps.coverage.outputs.directory }}/coverage.xml
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify unchanged qualified source and generated outputs
         run: |

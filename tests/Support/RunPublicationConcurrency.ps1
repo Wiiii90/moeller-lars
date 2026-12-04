@@ -93,20 +93,23 @@ $sourceSha = git rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify qualification source.' }
 if ($navigationProbe -and $sourceSha -cne $args[1]) { throw 'NavigationProbe candidate does not match local HEAD.' }
 if ($nativeSourceVolume -and $sourceSha -cne $nativeSourceOptions.Candidate) { throw 'NativeSourceVolume candidate does not match local HEAD.' }
-# The permanent manual release gate also verifies a filtered promotion branch.
-# A generic CI flag does not authorize an arbitrary branch or destructive test.
-$releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
-    $env:GITHUB_REF -eq "refs/heads/$branch" -and $env:GITHUB_SHA -eq $sourceSha -and
+# The permanent release gate verifies explicit branch dispatches and the
+# detached synthetic merge checkout for pull requests targeting protected main.
+# A generic CI flag does not authorize an arbitrary ref or destructive test.
+$releaseDispatch = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and
+    -not [string]::IsNullOrEmpty($branch) -and $env:GITHUB_REF -eq "refs/heads/$branch"
+$releasePullRequest = $env:GITHUB_EVENT_NAME -eq 'pull_request' -and
+    $env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_REF -cmatch '^refs/pull/[1-9][0-9]*/merge$' -and
+    [string]::IsNullOrEmpty($branch) -and $QualificationSuite -ne 'Coverage'
+$releaseVerify = $env:GITHUB_ACTIONS -eq 'true' -and ($releaseDispatch -or $releasePullRequest) -and
+    $env:GITHUB_SHA -eq $sourceSha -and
     $env:GITHUB_WORKFLOW_REF -eq "$($env:GITHUB_REPOSITORY)/.github/workflows/release.yml@$($env:GITHUB_REF)" -and
     $QualificationSuite -in @('Unit', 'Integration', 'Migration', 'Feature', 'Analyse', 'Coverage')
 if ($branch -notin @('dev', 'testing') -and -not $releaseVerify) {
     throw 'Use dev/testing or the exact approved permanent release workflow checkout.'
 }
-if ($QualificationSuite -eq 'Coverage' -and $linux) {
-    throw 'Coverage requires the configured native PHP coverage driver, not the application image.'
-}
-if ($releaseVerify -and ($branch -eq '' -or (Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
-    throw 'Release verification requires the exact branch checkout without application environment files.'
+if ($releaseVerify -and ((Test-Path -LiteralPath '.env') -or (Test-Path -LiteralPath '.env.testing'))) {
+    throw 'Release verification requires the exact approved checkout without application environment files.'
 }
 $rootEnvironmentFiles = @()
 if ($QualificationSuite) {
@@ -166,7 +169,9 @@ function Get-QualificationPestArguments {
     param([string]$Suite, [string]$Runtime, [string[]]$Additional = @())
 
     [string[]]$suiteArgs = @(if ($Suite -eq 'Coverage') {
-        '--coverage', '--only-summary-for-coverage-text', "--coverage-clover=$Runtime/coverage.xml", '--exclude-group=concurrency'
+        # PHPUnit's Clover option enables collection directly. Pest's --coverage
+        # additionally serializes a large report into vendor/pestphp/pest/.temp.
+        "--coverage-clover=$Runtime/coverage.xml", '--exclude-group=concurrency'
     } elseif ($Suite) {
         "--testsuite=$Suite"
     } else {
@@ -213,9 +218,10 @@ function Invoke-QualificationPhp {
         $containerArgs += @('--user', "${uid}:${gid}")
     }
     [string[]]$linuxArgs = @($PhpArguments | ForEach-Object { $_.Replace($runtimeRoot, $containerRoot) })
-    $image = if ($pinnedBrowserInputs) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
+    $image = if ($QualificationSuite -eq 'Coverage') { 'moeller-lars-coverage:local' } elseif ($pinnedBrowserInputs) { $probeExpectedImage } else { 'moeller-lars-local-preview:latest' }
+    $memoryLimit = if ($QualificationSuite -eq 'Coverage') { '2G' } else { '512M' }
     docker run --rm --entrypoint php @containerArgs $image `
-        -d memory_limit=512M -d variables_order=EGPCS `
+        -d "memory_limit=$memoryLimit" -d variables_order=EGPCS `
         -d "sys_temp_dir=$containerRoot/php-temp" -d "upload_tmp_dir=$containerRoot/php-upload" @linuxArgs
 }
 
@@ -464,7 +470,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Unable to grant isolated runtime access to Apache and host cleanup.' }
         }
     }
-    $phpOptions = @('-d', 'memory_limit=512M', '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
+    $memoryLimit = if ($QualificationSuite -eq 'Coverage') { '2G' } else { '512M' }
+    $phpOptions = @('-d', "memory_limit=$memoryLimit", '-d', 'variables_order=EGPCS', '-d', "sys_temp_dir=$runtimeRoot/php-temp", '-d', "upload_tmp_dir=$runtimeRoot/php-upload")
     if ($QualificationSuite) {
         $response = Invoke-QualificationPhp -PhpArguments @('tests/Support/PublicationConcurrencyWorker.php', '{"operation":"verify-qualification"}')
         $preflightExit = $LASTEXITCODE

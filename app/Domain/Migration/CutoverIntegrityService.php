@@ -71,7 +71,8 @@ final class CutoverIntegrityService
         $reviewRequired = [];
         foreach (PublicationCheckpoint::query()->orderBy('id')->cursor() as $checkpoint) {
             $available = (bool) $checkpoint->getAttribute('snapshot_available');
-            $restorable = $this->versions->isRestorable($checkpoint);
+            $status = $this->versions->checkpointStatus($checkpoint);
+            $restorable = $status === 'restorable';
             $id = (int) $checkpoint->getKey();
             $checkpoints[] = [
                 'id' => $id,
@@ -80,10 +81,13 @@ final class CutoverIntegrityService
                 'schema_hash' => $checkpoint->getAttribute('schema_hash'),
                 'snapshot_available' => $available,
                 'restorable' => $restorable,
+                'status' => $status,
             ];
-            if ($available && ! $restorable) {
-                // Incompatible historical formats must be explicitly classified;
-                // do not silently discard or rewrite them during cutover.
+            if ($available && ! in_array($status, [
+                'restorable',
+                'inspect_only_retired_home',
+                'inspect_only_home_with_unhashed_cv',
+            ], true)) {
                 $reviewRequired[] = $id;
             }
         }
@@ -99,7 +103,7 @@ final class CutoverIntegrityService
         return [
             'ok' => $working['ok'] && $committed['ok'] && $retained['ok']
                 && $liveMatches && $actors['missing'] === 0 && $reviewRequired === [],
-            'schema_hash' => $this->versions->schemaHash(),
+            'schema_hash' => $this->versions->semanticSchemaHash(),
             'tables' => $tables,
             'history' => $history,
             'actor_evidence' => $actors,
