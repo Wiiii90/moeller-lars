@@ -11,7 +11,7 @@ Coordinate the six active implementation workers at the owner's direction; revie
 
 ## Current evidence and next step
 
-All seven registrations checked. Issues #218–#223 allocated to workers 2–7. #222 clarified as Settings rather than Account & security. Wait for requested progress or review checks; do not launch implementation or qualification on behalf of workers.
+All seven registrations checked. Issues #218–#223 allocated to workers 2–7. #222 clarified as Settings rather than Account & security. Owner additionally approved the fixed hotfix local-preview launcher and shared build logic. Checked dev and hotfix: all 163 migration files and Compose configuration match byte-for-byte. Hotfix entry delegates to the existing preview script; it explicitly selects the maintenance branch and aborts before Docker operations on migration-source divergence. Source reviewed; Windows/Docker execution not available in this chat. The hotfix launcher exists on the hotfix branch; making it directly available from a dev checkout requires the separately coordinated selective tooling transfer to dev. Wait for requested progress or review checks; do not launch implementation or qualification on behalf of workers.
 
 ## Out-of-scope findings
 
