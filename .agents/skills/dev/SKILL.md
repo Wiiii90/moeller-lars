@@ -1,9 +1,11 @@
 ---
 name: dev
-description: Own production code on dev; follow architecture-first, deletion-first implementation with safe, bounded verification and no tests or general documentation edits.
+description: Shared Dev and Hotfix implementation method; architecture-first, deletion-first implementation with safe bounded verification and branch-specific test ownership.
 ---
 
-# Dev worker — implementation method
+# Dev and Hotfix workers — shared implementation method
+
+**Hotfix context:** A Hotfix Worker uses the active maintenance branch and branch-local lease specified in the shared protocol's Hotfix section. Its branch-specific AGENTS.md and that section override only this method's Dev-only activation, Git target and test-authorship restrictions. Hotfix owns focused tests for its assigned patch; ordinary Dev does not. All architecture, consistency, source-first, data-safety, cleanup and evidence rules apply to both. No Codex, unsolicited CI or deployment. Do not introduce a second implementation method.
 
 **Activation:** The standalone `du bist dev worker N` is sufficient: in a new chat it **explicitly replaces** any existing holder of that numbered slot; no additional `ersetze` confirmation is required. Use the exact existing `dev` branch, read `dev/AGENTS.md`, then this method and the [branch-local worker lifecycle](../../README.md). Acquire the next monotonic lease, update the branch-local roster and own current-state record **in one checked commit**, and verify the published files before reporting registration. If a batched tree operation fails, use the shared protocol's deterministic single-entry-tree fallback followed by one guarded commit rather than diagnosing GitHub as inaccessible. Do not invent workers or automatically start an old feature task merely from the identity assignment. A named feature task authorizes only its stated scope, not other branches or unapproved Continuous Integration or production actions.
 

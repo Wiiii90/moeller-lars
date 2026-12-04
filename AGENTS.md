@@ -1,11 +1,183 @@
 # Agent workflow contract
 
+## Immediate Hotfix Worker bootstrap — branch-local authority
+
+This working branch is `hotfix/v0.4.1`, based on released main `3a1cad0e2f3a9239eb6e9ff3edfb6f84770693a9`. Only Hotfix Workers may implement the assigned maintenance scope here. Read the [shared Dev implementation method](.agents/skills/dev/SKILL.md), [shared protocol and Hotfix overrides](.agents/README.md#hotfix-worker-activation-and-maintenance-release-boundary) and [branch-local roster](.agents/roster.md) before investigation. Register or take over `hotfix-N` with a checked lease and own record in one commit; verify readback. A generic new worker gets the lowest free slot. Numbered assignment in a new chat replaces prior holder. Inspect real branch source and callers before advice or changes. No other branch writes. All remaining product/architecture/data-safety rules below apply; where they describe direct-dev collaboration, read the branch as this hotfix branch; where they describe Dev-only test restrictions, Hotfix owns focused regression tests. No Codex, no unsolicited CI/deployment or shared database tests. The Hotfix release/transfer contract in the protocol replaces the normal dev → testing → docs → refactor sequence for this maintenance branch.
+
+**Tool-access guard for fresh worker chats:** Before declaring this repository inaccessible, follow [the branch-local repository-access preflight](.agents/README.md#repository-access-in-tool-restricted-chats--mandatory-preflight): find and use the connected GitHub tools even if the terminal has no checkout or network access. A failed shell clone is not evidence that GitHub cannot be read or changed. Continue the authorized work through the connector; distinguish code commits from unavailable local runtime verification.
+
+**Never patch around an architectural defect.** Find and fix the canonical owner, reuse shared primitives, update consumers, delete superseded paths/obsolete sources in the same change, preserve genuinely persistent database/history compatibility, and ask the user before contradicting accepted design.
+
+**Settings-only convenience preferences:** Group existing independently persisted workflow toggles in the final `AdminPanelControl::settings('Convenience Settings', ...)` panel of their Settings dialog; never include them in a Stage, and never invent a master enable flag or empty decorative panel for a section without meaningful eligible settings. Adding direct deletion of published records is a domain-policy change requiring explicitly accepted semantics and full guarded mutation changes; it is not an implicit side-effect of the panel layout. See `docs/admin/controls.md`.
+
+**PanelControl field geometry rule — mandatory for every worker.** Native single-line text and select fields inside AdminPanelControl place the label inline next to their value using the shared control owner, never repeated uppercase labels stacked above inputs. Rich Text, multi-line, checkbox and compound fields retain their semantic form. Use the canonical weighted two-/three-field panel row for Heading/Alignment/Divider (2:1:1) and Alignment/Divider (1:1), with breakpoints based on panel container width and the same Stage/Edit rendering. Do not patch this per Page or per dialog; see `docs/admin/controls.md`.
+
+**Shared corner-continuity gate — mandatory for every worker.** A framed Admin surface must not have visibly different outer corner treatments (for example rounded bottom corners beneath square header corners). Prefer square corners; if a restrained radius is justified, use one shared small radius consistently on all four exposed corners, including separately painted headers/footers. Inspect the actual composed surface, not only its parent CSS property. Repair the canonical surface owner, never add a page-local corner patch, and verify all affected corners before declaring acceptance.
+
+**Rejected-design elimination gate — mandatory for every worker.** When the user replaces or explicitly rejects an interface concept, that concept is **retired**, not a style variant awaiting a new color, alignment or copy. A request to fix it cannot be closed by cosmetic adjustments while the rejected layout, component composition, actions, labels, fallbacks or governing documentation still reproduce the same interaction. Before proposing or editing a fix, identify the latest accepted intent and inspect the canonical component, direct consumers and the precise product contract for contradictory old instructions. In the authorized implementation slice, replace/remove the obsolete structure and update affected callers and governing rules together; never keep it as a hidden fallback or preserve it through a superficial stylesheet override. Before declaring completion, explicitly check each affected entrypoint and contract for the rejected composition and verify the actual rendered behavior when a browser is available. If no replacement has been accepted or browser evidence is missing, mark the design **unresolved/unverified**, state exactly what still survives, and do **not** call the issue fixed. A stale written rule does not override the user's later decision. **No automatic whole-repository audits**, blanket manual reading, indefinite branch scanning or all-suite runs: work in finite complete slices, scope source to the owner and direct consumers and return an actionable result. This is required even if a lower-priority document suggests doing more. The user always has the final architectural decision.
+
+
 This file is the default working contract for coding agents, review/orchestration chats and parallel workers in `Wiiii90/moeller-lars`.
 
-Two companion files are part of this contract:
+## Repository language — English only
 
-- [`ui-skills.md`](ui-skills.md) — canonical artist-admin UI grammar and browser-review conventions;
-- [`followup-skill.md`](followup-skill.md) — how to create a lossless continuation prompt when a long orchestration chat is handed to a fresh chat.
+**All repository-authored prose must be English.** This includes `docs/`, architecture reports, source comments/docblocks, Markdown files, agent instructions, skills, rosters, worker/live-state files, handoffs, issue/task text prepared for the repository, commit messages and generated human-readable documentation. A German-speaking chat does **not** authorize German repository prose.
+
+Non-English text is allowed only when it is intentionally preserved product/content data, an external literal, proper name, locale-specific example or verbatim user/artist content that the software must represent. Explain such material in English; never use that exception for surrounding documentation or process notes.
+
+Before committing documentation, worker-state or policy text, review the changed prose for language consistency. If an existing owner contains German or mixed-language prose, do not append more mixed text: keep new material English and record/perform a bounded normalization of that owner. Docs publication and release documentation are not complete while known non-English authored prose remains in canonical documentation.
+
+## No unsolicited generated imagery in project conversations — mandatory
+
+**Do not generate, request, embed, or present illustrative/conceptual/mockup images while discussing or implementing the Lars Möller Homepage.** The artist explicitly rejects generated visuals as misleading about the actual interface and a recurring distraction from implementation. This includes image-generation tools, automatically retrieved inspirational visuals, stock art, image-query components, image collages, simulated screenshots, and other speculative imagery. Use concise prose, existing source code, textual structure, and actual browser evidence instead. **Only use or generate imagery when the user explicitly requests that specific visual output.** Never substitute a generated mockup for implementation or claim that a speculative rendering reflects the real product. This rule applies to every Dev, Testing, Docs, Refactor and Org worker as well as design discussions and handoffs. Existing project artwork, real asset handling, and the application's legitimate rendering and image features are unaffected.
+
+## Abbreviations in user-facing communication — mandatory
+
+**On first use in each user-facing reply, report, handoff, explanation or standalone document, write out every abbreviation in full and immediately explain what it means in plain language.** This applies to technical initialisms, acronyms, file formats, protocols, systems and project-specific shorthand, even if they are familiar to developers or were explained in an earlier chat. Format: **full term (abbreviation)**, followed by a short explanation of its purpose when the term is not self-explanatory.
+
+For example: **International Press Telecommunications Council (IPTC)** — a standard for descriptive information in image files; **Extensible Metadata Platform (XMP)** — a format for embedding metadata in files. Afterwards the short forms may be used within that response.
+
+If the expansion is unknown, verify it before using the abbreviation, or avoid the abbreviation. Never present a string of unexplained short forms as a progress report; describe what was built, what the artist can see or do, and what is still missing in ordinary language first.
+
+Literal identifiers in source code, paths, commands, configuration keys and existing product labels must remain unchanged; explain their meaning in the surrounding text rather than renaming them merely to satisfy this communication rule.
+
+**Canonical Admin references:** [Admin UI](docs/admin/ui.md), [Responsive](docs/admin/responsive.md), [Dialogs](docs/admin/dialogs.md) and [Browser review](docs/admin/browser-review.md). They own the rules directly; no separate root UI or handoff skill exists.
+
+**Admin UI separator rule — mandatory for every worker:** Never use the middle dot/interpunct (`·`) as a separator in authored interface text, including labels, captions, dates, metadata, stage summaries, tooltips, option names or code examples intended for the product. Whenever tempted to concatenate facts with a middle dot, **try a different composition first**: separate fields, labels, whitespace, column alignment, line breaks or an existing visual divider. Use ordinary punctuation such as a comma or colon only when it is semantically appropriate; do not automatically replace the middle dot with another decorative glyph. Preserve user-authored names, artwork content and literal third-party data. When touching an affected UI, review the changed strings for this regression. The canonical examples and guidance live in [Admin UI](docs/admin/ui.md#15-sections-kickers-and-information-hierarchy).
+
+**Admin field-help rule — mandatory for every role:** Settings, Create and Edit dialogs must never show persistent explanatory paragraphs or Filament `helperText()` below/between ordinary controls. Use a concise field label and state; where additional explanation is genuinely necessary, put it behind the existing shared `AdminHelp` lightbulb beside the label, opening only on deliberate interaction. Destructive consequences belong in the relevant confirmation dialog. **Validation and persistence failures belong to the existing central Admin Notification system, not inline error paragraphs under or between form fields.** The Notification must identify the affected field and provide the complete actionable reason. Do not mask failures with CSS, silently discard editor state, or generate a success Notification on failure. Review every modified dialog schema for visible helper prose before committing; do not compensate with page-local styling or hide the same prose with CSS. See the [canonical dialog rule](docs/admin/dialogs.md#chrome-and-actions).
+
+## Browser-accepted dialog scroll-lock contract — do not regress
+
+The background-lock and restoration behavior accepted in browser review on
+2026-10-11 remains a **protected product invariant**. The later user decision
+on 2026-11-18 hides Admin scrollbar chrome to avoid width shifts; that visual
+change is source-implemented but **not yet browser-accepted**:
+
+- **Admin root, Sidebar and dialog body:** Preserve native wheel, keyboard,
+  trackpad and touch scrolling, with scrollbar chrome hidden and no permanent
+  reserved gutter. The document/Sidebar/dialog still have distinct scroll owners.
+- **Long pages:** Keep root geometry and the original scroll position stable
+  throughout blocking dialogs; prevent background scrolling and restore the
+  exact scroll position after the complete close lifecycle.
+- **Short pages:** Never manufacture scroll range, scrollbar space or horizontal
+  shifts, including during the leave animation. Keep the short-page body in
+  normal flow; the root overflow lock suffices when no document scroll range exists.
+- **All dialogs:** Conditional field/checkbox changes must not move the window.
+  Preserve persistent root-owned geometry variables and declarative Filament
+  modal CSS across Livewire morphs; retain framework focus/Escape/X lifecycle.
+- **Single owner:** Filament's existing modal lock and counter remain authoritative.
+  The reviewed, version-locked build-time adjustment lives in
+  `scripts/patch-filament-scroll-lock.php`; do not remove it, revert to upstream
+  `overflow: hidden` on pages with scrollbars, add a second JS lock or wheel
+  interceptor, or substitute `scrollbar-gutter: stable` / permanent padding.
+- **Upgrade/build:** `composer.json` applies the patch before
+  `filament:upgrade` publishes assets; the Docker production image carries those
+  assets. An upgrade to Filament Support requires reviewing and adapting the
+  version guard and patch, rather than silently removing this behavior.
+- **Acceptance:** Keep the long/short/nested lifecycle tests in
+  `tests/js/filament-scroll-lock-patch.test.mjs` and the real browser checks in
+  `tests/browser/e2e/admin/dialog-scroll-lock.spec.mjs`. Verify the hidden-root,
+  Sidebar and modal chrome, the uninterrupted scroll affordances, stable dialog
+  coordinates and exact scroll-position restoration. A passing source-level test
+  does **not** imply browser acceptance. Retain the previously accepted lock
+  behavior; only scrollbar presentation changed by explicit user decision.
+
+See `docs/admin/dialogs.md` and `docs/admin/ui.md` for shared UI geometry.
+
+## Active public-rights implementation workstream (temporary)
+
+The agreed cross-cutting public-rights/privacy/media/SEO implementation is
+tracked in root [`PUBLIC_RIGHTS_WORKSTREAM.md`](PUBLIC_RIGHTS_WORKSTREAM.md).
+**Before any relevant code change or continuation prompt, read and update that
+living workstream**, then consult the durable
+[`docs/public/rights-privacy.md`](docs/public/rights-privacy.md).
+It records the accepted scope, current slice, completion evidence and
+cross-chat handoff. Update it in the **same commit** as implementation changes;
+reconcile concurrent `dev` commits before editing. It is temporary: when the
+full workstream is genuinely complete, transfer durable rules to docs,
+remove this link, and delete the temporary root file.
+
+## Public CSP and rights protection
+
+Public scripts, styles, image features and animations MUST use the existing
+strict nonce-based CSP in `app/Http/Middleware/SecurityHeaders.php`. Never
+copy the permissive Admin/Pulse policy into Public, or add `unsafe-inline`,
+`unsafe-eval` or wildcard hosts as a workaround. Use Vite-bundled resources
+and the established nonce path; verify Livewire navigation too.
+
+Preserve the public HTML/media TDM rights reservation and its
+`/.well-known/tdmrep.json` discovery route, and the SEO-compatible robot
+opt-outs. Neither TDM nor robots.txt protects against downloads. Full-quality
+public Artwork Viewer originals are a deliberate product requirement.
+Matomo tracking must not operate without legally sufficient prior consent.
+Read `docs/public/rights-privacy.md` before new public privacy work.
+
+## No workarounds — mandatory stop rule
+
+This project builds coherent, canonical systems. **Workarounds, symptom-level patches, compensating hacks and parallel implementations are prohibited by default.** The moment an agent starts considering a workaround rather than a root-cause correction, it **MUST STOP IMMEDIATELY**: do not implement it, do not commit it, and do not continue by layering additional conditions, listeners, timers, retries, CSS overrides, state flags, fallback lifecycles or alternate persistence paths.
+
+A stop means: identify the underlying owner/invariant that is failing, inspect the smallest relevant source and previously accepted implementation, and report the cause and the clean architectural correction. If the root cause cannot be established, leave the code unchanged and explicitly report the blocker. Resume implementation only once the repair directly restores the canonical owner and eliminates the defective path; **never disguise an unresolved defect by changing diagnostics, build scripts or unrelated infrastructure**.
+
+Do not preserve an obsolete implementation alongside its replacement. Remove obsolete files, hooks, imports, tests and documentation *as part of the same scoped correction*. Do not modify tests to make a broken implementation appear correct. An exceptional workaround is allowed **only if the user explicitly authorizes that specific, fully explained temporary exception**; convenience, time pressure, regressions and framework limitations do not constitute permission. This rule overrides generic instructions to “just make it work.”
+
+## UI component ownership and discoverability — mandatory
+
+**Shared Stage spacing — mandatory for every worker:** All ordinary Admin editor-form rows, including rows inside nested layout groups, and the inset from the tab divider to the first field use the single spacing owner in `resources/css/admin/stage.css` (`--admin-stage-field-gap`, currently `0.9rem`). Do not introduce page-, feature-, tab-, mode- or consumer-specific spacing rules, token overrides, schema density workarounds, margins or padding that change this rhythm. The same rule applies in New, Selected, Upload/Staged and Settings and in General Appearance. Shared compound controls may own only their intrinsic internal geometry (e.g. the gap between a switch and its label), consistently across consumers; this is not permission to give ordinary field rows different spacing. If the shared spacing needs changing, change the central owner for all consumers, not a local override. Explicit user approval is required for any exception.
+
+**Instant Stage tabs — mandatory cross-editor behavior:** In Admin stages, changing a *presentation pane* (New, Upload, Selected, Settings, Appearance or another already-mounted tab) must update the visible pane and active/pressed state **immediately in the browser**. Never reintroduce a plain `wire:click` tab switch that waits for a full Livewire render or an `@if/$activePanel` branch that destroys and remounts ordinary Stage forms. Keep available panes mounted and use the established Alpine/Livewire presentation binding; preserve each unsaved form, initialized rich editor, live upload, selected identity, keyboard/accessibility state and Preview. When a server action is necessary to persist focus/session state or publish a Preview target, run that action **after the immediate local switch** and skip its full component render unless a previously missing editor must mount or fresh form data actually must replace its DOM. A deferred entanglement may already have updated the server panel before the action runs: do not short-circuit required side effects merely because the panel values are equal. Never send an extra request or reload the iframe for an unchanged preview target. Selecting another record, loading its form, validating, saving, or switching the **General Legal** single Rich Text editor after persisting its previous content are *real data changes* and may require server work; do not make them appear instant by showing stale fields. Before changing this interaction, compare Gallery, Pages, Custom Pages, Journal, Dashboard, Activity, General Appearance and General Legal. Verify rapid tab changes with pending edits, Selected present/absent, Auto Focus on/off, Preview, and narrow layouts. Treat any renewed server-only presentation tab as a regression requiring explicit justification.
+
+**Obvious source of truth is a quality requirement, not an optional naming preference.** A maintainer must be able to locate a component's behavior and visual appearance from its canonical component/factory and a clearly identifiable, centrally owned style rule, without reconstructing unrelated parent hierarchies, searching for arbitrary ancestor selectors or chasing overrides. A working screenshot or passing build does not excuse hidden ownership.
+
+- **Component-owned presentation:** Put intrinsic component properties (border, radius, background, internal typography, toolbar appearance and focus treatment) on the component's own stable root/class through its canonical construction point, and define their styling in the existing shared component/style owner. Parents own placement, sizing constraints and spacing *between* components; they do not secretly restyle a reusable child's intrinsic appearance.
+- **No accidental hierarchy contracts:** Do not require a particular unrelated ancestor, wrapper nesting, internal Filament/Livewire markup or page-local context for a reusable component to look correct. A parent-dependent selector is acceptable only for a **genuine, explicitly named contextual variant** (for example, the same component laid out differently in a narrow panel), or when the framework offers no stable component-root hook. In that case, justify the specific dependency at its owner, use the narrowest stable supported hook and identify affected consumers.
+- **Repair the real owner, not the cascade:** When a component style is defective, correct or remove the original rule and update direct consumers; do not append a stronger selector, an `!important` escalation or another stylesheet to hide it. Avoid unnecessary wrapper layers, convenience aliases and duplicate styling entrypoints. An unavoidable specificity rule must have an explicit, documented reason at the canonical owner, not become the default repair method.
+- **Never mask a rejected visual behavior — deletion/replacement is the remedy.** No visual-defect fix may merely suppress an existing implementation with a stronger cascading style, `display: none`, `visibility: hidden`, `box-shadow: none !important`, another overlay, disabled/hidden action or a duplicate renderer while the source still creates the unwanted feature. Remove or replace the responsible first-party rule/markup and obsolete direct consumers, then search the focused slice for remaining references. For styles generated by an external framework, use its supported theme/configuration/component integration to avoid emitting the undesired style at the owner; **do not edit vendor source** or silently neutralize it through another override. When the library does not expose a supported owner/configuration, report the exact constraint and obtain the user's explicit approval for a separately identified exception or replacement before implementing it. A temporary visual override must never be reported as removal or completed cleanup. Existing violations are tracked as debt, not precedents.
+- **Make future changes obvious:** Before committing, check that a maintainer can answer “Where do I change this component's frame/behavior?” from its construction and named style owner; verify the rule matches the **actual rendered element**, not a presumed ancestor. If the problem is visual, source inspection and static checks are *not* browser acceptance. Record whether the current rendered UI was reviewed, and never call an unseen change a confirmed visual fix.
+
+These boundaries apply to Admin and Public without merging their distinct design systems. Existing component APIs and genuinely intentional contextual variants remain valid; do not rewrite every selector solely to satisfy this rule.
+
+## Mandatory mutation/feedback completion contract
+
+For any user-facing authenticated editorial admin mutation, changing
+the database is **not** a complete UI action. Inbox-only state such as
+marking a Notification read/unread, pinning or dismissing it is an explicit
+exception: it must not generate a self-referential new Notification.
+Domain persistence, append-only Activity/audit, and
+`AdminNotifier::notification()` are distinct owners: neither domain save nor
+audit automatically delivers a Notification. The Action/Livewire mutation
+boundary **must** consume the domain change result, refresh the relevant
+projection, and call the single canonical notifier on a real successful
+change. A no-op or failed/rolled-back mutation must not emit success.
+For a common sub-operation, own the notification once at its existing
+mutation boundary; never add duplicate form-level, modal-level or
+page-local feedback paths. Domain callbacks reused outside the admin
+must not unconditionally create UI messages.
+
+**Mandatory verification before reporting an admin fix complete:**
+1. Trace user input / form event to the actual persisted record and
+   reload/reopen behavior; distinguish `afterStateUpdated` from modal
+   `wire:change`, and identify exactly one mutation owner.
+2. Trace `AdminAuditService` evidence and the actual call to
+   `AdminNotifier`; the audit context supplies presentation only, **not**
+   dispatch. Verify the notifier reaches both mailbox and header event.
+3. Assert a genuine change yields persisted data, expected audit,
+   exactly one persisted Notification and one immediate
+   `admin-header-notification` event; verify no-op and invalid state do
+   not create a success message. Check close/reopen and cross-field saves.
+4. Test both the domain transition and the real Filament/Livewire event
+   path, including dynamically shown/hidden fields and nested editors.
+5. If runtime tests or browser checks cannot be performed, mark them
+   **unverified**, never call static source review or unexecuted tests
+   proof of functional correctness. Include a reproducible acceptance
+   checklist in the handoff.
+
+See `docs/admin/notifications.md`,
+`docs/admin/dialogs.md`, and `docs/operations/testing.md`.
+
+## User authority and architectural disagreement
+
+**The user has the final word on product behavior, architecture, technical direction, approved exceptions, stage freezes and acceptance.** Source and current contracts are the strongest evidence of what has been implemented; they do not outrank a newer, explicit user decision. If a requested implementation appears to contradict the current architecture, report the exact conflict, affected owners and simplest clean options, then ask the user to choose **before** breaking the established design. Do not silently implement a parallel workaround, but do not treat past architectural decisions as unchangeable without the user's consent.
 
 ## Source of truth
 
@@ -28,65 +200,72 @@ Use the current artist-facing concepts:
 - Journal with Blog and Exhibitions templates;
 - Custom Page;
 - Navigation Node;
-- Files;
+- Storage;
 - reusable Contact component inside Custom Page content.
 
 Legacy names such as `CV`, `Vita`, persistence model/table names or old migration terms may remain as migration/data-model evidence. They are not permission to recreate obsolete admin IA or parallel runtime concepts.
 
-## Current orchestration model
+## Cross-feature acceptance preservation gate — mandatory before refactoring
 
-`dev` is the daily integration branch. `main` is the protected acceptance/release branch.
-Only `main` and `dev` are permanent. Worker branches use `feat/<scope>`, `fix/<scope>`,
-`chore/<scope>` or `docs/<scope>` and are deleted immediately after integration into `dev`.
-Do not create archive branches/tags or persistent repair/reconcile/integration/browser branches.
+An accepted interaction is a **behavioral constraint**, not permission to
+replace its implementation during unrelated cleanup. A refactor, component
+reuse, dependency upgrade, CSS change, import cleanup, or test consolidation
+that can affect another editor is **cross-feature work** even if its commit
+message mentions only one editor.
 
-Normal flow: named scope branch -> source review -> `dev` -> browser/product acceptance
-and release qualification -> `main`. Integration does not itself establish browser acceptance.
+Before changing a shared owner or a previously browser-reviewed interaction:
 
-Promotion from `dev` to `main` must never use permanent `dev` itself as the pull-request head.
-Create a temporary branch such as `chore/promote-<short-dev-sha>-to-main` from the exact accepted
-`dev` SHA, open the PR from that temporary branch to `main`, and delete only that temporary
-branch after merge. This keeps repository auto-delete behavior away from permanent `dev`.
-Immediately after promotion, verify that both permanent branches still exist and that every
-intended `dev` commit is reachable from the resulting `main`. Never force/reset `dev` to repair
-a promotion; if either branch advanced concurrently, reconcile the histories without dropping
-those commits.
+1. Name every consumer of the touched owner (including indirectly through
+   shared components, sortable groups, styles, entrypoints, and lifecycle).
+   Compare the actual before/after behavior and the existing accepted
+   requirements for **each** consumer, not just the requested page.
+2. Preserve all already accepted behaviors unless the user explicitly
+   authorizes their replacement. Do not call a new implementation
+   equivalent because it has fewer files, fewer listeners or uses more native
+   framework APIs. Technical simplification is not acceptance evidence.
+3. For Pages, preserve both **root-level ordering** and **deliberate child
+   placement** across first/middle/last parents, including returning a child
+   to the top level. A drop meant to reorder a root must never silently
+   change its parent. Custom Page Image-child ordering/placement is a
+   distinct consumer: do not change Pages while refactoring Custom Page,
+   or vice versa, without explicit cross-feature scope and verification.
+   The concrete interaction contract is in `docs/admin/ui.md` section 9.
+4. Verify the actual combined browser gestures in the affected editor(s),
+   using the current candidate, before asserting a working replacement. A
+   domain test that calls the sort method does not establish which drop zone
+   the browser chose. If browser verification is unavailable, stop before
+   an unrelated cross-feature architectural change; if the user expressly
+   requests a directly affected experimental fix, mark it **unverified**
+   and obtain real acceptance before treating it as established.
+5. Review the net diff against the requested scope. If an unrequested editor,
+   shared interaction owner or accepted behavior would change, **do not
+   silently include it**: report the dependency and request explicit scope
+   approval. Do not weaken, replace or rewrite the accepted behavior in
+   documentation or tests to match an unaccepted candidate.
 
-Remote workers start from the exact `dev` SHA named in their prompt and use only their
-assigned branch. They never push to `main` or deploy Validation without explicit instruction.
-For parallel workers, freeze one shared dev base, review each base-to-head net diff, then
-integrate into the latest dev deliberately. Resolve shared files as a union; delete each
-integrated worker branch. Do not create another combined reconciliation branch.
+When fixing a rejected candidate, first isolate and remove that candidate's
+unverified change without rolling back unrelated concurrent work; do not add
+a compensating drag/drop runtime in a new file by default.
 
-Keep browser-accepted presentation unchanged during source reconciliation unless the
-current task explicitly changes it. Repeated visual defects require inspection of the
-actual browser DOM/computed styles when available; do not claim measurements without a browser.
+## Test ownership and documentation hygiene — mandatory
 
-Do not rebase public history, merge to `main`, deploy Production or retarget PRs unless
-explicitly authorized. Keep `dev` and the current task base distinct when dev advances.
+Hotfix workers implement assigned production fixes/features and own their focused tests, fixtures and browser-test corrections on this branch. Existing test structure and safe isolated execution rules apply. Do not modify tests to disguise defects, run against persistent Preview/Validation/Production data or start CI without owner authorization. Record exact source and runtime/browser evidence, maintain own worker/Issue state, coordinate durable general documentation; no broad unrelated test or documentation campaign.
 
-## Orchestrator and worker roles
+**Absolute internal alias prohibition — all workers, all application layers.** An internal interface has exactly one canonical entrypoint. When a route, page, action, method, class, view, component, event, configuration key or internal format is superseded, migrate every active caller to the canonical owner and delete the old declaration, registration, forwarding code, wrapper, import and obsolete test in the same scoped correction. No redirect-only Filament Resources or Pages, duplicate route names/URLs, alias methods, proxy classes, compatibility facades, pass-through templates, dual listeners, fallback-to-retired implementation, or transitional bridges are permitted to keep old internal call sites working. This applies equally to already-existing code and new code; a hidden navigation entry or a successful redirect does not make it acceptable. Do not retain an internal alias for a bookmark, stale browser session, test, convenience or anticipated future need. Tests must exercise the actual current contract, not require an obsolete alias. Before closing the change, inspect direct consumers and framework discovery/registration, and verify that the retired entrypoint no longer exists. Genuine persistent data conversion (including immutable applied migrations and historical publication/snapshot restoration) is a separate, narrowly scoped data-integrity obligation, not permission for duplicate internal runtime interfaces. Published public URL redirects that preserve real external links are a distinct product requirement, not internal alias bridges. Never remove real artist data or published URL history in the name of hygiene.
 
-A General-/Orchestration-/Browser-Review chat is primarily the **State Keeper, Scope Designer, Worker-Prompt Author, Diff Reviewer and Reconciliation-/Browser-Review Orchestrator**.
+**Deletion-first design for every worker:** Before adding *any* module, document, test grouping, UI pattern, helper, workflow or generated artifact, reconsider the existing structure and whether a previous owner should be renamed, consolidated or **deleted**. Do not accumulate wrappers, compatibility gateways, parallel implementations, alias paths, transitional shims or duplicate files in unreleased code merely to avoid updating callers. Proven persisted database/migration/snapshot/history compatibility must be preserved; any other actual compatibility requirement needs the user's explicit decision. Remove superseded paths and references as part of the same scoped correction. Keep private host configuration, pricing, access paths, credentials and personal data out of the public repository.
 
-Keep the orchestrator context focused on:
+**Immutable applied-migration rule for all workers:** A migration committed to the shared branch may already have run against a persistent local Preview or Validation database. Its original schema creation/constraints are historical facts: do not edit them away to simplify an unreleased design. Check the migration's first-published Git source and any reported database error before adding a new schema step. Convert existing schemas with an explicit lossless forward migration, validate conflicting old rows before dropping relationships, and consider both a clean install and previously migrated databases. No build/startup script change, silent `hasTable` skip, destructive reset or erased artist data may substitute for repairing the schema history. Dev's detailed pre-commit migration gate lives in `.agents/skills/dev/SKILL.md`.
 
-- exact branches and SHAs;
-- confirmed findings and root causes;
-- user/product decisions;
-- worker handoffs and their review status;
-- reconciliation state;
-- runtime/browser acceptance state.
+## Direct hotfix collaboration and release integration
 
-Do not use the orchestrator as the default implementation worker for large source passes when a worker is intended for that scope. In particular, avoid loading large series of source files/diffs into the general chat and then producing many implementation commits there. Larger source work belongs in dedicated worker chats so implementation detail and diff volume do not consume the orchestration context.
-
-This is scope/context discipline, not a ban on direct changes. The orchestrator may implement when the user explicitly asks it to, or when the change is very small, clearly bounded and cheaper to perform directly than to hand off.
+Work only on `hotfix/v0.4.1` with disjoint explicit file/feature claims and checked branch-local leases. Read current HEAD before each write, reconcile concurrent changes, review actual diff, publish against exact expected HEAD with non-force fast-forward. No side branch, worktree, automatic integration or other branch writes by workers. Follow the Hotfix release/filtered export and selective dev reconciliation procedure in the shared protocol; owner authorization is required for qualification, PR, promotion and deployment. Shared product behavior, cleanup, source-first and evidence standards remain unchanged.
 
 ## Routine source-inspection and remote I/O discipline
 
 Routine browser fixes and other small bounded changes must be investigated from the concrete symptom inward, not by re-auditing the repository.
 
-Treat `AGENTS.md`, `ui-skills.md` and the current orchestration/handoff context as already-established working context. Do not repeatedly re-read them in full during the same task unless they changed or a concrete conflict requires it.
+Treat `AGENTS.md`, `docs/admin/ui.md` and the current orchestration/handoff context as already-established working context. Do not repeatedly re-read them in full during the same task unless they changed or a concrete conflict requires it.
 
 When the canonical local checkout is available, use `P:\moeller-lars` for normal source inspection, grep/search, diffs, status and history. Remote GitHub reads are for facts that are genuinely remote — for example branch heads, worker branches, PRs, CI state or final push verification — or when the required source is not available locally. Do not substitute repeated remote reads for cheap local inspection.
 
@@ -106,50 +285,19 @@ Do not repeatedly fetch the same file/blob/commit in one workflow when the resul
 
 If a routine fix unexpectedly appears to require a broad repository audit, large vendor/generated reads, repeated remote retries or many unrelated source files, stop and report that scope expansion before spending the time. The default is fast, local, targeted inspection — not exhaustive remote archaeology.
 
-### Audit worker
+### Scope boundary
 
-An **audit worker** is read-only.
-
-It must:
-
-- change no code;
-- identify concrete deviations from the requested/current contract;
-- provide source evidence, root cause and the affected files/components/selectors/structures;
-- report findings without repairing them “while already there”.
-
-### Implementation worker
-
-An **implementation worker** receives confirmed findings and implements only the explicitly described scope.
-
-It must not reopen a general redesign/audit while implementing, nor treat neighboring code as permission for opportunistic cleanup. If audit and implementation are intentionally combined in one worker, the prompt must say so explicitly and still define the audit boundary, implementation boundary and stop conditions.
-
-### No scope expansion
-
-When any worker discovers another bug, UI drift, architecture issue or improvement outside the explicitly allowed scope:
-
-- do **not** repair it automatically;
-- record it under `Out-of-scope findings`;
-- touch it only when the requested change is technically impossible without resolving that point;
-- in that exceptional case, prefer stopping and reporting the blocker rather than inventing a broader scope.
-
-A worker must not interpret instructions such as “polish this” as permission to polish adjacent surfaces.
+Do not repair unrelated defects, adjacent layouts or unrequested architecture found during a narrow task. Report out-of-scope findings separately. Keep canonical Domain, Public and Admin owners singular.
 
 ## Browser-review loop
 
-Visual/admin work follows this order:
+1. Inspect the actual responsible source and establish current browser behavior/root cause.
+2. Implement only the agreed scope, reusing shared contracts and canonical owners.
+3. Review the diff and reconcile newer dev changes.
+4. Build one coherent local preview candidate; avoid redundant rebuilds.
+5. Review the integrated candidate in the browser; distinguish runtime evidence from user acceptance. Validation requires separate authorization.
 
-1. get a technically running combined candidate;
-2. review it in the browser;
-3. collect the user's complete findings for the current review slice before launching a repair worker;
-4. classify findings into functional bugs, interaction defects, layout/style inconsistencies, performance, missing behavior and architecture/centralization mistakes;
-5. create a fresh narrowly scoped worker from an exact base;
-6. statically review the returned diff;
-7. reconcile accepted work;
-8. review the integrated dev candidate in one local browser cycle; Validation requires explicit authorization.
-
-Do **not** call a candidate final merely because it boots, migrations succeed or a 500 disappears. Browser/editorial acceptance is separate evidence.
-
-Do not rebuild after every comment or every worker. Prefer one combined build after all intended side diffs for that cycle are reconciled.
+A container boot, source check or disappearing HTTP 500 is not product acceptance.
 
 ## Browser acceptance authority
 
@@ -174,10 +322,21 @@ Do not encode rejected or unreviewed presentation details into durable tests or 
 
 ## Admin theme enforcement
 
-[`ui-skills.md`](ui-skills.md) owns the admin presentation contract, accepted references,
+[`docs/admin/ui.md`](docs/admin/ui.md) owns the admin presentation contract, accepted references,
 shared primitives, CSS ownership and visual review checklist. Read it before UI work.
 Prompts must identify the exact reference files and workers must enumerate reused primitives
 and justify feature-local CSS. Review actual Blade/CSS changes for bypasses before reconciliation.
+
+For standard admin geometry, the durable contracts are an implementation gate. Before editing a toolbar, table or Visual Stage:
+
+- use the existing shared primitive/owner first;
+- derive toolbar widths from longest legitimate content **and** the shared ruler, never from guessed spans;
+- preserve the terminal Selection count/select-all/row-checkbox axis exactly;
+- do not add page-local standard-toolbar grids, Selection offsets or duplicate shared-stage geometry;
+- if the shared owner cannot represent the requested composition, stop and extend the shared owner deliberately instead of bypassing it locally;
+- identify missing architectural coverage in the testing handoff; Dev workers must not add source-string or markup tests.
+
+A user restating an existing contract is not permission to invent a second implementation. Re-read the owning contract and repair the shared/consumer boundary.
 
 ## Verification discipline
 
@@ -192,30 +351,15 @@ Unless a concrete risk requires more, browser-polish workers should not automati
 - CI waits;
 - Validation deployments.
 
-Static review, `git diff --check`, tiny syntax checks and focused contract checks are appropriate. CI verifies PRs to `dev` and `main`; `docs/RELEASE.md` owns the workflow details. Local Feature/Pest suites are forbidden against the persistent browser database. Source-string tests are scaffolding unless they protect a durable invariant.
+Static review, `git diff --check`, tiny syntax checks and focused contract checks are appropriate. CI workflow source may be prepared on `dev`, but CI runs and logs may only be requested or inspected with explicit user authorization and bounded results; `docs/operations/release.md` owns separately authorized release qualification. Local Feature/Pest suites are forbidden against the persistent browser database. Source-string tests are scaffolding unless they protect a durable invariant.
 
-Tests added during browser work should encode durable product/domain behavior, not temporary orchestration states. Avoid durable test names tied to repair rounds, browser passes, branch choreography or candidate labels when a stable behavior-based name is available. Do not add a broad “acceptance” test merely to memorialize an intermediate browser candidate.
+Hotfix workers own focused stable domain/browser regression coverage for their assigned patch; an unaccepted presentation cannot become a regression contract.
 
 The user's repeated request to inspect a change quickly is not an invitation to reinstall dependencies or recreate infrastructure.
 
 ## Git and remote verification
 
-Never trust a worker handoff text by itself. For every returned worker candidate:
-
-- verify the remote branch head;
-- verify the expected parent/base;
-- compare exact base→head;
-- inspect the actual changed files and critical implementation;
-- map every material prompt requirement to the actual base→head **net diff**;
-- inspect unexpected files, non-requested layout/domain changes, missing requirements, unnecessary parallel primitives and any scope expansion;
-- distinguish reported checks from checks actually evidenced;
-- reject unexpected scope before reconciliation.
-
-A worker handoff is a navigation aid, not proof of scope compliance. The orchestrator's review is requirement → diff, not merely “does this diff look plausible?”.
-
-When a side branch was intentionally created from an older shared base, review it against that base, then reconcile onto the newest combined head deliberately.
-
-Avoid force pushes during browser reconciliation. If an accidental bad commit is already public but a normal forward repair can restore the correct tree, prefer a repair commit and verify the **net tree diff** afterward.
+Before any dev write, establish HEAD; immediately before committing, re-check and reconcile newer changes. Inspect the actual net diff for unrelated files and broken shared contracts. Commit only against the latest HEAD and push with a normal expected-HEAD fast-forward lease. No force, resets, rebases, side branches or automatic promotion. Another chat's handoff is not proof: inspect its source changes and check evidence.
 
 ## PowerShell safety
 
@@ -267,17 +411,88 @@ Current durable local interface assumptions:
 - the helper reloads the existing local `storage/app/analytics-demo.php` fixture after the preview container is healthy; do not fold the old large analytics-normalization block back into the Docker build;
 - canonical private media mount destination: `/var/www/html/storage/app/private`.
 
+**Local preview Git synchronization — no redundant commands:** The canonical
+`scripts/local-preview.ps1` first verifies a clean worktree, switches explicitly
+to `dev`, then executes `git fetch origin dev` and
+`git merge --ff-only FETCH_HEAD` before building the preview. **Never**
+recommend an additional `git pull`, `git fetch` or `git merge` as a
+prerequisite to running that script. A standalone
+`git pull --ff-only origin dev` is particularly unsafe as generic advice:
+it updates the **currently checked-out branch**, which need not be `dev`.
+Fast-forward-only rejects divergence; it does not remove the hazards of
+updating the wrong checkout or needlessly synchronizing source during a
+running database operation. When explaining a standalone Artisan migration,
+do not invent an extra Git synchronization step; use the known project
+workflow and distinguish source state from the already built preview image.
+
+**Docker cleanup scope — strict project isolation:** Never suggest a Docker
+daemon-wide deletion or prune operation as cleanup for this project, even
+when Docker reports objects as reclaimable. `docker builder prune -a`,
+`docker image prune -a`, `docker system prune`, `docker volume prune`
+and equivalent unscoped operations can remove resources from unrelated
+projects. A running container's safety does not make the deletion acceptable.
+Before any cleanup, identify objects **exclusively owned by this project**
+using verified container/image identifiers or project-specific labels and
+check their current users; if ownership cannot be proven, **do not delete**.
+Do not propose a broad cleanup command merely with a warning, an optional
+designation or an assurance that running containers remain intact. Never
+remove persistent database/media volumes. A cleanup executed by the user is
+not evidence of how much disk was freed unless a fresh measurement is
+provided. For small database migrations, focus on progressing the operation
+using a verified existing runtime rather than additional infrastructure
+maintenance.
+
+**Local Laravel command execution — mandatory for all workers:** Do not tell the user
+to run bare `php artisan …` (or other application commands that depend on the
+container's PHP extensions, environment or database) in Windows PowerShell.
+The canonical local application context is the existing Docker/Compose
+container connected to the project's persistent PostgreSQL database.
+From `P:\\moeller-lars` in Windows PowerShell, give a *complete*, ready-to-paste
+command for a verified running target, for example
+`docker compose exec app php artisan exhibitions:audit-dates --all`
+when the Compose `app` service is running, or
+`docker exec moeller-lars-local-web php artisan exhibitions:audit-dates --all`
+when the local preview container is running **and contains the required
+application source/migration**. **Never recommend a bare
+`docker compose run --rm app …` for a one-off Laravel command.** When the
+`app` service is stopped, Compose may automatically build an entire PHP
+image before running the command, potentially wasting minutes and gigabytes.
+Only a verified existing service image may be used for a one-off command,
+with explicit build prohibition (`docker compose run --rm --no-build app …`)
+and a source-version check; `--rm` removes only the temporary container,
+not images or volumes. If no existing container/image contains the exact
+required source, **do not improvise an implicit build, alternate stack,
+database reset or copied partial application files**. State that the source
+must first be brought into a suitable pre-existing application runtime
+through an explicitly approved build/deploy workflow. Confirm the required
+source is locally present **before** instructing a schema migration,
+including after recent `dev` commits; do not separate Git synchronization
+from its owning helper or execute an older migration on user data.
+Never prescribe a build/long download merely to execute a small Artisan
+migration without disclosing that consequence first. A command shown without its `docker compose exec` / `docker exec`
+prefix is acceptable only when **explicitly identified as already inside
+that container's shell**. For Validation/Production, discover and state the
+actual remote application container and authorization boundary; never reuse
+local commands or imply the local database is the authoritative artist data.
+A read-only query must remain read-only regardless of environment.
+
 The local browser database is the one persistent local development database. Do not run
 `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:wipe` locally. Do not spoof CI flags
 to bypass the guard. Local
 Feature/Pest tests and `migrate:fresh` against it are fail-closed; GitHub Actions
 uses an explicit disposable-database context instead.
 
+When disposable local admin history needs to be cleared without touching editorial content,
+Working/LIVE state or retained publication snapshots, use `docker exec -it moeller-lars-local-web php artisan admin:reset-local-history` against the running local preview container.
+That command is local-only and clears Activity/audit history, Undo receipts, notifications/feed
+pins, ordering projections, action stats, publication event state and Audit↔Commit links. It must
+not be expanded into a general database reset.
+
 Exact transient branch SHAs, mount source paths and commands belong in the current follow-up prompt, not as timeless architecture facts in this file.
 
 ## Fast Validation preview
 
-When protected Validation is actually needed, use the established preview/release workflow in `docs/RELEASE.md`. Do not invent server commands, hostnames or topology.
+When protected Validation is actually needed, use the established preview/release workflow in `docs/operations/release.md`. Do not invent server commands, hostnames or topology.
 
 Local browser acceptance and protected Validation are different environments. Do not deploy Validation merely because local source review is ready.
 
@@ -304,8 +519,47 @@ The admin is still under browser acceptance. Existing work is a starting point, 
 - prefer an existing shared primitive over page-local CSS/interaction forks;
 - when a genuinely shared defect is discovered, fix the shared authority intentionally;
 - do not introduce a second Rich Text, media-selection, table, modal or drag/drop technology to unblock one page;
-- consult `ui-skills.md` before changing admin workspace geometry;
+- consult `docs/admin/ui.md` and `docs/admin/responsive.md` before changing admin workspace geometry;
 - when the user explicitly rejects the current presentation or asks for a reset, do not preserve that rejected structure merely to minimize the diff.
+
+**Visual concept-to-implementation gate (especially for artistic Public pages):** When proposing or agreeing to a composition, reference images and terms such as *rhythm*, *hierarchy*, *visual weight*, *asymmetry* or *editorial layout* are a design requirement, **not** a license to report a barely changed layout as a redesign. Before coding, identify the concrete changes that would make the promised result visibly different and the parts that must remain intact. After coding, inspect the real diff against those changes and the current browser reference for desktop, narrow width, open/closed and image/no-image variants as relevant. **A conditional margin, minor decoration removal or color rollback alone does not deliver a promised new composition.** Either implement a materially recognizable version of the agreed idea, or explicitly mark the concept *not implemented / only partially implemented*; do not sell a small patch using the earlier ambitious design language. Browser acceptance remains with the user.
+
+**No unapproved editorial weighting from incidental content:** Do not translate presence/absence of a preview, date, word count, position or similar metadata into ad hoc visual priority or irregular spacing under the label of artistic rhythm. If compositional emphasis is needed, derive it from an actual agreed editorial criterion or a genuine reviewed layout, never from a convenient CSS selector. Preserve the artist's stored exhibition order. User-approved intentional reduction (including a plain white page) is valid, but must not be passed off as the missing larger redesign.
+
+## Responsive system
+
+Responsive behavior is content-driven, not device-name driven. Issue #15 owns the current public/admin responsive contract.
+
+- preserve accepted wide/desktop presentation unless current browser feedback changes it;
+- use semantic width states (Wide, Compact, Narrow, Minimal) as behavior states, not fixed device classes;
+- admin shell-level changes may follow viewport width, but task components should prefer their actually available container/workspace width;
+- shell changes must be monotonic: collapsing the desktop sidebar into the burger/mobile shell must never promote a task component back into a wider responsive state merely because the content area became wider;
+- do not track browser width through Livewire/Laravel or persist resize state;
+- admin toolbars are exactly one row at every supported responsive state, with canonical order Query/Filter -> Task actions -> Selection; two-row toolbars are forbidden;
+- width pressure is solved within that one row by redistributing width, collapsing lower-priority filters behind a local Filters overlay when necessary, and switching actions from complete labels to icon-only/overflow states; never show clipped pseudo-labels such as `O…` or `P…`;
+- any filter overlay state is presentation-only client state and must not introduce resize-driven Livewire traffic;
+- Selection remains the terminal table utility and its selected-count, select-all and row checkboxes stay on one rail while the surface remains tabular;
+- Metric separators are the preferred soft alignment grid for toolbar regions and major table columns; align to the page's six-cell metric boundaries when semantics and fit allow;
+- Dashboard toolbar keeps right-side controls intrinsically compact; Search absorbs the remaining width and may shrink only to one metric cell, so right-side controls consume Search width only when required;
+- filter-reset UI is named Clear, not Reset, and uses the shared Clear action/icon; Selection triggers use the shared multi-selection icon;
+- ordinary admin tables must fit without horizontal scrolling or reserved horizontal-scrollbar space; reduce supportive/optional columns and compact actions instead;
+- shared Position/Drag rails and hierarchy ordering cells must never clip their square position badge or drag control; Pages/Custom Page/Journal consume that shared geometry rather than page-local offset hacks;
+- Pages, Custom Page and Journal toolbars remain one row with elastic Search and compact right-side controls; Gallery follows the same principle in its custom toolbar; Analytics, Storage and Activity also remain one row, with Storage/Activity preserving all four filters and compacting Clear/View/Selection before any wrap;
+- burger/sidebar collapse is monotonic across Dashboard, General, Pages, Gallery, Custom Page, Journal, Analytics, Storage and Activity; freed workspace may not reintroduce wider metrics, hidden stage panes, table columns, labels or denser grids;
+- metrics reduce deliberately by feature semantics; Dashboard, General, Pages/Gallery/Custom Page/Journal and Analytics/Storage/Activity use 6 / 6 / 3 / 2 with their feature-specific priorities recorded in `docs/admin/responsive.md`; every two-metric Minimal strip is exactly 50/50 and no metric strip becomes a one-column list;
+- responsive metric geometry is centralized in `.admin-metrics`: Narrow = three equal tracks with container-owned dividers at 1/3 and 2/3; Minimal = two equal tracks with one divider at 1/2. Feature rules may only choose visibility/priority and must not assign responsive metric spans or their own vertical dividers;
+- Analytics/Storage/Activity Narrow metrics explicitly own columns 1/2/3 with full-cell stretch and both dividers; Minimal explicitly owns columns 1/2 with one centered divider, so source order or prior grid spans cannot produce 1/3–2/3 geometry;
+- shared Visual Stage desktop geometry does not imply generic mobile stacking. Analytics/Storage/Activity keep their desktop multi-cell stage axes through Narrow and collapse only at Minimal: Analytics -> full-width Map, Storage -> full-width Upload + compact capacity/actions, Activity -> full-width Next Publication with Review/Reset/Commit preserved; the shared fixed stage height remains unchanged across these transitions;
+- General removes Live Preview at Narrow/Minimal and expands Appearance to the full stage; burger/sidebar collapse must not reintroduce the preview; Site icon keeps a stable reserved field footprint so selected media never shifts subsequent controls;
+- shared Visual Stage height is fixed across responsive widths via the single `--admin-visual-stage-height` token; do not redefine that token in breakpoints or add page-local responsive stage-height tokens unless the product contract is explicitly changed;
+- **Custom Pages and Pages Stage (artist-approved):** Use the shared three-mode New / Layout-or-Navigation / Settings grammar. The middle mode is an interactive visual composition or real website navigation hierarchy, never a duplicate listing of the independently sortable table. Inside these two Stages, create/select/arrange/change settings directly in place or switch to the Stage's New/Settings tab; do not mount Edit/Create/Settings dialogs or add redundant gear-driven dialogs from the visual canvas. Full dialogs remain reachable through the canonical table/toolbar and use the central AdminDialog and form primitives. The fixed Stage height must bound every nested canvas; no visible internal scrollbar chrome or overflow into the toolbar/table. Use existing shared Stage/control styling instead of page-specific form skins. For Custom Page Gallery/Journal template components, present whole page templates, not manually selected entry subsets; clearly distinguish existing shared Page content from truly independent page-local content, which is not yet implemented.
+- shared stage orbit size is canonical via `--admin-stage-orbit-size`; paired stage visuals must consume it directly and must not introduce page-local responsive orbit-size overrides;
+- Dashboard specifically keeps all three stage panes (Storage | Activity | Analytics) visible through Wide, Compact and Narrow; only Minimal may use the local selector and show one stage pane at a time; burger/sidebar collapse alone is not a Dashboard stage breakpoint;
+- Dashboard stage captions/facts remain one-line and visible through Narrow, and its visual row must scale smoothly without footer-driven height jumps;
+- Dashboard feed priority is monotonic: action labels yield before Title is damaged, Sender yields next, then Type + Date + Time fold together into complete Title metadata; burger/sidebar collapse may add breathing room but never unfold a state already reached;
+- responsive action density may progress from label+icon to icon-only to essential icons plus an overflow menu, while preserving accessible labels and semantic order;
+- legacy public breakpoint values are historical evidence only, not target layout authorities;
+- browser review must sweep continuously through transition widths, including sidebar-expanded/constrained desktop states, to catch broken intermediate compositions.
 
 ## Central technology rules
 
@@ -314,14 +568,14 @@ The admin is still under browser acceptance. Existing work is a starting point, 
 The canonical stack is:
 
 ```text
-AdminRichText / Filament MarkdownEditor
-  -> Markdown
-  -> RichTextMediaReference
-  -> SafeRichTextRenderer
+AdminRichText / Filament RichEditor (Tiptap)
+  -> visual editor document -> validated visual HTML
+  -> RichTextMediaReference (canonical Storage image IDs, legacy Markdown compatibility)
+  -> SafeRichTextRenderer (with ArtistImageLayout and ArtistTextSpacing)
   -> public HTML
 ```
 
-Canonical embedded Media Files images use `media:<id>`. Do not resurrect TipTap/RichEditor, legacy `[[journal-image:...]]` runtime syntax, arbitrary external-image embeds or a second parser/editor.
+Embedded visual-editor images reference available canonical Storage assets by `data-id`; legacy Markdown `media:<id>` references remain readable and are converted only on editing. Do not reintroduce a separate editor, external-image uploads, legacy `[[journal-image:...]]` syntax, or an alternate public renderer. See `docs/content/rich-text.md`.
 
 ### Media
 
@@ -337,17 +591,20 @@ Use native Livewire sorting (`wire:sort`, `wire:sort:item`, `wire:sort:handle`) 
 - text fields do not write per keystroke under the current admin contract;
 - persist changed text on the normal change/blur path only when normalized content changed;
 - toggles/selects/media choices may persist on discrete changes;
+- read-only workspace search/typeahead is live with the one canonical 300 ms debounce; it never submits a normal form, navigates, or writes editorial state;
+- local animation, clock and browser-render scheduling may use timing APIs when they remain presentation-only; do not confuse those with persistence/search transport rules;
+- Storage data/capacity refresh is event-driven by completed uploads or explicit refresh, never timer/poll driven;
 - Activity/Audit records successful writes but is not the persistence trigger;
 - publication, destructive operations and media references continue through canonical domain services.
 
 ## Worker prompt delivery
 
-Whenever a worker, repair, or handoff prompt is emitted for copy/paste, the entire prompt must be inside exactly one contiguous fenced Markdown code block. Do not split it across multiple fenced blocks, use quote/indent formatting for the prompt, or place any part of the prompt outside that code block.
+Whenever an implementation, audit, repair, or handoff prompt is emitted for copy/paste, the entire prompt must be inside exactly one contiguous fenced Markdown code block. Do not split it across multiple fenced blocks, use quote/indent formatting for the prompt, or place any part of the prompt outside that code block.
 
 A worker prompt should state:
 
 - repository;
-- exact base SHA and branch strategy;
+- exact current dev HEAD and direct-dev update strategy;
 - exact allowed scope boundary;
 - explicit non-goals and forbidden neighboring areas;
 - confirmed browser findings and known root cause;
@@ -417,7 +674,7 @@ The orchestrator then reviews the code independently. Long implementation diarie
 
 ## Continuation handoffs
 
-When the orchestration chat itself is becoming too large, follow [`followup-skill.md`](followup-skill.md). The new chat should be able to continue from exact Git/browser/runtime state without asking the user to reconstruct it manually.
+When a chat reaches its context limit, update the active numbered worker task record when one exists; otherwise provide a compact task-specific handoff containing exact checked HEAD, accepted behavior, owned source, actual verification, remaining work and safety boundaries. Do not create another root handoff-skill file.
 
 ## Completion gates
 
@@ -427,41 +684,8 @@ After browser/product acceptance, audit the accepted change for source it create
 
 Preserve still-required compatibility and domain behavior. Audit references, call sites, routes and tests before deletion; never delete from naming alone. This cleanup scope covers only artifacts made obsolete by the accepted change; unrelated cleanup remains out of scope.
 
-Run required CI/final verification against the cleaned final state, not a pre-cleanup candidate. Browser/product acceptance and source cleanup are separate gates: passing one does not imply the other. In the normal flow above, release qualification follows only after applicable cleanup and final verification.
+Run authorized final verification against the cleaned final state, not a pre-cleanup candidate. Browser/product acceptance and source cleanup are separate gates: passing one does not imply the other. Routine direct-`dev` work must not dispatch or inspect CI without explicit user authorization; a final qualification is separately authorized and uses bounded run summaries rather than long polling.
 
-## CI ownership and log handoff
+## CI and release authorization
 
-CI handling depends on branch ownership. The default assumption for `dev` is that it is shared by multiple chats/workers. Treat `dev` as exclusive only when the user explicitly says that one worker owns it for the current cycle.
-
-### Shared `dev`
-
-A worker on shared `dev` has exactly two normal choices:
-
-1. **Ignore CI for its scope.** Do not monitor, repair or comment on unrelated workflow failures.
-2. **Own only the exact canonical verification run caused by its own push.** Capture that run's concrete run ID immediately. Never substitute "latest dev run", a later run, or a run inferred from current branch state.
-
-When using exact-run ownership on shared `dev`:
-
-- compact workflow/run/job/step metadata may be read to identify the exact run and its status;
-- never call `fetch_workflow_job_logs`, download Actions logs, inspect full workflow logs, or ingest large CI reports directly into the chat;
-- once the worker has taken ownership of an exact run for the current task, stay attached to that run and keep checking it instead of handing `queued`, `pending` or `in_progress` back to the user;
-- only the literal conclusion `failure` is a red stop condition for CI troubleshooting. `queued`, `pending` and `in_progress` mean keep checking. `success` is not a stop condition: continue immediately to the next required workflow/release/Validation gate. `cancelled` is also not a completion condition: determine whether an equivalent owned run is already active or start a replacement exact run when verification is still required, then continue;
-- never end a task merely because the owned run became green or cancelled when downstream work is still required. A green verification run advances the workflow; it does not finish the user's broader task by itself;
-- when a literal `failure` occurs, stop the CI progression there and give the user a ready-to-paste PowerShell command with the concrete run ID already substituted to create the compact local `--log-failed` report. Never require the user to fill in a SHA, run ID or placeholder manually;
-- other non-success terminal conclusions must not be silently treated as `failure`; handle their actual semantics and continue the required workflow unless a real blocker exists;
-- after a red handoff, the user-provided compact report is the sole log source for that failure. Do not independently fetch the same Actions log again;
-- analyze only the failure blocks and final summary needed to repair the run. Do not read a multi-thousand-line raw report end-to-end;
-- before repairing a reported failure, re-check current `dev`. If a later worker already fixed the same root cause, do not duplicate the repair;
-- do not rerun the same SHA merely to obtain more logs. A new canonical CI run should normally follow only a source change that addresses the current failure, except for a proven infrastructure flake or explicit user request.
-
-A failure from another chat's run does not automatically become this chat's scope. Take it over only when the user explicitly hands it over or supplies its report for this chat to repair.
-
-Do not add a repository helper script solely for this chat handoff unless the user explicitly asks for one. The run-specific command is generated by the agent because the agent already knows the run ID.
-
-### Exclusive feature/fix branch
-
-A worker that alone owns a named feature/fix/chore branch may operate that branch's CI end to end, including normal log inspection and iterative repair, because another worker is not concurrently changing the same integration state. Keep those logs scoped to that branch and do not treat unrelated `dev` failures as branch failures.
-
-### Explicitly exclusive `dev`
-
-If the user explicitly appoints one worker as the sole `dev` worker for a cycle, that worker may operate `dev` CI end to end like an exclusive branch. Exclusivity must be stated; never infer it merely because no other push is visible at the moment.
+Direct-dev agents may dispatch, inspect or troubleshoot GitHub Actions **only when specifically authorized**; use bounded summaries and the relevant failure excerpt, without long polling or complete job logs. The CI workflow files can be maintained as source when requested. The release, browser-profiling, runtime-image-smoke and validation-preview workflows are manually dispatched only; ordinary `dev` pushes no longer trigger them. Promotion to main is always independently authorized. The current PHP test structure is Unit, Integration, Feature and Migration, plus JS and browser suites. The special concurrent PostgreSQL runners have their own isolated execution contract. See `tests/README.md`, `docs/operations/testing.md` and `docs/operations/release.md`.
