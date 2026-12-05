@@ -391,6 +391,7 @@ Use only `P:\moeller-lars` for this repository.
 - `storage/app/private/**` is protected local user data, never cleanup material;
 - do not create local snapshot/recovery tool trees or a second permanent test database;
 - do not delete or overwrite `.env`, credentials or current media during cleanup.
+- Before declaring any task complete, apply the [mandatory local artifact cleanup and completion gate](.agents/README.md#continuous-work-and-integration-gates), including untracked and ignored task outputs and operator-run commands. A clean tracked diff alone is insufficient.
 
 ## Local browser preview
 
