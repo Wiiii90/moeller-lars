@@ -3,6 +3,8 @@
 namespace App\Filament\Auth;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Filament\Support\AdminIcon;
+use Filament\Actions\Action;
 use App\Notifications\AdminPasswordResetNotification;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as BaseRequestPasswordReset;
@@ -70,6 +72,20 @@ class RequestPasswordReset extends BaseRequestPasswordReset
     public function getHeading(): string|Htmlable|null
     {
         return 'Reset password';
+    }
+
+    protected function getRequestFormAction(): Action
+    {
+        return parent::getRequestFormAction()
+            ->icon(AdminIcon::DialogSubmit->value)
+            ->iconButton()
+            ->color('gray')
+            ->tooltip(__('Send password reset link'));
+    }
+
+    protected function hasFullWidthFormActions(): bool
+    {
+        return false;
     }
 
     /**

@@ -34,6 +34,13 @@ The CMS is intended to evolve into a general system with future user databases a
 
 Implemented the first visible tunnel iteration using the four planes from the real favicon, shared control tokens and required-marker rules, existing View Site icon, a Sign In icon, and the Remember/Forgot row. Actual browser rendering and interaction still need acceptance. This is not a claim of successful execution.
 
+## Account and mail implementation
+
+- Verified the locked Filament 5.12.1 Action source: custom Alpine click handlers do not disable the default Livewire action handler. Password Generate/Copy had both handlers; now explicitly disable the server action handler and scope lookups to the owning modal/form. Preserve the existing secure generator and provide truthful transient feedback, including clipboard failure.
+- Account optional password fields explicitly nullable, reject orphan confirmation, hash at the validated write boundary, allowlist account mutations, require actual panel authorization, rotate session identifier without invalidating the mounted Livewire CSRF token.
+- Reset request and reset submit use monochrome icon actions; transactional reset mail has project-owned HTML and plaintext views. MFA time window reduced from eight 30-second steps on either side to one; vendor already provides fresh password plus factor verification and hashed one-use recovery codes.
+- Browser/runtime acceptance remains unexecuted. Do not equate these commits with a verified repaired Account workflow. Remaining architecture work includes hashing algorithm migration, absolute session lifetime, factor-change revocation, actual runtime configuration and mail/link timing.
+ 
 ## Out-of-scope findings
 
 None established.

@@ -32,6 +32,7 @@ final class AdminPasswordField
                     ->iconButton()
                     ->color('gray')
                     ->tooltip(__('Generate secure password'))
+                    ->livewireClickHandlerEnabled(false)
                     ->alpineClickHandler("window.AdminPasswordTools.generate({$scopeJson}, \$event.currentTarget)"),
                 Action::make('copyPassword'.$actionSuffix)
                     ->label('Copy password')
@@ -39,8 +40,9 @@ final class AdminPasswordField
                     ->iconButton()
                     ->color('gray')
                     ->tooltip(__('Copy password'))
+                    ->livewireClickHandlerEnabled(false)
                     ->alpineClickHandler("window.AdminPasswordTools.copy({$scopeJson}, \$event.currentTarget)"),
-            ]);
+            ], isInline: true);
     }
 
     public static function confirmation(TextInput $input, string $scope): TextInput

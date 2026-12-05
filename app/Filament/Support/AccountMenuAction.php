@@ -65,13 +65,15 @@ final class AccountMenuAction
                             TextInput::make('password')->label(__('New password')),
                             'account',
                         )
-                            ->dehydrated(fn (#[SensitiveParameter] mixed $state): bool => filled($state))
-                            ->dehydrateStateUsing(fn (#[SensitiveParameter] string $state): string => Hash::make($state)),
+                            ->rule('nullable')
+                            ->required(fn (Get $get): bool => filled($get('passwordConfirmation')))
+                            ->dehydrated(fn (#[SensitiveParameter] mixed $state): bool => filled($state)),
                         AdminPasswordField::confirmation(
                             TextInput::make('passwordConfirmation')->label(__('Confirm new password')),
                             'account',
                         )
                             ->required(fn (Get $get): bool => filled($get('password')))
+                            ->rule('nullable')
                             ->dehydrated(false),
                         TextInput::make('currentPassword')
                             ->label(__('Current password'))
@@ -79,6 +81,7 @@ final class AccountMenuAction
                             ->autocomplete('current-password')
                             ->revealable(Filament::arePasswordsRevealable())
                             ->required(fn (Get $get): bool => self::requiresCurrentPassword($get))
+                            ->rule('nullable')
                             ->rule(
                                 'current_password:'.Filament::getAuthGuard(),
                                 fn (Get $get): bool => self::requiresCurrentPassword($get),
@@ -109,7 +112,15 @@ final class AccountMenuAction
                 })
                 ->action(function (array $data): void {
                     $user = self::user();
-                    $user->fill($data);
+                    $user->fill([
+                        'name' => $data['name'],
+                        'email' => $data['email'],
+                    ]);
+
+                    if (isset($data['password'])) {
+                        $user->setAttribute('password', Hash::make($data['password']));
+                    }
+
                     if (! $user->isDirty()) {
                         return;
                     }
@@ -125,7 +136,9 @@ final class AccountMenuAction
                     if ($passwordChanged && request()->hasSession()) {
                         /** @var SessionGuard $guard */
                         $guard = Filament::auth();
-                        request()->session()->regenerate(true);
+                        // Rotate the session identifier without changing the CSRF token
+                        // used by the already mounted Livewire administration.
+                        request()->session()->migrate(true);
                         request()->session()->put([
                             'password_hash_'.Filament::getAuthGuard() => $guard->hashPasswordForCookie($user->getAuthPassword()),
                         ]);
@@ -227,7 +240,7 @@ final class AccountMenuAction
     {
         $user = Filament::auth()->user();
 
-        if (! $user instanceof User) {
+        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentOrDefaultPanel())) {
             throw new LogicException('The account dialog requires an authenticated application user.');
         }
 

@@ -57,6 +57,7 @@ class AdminPanelProvider extends PanelProvider
     {
         $appAuthentication = AdminAppAuthentication::make()
             ->recoverable()
+            ->codeWindow(1)
             ->brandName('Lars Möller Administration');
 
         return $panel
