@@ -1,3 +1,10 @@
 <div class="admin-auth-back">
-    <a href="{{ route('home') }}">&larr; View site</a>
+    <x-filament::icon-button
+        tag="a"
+        :href="route('home')"
+        :icon="\App\Filament\Support\AdminIcon::OpenPublic->value"
+        :label="__('View Site')"
+        :tooltip="__('View Site')"
+        color="gray"
+    />
 </div>

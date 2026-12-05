@@ -46,6 +46,7 @@ enum AdminIcon: string
     case Back = 'heroicon-o-arrow-left';
     case Previous = 'heroicon-o-chevron-left';
     case Next = 'heroicon-o-chevron-right';
+    case SignIn = 'heroicon-o-arrow-right-end-on-rectangle';
     case OpenPublic = 'heroicon-o-arrow-top-right-on-square';
     case OpenEntry = 'heroicon-o-inbox-arrow-down';
     case Redirect = 'heroicon-o-arrow-right';

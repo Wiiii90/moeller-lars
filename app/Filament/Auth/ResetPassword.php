@@ -3,6 +3,8 @@
 namespace App\Filament\Auth;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Filament\Support\AdminIcon;
+use Filament\Actions\Action;
 use App\Filament\Support\AdminPasswordField;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
@@ -87,6 +89,20 @@ class ResetPassword extends BaseResetPassword
     public function getHeading(): string|Htmlable|null
     {
         return 'Choose a new password';
+    }
+
+    public function getResetPasswordFormAction(): Action
+    {
+        return parent::getResetPasswordFormAction()
+            ->icon(AdminIcon::DialogSubmit->value)
+            ->iconButton()
+            ->color('gray')
+            ->tooltip(__('Reset password'));
+    }
+
+    protected function hasFullWidthFormActions(): bool
+    {
+        return false;
     }
 
     protected function getPasswordFormComponent(): Component

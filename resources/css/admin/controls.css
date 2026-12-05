@@ -533,7 +533,7 @@ button.admin-split-toggle.fi-toggle:focus-visible {
 /* Field validation is independent of decorative red stars. The shared
  * notification system reports failures; mandatory markers do not add value
  * in New, Selected, Settings or Edit and should not vary by dialog type. */
-.fi-page :is(
+:is(.fi-page, .fi-simple-page) :is(
     .fi-fo-field-label-required-mark,
     .fi-fo-field-wrp-label-required-mark,
     .fi-sc-field-required-mark,
@@ -547,7 +547,7 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     .fi-fieldset-label-required-mark,
     .fi-fo-table-repeater-header-required-mark
 ),
-:is(.fi-page, .fi-modal) :is(
+:is(.fi-page, .fi-simple-page, .fi-modal) :is(
     .fi-fo-field-label,
     .fi-fo-field-label-content,
     .fi-fo-field-wrp-label

@@ -1,31 +1,111 @@
-/* Authentication and required-MFA simple pages share the admin's restrained editorial grammar. */
+/* The four planes of admin-favicon.svg continue from the central opening
+ * towards the viewport edges. Filament still owns the actual auth forms. */
 .fi-simple-layout {
     min-height: 100svh;
-    background: var(--admin-surface);
-    color: var(--admin-text);
+    background: #fff;
+    color: #181818;
 }
 
 .fi-simple-main-ctn {
-    padding: clamp(2rem, 7vh, 5rem) 1.5rem;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(2rem, 11svh, 8rem) clamp(1rem, 9vw, 8rem);
+    min-height: 100svh;
 }
 
 .fi-simple-main {
-    width: 100%;
-    max-width: 27rem !important;
+    --admin-text: #181818;
+    --admin-muted: #707070;
+    --admin-faint: #9a9a9a;
+    --admin-line: #dedede;
+    --admin-line-strong: #bdbdbd;
+    --admin-surface: #fff;
+    --admin-subtle: #f7f7f6;
+    --admin-accent: #181818;
+    --admin-control-popover-surface: #fff;
+    --admin-auth-plane: #181818;
+    --admin-auth-depth: 100vmax;
+    --admin-auth-seam: clamp(.35rem, .75vw, .8rem);
+    position: relative;
+    isolation: isolate;
+    width: clamp(24rem, 44vw, 52rem);
+    max-width: 100% !important;
+    padding: clamp(1.25rem, 3.5vw, 3rem) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--admin-surface) !important;
+    color: var(--admin-text);
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Each polygon pair is disconnected except for a zero-width exterior edge.
+ * The white diagonal seams preserve the four independent favicon planes. */
+.fi-simple-main::before,
+.fi-simple-main::after {
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--admin-auth-depth));
+    background: var(--admin-auth-plane);
+    content: "";
+    pointer-events: none;
+}
+
+.fi-simple-main::before {
+    clip-path: polygon(evenodd,
+        var(--admin-auth-seam) 0,
+        calc(100% - var(--admin-auth-seam)) 0,
+        calc(100% - var(--admin-auth-depth) - var(--admin-auth-seam)) var(--admin-auth-depth),
+        calc(var(--admin-auth-depth) + var(--admin-auth-seam)) var(--admin-auth-depth),
+        var(--admin-auth-seam) 0,
+        var(--admin-auth-seam) 100%,
+        calc(var(--admin-auth-depth) + var(--admin-auth-seam)) calc(100% - var(--admin-auth-depth)),
+        calc(100% - var(--admin-auth-depth) - var(--admin-auth-seam)) calc(100% - var(--admin-auth-depth)),
+        calc(100% - var(--admin-auth-seam)) 100%,
+        var(--admin-auth-seam) 100%);
+}
+
+.fi-simple-main::after {
+    clip-path: polygon(evenodd,
+        0 var(--admin-auth-seam),
+        var(--admin-auth-depth) calc(var(--admin-auth-depth) + var(--admin-auth-seam)),
+        var(--admin-auth-depth) calc(100% - var(--admin-auth-depth) - var(--admin-auth-seam)),
+        0 calc(100% - var(--admin-auth-seam)),
+        0 var(--admin-auth-seam),
+        100% var(--admin-auth-seam),
+        100% calc(100% - var(--admin-auth-seam)),
+        calc(100% - var(--admin-auth-depth)) calc(100% - var(--admin-auth-depth) - var(--admin-auth-seam)),
+        calc(100% - var(--admin-auth-depth)) calc(var(--admin-auth-depth) + var(--admin-auth-seam)),
+        100% var(--admin-auth-seam));
+}
+
+.fi-simple-page,
+.fi-simple-page-content {
+    min-width: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
 .fi-simple-page-content {
-    gap: 1.75rem;
+    gap: var(--admin-section-gap);
 }
 
 .fi-simple-header {
     align-items: flex-start;
-    gap: .45rem;
+    gap: .15rem !important;
     text-align: left;
 }
 
 .fi-simple-header .fi-logo {
-    color: var(--admin-text);
+    margin: 0 !important;
+    color: var(--admin-text) !important;
     font-size: .78rem;
     font-weight: 650;
     letter-spacing: .08em;
@@ -33,39 +113,77 @@
 }
 
 .fi-simple-header-heading {
-    color: var(--admin-text);
-    font-size: clamp(1.65rem, 4vw, 2.05rem);
-    font-weight: 620;
-    letter-spacing: -.035em;
-    line-height: 1.05;
+    color: var(--admin-text) !important;
+    font-size: clamp(1.6rem, 3vw, 2rem);
+    font-weight: 650;
+    line-height: 1.15;
 }
 
 .fi-simple-header-subheading {
-    max-width: 36rem;
-    color: var(--admin-muted);
-    font-size: .8rem;
+    color: var(--admin-muted) !important;
+    font-size: var(--admin-control-value-size);
     line-height: 1.5;
     text-align: left;
 }
 
-.fi-simple-page .fi-btn {
-    border-radius: .2rem;
+.fi-simple-page :is(.fi-sc, .fi-sc-grid, .fi-sc-form) {
+    row-gap: var(--admin-section-gap);
 }
 
-.admin-auth-back {
-    margin-top: .15rem;
-    text-align: center;
+.admin-auth-options :is(.fi-sc, .fi-sc-grid) {
+    align-items: center;
+    column-gap: .5rem;
+    row-gap: .25rem;
 }
 
-.admin-auth-back a {
+.admin-auth-forgot {
+    display: flex;
+    min-height: var(--admin-control-height);
+    align-items: center;
+    justify-content: flex-end;
     color: var(--admin-muted);
-    font-size: .76rem;
+    font-size: var(--admin-control-value-size);
+    text-align: end;
     text-decoration: none;
 }
 
-.admin-auth-back a:hover,
-.admin-auth-back a:focus-visible {
+.admin-auth-forgot:is(:hover, :focus-visible) {
     color: var(--admin-text);
     text-decoration: underline;
-    text-underline-offset: .2em;
+    text-underline-offset: .15em;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac {
+    justify-content: space-between;
+}
+
+.fi-simple-page .fi-sc-actions .fi-icon-btn,
+.admin-auth-back .fi-icon-btn {
+    width: var(--admin-header-control-size);
+    height: var(--admin-header-control-size);
+    color: var(--admin-text) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.fi-simple-page .fi-icon-btn:focus-visible,
+.admin-auth-back .fi-icon-btn:focus-visible {
+    outline: 1px solid var(--admin-text);
+    outline-offset: 2px;
+}
+
+.admin-auth-back {
+    display: flex;
+    justify-content: flex-start;
+}
+
+@media (max-width: 40rem) {
+    .fi-simple-main-ctn {
+        padding: clamp(1rem, 7svh, 4rem) 1rem;
+    }
+
+    .fi-simple-main {
+        width: 100%;
+        padding: 1.25rem !important;
+    }
 }

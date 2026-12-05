@@ -28,6 +28,12 @@ Initial source orientation at `5dffb8a032d46ee5e42d12d4b958439a0ba8a060`: AdminP
 - Bind successful login immediately to the password signature; rotate remember token and current session identifier on account password change; constrain reset credentials to administrators. Prevent the camel-case password fields from being flashed. Enable deliberate reveal and remove the rejected login subheading. Add focused stale-session route tests and update the auth contract.
 - Source evidence only; tests not executed. Still open: exact Livewire session behavior, old sessions with no stored signature, factor-change session revocation, actual account submission/generator/copy reproduction, long-password hashing migration, remaining visual changes and email. No deployment.
 
+## Further owner correction and visible implementation
+
+The CMS is intended to evolve into a general system with future user databases and potentially substantial user populations. Do not justify architecture by assuming a small user population; compare server-side sessions, opaque tokens and self-contained tokens by security, revocation, scalability and application topology. No stack replacement authorized. Owner prioritizes actual product implementation over repeated reports and test-only work.
+
+Implemented the first visible tunnel iteration using the four planes from the real favicon, shared control tokens and required-marker rules, existing View Site icon, a Sign In icon, and the Remember/Forgot row. Actual browser rendering and interaction still need acceptance. This is not a claim of successful execution.
+
 ## Out-of-scope findings
 
 None established.
