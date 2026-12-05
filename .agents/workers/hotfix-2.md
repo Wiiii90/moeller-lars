@@ -2,19 +2,26 @@
 
 - Branch: `hotfix/v0.4.1`
 - Lease: 3
-- State: Active; assigned, awaiting design discussion and implementation approval
+- State: Active; implementation authorized 2026-12-05
 - Registration base: `a4db985993a2dee689f588fc3d42bd9f4bf9eaa9`
 
-## Assignment
+## Assignment and ownership
 
-Own #218: complete authentication surfaces and all existing password/security controls in Account & security (`AccountMenuAction::configure()`), including Generate Password, login redesign, reset/recovery, authentication mail and the issue's bounded security review. Do not redesign Settings or implement #222. Agree visual and security-policy decisions with the owner before implementation.
+Own all of #218: authentication, session security, Account & security, passwords, optional app-based two-factor authentication and recovery codes, authentication email, and focused security/regression tests. This scope remains with hotfix-2 across chat replacements and context exhaustion; a replacement must recover this record, current issue and source. Do not redesign Settings or implement #222; coordinate Contact mail with #223. User explicitly authorized implementation, iterative clean revisions and cleanup on 2026-12-05. No unsolicited CI, deployment or protected-data mutation.
 
-The current [issue](https://github.com/Wiiii90/moeller-lars/issues/218) is the detailed acceptance contract. This is an owner-authorized assignment, not approval to implement before the discussion.
+## Accepted owner decisions (2026-12-05)
+
+- Preserve and improve the existing Laravel/Filament stack; prioritize actual session/token/cookie architecture, access boundaries, password hashing and security, not merely proving authentication exists.
+- Login: transform actual existing form into established admin language, not an independent generic concept. Keep centered composition, but not a modal or generic card; remove existing border/rounding and arbitrary 432px restriction. Derive a monochrome architectural “admin tunnel” from the actual favicon: central white area with black outward-extending surfaces at top/left/right/bottom. Refine iteratively, responsive consistently with the rest of the site. No orange sign-in button. Keep Lars Möller eyebrow and Administration heading with much smaller separation. Remove “Sign in to manage the website” entirely. Use actual shared typography, checkbox, input, spacing/alignment and icon-action grammar. Put Forgot password on the same row as Remember me. Review/remove redundant required-field stars on login. Keep email login unless a reason for username is agreed; owner asked for comparison, not explicit username addition. Sign in and View Site should be icon buttons; reuse existing navigation View Site icon, inspect existing icon vocabulary for sign-in. No generated mockups; real browser review decides visual refinements.
+- Account: owner reports Generate, Copy, saving and password changes fail; reveal is missing and should be enabled. Confirmation/current-password validation, cancellation, factor enrollment and recovery codes are unverified in actual use. Do not treat source presence as functionality. Owner provisionally likes proposed layout, but require shared Admin dialog/controls and actual browser review. Repair all existing functions end to end; no per-keystroke password sync, no autosave, no secret logging. Password reveal is deliberate and available for password fields. Keep existing secure generator if correct, repair integration rather than replace algorithm.
+- Security proposal approved: production minimum 15 characters, maximum 128 if fully supported, no arbitrary composition/rotation, retain compromised-password and context screening, verify long/Unicode password hashing and avoid truncation. Rotate session on login, invalidate on logout, keep current session after password change while revoking others, revoke all previous sessions after reset, require current password for email change, fresh authentication for factor disable, invalidate old recovery codes on regeneration, 30-minute single-use reset links. Optional existing second factor remains; no requirement change authorized. Verify trusted HTTPS links, enumeration/timing, throttles, access and sensitive-data exposure. Review existing dependencies and settings within scope.
+- Email: provisional approval of restrained site-consistent reset mail, no generic Laravel branding, greetings or marketing; preserve link and recipient semantics and plaintext fallback. Owner wants actual output review. Coordinate other outgoing templates with #223.
+- Tests: durable focused regression coverage is mandatory, including actual browser controls and complete authentication/security flows. No invented success claims. Clean rejected paths rather than hide/duplicate them.
 
 ## Current evidence and next step
 
-Registration verified; branch-local method and protocol consulted. No application changes, test execution or deployment recorded. Read the current issue and actual branch source (entrypoint, canonical owner, direct consumers and relevant existing tests); present a source-grounded proposed plan to the owner and resolve design or policy questions before implementation. After explicit approval, complete the assigned scope and focused regression coverage. Integrate intervening branch commits before publishing; shared source files are not exclusive reservations. No unsolicited Continuous Integration, deployment or protected-data mutation.
+Initial source orientation at `5dffb8a032d46ee5e42d12d4b958439a0ba8a060`: AdminPanelProvider, Login, RequestPasswordReset, ResetPassword, AdminAppAuthentication, AccountMenuAction, AdminPasswordField, AdminPasswordPolicy, User, AdminNotifier, admin-password-tools.js, auth.css, mail notification, session/auth config and existing auth tests inspected. Panel uses web session guard and users password broker; password reveal is explicitly disabled; generator implementation has isolated random-source tests but no demonstrated browser integration; synchronous reset email creates timing risk; example config uses bcrypt rounds and file sessions, actual deployed values not verified. Prior source inspection does not prove runtime behavior. Start with security/session/password foundations, then account functionality and actual login styling, email and focused acceptance. Verify latest head/lease before each write. Record exact changes, checks and blockers; no tests executed yet.
 
 ## Out-of-scope findings
 
-None.
+None established.
