@@ -26,9 +26,11 @@ A valid Laravel user account is therefore not sufficient to enter the administra
 
 The login flow uses Filament's authentication pages on top of Laravel's normal session stack. The panel retains the framework middleware for encrypted cookies, session startup, authenticated-session checks, CSRF protection and route bindings.
 
+Successful interactive login binds the session to Laravel's password-hash cookie signature immediately, including before the first protected page request. The framework authenticated-session check applies to persistent panel requests and the private preview, media download and upload routes. A successful account password change rotates the remembered-login token and the current session identifier, retaining the current session with its new password signature. Other password-bound sessions and older remembered credentials must be rejected on their next protected request. Password reset already rotates the remembered-login token. Older sessions without a stored signature and factor-change revocation require separate verification; this is not a claim that every deployed session has been invalidated.
+
 The project owns the restrained authentication presentation through the custom Filament auth page classes and `resources/css/admin/auth.css`. Login and password recovery should remain visually consistent with the artist administration without becoming a separate marketing/SaaS surface.
 
-Password fields are not configured as revealable in the panel.
+Password fields are masked by default and may be revealed deliberately using the framework's password visibility control.
 
 Sensitive authentication fields must never use per-keystroke or reactive server synchronization. In particular, password/account authentication code must not use Filament `live()`, `liveOnBlur()` or `wire:model.live` for password values. Passwords are sent to the server only as part of the explicit form submission that needs them. This invariant is protected by an architecture test.
 

@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->redirectGuestsTo(fn (): string => route('filament.admin.auth.login'));
         $middleware->append(RecordOperationalMetrics::class);
 
         // Keep session persistence outside REPEATABLE READ, but resolve public
@@ -37,6 +38,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'current_password',
             'password',
             'password_confirmation',
+            'currentPassword',
+            'passwordConfirmation',
         ]);
 
         $exceptions->shouldRenderJsonWhen(

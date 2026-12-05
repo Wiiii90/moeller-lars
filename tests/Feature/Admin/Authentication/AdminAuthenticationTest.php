@@ -50,7 +50,7 @@ it('renders the admin login surface for guests', function (): void {
     $this->get('/admin/login')
         ->assertSuccessful()
         ->assertSee('Administration')
-        ->assertSee('Sign in to manage the website.');
+        ->assertDontSee('Sign in to manage the website.');
 });
 
 it('denies the admin surface to authenticated non-admin users', function (): void {
@@ -147,4 +147,31 @@ it('never previews quarantined media', function (): void {
 it('keeps artist preview non-discoverable to guests and non-admin users', function (): void {
     $this->get('/preview')->assertNotFound();
     $this->actingAs(User::factory()->create(), 'web')->get('/preview')->assertNotFound();
+});
+
+
+it('rejects a stale password-bound session on protected admin and preview requests', function (string $path): void {
+    $admin = User::factory()->admin()->create();
+    $oldHash = $admin->getAuthPassword();
+    $admin->forceFill(['password' => \Illuminate\Support\Facades\Hash::make('new-test-password')])->save();
+
+    $this->actingAs($admin, 'web')
+        ->withSession(['password_hash_web' => $oldHash])
+        ->get($path)
+        ->assertRedirect('/admin/login');
+
+    $this->assertGuest('web');
+})->with(['/admin/dashboard', '/preview', '/admin/media-download/selected']);
+
+it('rejects a stale session on a private upload action', function (): void {
+    $admin = User::factory()->admin()->create();
+    $oldHash = $admin->getAuthPassword();
+    $admin->forceFill(['password' => \Illuminate\Support\Facades\Hash::make('new-test-password')])->save();
+
+    $this->actingAs($admin, 'web')
+        ->withSession(['password_hash_web' => $oldHash])
+        ->postJson(route('admin.media-upload.start'), [])
+        ->assertUnauthorized();
+
+    $this->assertGuest('web');
 });

@@ -80,7 +80,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authGuard('web')
             ->authPasswordBroker('users')
-            ->revealablePasswords(false)
+            ->revealablePasswords(true)
             ->brandName('Admin Area')
             ->brandLogo(new HtmlString('Lars Möller'))
             ->favicon(fn (): string => $this->adminFaviconUrl())
@@ -130,7 +130,9 @@ class AdminPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
-                AuthenticateSession::class,
+            ])
+            ->middleware([AuthenticateSession::class], isPersistent: true)
+            ->middleware([
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 SubstituteBindings::class,

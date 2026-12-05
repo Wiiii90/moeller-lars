@@ -15,8 +15,10 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use LogicException;
@@ -113,11 +115,19 @@ final class AccountMenuAction
                     }
 
                     $passwordChanged = $user->isDirty('password');
+
+                    if ($passwordChanged) {
+                        $user->setRememberToken(Str::random(60));
+                    }
+
                     $user->save();
 
                     if ($passwordChanged && request()->hasSession()) {
+                        /** @var SessionGuard $guard */
+                        $guard = Filament::auth();
+                        request()->session()->regenerate(true);
                         request()->session()->put([
-                            'password_hash_'.Filament::getAuthGuard() => $user->getAuthPassword(),
+                            'password_hash_'.Filament::getAuthGuard() => $guard->hashPasswordForCookie($user->getAuthPassword()),
                         ]);
                     }
 

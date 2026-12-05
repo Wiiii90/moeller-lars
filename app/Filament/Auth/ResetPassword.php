@@ -111,6 +111,12 @@ class ResetPassword extends BaseResetPassword
         );
     }
 
+    /** @param array<string, mixed> $data */
+    protected function getCredentialsFromFormData(#[\SensitiveParameter] array $data): array
+    {
+        return [...$data, 'is_admin' => true];
+    }
+
     private function isResetPasswordRateLimitedWithoutFrameworkFeedback(?string $email): bool
     {
         if (blank($email)) {

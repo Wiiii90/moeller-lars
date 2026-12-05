@@ -22,6 +22,12 @@ Own all of #218: authentication, session security, Account & security, passwords
 
 Initial source orientation at `5dffb8a032d46ee5e42d12d4b958439a0ba8a060`: AdminPanelProvider, Login, RequestPasswordReset, ResetPassword, AdminAppAuthentication, AccountMenuAction, AdminPasswordField, AdminPasswordPolicy, User, AdminNotifier, admin-password-tools.js, auth.css, mail notification, session/auth config and existing auth tests inspected. Panel uses web session guard and users password broker; password reveal is explicitly disabled; generator implementation has isolated random-source tests but no demonstrated browser integration; synchronous reset email creates timing risk; example config uses bcrypt rounds and file sessions, actual deployed values not verified. Prior source inspection does not prove runtime behavior. Start with security/session/password foundations, then account functionality and actual login styling, email and focused acceptance. Verify latest head/lease before each write. Record exact changes, checks and blockers; no tests executed yet.
 
+## First implementation slice
+
+- Make the existing Filament authenticated-session middleware persistent; add Laravel authenticated-session checks to private preview/media/upload routes, and use the admin login redirect for expired sessions.
+- Bind successful login immediately to the password signature; rotate remember token and current session identifier on account password change; constrain reset credentials to administrators. Prevent the camel-case password fields from being flashed. Enable deliberate reveal and remove the rejected login subheading. Add focused stale-session route tests and update the auth contract.
+- Source evidence only; tests not executed. Still open: exact Livewire session behavior, old sessions with no stored signature, factor-change session revocation, actual account submission/generator/copy reproduction, long-password hashing migration, remaining visual changes and email. No deployment.
+
 ## Out-of-scope findings
 
 None established.
