@@ -2,7 +2,7 @@
  * towards the viewport edges. Filament still owns the actual auth forms. */
 .fi-simple-layout {
     min-height: 100svh;
-    background: #fff;
+    background: #171717;
     color: #181818;
 }
 
@@ -16,6 +16,8 @@
     justify-content: center;
     padding: clamp(2rem, 11svh, 8rem) clamp(1rem, 9vw, 8rem);
     min-height: 100svh;
+    /* Only the fine joints between the four planes expose this surface. */
+    background: radial-gradient(ellipse at center, #bdbdbd 0%, #939393 52%, #606060 100%);
 }
 
 .fi-simple-main {
@@ -28,9 +30,9 @@
     --admin-subtle: #f7f7f6;
     --admin-accent: #181818;
     --admin-control-popover-surface: #fff;
-    --admin-auth-plane: #181818;
     --admin-auth-depth: 100vmax;
-    --admin-auth-seam: clamp(.35rem, .75vw, .8rem);
+    --admin-auth-seam: .75px;
+    --admin-auth-frame-inset: .625rem;
     position: relative;
     isolation: isolate;
     width: clamp(24rem, 44vw, 52rem);
@@ -40,23 +42,27 @@
     border-radius: 0 !important;
     background: var(--admin-surface) !important;
     color: var(--admin-text);
-    box-shadow: none !important;
+    /* A single inset contour, with square corners and an even margin.
+     * Edge lighting stays inside the white opening, not on the controls. */
+    outline: 1px solid #181818;
+    outline-offset: calc(-1 * var(--admin-auth-frame-inset));
+    box-shadow: inset 0 0 1.125rem rgb(0 0 0 / .12), inset 0 0 2px rgb(0 0 0 / .18) !important;
     --tw-ring-shadow: 0 0 #0000 !important;
 }
 
 /* Each polygon pair is disconnected except for a zero-width exterior edge.
- * The white diagonal seams preserve the four independent favicon planes. */
+ * Fine, shaded joints preserve the four independent favicon planes. */
 .fi-simple-main::before,
 .fi-simple-main::after {
     position: absolute;
     z-index: -1;
     inset: calc(-1 * var(--admin-auth-depth));
-    background: var(--admin-auth-plane);
     content: "";
     pointer-events: none;
 }
 
 .fi-simple-main::before {
+    background: radial-gradient(ellipse 62vw 68svh at center, #3c3c3c 0%, #292929 42%, #171717 100%);
     clip-path: polygon(evenodd,
         var(--admin-auth-seam) 0,
         calc(100% - var(--admin-auth-seam)) 0,
@@ -71,6 +77,7 @@
 }
 
 .fi-simple-main::after {
+    background: radial-gradient(ellipse 72vw 58svh at center, #383838 0%, #242424 48%, #141414 100%);
     clip-path: polygon(evenodd,
         0 var(--admin-auth-seam),
         var(--admin-auth-depth) calc(var(--admin-auth-depth) + var(--admin-auth-seam)),

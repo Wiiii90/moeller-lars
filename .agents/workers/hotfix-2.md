@@ -41,6 +41,10 @@ Implemented the first visible tunnel iteration using the four planes from the re
 - Reset request and reset submit use monochrome icon actions; transactional reset mail has project-owned HTML and plaintext views. MFA time window reduced from eight 30-second steps on either side to one; vendor already provides fresh password plus factor verification and hashed one-use recovery codes.
 - Browser/runtime acceptance remains unexecuted. Do not equate these commits with a verified repaired Account workflow. Remaining architecture work includes hashing algorithm migration, absolute session lifetime, factor-change revocation, actual runtime configuration and mail/link timing.
  
+## Tunnel visual refinement (2026-12-08)
+
+The owner accepted the four-plane composition and the first visual reference with thin diagonal joints and restrained shaded walls. Add only a single black inset rectangle, equally spaced on all four sides, with subtle shading at the white opening's edges. Preserve original typography, icons, form geometry, square corners and behavior; no chamfers, corner marks, extra lines, texture or image assets. Implement on the actual page, not another mockup. Replaced the wide white seams with subpixel joints and differentiated radial wall shading; added the inset contour and edge shading in the existing auth stylesheet. Browser acceptance pending.
+
 ## Out-of-scope findings
 
 None established.
