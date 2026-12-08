@@ -20,6 +20,7 @@ final class AdminPasswordField
 
         return $input
             ->password()
+            ->extraAttributes(['class' => 'admin-control-field'], merge: true)
             ->autocomplete('new-password')
             ->revealable(Filament::arePasswordsRevealable())
             ->rule(Password::default())
@@ -31,6 +32,7 @@ final class AdminPasswordField
                     ->icon(AdminIcon::GeneratePassword->value)
                     ->iconButton()
                     ->color('gray')
+                    ->extraAttributes(['class' => 'admin-icon-action'], merge: true)
                     ->tooltip(__('Generate secure password'))
                     ->livewireClickHandlerEnabled(false)
                     ->alpineClickHandler("window.AdminPasswordTools.generate({$scopeJson}, \$event.currentTarget)"),
@@ -39,6 +41,7 @@ final class AdminPasswordField
                     ->icon(AdminIcon::Copy->value)
                     ->iconButton()
                     ->color('gray')
+                    ->extraAttributes(['class' => 'admin-icon-action'], merge: true)
                     ->tooltip(__('Copy password'))
                     ->livewireClickHandlerEnabled(false)
                     ->alpineClickHandler("window.AdminPasswordTools.copy({$scopeJson}, \$event.currentTarget)"),
@@ -49,6 +52,7 @@ final class AdminPasswordField
     {
         return $input
             ->password()
+            ->extraAttributes(['class' => 'admin-control-field'], merge: true)
             ->autocomplete('new-password')
             ->revealable(Filament::arePasswordsRevealable())
             ->extraInputAttributes(['data-admin-password-confirmation' => $scope], merge: true);

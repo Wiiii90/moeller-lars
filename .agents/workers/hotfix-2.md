@@ -49,6 +49,12 @@ The owner accepted the four-plane composition and the first visual reference wit
 
 Owner requests consistent responsive opening dimensions across login and recovery, with Back to login replacing Forgot password on the right above the footer, View Site bottom left and submit bottom right. Shared layout now owns navigation links and View Site actions, native forms own submission and validation. Shared minimum height and flexible schema layout anchor the options/actions without clipping additional validation content. Reset password pairs its new and confirmation fields when space permits. Removed the superseded reset render hooks and partials. Browser acceptance pending; no runtime claims.
 
+## Follow-up acceptance and control repair (2026-12-08)
+
+Owner requests a whiter, polished shared frame and closure of the previous review findings. Lightened the same continuous frame material and softened the contour; preserved geometry. Reused the canonical icon-action and field classes for login/recovery controls and password suffix/visibility actions; removed auth-local icon background/focus suppression. Shared text-action hover for the secondary navigation. Removed duplicated reset email throttling in favor of the locked Filament implementation and its notification extension; explicitly allowlisted reset credentials and clear secrets on successful submission. Added focused reset lifecycle coverage. Runtime acceptance not yet performed.
+
+Still open: actual mail delivery and synchronous timing/transport failure; 128-character Unicode policy versus bcrypt, including safe migration and deployment resource verification; all old session revocation and maximum session age; account save/generator/copy and optional second-factor lifecycle browser acceptance; remaining auth CSS negation debt and equal-height/hover responsive browser verification. Production requires secure cookies, but deployed session values are not verified. Do not equate source changes with runtime success.
+
 ## Out-of-scope findings
 
 None established.

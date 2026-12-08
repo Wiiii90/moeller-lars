@@ -57,29 +57,25 @@ class Login extends BaseLogin
         return $schema->components([
             $this->getEmailFormComponent(),
             $this->getPasswordFormComponent(),
-            AdminAuthLayout::loginOptions($this->getRememberFormComponent()),
+            AdminAuthLayout::loginOptions($this->getRememberFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true)),
         ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
 
     protected function getEmailFormComponent(): Component
     {
-        return parent::getEmailFormComponent()->autocomplete('username');
+        return parent::getEmailFormComponent()->autocomplete('username')->extraAttributes(['class' => 'admin-control-field'], merge: true);
     }
 
     protected function getPasswordFormComponent(): Component
     {
-        return parent::getPasswordFormComponent()->hint(null);
+        return parent::getPasswordFormComponent()->hint(null)->extraAttributes(['class' => 'admin-control-field'], merge: true);
     }
 
     protected function getFormActions(): array
     {
         return [
             AdminAuthLayout::viewSiteAction(),
-            $this->getAuthenticateFormAction()
-                ->icon(AdminIcon::SignIn->value)
-                ->iconButton()
-                ->color('gray')
-                ->tooltip(__('Sign in')),
+            AdminAuthLayout::iconAction($this->getAuthenticateFormAction(), AdminIcon::SignIn, __('Sign in')),
         ];
     }
 
@@ -87,11 +83,7 @@ class Login extends BaseLogin
     {
         return [
             AdminAuthLayout::viewSiteAction(),
-            $this->getMultiFactorAuthenticateFormAction()
-                ->icon(AdminIcon::SignIn->value)
-                ->iconButton()
-                ->color('gray')
-                ->tooltip(__('Sign in')),
+            AdminAuthLayout::iconAction($this->getMultiFactorAuthenticateFormAction(), AdminIcon::SignIn, __('Sign in')),
         ];
     }
 

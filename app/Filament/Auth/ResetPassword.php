@@ -12,6 +12,7 @@ use Filament\Auth\Pages\PasswordReset\ResetPassword as BaseResetPassword;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Schema;
@@ -22,7 +23,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class ResetPassword extends BaseResetPassword
@@ -37,7 +37,7 @@ class ResetPassword extends BaseResetPassword
             return null;
         }
 
-        if ($this->isResetPasswordRateLimitedWithoutFrameworkFeedback($this->email)) {
+        if ($this->isResetPasswordRateLimited($this->email)) {
             return null;
         }
 
@@ -72,6 +72,8 @@ class ResetPassword extends BaseResetPassword
         }
 
         if ($status === Password::PASSWORD_RESET) {
+            $this->form->fill(['email' => $this->email]);
+
             app(AdminNotifier::class)->notification(
                 title: __($status),
                 status: 'success',
@@ -96,7 +98,7 @@ class ResetPassword extends BaseResetPassword
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            $this->getEmailFormComponent(),
+            $this->getEmailFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true),
             Group::make([
                 $this->getPasswordFormComponent(),
                 $this->getPasswordConfirmationFormComponent(),
@@ -115,11 +117,7 @@ class ResetPassword extends BaseResetPassword
 
     public function getResetPasswordFormAction(): Action
     {
-        return parent::getResetPasswordFormAction()
-            ->icon(AdminIcon::DialogSubmit->value)
-            ->iconButton()
-            ->color('gray')
-            ->tooltip(__('Reset password'));
+        return AdminAuthLayout::iconAction(parent::getResetPasswordFormAction(), AdminIcon::DialogSubmit, __('Reset password'));
     }
 
     protected function hasFullWidthFormActions(): bool
@@ -149,34 +147,25 @@ class ResetPassword extends BaseResetPassword
         );
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     protected function getCredentialsFromFormData(#[\SensitiveParameter] array $data): array
     {
-        return [...$data, 'is_admin' => true];
+        return [
+            'email' => $data['email'],
+            'token' => $data['token'],
+            'password' => $data['password'],
+            'is_admin' => true,
+        ];
     }
 
-    private function isResetPasswordRateLimitedWithoutFrameworkFeedback(?string $email): bool
+    protected function getRateLimitedNotification(TooManyRequestsException $exception): ?Notification
     {
-        if (blank($email)) {
-            return false;
-        }
+        $this->rateLimitedFeedback($exception);
 
-        $rateLimitingKey = 'filament-reset-password:'.sha1($email);
-
-        if (RateLimiter::tooManyAttempts($rateLimitingKey, maxAttempts: 2)) {
-            $this->rateLimitedFeedback(new TooManyRequestsException(
-                static::class,
-                'resetPassword',
-                request()->ip(),
-                RateLimiter::availableIn($rateLimitingKey),
-            ));
-
-            return true;
-        }
-
-        RateLimiter::hit($rateLimitingKey);
-
-        return false;
+        return null;
     }
 
     private function rateLimitedFeedback(TooManyRequestsException $exception): void

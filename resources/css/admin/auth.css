@@ -19,7 +19,7 @@
     /* One material for the diagonal joints and the opening's perimeter.
      * Absolute gradient radii keep the two surfaces aligned at their join. */
     --admin-auth-frame-width: 10px;
-    --admin-auth-frame-surface: radial-gradient(ellipse 70vw 70svh at center, #f0f0f0 0%, #c4c4c4 55%, #969696 100%);
+    --admin-auth-frame-surface: radial-gradient(ellipse 70vw 70svh at center, #fff 0%, #f5f5f5 55%, #dedede 100%);
     background: var(--admin-auth-frame-surface);
 }
 
@@ -58,7 +58,7 @@
             calc(100% - 2 * var(--admin-auth-frame-width)) no-repeat,
         var(--admin-auth-frame-surface) !important;
     color: var(--admin-text);
-    outline: 1px solid rgb(24 24 24 / .42);
+    outline: 1px solid rgb(24 24 24 / .28);
     outline-offset: calc(-1 * var(--admin-auth-frame-width));
     box-shadow: none !important;
     --tw-ring-shadow: 0 0 #0000 !important;
@@ -186,33 +186,13 @@
     min-height: var(--admin-control-height);
     align-items: center;
     justify-content: flex-end;
-    color: var(--admin-muted);
+    justify-self: end;
     font-size: var(--admin-control-value-size);
     text-align: end;
-    text-decoration: none;
-}
-
-.admin-auth-link:is(:hover, :focus-visible) {
-    color: var(--admin-text);
-    text-decoration: underline;
-    text-underline-offset: .15em;
 }
 
 .fi-simple-page .fi-sc-actions .fi-ac {
     justify-content: space-between !important;
-}
-
-.fi-simple-page .fi-sc-actions .fi-icon-btn {
-    width: var(--admin-header-control-size);
-    height: var(--admin-header-control-size);
-    color: var(--admin-text) !important;
-    background: transparent !important;
-    box-shadow: none !important;
-}
-
-.fi-simple-page .fi-icon-btn:focus-visible {
-    outline: 1px solid var(--admin-text);
-    outline-offset: 2px;
 }
 
 /* Recovery's password pair stacks below the schema's md breakpoint.

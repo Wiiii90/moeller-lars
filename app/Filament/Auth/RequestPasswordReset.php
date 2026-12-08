@@ -83,7 +83,7 @@ class RequestPasswordReset extends BaseRequestPasswordReset
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            $this->getEmailFormComponent(),
+            $this->getEmailFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true),
             AdminAuthLayout::recoveryOptions(),
         ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
@@ -98,11 +98,7 @@ class RequestPasswordReset extends BaseRequestPasswordReset
 
     protected function getRequestFormAction(): Action
     {
-        return parent::getRequestFormAction()
-            ->icon(AdminIcon::DialogSubmit->value)
-            ->iconButton()
-            ->color('gray')
-            ->tooltip(__('Send password reset link'));
+        return AdminAuthLayout::iconAction(parent::getRequestFormAction(), AdminIcon::DialogSubmit, __('Send password reset link'));
     }
 
     protected function hasFullWidthFormActions(): bool

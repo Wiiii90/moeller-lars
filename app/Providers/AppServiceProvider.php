@@ -13,6 +13,8 @@ use App\Support\AdminPasswordPolicy;
 use App\Support\LocalPreviewDatabaseGuard;
 use Filament\Actions\Action as FilamentAction;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\TextInput\Actions\HidePasswordAction;
+use Filament\Forms\Components\TextInput\Actions\ShowPasswordAction;
 use Filament\Tables\Columns\Column as FilamentColumn;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
@@ -68,6 +70,13 @@ class AppServiceProvider extends ServiceProvider
         // language has been selected. English remains the source language.
         Field::configureUsing(static fn (Field $field): Field => $field->translateLabel());
         FilamentAction::configureUsing(static fn (FilamentAction $action): FilamentAction => $action->translateLabel());
+
+        // Password visibility is a shared field action, including vendor-owned
+        // authentication and account fields. Keep its behavior native.
+        ShowPasswordAction::configureUsing(static fn (ShowPasswordAction $action): ShowPasswordAction => $action
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
+        HidePasswordAction::configureUsing(static fn (HidePasswordAction $action): HidePasswordAction => $action
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
         FilamentColumn::configureUsing(static fn (FilamentColumn $column): FilamentColumn => $column->translateLabel());
 
         // Keep Livewire's temporary-upload ceiling aligned with the actual

@@ -34,13 +34,23 @@ final class AdminAuthLayout
 
     public static function viewSiteAction(): Action
     {
-        return Action::make('viewSite')
-            ->label(__('View Site'))
-            ->icon(AdminIcon::OpenPublic->value)
+        return self::iconAction(
+            Action::make('viewSite')
+                ->label(__('View Site'))
+                ->url(route('home')),
+            AdminIcon::OpenPublic,
+            __('View Site'),
+        );
+    }
+
+    public static function iconAction(Action $action, AdminIcon $icon, string $label): Action
+    {
+        return $action
+            ->icon($icon->value)
             ->iconButton()
             ->color('gray')
-            ->tooltip(__('View Site'))
-            ->url(route('home'));
+            ->tooltip($label)
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true);
     }
 
     /** @param list<Component> $components */

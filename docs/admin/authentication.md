@@ -28,7 +28,7 @@ The login flow uses Filament's authentication pages on top of Laravel's normal s
 
 Successful interactive login binds the session to Laravel's password-hash cookie signature immediately, including before the first protected page request. The framework authenticated-session check applies to persistent panel requests and the private preview, media download and upload routes. A successful account password change rotates the remembered-login token and the current session identifier, retaining the current session with its new password signature. Other password-bound sessions and older remembered credentials must be rejected on their next protected request. Password reset already rotates the remembered-login token. Older sessions without a stored signature and factor-change revocation require separate verification; this is not a claim that every deployed session has been invalidated.
 
-The project owns the restrained authentication presentation through the custom Filament auth page classes and `resources/css/admin/auth.css`. Login and password recovery should remain visually consistent with the artist administration without becoming a separate marketing/SaaS surface.
+The project owns the monochrome authentication tunnel through the custom Filament auth pages, `AdminAuthLayout` and `resources/css/admin/auth.css`. The 10px perimeter and diagonal joints share a light shaded material and a restrained inner contour. The login and recovery forms use the shared responsive minimum height, right-aligned secondary navigation and split footer actions. Shared admin field and icon-action classes own interaction appearance; do not introduce auth-specific hover/focus implementations. Native forms retain submission and validation. Content may expand when validation or narrow viewports require it.
 
 Password fields are masked by default and may be revealed deliberately using the framework's password visibility control.
 
@@ -116,7 +116,7 @@ Current reset controls:
 - reset tokens use Laravel's existing `password_reset_tokens` storage;
 - the reset link leads back into the Filament admin password-reset flow so the user chooses a new password.
 
-Successful recovery replaces the password through the framework reset flow. Passwords are never emailed, logged or made reversible.
+Successful recovery replaces the password through the framework password broker, rotates the remember token, consumes the reset token and clears the submitted password state. The reset page uses Filament's native per-email rate limiter and the canonical notification surface. Passwords are never emailed, logged or made reversible. The broker lookup is explicitly allowlisted to administrator email, token and password. End-to-end and deployed mail acceptance remain required.
 
 ## Transactional reset mail
 

@@ -1,3 +1,3 @@
-<a class="admin-auth-link" href="{{ $url }}">
+<a class="admin-action admin-auth-link" href="{{ $url }}">
     {{ $label }}
 </a>
