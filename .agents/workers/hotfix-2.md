@@ -43,7 +43,7 @@ Implemented the first visible tunnel iteration using the four planes from the re
  
 ## Tunnel visual refinement (2026-12-08)
 
-The owner accepted the four-plane composition and the first visual reference with thin diagonal joints and restrained shaded walls. Add only a single black inset rectangle, equally spaced on all four sides, with subtle shading at the white opening's edges. Preserve original typography, icons, form geometry, square corners and behavior; no chamfers, corner marks, extra lines, texture or image assets. Implement on the actual page, not another mockup. Replaced the wide white seams with subpixel joints and differentiated radial wall shading; added the inset contour and edge shading in the existing auth stylesheet. Browser acceptance pending.
+The owner accepted the four-plane composition and the first visual reference with thin diagonal joints and restrained shaded walls. Add only a single black inset rectangle, equally spaced on all four sides, with subtle shading at the white opening's edges. Preserve original typography, icons, form geometry, square corners and behavior; no chamfers, corner marks, extra lines, texture or image assets. Implement on the actual page, not another mockup. The owner refined the design again: the diagonal joints and perimeter must both be 10 CSS pixels wide, with continuous shading and a softer inner rectangular contour. The shared frame material and derived 45-degree polygon offset now own both widths and the transition; the white surface keeps square corners and a subtle edge gradient. Typography, controls and responsive form layout remain unchanged. Browser acceptance pending.
 
 ## Shared authentication window geometry
 

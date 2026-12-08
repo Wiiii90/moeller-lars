@@ -16,8 +16,11 @@
     justify-content: center;
     padding: clamp(2rem, 11svh, 8rem) clamp(1rem, 9vw, 8rem);
     min-height: 100svh;
-    /* Only the fine joints between the four planes expose this surface. */
-    background: radial-gradient(ellipse at center, #bdbdbd 0%, #939393 52%, #606060 100%);
+    /* One material for the diagonal joints and the opening's perimeter.
+     * Absolute gradient radii keep the two surfaces aligned at their join. */
+    --admin-auth-frame-width: 10px;
+    --admin-auth-frame-surface: radial-gradient(ellipse 70vw 70svh at center, #f0f0f0 0%, #c4c4c4 55%, #969696 100%);
+    background: var(--admin-auth-frame-surface);
 }
 
 .fi-simple-main {
@@ -31,8 +34,9 @@
     --admin-accent: #181818;
     --admin-control-popover-surface: #fff;
     --admin-auth-depth: 100vmax;
-    --admin-auth-seam: .75px;
-    --admin-auth-frame-inset: .625rem;
+    /* The polygons meet at 45 degrees: an axis offset of width / sqrt(2)
+     * produces a joint of exactly the perimeter width, measured normally. */
+    --admin-auth-seam: calc(var(--admin-auth-frame-width) * .7071067812);
     --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
     --admin-auth-content-height: 19rem;
     position: relative;
@@ -46,18 +50,22 @@
     padding: var(--admin-auth-padding) !important;
     border: 0 !important;
     border-radius: 0 !important;
-    background: var(--admin-surface) !important;
+    /* Expose the same shaded material around the central white surface.
+     * Both layers share the tunnel's centre; no separate painted edge. */
+    background:
+        radial-gradient(ellipse at center, var(--admin-surface) 65%, #f5f5f5 100%) center /
+            calc(100% - 2 * var(--admin-auth-frame-width))
+            calc(100% - 2 * var(--admin-auth-frame-width)) no-repeat,
+        var(--admin-auth-frame-surface) !important;
     color: var(--admin-text);
-    /* A single inset contour, with square corners and an even margin.
-     * Edge lighting stays inside the white opening, not on the controls. */
-    outline: 1px solid #181818;
-    outline-offset: calc(-1 * var(--admin-auth-frame-inset));
-    box-shadow: inset 0 0 1.125rem rgb(0 0 0 / .12), inset 0 0 2px rgb(0 0 0 / .18) !important;
+    outline: 1px solid rgb(24 24 24 / .42);
+    outline-offset: calc(-1 * var(--admin-auth-frame-width));
+    box-shadow: none !important;
     --tw-ring-shadow: 0 0 #0000 !important;
 }
 
 /* Each polygon pair is disconnected except for a zero-width exterior edge.
- * Fine, shaded joints preserve the four independent favicon planes. */
+ * The shaded joints continue into the equally wide opening perimeter. */
 .fi-simple-main::before,
 .fi-simple-main::after {
     position: absolute;
