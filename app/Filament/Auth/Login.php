@@ -6,11 +6,9 @@ use App\Filament\Support\AdminIcon;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
-use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
-use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Support\Htmlable;
 
 class Login extends BaseLogin
@@ -21,14 +19,6 @@ class Login extends BaseLogin
 
         if ($response !== null) {
             $this->clearRateLimiter(method: 'authenticate');
-
-            /** @var SessionGuard $guard */
-            $guard = Filament::auth();
-            $user = $guard->user();
-
-            if ($user !== null) {
-                session()->put('password_hash_'.Filament::getAuthGuard(), $guard->hashPasswordForCookie($user->getAuthPassword()));
-            }
         }
 
         return $response;

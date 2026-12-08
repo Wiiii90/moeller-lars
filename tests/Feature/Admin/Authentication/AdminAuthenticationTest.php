@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\AdminPasswordResetNotification;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -149,7 +150,12 @@ it('recovers an administrator account through the reset link and permits login w
     (new SendAdminPasswordReset($admin->email))->handle();
 
     $notification = Notification::sent($admin, AdminPasswordResetNotification::class)->sole();
-    $this->get($notification->url)->assertSuccessful();
+    $this->get($notification->url)
+        ->assertSuccessful()
+        ->assertHeader('Referrer-Policy', 'no-referrer')
+        ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+
+    expect($this->get($notification->url)->headers->get('Cache-Control'))->toContain('no-store');
     parse_str((string) parse_url($notification->url, PHP_URL_QUERY), $parameters);
     $token = $parameters['token'] ?? '';
 
@@ -167,6 +173,14 @@ it('recovers an administrator account through the reset link and permits login w
         ->and(Hash::check($oldPassword, $admin->getAuthPassword()))->toBeFalse()
         ->and($admin->getRememberToken())->not->toBe($remember)
         ->and(Password::broker('users')->tokenExists($admin, $token))->toBeFalse();
+
+    Livewire::test(ResetPassword::class, ['email' => $admin->email, 'token' => $token])
+        ->set('password', 'reuse-attempt-password')
+        ->set('passwordConfirmation', 'reuse-attempt-password')
+        ->call('resetPassword')
+        ->assertNoRedirect();
+
+    expect(Hash::check($newPassword, $admin->fresh()->getAuthPassword()))->toBeTrue();
 
     Livewire::test(Login::class)
         ->set('data.email', $admin->email)
@@ -270,3 +284,45 @@ it('rejects a stale session on a private upload action', function (): void {
 
     $this->assertGuest('web');
 });
+
+it('rejects a pre-existing authenticated session without a password signature', function (): void {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin, 'web')
+        ->withSession([Auth::guard('web')->getName() => $admin->getAuthIdentifier()])
+        ->get('/admin/dashboard')
+        ->assertRedirect('/admin/login');
+
+    $this->assertGuest('web');
+});
+
+it('upgrades a persisted bcrypt credential on successful login', function (): void {
+    $admin = User::factory()->admin()->create();
+    $password = 'synthetic-legacy-test-password';
+    $legacy = Hash::driver('bcrypt')->make($password);
+
+    // Reproduce persisted pre-migration data without weakening the model cast.
+    $admin->getConnection()->table($admin->getTable())->where('id', $admin->getKey())->update(['password' => $legacy]);
+
+    Livewire::test(Login::class)
+        ->set('data.email', $admin->email)
+        ->set('data.password', $password)
+        ->call('authenticate')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $this->assertAuthenticatedAs($admin, 'web');
+    $hash = $admin->fresh()->getAuthPassword();
+    expect(Hash::info($hash)['algoName'])->toBe('argon2id')
+        ->and(Hash::check($password, $hash))->toBeTrue();
+});
+
+it('does not deliver a reset credential to a logging mailer or log fallback', function (string $mailer): void {
+    config(['mail.default' => $mailer]);
+    Notification::fake();
+    $admin = User::factory()->admin()->create();
+
+    (new SendAdminPasswordReset($admin->email))->handle();
+
+    Notification::assertNothingSent();
+})->with(['log', 'failover']);

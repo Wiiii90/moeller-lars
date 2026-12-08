@@ -17,12 +17,13 @@ use App\Filament\Support\AccountMenuAction;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\SiteNavigation;
+use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\DeferMatomoReporting;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetAdminLocale;
 use BladeUI\Icons\Factory as BladeIconFactory;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
-use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationBuilder;
@@ -120,13 +121,14 @@ class AdminPanelProvider extends PanelProvider
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
             ])
-            ->middleware([AuthenticateSession::class], isPersistent: true)
+            ->middleware([AuthenticateAdminSession::class], isPersistent: true)
             ->middleware([
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                SecurityHeaders::class,
             ])
             ->authMiddleware([
                 Authenticate::class,

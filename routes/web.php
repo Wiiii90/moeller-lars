@@ -10,6 +10,7 @@ use App\Http\Controllers\PublicSeoController;
 use App\Http\Controllers\PublicSiteSectionController;
 use App\Http\Controllers\StagedArtworkPreviewController;
 use App\Http\Controllers\StagedJournalPreviewController;
+use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnforcePublicSiteGate;
 use App\Http\Middleware\ProtectArtistPreview;
 use Illuminate\Support\Facades\Route;
@@ -40,7 +41,7 @@ Route::get('/site-assets/livewire-csp.js', static function () {
     }
 })->name('public.livewire.csp');
 
-Route::middleware(['auth.session', ProtectArtistPreview::class])
+Route::middleware([AuthenticateAdminSession::class, ProtectArtistPreview::class])
     ->prefix('preview')
     ->name('preview.')
     ->group(function (): void {
@@ -69,7 +70,7 @@ Route::middleware(['auth.session', ProtectArtistPreview::class])
 // Authenticated, CSRF-protected private staging. Each request contains at most
 // one 16 MiB chunk. Durable identity, offset and quota checks live in the service.
 Route::prefix('admin/media-upload')
-    ->middleware(['auth', 'auth.session'])
+    ->middleware(['auth', AuthenticateAdminSession::class])
     ->name('admin.media-upload.')
     ->group(function (): void {
         Route::post('/start', [AdminResumableMediaUploadController::class, 'start'])->name('start');
@@ -85,7 +86,7 @@ Route::prefix('admin/media-upload')
             ->whereUuid('id')->name('cancel');
     });
 
-Route::middleware('auth.session')->group(function (): void {
+Route::middleware(AuthenticateAdminSession::class)->group(function (): void {
     Route::get('/admin/media-preview/original/{mediaAsset}', [AdminMediaController::class, 'original'])
         ->name('admin.media.original');
     Route::get('/admin/media-preview/variant/{mediaVariant}', [AdminMediaController::class, 'variant'])

@@ -19,6 +19,7 @@ final class SecurityHeaders
     {
         $pulsePath = trim((string) config('pulse.path', 'pulse'), '/');
         $isAdminRequest = $request->is('admin', 'admin/*');
+        $isAuthenticationRequest = $request->is('admin/login', 'admin/password-reset/*');
         $isPulseRequest = $pulsePath !== '' && $request->is($pulsePath, $pulsePath.'/*');
         $isPublicRequest = $isAdminRequest === false && $isPulseRequest === false;
         $isArtistPreviewRequest = $request->is('preview', 'preview/*');
@@ -39,6 +40,12 @@ final class SecurityHeaders
         $response->headers->set('X-Frame-Options', $isArtistPreviewRequest ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('Referrer-Policy', $tracking !== null ? 'strict-origin' : 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+        if ($isAuthenticationRequest) {
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
 
         // Public content and media reserve text/data mining rights, independently of CSP.
         if ($isPublicRequest && ! $isArtistPreviewRequest) {

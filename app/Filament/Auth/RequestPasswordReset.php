@@ -82,5 +82,4 @@ class RequestPasswordReset extends BaseRequestPasswordReset
     {
         return false;
     }
-
 }

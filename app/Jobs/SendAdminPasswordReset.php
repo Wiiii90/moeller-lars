@@ -33,6 +33,18 @@ final class SendAdminPasswordReset implements ShouldQueue, ShouldBeEncrypted
     public function handle(): void
     {
         try {
+            // The default development log mailer and the configured failover
+            // fallback would persist the reset URL as plaintext. Only allow
+            // non-logging transports for authentication mail.
+            $mailer = (string) config('mail.default');
+            $transport = config('mail.mailers.'.$mailer.'.transport');
+
+            if (! in_array($transport, ['smtp', 'sendmail', 'ses', 'postmark', 'resend', 'roundrobin', 'array'], true)) {
+                Log::warning('Administration password reset requires a non-logging mail transport.');
+
+                return;
+            }
+
             $panel = Filament::getPanel('admin');
 
             Password::broker($panel->getAuthPasswordBroker())->sendResetLink(
