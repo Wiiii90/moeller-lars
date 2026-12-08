@@ -4,14 +4,11 @@ namespace App\Filament\Auth;
 
 use App\Filament\Support\AdminIcon;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Support\Htmlable;
@@ -60,13 +57,8 @@ class Login extends BaseLogin
         return $schema->components([
             $this->getEmailFormComponent(),
             $this->getPasswordFormComponent(),
-            Group::make([
-                $this->getRememberFormComponent(),
-                View::make('filament.partials.admin-auth-forgot')
-                    ->visible(fn (): bool => Filament::hasPasswordReset()),
-            ])->columns(['default' => 2])
-                ->extraAttributes(['class' => 'admin-auth-options']),
-        ]);
+            AdminAuthLayout::loginOptions($this->getRememberFormComponent()),
+        ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
 
     protected function getEmailFormComponent(): Component
@@ -82,7 +74,7 @@ class Login extends BaseLogin
     protected function getFormActions(): array
     {
         return [
-            $this->viewSiteAction(),
+            AdminAuthLayout::viewSiteAction(),
             $this->getAuthenticateFormAction()
                 ->icon(AdminIcon::SignIn->value)
                 ->iconButton()
@@ -94,7 +86,7 @@ class Login extends BaseLogin
     protected function getMultiFactorChallengeFormActions(): array
     {
         return [
-            $this->viewSiteAction(),
+            AdminAuthLayout::viewSiteAction(),
             $this->getMultiFactorAuthenticateFormAction()
                 ->icon(AdminIcon::SignIn->value)
                 ->iconButton()
@@ -106,17 +98,6 @@ class Login extends BaseLogin
     protected function hasFullWidthFormActions(): bool
     {
         return false;
-    }
-
-    private function viewSiteAction(): Action
-    {
-        return Action::make('viewSite')
-            ->label(__('View Site'))
-            ->icon(AdminIcon::OpenPublic->value)
-            ->iconButton()
-            ->color('gray')
-            ->tooltip(__('View Site'))
-            ->url(route('home'));
     }
 
     protected function getRateLimitedNotification(TooManyRequestsException $exception): ?Notification

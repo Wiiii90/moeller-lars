@@ -33,11 +33,17 @@
     --admin-auth-depth: 100vmax;
     --admin-auth-seam: .75px;
     --admin-auth-frame-inset: .625rem;
+    --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
+    --admin-auth-content-height: 19rem;
     position: relative;
     isolation: isolate;
     width: clamp(24rem, 44vw, 52rem);
     max-width: 100% !important;
-    padding: clamp(1.25rem, 3.5vw, 3rem) !important;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
+    padding: var(--admin-auth-padding) !important;
     border: 0 !important;
     border-radius: 0 !important;
     background: var(--admin-surface) !important;
@@ -93,6 +99,9 @@
 
 .fi-simple-page,
 .fi-simple-page-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
     min-width: 0;
     border: 0 !important;
     border-radius: 0 !important;
@@ -102,6 +111,27 @@
 
 .fi-simple-page-content {
     gap: var(--admin-section-gap);
+}
+
+/* Stretch the visible native form through its Filament schema wrappers.
+ * Hidden challenge forms/hooks must not reserve any height. */
+.fi-simple-page-content > .fi-sc,
+.fi-simple-page-content > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .fi-sc-form),
+.fi-simple-page-content > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .fi-sc-form),
+.fi-simple-page-content .fi-sc-form,
+.fi-simple-page-content .fi-sc-form > .fi-sc:has(.admin-auth-fields),
+.fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .admin-auth-fields),
+.fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .admin-auth-fields),
+.fi-simple-page-content .admin-auth-fields {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fi-simple-page-content .admin-auth-fields > :has(> .fi-sc-component > .admin-auth-options),
+.fi-simple-page-content .fi-sc-form > .fi-sc:last-child {
+    margin-top: auto;
 }
 
 .fi-simple-header {
@@ -143,7 +173,7 @@
     row-gap: .25rem;
 }
 
-.admin-auth-forgot {
+.admin-auth-link {
     display: flex;
     min-height: var(--admin-control-height);
     align-items: center;
@@ -154,18 +184,17 @@
     text-decoration: none;
 }
 
-.admin-auth-forgot:is(:hover, :focus-visible) {
+.admin-auth-link:is(:hover, :focus-visible) {
     color: var(--admin-text);
     text-decoration: underline;
     text-underline-offset: .15em;
 }
 
 .fi-simple-page .fi-sc-actions .fi-ac {
-    justify-content: space-between;
+    justify-content: space-between !important;
 }
 
-.fi-simple-page .fi-sc-actions .fi-icon-btn,
-.admin-auth-back .fi-icon-btn {
+.fi-simple-page .fi-sc-actions .fi-icon-btn {
     width: var(--admin-header-control-size);
     height: var(--admin-header-control-size);
     color: var(--admin-text) !important;
@@ -173,15 +202,17 @@
     box-shadow: none !important;
 }
 
-.fi-simple-page .fi-icon-btn:focus-visible,
-.admin-auth-back .fi-icon-btn:focus-visible {
+.fi-simple-page .fi-icon-btn:focus-visible {
     outline: 1px solid var(--admin-text);
     outline-offset: 2px;
 }
 
-.admin-auth-back {
-    display: flex;
-    justify-content: flex-start;
+/* Recovery's password pair stacks below the schema's md breakpoint.
+ * Reserve the same additional row for every auth page at that width. */
+@media (max-width: 63.999rem) {
+    .fi-simple-main {
+        --admin-auth-content-height: 23rem;
+    }
 }
 
 @media (max-width: 40rem) {
@@ -191,6 +222,6 @@
 
     .fi-simple-main {
         width: 100%;
-        padding: 1.25rem !important;
+        --admin-auth-padding: 1.25rem;
     }
 }

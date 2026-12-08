@@ -45,6 +45,10 @@ Implemented the first visible tunnel iteration using the four planes from the re
 
 The owner accepted the four-plane composition and the first visual reference with thin diagonal joints and restrained shaded walls. Add only a single black inset rectangle, equally spaced on all four sides, with subtle shading at the white opening's edges. Preserve original typography, icons, form geometry, square corners and behavior; no chamfers, corner marks, extra lines, texture or image assets. Implement on the actual page, not another mockup. Replaced the wide white seams with subpixel joints and differentiated radial wall shading; added the inset contour and edge shading in the existing auth stylesheet. Browser acceptance pending.
 
+## Shared authentication window geometry
+
+Owner requests consistent responsive opening dimensions across login and recovery, with Back to login replacing Forgot password on the right above the footer, View Site bottom left and submit bottom right. Shared layout now owns navigation links and View Site actions, native forms own submission and validation. Shared minimum height and flexible schema layout anchor the options/actions without clipping additional validation content. Reset password pairs its new and confirmation fields when space permits. Removed the superseded reset render hooks and partials. Browser acceptance pending; no runtime claims.
+
 ## Out-of-scope findings
 
 None established.

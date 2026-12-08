@@ -4,15 +4,17 @@ namespace App\Filament\Auth;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Filament\Support\AdminIcon;
-use Filament\Actions\Action;
 use App\Filament\Support\AdminPasswordField;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword as BaseResetPassword;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Schema;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
@@ -89,6 +91,26 @@ class ResetPassword extends BaseResetPassword
     public function getHeading(): string|Htmlable|null
     {
         return 'Choose a new password';
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            $this->getEmailFormComponent(),
+            Group::make([
+                $this->getPasswordFormComponent(),
+                $this->getPasswordConfirmationFormComponent(),
+            ])->columns(['default' => 1, 'md' => 2]),
+            AdminAuthLayout::recoveryOptions(),
+        ])->extraAttributes(['class' => 'admin-auth-fields']);
+    }
+
+    protected function getFormActions(): array
+    {
+        return [
+            AdminAuthLayout::viewSiteAction(),
+            $this->getResetPasswordFormAction(),
+        ];
     }
 
     public function getResetPasswordFormAction(): Action
