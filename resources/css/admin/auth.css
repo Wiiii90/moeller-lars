@@ -186,7 +186,8 @@
     min-height: var(--admin-control-height);
     align-items: center;
     justify-content: flex-end;
-    justify-self: end;
+    width: fit-content;
+    margin-inline-start: auto;
     font-size: var(--admin-control-value-size);
     text-align: end;
 }

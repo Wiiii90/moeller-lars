@@ -98,7 +98,7 @@ class ResetPassword extends BaseResetPassword
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            $this->getEmailFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true),
+            $this->getEmailFormComponent(),
             Group::make([
                 $this->getPasswordFormComponent(),
                 $this->getPasswordConfirmationFormComponent(),

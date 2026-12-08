@@ -20,7 +20,6 @@ final class AdminPasswordField
 
         return $input
             ->password()
-            ->extraAttributes(['class' => 'admin-control-field'], merge: true)
             ->autocomplete('new-password')
             ->revealable(Filament::arePasswordsRevealable())
             ->rule(Password::default())
@@ -52,7 +51,6 @@ final class AdminPasswordField
     {
         return $input
             ->password()
-            ->extraAttributes(['class' => 'admin-control-field'], merge: true)
             ->autocomplete('new-password')
             ->revealable(Filament::arePasswordsRevealable())
             ->extraInputAttributes(['data-admin-password-confirmation' => $scope], merge: true);

@@ -4,19 +4,14 @@ namespace App\Filament\Auth;
 
 use App\Domain\Admin\AdminNotifier;
 use App\Filament\Support\AdminIcon;
-use App\Notifications\AdminPasswordResetNotification;
+use App\Jobs\SendAdminPasswordReset;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Actions\Action;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as BaseRequestPasswordReset;
-use Filament\Facades\Filament;
-use Filament\Models\Contracts\FilamentUser;
 use Filament\Schemas\Schema;
-use Illuminate\Auth\Events\PasswordResetLinkSent;
-use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\Password;
-use LogicException;
-use SensitiveParameter;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class RequestPasswordReset extends BaseRequestPasswordReset
 {
@@ -36,35 +31,17 @@ class RequestPasswordReset extends BaseRequestPasswordReset
 
         $data = $this->form->getState();
 
-        Password::broker(Filament::getAuthPasswordBroker())->sendResetLink(
-            $this->getCredentialsFromFormData($data),
-            function (CanResetPassword $user, #[SensitiveParameter] string $token): void {
-                if (
-                    ($user instanceof FilamentUser) &&
-                    (! $user->canAccessPanel(Filament::getCurrentOrDefaultPanel()))
-                ) {
-                    return;
-                }
-
-                if (! method_exists($user, 'notify')) {
-                    $userClass = $user::class;
-
-                    throw new LogicException("Model [{$userClass}] does not have a [notify()] method.");
-                }
-
-                $user->notify(new AdminPasswordResetNotification(
-                    Filament::getResetPasswordUrl($token, $user),
-                ));
-
-                if (class_exists(PasswordResetLinkSent::class)) {
-                    event(new PasswordResetLinkSent($user));
-                }
-            },
-        );
+        try {
+            // Dispatch for every valid address before any account lookup.
+            // Reuse the application's existing background process connection.
+            SendAdminPasswordReset::dispatch($data['email'])->onConnection('background');
+        } catch (Throwable) {
+            Log::warning('Administration password reset dispatch failed.');
+        }
 
         app(AdminNotifier::class)->notification(
             title: 'Check your inbox',
-            body: 'If an administrator account exists for that email address, a password reset link has been sent.',
+            body: 'If an administrator account exists for that email address, a password reset link will be sent.',
             status: 'success',
         );
         $this->form->fill();
@@ -83,7 +60,7 @@ class RequestPasswordReset extends BaseRequestPasswordReset
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            $this->getEmailFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true),
+            $this->getEmailFormComponent(),
             AdminAuthLayout::recoveryOptions(),
         ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
@@ -106,15 +83,4 @@ class RequestPasswordReset extends BaseRequestPasswordReset
         return false;
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    protected function getCredentialsFromFormData(array $data): array
-    {
-        return [
-            'email' => $data['email'],
-            'is_admin' => true,
-        ];
-    }
 }

@@ -16,6 +16,8 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TextInput\Actions\HidePasswordAction;
+use Filament\Forms\Components\TextInput\Actions\ShowPasswordAction;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ViewField;
 
@@ -28,6 +30,10 @@ final class AdminControl
     public static function register(): void
     {
         TextInput::configureUsing(fn (TextInput $field) => self::decorate($field));
+        ShowPasswordAction::configureUsing(static fn (ShowPasswordAction $action): ShowPasswordAction => $action
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
+        HidePasswordAction::configureUsing(static fn (HidePasswordAction $action): HidePasswordAction => $action
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
         Textarea::configureUsing(fn (Textarea $field) => self::decorate($field));
         Select::configureUsing(fn (Select $field) => self::decorate($field));
         Checkbox::configureUsing(fn (Checkbox $field) => self::decorate($field));

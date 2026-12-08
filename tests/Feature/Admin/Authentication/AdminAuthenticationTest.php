@@ -1,6 +1,9 @@
 <?php
 
+use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
+use App\Jobs\SendAdminPasswordReset;
 use App\Filament\Pages\Dashboard;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
@@ -8,7 +11,10 @@ use App\Models\User;
 use App\Notifications\AdminPasswordResetNotification;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -95,27 +101,116 @@ it('uses encrypted app authentication with recovery support', function (): void 
         ->and(config('auth.passwords.users.expire'))->toBe(30);
 });
 
+it('dispatches the same recovery job for known and unknown addresses before lookup', function (): void {
+    Queue::fake();
+    Notification::fake();
+
+    $admin = User::factory()->admin()->create(['email' => 'admin@example.com']);
+
+    foreach ([$admin->email, 'unknown@example.com'] as $email) {
+        Livewire::test(RequestPasswordReset::class)
+            ->set('data.email', $email)
+            ->call('request')
+            ->assertHasNoErrors();
+    }
+
+    Queue::assertPushed(SendAdminPasswordReset::class, 2);
+    Queue::assertPushed(SendAdminPasswordReset::class, fn (SendAdminPasswordReset $job): bool => $job->connection === 'background');
+    Notification::assertNothingSent();
+});
+
 it('sends password reset mail only to administrator accounts', function (): void {
     Notification::fake();
 
     $admin = User::factory()->admin()->create(['email' => 'admin@example.com']);
     $nonAdmin = User::factory()->create(['email' => 'visitor@example.com']);
 
-    Livewire::test(RequestPasswordReset::class)
-        ->set('data.email', $admin->email)
-        ->call('request');
+    (new SendAdminPasswordReset($admin->email))->handle();
+    (new SendAdminPasswordReset($nonAdmin->email))->handle();
+    (new SendAdminPasswordReset('unknown@example.com'))->handle();
 
     Notification::assertSentTo(
         $admin,
         AdminPasswordResetNotification::class,
         fn (AdminPasswordResetNotification $notification): bool => str_contains($notification->url, '/admin/password-reset/reset'),
     );
-
-    Livewire::test(RequestPasswordReset::class)
-        ->set('data.email', $nonAdmin->email)
-        ->call('request');
-
     Notification::assertNotSentTo($nonAdmin, AdminPasswordResetNotification::class);
+    Notification::assertCount(1);
+});
+
+it('recovers an administrator account through the reset link and permits login with the new password', function (): void {
+    Notification::fake();
+
+    $oldPassword = 'old-test-password-2026';
+    $newPassword = 'new-test-password-2026';
+    $admin = User::factory()->admin()->create(['password' => Hash::make($oldPassword)]);
+    $remember = $admin->getRememberToken();
+
+    (new SendAdminPasswordReset($admin->email))->handle();
+
+    $notification = Notification::sent($admin, AdminPasswordResetNotification::class)->sole();
+    $this->get($notification->url)->assertSuccessful();
+    parse_str((string) parse_url($notification->url, PHP_URL_QUERY), $parameters);
+    $token = $parameters['token'] ?? '';
+
+    expect($token)->not->toBe('');
+
+    Livewire::test(ResetPassword::class, ['email' => $admin->email, 'token' => $token])
+        ->set('password', $newPassword)
+        ->set('passwordConfirmation', $newPassword)
+        ->call('resetPassword')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $admin->refresh();
+    expect(Hash::check($newPassword, $admin->getAuthPassword()))->toBeTrue()
+        ->and(Hash::check($oldPassword, $admin->getAuthPassword()))->toBeFalse()
+        ->and($admin->getRememberToken())->not->toBe($remember)
+        ->and(Password::broker('users')->tokenExists($admin, $token))->toBeFalse();
+
+    Livewire::test(Login::class)
+        ->set('data.email', $admin->email)
+        ->set('data.password', $newPassword)
+        ->call('authenticate')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $this->assertAuthenticatedAs($admin, 'web');
+});
+
+it('rejects invalid expired or non-admin reset credentials without changing the password', function (string $scenario): void {
+    $user = $scenario === 'non-admin' ? User::factory()->create() : User::factory()->admin()->create();
+    $oldHash = $user->getAuthPassword();
+    $token = Password::broker('users')->createToken($user);
+
+    if ($scenario === 'expired') {
+        $this->travel(31)->minutes();
+    } elseif ($scenario === 'invalid') {
+        $token = 'invalid-reset-token';
+    }
+
+    Livewire::test(ResetPassword::class, ['email' => $user->email, 'token' => $token])
+        ->set('password', 'different-test-password')
+        ->set('passwordConfirmation', 'different-test-password')
+        ->call('resetPassword')
+        ->assertNoRedirect();
+
+    expect($user->fresh()->getAuthPassword())->toBe($oldHash);
+})->with(['invalid', 'expired', 'non-admin']);
+
+it('rejects a mismatched recovery password without consuming the token', function (): void {
+    $admin = User::factory()->admin()->create();
+    $oldHash = $admin->getAuthPassword();
+    $token = Password::broker('users')->createToken($admin);
+
+    Livewire::test(ResetPassword::class, ['email' => $admin->email, 'token' => $token])
+        ->set('password', 'different-test-password')
+        ->set('passwordConfirmation', 'mismatching-test-password')
+        ->call('resetPassword')
+        ->assertHasErrors(['password' => 'same']);
+
+    expect($admin->fresh()->getAuthPassword())->toBe($oldHash)
+        ->and(Password::broker('users')->tokenExists($admin, $token))->toBeTrue();
 });
 
 it('keeps unpublished media private while allowing admin preview', function (): void {

@@ -57,18 +57,18 @@ class Login extends BaseLogin
         return $schema->components([
             $this->getEmailFormComponent(),
             $this->getPasswordFormComponent(),
-            AdminAuthLayout::loginOptions($this->getRememberFormComponent()->extraAttributes(['class' => 'admin-control-field'], merge: true)),
+            AdminAuthLayout::loginOptions($this->getRememberFormComponent()),
         ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
 
     protected function getEmailFormComponent(): Component
     {
-        return parent::getEmailFormComponent()->autocomplete('username')->extraAttributes(['class' => 'admin-control-field'], merge: true);
+        return parent::getEmailFormComponent()->autocomplete('username');
     }
 
     protected function getPasswordFormComponent(): Component
     {
-        return parent::getPasswordFormComponent()->hint(null)->extraAttributes(['class' => 'admin-control-field'], merge: true);
+        return parent::getPasswordFormComponent()->hint(null);
     }
 
     protected function getFormActions(): array

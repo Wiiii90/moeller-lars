@@ -100,10 +100,10 @@ TOTP secrets and recovery codes are credentials. They must not be logged, copied
 
 The administration supports email-based password reset. It never sends the existing password by email.
 
-The request flow is deliberately enumeration-resistant:
+The request flow is designed to resist account enumeration:
 
 - the request form accepts the account email address;
-- broker lookup is constrained to `is_admin=true`;
+- every syntactically valid request dispatches the same background job before any account lookup; broker lookup in the job is constrained to `is_admin=true`;
 - panel authorization is checked before a reset message is emitted;
 - the browser receives the same neutral success message whether an administrator account exists or not;
 - a non-admin Laravel user does not receive an admin password-reset message.
@@ -124,7 +124,7 @@ Successful recovery replaces the password through the framework password broker,
 
 The reset request's neutral Filament feedback is likewise a pre-authentication response, not a persistent admin notification and not an Activity event.
 
-Reset mail is currently sent synchronously. The application therefore does not require a queue worker for account recovery.
+Reset lookup, token generation and mail delivery use the application's existing Laravel background process connection, with no additional permanently running queue worker. The request returns neutral feedback before performing account-dependent work. The queued address is encrypted even at the process-closure boundary. The console process builds the signed URL from the configured application origin. Delivery and dispatch failures emit only generic operational warnings; they do not expose addresses, tokens or mail content. This reduces avoidable timing differences but is not a measured enumeration-resistance guarantee. Production process dispatch and actual mail delivery require acceptance.
 
 Local development defaults to the log mailer. Production/Validation must inject the real mail transport through runtime secrets/configuration. `.env.example` is the variable-name reference and currently documents the intended sender identity as `website@moeller-lars.de`; it does not prove that a deployed SMTP relay is configured or deliverable.
 
