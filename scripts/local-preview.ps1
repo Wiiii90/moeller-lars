@@ -77,6 +77,54 @@ if ($LASTEXITCODE) { throw 'Git SHA konnte nicht gelesen werden.' }
 $AnalyticsDemo = 'storage\app\analytics-demo.php'
 if (-not (Test-Path $AnalyticsDemo)) { throw "Lokale Analytics-Demo fehlt: $AnalyticsDemo" }
 
+docker volume create moeller-lars_postgres_data | Out-Null
+if ($LASTEXITCODE) { throw 'Lokales PostgreSQL-Volume konnte nicht bereitgestellt werden.' }
+
+# Check the actual persistent database before the new preview executes its
+# forward migrations. Starting this existing service does not rebuild the app
+# or replace its PostgreSQL volume.
+docker compose up -d --no-build --wait postgres
+if ($LASTEXITCODE) { throw 'Local PostgreSQL could not be started for preview compatibility check.' }
+
+$MigrationTable = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT to_regclass('public.migrations') IS NOT NULL")
+if ($LASTEXITCODE -or $MigrationTable.Count -ne 1) { throw 'Cannot inspect local preview migration ledger.' }
+if ($MigrationTable[0] -eq 't') {
+    $AppliedMigrations = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c 'SELECT migration FROM public.migrations ORDER BY migration')
+    if ($LASTEXITCODE) { throw 'Cannot read local preview migration ledger.' }
+    $KnownMigrations = @(Get-ChildItem -LiteralPath 'database/migrations' -Filter '*.php' -File | Select-Object -ExpandProperty BaseName)
+    $UnknownMigrations = @($AppliedMigrations | Where-Object { $_ -cnotin $KnownMigrations })
+    # These two pre-release migrations created an obsolete projection and
+    # its index. Released v0.4.0 intentionally removed their files after
+    # 2026_09_30_010000 dropped the entire table. Older local previews may
+    # legitimately retain the historical ledger rows; verify retirement,
+    # preserve the ledger, and reject every other unknown migration.
+    $RetiredProjectionMigrations = @(
+        '2026_08_29_000002_add_publication_event_states'
+        '2026_09_18_000001_optimize_publication_pending_state_lookup'
+    )
+    $HistoricalProjectionRows = @($UnknownMigrations | Where-Object { $_ -cin $RetiredProjectionMigrations })
+    if ($HistoricalProjectionRows.Count -gt 0) {
+        if ('2026_09_30_010000_drop_publication_event_states' -cnotin $AppliedMigrations) {
+            throw 'Local publication projection retirement is not recorded. Review before starting; do not reset the database.'
+        }
+        $ProjectionRetired = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT to_regclass('public.publication_event_states') IS NULL AND to_regclass('committed.publication_event_states') IS NULL")
+        if ($LASTEXITCODE -or $ProjectionRetired.Count -ne 1 -or $ProjectionRetired[0] -ne 't') {
+            throw 'Local publication projection retirement cannot be confirmed. Review before starting; do not reset the database.'
+        }
+        $UnknownMigrations = @($UnknownMigrations | Where-Object { $_ -cnotin $RetiredProjectionMigrations })
+    }
+    if ($UnknownMigrations.Count -gt 0) {
+        throw ('Local preview contains migrations absent from Hotfix: ' + ($UnknownMigrations -join '; ') + '. Review before starting; do not reset the database.')
+    }
+} elseif ($MigrationTable[0] -eq 'f') {
+    $ExistingTables = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('public', 'committed')")
+    if ($LASTEXITCODE -or $ExistingTables.Count -ne 1 -or $ExistingTables[0] -ne '0') {
+        throw 'Local preview database has no migration ledger and cannot be confirmed empty.'
+    }
+} else {
+    throw 'Unexpected result from local preview migration ledger check.'
+}
+
 # Never let a local Vite dev-server marker leak into the frozen preview image.
 Remove-Item 'public\hot' -Force -ErrorAction SilentlyContinue
 
@@ -124,34 +172,6 @@ try {
     } else {
         $env:PHP_BASE_IMAGE = $PreviousBaseImage
     }
-}
-
-docker volume create moeller-lars_postgres_data | Out-Null
-if ($LASTEXITCODE) { throw 'Lokales PostgreSQL-Volume konnte nicht bereitgestellt werden.' }
-
-# Check the actual persistent database before the new preview executes its
-# forward migrations. Starting this existing service does not rebuild the app
-# or replace its PostgreSQL volume.
-docker compose up -d --no-build --wait postgres
-if ($LASTEXITCODE) { throw 'Local PostgreSQL could not be started for preview compatibility check.' }
-
-$MigrationTable = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT to_regclass('public.migrations') IS NOT NULL")
-if ($LASTEXITCODE -or $MigrationTable.Count -ne 1) { throw 'Cannot inspect local preview migration ledger.' }
-if ($MigrationTable[0] -eq 't') {
-    $AppliedMigrations = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c 'SELECT migration FROM public.migrations ORDER BY migration')
-    if ($LASTEXITCODE) { throw 'Cannot read local preview migration ledger.' }
-    $KnownMigrations = @(Get-ChildItem -LiteralPath 'database/migrations' -Filter '*.php' -File | Select-Object -ExpandProperty BaseName)
-    $UnknownMigrations = @($AppliedMigrations | Where-Object { $_ -cnotin $KnownMigrations })
-    if ($UnknownMigrations.Count -gt 0) {
-        throw ('Local preview contains migrations absent from Hotfix: ' + ($UnknownMigrations -join '; ') + '. Review before starting; do not reset the database.')
-    }
-} elseif ($MigrationTable[0] -eq 'f') {
-    $ExistingTables = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('public', 'committed')")
-    if ($LASTEXITCODE -or $ExistingTables.Count -ne 1 -or $ExistingTables[0] -ne '0') {
-        throw 'Local preview database has no migration ledger and cannot be confirmed empty.'
-    }
-} else {
-    throw 'Unexpected result from local preview migration ledger check.'
 }
 
 # The old worker must not process jobs with its previous application image
