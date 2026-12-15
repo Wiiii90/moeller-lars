@@ -1,4 +1,18 @@
+param(
+    # Internal target used by the fixed hotfix launcher. The normal entry
+    # always defaults to dev, regardless of the currently checked-out branch.
+    [ValidateSet('dev', 'hotfix/v0.4.1')]
+    [string] $PreviewBranch = 'dev'
+)
+
 $ErrorActionPreference = 'Stop'
+
+# Temporary exclusive ownership of the existing persistent preview during
+# v0.4.1. Remove this policy only after the accepted Hotfix schema and source
+# have been reconciled into dev, or genuinely independent previews exist.
+if ($PreviewBranch -ne 'hotfix/v0.4.1') {
+    throw 'Shared local preview is reserved for hotfix/v0.4.1. Use scripts/local-preview-hotfix.ps1. Dev preview is disabled until release reconciliation.'
+}
 
 $RunTimer = [System.Diagnostics.Stopwatch]::StartNew()
 
@@ -12,25 +26,49 @@ if ($Changes) { throw 'Lokale Git-Aenderungen vorhanden. Erst committen, stashen
 # restart from the new file rather than continuing the stale in-memory code.
 $OriginalScriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
 
-git switch dev
-if ($LASTEXITCODE) { throw 'git switch fehlgeschlagen.' }
-
-Write-Host '[1/3] Git dev aktualisieren'
+# Fetch the existing remote target before switching, including the first
+# local checkout of the maintenance branch.
+Write-Host "[1/3] Synchronizing $PreviewBranch"
 foreach ($Attempt in 1..4) {
-    git fetch origin dev
+    git fetch origin $PreviewBranch
     if ($LASTEXITCODE -eq 0) { break }
     if ($Attempt -eq 4) { throw 'Git-Fetch nach vier Versuchen fehlgeschlagen.' }
     Write-Warning "Git-Fetch fehlgeschlagen ($Attempt/4), erneuter Versuch in 2 Sekunden."
     Start-Sleep -Seconds 2
 }
+git switch $PreviewBranch
+if ($LASTEXITCODE) { throw "Cannot switch to $PreviewBranch." }
+
 git merge --ff-only FETCH_HEAD
-if ($LASTEXITCODE) { throw 'Git-Fast-Forward fehlgeschlagen.' }
+if ($LASTEXITCODE) { throw 'Git fast-forward failed.' }
+
+$ActualBranch = (git branch --show-current)
+if ($LASTEXITCODE -or $ActualBranch -ne $PreviewBranch) {
+    throw "Preview branch mismatch: expected $PreviewBranch."
+}
 
 $UpdatedScriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
 if ($UpdatedScriptHash -ne $OriginalScriptHash) {
     Write-Host 'Preview script was updated; restarting the current version.'
-    & $PSCommandPath
+    if ($PreviewBranch -eq 'dev') {
+        & $PSCommandPath
+    } else {
+        & (Join-Path $PSScriptRoot 'local-preview-hotfix.ps1')
+    }
     return
+}
+
+# The persistent preview belongs exclusively to this maintenance branch now.
+# Compare the released migration baseline, not an independently evolving dev.
+# Additional forward migrations are allowed; existing migration files must
+# remain byte-identical. The actual local migration ledger is checked below
+# before the new image can execute migrations.
+$ReleasedMigrationBase = '3a1cad0e2f3a9239eb6e9ff3edfb6f84770693a9'
+$MigrationChanges = @(git diff --name-status --no-renames $ReleasedMigrationBase HEAD -- database/migrations)
+if ($LASTEXITCODE) { throw 'Cannot verify released migration baseline.' }
+$UnexpectedMigrationChanges = @($MigrationChanges | Where-Object { $_ -notmatch '^A\s' })
+if ($UnexpectedMigrationChanges.Count -gt 0) {
+    throw ('Existing released migrations changed: ' + ($UnexpectedMigrationChanges -join '; '))
 }
 
 $env:APP_GIT_SHA = (git rev-parse HEAD).Trim()
@@ -74,7 +112,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "[2/3] Reusing prepared PHP system base: $LocalBaseImage"
 }
 
-Write-Host "Building application preview ($($env:APP_GIT_SHA.Substring(0, 7)))"
+Write-Host "Building application preview: $PreviewBranch ($($env:APP_GIT_SHA.Substring(0, 7)))"
 $PreviousBaseImage = $env:PHP_BASE_IMAGE
 try {
     $env:PHP_BASE_IMAGE = $LocalBaseImage
@@ -90,6 +128,36 @@ try {
 
 docker volume create moeller-lars_postgres_data | Out-Null
 if ($LASTEXITCODE) { throw 'Lokales PostgreSQL-Volume konnte nicht bereitgestellt werden.' }
+
+# Check the actual persistent database before the new preview executes its
+# forward migrations. Starting this existing service does not rebuild the app
+# or replace its PostgreSQL volume.
+docker compose up -d --no-build --wait postgres
+if ($LASTEXITCODE) { throw 'Local PostgreSQL could not be started for preview compatibility check.' }
+
+$MigrationTable = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT to_regclass('public.migrations') IS NOT NULL")
+if ($LASTEXITCODE -or $MigrationTable.Count -ne 1) { throw 'Cannot inspect local preview migration ledger.' }
+if ($MigrationTable[0] -eq 't') {
+    $AppliedMigrations = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c 'SELECT migration FROM public.migrations ORDER BY migration')
+    if ($LASTEXITCODE) { throw 'Cannot read local preview migration ledger.' }
+    $KnownMigrations = @(Get-ChildItem -LiteralPath 'database/migrations' -Filter '*.php' -File | Select-Object -ExpandProperty BaseName)
+    $UnknownMigrations = @($AppliedMigrations | Where-Object { $_ -cnotin $KnownMigrations })
+    if ($UnknownMigrations.Count -gt 0) {
+        throw ('Local preview contains migrations absent from Hotfix: ' + ($UnknownMigrations -join '; ') + '. Review before starting; do not reset the database.')
+    }
+} elseif ($MigrationTable[0] -eq 'f') {
+    $ExistingTables = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('public', 'committed')")
+    if ($LASTEXITCODE -or $ExistingTables.Count -ne 1 -or $ExistingTables[0] -ne '0') {
+        throw 'Local preview database has no migration ledger and cannot be confirmed empty.'
+    }
+} else {
+    throw 'Unexpected result from local preview migration ledger check.'
+}
+
+# The old worker must not process jobs with its previous application image
+# while the replacement preview migrates the shared database.
+docker compose stop media-rights-worker
+if ($LASTEXITCODE) { throw 'Could not stop the old local media-rights worker before preview migration.' }
 
 Write-Host '[3/3] Starting application preview and media-rights worker'
 docker compose up -d --no-build --wait preview
@@ -110,6 +178,7 @@ docker exec moeller-lars-local-web php artisan tinker --execute="require storage
 if ($LASTEXITCODE) { throw 'Lokale Analytics-Demo konnte nicht geladen werden.' }
 
 Write-Host ''
+Write-Host "Branch:  $PreviewBranch"
 Write-Host "Git:     $($env:APP_GIT_SHA.Substring(0, 7))"
 Write-Host 'Preview: http://127.0.0.1:8001'
 
