@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initializeGalleryImageLoading } from '../../resources/js/public-gallery-loading.js';
+import { adjacentCaptionFit, initializeGalleryImageLoading } from '../../resources/js/public-gallery-loading.js';
 
 function galleryFixture(images) {
     const listeners = new Map();
@@ -133,4 +133,21 @@ test('Artwork detail recognizes cached success and genuine failure', () => {
         if (previousDocument === undefined) delete globalThis.document;
         else globalThis.document = previousDocument;
     }
+});
+
+
+test('Adjacent Artwork captions depend on reading area proportions rather than absolute viewport height', () => {
+    // The short desktop window now qualifies even though its height exceeds
+    // the former 32rem viewport cutoff.
+    assert.deepEqual(adjacentCaptionFit(1100, 466, 1, 16), {
+        imageWidth: 466, captionWidth: 256,
+    });
+    assert.ok(adjacentCaptionFit(650, 310, .6, 16));
+    assert.ok(adjacentCaptionFit(650, 310, 2, 16));
+    assert.ok(adjacentCaptionFit(800, 500, 1, 16));
+    assert.equal(adjacentCaptionFit(799, 500, 1, 16), null);
+    assert.equal(adjacentCaptionFit(1100, 820, 1, 16), null);
+    assert.equal(adjacentCaptionFit(370, 720, .6, 16), null);
+    assert.equal(adjacentCaptionFit(300, 150, 1, 16), null);
+    assert.equal(adjacentCaptionFit(650, 0, 1, 16), null);
 });

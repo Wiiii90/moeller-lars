@@ -10,6 +10,7 @@ use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class PublicArtworkQuery
@@ -95,6 +96,64 @@ class PublicArtworkQuery
             'artworks' => $rows->take(self::GALLERY_BATCH_SIZE)->values(),
             'outline' => $outline,
             'hasMore' => $rows->count() > self::GALLERY_BATCH_SIZE,
+        ];
+    }
+
+    /**
+     * Project one private editor draft into the public Gallery sequence.
+     * Rank is determined against all Working records, including hidden ones,
+     * before filtering to public cards plus the edited Artwork.
+     *
+     * @return array{artworks:Collection<int,Artwork>,outline:Collection<int,Artwork>,hasMore:bool,page:int}
+     */
+    public function stagedCategoryBatch(ArtworkCategory $category, Artwork $draft, array $form, int $page, bool $chunk, bool $manifest): array
+    {
+        $isNew = ! $draft->exists;
+        $draftId = (int) $draft->getKey();
+        $assetId = (int) $draft->getRelation('artworkMedia')->first()->getAttribute('media_asset_id');
+        $explicit = (bool) ($form['position_explicit'] ?? array_key_exists('position', $form));
+        $rank = $explicit ? filter_var($form['position'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $rank = $rank === false ? null : $rank;
+        if ($isNew) {
+            try {
+                $plan = ArtworkSort::additionOrder($category, $draft, $assetId, $rank);
+            } catch (ValidationException) {
+                // Incomplete or out-of-range input remains an unsaved draft.
+                $plan = ArtworkSort::additionOrder($category, $draft, $assetId);
+            }
+            $ids = array_map(static fn (int $id): int => $id === 0 ? $draftId : $id, $plan);
+        } else {
+            $ids = ArtworkSort::editedOrder($category, $draft, $assetId, $rank);
+        }
+
+        // Only the active editor draft is added to the otherwise public
+        // Working collection. Never expose the other unpublished records.
+        // The plan already determines order; do not sort both fetches again.
+        $publicQuery = $this->moduleCategoryQuery($category)->reorder();
+        $visible = (clone $publicQuery)->withoutEagerLoads()
+            ->get(['artworks.id', 'artworks.position'])->keyBy('id');
+        $visible->put($draftId, $draft);
+        $ordered = array_values(array_filter($ids, fn (int $id): bool => $visible->has($id)));
+        $outline = new Collection(array_map(fn (int $id): Artwork => $visible->get($id), $ordered));
+
+        $firstPage = max(1, $page);
+        $lastPage = $firstPage;
+        if (! $chunk && ! $manifest && $firstPage === 1) {
+            $index = array_search($draftId, $ordered, true);
+            $lastPage = intdiv($index === false ? 0 : $index, self::GALLERY_BATCH_SIZE) + 1;
+        }
+        $offset = $manifest ? 0 : ($firstPage - 1) * self::GALLERY_BATCH_SIZE;
+        $limit = $manifest ? count($ordered) : ($lastPage - $firstPage + 1) * self::GALLERY_BATCH_SIZE;
+        $batchIds = array_slice($ordered, $offset, $limit);
+        $rows = (clone $publicQuery)->whereKey(array_values(array_diff($batchIds, [$draftId])))->get()->keyBy('id');
+        $rows->put($draftId, $draft);
+        $rendered = array_values(array_filter($batchIds, fn (int $id): bool => $rows->has($id)));
+
+        return [
+            'artworks' => new Collection(array_map(fn (int $id): Artwork => $rows->get($id), $rendered)),
+            'outline' => $outline,
+            'hasMore' => ! $manifest && count($ordered) > $offset + $limit,
+            'page' => $lastPage,
         ];
     }
 

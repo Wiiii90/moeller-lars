@@ -7,6 +7,7 @@ use App\Jobs\RefreshMatomoReporting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -64,6 +65,54 @@ it('projects disabled empty and missing analytics values without inventing zeroe
     $analytics->matomo['report_availability']['content'] = false;
     expect($analytics->detailTable())->toMatchArray([
         'state' => 'unavailable', 'rows' => [], 'total' => 0,
+    ]);
+});
+
+it('projects classified requests independently of Matomo and searches the existing report table', function (): void {
+    $analytics = new Analytics;
+    $analytics->detailReport = 'traffic';
+    $analytics->matomo = ['status' => 'unavailable'];
+
+    expect($analytics->detailTable())->toMatchArray([
+        'state' => 'unavailable',
+        'rows' => [],
+    ]);
+
+    $analytics->trafficClasses = [
+        'visitor_candidate' => 4,
+        'bot' => 0,
+        'excluded' => 2,
+        'first_recorded' => '2026-12-15',
+    ];
+
+    expect($analytics->detailReportOptions())->toHaveKey('traffic', 'Traffic')
+        ->and($analytics->detailTable()['rows'])->toHaveCount(3)
+        ->and($analytics->detailTable()['rows'][0][3])->toBe('4')
+        ->and($analytics->detailTable()['rows'][1][3])->toBe('0');
+
+    $analytics->search = 'Excluded';
+    expect($analytics->detailTable()['rows'])->toHaveCount(1)
+        ->and($analytics->detailTable()['rows'][0][3])->toBe('2')
+        ->and(array_sum(array_column($analytics->detailTableLayout()['columns'], 'span')))->toBe(12);
+});
+
+it('keeps historical interactions reportable even when collection is disabled', function (): void {
+    $analytics = new Analytics;
+    $analytics->detailReport = 'interactions';
+    $analytics->eventCollectionEnabled = false;
+    $analytics->matomo = [
+        'status' => 'available',
+        'report_availability' => ['events' => true],
+        'events' => [['label' => 'artwork_open', 'nb_events' => 3]],
+    ];
+
+    expect($analytics->detailTable()['state'])->toBe('available')
+        ->and($analytics->detailTable()['rows'][0][1])->toBe('3');
+
+    $analytics->matomo['events'] = [];
+    expect($analytics->detailTable())->toMatchArray([
+        'state' => 'empty',
+        'message' => 'Browser interaction collection is disabled.',
     ]);
 });
 
@@ -262,3 +311,81 @@ it('rejects malformed reporting numeric configuration before reading cached repo
     ['analytics.matomo.report_cache_seconds', 60.5],
     ['analytics.matomo.report_stale_seconds', '86400seconds'],
 ]);
+
+it('requests browser event reports only from a distinct configured event website', function (): void {
+    $client = configuredReportingClient();
+    $summary = [
+        'nb_visits' => 3, 'nb_actions' => 4, 'nb_uniq_visitors' => 3,
+        'nb_actions_per_visit' => 1.3, 'avg_time_on_site' => 5, 'bounce_rate' => '0%',
+    ];
+    $captured = [];
+    Http::fake(function ($request) use (&$captured, $summary) {
+        $requests = [];
+        foreach ($request->data()['urls'] as $url) {
+            parse_str($url, $params);
+            $requests[] = $params;
+        }
+        $captured[] = $requests;
+
+        return Http::response([$summary, $summary, ...array_fill(0, count($requests) - 2, [])]);
+    });
+    config(['analytics.matomo.event_site_id' => null]);
+    $report = $client->report('today');
+    expect($report['status'])->toBe('available')
+        ->and($report['report_availability']['events'])->toBeFalse();
+    expect(array_filter($captured[0], static fn ($request) => str_starts_with($request['method'], 'Events.')))->toBe([]);
+    config(['analytics.matomo.event_site_id' => 3]);
+    $report = $client->report('today');
+    expect($report['status'])->toBe('available')
+        ->and($report['report_availability']['events'])->toBeTrue();
+    foreach ($captured[1] as $request) {
+        $isEventReport = str_starts_with($request['method'], 'Events.')
+            || in_array($request['method'], ['Actions.getDownloads', 'Actions.getOutlinks'], true);
+        expect((int) $request['idSite'])->toBe($isEventReport ? 3 : 1)
+            ->and($request['period'])->toBe('day');
+    }
+});
+
+it('uses the reporting website timezone for ranges and cache identity independently of UTC traffic days', function (): void {
+    $client = configuredReportingClient();
+    config(['analytics.matomo.report_timezone' => 'Europe/Berlin']);
+    $this->travelTo(Carbon::parse('2026-12-16T23:30:00Z'));
+
+    expect($client->range('today')['end'])->toBe('2026-12-17')
+        ->and($client->range('today', 'UTC')['end'])->toBe('2026-12-16')
+        ->and($client->cacheIdentity())->toBe($client->cacheIdentity('2026-12-17'));
+
+    $identity = $client->cacheIdentity('2026-12-17');
+    config(['analytics.matomo.report_timezone' => 'UTC']);
+    expect($client->cacheIdentity('2026-12-17'))->not->toBe($identity);
+
+    config(['analytics.matomo.report_timezone' => 'Invalid/Timezone']);
+    Http::preventStrayRequests();
+    expect($client->report()['status'])->toBe('unavailable')
+        ->and($client->range('today', 'UTC')['end'])->toBe('2026-12-16');
+    Http::assertNothingSent();
+});
+
+it('preserves missing time-series values instead of inventing zeroes', function (): void {
+    $client = configuredReportingClient();
+    config(['analytics.matomo.event_site_id' => null]);
+    Http::fake(function ($request) {
+        $payload = [];
+        foreach ($request->data()['urls'] as $url) {
+            parse_str($url, $params);
+            $payload[] = $params['method'] === 'VisitsSummary.get'
+                ? ($params['period'] === 'day' ? [
+                    '2026-12-15' => ['nb_visits' => 0],
+                    '2026-12-16' => ['nb_actions' => 7],
+                ] : ['nb_visits' => 4])
+                : [];
+        }
+
+        return Http::response($payload);
+    });
+
+    expect($client->report('7d')['series'])->toBe([
+        ['date' => '2026-12-15', 'visits' => 0.0, 'actions' => null],
+        ['date' => '2026-12-16', 'visits' => null, 'actions' => 7.0],
+    ]);
+});

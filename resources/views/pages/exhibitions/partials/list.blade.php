@@ -1,4 +1,4 @@
-    <section class="exhibitions-page" aria-label="Exhibitions">
+    <section class="exhibitions-page" data-layout-flow="stream" aria-label="Exhibitions">
         @foreach ($exhibitions as $exhibition)
             @php
                 $timing = $exhibition->temporalState(now());
@@ -23,9 +23,9 @@
                 $hasFeature = $hasCover || $hasFacts || $hasActions || $hasDescription;
                 $hasDetails = $hasFeature || $gallery->isNotEmpty();
             @endphp
-            <article id="exhibition-{{ isset($embedPrefix) ? $embedPrefix.'-' : '' }}{{ $exhibition->getKey() }}" class="exhibition-entry{{ $hasCover ? ' exhibition-entry--with-cover' : '' }}" @if ($viewerEnabled) data-artwork-viewer-sequence @endif data-matomo-event-view="exhibition_view" data-matomo-event-category="Journal" data-matomo-event-name="{{ $exhibition->title }}">
+            <article id="exhibition-{{ isset($embedPrefix) ? $embedPrefix.'-' : '' }}{{ $exhibition->getKey() }}" class="exhibition-entry{{ $hasCover ? ' exhibition-entry--with-cover' : '' }}" data-layout-flow="unit" {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::forEntry($exhibition)) !!} @if ($viewerEnabled) data-artwork-viewer-sequence @endif data-matomo-event-view="exhibition_view" data-matomo-event-category="Journal" data-matomo-event-name="exhibition:{{ $exhibition->getKey() }}">
                 @if ($hasDetails)
-                    <details class="exhibition-entry__disclosure">
+                    <details class="exhibition-entry__disclosure" data-matomo-event-open="exhibition_open" data-matomo-event-category="Journal" data-matomo-event-name="exhibition:{{ $exhibition->getKey() }}">
                         <summary class="exhibition-entry__summary">
                 @else
                     <div class="exhibition-entry__summary exhibition-entry__summary--static">
@@ -70,12 +70,12 @@
                 @if ($hasDetails)
                         </summary>
                         <div class="exhibition-entry__body">
-                            {{-- Cover and content stay in distinct editorial columns when
-                                 a cover exists. Without one, content starts at the body edge. --}}
+                            {{-- The cover reserves its real height; editorial content
+                                 can reclaim the room below it. --}}
                             @if ($hasFeature)
                                 <div class="exhibition-entry__feature{{ $hasCover ? ' exhibition-entry__feature--with-cover' : '' }}">
                                     @if ($hasCover)
-                                        {!! $journalMedia->render($cover, 'journal-entry-media journal-entry-media--cover exhibition-entry__cover', includeInheritedCopyright: false, showCaption: false, enableViewer: (bool) $viewerEnabled, manualVideoPlayback: $isVideoCover) !!}
+                                        {!! $journalMedia->render($cover, 'journal-entry-media journal-entry-media--cover exhibition-entry__cover', includeInheritedCopyright: false, showCaption: false, enableViewer: (bool) $viewerEnabled) !!}
                                     @endif
                                     @if ($hasFacts || $hasActions || $hasDescription)
                                         <div class="exhibition-entry__content">
@@ -117,7 +117,7 @@
                                                                 <a href="{{ $exhibition->external_url }}" target="_blank" rel="noopener noreferrer"
                                                                     data-matomo-event-category="Journal"
                                                                     data-matomo-event-action="exhibition_external_click"
-                                                                    data-matomo-event-name="{{ $exhibition->title }}">More information <x-public-icon name="external-link" /></a>
+                                                                    data-matomo-event-name="exhibition:{{ $exhibition->getKey() }}">More information <x-public-icon name="external-link" /></a>
                                                             @endif
                                                         </div>
                                                     @endif
@@ -132,8 +132,8 @@
                             @endif
 
                             @if ($gallery->isNotEmpty())
-                                {{-- This inline-size owner is exactly the same track as
-                                     feature text; gallery modes query its actual width. --}}
+                                {{-- The Gallery follows the feature's text axis.
+                                     Gallery modes query that actual reading width. --}}
                                 <div class="exhibition-entry__gallery-lane">
                                     <x-journal-gallery :gallery="$gallery" :presentation="$galleryPresentation" label="Exhibition media" :journal-media="$journalMedia" :show-captions="true" :enable-viewer="(bool) $viewerEnabled" />
                                 </div>
@@ -142,12 +142,12 @@
                             @if ($map !== null)
                                 <dialog id="{{ $mapDialogId }}"
                                     class="exhibition-map-dialog"
-                                    aria-labelledby="exhibition-map-heading-{{ $exhibition->getKey() }}">
+                                    aria-labelledby="{{ $mapDialogId }}-heading">
                                     <div class="exhibition-map-dialog__content">
                                         <header class="exhibition-map-dialog__header">
                                             <div class="exhibition-map-dialog__identity">
                                                 <span class="exhibition-map-dialog__eyebrow">Exhibition location</span>
-                                                <h4 id="exhibition-map-heading-{{ $exhibition->getKey() }}">{{ $exhibition->title }}</h4>
+                                                <h4 id="{{ $mapDialogId }}-heading">{{ $exhibition->title }}</h4>
                                                 @if ($location !== null)
                                                     <p>{{ $location }}</p>
                                                 @endif
@@ -160,8 +160,8 @@
                                             data-exhibition-map-canvas
                                             data-latitude="{{ $map['latitude'] }}"
                                             data-longitude="{{ $map['longitude'] }}"
-                                            data-leaflet-script="{{ asset('vendor/leaflet/leaflet.js') }}"
-                                            data-leaflet-style="{{ asset('vendor/leaflet/leaflet.css') }}"
+                                            data-leaflet-script="{{ asset('assets/leaflet/leaflet.js') }}"
+                                            data-leaflet-style="{{ asset('assets/leaflet/leaflet.css') }}"
                                             role="region"
                                             aria-label="Map for {{ $exhibition->title }}">
                                             <p class="exhibition-map-dialog__status" data-exhibition-map-status role="status">Loading map…</p>
@@ -170,7 +170,7 @@
                                             <a href="{{ $map['public_url'] }}" target="_blank" rel="noopener noreferrer"
                                                 data-matomo-event-category="Journal"
                                                 data-matomo-event-action="exhibition_directions_click"
-                                                data-matomo-event-name="{{ $exhibition->title }}">
+                                                data-matomo-event-name="exhibition:{{ $exhibition->getKey() }}">
                                                 {{ in_array($timing, ['current', 'upcoming'], true) ? 'Directions in OpenStreetMap' : 'Open in OpenStreetMap' }}
                                                 <x-public-icon name="external-link" />
                                             </a>
@@ -184,5 +184,8 @@
                     </div>
                 @endif
             </article>
+            @unless ($loop->last)
+                <div class="exhibition-entry-boundary" data-layout-flow="unit" aria-hidden="true"></div>
+            @endunless
         @endforeach
     </section>

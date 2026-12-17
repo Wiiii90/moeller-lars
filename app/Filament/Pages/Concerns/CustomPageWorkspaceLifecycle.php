@@ -7,11 +7,13 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -38,7 +40,6 @@ trait CustomPageWorkspaceLifecycle
 
         $this->sectionId = (int) $siteSection->getKey();
         $this->settingsId = (int) $settings->getKey();
-        $this->loadAvailableSocialPlatforms();
         $this->loadAnalyticsSnapshot($siteSection);
         $this->reloadWorkspace();
         $this->customStageNewForm->fill($this->defaultCustomStageNew());
@@ -139,7 +140,7 @@ trait CustomPageWorkspaceLifecycle
             return;
         }
 
-        $this->selectedComponentTargets = collect($this->components)->pluck('target')
+        $this->selectedComponentTargets = collect($this->components)->where('editable', true)->pluck('target')
             ->filter(static fn (mixed $target): bool => is_string($target))
             ->values()
             ->all();
@@ -171,18 +172,24 @@ trait CustomPageWorkspaceLifecycle
         ], fn (mixed $state) => $this->updateCustomComponentHeadingSetting('component_heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
-            dense: true,
             defaultEnabled: $this->settings()->componentHeadingDefault(),
         );
     }
 
-    /** Stage Settings mirror Pages: heading presentation only.
+    private function customVideoSettingsPanel(): Group
+    {
+        return VideoPlaybackFields::settings(
+            fn (string $field, bool $value) => $this->updateCustomVideoPlaybackSetting($field, $value),
+        );
+    }
+
+    /** Stage Settings mirror the Page's public presentation.
      * Convenience preferences belong exclusively to the real Settings dialog.
      */
     public function customStageSettingsForm(Schema $schema): Schema
     {
         return $schema
-            ->components([$this->customHeadingSettingsPanel()])
+            ->components([$this->customHeadingSettingsPanel(), $this->customVideoSettingsPanel()])
             ->statePath('customStageSettingsData');
     }
 
@@ -191,6 +198,7 @@ trait CustomPageWorkspaceLifecycle
         $settings = $this->settings();
 
         return [
+            ...VideoPlaybackPolicy::values($settings),
             'component_heading_enabled' => $settings->componentHeadingDefault(),
             'component_heading_alignment' => $settings->componentHeadingAlignment(),
             'component_heading_divider' => $settings->componentHeadingDivider(),
@@ -209,7 +217,7 @@ trait CustomPageWorkspaceLifecycle
                 ->updateComponentHeadingSetting($this->settings(), $field, $value);
             $this->refreshCustomStageSettings();
             if ($changed) {
-                $this->syncCustomPreviewFocus(forceRefresh: true);
+                $this->syncCustomPreviewFocus(forceRefresh: true, focus: false);
                 app(AdminNotifier::class)->notification(
                     title: 'Component heading settings updated', status: 'success',
                 );
@@ -217,6 +225,17 @@ trait CustomPageWorkspaceLifecycle
         } catch (ValidationException $exception) {
             $this->refreshCustomStageSettings();
             $this->stageValidationFailure('Component heading settings unchanged', $exception);
+        }
+    }
+
+    public function updateCustomVideoPlaybackSetting(string $field, bool $value): void
+    {
+        $changed = app(CustomPageEditorialService::class)
+            ->updateVideoPlaybackSetting($this->settings(), $field, $value);
+        $this->refreshCustomStageSettings();
+        if ($changed) {
+            $this->syncCustomPreviewFocus(forceRefresh: true, focus: false);
+            app(AdminNotifier::class)->notification(title: 'Video settings updated', status: 'success');
         }
     }
 
@@ -242,6 +261,7 @@ trait CustomPageWorkspaceLifecycle
                 ])
                 ->schema(fn (): array => [
                     $this->customHeadingSettingsPanel(),
+                    $this->customVideoSettingsPanel(),
                     ...$dialog->schema($persist),
                 ])
                 ->action($persist),

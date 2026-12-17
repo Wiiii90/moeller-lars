@@ -41,20 +41,39 @@ final class SitePageHeading
     public static function resolved(SiteSection $section): array
     {
         $mode = self::mode($section);
-        $general = PublicContentSetting::general();
-        $inherit = $mode === 'inherit';
-        $alignment = $inherit
-            ? $general->getAttribute('page_heading_alignment')
-            : $section->getAttribute('content_heading_alignment');
-        $divider = $inherit
-            ? $general->getAttribute('page_heading_divider')
-            : $section->getAttribute('content_heading_divider');
+        if ($mode === 'inherit') {
+            return self::forPageTitle((string) $section->getAttribute('title'));
+        }
 
+        return self::presentation(
+            $mode === 'show',
+            $section->getAttribute('content_heading_alignment'),
+            $section->getAttribute('content_heading_divider'),
+            self::text($section),
+        );
+    }
+
+    /** @return array{enabled:bool, alignment:string, divider:string, text:string} */
+    public static function forPageTitle(string $title): array
+    {
+        $general = PublicContentSetting::general();
+
+        return self::presentation(
+            (bool) $general->getAttribute('page_heading_enabled'),
+            $general->getAttribute('page_heading_alignment'),
+            $general->getAttribute('page_heading_divider'),
+            $title,
+        );
+    }
+
+    /** @return array{enabled:bool, alignment:string, divider:string, text:string} */
+    private static function presentation(bool $enabled, mixed $alignment, mixed $divider, string $text): array
+    {
         return [
-            'enabled' => $mode === 'show' || ($inherit && (bool) $general->getAttribute('page_heading_enabled')),
+            'enabled' => $enabled,
             'alignment' => is_string($alignment) && array_key_exists($alignment, self::ALIGNMENTS) ? $alignment : 'left',
             'divider' => is_string($divider) && array_key_exists($divider, self::DIVIDERS) ? $divider : 'none',
-            'text' => $inherit ? (string) $section->getAttribute('title') : self::text($section),
+            'text' => $text,
         ];
     }
 

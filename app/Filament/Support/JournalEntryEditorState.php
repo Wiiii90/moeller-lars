@@ -35,7 +35,7 @@ final class JournalEntryEditorState
     }
 
     /** @return array<string, mixed> */
-    public function for(BlogPost|Exhibition $entry): array
+    public function for(BlogPost|Exhibition $entry, bool $editingBlog = false): array
     {
         $entry->loadMissing('mediaUsages.mediaAsset.variants');
 
@@ -46,6 +46,19 @@ final class JournalEntryEditorState
             }
         }
 
-        return $this->media->structuredEditorState($entry);
+        return [
+            ...$this->media->structuredEditorState($entry),
+            ...($entry instanceof BlogPost ? [
+                'state' => $entry->effectiveState(),
+                'schedule_enabled' => $entry->getAttribute('state') === 'scheduled',
+                'publication_schedule' => $entry->getAttribute('state') === 'scheduled'
+                    ? $entry->getAttribute('scheduled_at') : null,
+            ] : []),
+            ...($editingBlog && $entry instanceof BlogPost ? [
+                'override_defaults_enabled' => $entry->overridesDefaults(),
+                'image_viewer_enabled' => $entry->shouldEnableImageViewer(),
+                'video_controls_enabled' => $entry->shouldShowVideoPlaybackControls(),
+            ] : []),
+        ];
     }
 }

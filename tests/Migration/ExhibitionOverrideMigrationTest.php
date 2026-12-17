@@ -8,14 +8,13 @@ use App\Domain\Publication\PublicationVersionService;
 use App\Models\Exhibition;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\HistoricalPublicationFixture;
 
 it('preserves independent authored exhibition overrides during forward migration', function (): void {
+    HistoricalPublicationFixture::before('2026_12_01_000010_add_exhibition_override_panels');
     $actor = User::factory()->admin()->create();
     $this->actingAs($actor);
 
-    foreach (['public', 'committed'] as $schema) {
-        DB::statement("ALTER TABLE {$schema}.exhibitions DROP COLUMN override_details_enabled, DROP COLUMN override_defaults_enabled");
-    }
     app(PublicationSchemaGuard::class)->assertParity(['exhibitions']);
 
     $section = app(SiteSectionEditorialService::class)->createJournal(
@@ -45,8 +44,7 @@ it('preserves independent authored exhibition overrides during forward migration
         'image_viewer_enabled' => false,
     ]);
 
-    $migration = require database_path('migrations/2026_12_01_000010_add_exhibition_override_panels.php');
-    $migration->up();
+    HistoricalPublicationFixture::through('2026_12_01_000010_add_exhibition_override_panels');
     app(PublicationSchemaGuard::class)->assertParity();
 
     foreach ([
@@ -70,6 +68,8 @@ it('preserves independent authored exhibition overrides during forward migration
         ->and($new->override_defaults_enabled)->toBeFalse()
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($hashBefore)
         ->and($history->value('payload'))->toBe($payloadBefore);
+
+    HistoricalPublicationFixture::current();
 
     $versions = app(PublicationVersionService::class);
     expect($versions->isRestorable($checkpoint->fresh()))->toBeTrue();

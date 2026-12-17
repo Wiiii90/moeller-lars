@@ -36,6 +36,8 @@
         : e($itemLabel);
     $plainLabel = trim(html_entity_decode(strip_tags($labelHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     $displayIcon = ($active && $activeIcon) ? $activeIcon : $icon;
+    $isPublicationAction = $attributes->has('data-publication-commit');
+    $itemTag = $isPublicationAction ? 'button' : 'a';
 @endphp
 
 <li
@@ -165,13 +167,20 @@
         </div>
     @else
         <div @class(['admin-sidebar-tree__row' => $hasChildItems])>
-            @if (filled($url))
-                <a
-                    {{ \Filament\Support\generate_href_html($url, $shouldOpenUrlInNewTab) }}
-                    @if ($active)
-                        aria-current="page"
+            @if (filled($url) || $isPublicationAction)
+                <{{ $itemTag }}
+                    @if ($isPublicationAction)
+                        type="button"
+                        aria-disabled="{{ $attributes->get('data-publication-commit') === 'disabled' ? 'true' : 'false' }}"
+                        x-bind:aria-disabled="(! publicationPending).toString()"
+                        x-on:click="if (publicationPending) { $el.focus({ preventScroll: true }); $dispatch('publication-commit') }"
+                    @else
+                        {{ \Filament\Support\generate_href_html($url, $shouldOpenUrlInNewTab) }}
+                        @if ($active)
+                            aria-current="page"
+                        @endif
+                        x-on:click="window.matchMedia(`(max-width: 1024px)`).matches && $store.sidebar.close()"
                     @endif
-                    x-on:click="window.matchMedia(`(max-width: 1024px)`).matches && $store.sidebar.close()"
                     @if ($sidebarCollapsible && (! $subNavigation))
                         x-bind:aria-label="$store.sidebar.isOpen ? null : @js($plainLabel)"
                         x-data="{ tooltip: false }"
@@ -233,7 +242,7 @@
                             <x-filament::badge :color="$badgeColor" :tooltip="$badgeTooltip">{{ $badge }}</x-filament::badge>
                         </span>
                     @endif
-                </a>
+                </{{ $itemTag }}>
             @elseif ($hasChildItems)
                 <button
                     type="button"

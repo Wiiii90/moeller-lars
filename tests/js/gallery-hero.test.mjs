@@ -18,9 +18,9 @@ test('Hero navigation rejects invalid group indices and directions', () => {
     assert.throws(() => adjacentHeroIndex(-1, -1, 3), RangeError);
 });
 
-test('Hero navigation performs one transition, pauses outgoing media, restores focus and disposes its handler', () => {
+test('Hero navigation switches once, signals shared playback after the switch, restores focus and disposes its handler', () => {
     let click;
-    let paused = 0;
+    const playbackChanges = [];
     let changes = 0;
     const slides = [{ hidden: false }, { hidden: true }, { hidden: true }];
     const control = { dataset: { galleryHeroDirection: 'next' } };
@@ -41,8 +41,13 @@ test('Hero navigation performs one transition, pauses outgoing media, restores f
             click = null;
         },
         dispatchEvent(event) {
-            assert.equal(event.type, 'gallery-hero-change');
-            changes += 1;
+            if (event.type === 'public:video-context-change') {
+                assert.equal(event.bubbles, true);
+                playbackChanges.push(slides.findIndex(slide => !slide.hidden));
+            } else {
+                assert.equal(event.type, 'gallery-hero-change');
+                changes += 1;
+            }
         },
     };
     const root = {
@@ -53,10 +58,6 @@ test('Hero navigation performs one transition, pauses outgoing media, restores f
     };
     const focused = [];
     slides.forEach((slide, index) => {
-        slide.querySelectorAll = selector => {
-            assert.equal(selector, 'video');
-            return [{ pause() { paused += 1; } }];
-        };
         slide.querySelector = selector => ({
             focus() {
                 assert.equal(selector, '[data-gallery-hero-direction="' + control.dataset.galleryHeroDirection + '"]');
@@ -78,7 +79,7 @@ test('Hero navigation performs one transition, pauses outgoing media, restores f
     click({ target: { closest: () => control } });
     assert.deepEqual(seen, [0, 1, 1, 2, 2, 0, 0, 2]);
     assert.deepEqual(focused, [1, 2, 0, 2]);
-    assert.equal(paused, 4);
+    assert.deepEqual(playbackChanges, [1, 2, 0, 2]);
     assert.equal(changes, 4);
     dispose();
     assert.equal(click, null);

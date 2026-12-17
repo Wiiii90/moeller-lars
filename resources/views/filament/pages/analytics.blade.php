@@ -24,21 +24,18 @@
             ? (float) $matomo['metrics']['nb_visits']
             : null;
         $mapPoints = app(\App\Domain\Analytics\AnalyticsWorldMap::class)->points($countryRows);
-        $previewCountryCodes = [
-            'Germany' => 'de',
-            'Netherlands' => 'nl',
-            'Denmark' => 'dk',
-            'France' => 'fr',
-            'United Kingdom' => 'gb',
-            'United States' => 'us',
-            'Austria' => 'at',
-            'Switzerland' => 'ch',
-            'Sweden' => 'se',
-            'Japan' => 'jp',
-            'Spain' => 'es',
-            'Italy' => 'it',
-        ];
         $countryPresentation = [];
+        $countryLevels = [];
+        $countryLabels = [];
+        $previousByCode = [];
+        if ($reportAvailability->isAvailable('previous_countries')) {
+            foreach ($matomo['previous_countries'] ?? [] as $previousRow) {
+                if (is_string($previousRow['code'] ?? null) && is_numeric($previousRow['nb_visits'] ?? null)) {
+                    $previousByCode[$previousRow['code']] = (float) $previousRow['nb_visits'];
+                }
+            }
+        }
+        $maxCountryVisits = max(1.0, ...array_map(static fn (array $row): float => is_numeric($row['nb_visits'] ?? null) ? (float) $row['nb_visits'] : 0.0, $countryRows ?: [[]]));
         $rank = 0;
 
         foreach ($countryRows as $row) {
@@ -49,10 +46,17 @@
                 : null;
             $code = is_string($row['code'] ?? null) && preg_match('/^[a-z]{2}$/i', trim($row['code'])) === 1
                 ? strtolower(trim($row['code']))
-                : ($previewCountryCodes[$label] ?? null);
-            $flagUrl = $code !== null && is_file(public_path("vendor/pixel-flags/svg/{$code}.svg"))
-                ? asset("vendor/pixel-flags/svg/{$code}.svg")
                 : null;
+            $flagUrl = $code !== null && is_file(public_path("assets/analytics/flags/svg/{$code}.svg"))
+                ? asset("assets/analytics/flags/svg/{$code}.svg")
+                : null;
+
+            if ($code !== null && $visits !== null && $visits > 0) {
+                $countryLevels[$code] = max(1, min(4, (int) ceil(4 * sqrt($visits / $maxCountryVisits))));
+                $countryLabels[$code] = $label;
+            }
+            $previous = $code !== null ? ($previousByCode[$code] ?? null) : null;
+            $change = $previous !== null && $visits !== null ? (int) round($visits - $previous) : null;
 
             $rankLabel = '—';
             if ($visits !== null) {
@@ -66,10 +70,14 @@
                 'rank' => $rankLabel,
                 'flag_url' => $flagUrl,
                 'code' => $code,
+                'previous_visits' => $previous === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber((int) round($previous)),
+                'visit_change' => $change === null ? '—' : ($change > 0 ? '+' : '').\App\Domain\Content\RegionalFormats::adminNumber($change),
+                'actions' => is_numeric($row['nb_actions'] ?? null) ? \App\Domain\Content\RegionalFormats::adminNumber((int) round($row['nb_actions'])) : '—',
+                'average_visit' => is_numeric($row['avg_time_on_site'] ?? null) ? \App\Domain\Content\RegionalFormats::adminNumber((int) round($row['avg_time_on_site'])).' s' : '—',
             ];
         }
 
-        $rankedCountries = array_slice($countryRows, 0, 30);
+        $rankedCountries = $countryRows;
         $initialCountry = $rankedCountries[0]['label'] ?? null;
         $leadingVisits = is_numeric($rankedCountries[0]['nb_visits'] ?? null)
             ? (float) $rankedCountries[0]['nb_visits']
@@ -96,6 +104,7 @@
             ],
         ];
         $stageMessage = match (true) {
+            $status === 'loading' => $reportRefreshAttempts < 5 ? 'Loading report' : 'Reporting data is currently unavailable.',
             $status === 'disabled' => 'No reporting data for this environment.',
             $status === 'unavailable' => 'Reporting data is currently unavailable.',
             ! $countriesAvailable => 'Country-level reporting is unavailable.',
@@ -137,14 +146,31 @@
         <section
             class="analytics-visual-stage admin-visual-stage admin-visual-stage--single-minimal"
             aria-label="Analytics Visual Stage"
+            @if ($status === 'loading' && $reportRefreshAttempts < 5) wire:poll.3s.visible="refreshPendingReport" @endif
+            wire:key="analytics-map-{{ $range }}-{{ $matomo['generated_at'] ?? 'loading' }}"
             x-data="{
                 selectedCountry: @js($initialCountry),
-                selectCountry(country) { this.selectedCountry = country },
+                countryPresentation: @js($countryPresentation),
+                countryLabels: @js($countryLabels),
+                selectCountry(country) {
+                    const previousCode = this.countryPresentation[this.selectedCountry]?.code;
+                    if (previousCode) this.$root.querySelector('[data-map-country=' + previousCode + ']')?.classList.remove('is-selected');
+                    this.selectedCountry = country;
+                    const code = this.countryPresentation[country]?.code;
+                    if (code) this.$root.querySelector('[data-map-country=' + code + ']')?.classList.add('is-selected');
+                },
+                selectMapCountry(event) {
+                    const code = event.target.dataset.mapCountry;
+                    if (code && this.countryLabels[code]) this.selectCountry(this.countryLabels[code]);
+                },
+                selectedMetric(key) { return this.countryPresentation[this.selectedCountry]?.[key] ?? '—' },
             }"
+            x-init="selectCountry(selectedCountry)"
         >
             <x-admin.analytics-world-map
                 class="admin-visual-stage__pane"
                 :points="$mapPoints"
+                :country-levels="$countryLevels"
                 :animate-arrival="true"
             />
 
@@ -198,12 +224,40 @@
                     </div>
                 @else
                     <div class="analytics-stage-empty">
-                        <p>{{ $stageMessage }}</p>
+                        <x-admin.empty-state :title="__($stageMessage)" minimal />
                     </div>
                 @endif
 
                 @if ($countryRows !== [])
                     <div class="analytics-stage-context" aria-label="Geography context">
+                        <div class="analytics-stage-context__row analytics-stage-context__selected">
+                            <span>{{ __('Selected country') }}</span>
+                            <strong x-text="selectedCountry"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Visits') }}</span>
+                            <strong x-text="selectedMetric('visits')"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Share') }}</span>
+                            <strong x-text="selectedMetric('share')"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Previous period visits') }}</span>
+                            <strong x-text="selectedMetric('previous_visits')"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Visit change') }}</span>
+                            <strong x-text="selectedMetric('visit_change')"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Tracked actions') }}</span>
+                            <strong x-text="selectedMetric('actions')"></strong>
+                        </div>
+                        <div class="analytics-stage-context__row">
+                            <span>{{ __('Average visit') }}</span>
+                            <strong x-text="selectedMetric('average_visit')"></strong>
+                        </div>
                         @foreach ($geographyContext as $context)
                             <div class="analytics-stage-context__row">
                                 <span>{{ $context['label'] }}</span>
@@ -273,7 +327,7 @@
                         @if ($detailTable['state'] === 'unavailable')
                             <tr>
                                 <td class="admin-table__empty-cell" colspan="12">
-                                    {{ $detailTable['message'] ?? $detailReportLabel.' unavailable' }}
+                                    <x-admin.empty-state :title="__($detailTable['message'] ?? $detailReportLabel.' unavailable')" minimal />
                                 </td>
                             </tr>
                         @else
@@ -325,7 +379,7 @@
                             @empty
                                 <tr>
                                     <td class="admin-table__empty-cell" colspan="12">
-                                        <x-admin.empty-state :title="trim($search) !== '' ? 'No matches' : 'Empty'" minimal>
+                                        <x-admin.empty-state :title="trim($search) !== '' ? __('No matches') : __($detailTable['message'] ?? 'Empty')" minimal>
                                             @if (trim($search) !== '')
                                                 <x-slot:actions>
                                                     <x-admin.clear-filters wire:click="$set('search', '')" label="Clear search" />

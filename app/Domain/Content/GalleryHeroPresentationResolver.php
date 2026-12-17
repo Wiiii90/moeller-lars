@@ -59,6 +59,7 @@ final class GalleryHeroPresentationResolver
             'showGalleryLink' => $configuration['show_gallery_link'],
             'showNavigation' => $configuration['show_navigation'],
             'allowVideoSound' => $configuration['video_sound_enabled'],
+            'videoPlayback' => VideoPlaybackPolicy::values($configuration),
             'enableViewer' => $configuration['enable_viewer'],
             'showMediaCredits' => $configuration['show_media_credits'],
             'showMediaCopyright' => $configuration['show_media_copyright'],

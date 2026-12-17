@@ -1,0 +1,4 @@
+/* Neutral hairline shared by Admin metrics and public ruled surfaces. */
+:root {
+    --surface-hairline: #dedede;
+}

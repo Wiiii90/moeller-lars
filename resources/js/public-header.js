@@ -23,17 +23,27 @@ function intrinsicTitleWidth(title, context) {
 
 export function initializePublicHeader() {
     const header = document.querySelector('.site-header');
-    const title = header?.querySelector('.site-title');
-    const menu = header?.querySelector('.site-navigation');
-    if (!(header instanceof HTMLElement)
-        || !header.classList.contains('site-header--name-inside')
-        || !(title instanceof HTMLElement)
-        || !(menu instanceof HTMLElement)) return () => {};
+    if (!(header instanceof HTMLElement)) return () => {};
+
+    const root = document.documentElement;
+    const title = header.querySelector('.site-title');
+    const menu = header.querySelector('.site-navigation');
+    const mayStack = header.classList.contains('site-header--name-inside')
+        && title instanceof HTMLElement
+        && menu instanceof HTMLElement;
+    const updateStickySize = () => {
+        root.style.setProperty('--public-sticky-header-size', header.offsetHeight + 'px');
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateStickySize) : null;
 
     let disposed = false;
-    const measurementContext = document.createElement('canvas').getContext('2d');
+    const measurementContext = mayStack ? document.createElement('canvas').getContext('2d') : null;
     const update = () => {
         if (disposed) return;
+        if (!mayStack) {
+            updateStickySize();
+            return;
+        }
         const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
         const menuStyle = getComputedStyle(menu);
         const readingWidth = menu.clientWidth
@@ -47,14 +57,18 @@ export function initializePublicHeader() {
             rem,
         );
         header.classList.toggle('is-title-stacked', stacked);
+        updateStickySize();
     };
 
     update();
+    observer?.observe(header);
     window.addEventListener('resize', update, { passive: true });
     document.fonts?.addEventListener?.('loadingdone', update);
 
     return () => {
         disposed = true;
+        observer?.disconnect();
+        root.style.removeProperty('--public-sticky-header-size');
         window.removeEventListener('resize', update);
         document.fonts?.removeEventListener?.('loadingdone', update);
     };

@@ -1,6 +1,10 @@
 {{-- The single out-of-flow panel owner; the Storage Select remains a native Filament child schema. --}}
 <div class="admin-rich-text-panel-layer">
     @include('filament.schemas.components.rich-text-link-picker')
+    @include('filament.schemas.components.rich-text-social-picker')
+    @if ($allowConstants ?? false)
+        @include('filament.schemas.components.rich-text-constant-picker')
+    @endif
     @include('filament.schemas.components.rich-text-color-picker')
     @include('filament.schemas.components.rich-text-spacing-picker')
 
@@ -22,7 +26,7 @@
                 'title' => __('Image from Storage'),
                 'closeAction' => "closeRichPanel('image')",
             ])
-            {{ $getChildSchema() }}
+            {{ $getChildSchema()->getComponent(static fn ($component): bool => $component->getKey(isAbsolute: false) === 'media-picker') }}
         </div>
     @endif
 </div>

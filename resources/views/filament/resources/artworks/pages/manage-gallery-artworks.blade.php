@@ -1,5 +1,6 @@
 <x-filament-panels::page>
     @php
+        $artworks = $this->visibleArtworks();
         $reorderEnabled = trim($search) === ''
             && $statusFilter === 'any'
             && $readinessFilter === 'any';
@@ -49,7 +50,7 @@
                 uploadSelection: $wire.entangle('selectedStagedMediaAssetId'),
                 panelStorageKey: @js('admin-gallery.editor.'.(int) $galleryContext['id']),
                 init() {
-                    window.adminRememberedTabs.connectAlpine(this, {
+                    window.adminRememberedPresentation.connectAlpine(this, {
                         property: 'panel',
                         key: this.panelStorageKey,
                         allowed: ['upload', 'selected', 'settings'],
@@ -289,7 +290,7 @@
                 <x-slot:actions>
                     <div class="admin-data-control-group">
                         <span class="admin-data-control-label">{{ __('Gallery') }}</span>
-                        <div class="admin-toolbar admin-editorial-actions gallery-workspace__gallery-actions">
+                        <x-admin.toolbar class="admin-editorial-actions">
                             <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('gallerySettings')" aria-label="Gallery settings">
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Settings->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Settings') }}</span>
@@ -302,9 +303,9 @@
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Materials->mini()" class="admin-action__icon" />
                                 <span class="admin-action__label">{{ __('Materials') }}</span>
                             </button>
-                        </div>
+                        </x-admin.toolbar>
                     </div>
-                    <div class="admin-data-control-group gallery-workspace__view-group">
+                    <div class="admin-data-control-group">
                         <span class="admin-data-control-label">{{ __('View') }}</span>
                         <x-admin.view-options :view-mode="$viewMode" label="Artwork view" />
                     </div>

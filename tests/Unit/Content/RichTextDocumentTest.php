@@ -52,3 +52,10 @@ it('removes the image caption without touching neighboring images and rejects mi
         '<p><img src="/synthetic/4.webp"></p>', $first,
     ))->toThrow(UnsafeRichTextException::class);
 });
+
+it('counts icon-only links as content without duplicating a visible social label', function (): void {
+    expect(RichTextDocument::plainText('<p><a href="https://example.test/artist"><span data-artist-social-icon="instagram"></span></a></p>'))
+        ->toBe('Instagram')
+        ->and(RichTextDocument::plainText('<p><a href="https://example.test/artist"><span data-artist-social-icon="instagram" data-artist-icon-decorative="true"></span> Studio profile</a></p>'))
+        ->toBe('Studio profile');
+});

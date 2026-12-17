@@ -2,127 +2,150 @@
     'label' => 'Help',
     'text' => '',
     'toolbar' => false,
+    'passive' => false,
+    'tooltipId' => null,
 ])
 
-@php
-    // Repeated help text on the same page must still have unique ARIA targets.
-    $tooltipId = 'admin-help-'.\Illuminate\Support\Str::uuid();
-@endphp
-
 <span
-    @class(['admin-help', 'admin-help--toolbar' => $toolbar])
+    @class(['admin-help', 'admin-help--toolbar' => $toolbar, 'admin-help--passive' => $passive])
+    x-id="['admin-help']"
     x-data="{
         open: false,
-        pinned: false,
-        closeTimer: null,
-        cancelClose() {
-            if (this.closeTimer !== null) clearTimeout(this.closeTimer);
-            this.closeTimer = null;
+        timer: null,
+        cancelTimer() {
+            if (this.timer !== null) clearTimeout(this.timer);
+            this.timer = null;
+        },
+        scheduleOpen() {
+            this.cancelTimer();
+            if (this.open) return;
+            this.timer = setTimeout(() => {
+                if (this.$refs.anchor?.matches(':hover')) this.show();
+            }, 240);
         },
         scheduleClose() {
-            this.cancelClose();
-            if (this.pinned || this.$el.contains(document.activeElement)) return;
-            this.closeTimer = setTimeout(() => {
-                if (! this.$refs.trigger?.matches(':hover') && ! this.$refs.panel?.matches(':hover')
-                    && ! this.$el.contains(document.activeElement)) this.hide();
-            }, 200);
+            this.cancelTimer();
+            if (! this.open) return;
+            this.timer = setTimeout(() => {
+                if (! this.$refs.anchor?.matches(':hover') && ! this.$refs.panel?.matches(':hover')) this.hide();
+            }, 120);
+        },
+        visibleAnchor() {
+            const anchor = this.$refs.anchor;
+            if (! anchor?.isConnected) return null;
+            const bounds = anchor.getBoundingClientRect();
+            const x = bounds.left + bounds.width / 2;
+            const y = bounds.top + bounds.height / 2;
+            if (! bounds.width || ! bounds.height || x < 0 || y < 0
+                || x >= window.innerWidth || y >= window.innerHeight) return null;
+
+            // Do not surface Help from a covered dialog, a clipped tab strip,
+            // or any other trigger that is not actually reachable at its anchor.
+            const hit = document.elementFromPoint(x, y);
+            return anchor.contains(hit) ? bounds : null;
         },
         show() {
-            this.cancelClose();
-            // A date picker has foreground focus. This Alpine expression is
-            // inside a double-quoted HTML attribute, so its selector must not
-            // contain unescaped double quotes (which corrupt the whole Admin DOM).
-            if (document.querySelector('.admin-partial-date__popover[data-open]')) return;
+            this.cancelTimer();
+            if (document.querySelector('.admin-partial-date__popover[data-open]') || ! this.visibleAnchor()) return;
             const panel = this.$refs.panel;
-            if (! panel || panel.matches(':popover-open')) return;
+            if (! panel?.isConnected || panel.matches(':popover-open')) return;
             this.$dispatch('admin-help-opened', { id: panel.id });
 
-            // Measure the native top-layer popover while invisible. Position
-            // it synchronously before its first visible frame; a nextTick
-            // placement flashes the initially unpositioned panel at 0,0.
-            panel.style.visibility = 'hidden';
+            // Position the native top-layer panel before allowing it to paint.
+            // Livewire must not overwrite this client-owned geometry.
+            panel.removeAttribute('data-positioned');
             panel.showPopover();
             this.open = true;
             this.place();
-            panel.style.visibility = '';
         },
         hide() {
-            this.cancelClose();
-            this.pinned = false;
+            this.cancelTimer();
             this.open = false;
             const panel = this.$refs.panel;
-            if (panel?.matches(':popover-open')) panel.hidePopover();
+            if (! panel) return;
+            panel.removeAttribute('data-positioned');
+            if (panel.matches(':popover-open')) panel.hidePopover();
         },
         place() {
-            if (! this.open || ! this.$refs.trigger || ! this.$refs.panel) return;
-            const trigger = this.$refs.trigger.getBoundingClientRect();
-            if (! trigger.width || ! trigger.height || trigger.bottom <= 0 || trigger.right <= 0
-                || trigger.top >= window.innerHeight || trigger.left >= window.innerWidth) {
+            const panel = this.$refs.panel;
+            const trigger = this.visibleAnchor();
+            if (! this.open || ! panel?.matches(':popover-open') || ! trigger) {
                 this.hide();
                 return;
             }
-            // Native top-layer content is not clipped by the Stage. Close it
-            // when the trigger has scrolled entirely out of any clipping ancestor.
-            for (let ancestor = this.$el.parentElement; ancestor; ancestor = ancestor.parentElement) {
-                const style = getComputedStyle(ancestor);
-                const bounds = ancestor.getBoundingClientRect();
-                const clipped = value => ['auto', 'scroll', 'hidden', 'clip'].includes(value);
-                if ((clipped(style.overflowY) && (trigger.bottom <= bounds.top || trigger.top >= bounds.bottom))
-                    || (clipped(style.overflowX) && (trigger.right <= bounds.left || trigger.left >= bounds.right))) {
-                    this.hide();
-                    return;
-                }
+            if (! window.adminStagePopover.position(panel, trigger, { align: 'end', inset: 12 })) {
+                this.hide();
             }
-            const panel = this.$refs.panel;
-            const width = panel.offsetWidth;
-            const height = panel.offsetHeight;
-            const margin = 12;
-            const gap = 8;
-            const below = window.innerHeight - trigger.bottom - margin;
-            const above = trigger.top - margin;
-            const upward = below < height + gap && above > below;
-            const requestedTop = upward ? trigger.top - height - gap : trigger.bottom + gap;
-            panel.style.top = Math.max(margin, Math.min(requestedTop, window.innerHeight - height - margin)) + 'px';
-            panel.style.left = Math.max(margin, Math.min(trigger.right - width, window.innerWidth - width - margin)) + 'px';
         },
         destroy() {
             this.hide();
         }
     }"
-    x-on:mouseenter="show()"
-    x-on:mouseleave="scheduleClose()"
-    x-on:focusin="show()"
+    x-bind:data-open="open ? 'true' : null"
     x-on:admin-help-opened.window="if ($event.detail.id !== $refs.panel.id) hide()"
     x-on:click.outside="hide()"
-    x-on:focusout="if (! $el.contains($event.relatedTarget)) hide()"
     x-on:keydown.escape.window="hide()"
     x-on:admin-date-picker-opened.window="hide()"
+    x-on:admin-stage-color-opened.window="hide()"
+    x-on:open-modal.window="hide()"
+    x-on:blur.window="hide()"
     x-on:scroll.window.capture="if (open) place()"
     x-on:resize.window="if (open) place()"
+    @if ($passive)
+        x-on:focusin.window="if ($event.target === $el.closest('button') && $event.target.matches(':focus-visible')) show()"
+        x-on:focusout.window="if ($event.target === $el.closest('button')) hide()"
+    @else
+        x-on:focusin="if ($event.target.matches(':focus-visible')) show()"
+        x-on:focusout="hide()"
+    @endif
 >
-    <button
-        x-ref="trigger"
-        type="button"
-        class="admin-help__trigger"
-        aria-label="{{ $label }}"
-        aria-describedby="{{ $tooltipId }}"
-        aria-controls="{{ $tooltipId }}"
-        x-bind:aria-expanded="open.toString()"
-        x-on:click.stop.prevent="show(); pinned = open"
-    >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M7.5 16h5M8.5 18.5h3M7 12.5a6 6 0 1 1 6 0c-.7.4-1 1-1 1.5H8c0-.5-.3-1.1-1-1.5Z" />
-        </svg>
-    </button>
+    @if ($passive)
+        <span
+            class="admin-help__trigger"
+            x-ref="trigger"
+            aria-hidden="true"
+            x-on:pointerdown="hide()"
+        >
+    @else
+        <button
+            x-ref="trigger"
+            type="button"
+            class="admin-help__trigger"
+            aria-label="{{ $label }}"
+            x-bind:aria-describedby="$id('admin-help')"
+            x-on:pointerdown="hide()"
+            x-on:click.stop.prevent
+        >
+    @endif
+        <span
+            class="admin-help__anchor"
+            x-ref="anchor"
+            aria-hidden="true"
+            x-on:pointerenter="if ($event.pointerType !== 'touch') scheduleOpen()"
+            x-on:pointerleave="scheduleClose()"
+        >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M7.5 16h5M8.5 18.5h3M7 12.5a6 6 0 1 1 6 0c-.7.4-1 1-1 1.5H8c0-.5-.3-1.1-1-1.5Z" />
+            </svg>
+        </span>
+    @if ($passive)
+        </span>
+    @else
+        </button>
+    @endif
     <span
-        id="{{ $tooltipId }}"
+        @if ($tooltipId !== null)
+            id="{{ $tooltipId }}"
+        @else
+            x-bind:id="$id('admin-help')"
+        @endif
         x-ref="panel"
         class="admin-help__popover"
         role="tooltip"
-        tabindex="0"
         popover="manual"
-        x-on:mouseenter="cancelClose()"
-        x-on:mouseleave="scheduleClose()"
+        wire:ignore.self
+        x-on:pointerenter="cancelTimer()"
+        x-on:pointerleave="scheduleClose()"
         x-on:click.stop.prevent
     >{{ $text }}</span>
 </span>

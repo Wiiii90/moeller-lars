@@ -1,4 +1,4 @@
-@props(['artwork', 'media', 'showCategoryLink' => false, 'showDetails' => null, 'heroNavigation' => false, 'enableViewer' => null, 'eager' => false, 'priority' => null, 'allowVideoSound' => false, 'showMediaCredits' => null, 'showMediaCopyright' => null, 'captionLayout' => null, 'galleryIndex' => false, 'galleryShift' => 0, 'galleryGap' => 0, 'heroFitted' => false, 'heroOverrides' => []])
+@props(['artwork', 'media', 'showCategoryLink' => false, 'showDetails' => null, 'heroNavigation' => false, 'enableViewer' => null, 'eager' => false, 'priority' => null, 'allowVideoSound' => false, 'showMediaCredits' => null, 'showMediaCopyright' => null, 'captionLayout' => null, 'galleryIndex' => false, 'editorFocus' => false, 'galleryShift' => 0, 'galleryGap' => 0, 'heroFitted' => false, 'heroOverrides' => []])
 
 @php
     $viewerItem = app(\App\Domain\Artwork\PublicArtworkViewerItem::class)->forArtwork($artwork, $media, $enableViewer);
@@ -59,8 +59,9 @@
     if ($captionLayout !== null) {
         $configuration['arrangement'] = \App\Domain\Artwork\ArtworkInformation::defaultArrangement($captionLayout === 'rights_right');
     }
+    $viewerPreviewAsset = $galleryIndex && $viewerActive && ! $isVideo ? $media->primaryAsset($artwork) : null;
     $asset = ($configuration['visible']['credits'] || $configuration['visible']['copyright'])
-        ? $media->primaryAsset($artwork) : null;
+        ? ($viewerPreviewAsset ?? $media->primaryAsset($artwork)) : null;
     $informationRows = \App\Domain\Artwork\ArtworkInformation::rows(
         $artwork, $asset, $configuration, $heroFitted ? $heroOverrides : [],
     );
@@ -82,7 +83,9 @@
     @endPushOnce
 @endif
 
-<article class="artwork-card{{ $galleryIndex ? ' artwork-card--gallery-index artwork-card--gallery-shift-'.(max(-2, min(2, (int) $galleryShift)) + 2).' artwork-card--gallery-gap-'.max(0, min(4, (int) $galleryGap)) : '' }}{{ $galleryMediaAspect !== null ? ' artwork-card--gallery-dimensioned' : '' }}"
+<article class="artwork-card{{ $galleryIndex ? ' artwork-card--gallery-index artwork-card--gallery-shift-'.(max(-2, min(2, (int) $galleryShift)) + 2).' artwork-card--gallery-gap-'.max(0, min(4, (int) $galleryGap)) : '' }}{{ $galleryMediaAspect !== null ? ' artwork-card--gallery-dimensioned' : '' }}" data-layout-flow="unit"
+    @unless ($heroFitted) {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::values($category)) !!} @endunless
+    @if ($editorFocus) id="gallery-editor-artwork" @endif
     @if ($galleryMediaAspect !== null) data-gallery-media-aspect="{{ $galleryMediaAspect }}" @endif
     @if ($galleryVideoPlayer && $viewerActive)
         {{-- The Gallery video itself is interactive media, never a Viewer
@@ -135,6 +138,7 @@
         @if ($isVideo)
             <video
                 class="artwork-card__video"
+                data-matomo-artwork-visibility="{{ $artwork->analytics_key }}"
                 src="{{ $originalUrl }}"
                 @if ($posterUrl) poster="{{ $posterUrl }}" @endif
                 @if ($posterVariant)
@@ -152,7 +156,13 @@
         @else
             <img
                 class="artwork-image artwork-card__image"
+                data-matomo-artwork-visibility="{{ $artwork->analytics_key }}"
                 data-gallery-image-state="pending"
+                @if ($viewerPreviewAsset)
+                    data-viewer-preview
+                    data-viewer-preview-width="{{ $viewerPreviewAsset->getAttribute('width') }}"
+                    data-viewer-preview-height="{{ $viewerPreviewAsset->getAttribute('height') }}"
+                @endif
                 src="{{ $imageUrl }}"
                 alt="{{ $altText }}"
                 @if ($thumbnailWidth > 0 && $thumbnailHeight > 0)

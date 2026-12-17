@@ -211,3 +211,69 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
     await expect(identity).toHaveText(titles);
     expect(snapshot('exhibitions')).toEqual(before);
 });
+
+test('Blog uses the shared five-action rail with aligned header and row axes at each density', async ({ page }) => {
+    await signIn(page);
+    const state = snapshot('blog');
+    await page.goto(`/admin/pages/journal/${state.section}`);
+    const table = page.locator('.journal-table--blog');
+    const rail = table.locator('tbody .admin-row-actions');
+    await expect(rail).toHaveCount(26);
+    for (const width of [1800, 1440, 1100, 768, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => table.evaluate(node => {
+            const heading = node.querySelector('.admin-row-actions-heading').getBoundingClientRect();
+            const frame = node.closest('.admin-table').getBoundingClientRect();
+            const rows = [...node.querySelectorAll('tbody .admin-row-actions')];
+            const boxes = rows.map(row => [...row.querySelectorAll(':scope > .admin-action')].map(action => action.getBoundingClientRect()));
+            const first = boxes[0];
+            return rows.every((row, i) => {
+                const b = row.getBoundingClientRect();
+                const select = row.closest('tr').querySelector('.admin-table__selection').getBoundingClientRect();
+                return row.classList.contains('admin-row-actions--move-state-delete') &&
+                    Math.abs(b.left - heading.left) <= 1 &&
+                    b.right <= Math.min(frame.right, select.left) + 1 &&
+                    boxes[i].length === 5 && boxes[i].every((box, j) =>
+                        Math.abs(box.left - first[j].left) <= 1 &&
+                        (j === 0 || box.left >= boxes[i][j - 1].right - 1) &&
+                        box.right <= select.left + 1);
+            });
+        }), { message: 'Five aligned action slots at ' + width + 'px' }).toBe(true);
+    }
+    await expect(table.getByRole('button', { name: 'Schedule', exact: true })).toHaveCount(0);
+});
+
+test('Blog Edit uses switched editorial panels and plain conditional cover options', async ({ page }) => {
+    await signIn(page);
+    const state = snapshot('blog');
+    await page.goto(`/admin/pages/journal/${state.section}`);
+    const open = async title => {
+        const entry = state.working.find(item => item.title === title);
+        expect(entry).toBeTruthy();
+        await row(page, entry).getByRole('button', { name: 'Edit', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Edit post', exact: true })).toBeVisible();
+        return page.locator('.fi-modal-open.admin-dialog--edit, .fi-modal-open .admin-dialog--edit').first();
+    };
+    const dialog = await open('Browser blog entry 26');
+    const control = (name) => dialog.locator(`[data-admin-control="${name}"]`);
+    for (const name of ['excerpt_enabled', 'text_enabled', 'gallery_enabled', 'schedule_enabled']) {
+        await expect(control(name)).toBeVisible();
+    }
+    await expect(control('cover_alignment')).toBeVisible();
+    await expect(control('cover_scale_percent')).toBeVisible();
+    const geometry = await control('cover_alignment').evaluate(node => {
+        const size = node.closest('.admin-dialog--edit').querySelector('[data-admin-control="cover_scale_percent"]');
+        return {
+            framed: !!node.closest('.admin-option-panel'),
+            sameRow: Math.abs(node.getBoundingClientRect().top - size.getBoundingClientRect().top) <= 1,
+        };
+    });
+    expect(geometry).toEqual({ framed: false, sameRow: true });
+    await expect(dialog.getByText('Leave empty for no schedule', { exact: false })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Edit post', exact: true })).toBeHidden();
+
+    await open('Browser blog entry 25');
+    await expect(control('cover_alignment')).toBeHidden();
+    await expect(control('cover_scale_percent')).toBeHidden();
+});

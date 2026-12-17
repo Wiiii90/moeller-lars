@@ -398,10 +398,44 @@
 }
 
 
-@media (prefers-reduced-motion: reduce) {
-    .analytics-world__marker,
-    .analytics-world__marker-pulse {
-        animation: none;
-        transition: none;
-    }
+.analytics-stage-context__selected {
+    border-top: 1px solid var(--admin-line);
+    padding-top: .5rem;
+}
+
+.analytics-world__country--level-1 { --country-fill: 22%; }
+.analytics-world__country--level-2 { --country-fill: 38%; }
+.analytics-world__country--level-3 { --country-fill: 55%; }
+.analytics-world__country--level-4 { --country-fill: 74%; }
+
+.analytics-world__country:is([class*="--level-1"], [class*="--level-2"], [class*="--level-3"], [class*="--level-4"]) {
+    fill: color-mix(in srgb, var(--admin-accent) var(--country-fill), var(--admin-surface));
+    pointer-events: auto;
+    cursor: pointer;
+    transition: fill .2s ease, stroke .2s ease;
+}
+
+.analytics-world__country.is-selected {
+    stroke: var(--admin-accent-strong);
+    stroke-width: 2;
+}
+
+.analytics-world__legend {
+    position: absolute;
+    z-index: 3;
+    bottom: .75rem;
+    left: .75rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    align-items: center;
+    font-size: .65rem;
+    color: var(--admin-muted);
+    pointer-events: none;
+}
+
+.analytics-world__legend-swatch {
+    width: .75rem;
+    height: .75rem;
+    background: color-mix(in srgb, var(--admin-accent) var(--country-fill), var(--admin-surface));
 }

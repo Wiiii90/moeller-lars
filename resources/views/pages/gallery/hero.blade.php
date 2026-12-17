@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', $section->getAttribute('title'))
+@section('analytics_gallery_key', 'gallery:'.$section->getKey())
 @section('meta_description', $section->metaDescriptionOr('Lars Möller — artist'))
 @section('canonical', app(\App\Domain\Content\CanonicalUrl::class)->forPath(app(\App\Routing\SiteNodeRoute::class)->path($section)))
 

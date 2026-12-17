@@ -4,11 +4,9 @@
  * toolbars use 24 subtracks (4 per cell); content-minimum exceptions may replace
  * that internal track math without changing the one-row toolbar contract.
  *
- * Dashboard is the content-minimum exception inside this shared owner. Search
- * absorbs every spare pixel; Type and Clear consume only readable intrinsic
- * minima; Dashboard + Selection form one stable terminal utility cluster.
- * Narrow density removes utility labels without moving the icon/count axes.
- * The burger shell may force that density, but never promote it again.
+ * All task toolbars, including Dashboard, share the content-minimum layout.
+ * Search absorbs spare width; filters, actions and the terminal selection rail
+ * retain their shared geometry under workspace pressure.
  */
 
 .admin-data-controls__utility {
@@ -126,6 +124,10 @@
  * task actions form one adjacent cluster; Selection is terminal with a separate
  * count. Under real pressure the task cluster and Selected label collapse in
  * place to square icons. No consumer owns an alternative toolbar grid. */
+.admin-data-controls--dashboard-responsive {
+    --admin-toolbar-search-min: 10rem;
+}
+
 .admin-data-controls--dashboard-responsive.admin-data-controls--six-cell {
     display: grid !important;
     width: 100%;
@@ -310,12 +312,12 @@
     }
 
     .admin-data-controls--dashboard-responsive .admin-editorial-actions {
-        grid-auto-columns: var(--admin-control-height);
+        grid-auto-columns: var(--admin-toolbar-icon-width, var(--admin-control-height));
     }
 
     .admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
-        width: var(--admin-control-height) !important;
-        min-width: var(--admin-control-height) !important;
+        width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
+        min-width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
         padding-inline: 0 !important;
         justify-content: center !important;
     }
@@ -326,8 +328,8 @@
     }
 
     .admin-data-controls--dashboard-responsive .admin-selection__trigger {
-        width: var(--admin-control-height) !important;
-        min-width: var(--admin-control-height) !important;
+        width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
+        min-width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
         padding-inline: 0 !important;
         justify-content: center !important;
     }
@@ -350,7 +352,21 @@
 }
 
 @container admin-workspace (max-width: 38rem) {
+    .admin-data-controls--dashboard-responsive .admin-filter-overflow__trigger {
+        box-sizing: border-box;
+        width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
+        min-width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
+        padding-inline: 0 !important;
+        justify-content: center !important;
+    }
+
+    .admin-data-controls--dashboard-responsive .admin-filter-overflow__trigger .admin-action__label {
+        display: none;
+    }
+
     .admin-data-controls--dashboard-responsive {
+        /* A search minimum must not force the fixed controls outside the workspace. */
+        --admin-toolbar-search-min: 0px;
         column-gap: .2rem;
     }
 
@@ -360,7 +376,7 @@
 
 
     .admin-data-controls--dashboard-responsive > .admin-data-controls__utility {
-        column-gap: .05rem;
+        column-gap: .15rem;
     }
 
     .admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child {
@@ -369,6 +385,15 @@
 
     .admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child .admin-action__label {
         display: inline !important;
+    }
+}
+
+/* Preserve independent actions, one row and the terminal selection rail.
+ * Only at extreme pressure narrow the shared icon slots horizontally; the
+ * control height and the checkbox/count axis remain unchanged. */
+@container admin-workspace (max-width: 24rem) {
+    .admin-data-controls--dashboard-responsive {
+        --admin-toolbar-icon-width: 2rem;
     }
 }
 
@@ -468,7 +493,7 @@
  * This is one presentation owner, not a second popup or filter state. */
 @container admin-workspace (max-width: 76rem) {
     :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) {
-        grid-template-columns: minmax(10rem, 1fr) max-content max-content !important;
+        grid-template-columns: minmax(var(--admin-toolbar-search-min), 1fr) max-content max-content !important;
     }
     :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-4, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2.admin-data-controls--filters-compact) > .admin-filter-overflow {
         --admin-filter-popover-display: grid;
@@ -501,7 +526,7 @@
 }
 @container admin-workspace (max-width: 54rem) {
     .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 {
-        grid-template-columns: minmax(10rem, 1fr) max-content max-content !important;
+        grid-template-columns: minmax(var(--admin-toolbar-search-min), 1fr) max-content max-content !important;
     }
     .admin-data-controls--dashboard-responsive.admin-data-controls--filters-3 > .admin-filter-overflow {
         --admin-filter-popover-display: grid;
@@ -533,10 +558,10 @@
     }
 }
 @container admin-workspace (max-width: 38rem) {
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 {
-        grid-template-columns: minmax(8rem, 1fr) max-content max-content !important;
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) {
+        grid-template-columns: minmax(var(--admin-toolbar-search-min), 1fr) max-content max-content !important;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-filter-overflow {
         --admin-filter-popover-display: grid;
         --admin-filter-popover-position: fixed;
         --admin-filter-popover-reset-display: block;
@@ -549,180 +574,19 @@
         grid-row: 1 !important;
         align-self: end;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-filter-overflow__trigger {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-filter-overflow > .admin-filter-overflow__trigger {
         display: inline-flex !important;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow > .admin-data-controls__filters {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-filter-overflow > .admin-data-controls__filters {
         display: none !important;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
         display: var(--admin-filter-popover-display) !important;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-data-controls__utility {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-data-controls__utility {
         grid-column: 3 !important;
     }
-    .admin-data-controls--dashboard-responsive.admin-data-controls--filters-2 > .admin-data-controls__utility--has-reset > :first-child {
+    :is(.admin-data-controls--dashboard-responsive.admin-data-controls--filters-2, .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1.admin-data-controls--filters-compact) > .admin-data-controls__utility--has-reset > :first-child {
         display: none !important;
-    }
-}
-
-/* Dashboard feed toolbar: Search owns all spare width. Type is bounded by
- * readable content; Clear is intrinsic; Dashboard + Selection are one compact
- * terminal cluster. Dashboard keeps its heading; Filter/Selection headings stay
- * removed. Settings and Selection keep labels until Narrow, then collapse in
- * place to icons while the independent count remains on the checkbox axis. */
-.admin-dashboard__feed-controls.admin-data-controls--six-cell {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 7.75rem max-content;
-    column-gap: .65rem;
-    align-items: end;
-}
-
-.admin-dashboard__feed-controls.admin-data-controls--six-cell > :first-child {
-    min-width: 0 !important;
-    grid-column: 1;
-    padding-right: 0;
-}
-
-.admin-dashboard__feed-controls.admin-data-controls--six-cell > .admin-filter-overflow > .admin-data-controls__filters > :first-child {
-    min-width: 0 !important;
-    grid-column: 2;
-    padding-right: 0;
-}
-
-.admin-dashboard__feed-controls > .admin-data-controls__utility {
-    display: grid;
-    min-width: 0;
-    grid-column: 3;
-    grid-template-columns: max-content max-content max-content;
-    column-gap: .15rem;
-    align-items: end;
-}
-
-.admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
-    margin-right: .45rem;
-}
-
-.admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2) {
-    width: max-content;
-    min-width: 0;
-}
-
-.admin-dashboard__settings-trigger {
-    width: auto;
-    min-width: 0;
-    padding-inline: .35rem !important;
-    justify-content: flex-start !important;
-}
-
-.admin-dashboard__selection {
-    display: grid;
-    width: max-content;
-    min-width: 0;
-    grid-template-columns: max-content var(--admin-table-selection-width);
-    column-gap: 0;
-    align-items: end;
-}
-
-.admin-dashboard__selection .admin-selection__anchor {
-    width: auto;
-    min-width: 0;
-}
-
-.admin-dashboard__selection .admin-selection__trigger {
-    display: inline-flex !important;
-    width: auto !important;
-    min-width: 0;
-    gap: .28rem !important;
-    padding-inline: .35rem !important;
-    justify-content: flex-start !important;
-}
-
-.admin-dashboard__selection > .admin-selection__count {
-    grid-column: 2;
-    margin-left: 0;
-    align-self: center;
-    justify-self: center;
-}
-
-@media (max-width: 63.99rem) {
-    .admin-dashboard__feed-controls > .admin-data-controls__utility {
-        grid-template-columns:
-            max-content
-            var(--admin-control-height)
-            var(--admin-control-height)
-            var(--admin-table-selection-width);
-        grid-template-rows: auto var(--admin-control-height);
-        column-gap: .15rem;
-        align-items: end;
-    }
-
-    .admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
-        grid-column: 1;
-        grid-row: 2;
-        margin-right: .3rem;
-    }
-
-    .admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2),
-    .admin-dashboard__feed-controls > .admin-data-controls__utility > .admin-dashboard__selection {
-        display: contents;
-    }
-
-    .admin-dashboard__feed-controls > .admin-data-controls__utility > :nth-child(2) > .admin-data-control-label {
-        grid-column: 2 / 5;
-        grid-row: 1;
-        min-width: 0;
-        white-space: nowrap;
-    }
-
-    .admin-dashboard__settings-trigger {
-        width: var(--admin-control-height);
-        min-width: var(--admin-control-height);
-        grid-column: 2;
-        grid-row: 2;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-dashboard__settings-trigger .admin-action__label,
-    .admin-dashboard__selection .admin-selection__trigger-text {
-        display: none !important;
-    }
-
-    .admin-dashboard__selection .admin-selection__anchor {
-        width: var(--admin-control-height);
-        min-width: var(--admin-control-height);
-        grid-column: 3;
-        grid-row: 2;
-    }
-
-    .admin-dashboard__selection .admin-selection__trigger {
-        width: var(--admin-control-height) !important;
-        min-width: var(--admin-control-height);
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-dashboard__selection > .admin-selection__count {
-        box-sizing: border-box;
-        width: 1.35rem;
-        min-width: 1.35rem;
-        height: 1.35rem;
-        grid-column: 4;
-        grid-row: 2;
-        margin-left: 0;
-        align-self: center;
-        justify-self: center;
-    }
-}
-
-@container admin-workspace (max-width: 38rem) {
-    .admin-dashboard__feed-controls.admin-data-controls--six-cell {
-        grid-template-columns: minmax(0, 1fr) 6.5rem max-content;
-        column-gap: .45rem;
-    }
-
-    .admin-dashboard__feed-controls > .admin-data-controls__utility > :first-child {
-        margin-right: .2rem;
     }
 }

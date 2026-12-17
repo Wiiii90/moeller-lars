@@ -358,10 +358,26 @@
     white-space: nowrap;
 }
 
-.admin-inline-select:hover,
-.admin-inline-select:focus-visible {
+.admin-inline-select:not(.admin-inline-select--bare):hover,
+.admin-inline-select:not(.admin-inline-select--bare):focus-visible {
     border-color: var(--admin-accent);
     background: var(--admin-subtle);
+}
+
+/* An inline text-only choice keeps native selection and a keyboard ring
+ * without painting a dropdown frame, hover fill, or arrow. */
+.admin-inline-select--bare {
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.admin-inline-select--bare:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -2px;
 }
 
 .admin-inline-input:hover,
@@ -514,14 +530,12 @@
 .admin-hierarchy__group:last-child { border-bottom: 0; }
 
 .admin-hierarchy__row {
-    min-height: 3.4rem;
-    padding: .48rem 0;
+    min-height: var(--admin-table-text-row-height);
+    padding: var(--admin-table-text-row-padding-block) 0;
 }
 
 .admin-hierarchy__row.is-child {
     position: relative;
-    min-height: 2.75rem;
-    padding: .32rem 0;
     border: 0;
     background: transparent;
     color: var(--admin-muted);

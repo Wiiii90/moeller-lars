@@ -78,62 +78,21 @@ final class ArtworkDraftService
             $artwork = new Artwork;
             $artwork->fill($payload);
 
-            // Compute a non-explicit insertion policy against the pre-create
-            // Gallery, before the new Artwork could enter its own sort query.
+            // Automatic order is evaluated by the canonical query after
+            // attachment. Fixed placement and explicit rank own Manual order.
             $placement = GalleryPresentation::addPlacement($gallery);
-            $priorIds = [];
-            $insertionAt = null;
-            if ($requestedPosition === null && $placement !== GalleryPresentation::ADD_FOLLOW) {
-                $query = $gallery->artworks()->getQuery();
-                $query = in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST], true)
-                    ? GalleryPresentation::orderArtworks($query, $gallery)
-                    : ArtworkSort::apply($query, $placement);
-                $priorIds = $query->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
-                if (! in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST], true)) {
-                    $insertionAt = ArtworkSort::suggestedPosition(
-                        $gallery, ArtworkDate::fromArtwork($artwork), $primaryMediaAssetId, $placement,
-                    );
-                }
-            }
+            $manual = GalleryPresentation::sortMode($gallery) === GalleryPresentation::SORT_MANUAL;
+            $plan = $requestedPosition !== null || $placement !== GalleryPresentation::ADD_FOLLOW
+                || ($manual && $maxPosition !== null)
+                ? ArtworkSort::additionOrder($gallery, $artwork, $primaryMediaAssetId, $requestedPosition)
+                : null;
 
             $artwork->save();
-
             $this->audit->record($actor, 'artwork.created', 'artwork', $artwork->getKey());
 
-            if ($requestedPosition !== null) {
-                $ids = GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery)
-                    ->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
-                if ($requestedPosition > count($ids)) {
-                    throw ValidationException::withMessages(['position' => 'Choose a position within the Gallery.']);
-                }
-                $currentIndex = array_search((int) $artwork->getKey(), $ids, true);
-                array_splice($ids, $currentIndex, 1);
-                array_splice($ids, $requestedPosition - 1, 0, [(int) $artwork->getKey()]);
-                // An intentional Position override is the Manual handoff;
-                // GalleryEditorialService owns both ranking and its audit.
+            if ($plan !== null) {
+                $ids = array_map(fn (int $id): int => $id === 0 ? (int) $artwork->getKey() : $id, $plan);
                 app(GalleryEditorialService::class)->reorderArtworks($gallery, $ids);
-            } elseif ($placement !== GalleryPresentation::ADD_FOLLOW) {
-                if ($placement === GalleryPresentation::ADD_FIRST) {
-                    $ids = [(int) $artwork->getKey(), ...$priorIds];
-                } elseif ($placement === GalleryPresentation::ADD_LAST) {
-                    $ids = [...$priorIds, (int) $artwork->getKey()];
-                } else {
-                    $ids = $priorIds;
-                    array_splice($ids, $insertionAt - 1, 0, [(int) $artwork->getKey()]);
-                }
-
-                // A fixed placement is a deliberate Manual handoff. Otherwise
-                // an active automatic sort would immediately undo the choice.
-                app(GalleryEditorialService::class)->reorderArtworks($gallery, $ids);
-            } elseif (GalleryPresentation::sortMode($gallery) === GalleryPresentation::SORT_MANUAL && $maxPosition !== null) {
-                // Automatic follows the current Manual order's original
-                // insertion behavior: new Artwork first, without a mode switch.
-                $ids = $gallery->artworks()
-                    ->whereKeyNot($artwork->getKey())
-                    ->orderBy('position')
-                    ->orderBy('id')
-                    ->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
-                app(GalleryEditorialService::class)->reorderArtworks($gallery, [(int) $artwork->getKey(), ...$ids]);
             }
 
             return $artwork->fresh();

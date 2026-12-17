@@ -37,7 +37,10 @@ final class JournalMediaRenderer
         if (! array_key_exists($ownerKey, $this->videoControlsDefaultsByOwner)) {
             $owner = $isExhibition
                 ? Exhibition::query()->whereKey($ownerId)->first(['site_section_id', 'custom_page_module_id'])
-                : BlogPost::query()->whereKey($ownerId)->first(['site_section_id', 'custom_page_module_id']);
+                : BlogPost::query()->whereKey($ownerId)->first(['site_section_id', 'custom_page_module_id', 'video_controls_enabled']);
+            if ($owner instanceof BlogPost) {
+                return $this->videoControlsDefaultsByOwner[$ownerKey] = $owner->shouldShowVideoPlaybackControls();
+            }
             $moduleId = $owner?->getAttribute('custom_page_module_id');
             $sectionId = $owner?->getAttribute('site_section_id');
             $settings = $moduleId !== null
@@ -68,7 +71,7 @@ final class JournalMediaRenderer
             ], true);
     }
 
-    public function render(JournalEntryMedia $usage, string $class = 'journal-entry-media', bool $priority = false, bool $includeInheritedCopyright = true, bool $includeCopyrightNotice = true, bool $showCaption = true, bool $enableViewer = false, bool $manualVideoPlayback = false): HtmlString
+    public function render(JournalEntryMedia $usage, string $class = 'journal-entry-media', bool $priority = false, bool $includeInheritedCopyright = true, bool $includeCopyrightNotice = true, bool $showCaption = true, bool $enableViewer = false): HtmlString
     {
         $usage->loadMissing('mediaAsset.variants');
         $asset = $usage->mediaAsset;
@@ -117,9 +120,7 @@ final class JournalMediaRenderer
                 .($posterUrl !== null ? ' poster="'.e($posterUrl).'"' : '')
                 .($posterVariant !== null ? ' width="'.(int) $posterVariant->getAttribute('width').'" height="'.(int) $posterVariant->getAttribute('height').'"' : '')
                 .($videoControls ? ' controls' : '')
-                .($manualVideoPlayback
-                    ? ' playsinline preload="metadata"'
-                    : ' muted loop playsinline preload="metadata" data-public-loop-video')
+                .' loop playsinline preload="metadata" data-public-loop-video'
                 .'></video>'
             : '<img src="'.e($this->media->variantUrl($variant)).'" alt="'.e($alt).'"'.$dimensions
                 .' loading="'.($priority ? 'eager' : 'lazy').'" decoding="async" fetchpriority="'.($priority ? 'high' : 'auto').'"'.$viewerAttributes.'>';

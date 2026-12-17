@@ -32,12 +32,9 @@ final class EditorialComponentConversion
                 'type' => 'contact',
                 'published' => $published,
                 'children' => [
-                    ['type' => 'public_email', 'published' => true],
-                    ['type' => 'social_links', 'published' => true, 'social_platforms' => array_keys(SocialLinks::options())],
-                    ['type' => 'contact_form', 'published' => true, 'form_state' => 'enabled', 'status_text' => null],
+                    ['type' => 'contact_form', 'published' => true],
                 ],
             ],
-            'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
         // Name is the only public heading. Preserve legacy Heading text as
@@ -50,7 +47,7 @@ final class EditorialComponentConversion
             $converted['name'] = $name;
         }
 
-        if (! in_array($targetType, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
+        if (! in_array($targetType, ['layout', 'empty_space'], true)) {
             $override = (new CustomPageSetting)->componentHeadingOverride($block);
             if ($override !== null) {
                 $converted['heading_enabled'] = $override;
@@ -94,10 +91,10 @@ final class EditorialComponentConversion
         return false;
     }
 
-    /** @phpstan-assert value-of<CustomPageSetting::COMPONENT_TYPES> $type */
+    /** @phpstan-assert value-of<CustomPageSetting::EDITOR_COMPONENT_TYPES> $type */
     private static function assertType(string $type): void
     {
-        if (! in_array($type, CustomPageSetting::COMPONENT_TYPES, true)) {
+        if (! CustomPageSetting::isEditorComponentType($type)) {
             throw ValidationException::withMessages(['component' => 'Choose a supported component type.']);
         }
     }

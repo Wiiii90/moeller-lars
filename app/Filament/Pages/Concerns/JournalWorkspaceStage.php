@@ -50,12 +50,7 @@ trait JournalWorkspaceStage
         return [
             ...app(JournalSettingsService::class)->editorDefaults($this->section()),
             'title' => '',
-            // Only New Blog owns these transient presentation toggles.
-            ...($this->journalTemplate() === JournalTemplate::Blog ? [
-                'stage_excerpt_enabled' => false,
-                'stage_text_enabled' => true,
-                'stage_gallery_enabled' => false,
-            ] : []),
+
         ];
     }
 
@@ -74,12 +69,28 @@ trait JournalWorkspaceStage
         $legacyNew = is_array($legacy) && ($legacy['template'] ?? null) === $this->template
             ? ($legacy['new'] ?? []) : [];
         $new = $saved['new'] ?? $legacyNew;
-        $this->journalNewForm->fill(is_array($new) && $new !== [] ? $new : $this->defaultNewJournalEntry());
+        $new = is_array($new) && $new !== [] ? $new : $this->defaultNewJournalEntry();
+        if ($this->journalTemplate() === JournalTemplate::Blog) {
+            unset($new['image_viewer_enabled'], $new['video_controls_enabled'], $new['override_defaults_enabled']);
+            // Retain an existing browser-session draft across the visibility migration.
+            foreach (['stage_excerpt_enabled' => 'excerpt_enabled', 'stage_text_enabled' => 'text_enabled', 'stage_gallery_enabled' => 'gallery_enabled'] as $old => $field) {
+                if (array_key_exists($old, $new) && ! array_key_exists($field, $new)) {
+                    $new[$field] = (bool) $new[$old];
+                }
+                unset($new[$old]);
+            }
+            $new['schedule_enabled'] ??= filled($new['publication_schedule'] ?? null);
+        }
+        $this->journalNewForm->fill($new);
 
         $this->selectedJournalEntryId = null;
         $this->selectedJournalEdits = [];
         $this->journalStagePanel = ($saved['panel'] ?? 'new') === 'settings' ? 'settings' : 'new';
-        $this->publishJournalEditorPreview();
+        // Opening the workspace shows its Journal index, not the untouched New form.
+        // An unpublished Journal has no reachable index; its editor remains previewable.
+        if ($this->journalPreviewUrl === null && $this->journalStagePanel === 'new') {
+            $this->publishJournalEditorPreview();
+        }
     }
 
     private function persistJournalStage(): void
@@ -160,9 +171,7 @@ trait JournalWorkspaceStage
         }
 
         if ($entry instanceof BlogPost) {
-            $form['stage_excerpt_enabled'] = filled($form['excerpt'] ?? null);
-            $form['stage_text_enabled'] = filled($form['body'] ?? null);
-            $form['stage_gallery_enabled'] = count($form['gallery_images'] ?? []) > 0;
+            unset($form['image_viewer_enabled'], $form['video_controls_enabled'], $form['override_defaults_enabled']);
         }
 
         return $form;
@@ -187,8 +196,26 @@ trait JournalWorkspaceStage
         }
     }
 
+    /** A clean Selected form follows saved content; dirty drafts retain their conflict baseline. */
+    private function refreshCleanJournalSelectedDraft(): void
+    {
+        $id = $this->selectedJournalEntryId;
+        if ($id === null || ! in_array($id, $this->journalStageSelectedIds(), true)) {
+            return;
+        }
+        $this->rememberSelectedJournalEdit(false);
+        if ($this->selectedJournalEdits[$id]['dirty'] ?? false) {
+            return;
+        }
+        $this->loadSelectedJournalEntry($id);
+        if (($this->journalEditorPreviewSnapshot()['entry_id'] ?? null) === $id) {
+            // The caller refreshes the viewed page once after the snapshot is updated.
+            $this->publishJournalEditorPreview(focus: false, dispatchRefresh: false, panel: 'selected');
+        }
+    }
+
     /** Selecting more rows never reloads the editor or iframe for the first row. */
-    private function onJournalStageSelectionChanged(bool $activateSelected = true): void
+    private function onJournalStageSelectionChanged(bool $activateSelected = true, bool $focusPreview = true): void
     {
         $ids = $this->journalStageSelectedIds();
         $active = $this->selectedJournalEntryId;
@@ -211,8 +238,12 @@ trait JournalWorkspaceStage
         }
         $this->journalStagePanel = $nextPanel;
         $this->persistJournalStage();
-        if ($nextPanel !== 'settings') {
-            $this->publishJournalEditorPreview();
+        if ($nextPanel === 'selected') {
+            $this->publishJournalEditorPreview(focus: $focusPreview);
+        } elseif ($active !== null && $active !== $next
+            && ($this->journalEditorPreviewSnapshot()['entry_id'] ?? null) === $active) {
+            // Deselecting the last entry must not activate the untouched New draft.
+            $this->publishJournalEditorPreview(focus: $focusPreview, clear: true);
         }
     }
 
@@ -240,7 +271,7 @@ trait JournalWorkspaceStage
         // Settings does not alter the edited entry and therefore must not
         // reload or resize the Public iframe.
         if ($panel !== 'settings') {
-            $this->publishJournalEditorPreview();
+            $this->publishJournalEditorPreview(forceFocus: true);
         }
 
         // All Stage panes are retained; only a newly mounted Selected form
@@ -293,16 +324,7 @@ trait JournalWorkspaceStage
      */
     private function blogStagePayload(array $form): array
     {
-        foreach ([
-            'stage_excerpt_enabled' => 'excerpt',
-            'stage_text_enabled' => 'body',
-            'stage_gallery_enabled' => 'gallery_images',
-        ] as $switch => $field) {
-            if (! (bool) ($form[$switch] ?? false)) {
-                $form[$field] = $field === 'gallery_images' ? [] : null;
-            }
-            unset($form[$switch]);
-        }
+        unset($form['image_viewer_enabled'], $form['video_controls_enabled'], $form['override_defaults_enabled']);
 
         return $form;
     }
@@ -328,14 +350,39 @@ trait JournalWorkspaceStage
             ? $this->blogStagePayload($form) : $form;
     }
 
-    /** Reuse the protected Public renderer for both new and selected edits. */
-    private function publishJournalEditorPreview(): void
+    private function journalEditorPreviewSnapshot(): ?array
     {
+        $snapshot = session()->get('journal.stage.preview.'.$this->getId());
+
+        return is_array($snapshot) ? $snapshot : null;
+    }
+
+    private function journalPreviewSnapshotAvailable(array $snapshot): bool
+    {
+        $id = $snapshot['entry_id'] ?? null;
+        if ($id === null) {
+            return true;
+        }
+
+        $model = $this->journalTemplate() === JournalTemplate::Blog ? new BlogPost : new Exhibition;
+
+        return $model->newQuery()->where('site_section_id', $this->sectionId)->whereKey($id)->exists();
+    }
+
+    /** The private snapshot is the editor preview target, independent of the visible tab. */
+    private function publishJournalEditorPreview(
+        bool $focus = true,
+        bool $clear = false,
+        bool $forceFocus = false,
+        bool $dispatchRefresh = true,
+        ?string $panel = null,
+    ): void {
+        $panel ??= $this->journalStagePanel;
         $form = null;
         $id = null;
-        if ($this->journalStagePanel === 'new') {
+        if (! $clear && $panel === 'new') {
             $form = $this->journalStagePayload($this->journalNewForm);
-        } elseif ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null) {
+        } elseif (! $clear && $panel === 'selected' && $this->selectedJournalEntryId !== null) {
             $id = $this->selectedJournalEntryId;
             $form = $this->journalStagePayload($this->journalSelectedForm);
         }
@@ -346,7 +393,23 @@ trait JournalWorkspaceStage
             'entry_id' => $id,
             'form' => $form,
         ] : null;
-        if (session()->get($key) === $next) {
+        $previous = $this->journalEditorPreviewSnapshot();
+        $canFocus = $focus && $this->journalPreviewAutoFocus;
+        if (! $canFocus && $previous !== null
+            && ($next === null || ($previous['entry_id'] ?? null) !== ($next['entry_id'] ?? null))) {
+            if ($this->journalPreviewSnapshotAvailable($previous)) {
+                return;
+            }
+            $next = null;
+        } elseif (! $canFocus && $previous === null && $this->journalPreviewUrl !== null) {
+            return;
+        }
+
+        if ($previous === $next) {
+            if ($forceFocus && $canFocus) {
+                $this->focusJournalPreview();
+            }
+
             return;
         }
         if ($next === null) {
@@ -354,16 +417,17 @@ trait JournalWorkspaceStage
         } else {
             session()->put($key, $next);
         }
-        if ($this->journalPreviewAutoFocus) {
-            $this->refreshJournalPreview();
+
+        if (! $dispatchRefresh) {
+            return;
+        }
+        if ($canFocus) {
+            $this->focusJournalPreview();
+        } elseif ($next !== null) {
+            $this->dispatch('admin-live-preview-updated', onlyIfViewing: $this->journalEditorPreviewUrl());
         } else {
-            $url = route('preview.journal.staged-entry', ['section' => $this->sectionId, 'token' => $this->getId()]);
-            if ($next !== null) {
-                $this->dispatch('admin-live-preview-updated', onlyIfViewing: $url);
-            } else {
-                $this->dispatch('admin-live-preview-updated',
-                    onlyIfViewing: $url, url: $this->journalPreviewUrl ?? route('preview.home'));
-            }
+            $this->dispatch('admin-live-preview-updated',
+                onlyIfViewing: $this->journalEditorPreviewUrl(), url: $this->journalIndexPreviewUrl());
         }
     }
 
@@ -379,17 +443,7 @@ trait JournalWorkspaceStage
         $this->rememberNewJournalEntry(false);
         try {
             $data = [...$this->journalStagePayload($this->journalNewForm, validate: true), 'site_section_id' => $this->sectionId];
-            DB::transaction(function () use ($data): void {
-                if ($this->journalTemplate() === JournalTemplate::Blog) {
-                    $service = app(BlogEditorialService::class);
-                    $entry = $service->createDraft($data);
-                    $service->publish($entry);
-                } else {
-                    $service = app(ExhibitionEditorialService::class);
-                    $entry = $service->createDraft($data);
-                    $service->publish($entry);
-                }
-            });
+            $this->createJournalEntry($data);
         } catch (ValidationException $exception) {
             $this->notifyValidationFailure('Journal entry was not submitted', $exception);
 
@@ -400,7 +454,8 @@ trait JournalWorkspaceStage
         $this->rememberNewJournalEntry(false);
         $this->persistJournalStage();
         $this->reloadEntries();
-        $this->publishJournalEditorPreview();
+        $this->publishJournalEditorPreview(focus: false, dispatchRefresh: false);
+        $this->refreshJournalPreview();
         app(AdminNotifier::class)->notification(title: 'Journal entry submitted', status: 'success');
     }
 
@@ -490,7 +545,6 @@ trait JournalWorkspaceStage
         } catch (ValidationException $exception) {
             $this->selectedJournalEntryId = $failedId;
             $this->journalSelectedForm->fill($this->selectedJournalEdits[$failedId]['form']);
-            $this->publishJournalEditorPreview();
             $this->notifyValidationFailure('Selected Journal changes were not submitted', $exception);
 
             return;
@@ -503,7 +557,8 @@ trait JournalWorkspaceStage
             $this->loadSelectedJournalEntry($active);
         }
         $this->reloadEntries();
-        $this->publishJournalEditorPreview();
+        $this->publishJournalEditorPreview(focus: false, dispatchRefresh: false);
+        $this->refreshJournalPreview();
         app(AdminNotifier::class)->notification(
             title: count($edits) === 1 ? 'Journal entry saved' : count($edits).' Journal entries saved',
             status: 'success',

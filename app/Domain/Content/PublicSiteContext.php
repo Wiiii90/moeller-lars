@@ -15,7 +15,7 @@ final class PublicSiteContext
         private readonly SitePreviewContext $preview,
     ) {}
 
-    /** @return array{navigationItems:list<array<string,mixed>>,faviconVariant:?MediaVariant,isPreview:bool,homeUrl:string,publicFrameStyle:string,publicBackgroundCss:?string,publicMenuBackgroundCss:?string,publicContentBackgroundCss:?string,publicLayoutCss:array{shell:string,art:string,padding:string},publicHeaderVisible:bool,publicHeaderText:string,publicMenuAlignment:string,publicHeaderAlignment:string,publicHeaderMobileAlignment:string,publicHeaderPosition:string,publicHeaderCaps:string,publicHeaderColor:?string,publicHeaderGradientCss:?string,publicHeaderSize:string,publicHeaderMinSize:string,publicHeaderDivider:string,publicHeaderDividerColor:?string,publicHeaderDividerGradientCss:?string,publicHeaderAutoScale:bool,publicPageTransparent:bool} */
+    /** @return array{navigationVisible:bool,navigationFullWidth:bool,pageFullWidth:bool,footerSettings:?PublicContentSetting,navigationItems:list<array<string,mixed>>,faviconVariant:?MediaVariant,isPreview:bool,homeUrl:string,publicFrameStyle:string,publicBackgroundCss:?string,publicMenuBackgroundCss:?string,publicContentBackgroundCss:?string,publicLayoutCss:array{shell:string,art:string,padding:string,paddingRatio:string},publicScrollbarCss:array{width:string,color:string,variant:string,thumb:string,track:string,arrows:bool},publicHeaderVisible:bool,publicHeaderText:string,publicMenuAlignment:string,publicHeaderAlignment:string,publicHeaderMobileAlignment:string,publicHeaderPosition:string,publicHeaderCaps:string,publicHeaderColor:?string,publicHeaderGradientCss:?string,publicHeaderSize:string,publicHeaderMinSize:string,publicHeaderDivider:string,publicHeaderDividerColor:?string,publicHeaderDividerGradientCss:?string,publicHeaderAutoScale:bool,publicPageTransparent:bool} */
     public function layoutData(): array
     {
         $settings = PublicContentSetting::general();
@@ -27,7 +27,13 @@ final class PublicSiteContext
         }
 
         return [
-            'navigationItems' => $this->navigation->items()->values()->all(),
+            'navigationVisible' => $settings->navigation_visible ?? true,
+            'navigationFullWidth' => $settings->navigation_width === 'full',
+            'pageFullWidth' => $settings->page_width === 'full',
+            'footerSettings' => $settings->footer_enabled ? $settings : null,
+            'navigationItems' => ($settings->navigation_visible ?? true)
+                ? $this->navigation->items()->values()->all()
+                : [],
             'faviconVariant' => $faviconVariant,
             'isPreview' => $this->preview->active(),
             'homeUrl' => $this->preview->homeUrl(),
@@ -36,6 +42,7 @@ final class PublicSiteContext
             'publicMenuBackgroundCss' => PublicAppearance::surfaceCss($settings, 'menu_background'),
             'publicContentBackgroundCss' => PublicAppearance::surfaceCss($settings, 'page_background'),
             'publicLayoutCss' => PublicAppearance::layoutCss($settings),
+            'publicScrollbarCss' => PublicAppearance::scrollbarCss($settings),
             'publicHeaderVisible' => $settings->getAttribute('header_name_visible') === null ? true : (bool) $settings->getAttribute('header_name_visible'),
             'publicHeaderText' => PublicAppearance::headerText($settings->getAttribute('header_name_text')),
             'publicMenuAlignment' => PublicAppearance::menuAlignment($settings->getAttribute('menu_alignment')),

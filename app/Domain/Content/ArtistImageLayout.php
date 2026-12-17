@@ -78,20 +78,28 @@ final class ArtistImageLayout extends Extension
             }
             $caption = mb_substr($caption, 0, 500);
 
-            $class = 'rich-text__image rich-text__image--'.$placement;
-
-            // Reserve the validated thumbnail's real intrinsic width before
-            // decode; a long caption may never enlarge an unloaded image.
             $image = $rendered[0];
+            // Filament's native resizer persists a pixel width. Use the
+            // sanitized rendered attribute, not a second size or media copy.
+            $authoredWidth = preg_match('/\swidth="([0-9]{1,6}(?:\.[0-9]{1,4})?)(?:px)?"/i', $image, $size) === 1
+                ? (int) round((float) $size[1])
+                : 0;
+            $class = 'rich-text__image rich-text__image--'.$placement
+                .($authoredWidth > 0 ? ' rich-text__image--sized' : '');
+
+            // The thumbnail supplies its intrinsic aspect ratio, not the
+            // author's display width. CSS constrains that width to the page.
             if (($metadata['width'] ?? 0) > 0 && $metadata['height'] > 0) {
+                $width = $authoredWidth > 0 ? $authoredWidth : $metadata['width'];
+                $height = max(1, (int) round($width * $metadata['height'] / $metadata['width']));
                 // Match complete attributes, never text inside an ALT or URL.
                 $image = preg_replace_callback(
                     '/\s+([^\s=\/>]+)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+))?/',
-                    static fn (array $attribute): string => in_array(strtolower($attribute[1]), ['width', 'height'], true)
+                    static fn (array $attribute): string => in_array(strtolower($attribute[1]), ['width', 'height', 'style'], true)
                         ? '' : $attribute[0],
                     $image,
                 ) ?? $image;
-                $image = preg_replace('/\s*\/?>$/', ' width="'.$metadata['width'].'" height="'.$metadata['height'].'">', $image) ?? $image;
+                $image = preg_replace('/\s*\/?>$/', ' width="'.$width.'" height="'.$height.'">', $image) ?? $image;
             }
 
             return '<span class="'.$class.'" role="figure">'.$image.

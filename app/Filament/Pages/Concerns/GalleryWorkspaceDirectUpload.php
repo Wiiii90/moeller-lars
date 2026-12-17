@@ -2,12 +2,8 @@
 
 namespace App\Filament\Pages\Concerns;
 
-use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminMediaUploadFeedback;
 use App\Domain\Admin\AdminNotifier;
-use App\Domain\Artwork\ArtworkDraftService;
-use App\Domain\Artwork\ArtworkPrimaryMediaService;
-use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaDeletionOptions;
@@ -297,9 +293,6 @@ trait GalleryWorkspaceDirectUpload
         $this->selectedStagedMediaAssetId = null;
         $this->stagedArtworkData = [];
         $this->galleryStagePanel = 'upload';
-        if ($this->galleryStagePreview === 'staged') {
-            $this->forgetStagedArtworkPreview();
-        }
         $this->syncGalleryPreviewFocus();
     }
 
@@ -371,37 +364,10 @@ trait GalleryWorkspaceDirectUpload
             ]);
         }
 
-        if (blank($asset->getAttribute('alt_text'))) {
-            // A previously uploaded file may predate automatic Storage ALT
-            // defaults. Use the same canonical metadata writer as Storage;
-            // do not invent an Artwork-specific alternate description.
-            $asset = app(MediaAssetEditorialService::class)->updateMetadata($asset, [
-                'alt_text' => MediaAssetEditorialService::defaultAltTextFromFilename(
-                    (string) $asset->getAttribute('original_filename'),
-                ),
-            ]);
-        }
-
-        // The queue filename remains the default for an untouched or blank
-        // title; the draft service owns a collision-safe public slug.
         $data['title'] = trim((string) ($data['title'] ?? '')) ?: (string) $row['title'];
-        $explicit = (bool) ($data['position_explicit'] ?? false);
-        $payload = $this->normalizeArtworkFormData($data);
-        // The canonical draft service owns collision-safe slug generation.
-        // Old queue snapshots must never inject fields retired from Stage.
-        unset($payload['slug'], $payload['description']);
-        if (! $explicit) {
-            unset($payload['position']);
-        }
-        unset($payload['position_explicit']);
+        unset($data['slug'], $data['description']);
 
-        $artwork = app(ArtworkDraftService::class)->create($payload, $assetId);
-        $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
-
-        return app(ArtworkPublicationService::class)->publishSubmittedIfReady(
-            $artwork,
-            app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
-        );
+        return $this->submitGalleryArtwork($data, $asset);
     }
 
     public function createSelectedStagedArtwork(): void
@@ -662,7 +628,6 @@ trait GalleryWorkspaceDirectUpload
         $this->refreshWorkspaceAfterMutation();
         if ($this->pendingBatchArtworkMedia === []) {
             $this->galleryStagePanel = 'upload';
-            $this->forgetStagedArtworkPreview();
             $this->syncGalleryPreviewFocus();
         } else {
             $nextIndex = min($selectedIndex, count($this->pendingBatchArtworkMedia) - 1);

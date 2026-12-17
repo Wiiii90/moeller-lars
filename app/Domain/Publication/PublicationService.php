@@ -3,7 +3,9 @@
 namespace App\Domain\Publication;
 
 use App\Domain\Admin\AdminMutationSnapshotBuffer;
+use App\Domain\Content\PublicLegalContent;
 use App\Models\PublicationCheckpoint;
+use App\Models\PublicContentSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -184,7 +186,7 @@ final class PublicationService
 
         try {
             $this->schemaGuard->assertParity();
-            $this->rightsSelections->assertWorkingReady();
+            $this->assertWorkingReady();
         } catch (Throwable $exception) {
             return [
                 'status' => 'blocked',
@@ -198,6 +200,23 @@ final class PublicationService
             'label' => 'Ready to publish',
             'blockers' => [],
         ];
+    }
+
+    private function assertWorkingReady(): void
+    {
+        $this->rightsSelections->assertWorkingReady();
+
+        // Use the current row rather than the request's earlier cached settings.
+        $settings = PublicContentSetting::forScope(PublicContentSetting::SCOPE_GENERAL);
+        if (! $settings->legal_page_enabled || PublicLegalContent::pageIsPublished($settings)) {
+            return;
+        }
+
+        $message = PublicLegalContent::pageFields($settings) === []
+            ? __('Select at least one section in General → Settings → Legal page, or turn the Legal page off before committing.')
+            : __('Complete all four English Legal texts in General, or turn the Legal page off before committing.');
+
+        throw ValidationException::withMessages(['legal_page_enabled' => $message]);
     }
 
     public function commit(User $actor, ?string $message = null): ?PublicationCheckpoint
@@ -234,9 +253,8 @@ final class PublicationService
                 return null;
             }
 
-            // The UI preflight alone is not authoritative. Validate the
-            // selected file rights again under the existing commit lock.
-            $this->rightsSelections->assertWorkingReady();
+            // Recheck readiness under the commit lock; the UI preflight is advisory.
+            $this->assertWorkingReady();
 
             /** @var PublicationCheckpoint|null $parent */
             $parent = PublicationCheckpoint::query()

@@ -22,13 +22,14 @@ final class AnalyticsWorldMap
             return [];
         }
 
-        $positiveVisits = array_values(array_filter(
-            array_map(
-                static fn (array $row): ?float => is_numeric($row['nb_visits'] ?? null) ? (float) $row['nb_visits'] : null,
-                $countryRows,
-            ),
-            static fn (?float $value): bool => $value !== null && $value > 0,
-        ));
+        $positiveVisits = [];
+        foreach ($countryRows as $row) {
+            $label = trim((string) ($row['label'] ?? ''));
+            $visits = is_numeric($row['nb_visits'] ?? null) ? (float) $row['nb_visits'] : null;
+            if (is_array($centroids[$label] ?? null) && $visits !== null && $visits > 0) {
+                $positiveVisits[] = $visits;
+            }
+        }
         $countryMax = $positiveVisits === [] ? 1.0 : max($positiveVisits);
         $points = [];
 
@@ -49,9 +50,12 @@ final class AnalyticsWorldMap
                 'visits' => (int) round($visits),
                 'x' => round((($longitude + 180.0) / 360.0) * self::WIDTH, 2),
                 'y' => round(((90.0 - $latitude) / 180.0) * self::HEIGHT, 2),
-                'radius' => round(14.0 + (10.0 * sqrt($visits / $countryMax)), 2),
+                'radius' => round(sqrt(16.0 + (784.0 - 16.0) * ($visits / $countryMax)), 2),
             ];
         }
+
+        // Render larger markers first so a smaller overlapping country remains selectable.
+        usort($points, static fn (array $a, array $b): int => $b['visits'] <=> $a['visits']);
 
         return $points;
     }

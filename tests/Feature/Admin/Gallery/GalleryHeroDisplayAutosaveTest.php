@@ -138,3 +138,10 @@ it('rolls back Hero autosave when its audit fails and permits a successful retry
     expect(app(GalleryHeroConfigurationService::class)->configuration($settings->fresh())['show_gallery_link'])->toBeTrue()
         ->and(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
 });
+
+it('refreshes the viewed Hero page without redirecting to its original preview URL', function (): void {
+    Livewire::test(GalleryHeroWorkspace::class, ['section' => $this->hero->id])
+        ->mountAction('settings')
+        ->set('mountedActions.0.data.show_details', false)
+        ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
+});

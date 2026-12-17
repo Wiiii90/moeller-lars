@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Contact\ContactDeliveryReadiness;
+use App\Domain\Content\PublicLegalContent;
+use App\Domain\Content\PublicSiteChrome;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Publication\CommittedRead;
 use App\Mail\WebsiteContactMessage;
@@ -17,8 +19,6 @@ use Throwable;
 
 class PublicContactController extends Controller
 {
-    private const RECEIVED_MESSAGE = 'Your message was received.';
-
     public function __construct(
         private readonly ContactDeliveryReadiness $deliveryReadiness,
         private readonly CommittedRead $committedRead,
@@ -26,16 +26,21 @@ class PublicContactController extends Controller
 
     public function submit(Request $request): RedirectResponse
     {
-        $deliveryContext = $this->committedRead->run(function (): array {
-            if (! $this->publishedContactFormExists()) {
+        $deliveryContext = $this->committedRead->run(function () use ($request): array {
+            $generalSettings = PublicContentSetting::general();
+            if (! PublicSiteChrome::footerHasContact($generalSettings) && ! $this->publishedContactFormExists()) {
                 return ['form_exists' => false];
             }
 
-            $generalSettings = PublicContentSetting::general();
             $delivery = $this->deliveryReadiness->snapshot($generalSettings);
+            $candidateLocale = $request->input('footer_locale');
 
             return [
                 'form_exists' => true,
+                'locale' => is_string($candidateLocale) && isset(PublicLegalContent::LOCALES[$candidateLocale])
+                    && PublicSiteChrome::footerHasContact($generalSettings) && PublicSiteChrome::footerHasLegal($generalSettings)
+                    ? PublicLegalContent::resolvePageLocale(PublicLegalContent::pageLocales($generalSettings), $candidateLocale)
+                    : PublicLegalContent::DEFAULT_LOCALE,
                 'recipient' => $this->deliveryReadiness->resolveRecipient($generalSettings),
                 'sender_address' => $this->deliveryReadiness->senderAddress(),
                 'sender_name' => $this->deliveryReadiness->senderName(),
@@ -45,15 +50,25 @@ class PublicContactController extends Controller
 
         abort_unless($deliveryContext['form_exists'], 404);
 
+        $locale = $deliveryContext['locale'];
+        $messages = $locale === PublicLegalContent::DEFAULT_LOCALE ? [] : [
+            'required' => PublicLegalContent::label('required', $locale),
+            'email' => PublicLegalContent::label('invalid_email', $locale),
+            'max' => PublicLegalContent::label('too_long', $locale),
+            'string' => PublicLegalContent::label('invalid', $locale),
+        ];
+        $received = PublicLegalContent::label('received', $locale);
+
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:160'],
+            'name' => ['nullable', 'string', 'max:160'],
             'email' => ['required', 'string', 'email:rfc', 'max:320'],
             'message' => ['required', 'string', 'max:5000'],
             'company' => ['nullable', 'string', 'max:0'],
-        ]);
+        ], $messages);
 
+        $name = $data['name'] ?? '';
         $contactMessage = ContactMessage::query()->create([
-            'sender_name' => $data['name'],
+            'sender_name' => $name,
             'sender_email' => $data['email'],
             'message' => $data['message'],
             'mail_delivery_status' => ContactMessage::DELIVERY_PENDING,
@@ -67,12 +82,12 @@ class PublicContactController extends Controller
         if (! is_string($recipient) || ! is_string($senderAddress) || ! $mailerReady) {
             $contactMessage->markMailUnavailable();
 
-            return back()->with('contact_success', self::RECEIVED_MESSAGE);
+            return back()->with(['contact_success' => $received, 'contact_success_locale' => $locale]);
         }
 
         try {
             Mail::to($recipient)->send(new WebsiteContactMessage(
-                visitorName: $data['name'],
+                visitorName: $name,
                 visitorEmail: $data['email'],
                 messageBody: $data['message'],
                 senderAddress: $senderAddress,
@@ -87,7 +102,7 @@ class PublicContactController extends Controller
             ]);
         }
 
-        return back()->with('contact_success', self::RECEIVED_MESSAGE);
+        return back()->with(['contact_success' => $received, 'contact_success_locale' => $locale]);
     }
 
     private function publishedContactFormExists(): bool

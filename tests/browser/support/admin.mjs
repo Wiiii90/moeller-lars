@@ -128,8 +128,13 @@ export async function observeAdminNotifications(page) {
 export async function expectGalleryGridMode(page, grid) {
   const option = page.getByRole('group', { name: 'Artwork view', exact: true })
     .getByRole('button', { name: 'Grid', exact: true });
-  await expect(option, 'Gallery Grid preference must survive a completed update and reload')
-    .toHaveAttribute('aria-pressed', 'true');
+  const picker = page.getByRole('combobox', { name: 'Artwork view', exact: true });
+  if (await picker.isVisible()) {
+    await expect(picker, 'Gallery Grid preference must survive reload').toHaveValue('grid');
+  } else {
+    await expect(option, 'Gallery Grid preference must survive a completed update and reload')
+      .toHaveAttribute('aria-pressed', 'true');
+  }
   await expect(page.locator('.gallery-workspace__result-surface')).toHaveAttribute('data-admin-view-mode', 'grid');
   await expect(grid).toBeVisible();
 }
@@ -150,10 +155,13 @@ export async function selectGalleryGrid(page, grid) {
   }), { message: 'Gallery view switch must have its live Alpine/Livewire owner' }).toBe(true);
   const option = page.getByRole('group', { name: 'Artwork view', exact: true })
     .getByRole('button', { name: 'Grid', exact: true });
-  if (await option.getAttribute('aria-pressed') !== 'true') {
+  const picker = page.getByRole('combobox', { name: 'Artwork view', exact: true });
+  const compact = await picker.isVisible();
+  const selected = compact ? (await picker.inputValue()) === 'grid' : (await option.getAttribute('aria-pressed')) === 'true';
+  if (!selected) {
     const [response] = await Promise.all([
       page.waitForResponse(result => updatesLivewireField(result.request(), 'viewMode')),
-      option.click(),
+      compact ? picker.selectOption('grid') : option.click(),
     ]);
     expect(response.ok()).toBe(true);
     expect(await response.finished()).toBeNull();

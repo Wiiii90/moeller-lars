@@ -2,6 +2,10 @@
 
 namespace App\Domain\Analytics;
 
+use App\Models\BlogPost;
+use App\Models\Exhibition;
+use App\Models\SiteSection;
+
 final class ArtistReportingService
 {
     public function __construct(
@@ -50,7 +54,7 @@ final class ArtistReportingService
      * @param  list<string>  $artworkAnalyticsKeys
      * @return array<string, mixed>
      */
-    public function gallery(string $publicPath, array $artworkAnalyticsKeys, string $range = '30d'): array
+    public function gallery(string $publicPath, array $artworkAnalyticsKeys, string $range = '30d', ?int $sectionId = null): array
     {
         $report = $this->matomo->report($range);
         $keys = array_values(array_unique(array_filter(
@@ -77,6 +81,8 @@ final class ArtistReportingService
             ...$this->base($report),
             'page' => $this->pageMetrics($report, $publicPath),
             'artworks' => $attention,
+            'gallery_views' => $sectionId === null ? $this->unavailableMetric() : $this->namedEventMetric($report, 'gallery_view', ['gallery:'.$sectionId]),
+            'hero_navigation' => $sectionId === null ? $this->unavailableMetric() : $this->namedEventMetric($report, 'gallery_hero_navigation', ['gallery:'.$sectionId]),
             'artwork_interactions' => $interactions === null
                 ? $this->unavailableMetric()
                 : $this->availableMetric((float) $interactions),
@@ -109,30 +115,96 @@ final class ArtistReportingService
      *
      * @return array<string, mixed>
      */
-    public function blog(?string $publicPostPath = null, string $range = '30d'): array
+    public function blog(?string $publicPostPath = null, string $range = '30d', ?array $entryIds = null): array
     {
         $report = $this->matomo->report($range);
 
         return [
             ...$this->base($report),
             'post' => $publicPostPath === null ? null : $this->pageMetrics($report, $publicPostPath),
-            'reads' => $this->eventMetric($report, 'blog_view'),
+            'reads' => $entryIds === null ? $this->eventMetric($report, 'blog_view')
+                : $this->namedEventMetric($report, 'blog_view', array_map(static fn (int $id): string => 'blog:'.$id, $entryIds)),
             'top_posts' => $this->contentDataset($report, '/blog/'),
         ];
     }
 
     /** @return array<string, mixed> */
-    public function exhibitions(string $range = '30d'): array
+    public function exhibitions(string $range = '30d', string $publicPath = '/exhibitions', ?array $entryIds = null): array
     {
         $report = $this->matomo->report($range);
+        $keys = $entryIds === null ? null : array_map(static fn (int $id): string => 'exhibition:'.$id, $entryIds);
+        $metric = fn (string $action): array => $keys === null
+            ? $this->eventMetric($report, $action)
+            : $this->namedEventMetric($report, $action, $keys);
 
         return [
             ...$this->base($report),
-            'page' => $this->pageMetrics($report, '/exhibitions'),
-            'views' => $this->eventMetric($report, 'exhibition_view'),
-            'external_clicks' => $this->eventMetric($report, 'exhibition_external_click'),
-            'directions_clicks' => $this->eventMetric($report, 'exhibition_directions_click'),
+            'page' => $this->pageMetrics($report, $publicPath),
+            'views' => $metric('exhibition_view'),
+            'opens' => $metric('exhibition_open'),
+            'external_clicks' => $metric('exhibition_external_click'),
+            'directions_clicks' => $metric('exhibition_directions_click'),
         ];
+    }
+
+    /** @param array<string, mixed> $report
+     * @return list<array<string, mixed>>
+     */
+    public function contentInteractions(array $report): array
+    {
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable('content_events')) {
+            return [];
+        }
+
+        $rows = [];
+        $ids = ['gallery' => [], 'exhibition' => [], 'blog' => []];
+        foreach ($report['content_events'] ?? [] as $row) {
+            $key = $row['analytics_key'] ?? null;
+            if (! is_string($key) || preg_match('/^(gallery|exhibition|blog):([1-9][0-9]*)$/D', $key, $matches) !== 1
+                || ! is_string($row['action'] ?? null) || ! str_starts_with($row['action'], $matches[1].'_')) {
+                continue;
+            }
+
+            $ids[$matches[1]][(int) $matches[2]] = (int) $matches[2];
+            $rows[] = [...$row, 'kind' => $matches[1], 'id' => (int) $matches[2]];
+        }
+
+        $titles = [
+            'gallery' => $ids['gallery'] === [] ? collect() : SiteSection::query()->whereKey(array_values($ids['gallery']))->pluck('title', 'id'),
+            'exhibition' => $ids['exhibition'] === [] ? collect() : Exhibition::query()->whereKey(array_values($ids['exhibition']))->pluck('title', 'id'),
+            'blog' => $ids['blog'] === [] ? collect() : BlogPost::query()->whereKey(array_values($ids['blog']))->pluck('title', 'id'),
+        ];
+        foreach ($rows as &$row) {
+            $row['title'] = (string) ($titles[$row['kind']]->get($row['id']) ?? ucfirst($row['kind']).' #'.$row['id']);
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /** @param array<string, mixed> $report
+     * @param  list<string>  $keys
+     * @return array{state:string,value:float|null}
+     */
+    private function namedEventMetric(array $report, string $action, array $keys): array
+    {
+        if (! AnalyticsReportAvailability::fromReport($report)->isAvailable('content_events')) {
+            return $this->unavailableMetric();
+        }
+
+        $allowed = array_fill_keys($keys, true);
+        $count = 0.0;
+        foreach ($report['content_events'] ?? [] as $row) {
+            if (($row['action'] ?? null) !== $action || ! isset($allowed[$row['analytics_key'] ?? ''])) {
+                continue;
+            }
+            if (! is_numeric($row['nb_events'] ?? null)) {
+                return $this->unavailableMetric();
+            }
+            $count += (float) $row['nb_events'];
+        }
+
+        return $this->availableMetric($count);
     }
 
     /** @return array<string, mixed> */
@@ -144,7 +216,6 @@ final class ArtistReportingService
             ...$this->base($report),
             'messages' => $this->eventMetric($report, 'contact_submit_success'),
             'email_clicks' => $this->eventMetric($report, 'email_click'),
-            'instagram_clicks' => $this->eventMetric($report, 'instagram_click'),
         ];
     }
 
@@ -248,7 +319,9 @@ final class ArtistReportingService
             ];
         }
 
-        return ['visits' => $this->availableMetric(0.0), 'views' => $this->availableMetric(0.0)];
+        // An archived action table can be truncated by Matomo; an
+        // absent path is not a proven zero for that individual page.
+        return ['visits' => $this->unavailableMetric(), 'views' => $this->unavailableMetric()];
     }
 
     /**

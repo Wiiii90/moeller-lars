@@ -1,7 +1,7 @@
 <x-admin.stage-switcher
     storage-key="admin-general.appearance"
     default-pane="global"
-    :panes="['global' => 'Global', 'title' => 'Title', 'menu' => 'Menu', 'page' => 'Page']"
+    :panes="['global' => 'Global', 'header' => 'Header', 'page' => 'Page', 'footer' => 'Footer']"
     aria-label="Appearance"
     external-state="appearanceTab"
     :remembered-state="['previewDevice' => ['desktop', 'mobile']]"

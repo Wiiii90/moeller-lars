@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Analytics\BrowserInteractionConsent;
+use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Domain\Analytics\MatomoConfiguration;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,12 +15,15 @@ final class SecurityHeaders
 
     public const MATOMO_TRACKING_ATTRIBUTE = 'public_matomo_tracking';
 
+    public const MATOMO_PREFERENCE_ATTRIBUTE = 'public_matomo_preference';
+
     public function __construct(private readonly MatomoConfiguration $matomo) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $pulsePath = trim((string) config('pulse.path', 'pulse'), '/');
         $isAdminRequest = $request->is('admin', 'admin/*');
+        $isAuthenticationRequest = $request->is('admin/login', 'admin/password-reset/*');
         $isPulseRequest = $pulsePath !== '' && $request->is($pulsePath, $pulsePath.'/*');
         $isPublicRequest = $isAdminRequest === false && $isPulseRequest === false;
         $isArtistPreviewRequest = $request->is('preview', 'preview/*');
@@ -28,7 +33,11 @@ final class SecurityHeaders
         if ($isPublicRequest) {
             $styleNonce = base64_encode(random_bytes(18));
             $request->attributes->set(self::STYLE_NONCE_ATTRIBUTE, $styleNonce);
-            $tracking = $isArtistPreviewRequest ? null : $this->matomo->browserTracking();
+            $eligible = $isArtistPreviewRequest || BrowserVisitorExclusion::enabled($request)
+                ? null
+                : $this->matomo->browserTracking();
+            $tracking = BrowserInteractionConsent::choice($request) === BrowserInteractionConsent::ALLOW ? $eligible : null;
+            $request->attributes->set(self::MATOMO_PREFERENCE_ATTRIBUTE, $eligible !== null);
             $request->attributes->set(self::MATOMO_TRACKING_ATTRIBUTE, $tracking);
         }
 
@@ -39,6 +48,12 @@ final class SecurityHeaders
         $response->headers->set('X-Frame-Options', $isArtistPreviewRequest ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('Referrer-Policy', $tracking !== null ? 'strict-origin' : 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
+        if ($isAuthenticationRequest) {
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
 
         // Public content and media reserve text/data mining rights, independently of CSP.
         if ($isPublicRequest && ! $isArtistPreviewRequest) {

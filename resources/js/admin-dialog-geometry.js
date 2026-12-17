@@ -1,5 +1,5 @@
 const openModalSelector = '.fi-modal.fi-modal-open:not(.fi-modal-click-through)';
-const desktopDrag = window.matchMedia('(min-width: 46.01rem) and (pointer: fine)');
+const dialogMoveViewport = window.matchMedia('(min-width: 46.01rem)');
 const movedDialogs = new Map();
 let activeDrag = null;
 let syncScheduled = false;
@@ -130,9 +130,16 @@ function syncModalGeometry(modal, { resetScroll = false } = {}) {
     frame.setProperty('--admin-dialog-layer-padding-inline', `${inlinePadding}px`);
 
     const header = modalWindow(modal)?.querySelector('.fi-modal-header');
-    if (header && desktopDrag.matches && !header.hasAttribute('tabindex')) {
-        header.tabIndex = 0;
-        header.title = 'Drag to move dialog; Alt + arrow keys to move by keyboard';
+    if (header && dialogMoveViewport.matches) {
+        if (!header.hasAttribute('tabindex')) {
+            header.dataset.adminDialogMoveHandle = '';
+            header.tabIndex = 0;
+            header.title = 'Drag to move dialog; Alt + arrow keys to move by keyboard';
+        }
+    } else if (header?.hasAttribute('data-admin-dialog-move-handle')) {
+        delete header.dataset.adminDialogMoveHandle;
+        header.removeAttribute('tabindex');
+        header.removeAttribute('title');
     }
 
     // Never clamp an untouched dialog at open. Filament may not have painted
@@ -186,7 +193,7 @@ function clamp(value, min, max) {
 }
 
 document.addEventListener('pointerdown', (event) => {
-    if (!desktopDrag.matches || event.button !== 0 || activeDrag
+    if (!dialogMoveViewport.matches || event.pointerType === 'touch' || event.button !== 0 || activeDrag
         || !(event.target instanceof Element)) return;
 
     const header = event.target.closest('.fi-modal-header');
@@ -246,7 +253,7 @@ window.addEventListener('pointercancel', (event) => {
 window.addEventListener('blur', finishDrag);
 
 document.addEventListener('keydown', (event) => {
-    if (!desktopDrag.matches || !event.altKey
+    if (!dialogMoveViewport.matches || !event.altKey
         || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
         || !(event.target instanceof Element)
         || !event.target.classList.contains('fi-modal-header')) return;

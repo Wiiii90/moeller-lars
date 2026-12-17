@@ -46,7 +46,14 @@ Do not trigger verification merely to inspect a CSS/Blade/editorial-workspace it
 
 ## Accepted candidate promotion to `main`
 
-When an exact integrated `dev` candidate has browser/product acceptance and the owner authorizes promotion:
+For ordinary releases the source is accepted `dev`; for v0.4.1 it is the
+separately approved, frozen `hotfix/v0.4.1` candidate based on released v0.4.0.
+The following gates apply only after browser/product acceptance and explicit
+promotion approval. For the hotfix, substitute the accepted maintenance head
+where these steps refer to the Dev source, exclude branch-local preview locks
+and coordination from the release export, and reconcile accepted changes back
+into `dev` separately. Do not copy Validation data over established Production
+as part of an ordinary patch upgrade.
 
 1. Finish durable documentation, curated test/refactor integration and acceptance-issue/release-note reconciliation against the accepted Dev source. The historical v0.4 milestone closeout does not qualify a later candidate.
 2. Build a reviewed **filtered release export on the current protected `main` base** with the accepted application, tests and permanent documentation; do not make worker-bearing Dev history a parent. The shared [branch integration boundary](../../.agents/README.md#branch-integration--prevent-temporary-files-from-escaping) governs exclusions. Preserve target-local policy rather than importing a foreign `AGENTS.md`.
@@ -83,7 +90,7 @@ The [release workflow](../../.github/workflows/release.yml) has these blocking v
 
 1. Set up PHP 8.3 and Node 22. Audit **both locked graphs**, including development/build dependencies, before installation: `composer audit --locked --no-interaction --format=json` and `npm audit --package-lock-only --include=dev --audit-level=info --json`. A failed or unavailable audit is not acceptance.
 2. Install PHP dependencies with the project's hooks, install the exact frontend lock with `npm ci --ignore-scripts --no-audit`, build the canonical Docker `php-base-build` media/PHP base, then `npm run build`.
-3. [Source verifier](../../tests/Support/qualification-source.mjs) records the exact SHA, lock hashes and published Filament asset hashes against prepared vendor bytes; [manifest verifier](../../scripts/check-vite-manifest.mjs) requires the six current Vite entry keys (`resources/css/admin.css`, `resources/js/app.js`, `admin-viz.js`, `admin-password-tools.js`, `artist-rich-image.js`, `artist-rich-spacing.js` under `resources/js/`). It validates nonempty entry files, referenced chunks/assets inside the build root, and the generated Analytics world map; it records their hashes. The obsolete split CSS manifest entries are no longer required.
+3. [Source verifier](../../tests/Support/qualification-source.mjs) records the exact SHA, lock hashes and published Filament asset hashes against prepared vendor bytes; [manifest verifier](../../scripts/check-vite-manifest.mjs) requires the eight current Vite entry keys (`resources/css/admin.css`, `resources/js/app.js`, `admin-viz.js`, `admin-password-tools.js`, `artist-rich-image.js`, `artist-rich-spacing.js`, `artist-rich-social-icon.js`, and `artist-rich-video.js` under `resources/js/`). It validates nonempty entry files, referenced chunks/assets inside the build root, and the generated Analytics world map; it records their hashes. The obsolete split CSS manifest entries are no longer required.
 4. Use the existing `RunPublicationConcurrency.ps1` Linux isolated qualification runner for Unit, Integration (excluding the dedicated concurrency group), Feature and Migration separately. Each uses independently verified disposable PostgreSQL 17 and private runtime paths. Warnings, empty suites, skipped/risky/incomplete tests are blocking. The same runner's Analyse mode performs PHPStan. Pint and JavaScript tests follow.
 5. On `main` only, build the coverage-only PCOV derivative of the canonical PHP/media base and measure PHP line coverage in its own verified cluster using the Linux Coverage suite (excludes dedicated concurrency). Only the coverage process receives a 2 GiB PHP memory limit. Generate the Clover report directly, without Pest's redundant serialized coverage report. Retain the redacted qualification log, JUnit and Clover report when present, including on failure. Report covered/coverable executable statements and percentage, without inventing a threshold.
 6. Recompute the source and frontend evidence and compare byte-for-byte before accepting the verification job.
@@ -172,15 +179,25 @@ Real secrets never belong in Git. See [ADMIN-AUTHENTICATION.md](../admin/authent
 
 ## Matomo
 
-Tracking and Reporting are independent:
+Reporting is independent of browser collection. Keep
+`MATOMO_TRACKING_ENABLED` off until the consent-aware release, privacy
+disclosures and runtime behavior are accepted. When configured, the browser
+tracker requires an explicit, revocable versioned visitor choice; there is
+no consent-bypass flag. Use a distinct `MATOMO_EVENT_SITE_ID` for browser
+interactions, separate from the human and technical log-import sites.
+`MATOMO_REPORTING_ENABLED` can be used without browser tracking and requires
+read-only reporting credentials for the configured sites. See the [analytics
+contract](analytics.md) for configuration, collection and data boundaries.
 
-```text
-MATOMO_TRACKING_ENABLED
-MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED
-MATOMO_REPORTING_ENABLED
-```
-
-Validation may keep tracking disabled while using a restricted read-only Reporting identity. Tracking is disabled unless requested **and** tracking without prior consent is explicitly approved; no consent UI has been accepted. The effective Laravel `runtime:check-config` preflight checks only enabled integrations, without network access or secret values in errors. Reporting failure must not become a dependency for public rendering or ordinary admin editing. See the [analytics contract](analytics.md) for collection, cache and privacy boundaries. The production boot contract is described in [Runtime](../architecture/application-runtime-boundaries.md#matomo-boot-validation-versus-current-feature-flags).
+[The runtime preflight](../../app/Console/Commands/CheckRuntimeConfiguration.php)
+validates enabled configuration without contacting Matomo, exposing secret
+values or treating boot as visitor consent. Disabled integrations do not
+require configuration. Browser tracking, when requested, validates HTTPS
+and a distinct event site; reporting-only runs do not require an event
+site. The v0.4.1 release-image smoke checks invalid enabled configurations
+and a healthy boot with both integrations disabled. Keep actual remote
+reporting, consent behavior and target-runtime verification separate from
+the local configuration check.
 
 ## Administrator provisioning
 
@@ -198,12 +215,12 @@ Password input remains interactive/hidden and is not accepted as a command-line 
 
 **Optional media-rights queue.** Rights preparation is disabled by default. When authorized and enabled, `PrepareMediaRightsImage` and `PrepareMediaRightsBatch` explicitly use the Laravel database connection and `media-rights` queue. Image preparation runs after successful ingest/commit or relevant rights changes; batch preparation is bounded to 20 image IDs per pass. The local Preview helper starts the existing dedicated worker using the same application image and its matching database/private media volume. Its configured retry interval is 240 seconds, beyond the image job's 180-second timeout (three attempts). Do not equate starting the worker with enabling preparation, enabling public delivery or confirming a prepared revision. The [rights contract](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo) owns artifact/Publication semantics. Before any authorized enabled rollout, verify platform worker supervision, isolation, compatible timeout/retry behavior, failed-job recovery and actual queue completion.
 
-**Daily maintenance.** [Console declarations](../../routes/console.php) register two daily tasks with overlap prevention and single-server execution:
+**Daily maintenance.** [Console declarations](../../routes/console.php) own the two cutoff-based maintenance commands. The server platform owns the single persistent daily trigger and serializes their execution:
 
 - `media:uploads:prune` reclaims private upload sessions expired after 48 hours, not canonical media originals.
 - `contact:purge --apply` deletes database Contact messages older than 180 days through `ContactMessageRetentionService`; the manual command without `--apply` only previews eligibility. Mailboxes and off-site backups are separate retention boundaries.
 
-These declarations do not start an application scheduler by themselves. Actual periodic execution depends on the platform invoking Laravel's scheduler; verify it and its lock/cache prerequisites in the authorized target environment. Do not run these destructive maintenance commands against protected data as a Docs or test check. Confirm retention behavior independently for database messages, mail and backups before claiming the privacy policy is operational.
+The platform service must invoke both commands directly and record successful completion only after both exit successfully. **Activate the compatible server-platform daily maintenance contract before deploying this application release.** It is compatible with the previous application image; an older platform that invokes `schedule:run` cannot dispatch these tasks after the application removes the duplicate registrations. For v0.4.1, the compatible platform change is `server-platform@33c7301b7e5b5ce7fa62c7b8ae762cc91881e498` or its reviewed successor. Its presence in a source branch is not deployment evidence. Coordinate rollback in the reverse order, subject to database compatibility. Verify the service journal, persistent calendar timer and success freshness in the authorized target environment. Do not run destructive maintenance commands against protected data as a Docs or test check. Confirm retention behavior independently for database messages, mail and backups before claiming the privacy policy is operational.
 
 ## Validation checks
 

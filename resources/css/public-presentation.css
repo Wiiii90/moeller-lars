@@ -4,20 +4,30 @@
     --public-shell-max: 800px;
     --public-art-max: 650px;
     --public-gutter: clamp(.65rem, 2vw, 1.5rem);
+    /* A classic scrollbar narrows the paintable scrollport, not the
+     * document's reading axis. Use the existing right gutter before
+     * shrinking a rail, and cap it at the real scrollport edge. */
+    --public-rail-start: max(var(--public-gutter), (100dvw - var(--public-shell-max)) / 2);
+    --public-rail-width: min(
+        var(--public-shell-max),
+        100dvw - 2 * var(--public-gutter),
+        100% - var(--public-rail-start)
+    );
     --public-mobile-inset: .65rem;
     --public-content-padding: 75px;
-    /* Resolve the reading inset from the SAME effective shell width for
-     * Menu and Page. A raw 100% changes meaning between grid tracks and
-     * padding and incorrectly uses viewport width for a capped shell.
-     * A length-valued inset avoids that context-dependent percentage. */
+    --public-content-padding-ratio: .09375;
+    /* Scale the configured inset with the actual shell width. Subtracting
+     * the fixed artwork maximum instead collapsed padding long before a
+     * wide reading area needed it. Share one length across Menu and Page,
+     * independent of viewport height, and retain at least 320px of reading
+     * room wherever possible. The mobile minimum still protects the edge. */
+    --public-available-shell: min(var(--public-shell-max), 100dvw - 2 * var(--public-gutter));
     --public-content-inset: max(
         var(--public-mobile-inset),
         min(
             var(--public-content-padding),
-            calc((
-                min(var(--public-shell-max), 100dvw - 2 * var(--public-gutter))
-                - var(--public-art-max)
-            ) / 2)
+            calc(var(--public-available-shell) * var(--public-content-padding-ratio)),
+            calc((var(--public-available-shell) - 320px) / 2)
         )
     );
     --public-content-block-inset: 2rem;
@@ -95,9 +105,9 @@ html.public-preview--embedded {
  * The navigation inside may be narrower, but never changes the paper box. */
 .site-navigation-surface,
 #content {
-    width: min(calc(100% - (2 * var(--public-gutter))), var(--public-shell-max));
+    width: var(--public-rail-width);
     min-width: 0;
-    margin-inline: auto;
+    margin-inline: var(--public-rail-start) auto;
 }
 .site-navigation-surface {
     position: relative;
@@ -105,6 +115,16 @@ html.public-preview--embedded {
     order: 1;
     background: var(--public-menu-background);
 }
+.site-header--navigation-full .site-navigation-surface {
+    width: 100%;
+    margin-inline: 0;
+}
+
+.site-header--navigation-full .site-navigation {
+    width: var(--public-rail-width);
+    margin-inline: var(--public-rail-start) auto;
+}
+
 .site-navigation {
     position: relative;
     width: 100%;
@@ -129,7 +149,6 @@ html.public-preview--embedded {
         minmax(0, min(calc(100% - 2 * var(--public-content-inset)), var(--public-art-max)))
         minmax(0, 1fr);
     align-items: stretch;
-    background: var(--public-menu-background);
 }
 
 /* The main and child navigation use real 44px hit rails in overflow
@@ -457,11 +476,12 @@ html.public-preview--embedded {
     box-sizing: border-box;
     order: 2;
     display: flex;
-    width: min(calc(100% - 2 * var(--public-gutter)), var(--public-shell-max));
+    width: var(--public-rail-width);
     min-height: 0;
     height: auto;
-    margin-inline: auto;
+    margin-inline: var(--public-rail-start) auto;
     padding-block: .42rem .48rem;
+    padding-inline: var(--public-content-inset);
     align-items: center;
 }
 
@@ -499,7 +519,7 @@ html.public-preview--embedded {
 .site-title {
     position: absolute;
     bottom: 1rem;
-    left: max(var(--public-gutter), calc((100% - var(--public-shell-max)) / 2));
+    inset-inline-start: var(--public-rail-start);
     display: block;
     width: max-content;
     max-width: calc(100% - 2 * var(--public-gutter));
@@ -518,20 +538,36 @@ html.public-preview--embedded {
     outline-offset: .45rem;
 }
 
-/* Every Public Page sheet, empty or populated, fills the available frame
- * beneath the intrinsic Menu. The lower shell gap remains outside the sheet,
- * while long content still determines its natural height. */
+/* Changing the Page paint surface must not change the measured Content
+ * rail used by fitted artwork, headings and editorial bodies. */
+.public-page-surface {
+    position: relative;
+    display: flex;
+    flex: 1 0 auto;
+    min-width: 0;
+    flex-direction: column;
+}
+
+/* The upper gap is inside the first viewport's Page frame. It never
+ * creates scroll on a fitted artwork or depends on the Footer being open. */
+.public-site > .public-paper-frame {
+    padding-block-end: var(--public-shell-gap);
+}
+
+.public-site:has(> .site-footer > .public-sheet-edge:not([data-sheet-edge="separate"], [data-sheet-edge="full_gap"])) > .public-paper-frame {
+    padding-block-end: 0;
+}
+
 #content {
     position: relative;
     flex: 1 0 auto;
     min-height: var(--public-short-page-min-height);
-    margin-block: 0 var(--public-shell-gap);
-    background: var(--public-content-background);
+    margin-block: 0;
 }
 
-/* Transparent Page has no physical sheet and receives no backing. */
-#content.site-content--transparent {
-    background: transparent;
+:is(.public-page-surface--full:not(.public-page-surface--transparent),
+    #content:not(.site-content--full-sheet, .site-content--transparent)) {
+    background: var(--public-content-background);
 }
 
 .site-content {
@@ -696,26 +732,13 @@ html.public-preview--embedded {
     margin: .76rem 0 0;
 }
 
-/* Gallery starts with the existing compact phone inset. Wider viewports
-   match the page's effective General-owned side Content padding instead of
-   leaving the first Artwork cramped beneath the sticky Menu/divider.
-   Neither the Menu/Page paper width nor the gallery media track changes. */
-#content:has(> .public-content-reveal > .artwork-list) {
-    padding-top: 1rem;
-}
-@media (min-width: 40.001rem) {
-    #content:has(> .public-content-reveal > .artwork-list) {
-        padding-top: max(1rem, var(--public-content-inset));
-    }
-}
-
 .artwork-list {
     /* Gallery-only image presentation. Reserve space for the sticky Menu and
        Artwork information instead of sizing portraits from the paper width.
        A later Gallery setting can own these two values without changing the
        Artwork card or Home/individual Artwork consumers. */
     --gallery-artwork-height: min(82svh, calc(100svh - 9rem));
-    --gallery-artwork-gap: clamp(8rem, 17svh, 10rem);
+    --gallery-artwork-gap: clamp(min(8rem, 24svh), 17svh, 10rem);
     /* Image width is resolved against the real Gallery content width rather
        than its shrink-to-fit viewer link or the viewport's wider paper. */
     container-type: inline-size;
@@ -777,20 +800,18 @@ html.public-preview--embedded {
     background: currentColor;
     opacity: .43;
 }
-@media (prefers-reduced-motion: no-preference) {
-    @keyframes gallery-load-dot {
-        0%, 65%, 100% { transform: translateY(0); opacity: .38; }
-        32% { transform: translateY(-.18rem); opacity: .88; }
-    }
-    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span {
-        animation: gallery-load-dot 1.2s ease-in-out infinite;
-    }
-    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(2) {
-        animation-delay: .15s;
-    }
-    .gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(3) {
-        animation-delay: .3s;
-    }
+@keyframes gallery-load-dot {
+    0%, 65%, 100% { transform: translateY(0); opacity: .38; }
+    32% { transform: translateY(-.18rem); opacity: .88; }
+}
+.gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span {
+    animation: gallery-load-dot 1.2s ease-in-out infinite;
+}
+.gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(2) {
+    animation-delay: .15s;
+}
+.gallery-load-more[data-gallery-load-state="loading"] .gallery-load-more__dots > span:nth-child(3) {
+    animation-delay: .3s;
 }
 
 .artwork-card,
@@ -877,7 +898,12 @@ html.public-preview--embedded {
    image-width track, independently of whether image bytes have arrived.
    The fallback covers a transient missing nonce-owned dimension rule. */
 .artwork-list .artwork-card--gallery-dimensioned .artwork-card__composition {
-    width: min(100cqw, calc(var(--gallery-artwork-height) * var(--gallery-media-aspect, 1)));
+    width: min(100cqw, calc(min(var(--gallery-artwork-height), var(--public-gallery-card-height, var(--gallery-artwork-height))) * var(--gallery-media-aspect, 1)));
+}
+/* Initial standalone Gallery Artwork: account for the actual Page start
+   without imposing its top inset on subsequent scrolling Artworks. */
+#content > .public-content-reveal > .artwork-list > .artwork-card:first-child {
+    --public-gallery-card-height: var(--public-gallery-first-height, 100svh);
 }
 /* Metadata must not make the intrinsic image/caption grouping wider than the
    actual displayed image. Inline-size containment still allows natural text
@@ -1002,6 +1028,63 @@ html.public-preview--embedded {
     height: auto;
     object-fit: contain;
 }
+/* The existing fitter selects the adjacent track from actual reading room.
+ * The entire row owns the right edge. Free space is distributed around the
+ * image according to its existing drift; the caption ends at the row edge. */
+#content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero) {
+    width: 100%;
+}
+.artwork-list > .artwork-card[data-fitted-caption="side"] {
+    /* The card may occupy a narrower or reclaimed Custom Page area. */
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
+}
+.artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition {
+    --public-fitted-image-width: min(calc(min(var(--public-gallery-available-height), var(--public-gallery-card-height, var(--public-gallery-available-height))) * var(--gallery-media-aspect)), calc(100cqw - 12rem - .75rem));
+    --public-fitted-caption-width: min(16rem, calc(100cqw - var(--public-fitted-image-width) - .75rem));
+    grid-column: 1 / -1;
+    width: 100%;
+}
+:is(
+    #content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero),
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) {
+    display: grid;
+    grid-template-columns:
+        minmax(0, var(--gallery-drift-left, 1fr))
+        minmax(0, var(--public-fitted-image-width))
+        minmax(0, var(--gallery-drift-right, 1fr))
+        .75rem
+        minmax(0, var(--public-fitted-caption-width));
+    align-content: center;
+    align-items: end;
+}
+:is(
+    #content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero),
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) > :is(.artwork-detail__media, .artwork-card__link) {
+    grid-column: 2;
+    grid-row: 1;
+}
+:is(
+    #content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero),
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) > :is(.artwork-detail__footer, .artwork-card__footer) {
+    grid-column: 5;
+    grid-row: 1;
+    align-self: end;
+    width: 100%;
+    margin: 0;
+    text-align: right;
+}
+:is(
+    #content[data-fitted-caption="side"] .artwork-card__composition--gallery-hero,
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) > .public-video__controls {
+    grid-column: 2;
+    grid-row: 2;
+}
+
 /* Hidden Hero members are rendered once and remain out of layout and the
  * accessibility tree until the active member changes. */
 [data-gallery-hero-slide][hidden] {
@@ -1031,10 +1114,10 @@ html.public-preview--embedded {
     text-align: right;
 }
 
-/* Artwork information uses one responsive arrangement independent of
- * image width. Each row has three alignment tracks; the data model decides
- * field inclusion and placement without empty metadata placeholders. */
+/* The data model owns field placement. The caption's own width also
+ * determines whether its alignment tracks can remain on one line. */
 .artwork-caption {
+    container: artwork-caption / inline-size;
     display: block;
     width: 100%;
     min-width: 0;
@@ -1063,8 +1146,15 @@ html.public-preview--embedded {
 .artwork-caption__group--left { grid-column: 1; text-align: left; }
 .artwork-caption__group--center { grid-column: 2; text-align: center; }
 .artwork-caption__group--right { grid-column: 3; text-align: right; }
+/* Prefer line breaks between complete metadata fields. An inline block
+   stays together when it fits, but a field longer than its entire track
+   may still wrap internally rather than overflow. */
+.artwork-caption__field {
+    display: inline-block;
+    max-inline-size: 100%;
+}
 /* Keep punctuation with the preceding Artwork information field.
-   The whitespace between inline field elements supplies the following space;
+   The whitespace between field elements supplies the following space;
    a leading ::before comma could wrap alone onto the next line. */
 .artwork-caption__field:not(:last-child)::after { content: ","; }
 .artwork-caption__field--title { font-style: italic; }
@@ -1103,6 +1193,38 @@ html.public-preview--embedded {
     .artwork-caption__group--left,
     .artwork-caption__group--right { flex: 1 1 42%; }
     .artwork-caption__group--center { flex: 1 1 100%; }
+}
+
+/* The narrowest actual caption tracks must not divide one word across
+ * multiple tiny columns, even inside a wide, short viewport or Layout area. */
+@container artwork-caption (max-width: 12rem) {
+    .artwork-caption__row {
+        display: flex;
+        flex-wrap: wrap;
+        row-gap: .14rem;
+    }
+    .artwork-caption__group { flex: 1 1 100%; }
+}
+/* Side captions align to the right edge of their allocated reading track
+ * and the bottom of the image. Keep the authored rows and field order;
+ * only wrap a row if its content actually needs it. */
+:is(
+    #content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero),
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) > :is(.artwork-detail__footer, .artwork-card__footer) .artwork-caption__row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: .14rem .5rem;
+}
+:is(
+    #content[data-fitted-caption="side"] :is(.artwork-detail__fitted-group, .artwork-card__composition--gallery-hero),
+    .artwork-list > .artwork-card[data-fitted-caption="side"] > .artwork-card__composition
+) > :is(.artwork-detail__footer, .artwork-card__footer) .artwork-caption__group {
+    flex: 0 1 auto;
+    max-width: 100%;
+    text-align: right;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1230,37 +1352,10 @@ html.public-preview--embedded {
     line-height: 1.45;
 }
 
-.contact-details {
-    display: grid;
-    margin: 0 0 1.4rem;
-    gap: .32rem;
-    color: #555;
-    font-size: .76rem;
-    line-height: 1.45;
-}
-
-.contact-details__row {
-    display: grid;
-    grid-template-columns: 4.8rem minmax(0, 1fr);
-    gap: .55rem;
-}
-
-.contact-details__label {
-    color: #7a746e;
-    font-size: .68rem;
-    font-weight: 500;
-    letter-spacing: .06em;
-    text-transform: uppercase;
-}
-
-.contact-details a {
-    color: #555;
-    text-decoration: none;
-}
-
-.contact-details a:hover,
-.contact-details a:focus-visible {
-    color: #222;
+/* Editorial pages can scroll naturally. Reduce only excess whitespace
+   when the available height is short; never scale their typography. */
+#content:has(> .public-content-reveal > :is(.blog-page, .blog-post, .exhibitions-page, .custom-page)) {
+    --public-content-block-inset: clamp(1rem, 5dvh, 2rem);
 }
 
 /* Journal typography is fixed regardless of an administrator's chosen
@@ -1306,25 +1401,50 @@ html.public-preview--embedded {
     min-width: 0;
     position: relative;
     padding: .55rem 0;
-    margin: 0 0 2.85rem;
+    margin: 0 0 clamp(1.4rem, 6dvh, 2.85rem);
 }
 
 .blog-entry:last-of-type {
     margin-bottom: 0;
 }
 
-/* Only illustrated entries alternate. Empty cover slots are never created. */
-.blog-entry__mount {
-    float: left;
-    width: min(43%, 11.6rem);
+/* Both Blog surfaces share one authored cover alignment and scale. The
+   index retains its compact base size; the article retains its larger base. */
+.blog-cover {
+    --blog-cover-scale: 1;
+    --blog-cover-float-gap: 1.45rem;
     min-width: 0;
-    margin: .2rem 1.45rem .65rem .12rem;
+    margin-inline: 0 auto;
 }
 
-.blog-entry--reverse .blog-entry__mount {
-    float: right;
-    margin: .2rem .15rem .65rem 1.45rem;
+.blog-entry__mount {
+    --blog-cover-base-width: 11.6rem;
+    --blog-cover-base-share: 43%;
+    width: min(100%, calc(var(--blog-cover-base-width) * var(--blog-cover-scale)), calc(var(--blog-cover-base-share) * var(--blog-cover-scale)));
+    margin-block: .2rem 1.2rem;
 }
+
+.blog-cover--center { margin-inline: auto; }
+.blog-cover--right { margin-inline: auto 0; }
+
+.blog-cover--float-left,
+.blog-cover--float-right {
+    max-width: min(calc(50% - var(--blog-cover-float-gap)), calc(100% - var(--blog-cover-float-gap)));
+    margin-block-end: .65rem;
+}
+
+.blog-cover--float-left {
+    float: left;
+    margin-inline: 0 var(--blog-cover-float-gap);
+}
+
+.blog-cover--float-right {
+    float: right;
+    margin-inline: var(--blog-cover-float-gap) 0;
+}
+
+.blog-cover--center img { margin-inline: auto; }
+.blog-cover:is(.blog-cover--right, .blog-cover--float-right) img { margin-inline: auto 0; }
 
 .blog-entry__cover,
 .blog-entry__cover .journal-entry-media {
@@ -1337,7 +1457,7 @@ html.public-preview--embedded {
     display: block;
     width: auto;
     max-width: 100%;
-    max-height: 10.75rem;
+    max-height: calc(10.75rem * var(--blog-cover-scale));
     height: auto;
     object-fit: contain;
 }
@@ -1453,8 +1573,13 @@ html.public-preview--embedded {
 }
 .blog-post__cover-mount {
     width: fit-content;
-    max-width: 100%;
-    margin: 0 0 2rem;
+    max-width: min(100%, calc(100% * var(--blog-cover-scale)));
+    margin-block-end: 2rem;
+}
+
+.blog-post__cover-mount:is(.blog-cover--float-left, .blog-cover--float-right) {
+    max-width: min(calc(50% - var(--blog-cover-float-gap)), calc(100% * var(--blog-cover-scale)));
+    margin-block-end: .65rem;
 }
 .blog-post__cover-media {
     display: block;
@@ -1466,7 +1591,7 @@ html.public-preview--embedded {
     display: block;
     width: auto;
     max-width: 100%;
-    max-height: 35rem;
+    max-height: calc(35rem * var(--blog-cover-scale));
     height: auto;
     object-fit: contain;
 }
@@ -1485,6 +1610,7 @@ html.public-preview--embedded {
     border-left: 1px solid rgba(145, 128, 108, .62);
 }
 .blog-post__gallery {
+    clear: both;
     min-width: 0;
     margin: 2.1rem 0 2.45rem;
     padding: 1.25rem 0 .55rem;
@@ -1494,17 +1620,25 @@ html.public-preview--embedded {
     min-width: 0;
 }
 .blog-post__footer {
+    clear: both;
     margin: 2rem 0 0;
     padding: 1.05rem 0 0;
 }
 
 @container (max-width: 23rem) {
-    .blog-entry__mount,
-    .blog-entry--reverse .blog-entry__mount {
-        float: none;
-        width: min(100%, 12.75rem);
-        margin: .2rem 0 1.2rem .25rem;
+    .blog-entry__mount {
+        --blog-cover-base-width: 12.75rem;
+        --blog-cover-base-share: 100%;
     }
+
+    .blog-cover:is(.blog-cover--float-left, .blog-cover--float-right) {
+        float: none;
+        max-width: min(100%, calc(100% * var(--blog-cover-scale)));
+        margin-block-end: 1.2rem;
+    }
+
+    .blog-cover--float-left { margin-inline: 0 auto; }
+    .blog-cover--float-right { margin-inline: auto 0; }
 
     .blog-entry--text-only {
         padding-inline-start: 0;
@@ -1523,30 +1657,27 @@ html.public-preview--embedded {
     --exhibition-date-track: 6.5rem;
     --exhibition-column-gap: 1.2rem;
     --exhibition-rule: rgba(130, 116, 100, .35);
-    /* Gallery and feature text share an exact axis: the cover column PLUS
-       the gap, or zero when the cover stacks above the text. */
-    --exhibition-gallery-offset: 0px;
     --exhibition-title-offset: calc(var(--exhibition-media-track) + var(--exhibition-date-track) + 2 * var(--exhibition-column-gap));
     --exhibition-cover-column: min(14rem, calc(var(--exhibition-title-offset) - var(--exhibition-column-gap)));
+    --exhibition-cover-width: min(41%, var(--exhibition-cover-column));
     color: var(--public-ink);
 }
 .exhibition-entry {
     min-width: 0;
-    margin: 0 0 .7rem;
+    margin: 0;
 }
-.exhibition-entry:last-child { margin-bottom: 0; }
-/* Only opened folios receive the restrained catalogue separators.
-   No line outside the first/last entry. Two adjacent opened folios share
-   exactly one border: the previous entry owns their common boundary. */
-.exhibition-entry:not(:first-child) > .exhibition-entry__disclosure[open] {
-    border-top: 1px solid var(--exhibition-rule);
+/* The boundary belongs to the space between entries, not to the box of
+   either disclosure. Its formatting context fits the available width
+   at its own vertical position, including beside Layout exclusions.
+   The same boundary serves both neighbours without doubled lines. */
+.exhibition-entry-boundary {
+    display: flow-root;
+    min-width: 0;
+    margin-block-end: .7rem;
 }
-.exhibition-entry:not(:last-child) > .exhibition-entry__disclosure[open] {
-    border-bottom: 1px solid var(--exhibition-rule);
-}
-.exhibition-entry:has(> .exhibition-entry__disclosure[open])
-    + .exhibition-entry > .exhibition-entry__disclosure[open] {
-    border-top: 0;
+.exhibition-entry:has(> .exhibition-entry__disclosure[open]) + .exhibition-entry-boundary,
+.exhibition-entry-boundary:has(+ .exhibition-entry > .exhibition-entry__disclosure[open]) {
+    border-block-start: 1px solid var(--exhibition-rule);
 }
 .exhibition-entry__summary {
     display: grid;
@@ -1554,7 +1685,7 @@ html.public-preview--embedded {
     grid-template-columns: var(--exhibition-media-track) var(--exhibition-date-track) minmax(0, 1fr);
     column-gap: var(--exhibition-column-gap);
     align-items: start;
-    padding: 1.05rem 1.05rem 1.1rem;
+    padding: clamp(.65rem, 3dvh, 1.05rem) 1.05rem clamp(.7rem, 3dvh, 1.1rem);
     list-style: none;
     cursor: default;
     pointer-events: none;
@@ -1618,8 +1749,14 @@ html.public-preview--embedded {
     outline-offset: 2px;
 }
 .exhibition-entry__disclosure[open] .exhibition-entry__teaser {
-    visibility: hidden;
     pointer-events: none;
+}
+/* Without scripting the disclosure remains a normal static presentation.
+   With scripting, retain the preview until the new cover can be painted. */
+.exhibition-entry__disclosure[open]:not([data-exhibition-cover-state="pending"]) .exhibition-entry__teaser,
+.exhibition-entry__disclosure[open] .exhibition-entry__video-play,
+.exhibition-entry__disclosure[open][data-exhibition-cover-state="pending"] .exhibition-entry__cover img {
+    visibility: hidden;
 }
 .exhibition-entry__summary::-webkit-details-marker { display: none; }
 .exhibition-entry__summary::marker { content: ""; }
@@ -1696,15 +1833,15 @@ html.public-preview--embedded {
    adding an inner divider, card frame or state-specific control column. */
 .exhibition-entry__body {
     min-width: 0;
-    padding: .45rem 1.05rem 1.4rem;
+    padding: .45rem 1.05rem clamp(.85rem, 3.5dvh, 1.4rem);
 }
 .exhibition-entry__feature {
     display: flow-root;
     min-width: 0;
 }
-/* Only the media occupies the left column: address and long-form content
-   share the full remaining width, never wrap underneath the cover.
-   Narrow screens stack rather than forcing an unreadably small text column. */
+/* The cover reserves its actual height, not a permanent empty column.
+   Facts and prose use the remaining width and can continue below it.
+   Narrow reading areas retain their ordinary stacked composition. */
 .exhibition-entry__cover {
     width: min(100%, 14rem);
     min-width: 0;
@@ -1714,18 +1851,14 @@ html.public-preview--embedded {
     min-width: 0;
 }
 @container (min-width: 27rem) {
-    .exhibition-entry--with-cover {
-        --exhibition-gallery-offset: calc(var(--exhibition-cover-column) + var(--exhibition-column-gap));
-    }
-    .exhibition-entry__feature--with-cover {
-        display: grid;
-        grid-template-columns: var(--exhibition-cover-column) minmax(0, 1fr);
-        column-gap: var(--exhibition-column-gap);
-        align-items: start;
-    }
     .exhibition-entry__feature--with-cover .exhibition-entry__cover {
-        width: 100%;
-        margin: 0;
+        float: left;
+        width: var(--exhibition-cover-width);
+        margin: 0 var(--exhibition-column-gap) .75rem 0;
+    }
+    .exhibition-entry__feature--with-cover .exhibition-entry__info,
+    .exhibition-entry__feature--with-cover .exhibition-entry__description:has(:is(img, video, table, figure, iframe)) {
+        display: flow-root;
     }
 }
 .exhibition-entry__cover img {
@@ -1736,20 +1869,17 @@ html.public-preview--embedded {
     height: auto;
     object-fit: contain;
 }
-/* The larger cover now opens from the same left image edge.
-   Transform-only entrance avoids costly height/position animation. */
-.exhibition-entry__disclosure[open] .exhibition-entry__cover {
-    transform-origin: top left;
-    animation: exhibition-cover-enter 260ms ease-out both;
+/* Start the transform only after the actual image is decoded (or the
+   video has a poster/frame). Never fade from a completely blank image. */
+@media (prefers-reduced-motion: no-preference) {
+    .exhibition-entry__disclosure[open][data-exhibition-cover-state="ready"] .exhibition-entry__cover {
+        transform-origin: top left;
+        animation: exhibition-cover-enter 260ms ease-out both;
+    }
 }
 @keyframes exhibition-cover-enter {
-    from { opacity: 0; transform: translateY(-.3rem) scale(.92); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .exhibition-entry__disclosure[open] .exhibition-entry__cover {
-        animation: none;
-    }
+    from { transform: translateY(-.3rem) scale(.92); }
+    to { transform: translateY(0) scale(1); }
 }
 .exhibition-entry__info {
     min-width: 0;
@@ -1824,22 +1954,25 @@ html.public-preview--embedded {
     outline: 1px dotted currentColor;
     outline-offset: 3px;
 }
-/* The Gallery's own width container is the actual feature text lane. Querying
-   this lane (rather than the whole Exhibition page) keeps Carousel's 3/5-item
-   breakpoints and Mosaic's single-column breakpoint truthful with a cover. */
+/* The Gallery follows the editorial text axis, even after the feature
+   clears its cover. Only the surrounding Layout may reclaim outer space;
+   the Exhibition's own media/text composition remains authoritative. */
 .exhibition-entry__gallery-lane {
     box-sizing: border-box;
     min-width: 0;
-    width: calc(100% - var(--exhibition-gallery-offset));
-    margin-inline-start: var(--exhibition-gallery-offset);
+    width: auto;
     container-type: inline-size;
 }
+@container (min-width: 27rem) {
+    .exhibition-entry--with-cover .exhibition-entry__gallery-lane {
+        margin-inline-start: calc(var(--exhibition-cover-width) + var(--exhibition-column-gap));
+    }
+}
 .exhibitions-page .journal-entry-gallery {
-    /* The Gallery lane starts on the text-column axis. Only the vertical
-       spacing belongs here: moving modes must keep their canonical centered
-       margin-inline:auto within that lane. */
     --journal-gallery-image-limit: 28rem;
-    margin-block: 1.7rem 0;
+    margin-block: clamp(.85rem, 4dvh, 1.7rem) 0;
+}
+.exhibitions-page .journal-entry-gallery:not(:is(.journal-entry-gallery--slideshow, .journal-entry-gallery--carousel)) {
     padding-block: .3rem .65rem;
 }
 .exhibitions-page .journal-entry-gallery img {
@@ -1857,7 +1990,7 @@ html.public-preview--embedded {
     --journal-gallery-image-limit: 24rem;
 }
 @container (max-width: 34rem) {
-    .exhibition-entry {
+    .exhibition-entry > :is(.exhibition-entry__disclosure, .exhibition-entry__summary) {
         --exhibition-media-track: 3.8rem;
         --exhibition-date-track: 6.15rem;
         --exhibition-column-gap: .95rem;
@@ -1867,7 +2000,7 @@ html.public-preview--embedded {
     .exhibition-entry__teaser { height: 3.2rem; }
 }
 @container (max-width: 26.999rem) {
-    .exhibition-entry {
+    .exhibition-entry > :is(.exhibition-entry__disclosure, .exhibition-entry__summary) {
         --exhibition-media-track: 3.25rem;
         --exhibition-column-gap: .85rem;
     }
@@ -1893,16 +2026,6 @@ html.public-preview--embedded {
 
 /* The shared 46rem shell transition does not own Exhibition geometry.
    Its chronology responds to the measured content width above. */
-
-/* Minimal: artwork/supporting content becomes single-surface where necessary;
- * do not shrink typography merely to preserve wider compositions. */
-@media (max-width: 34rem) {
-    .contact-details__row {
-        grid-template-columns: 4.3rem minmax(0, 1fr);
-    }
-
-
-}
 
 /* Fullscreen root scroll locking is owned by app.css, shared with the map. */
 
@@ -1965,56 +2088,36 @@ html.public-preview--embedded {
     font-variant-caps: small-caps;
 }
 
-/* No divider: truly no line across menu or viewport. The canonical Menu
- * outline and Content edge may be continuous when their surfaces align. */
-.site-header--divider-fine .site-navigation {
-    border-bottom: 0;
+/* Both sheet joins use the same gap and divider primitives. The Header's
+ * Below title is ordered before the edge; it stays above the line. */
+.site-header > .public-sheet-edge {
+    order: 3;
 }
 
-/* A full-width line must remain visible across the entire viewport,
- * followed by a real gap in the sticky header (not buried in the next
- * connected paper sheet). The gap and stroke share one ownership point. */
-.site-header--divider-full {
-    padding-bottom: var(--public-shell-gap);
-}
-
-.site-header--divider-full::after {
-    position: absolute;
-    right: 0;
-    bottom: var(--public-shell-gap);
-    left: 0;
-    height: 1px;
-    content: "";
+.public-sheet-edge {
+    flex: 0 0 auto;
+    width: 100%;
     pointer-events: none;
-    background: var(--public-separator-paint, var(--public-separator-color, rgba(255, 255, 255, .68)));
 }
 
-/* Menu divider is a stroke within the connected Menu/Page paper, not
- * a separating gap. The actual Menu sheet is the stroke owner. */
-.site-header--divider-menu .site-navigation {
-    border-bottom: 1px solid var(--public-separator-color, var(--public-index-rule));
-    border-image-source: var(--public-separator-gradient, none);
-    border-image-slice: 1;
+.public-sheet-edge[data-sheet-edge="menu"] {
+    width: var(--public-rail-width);
+    margin-inline: var(--public-rail-start) auto;
 }
 
-/* Gap belongs to sticky header so scrolling content cannot erase it. */
-.site-header--divider-separate {
-    padding-bottom: var(--public-shell-gap);
+.public-sheet-edge:is([data-sheet-edge="separate"], [data-sheet-edge="full_gap"]) {
+    padding-block-end: var(--public-shell-gap);
 }
 
-.site-header--divider-full_gap {
-    padding-bottom: calc(2 * var(--public-shell-gap));
+.public-sheet-edge[data-sheet-edge="full_gap"] {
+    padding-block-start: var(--public-shell-gap);
 }
 
-.site-header--divider-full_gap::after {
-    position: absolute;
-    top: calc(100% - var(--public-shell-gap));
-    right: 0;
-    left: 0;
-    height: 1px;
+.public-sheet-edge:is([data-sheet-edge="menu"], [data-sheet-edge="full"], [data-sheet-edge="full_gap"])::after {
     content: "";
-    pointer-events: none;
-    background: var(--public-separator-paint, var(--public-separator-color, rgba(255, 255, 255, .68)));
+    display: block;
+    height: 1px;
+    background: var(--public-separator-paint, var(--public-separator-color, var(--public-index-rule)));
 }
 
 /* Backing is ONE full-size paper under each visible Menu/Page surface.
@@ -2030,16 +2133,16 @@ html.public-preview--embedded {
  * above the Menu instead of trailing below its sticky lower edge prevents
  * the backing from painting over Content while the document scrolls. */
 body.public-site--frame-backing .site-navigation-surface,
-body.public-site--frame-backing #content:not(.site-content--transparent) {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent)) {
     /* The front-color repaint below is the only front background; Plain
      * continues to use the surface's ordinary background directly. */
     background: transparent;
     isolation: isolate;
 }
 body.public-site--frame-backing .site-navigation-surface::before,
-body.public-site--frame-backing #content:not(.site-content--transparent)::before,
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::before,
 body.public-site--frame-backing .site-navigation-surface::after,
-body.public-site--frame-backing #content:not(.site-content--transparent)::after {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::after {
     position: absolute;
     display: block;
     width: 100%;
@@ -2048,14 +2151,14 @@ body.public-site--frame-backing #content:not(.site-content--transparent)::after 
     pointer-events: none;
 }
 body.public-site--frame-backing .site-navigation-surface::before,
-body.public-site--frame-backing #content:not(.site-content--transparent)::before {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::before {
     z-index: -2;
     top: calc(-1 * var(--public-backing-offset));
     left: calc(-1 * var(--public-backing-offset));
     background: var(--public-menu-background);
     filter: brightness(.97);
 }
-body.public-site--frame-backing #content:not(.site-content--transparent)::before {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::before {
     background: var(--public-content-background);
 }
 
@@ -2068,12 +2171,12 @@ body.public-site--frame-backing .site-navigation-surface::before {
     height: calc(100% + var(--public-backing-offset));
 }
 body.public-site--frame-backing .site-navigation-surface::after,
-body.public-site--frame-backing #content:not(.site-content--transparent)::after {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::after {
     z-index: -1;
     inset: 0;
     background: var(--public-menu-background);
 }
-body.public-site--frame-backing #content:not(.site-content--transparent)::after {
+body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-surface--transparent), #content:not(.site-content--full-sheet, .site-content--transparent))::after {
     background: var(--public-content-background);
 }
 
@@ -2219,7 +2322,7 @@ body.public-site--frame-backing #content:not(.site-content--transparent)::after 
     height: auto;
     min-height: 0;
     margin: 0;
-    padding: .45rem max(var(--public-gutter), var(--public-mobile-inset));
+    padding: .45rem var(--public-content-inset);
     align-items: center;
     justify-content: flex-start;
 }
@@ -2329,4 +2432,437 @@ body.public-site--frame-backing #content:not(.site-content--transparent)::after 
 }
 .public-video__sound [hidden] {
     display: none;
+}
+
+
+/* An enhanced pagination link marks an unfinished reading flow. Keep the
+ * Footer after the final batch; leave it reachable on errors and native
+ * paginated pages. This also covers galleries embedded in Custom Pages. */
+.public-site:has(#content [data-gallery-load-more]:is([data-gallery-load-state="idle"], [data-gallery-load-state="loading"]):not([hidden], [hidden] *, details:not([open]) *)) > .site-footer {
+    display: none;
+}
+
+/* The Footer edge owns the join; only the surface paints the selected
+ * width. The rail and its container queries do not change with paint width. */
+.site-footer {
+    /* The width of a comfortable message, independent of the number of links. */
+    --footer-contact-measure: 62ch;
+    position: relative;
+    z-index: 1;
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    overflow-anchor: none;
+}
+
+/* The upper separation belongs to the Page frame. Only a divided
+ * two-surface join still has a lower gap, after the Footer's own line. */
+.site-footer > .public-sheet-edge {
+    padding-block-start: 0;
+}
+
+.site-footer > .public-sheet-edge[data-sheet-edge="separate"] {
+    padding-block-end: 0;
+}
+
+.site-footer__surface {
+    width: var(--public-rail-width);
+    margin-inline: var(--public-rail-start) auto;
+    background: var(--public-content-background);
+}
+
+.site-footer--full .site-footer__surface {
+    width: 100%;
+    margin-inline: 0;
+}
+
+.site-footer__rail {
+    width: 100%;
+    max-width: var(--public-shell-max);
+    margin-inline: auto;
+}
+
+.site-footer__inset {
+    padding-inline: var(--public-content-inset);
+    container: site-footer / inline-size;
+}
+
+.site-footer--full .site-footer__rail {
+    width: var(--public-rail-width);
+    margin-inline: var(--public-rail-start) auto;
+}
+
+.public-analytics-preference {
+    position: fixed;
+    inset-inline-start: max(.75rem, env(safe-area-inset-left));
+    inset-block-end: max(.75rem, env(safe-area-inset-bottom));
+    z-index: 20;
+    max-width: min(25rem, calc(100vw - 1.5rem));
+    background: var(--public-page, #fff);
+    color: var(--public-ink, #222);
+    border: 1px solid currentColor;
+    padding: .5rem .75rem;
+    font-size: .85rem;
+    line-height: 1.4;
+}
+.public-analytics-preference summary { cursor: pointer; }
+.public-analytics-preference p { margin: .5rem 0; }
+.public-analytics-preference__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.public-analytics-preference__actions button {
+    flex: 1 1 8rem;
+    padding: .4rem .65rem;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.public-analytics-preference__actions button:hover,
+.public-analytics-preference__actions button:focus-visible { text-decoration: underline; }
+
+/* The contact disclosure is the last item in the wrapping contact rail.
+ * The shared composer and Legal navigation follow it in document order. */
+.site-footer__colophon {
+    display: grid;
+    gap: .75rem 2rem;
+    padding-block: 1.15rem 1.4rem;
+    color: var(--public-index-ink);
+    font: 400 .9375rem / 1.35 var(--public-index-typeface);
+}
+
+.site-footer__note,
+.site-footer__utility {
+    display: grid;
+    align-content: start;
+    min-inline-size: 0;
+    gap: .15rem;
+}
+
+.site-footer__site-title,
+.site-footer__copyright {
+    margin: 0;
+    padding-block: .32rem;
+    overflow-wrap: anywhere;
+}
+
+.site-footer__site-title { font-variant-caps: small-caps; }
+
+.site-footer__link-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .1rem 1rem;
+    min-inline-size: 0;
+}
+
+.site-footer__link-row :is(a, .site-footer__contact-action) {
+    max-inline-size: 100%;
+    padding: .32rem 0;
+    color: inherit;
+    font: inherit;
+    overflow-wrap: anywhere;
+    text-align: inherit;
+    text-decoration: none;
+    text-underline-offset: .22em;
+}
+
+.site-footer__link-row :is(a, .site-footer__contact-action:not([hidden])):has(:is([data-artist-social-icon], .site-footer__link-icon)) {
+    display: inline-flex;
+    align-items: center;
+    gap: .35em;
+}
+
+.site-footer__link-label { min-inline-size: 0; }
+
+.site-footer__link-row [data-artist-social-icon] { flex: none; }
+
+.site-footer__link-icon {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    object-fit: contain;
+}
+
+.site-footer__contact-action {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.site-footer__link-row :is(a, .site-footer__contact-action):is(:hover, :focus-visible) {
+    text-decoration: underline;
+}
+
+.site-footer__link-row :is(a, .site-footer__contact-action):focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+}
+
+.site-footer__form {
+    --footer-contact-action-stroke: color-mix(in srgb, currentColor 60%, var(--public-divider));
+    --footer-contact-action-hover: #f2f2f2;
+    min-inline-size: 0;
+    inline-size: 100%;
+    margin-block: .4rem;
+    scroll-margin-block-end: .75rem;
+}
+
+.site-footer__form-content > .contact-section {
+    margin: 0;
+}
+
+.site-footer__form .contact-form__send {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    gap: .35rem;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    min-block-size: 2rem;
+    margin-block-start: .65rem;
+    padding: .23rem .65rem;
+    border-color: var(--footer-contact-action-stroke);
+    border-radius: 100vmax;
+    background: var(--contact-composer-paper);
+    color: inherit;
+    font: inherit;
+    font-size: .875rem;
+    overflow-wrap: anywhere;
+}
+
+.site-footer__form .contact-form__send > .public-icon {
+    flex: none;
+    inline-size: .85em;
+    block-size: .85em;
+}
+
+.site-footer__form :is(.contact-form__send:enabled, .site-footer__popover-close):hover {
+    border-color: currentColor;
+    background: var(--footer-contact-action-hover);
+}
+
+.site-footer__popover-heading {
+    display: none;
+}
+
+.site-footer__form[popover] {
+    --contact-popup-border: 1px;
+    --contact-popup-gap: calc(var(--public-mobile-inset) / 1.5);
+    --contact-popup-tip: var(--public-mobile-inset);
+    --contact-popup-pad: var(--public-gutter);
+    --contact-popup-left-edge: max(var(--contact-popup-rail-start), var(--contact-popup-screen-start) + max(var(--public-gutter), env(safe-area-inset-left)));
+    --contact-popup-right-edge: min(var(--contact-popup-rail-end), var(--contact-popup-screen-end) - max(var(--public-gutter), env(safe-area-inset-right)));
+    --contact-popup-size: min(26rem, max(0px, var(--contact-popup-right-edge) - var(--contact-popup-left-edge)));
+    --contact-popup-left: calc(var(--contact-popup-right-edge) - var(--contact-popup-size));
+    --contact-popup-limit: max(0px,
+        var(--contact-popup-screen-height) - var(--contact-popup-after-anchor)
+        - var(--contact-popup-gap) - var(--public-gutter)
+    );
+    position: absolute;
+    inset: auto;
+    left: var(--contact-popup-left);
+    top: calc(var(--contact-popup-anchor-top) - var(--contact-popup-gap));
+    translate: 0 -100%;
+    box-sizing: border-box;
+    inline-size: var(--contact-popup-size);
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: var(--contact-popup-border) solid var(--public-divider);
+    border-radius: 0;
+    background: #fff;
+    color: inherit;
+    box-shadow: 0 .2rem .85rem rgb(0 0 0 / .08);
+}
+
+.site-footer__form[popover] > .site-footer__form-content {
+    box-sizing: border-box;
+    max-block-size: max(0px, calc(var(--contact-popup-limit) - 2 * var(--contact-popup-border)));
+    overflow: auto;
+    padding: var(--contact-popup-pad);
+}
+
+/* A short note fits without making the same composer tall in the top layer. */
+.site-footer__form[popover] .contact-form__field--message textarea {
+    min-block-size: calc(6lh + .24rem);
+    block-size: calc(6lh + .24rem);
+}
+
+.site-footer__form[popover]::after {
+    content: "";
+    position: absolute;
+    left: clamp(
+        2 * var(--contact-popup-tip),
+        var(--contact-popup-pointer) - var(--contact-popup-left),
+        var(--contact-popup-size) - 2 * var(--contact-popup-tip)
+    );
+    top: 100%;
+    inline-size: var(--contact-popup-tip);
+    block-size: var(--contact-popup-tip);
+    translate: -50% -50%;
+    rotate: 45deg;
+    background: inherit;
+    border-inline-end: 1px solid var(--public-divider);
+    border-block-end: 1px solid var(--public-divider);
+    pointer-events: none;
+}
+
+.site-footer__form[popover] .site-footer__popover-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline-start: .62rem;
+    margin-block-end: .5rem;
+    font-weight: 500;
+}
+
+.site-footer__popover-close {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--footer-contact-action-stroke);
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.site-footer__popover-close:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+.site-footer__popover-close > svg { inline-size: .9rem; block-size: .9rem; }
+
+/* Without scripting the form remains reachable in ordinary document flow. */
+@media (scripting: enabled) {
+    .site-footer__form[data-footer-contact-closed] {
+        display: none;
+    }
+}
+
+@container site-footer (width >= 35rem) {
+    .site-footer__colophon:has(> .site-footer__note):has(> .site-footer__utility) {
+        grid-template-columns: minmax(11rem, 3fr) minmax(0, 7fr);
+        align-items: start;
+    }
+
+    .site-footer__link-row {
+        justify-self: end;
+        justify-content: flex-end;
+        inline-size: fit-content;
+        max-inline-size: 100%;
+    }
+
+    /* Links may use the available rail. The embedded composer follows the
+     * rail when short, then stops growing at its own reading measure. */
+    .site-footer__utility:has(> .site-footer__form) {
+        justify-self: end;
+        inline-size: fit-content;
+        min-inline-size: min(100%, 34ch);
+        max-inline-size: 100%;
+    }
+
+    .site-footer__utility:has(> .site-footer__form):not(:has(> .site-footer__link-row)) {
+        inline-size: min(100%, var(--footer-contact-measure));
+    }
+
+    .site-footer__form:not([popover]) {
+        inline-size: min(100%, var(--footer-contact-measure));
+        justify-self: end;
+        contain: inline-size;
+    }
+}
+
+.public-legal-page__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .6rem;
+    align-items: start;
+}
+
+.public-legal-page__copy {
+    inline-size: 100%;
+    min-inline-size: 0;
+}
+
+.public-legal-page__copy > :not(:first-child) {
+    margin-block-start: max(var(--custom-page-component-gap), 1.15rem);
+}
+
+.public-legal-page__layout:has(> .public-legal-languages) {
+    --legal-language-bar-height: 2.5rem;
+}
+
+.public-legal-languages {
+    position: sticky;
+    inset-block-start: var(--public-sticky-header-size, 0px);
+    z-index: 1;
+    display: flex;
+    align-items: stretch;
+    justify-content: flex-end;
+    inline-size: 100%;
+    block-size: var(--legal-language-bar-height);
+    background: var(--public-content-background);
+    font-size: .875rem;
+}
+
+.public-legal-languages > * {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: min(2.55rem, 25%);
+    color: inherit;
+    text-underline-offset: .24em;
+}
+
+.public-legal-languages a {
+    text-decoration: none;
+}
+
+.public-legal-languages :is([aria-current], a:hover, a:focus-visible) {
+    text-decoration: underline;
+}
+
+/* Place the language choices out of the text flow only when the actual
+ * reading rail can accommodate both columns, regardless of viewport width. */
+@container custom-page-layout (width >= 40rem) {
+    .public-legal-page__layout:has(> .public-legal-languages) {
+        grid-template-columns: minmax(0, 1fr) max-content;
+        column-gap: clamp(1.5rem, 3vw, 3.5rem);
+        grid-template-areas: "copy languages";
+    }
+
+    .public-legal-page__copy {
+        --legal-language-bar-height: 0px;
+    }
+
+    .public-legal-page__layout:has(> .public-legal-languages) > .public-legal-page__copy {
+        grid-area: copy;
+    }
+
+    .public-legal-languages {
+        grid-area: languages;
+        justify-self: end;
+        align-self: start;
+        inset-block-start: calc(var(--public-sticky-header-size, 0px) + .75rem);
+        inline-size: max-content;
+        max-inline-size: 100%;
+        background: transparent;
+    }
+
+    .public-legal-languages > * {
+        inline-size: 2.55rem;
+    }
+}
+
+
+/* Wide pages reserve a proportional reading rail, even with no language
+ * switcher. Narrow pages use all the space their layout can give the copy. */
+@container custom-page-layout (width >= 60rem) {
+    .public-legal-page__copy {
+        inline-size: min(100%, 62cqi);
+    }
 }

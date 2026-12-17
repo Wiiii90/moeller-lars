@@ -52,7 +52,6 @@ it('reads Contact publication decisions in a short committed transaction and wri
         'published' => true,
         'children' => [
             ['type' => 'public_email', 'published' => false],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
             ['type' => 'contact_form', 'published' => true, 'form_state' => 'enabled', 'status_text' => null],
         ],
     ]]);
@@ -66,7 +65,6 @@ it('reads Contact publication decisions in a short committed transaction and wri
         'published' => true,
         'children' => [
             ['type' => 'public_email', 'published' => false],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
             ['type' => 'contact_form', 'published' => false, 'form_state' => 'enabled', 'status_text' => null],
         ],
     ]]);

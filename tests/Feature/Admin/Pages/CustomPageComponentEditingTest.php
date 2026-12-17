@@ -10,7 +10,6 @@ use App\Models\AdminNotification;
 use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
 use App\Models\MediaAsset;
-use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -201,14 +200,13 @@ it('opens and saves the third Rich Text component from its absolute row target',
         ->and($components[2]['body'])->toBe('<p>Updated third text</p>');
 });
 
-it('edits Contact name and toggles using the current three child settings', function (): void {
+it('edits Contact name and toggles using its form setting', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Contact editing', 'contact-editing');
     $settings->update(['blocks' => [[
         'type' => 'contact',
         'published' => true,
         'children' => [
             ['type' => 'public_email', 'published' => true],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
             ['type' => 'contact_form', 'published' => true],
         ],
     ]]]);
@@ -219,9 +217,6 @@ it('edits Contact name and toggles using the current three child settings', func
         ->fillForm([
             'type' => 'contact',
             'name' => 'Get in touch',
-            'contact_email_enabled' => false,
-            'contact_social_enabled' => true,
-            'contact_social_platforms' => [],
             'contact_form_enabled' => true,
         ])
         ->call('callMountedAction')
@@ -230,102 +225,20 @@ it('edits Contact name and toggles using the current three child settings', func
     $contact = $settings->fresh()->components()[0];
     $children = collect($settings->fresh()->contactChildren($contact))->keyBy('type');
     expect($contact['name'])->toBe('Get in touch')
-        ->and($children['public_email']['published'])->toBeFalse()
-        ->and($children['social_links']['published'])->toBeTrue()
+        ->and($children->keys()->all())->toBe(['contact_form'])
         ->and($children['contact_form'])->toBe(['type' => 'contact_form', 'published' => true]);
 
     $preview = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()]);
     expect($preview->get('components')[0]['name'])->toBe('Get in touch');
     expect($preview->get('components')[0]['content'])->toMatchArray([
         'primary' => 'Contact',
-        'secondary' => 'Social Media Links, Contact Form',
+        'secondary' => 'Contact Form',
         'meta' => '',
     ]);
     expect($preview->get('components'))->toHaveCount(1);
 });
 
-it('offers every configured General social profile without a global visibility switch', function (): void {
-    [$section, $settings] = customPageWorkspaceRecord('Configured social profiles', 'configured-social-profiles');
-    PublicContentSetting::general()->update(['social_links' => [
-        ['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'],
-        ['platform' => 'facebook', 'url' => 'https://example.invalid/facebook', 'visible' => false],
-    ]]);
-    $profiles = PublicContentSetting::general()->fresh()->getAttribute('social_links');
-    expect($profiles)->toHaveCount(2)
-        ->and($profiles[0])->toMatchArray(['platform' => 'instagram', 'url' => 'https://example.invalid/instagram'])
-        ->and($profiles[0])->not->toHaveKey('visible')
-        ->and($profiles[1])->toMatchArray(['platform' => 'facebook', 'url' => 'https://example.invalid/facebook'])
-        ->and($profiles[1])->not->toHaveKey('visible');
-
-    $settings->update(['blocks' => [[
-        'type' => 'contact', 'published' => true, 'name' => 'Original',
-        'children' => [
-            ['type' => 'public_email', 'published' => true],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram', 'facebook']],
-            ['type' => 'contact_form', 'published' => true],
-        ],
-    ]]]);
-
-    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->assertSet('availableSocialPlatforms', ['instagram' => 'Instagram', 'facebook' => 'Facebook'])
-        ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact']);
-
-    $editor->fillForm(['name' => 'Updated contact'])->callMountedAction()
-        ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification')
-        ->assertSet('mountedActions.0.name', 'editComponent')
-        ->assertSee('Edit component');
-
-    $contact = $settings->fresh()->components()[0];
-    $social = collect($settings->fresh()->contactChildren($contact))->firstWhere('type', 'social_links');
-    expect($contact['name'])->toBe('Updated contact')
-        ->and($social['social_platforms'])->toBe(['instagram', 'facebook'])
-        ->and(AdminNotification::query()->count())->toBe(1);
-
-    $editor->set('mountedActions.0.data.contact_social_selected.instagram', false)
-        ->call('callMountedAction')
-        ->assertHasNoFormErrors();
-
-    $contact = $settings->fresh()->components()[0];
-    $social = collect($settings->fresh()->contactChildren($contact))->firstWhere('type', 'social_links');
-    expect($contact['name'])->toBe('Updated contact')
-        ->and($social['social_platforms'])->toBe(['facebook']);
-});
-
-it('retains disabled Contact settings for later re-enabling', function (): void {
-    PublicContentSetting::general()->update(['social_links' => [
-        ['platform' => 'instagram', 'url' => 'https://example.test/artist'],
-    ]]);
-    [$section, $settings] = customPageWorkspaceRecord('Hidden Contact settings', 'hidden-contact-settings');
-    $settings->update(['blocks' => [[
-        'type' => 'contact',
-        'name' => 'Reach us',
-        'children' => [
-            ['type' => 'public_email', 'published' => true],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram']],
-            ['type' => 'contact_form', 'published' => true],
-        ],
-    ]]]);
-    // A hidden form field must not reset previously authored child settings.
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
-        ->mountAction('editComponent', ['componentIndex' => 0, 'componentType' => 'contact'])
-        ->fillForm([
-            'type' => 'contact',
-            'name' => 'Reach us',
-            'contact_email_enabled' => true,
-            'contact_social_enabled' => false,
-            'contact_form_enabled' => false,
-        ])
-        ->call('callMountedAction')
-        ->assertHasNoFormErrors();
-
-    $children = collect($settings->fresh()->components()[0]['children'])->keyBy('type');
-    expect($children['social_links']['published'])->toBeFalse()
-        ->and($children['social_links']['social_platforms'])->toBe(['instagram'])
-        ->and($children['contact_form'])->toBe(['type' => 'contact_form', 'published' => false]);
-});
-
-it('creates Contact with all three options enabled by default and an editable heading', function (): void {
+it('creates Contact with its form enabled by default and an editable heading', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Default Contact', 'default-contact');
 
     Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
@@ -333,9 +246,6 @@ it('creates Contact with all three options enabled by default and an editable he
         ->fillForm([
             'type' => 'contact',
             'name' => 'Contact Lars',
-            'contact_email_enabled' => true,
-            'contact_social_enabled' => true,
-            'contact_social_platforms' => [],
             'contact_form_enabled' => true,
         ])
         ->callMountedAction()
@@ -343,14 +253,14 @@ it('creates Contact with all three options enabled by default and an editable he
 
     $contact = $settings->fresh()->components()[0];
     expect($contact['name'])->toBe('Contact Lars')
-        ->and(array_column($contact['children'], 'type'))->toBe(['public_email', 'social_links', 'contact_form'])
-        ->and(array_column($contact['children'], 'published'))->toBe([true, true, true]);
+        ->and(array_column($contact['children'], 'type'))->toBe(['contact_form'])
+        ->and(array_column($contact['children'], 'published'))->toBe([true]);
 
     $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id]);
     expect($workspace->get('components')[0]['name'])->toBe('Contact Lars');
     expect($workspace->get('components')[0]['content'])->toMatchArray([
         'primary' => 'Contact',
-        'secondary' => 'Public Email, Social Media Links, Contact Form',
+        'secondary' => 'Contact Form',
         'meta' => '',
     ]);
 });
@@ -693,10 +603,10 @@ it('persists image alignment and video playback preferences in the shared compon
         ->and(CustomPageSetting::videoControls($defaultImage))->toBeTrue();
 });
 
-it('rejects duplicate Legal Disclaimer components and stale type conversion without mutating the existing document', function (): void {
+it('shows stored Legal Disclaimer as delete-only and rejects adding or converting to it', function (): void {
     [$section, $settings] = customPageWorkspaceRecord('Protected component types', 'protected-component-types');
     $service = app(CustomPageEditorialService::class);
-    $service->addBlock($settings, ['type' => 'legal_disclaimer', 'published' => true]);
+    $settings->update(['blocks' => [['type' => 'legal_disclaimer', 'published' => true]]]);
     $service->addBlock($settings, ['type' => 'text', 'name' => 'Editorial text', 'published' => true, 'body' => '<p>Retained text</p>']);
     $original = $settings->fresh()->components();
     $before = AuditEvent::query()->count();
@@ -706,6 +616,14 @@ it('rejects duplicate Legal Disclaimer components and stale type conversion with
     expect(fn () => $service->convertBlock($settings, 1, 'image', 'empty_space'))->toThrow(ValidationException::class);
     expect($settings->fresh()->components())->toBe($original)
         ->and(AuditEvent::query()->count())->toBe($before);
+
+    Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
+        ->assertSee('Invalid component')
+        ->mountAction('deleteComponent', ['componentIndex' => 0, 'componentType' => 'legal_disclaimer'])
+        ->callMountedAction()
+        ->assertHasNoErrors();
+
+    expect(array_column($settings->fresh()->components(), 'type'))->toBe(['text']);
 });
 
 it('allows explicit cleanup of a stored obsolete component without deleting a borrowed native Page', function (): void {
@@ -743,4 +661,57 @@ it('allows explicit cleanup of a stored obsolete component without deleting a bo
         ->callMountedAction()->assertHasNoFormErrors()->assertDispatched('admin-header-notification');
     expect($settings->fresh()->components())->toBe([])
         ->and(SiteSection::query()->whereKey($unrelated->id)->exists())->toBeTrue();
+});
+
+it('creates an asterisk reference through the shared New and Add component forms', function (bool $stage): void {
+    $source = app(SiteSectionEditorialService::class)->createJournal('Referenced Exhibitions', 'referenced-exhibitions-form', 'exhibitions');
+    [$section, $settings] = customPageWorkspaceRecord('Reference editor', 'reference-editor');
+    $component = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()]);
+    if ($stage) {
+        $component->set('customStageNewData.type', 'reference:exhibitions')
+            ->set('customStageNewData.reference_page_id', $source->getKey())
+            ->call('createStageComponent');
+    } else {
+        $component->mountAction('addComponent')
+            ->set('mountedActions.0.data.type', 'reference:exhibitions')
+            ->set('mountedActions.0.data.reference_page_id', $source->getKey())
+            ->callMountedAction()->assertHasNoFormErrors();
+    }
+    expect($settings->fresh()->components()[0]['reference_page_id'])->toBe($source->getKey())
+        ->and($settings->fresh()->componentPageIds())->toBe([])
+        ->and($source->fresh()->getAttribute('parent_id'))->toBeNull();
+})->with([true, false]);
+
+it('renders owned child Page deletion impact as plain text in the mounted confirmation', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('CV & Exhibitions', 'delete-impact-rendering');
+    app(CustomPageEditorialService::class)->addBlock($settings, [
+        'type' => 'exhibitions', 'name' => 'ExhibitionsOff', 'published' => false,
+    ]);
+
+    $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
+        ->mountAction('deleteComponent', ['componentIndex' => 0, 'componentType' => 'exhibitions'])
+        ->assertActionMounted('deleteComponent');
+
+    expect($workspace->instance()->mountedActionShouldOpenModal())->toBeTrue();
+    $body = $workspace->instance()->getMountedAction()->getModalContent()->render();
+    expect($body)->toContain('The following child pages will also be deleted:', 'CV &amp; Exhibitions:', 'ExhibitionsOff (Exhibitions)')
+        ->not->toContain('&lt;div class=', 'admin-delete-impact')
+        ->and($settings->fresh()->componentPageIds())->toHaveCount(1);
+});
+
+it('keeps the viewed Custom Page draft on its original component with Auto-focus off', function (): void {
+    [$section, $settings] = customPageWorkspaceRecord('Preview draft', 'preview-draft');
+    $settings->update(['blocks' => customPageWorkspaceBlocks(2)]);
+    $ids = array_column($settings->fresh()->components(), 'id');
+    $editor = Livewire::test(CustomPageWorkspace::class, ['section' => $section->id])
+        ->set('selectedComponentTargets', ['0:text']);
+    $key = 'custom-page.stage.preview.'.$editor->instance()->getId();
+    expect(session()->get($key)['component_id'])->toBe($ids[0]);
+    $editor->call('toggleCustomPreviewAutoFocus')
+        ->set('selectedComponentTargets', ['0:text', '1:text'])
+        ->call('navigateSelectedCustomComponent', 1)
+        ->assertSet('selectedCustomComponentId', $ids[1]);
+    expect(session()->get($key)['component_id'])->toBe($ids[0]);
+    $editor->call('toggleCustomPreviewAutoFocus');
+    expect(session()->get($key)['component_id'])->toBe($ids[1]);
 });

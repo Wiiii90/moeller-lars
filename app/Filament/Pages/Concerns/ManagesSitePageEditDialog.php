@@ -112,7 +112,7 @@ trait ManagesSitePageEditDialog
                             ->disabled(fn (): bool => $this->dialogSection($arguments)->isHome())
                             ->dehydrated(fn (): bool => ! $this->dialogSection($arguments)->isHome()),
                         HierarchyParentField::make(
-                            'parent_id', fn (): array => $this->parentOptions, 'Parent page',
+                            'parent_id', fn (): array => $this->parentOptions, 'Parent page', 'No parent',
                         )->visible(fn (Get $get): bool => ! $this->dialogSection($arguments)->isHome()
                             && $get('type') !== SiteSectionType::NavigationNode->value),
                         TextInput::make('home_parent_page')

@@ -54,6 +54,9 @@ final class ArtworkAttentionReport
                 'next' => 0,
                 'attention_events' => 0,
                 'attention_seconds' => 0.0,
+                'impressions' => 0,
+                'visible_seconds' => 0.0,
+                'visible_events' => 0,
             ];
 
             foreach ($eventsByKey->get($analyticsKey, collect()) as $event) {
@@ -67,6 +70,8 @@ final class ArtworkAttentionReport
                     'artwork_previous' => $metrics['previous'] += $count,
                     'artwork_next' => $metrics['next'] += $count,
                     'artwork_attention' => $this->addAttention($metrics, $event, $count),
+                    'artwork_impression' => $metrics['impressions'] += $count,
+                    'artwork_visible_time' => $this->addVisibleTime($metrics, $event, $count),
                     default => null,
                 };
             }
@@ -103,6 +108,10 @@ final class ArtworkAttentionReport
                 'attention_label' => $this->formatSeconds($attentionSeconds),
                 'average_attention_seconds' => $attentionEvents > 0 ? $attentionSeconds / $attentionEvents : 0.0,
                 'average_attention_label' => $attentionEvents > 0 ? $this->formatSeconds($attentionSeconds / $attentionEvents) : '—',
+                'impressions' => $metrics['impressions'],
+                'visible_seconds' => $metrics['visible_seconds'],
+                'visible_label' => $this->formatSeconds($metrics['visible_seconds']),
+                'average_visible_label' => $metrics['visible_events'] > 0 ? $this->formatSeconds($metrics['visible_seconds'] / $metrics['visible_events']) : '—',
                 'trend' => $trend,
             ];
         }
@@ -130,6 +139,17 @@ final class ArtworkAttentionReport
         $valueCount = (int) round((float) ($event['nb_events_with_value'] ?? 0));
         $metrics['attention_events'] += $valueCount > 0 ? $valueCount : $fallbackCount;
         $metrics['attention_seconds'] += max(0.0, (float) ($event['sum_event_value'] ?? 0));
+
+        return null;
+    }
+
+    /** @param array<string, int|float> $metrics
+     * @param  array<string, mixed>  $event
+     */
+    private function addVisibleTime(array &$metrics, array $event, int $count): null
+    {
+        $metrics['visible_events'] += (int) ($event['nb_events_with_value'] ?? $count);
+        $metrics['visible_seconds'] += max(0.0, (float) ($event['sum_event_value'] ?? 0));
 
         return null;
     }

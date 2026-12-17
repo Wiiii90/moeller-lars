@@ -96,3 +96,66 @@ test('direct child route remains selected and Escape returns to main', async ({ 
     await expect(page.locator('[data-navigation-main]')).toBeVisible();
     await expect(page.locator('#child-about')).toBeHidden();
 });
+
+
+test('General reading inset preserves the title and Artwork caption edges in wide shallow windows', async ({ page }) => {
+    await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>${style}
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        :root {
+            --public-shell-max: 1920px;
+            --public-art-max: 1770px;
+            --public-content-padding: 75px;
+            --public-content-padding-ratio: .0390625;
+            --public-gallery-available-height: 200px;
+        }
+        </style>
+        <body class="public-site">
+        <header class="site-header site-header--name-inside site-header--title-align-left">
+            <div class="site-navigation-surface"><div class="site-navigation">
+                <h1 class="site-name-heading"><a class="site-title">Artist</a></h1>
+            </div></div>
+        </header>
+        <main class="site-content" id="content">
+            <div class="artwork-list">
+                <article class="artwork-card artwork-card--gallery-dimensioned" data-fitted-caption="side">
+                    <div class="artwork-card__composition" style="--gallery-media-aspect: 1">
+                        <div class="artwork-card__link"><div style="width: 100%; aspect-ratio: 1; background: gray"></div></div>
+                        <div class="artwork-card__footer">Artwork information</div>
+                    </div>
+                </article>
+            </div>
+        </main></body>`);
+    const measure = () => page.evaluate(() => {
+        const content = document.querySelector('#content');
+        const rect = content.getBoundingClientRect();
+        const title = document.querySelector('.site-title').getBoundingClientRect();
+        const caption = document.querySelector('.artwork-card__footer').getBoundingClientRect();
+        return {
+            width: rect.width,
+            inset: parseFloat(getComputedStyle(content).paddingRight),
+            titleInset: title.left - rect.left,
+            captionInset: rect.right - caption.right,
+        };
+    });
+    let tall;
+    for (const height of [900, 390]) {
+        await page.setViewportSize({ width: 1264, height });
+        const g = await measure();
+        expect(g.inset).toBeGreaterThan(40);
+        expect(Math.abs(g.inset - g.width * .0390625)).toBeLessThan(1);
+        expect(Math.abs(g.titleInset - g.inset)).toBeLessThan(1);
+        expect(Math.abs(g.captionInset - g.inset)).toBeLessThan(1);
+        if (tall) expect(g.inset).toBeCloseTo(tall.inset, 2);
+        else tall = g;
+    }
+    await page.setViewportSize({ width: 2100, height: 900 });
+    expect((await measure()).inset).toBeCloseTo(75, 2);
+    await page.locator('.artwork-card').evaluate(node => delete node.dataset.fittedCaption);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const narrow = await measure();
+    expect(narrow.inset).toBeGreaterThanOrEqual(10);
+    expect(narrow.width - 2 * narrow.inset).toBeGreaterThanOrEqual(320);
+    expect(Math.abs(narrow.titleInset - narrow.inset)).toBeLessThan(1);
+});

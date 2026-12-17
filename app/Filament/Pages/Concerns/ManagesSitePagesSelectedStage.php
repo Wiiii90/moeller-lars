@@ -9,6 +9,7 @@ use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Support\Controls\AdminControl;
+use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\PageHeadingFields;
 use App\Models\SiteSection;
 use Filament\Schemas\Components\Grid;
@@ -31,6 +32,9 @@ trait ManagesSitePagesSelectedStage
     #[Locked]
     public array $pagesStageSelectedOriginals = [];
 
+    #[Locked]
+    public array $pagesStageSelectedInitialForms = [];
+
     public function pagesStageSelectedForm(Schema $schema): Schema
     {
         return $schema
@@ -38,9 +42,7 @@ trait ManagesSitePagesSelectedStage
                 Grid::make(['default' => 1, 'md' => 2])->schema([
                     AdminControl::text('name', 'Name')
                         ->maxLength(160)->required(),
-                    AdminControl::select('parent_id', 'Parent')
-                        ->options(fn (): array => $this->parentOptions)
-                        ->nullable()->native()->placeholder(__('Top level'))
+                    HierarchyParentField::make('parent_id', fn (): array => $this->parentOptions, 'Parent', 'No parent')
                         ->visible(fn (Get $get): bool => ! $this->pagesSelectedIsHome()
                             && $get('type') !== SiteSectionType::NavigationNode->value),
                     AdminControl::select('type', 'Type')
@@ -124,11 +126,30 @@ trait ManagesSitePagesSelectedStage
     {
         $section = SiteSection::query()->findOrFail($id);
         $this->pagesStageSelectedSectionId = $id;
-        if (! isset($this->pagesStageSelectedDrafts[$id])) {
-            $this->pagesStageSelectedDrafts[$id] = $this->pagesSelectedFormState($section);
+        if (! isset($this->pagesStageSelectedDrafts[$id])
+            || $this->pagesStageSelectedDrafts[$id] === ($this->pagesStageSelectedInitialForms[$id] ?? null)) {
+            $initial = $this->pagesSelectedFormState($section);
+            $this->pagesStageSelectedForm->fill($initial);
+            $form = [...$initial, ...$this->pagesStageSelectedForm->getRawState()];
+            $this->pagesStageSelectedDrafts[$id] = $form;
+            $this->pagesStageSelectedInitialForms[$id] = $form;
             $this->pagesStageSelectedOriginals[$id] = $this->pageDialogPersistedState($section);
+
+            return;
         }
         $this->pagesStageSelectedForm->fill($this->pagesStageSelectedDrafts[$id]);
+    }
+
+    private function refreshCleanPagesSelectedDraft(): void
+    {
+        $id = $this->pagesStageSelectedSectionId;
+        if ($id === null || ! in_array($id, $this->pagesStageSelectedIds(), true)) {
+            return;
+        }
+        $this->rememberPagesSelectedEdit();
+        if (($this->pagesStageSelectedDrafts[$id] ?? null) === ($this->pagesStageSelectedInitialForms[$id] ?? null)) {
+            $this->loadPagesSelectedEntry($id);
+        }
     }
 
     public function rememberPagesSelectedEdit(): void
@@ -147,7 +168,7 @@ trait ManagesSitePagesSelectedStage
         }
     }
 
-    private function onPagesStageSelectionChanged(bool $activateSelected = true): void
+    private function onPagesStageSelectionChanged(bool $activateSelected = true, bool $focusPreview = true): void
     {
         $ids = $this->pagesStageSelectedIds();
         $active = $this->pagesStageSelectedSectionId;
@@ -169,7 +190,7 @@ trait ManagesSitePagesSelectedStage
             }
         }
         $this->pagesStagePanel = $nextPanel;
-        $this->syncPagesPreviewFocus(forceRefresh: $nextPanel !== $panel);
+        $this->syncPagesPreviewFocus(forceRefresh: $nextPanel !== $panel, focus: $focusPreview);
     }
 
     public function navigateSelectedPage(int $direction): void
@@ -193,7 +214,7 @@ trait ManagesSitePagesSelectedStage
         if ($id === null) {
             return;
         }
-        unset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id]);
+        unset($this->pagesStageSelectedDrafts[$id], $this->pagesStageSelectedOriginals[$id], $this->pagesStageSelectedInitialForms[$id]);
         $this->loadPagesSelectedEntry($id);
         $this->syncPagesPreviewFocus(forceRefresh: true);
     }
@@ -203,6 +224,7 @@ trait ManagesSitePagesSelectedStage
         $id = $this->pagesStageSelectedSectionId;
         $this->pagesStageSelectedDrafts = [];
         $this->pagesStageSelectedOriginals = [];
+        $this->pagesStageSelectedInitialForms = [];
         if ($id !== null) {
             $this->loadPagesSelectedEntry($id);
         }
@@ -292,7 +314,6 @@ trait ManagesSitePagesSelectedStage
             if ($failedId !== null) {
                 $this->pagesStageSelectedForm->fill($this->pagesStageSelectedDrafts[$failedId]);
             }
-            $this->syncPagesPreviewFocus(forceRefresh: true);
             $this->validationNotification($all ? 'Selected pages unchanged' : 'Page unchanged', $exception);
 
             return;
@@ -302,6 +323,7 @@ trait ManagesSitePagesSelectedStage
             unset(
                 $this->pagesStageSelectedDrafts[$id],
                 $this->pagesStageSelectedOriginals[$id],
+                $this->pagesStageSelectedInitialForms[$id],
                 $this->pageDialogOriginals[$id],
                 $this->dialogSectionCache[$id],
             );
@@ -311,9 +333,8 @@ trait ManagesSitePagesSelectedStage
         if ($active !== null && in_array($active, $this->pagesStageSelectedIds(), true)) {
             $this->loadPagesSelectedEntry($active);
         } else {
-            $this->onPagesStageSelectionChanged();
+            $this->onPagesStageSelectionChanged(focusPreview: false);
         }
-        $this->syncPagesPreviewFocus(forceRefresh: true);
         if ($changed > 0) {
             app(AdminNotifier::class)->notification(
                 title: $changed === 1 ? 'Page updated' : $changed.' pages updated',

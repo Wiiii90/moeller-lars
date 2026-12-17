@@ -24,17 +24,43 @@
     margin-bottom: var(--admin-stage-header-gap);
 }
 
+.general-appearance-stage__toolbar {
+    container: admin-stage-tab-strip / inline-size;
+    min-width: 0;
+}
+
 .general-appearance-stage__scroll {
     align-content: start;
 }
 
-.general-stage-kicker,
-.general-form-section-heading,
-.general-social-section__heading {
+.general-stage-kicker {
     margin: 0;
+    line-height: 1.2;
 }
 
-.general-stage-kicker { line-height: 1.2; }
+/* Select the retained measures; the shared six-metric primitive owns
+ * the layout, divider geometry and gated Minimal state. */
+@container admin-workspace (max-width: 64rem) {
+    .general-status-metrics > .general-metric {
+        display: none !important;
+    }
+
+    .general-status-metrics > :is(
+        .general-metric--total,
+        .general-metric--unfilled,
+        .general-metric--complete
+    ) {
+        display: block !important;
+    }
+}
+
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        .general-status-metrics > .general-metric--complete {
+            display: none !important;
+        }
+    }
+}
 
 /* Required state remains validation state; General does not need red marks. */
 .admin-general :is(.fi-fo-field-label, .fi-fo-field-label-content, .fi-fo-field-wrp-label) > :is(
@@ -49,160 +75,16 @@
     display: none;
 }
 
-/* One full-width Legal editor and the shared five-tab strip. The editor's
- * frame is owned by AdminRichText in forms.css; General controls only size. */
-.general-legal-settings {
-    min-width: 0;
-}
-.general-legal-settings .admin-stage-tabs--inline {
-    --admin-stage-tabs-columns: 5;
-}
+/* The expanded Legal row uses AdminRichText; General controls only size. */
 .general-legal-editor {
     min-width: 0;
-    --admin-rich-text-min-height: clamp(14rem, 27vh, 20rem);
-}
-@container admin-workspace (max-width: 52rem) {
-    .general-legal-settings .admin-stage-tabs--inline {
-        grid-template-columns: none;
-        grid-auto-flow: column;
-        grid-auto-columns: max-content;
-        justify-content: start;
-        overflow-x: auto;
-    }
+    --general-legal-writing-height: clamp(14rem, 27vh, 20rem);
+    --admin-rich-text-min-height: 0px;
 }
 
-/* Contact and Legal own the same line-to-heading and heading-to-content
- * rhythm as the rest of the admin section grammar. */
-.general-settings-section {
-    box-sizing: border-box;
-    width: 100%;
-    padding-top: var(--admin-section-gap);
-    border-top: 1px solid var(--admin-line-strong);
+/* Filament initially cloaks its asynchronously initialized editor. Keep the
+ * already-rendered frame in layout while the selected document initializes. */
+.general-legal-editor .fi-fo-rich-editor[x-cloak] {
+    display: block !important;
+    visibility: hidden;
 }
-
-.general-settings-section > .fi-sc {
-    gap: var(--admin-section-gap) !important;
-}
-
-/* Site icon uses the shared Storage picker, including its clear action.
- * The selected thumbnail must fit inside the same field height as Frame style,
- * rather than letting the framework's trigger padding determine the row. */
-.general-site-icon-control .fi-input-wrp {
-    height: var(--admin-control-height);
-    min-height: var(--admin-control-height);
-    align-items: center;
-}
-
-.general-site-icon-control .admin-media-picker__trigger {
-    box-sizing: border-box;
-    height: calc(var(--admin-control-height) - 1px);
-    min-height: 0;
-    padding-block: 0;
-    line-height: 1;
-    background-image: none;
-}
-
-.general-site-icon-control .admin-media-picker__value .admin-media-choice__preview {
-    width: min(1.5rem, calc(var(--admin-control-height) - 4px));
-    height: min(1.5rem, calc(var(--admin-control-height) - 4px));
-}
-
-/* General's Contact, Legal and Regional groups share the same metric-aligned
- * column anchors. Contact has one row; multi-row groups use the equivalent
- * gap with no first/last-only padding. */
-.general-two-column-settings > .fi-sc {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 0 !important;
-}
-
-.general-two-column-settings > .fi-sc > * {
-    min-width: 0;
-}
-
-.general-contact-settings > .fi-sc > :first-child {
-    padding-right: var(--admin-stage-pane-space);
-}
-
-.general-contact-settings > .fi-sc > :last-child {
-    padding-left: var(--admin-stage-pane-space);
-}
-
-/* The schema has exactly two rows: selector and selected editor. No
- * invisible sibling schema components or wrapper-flattening selectors. */
-.general-legal-settings > .fi-sc {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: .75rem;
-    align-items: start;
-}
-.general-legal-settings > .fi-sc > * {
-    min-width: 0;
-}
-
-/* Regional Formats retain their own shared two-column geometry. */
-.general-regional-settings > .fi-sc {
-    gap: var(--admin-section-gap) calc(2 * var(--admin-stage-pane-space)) !important;
-    align-items: start;
-}
-
-.general-regional-settings > .fi-sc > * {
-    grid-column: span 1 !important;
-    min-width: 0;
-    padding: 0 !important;
-}
-
-@media (max-width: 48rem) {
-    .general-regional-settings > .fi-sc {
-        grid-template-columns: minmax(0, 1fr) !important;
-    }
-}
-
-/* Social Media is deliberately small: no search/filter/selection layer. */
-.general-social-section {
-    display: grid;
-    gap: 0;
-}
-
-.general-social-section__heading {
-    margin-bottom: var(--admin-section-gap);
-}
-
-.general-social-table {
-    --admin-row-actions-width: var(--admin-row-actions-move-edit-delete-width);
-}
-
-/* Match the same terminal edge inset as the Position squares. With no
- * Selection column, the Delete action owns the table's trailing edge. */
-.general-social-table :is(th, td).admin-table__actions {
-    padding-inline-end: var(--admin-table-edge-inset) !important;
-}
-
-.general-social-table > table {
-    width: 100%;
-    min-width: 0 !important;
-    table-layout: fixed;
-}
-
-.general-social-table__order-cell {
-    display: flex;
-    gap: .65rem;
-    align-items: center;
-}
-
-.admin-general .general-social-table select option[value=""] {
-    display: block;
-}
-
-/* Header follows the shared four-action compact threshold. General no longer
- * owns its own row-action sizing or label-hiding implementation. */
-@container admin-table (max-width: 70rem) {
-    .general-social-table .admin-row-actions-heading {
-        --admin-row-actions-width: var(--admin-row-actions-move-edit-delete-compact-width);
-    }
-}
-
-
-
-
-

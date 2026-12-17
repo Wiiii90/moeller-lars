@@ -40,13 +40,13 @@ function resolveCssColor(element, variable, fallback) {
 }
 
 function palette(element) {
-    const token = (name, fallback) => resolveCssColor(element, name, fallback);
+    // Literal palette tokens can be read in one style calculation.
+    const styles = getComputedStyle(element);
+    const token = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
 
     return {
-        text: token('--admin-text', '#181818'),
-        muted: token('--admin-muted', '#707070'),
         accent: token('--admin-accent', '#b45309'),
-        remaining: token('--storage-color-remaining', '#e8e8e5'),
+        remaining: resolveCssColor(element, '--storage-color-remaining', '#e8e8e5'),
         chart: [
             token('--storage-target-1', '#b65f19'),
             token('--storage-target-2', '#c07a28'),
@@ -113,8 +113,8 @@ function setInspector(element, copy) {
     const nodes = inspectorNodes(element);
     if (! nodes.title || ! nodes.meta) return;
 
-    nodes.title.textContent = copy.title;
-    nodes.meta.textContent = copy.meta;
+    if (nodes.title.textContent !== copy.title) nodes.title.textContent = copy.title;
+    if (nodes.meta.textContent !== copy.meta) nodes.meta.textContent = copy.meta;
 }
 
 function resetInspector(element, config) {
@@ -404,12 +404,24 @@ function mountElement(element) {
 
     if (existing && existing.surface === surface) {
         existing.config = config;
-        if (existing.signature !== signature || existing.theme !== theme) {
+        // Match the prepared layout before the initial shell is revealed.
+        const width = surface.clientWidth;
+        const height = surface.clientHeight;
+        if (width > 0 && height > 0 && (width !== existing.width || height !== existing.height)) {
+            if (existing.resizeFrame !== null) window.cancelAnimationFrame(existing.resizeFrame);
+            existing.resizeFrame = null;
+            existing.chart.resize({ width, height, animation: { duration: 0 }, silent: true });
+            existing.width = width;
+            existing.height = height;
+        }
+        const dataChanged = existing.signature !== signature;
+        if (dataChanged || existing.theme !== theme) {
             existing.chart.setOption(storageOption(element, config), {
-                notMerge: true,
+                notMerge: dataChanged,
                 lazyUpdate: false,
                 silent: true,
             });
+            existing.chart.getZr().flush();
             existing.signature = signature;
             existing.theme = theme;
         }
@@ -431,8 +443,8 @@ function mountElement(element) {
         resizeObserver: null,
         resizeFrame: null,
         inspectorFrame: null,
-        width: 0,
-        height: 0,
+        width: chart.getWidth(),
+        height: chart.getHeight(),
     };
 
     chart.setOption(storageOption(element, config), {
@@ -440,6 +452,7 @@ function mountElement(element) {
         lazyUpdate: false,
         silent: true,
     });
+    chart.getZr().flush();
     resetInspector(element, config);
     bindInspector(element, entry);
     element.classList.add('is-ready');
@@ -465,6 +478,22 @@ export function refreshStorageVisualizations() {
     }
 
     document.querySelectorAll('[data-admin-viz="storage-capacity"]').forEach(mountElement);
+}
+
+// No DOM discovery, config parsing, inspector update or chart recreation
+// on a theme-only change. Flush the canvas in the same rendering turn.
+export function refreshStorageTheme() {
+    const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    for (const [element, entry] of instances) {
+        if (! element.isConnected || entry.theme === theme || entry.chart.isDisposed()) continue;
+        entry.chart.setOption(storageOption(element, entry.config), {
+            notMerge: false,
+            lazyUpdate: false,
+            silent: true,
+        });
+        entry.chart.getZr().flush();
+        entry.theme = theme;
+    }
 }
 
 document.addEventListener('livewire:navigating', disposeStorageVisualizations);

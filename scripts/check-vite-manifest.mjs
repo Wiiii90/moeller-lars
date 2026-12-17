@@ -16,6 +16,8 @@ const required = {
     'resources/js/admin-password-tools.js': '.js',
     'resources/js/artist-rich-image.js': '.js',
     'resources/js/artist-rich-spacing.js': '.js',
+    'resources/js/artist-rich-social-icon.js': '.js',
+    'resources/js/artist-rich-video.js': '.js',
 };
 const outputs = new Map();
 function digest(file) {
@@ -60,4 +62,4 @@ const evidence = {
     analytics_map_sha256: digest(map),
     outputs: Object.fromEntries([...outputs].sort(([a], [b]) => a.localeCompare(b))),
 };
-console.log(process.argv.includes('--json') ? JSON.stringify(evidence) : 'Verified six canonical Vite entries, generated map and all referenced build outputs.');
+console.log(process.argv.includes('--json') ? JSON.stringify(evidence) : `Verified ${Object.keys(required).length} canonical Vite entries, generated map and all referenced build outputs.`);

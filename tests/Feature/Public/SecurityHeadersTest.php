@@ -145,23 +145,30 @@ it('renders 50 percent Custom Page image size as CSP-authorized rules in Blade',
 it('grants a single validated tracking origin only for an explicitly eligible public document', function (): void {
     config([
         'analytics.matomo.tracking_enabled' => true,
-        'analytics.matomo.tracking_without_consent_approved' => false,
         'analytics.matomo.reporting_enabled' => true,
         'analytics.matomo.base_url' => 'https://analytics.example.test:8443/matomo',
         'analytics.matomo.site_id' => 7,
+        'analytics.matomo.event_site_id' => 8,
     ]);
     $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false)
         ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    config(['analytics.matomo.tracking_without_consent_approved' => 'unrecognized']);
-    $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
-    config(['analytics.matomo.tracking_without_consent_approved' => true]);
-    $public = $this->get('/')->assertOk()
+    $this->withUnencryptedCookie('ml_analytics_consent', 'v1-deny')->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    $this->withUnencryptedCookie('ml_analytics_consent', 'invalid')->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    $public = $this->withUnencryptedCookie('ml_analytics_consent', 'v1-allow')->get('/')->assertOk()
         ->assertSee('data-matomo-tracking', false)
-        ->assertSee('data-matomo-site-id="7"', false)
+        ->assertSee('data-matomo-site-id="8"', false)
         ->assertHeader('Referrer-Policy', 'strict-origin');
     $csp = (string) $public->headers->get('Content-Security-Policy');
     expect(substr_count($csp, 'https://analytics.example.test:8443'))->toBe(3)
         ->and($csp)->not->toContain("'unsafe-inline'")->not->toContain("'unsafe-eval'");
+    config(['analytics.matomo.event_site_id' => 7]);
+    $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    config(['analytics.matomo.event_site_id' => 8]);
+    $excluded = $this->withUnencryptedCookie('ml_analytics_exclude', '1')
+        ->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    expect((string) $excluded->headers->get('Content-Security-Policy'))->not->toContain('analytics.example.test');
+    $this->withUnencryptedCookie('ml_analytics_exclude', '10')
+        ->get('/')->assertOk()->assertSee('data-matomo-tracking', false);
     $preview = $this->actingAs(User::factory()->admin()->create(), 'web')
         ->get('/preview')->assertOk()->assertDontSee('data-matomo-tracking', false);
     expect((string) $preview->headers->get('Content-Security-Policy'))
@@ -172,11 +179,11 @@ it('grants a single validated tracking origin only for an explicitly eligible pu
 it('degrades malformed enabled tracking to the strict non-tracking public response', function (?string $url, int $siteId): void {
     config([
         'analytics.matomo.tracking_enabled' => true,
-        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.base_url' => $url,
         'analytics.matomo.site_id' => $siteId,
+        'analytics.matomo.event_site_id' => 8,
     ]);
-    $response = $this->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
+    $response = $this->withUnencryptedCookie('ml_analytics_consent', 'v1-allow')->get('/')->assertOk()->assertDontSee('data-matomo-tracking', false);
     $csp = (string) $response->headers->get('Content-Security-Policy');
     expect($csp)->not->toContain('analytics.example.test')
         ->not->toContain("'unsafe-inline'")
@@ -190,3 +197,9 @@ it('degrades malformed enabled tracking to the strict non-tracking public respon
     'fragment' => ['https://analytics.example.test#private', 1],
     'invalid site' => ['https://analytics.example.test', 0],
 ]);
+
+it('persists an explicit interaction choice and rejects external redirect targets', function (): void {
+    $this->post('/analytics-preference', ['choice' => 'allow', 'return_path' => '/'])->assertStatus(303)->assertPlainCookie('ml_analytics_consent', 'v1-allow');
+    $this->post('/analytics-preference', ['choice' => 'deny', 'return_path' => '/'])->assertStatus(303)->assertPlainCookie('ml_analytics_consent', 'v1-deny');
+    $this->post('/analytics-preference', ['choice' => 'allow', 'return_path' => '//example.test'])->assertSessionHasErrors('return_path');
+});

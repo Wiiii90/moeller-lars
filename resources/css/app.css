@@ -5,69 +5,125 @@
 }
 
 /*
- * Keep one real native document scrollbar. The opposite balancing space is
- * part of the painted paper frame, not a second native gutter: Chromium
- * paints reserved gutters with only the canvas color, not its gradient.
- * Reserve the actual scrollbar width on short and long pages alike.
- * The separate Admin document is deliberately unaffected.
+ * The native document scrollport is also the public paint and layout edge.
+ * Only a visible classic scrollbar takes width. Footer state never hides
+ * the scrollbar of a Page that already overflows.
  */
 html:has(> body.public-site) {
+    /* Keep authored typography stable across mobile orientation changes.
+       Normal browser zoom and user-selected text size remain available. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     width: 100%;
     max-width: 100%;
-    overflow-y: scroll;
-    scrollbar-gutter: stable;
-    scrollbar-width: thin;
-    scrollbar-color: #858585 #777;
-    /* Native color-only tracks and locked gutters have a neutral backing. */
-    background-color: #777;
+    overflow-y: auto;
 }
 
-@media (forced-colors: active) {
-    html:has(> body.public-site) {
-        scrollbar-color: auto;
-        scrollbar-width: auto;
+/* Native scrolling stays available even when its chrome is disabled.
+ * Touch-first devices retain their native overlay visibility and shape.
+ * Forced-colors mode always retains the system scrollbar. */
+@media (forced-colors: none) {
+    html:has(> body.public-site--scrollbar-native) {
+        scrollbar-width: none;
     }
 }
 
-/* Chromium and WebKit can paint the real track with the authored background.
- * Use its full viewport-sized gradient, not a gradient compressed into the
- * narrow track. Override fixed attachment within the native track itself.
- * Standard scrollbar properties would otherwise suppress these selectors.
- * Keep system scrollbars in forced-colors mode. */
-@media (forced-colors: none) {
+@media (forced-colors: none) and (hover: hover) and (pointer: fine) {
+    html:has(> body.public-site) {
+        scrollbar-width: var(--public-scrollbar-width, thin);
+        scrollbar-color: var(--public-scrollbar-color, #686868 transparent);
+    }
+
+    /* scrollbar-color is inherited; limit it to the document. */
+    body.public-site {
+        scrollbar-color: auto;
+    }
+}
+
+/* Native scrollbar enhancement. Width and end buttons are independent.
+ * Non-auto standard properties suppress legacy pseudo-elements; reset
+ * only the enabled document variants in supporting engines. */
+@media (forced-colors: none) and (hover: hover) and (pointer: fine) {
     @supports selector(::-webkit-scrollbar) {
-        html:has(> body.public-site) {
+        html:has(> body.public-site--scrollbar-extra-thin) {
+            --public-native-scrollbar-size: 4px;
+        }
+
+        html:has(> body.public-site--scrollbar-thin) {
+            --public-native-scrollbar-size: 8px;
+        }
+
+        html:has(> body.public-site--scrollbar-normal) {
+            --public-native-scrollbar-size: 16px;
+        }
+
+        html:has(> body.public-site--scrollbar-medium-wide) {
+            --public-native-scrollbar-size: 20px;
+        }
+
+        html:has(> body.public-site--scrollbar-wide) {
+            --public-native-scrollbar-size: 24px;
+        }
+
+        html:has(> body:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide, .public-site--scrollbar-thin:not(.public-site--scrollbar-arrows), .public-site--scrollbar-normal:not(.public-site--scrollbar-arrows))) {
             scrollbar-width: auto;
             scrollbar-color: auto;
         }
 
-        html:has(> body.public-site)::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
+        html:has(> body:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide, .public-site--scrollbar-thin:not(.public-site--scrollbar-arrows), .public-site--scrollbar-normal:not(.public-site--scrollbar-arrows)))::-webkit-scrollbar {
+            width: var(--public-native-scrollbar-size);
+            height: var(--public-native-scrollbar-size);
+            background: var(--public-scrollbar-track, Canvas);
         }
 
-        html:has(> body.public-site)::-webkit-scrollbar-track {
-            background: var(--public-page);
-            background-attachment: scroll;
-            background-size: 100vw 100dvh;
-            background-position: right top;
+        html:has(> body:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide, .public-site--scrollbar-thin:not(.public-site--scrollbar-arrows), .public-site--scrollbar-normal:not(.public-site--scrollbar-arrows)))::-webkit-scrollbar-thumb {
+            background: var(--public-scrollbar-thumb, GrayText);
+            border-radius: 0;
         }
 
-        html:has(> body.public-site)::-webkit-scrollbar-thumb {
-            border: 2px solid transparent;
-            border-radius: 8px;
-            background: #858585;
-            background-clip: padding-box;
+        html:has(> body:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide, .public-site--scrollbar-thin:not(.public-site--scrollbar-arrows), .public-site--scrollbar-normal:not(.public-site--scrollbar-arrows)))::-webkit-scrollbar-button {
+            display: none;
+            width: 0;
+            height: 0;
         }
 
-        html:has(> body.public-site)::-webkit-scrollbar-thumb:hover {
-            background-color: #626262;
+        /* Only the two actual native end controls are enabled. Paint their
+         * glyphs with CSS gradients rather than external image requests. */
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:decrement:start,
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:increment:end {
+            display: block;
+            width: var(--public-native-scrollbar-size);
+            height: var(--public-native-scrollbar-size);
+            background-color: var(--public-scrollbar-track, Canvas);
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: 60% 60%;
+        }
+
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:vertical:decrement:start {
+            background-image: conic-gradient(from 135deg at 50% 15%, var(--public-scrollbar-thumb, GrayText) 90deg, transparent 0);
+        }
+
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:vertical:increment:end {
+            background-image: conic-gradient(from 315deg at 50% 85%, var(--public-scrollbar-thumb, GrayText) 90deg, transparent 0);
+        }
+
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:horizontal:decrement:start {
+            background-image: conic-gradient(from 45deg at 15% 50%, var(--public-scrollbar-thumb, GrayText) 90deg, transparent 0);
+        }
+
+        html:has(> body.public-site--scrollbar-arrows:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide))::-webkit-scrollbar-button:horizontal:increment:end {
+            background-image: conic-gradient(from 225deg at 85% 50%, var(--public-scrollbar-thumb, GrayText) 90deg, transparent 0);
+        }
+
+        html:has(> body:is(.public-site--scrollbar-extra-thin, .public-site--scrollbar-medium-wide, .public-site--scrollbar-wide, .public-site--scrollbar-thin:not(.public-site--scrollbar-arrows), .public-site--scrollbar-normal:not(.public-site--scrollbar-arrows)))::-webkit-scrollbar-corner {
+            background: var(--public-scrollbar-track, Canvas);
         }
     }
 }
 
 /* Lock only native root scrolling while an Artwork Viewer or exhibition
- * map is open. The stable native gutter also applies to this locked state. */
+ * map is open. Do not retain an empty track under the modal. */
 html:has(> body.public-site :is(.exhibition-map-dialog:modal, .artwork-viewer[open])) {
     overflow: hidden;
 }
@@ -86,8 +142,8 @@ img {
     max-width: 100%;
 }
 
-/* The single Public paper frame fills at least one viewport. Header stays
- * content-sized while the Page paper receives any remaining height. Longer
+/* Header and Page alone fill at least the first viewport. The Footer is
+ * outside this frame so it cannot consume height on short Pages. Longer
  * content grows naturally; the document remains the only scroll owner. */
 body.public-site .public-paper-frame {
     position: relative;
@@ -97,9 +153,6 @@ body.public-site .public-paper-frame {
     min-height: 100vh;
     min-height: 100dvh;
     flex-direction: column;
-    /* Balance the actual occupied root scrollbar width inside the painted
-     * frame. Overlay scrollbars contribute zero; no fixed pixel compensation. */
-    padding-inline-start: max(0px, calc(100vw - 100%));
 }
 
 body.public-site .site-header {

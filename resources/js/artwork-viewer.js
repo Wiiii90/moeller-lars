@@ -1,4 +1,5 @@
 import { trackMatomoEvent } from './matomo.js';
+import { createPublicVideoPlayback, videoPlaybackPolicy } from './public-media-playback.js';
 
 export const MIN_SCALE = 1;
 export const MAX_SCALE = 8;
@@ -116,7 +117,7 @@ function normalizeItem(element) {
         throw new Error('Artwork viewer item is missing required canonical data.');
     }
 
-    return { key, analyticsKey, kind, mime, src, alt, title, page, navigation, cyclic };
+    return { key, analyticsKey, kind, mime, src, alt, title, page, navigation, cyclic, ...videoPlaybackPolicy(element) };
 }
 
 export function initializeArtworkViewer(root = document) {
@@ -127,7 +128,7 @@ export function initializeArtworkViewer(root = document) {
     dialog.dataset.viewerInitialized = 'true';
 
     const stage = dialog.querySelector('[data-viewer-stage]');
-    const image = dialog.querySelector('[data-viewer-image]');
+    let image = dialog.querySelector('[data-viewer-image]');
     const video = dialog.querySelector('[data-viewer-video]');
     const loading = dialog.querySelector('[data-viewer-loading]');
     const missing = dialog.querySelector('[data-viewer-missing]');
@@ -160,7 +161,8 @@ export function initializeArtworkViewer(root = document) {
     const manifestCache = new Map();
     let state = { scale: 1, x: 0, y: 0 };
     let trigger = null;
-    let expectedSrc = '';
+    let sourceSequence = null;
+    let imageLoad = null;
     const pointers = new Map();
     const zoomTracked = new Set();
     const lifetime = new AbortController();
@@ -170,14 +172,18 @@ export function initializeArtworkViewer(root = document) {
     let attentionKey = null;
     let attentionStartedAt = null;
     let attentionAccumulatedMs = 0;
+    const playback = createPublicVideoPlayback(video);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncPlayback = () => playback.synchronize(dialog.open && currentItem()?.kind === 'video'
+        && document.visibilityState === 'visible', reducedMotion.matches);
     let preferredVolume = 1;
-    let preferredMuted = false;
     let lastAudibleVolume = 1;
 
     const currentItem = () => items[index] ?? null;
     const currentIsImage = () => currentItem()?.kind === 'image';
     const navigationAllowed = () => currentItem()?.navigation !== false;
-    const mediaVisible = () => currentIsImage() ? !image.hidden : !video.hidden;
+    const originalVisible = () => !image.hidden && image === imageLoad?.original;
+    const mediaVisible = () => currentIsImage() ? originalVisible() : !video.hidden;
     const now = () => window.performance?.now?.() ?? Date.now();
 
     const resetAttention = () => {
@@ -212,9 +218,10 @@ export function initializeArtworkViewer(root = document) {
     };
 
     const fitImageToStage = () => {
+        const previewSize = image === imageLoad?.preview ? imageLoad.previewSize : null;
         const fitted = calculateFittedSize(
-            image.naturalWidth,
-            image.naturalHeight,
+            previewSize?.width ?? image.naturalWidth,
+            previewSize?.height ?? image.naturalHeight,
             stage.clientWidth,
             stage.clientHeight,
         );
@@ -258,7 +265,7 @@ export function initializeArtworkViewer(root = document) {
         // Keep keyboard input in the native dialog on an enabled control.
         const focused = document.activeElement;
         if (([previous, next, zoomOut, zoomIn, reset].includes(focused) && focused.disabled)
-            || (videoControls.contains(focused) && (videoControls.hidden || focused.disabled))) close.focus();
+            || (videoControls.contains(focused) && (videoControls.hidden || focused.disabled))) close.focus({ preventScroll: true });
     };
 
     // Native playback UI retains seeking/fullscreen. Both surfaces observe
@@ -292,7 +299,7 @@ export function initializeArtworkViewer(root = document) {
     };
 
     const updateTransform = () => {
-        if (!currentIsImage() || image.hidden) return;
+        if (!currentIsImage() || !originalVisible()) return;
 
         const bounds = panBounds();
         const pannable = bounds.maxX > 0 || bounds.maxY > 0;
@@ -330,13 +337,17 @@ export function initializeArtworkViewer(root = document) {
     };
 
     const clearMedia = () => {
+        const previousLoad = imageLoad;
+        imageLoad = null;
+        previousLoad?.original.removeAttribute('src');
+        previousLoad?.preview?.removeAttribute('src');
         image.removeAttribute('src');
         image.hidden = true;
         // The viewer owns all image styles. Do not leave even an empty style
         // attribute or the last transform in a subsequent HTML snapshot.
         image.removeAttribute('style');
 
-        video.pause();
+        playback.reset();
         video.removeAttribute('src');
         video.removeAttribute('aria-label');
         video.hidden = true;
@@ -357,6 +368,62 @@ export function initializeArtworkViewer(root = document) {
         preserveControlFocus();
     };
 
+    const loadImage = (item) => {
+        // Only reuse an already loaded thumbnail for this exact item. A
+        // manifest-only item must not fetch a thumbnail just for the Viewer.
+        const card = Array.from(sourceSequence.querySelectorAll('[data-artwork-viewer-item]'))
+            .find(element => element.dataset.viewerKey === item.key && element.dataset.viewerSrc === item.src);
+        const thumbnail = card?.querySelector('[data-viewer-preview]');
+        let width = Number(thumbnail?.dataset.viewerPreviewWidth);
+        let height = Number(thumbnail?.dataset.viewerPreviewHeight);
+        const previewSrc = thumbnail?.complete && thumbnail.naturalWidth > 0
+            && width > 0 && height > 0 ? thumbnail.currentSrc : '';
+        // Stored dimensions describe the encoded original; the thumbnail
+        // already reflects camera orientation, as the decoded original will.
+        if (previewSrc && (width - height) * (thumbnail.naturalWidth - thumbnail.naturalHeight) < 0) {
+            [width, height] = [height, width];
+        }
+
+        const candidate = (src) => {
+            const element = image.cloneNode(false);
+            element.alt = item.alt;
+            element.src = src;
+            return element;
+        };
+        const original = candidate(item.src);
+        const preview = previewSrc && previewSrc !== original.src ? candidate(previewSrc) : null;
+        const request = { original, preview, previewSize: { width, height } };
+        imageLoad = request;
+        const isCurrent = () => imageLoad === request && dialog.open;
+        const display = (element) => {
+            image.replaceWith(element);
+            image = element;
+            fitImageToStage();
+            image.hidden = false;
+            loading.hidden = true;
+        };
+        const previewReady = preview?.decode().then(() => {
+            if (isCurrent() && !originalVisible()) display(preview);
+        }, () => {});
+
+        void original.decode().then(() => {
+            if (!isCurrent()) return;
+            display(original);
+            preview?.removeAttribute('src');
+            setZoomControls(true);
+            resetState();
+            resumeAttention();
+        }, async () => {
+            await previewReady;
+            if (!isCurrent()) return;
+            // Keep a usable preview if the original fails. Without one,
+            // retain the established unavailable state.
+            loading.hidden = true;
+            missing.hidden = image === preview;
+            setZoomControls(false);
+        });
+    };
+
     const showItem = (nextIndex) => {
         const item = items[nextIndex];
         if (!item) {
@@ -375,7 +442,6 @@ export function initializeArtworkViewer(root = document) {
         else pageLink.removeAttribute('href');
         // The existing public SPA delegation handles this on-demand href.
         // Adding wire:navigate after Alpine initialization would not bind it.
-        expectedSrc = item.src;
         clearMedia();
         missing.hidden = true;
         loading.hidden = false;
@@ -383,21 +449,21 @@ export function initializeArtworkViewer(root = document) {
         stage.dataset.viewerKind = item.kind;
         stage.dataset.viewerZoomed = 'false';
         stage.dataset.viewerPannable = 'false';
-        setZoomControls(item.kind === 'image');
+        setZoomControls(false);
 
         if (item.kind === 'video') {
             video.setAttribute('aria-label', item.alt);
             video.volume = preferredVolume;
-            video.muted = preferredMuted;
+            playback.reset({ autoplay: item.autoplay !== false, sound: item.sound !== false });
             video.src = item.src;
             video.load();
+            syncPlayback();
             synchronizeVideoControls();
             return;
         }
         synchronizeVideoControls();
 
-        image.alt = item.alt;
-        image.src = item.src;
+        loadImage(item);
     };
 
     const open = (source, sequence) => {
@@ -407,6 +473,7 @@ export function initializeArtworkViewer(root = document) {
             throw new Error('Artwork viewer trigger is not present in its canonical sequence.');
         }
         trigger = source;
+        sourceSequence = sequence;
         items = normalized;
         const version = ++manifestVersion;
         const manifestUrl = sequence.dataset.galleryViewerManifest;
@@ -414,12 +481,16 @@ export function initializeArtworkViewer(root = document) {
         zoomTracked.clear();
         resetAttention();
         preferredVolume = 1;
-        preferredMuted = false;
         lastAudibleVolume = 1;
         showItem(start);
         if (normalized[start].analyticsKey) trackMatomoEvent('Artwork', 'artwork_open', normalized[start].analyticsKey, null, root);
+        // Native dialog restoration must remember the real opener even on
+        // browsers that do not focus an image/button on a pointer click.
+        source.focus({ preventScroll: true });
         dialog.showModal();
-        close.focus();
+        document.dispatchEvent(new Event('public:video-context-change'));
+        syncPlayback();
+        close.focus({ preventScroll: true });
 
         if (manifestUrl) {
             // The Gallery's server batches deliberately omit future cards.
@@ -446,6 +517,7 @@ export function initializeArtworkViewer(root = document) {
                         ...item, kind: normalizeViewerKind(item.kind),
                         page: item.page || null, navigation: item.navigation !== false,
                         cyclic: item.cyclic === true,
+                        autoplay: item.autoplay !== false, sound: item.sound !== false,
                     }));
                 }).catch((error) => {
                     manifestCache.delete(manifestUrl);
@@ -481,7 +553,7 @@ export function initializeArtworkViewer(root = document) {
     };
 
     const changeZoom = (nextScale, pointX = 0, pointY = 0) => {
-        if (!currentIsImage() || image.hidden || !expectedSrc) return;
+        if (!currentIsImage() || !originalVisible()) return;
         state = zoomAroundPoint(state, nextScale, pointX, pointY);
         updateTransform();
         trackZoomIfNeeded();
@@ -492,7 +564,6 @@ export function initializeArtworkViewer(root = document) {
         const destination = adjacentIndex(index, direction, items.length, currentItem()?.cyclic);
         if (destination === null) return;
         flushAttention();
-        video.pause();
         showItem(destination);
         const item = currentItem();
         if (item?.analyticsKey) trackMatomoEvent('Artwork', action, item.analyticsKey, null, root);
@@ -563,33 +634,11 @@ export function initializeArtworkViewer(root = document) {
         video.addEventListener(eventName, () => {
             if (eventName === 'volumechange' && currentItem()?.kind === 'video') {
                 preferredVolume = video.volume;
-                preferredMuted = video.muted;
                 if (!video.muted && video.volume > 0) lastAudibleVolume = video.volume;
             }
             synchronizeVideoControls();
         });
     }
-
-    image.addEventListener('load', () => {
-        const item = currentItem();
-        if (!item || item.kind !== 'image' || image.src !== expectedSrc) return;
-        loading.hidden = true;
-        missing.hidden = true;
-        image.hidden = false;
-        fitImageToStage();
-        resetState();
-        resumeAttention();
-    });
-
-    image.addEventListener('error', () => {
-        if (!currentIsImage()) return;
-        resetAttention();
-        loading.hidden = true;
-        image.hidden = true;
-        missing.hidden = false;
-        setZoomControls(false);
-        stage.dataset.viewerPannable = 'false';
-    });
 
     const videoReady = () => {
         const item = currentItem();
@@ -615,14 +664,14 @@ export function initializeArtworkViewer(root = document) {
     });
 
     stage.addEventListener('wheel', (event) => {
-        if (!currentIsImage() || image.hidden || !expectedSrc) return;
+        if (!currentIsImage() || !originalVisible()) return;
         event.preventDefault();
         const point = stagePoint(event);
         changeZoom(state.scale * (event.deltaY < 0 ? 1.12 : 1 / 1.12), point.x, point.y);
     }, { passive: false });
 
     stage.addEventListener('dblclick', (event) => {
-        if (!currentIsImage() || image.hidden || !expectedSrc) return;
+        if (!currentIsImage() || !originalVisible()) return;
         event.preventDefault();
         if (state.scale > MIN_SCALE) {
             resetState();
@@ -633,7 +682,7 @@ export function initializeArtworkViewer(root = document) {
     });
 
     stage.addEventListener('pointerdown', (event) => {
-        if (!currentIsImage()) return;
+        if (!currentIsImage() || !originalVisible()) return;
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         stage.setPointerCapture?.(event.pointerId);
         if (pointers.size === 1) dragStart = { x: event.clientX, y: event.clientY, panX: state.x, panY: state.y };
@@ -700,19 +749,22 @@ export function initializeArtworkViewer(root = document) {
         if (event.key === '0') { event.preventDefault(); resetState(); }
     });
 
+    reducedMotion.addEventListener?.('change', syncPlayback, { signal: lifetime.signal });
     document.addEventListener('visibilitychange', () => {
+        syncPlayback();
         if (!dialog.open) return;
         if (document.visibilityState === 'hidden') pauseAttention();
         else resumeAttention();
     }, { signal: lifetime.signal });
 
     dialog.addEventListener('close', () => {
+        if (dialog.open) return;
         manifestVersion += 1;
         manifestPending = false;
         flushAttention();
         clearMedia();
         videoControls.hidden = true;
-        expectedSrc = '';
+        sourceSequence = null;
         pointers.clear();
         state = { scale: 1, x: 0, y: 0 };
         loading.hidden = true;
@@ -720,8 +772,9 @@ export function initializeArtworkViewer(root = document) {
         stage.dataset.viewerKind = '';
         stage.dataset.viewerZoomed = 'false';
         stage.dataset.viewerPannable = 'false';
-        if (trigger?.isConnected && typeof trigger.focus === 'function') trigger.focus();
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
         trigger = null;
+        document.dispatchEvent(new Event('public:video-context-change'));
     });
 
     window.addEventListener('pagehide', () => {
@@ -748,6 +801,8 @@ export function initializeArtworkViewer(root = document) {
     return () => {
         lifetime.abort();
         if (resizeFrame !== null) cancelAnimationFrame(resizeFrame);
+        // The outgoing page is not a focus-return destination.
+        trigger = null;
         if (dialog.open) {
             flushAttention();
             dialog.close();
@@ -755,8 +810,9 @@ export function initializeArtworkViewer(root = document) {
         // Disposal precedes Livewire's snapshot. Close events are asynchronous,
         // so clear owned media and the initialization marker synchronously.
         clearMedia();
+        playback.dispose();
         videoControls.hidden = true;
-        expectedSrc = '';
+        sourceSequence = null;
         pointers.clear();
         delete dialog.dataset.viewerInitialized;
     };

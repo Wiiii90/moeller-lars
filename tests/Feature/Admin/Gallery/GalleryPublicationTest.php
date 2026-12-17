@@ -43,7 +43,7 @@ it('requires unpublish before detach and preserves the historical publication ti
     expect($draft->fresh()->artwork_category_id)->toBeNull();
 });
 
-it('renders a published video artwork through the public viewer with native controls and no autoplay', function (): void {
+it('renders a published video artwork through the public viewer with native controls and configured autoplay', function (): void {
     $artwork = galleryFixtureArtwork(galleryFixtureCategory());
     $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
@@ -56,9 +56,13 @@ it('renders a published video artwork through the public viewer with native cont
 
     $response->assertOk()
         ->assertSee('data-viewer-kind="video"', false)
-        ->assertSee('<video', false)
-        ->assertSee('controls', false)
-        ->assertDontSee('autoplay', false);
+        ->assertSee('data-video-autoplay="1"', false);
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $video = $document->getElementsByTagName('video')->item(0);
+    expect($video)->toBeInstanceOf(DOMElement::class)
+        ->and($video->hasAttribute('controls'))->toBeTrue()
+        ->and($video->hasAttribute('autoplay'))->toBeFalse();
 });
 
 it('notifies only when a Gallery publication action actually changes the artwork state', function (): void {
@@ -239,4 +243,42 @@ it('retains the Gallery Artwork editor after a confirmed Unpublish launched from
         ->mountAction('unpublishArtwork', ['artwork' => $artwork->getKey()])
         ->callMountedAction()
         ->assertSet('mountedActions', []);
+});
+
+it('pins the Gallery draft identity with Auto-focus disabled and refreshes publication in place', function (): void {
+    $gallery = galleryFixtureCategory();
+    $first = galleryFixtureArtwork($gallery, ['position' => 0]);
+    $second = galleryFixtureArtwork($gallery, ['position' => 1]);
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
+    app(ArtworkPublicationService::class)->publish($second);
+    galleryFixtureUnavailableAnalytics();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->call('toggleArtworkSelection', $first->id);
+    $key = 'gallery.stage.preview.'.$editor->instance()->getId();
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+    $editor->call('toggleGalleryPreviewAutoFocus')
+        ->call('toggleArtworkSelection', $second->id)
+        ->call('navigateSelectedGalleryArtwork', 1)
+        ->assertSet('selectedStageArtworkId', (int) $second->id);
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+    $editor->mountAction('unpublishArtwork', ['artwork' => $second->id])->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+});
+
+it('does not refresh the Gallery preview for an unchanged publication action', function (): void {
+    $gallery = galleryFixtureCategory();
+    $artwork = galleryFixtureArtwork($gallery);
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
+    app(ArtworkPublicationService::class)->publish($artwork);
+    galleryFixtureUnavailableAnalytics();
+
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('publishArtwork', ['artwork' => $artwork->id])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotDispatched('admin-live-preview-updated');
 });

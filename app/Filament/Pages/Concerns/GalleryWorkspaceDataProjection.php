@@ -101,10 +101,10 @@ trait GalleryWorkspaceDataProjection
             ];
         })->all();
 
-        $currentIds = collect($this->artworkDataset)->pluck('id')->all();
+        $currentIds = array_fill_keys(array_column($this->artworkDataset, 'id'), true);
         $this->selectedArtworkIds = array_values(array_filter(
             $this->selectedArtworkIds,
-            static fn (int|string $id): bool => in_array((int) $id, $currentIds, true),
+            static fn (int|string $id): bool => isset($currentIds[(int) $id]),
         ));
     }
 
@@ -122,11 +122,19 @@ trait GalleryWorkspaceDataProjection
             (string) $this->galleryContext['path'],
             $analyticsKeys,
             '30d',
+            (int) $this->galleryContext['section_id'],
         );
     }
 
-    private function projectArtworks(): void
+    /** @var list<array<string, mixed>>|null Request-local, never dehydrated by Livewire. */
+    private ?array $visibleArtworksCache = null;
+
+    /** @return list<array<string, mixed>> */
+    public function visibleArtworks(): array
     {
+        if ($this->visibleArtworksCache !== null) {
+            return $this->visibleArtworksCache;
+        }
         $analyticsState = (string) (($this->analytics ?? [])['artworks']['state'] ?? 'unavailable');
         $rawAnalyticsRows = ($this->analytics ?? [])['artworks']['rows'] ?? [];
         $analyticsRows = collect(is_array($rawAnalyticsRows) ? $rawAnalyticsRows : [])
@@ -144,7 +152,7 @@ trait GalleryWorkspaceDataProjection
         $status = $this->statusFilter;
         $readiness = $this->readinessFilter;
 
-        $this->artworks = collect($this->artworkDataset)
+        return $this->visibleArtworksCache = collect($this->artworkDataset)
             ->filter(static function (array $artwork) use ($search, $status, $readiness): bool {
                 if ($status !== 'any' && $artwork['state'] !== $status) {
                     return false;
@@ -185,30 +193,65 @@ trait GalleryWorkspaceDataProjection
             })
             ->values()
             ->all();
+    }
 
-        // Selection is scoped to cards the artist can currently see. A filter,
-        // status change or mutation may remove cards from the visible set.
-        $visibleIds = array_column($this->artworks, 'id');
+    private function projectArtworks(): void
+    {
+        $this->visibleArtworksCache = null;
+        // The filtered projection is derived once per request and never
+        // serialized as a second copy of the complete Gallery dataset.
+        $visibleIds = array_fill_keys(array_column($this->visibleArtworks(), 'id'), true);
         $this->selectedArtworkIds = array_values(array_filter(
             $this->selectedArtworkIds,
-            static fn (int|string $id): bool => in_array((int) $id, $visibleIds, true),
+            static fn (int|string $id): bool => isset($visibleIds[(int) $id]),
         ));
     }
 
-    private function refreshWorkspaceAfterMutation(): void
+    private function refreshWorkspaceAfterMutation(bool $reloadActiveEditor = false): void
     {
+        $this->actionArtworkCache = [];
+        $this->artworkPreviewDialogDataCache = [];
+        $previousRows = $this->artworkDataset;
+        $draftUrl = $this->galleryEditorPreviewUrl();
+        $hadSnapshot = session()->has('gallery.stage.preview.'.$this->getId());
         $this->loadGalleryDataset();
         $this->projectArtworks();
         $this->refreshGalleryMetrics();
-        // Selection may have become invalid after a mutation/filter change.
-        // Keep the existing quick editor on a remaining selected identity.
-        if ($this->selectedStageArtworkId !== null
-            && ! in_array($this->selectedStageArtworkId, $this->selectedGalleryArtworkIds(), true)) {
-            $this->onGalleryStageSelectionChanged();
-        } else {
-            // A saved Artwork slug can change its public Preview route.
-            $this->syncGalleryPreviewFocus(forceRefresh: true);
+
+        $id = $this->selectedStageArtworkId;
+        if ($id !== null && ! in_array($id, $this->selectedGalleryArtworkIds(), true)) {
+            $this->onGalleryStageSelectionChanged(activateSelected: false, focusPreview: false, dispatchRefresh: false);
+        } elseif ($id !== null) {
+            if (! $reloadActiveEditor) {
+                $this->rememberSelectedGalleryArtworkChanges(false);
+            }
+            if ($reloadActiveEditor || ! ($this->selectedGalleryArtworkEdits[$id]['dirty'] ?? false)) {
+                $this->loadSelectedGalleryArtwork($id);
+            }
         }
+        $this->syncGalleryPreviewFocus(focus: false, dispatchRefresh: false);
+
+        $currentRows = collect($this->artworkDataset)->keyBy('id');
+        $routeChanges = [];
+        foreach ($previousRows as $row) {
+            if (! ($row['can_preview'] ?? false)) {
+                continue;
+            }
+            $current = $currentRows->get($row['id']);
+            if (($current['can_preview'] ?? false) && $current['slug'] === $row['slug']) {
+                continue;
+            }
+            $routeChanges[] = [
+                'from' => route('preview.artworks.show', ['slug' => $row['slug']]),
+                'to' => ($current['can_preview'] ?? false)
+                    ? route('preview.artworks.show', ['slug' => $current['slug']]) : $this->publishedGalleryPreviewUrl(),
+                'preserveSuffix' => (bool) ($current['can_preview'] ?? false),
+            ];
+        }
+        if ($hadSnapshot && ! session()->has('gallery.stage.preview.'.$this->getId())) {
+            $routeChanges[] = ['from' => $draftUrl, 'to' => $this->publishedGalleryPreviewUrl()];
+        }
+        $this->dispatch('admin-live-preview-updated', routeChanges: $routeChanges);
     }
 
     private function refreshGalleryMetrics(): void

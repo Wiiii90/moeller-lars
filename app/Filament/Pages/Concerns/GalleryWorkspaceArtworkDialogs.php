@@ -4,12 +4,11 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
-use App\Domain\Artwork\ArtworkDate;
-use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Artwork\ArtworkPrimaryMediaService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Domain\Artwork\ArtworkSort;
+use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\ArtworkEditDialog;
@@ -30,7 +29,7 @@ trait GalleryWorkspaceArtworkDialogs
         $action = Action::make('addArtwork')
             ->label('Add artwork')
             ->fillForm(fn (): array => [
-                'primary_media_asset_id' => $this->pendingPrimaryMediaAssetId,
+                'primary_media_asset_id' => null,
                 'artwork_date' => null,
                 // Match the existing Artwork visibility default on Create.
                 'description_enabled' => true,
@@ -57,25 +56,8 @@ trait GalleryWorkspaceArtworkDialogs
                 if (blank($data['slug'] ?? null)) {
                     $data['slug'] = Str::slug((string) ($data['title'] ?? ''));
                 }
-                $payload = $this->normalizeArtworkFormData($data);
-                if (! (bool) ($data['position_explicit'] ?? false)) {
-                    unset($payload['position']);
-                }
-                unset($payload['position_explicit']);
-                // Submit creates the Artwork first and then, optionally,
-                // publishes it through the ordinary publication readiness
-                // gate. The media picker/upload step never publishes content.
-                $autoPublish = app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY);
-                $published = DB::transaction(function () use ($payload, $asset, $autoPublish): bool {
-                    $artwork = app(ArtworkDraftService::class)->create($payload, $asset instanceof MediaAsset ? (int) $asset->getKey() : null);
-                    if ($asset instanceof MediaAsset) {
-                        $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
-                    }
+                $published = DB::transaction(fn (): bool => $this->submitGalleryArtwork($data, $asset));
 
-                    return app(ArtworkPublicationService::class)->publishSubmittedIfReady($artwork, $autoPublish);
-                });
-
-                $this->pendingPrimaryMediaAssetId = null;
                 $this->refreshWorkspaceAfterMutation();
                 app(AdminNotifier::class)->notification(
                     title: $published ? 'Artwork submitted and published in Working' : 'Artwork submitted as draft',
@@ -151,12 +133,9 @@ trait GalleryWorkspaceArtworkDialogs
                 $changed = $dialog->save(
                     $this->actionArtwork($arguments), $data, savePrimaryMedia: false,
                 );
-                $this->refreshWorkspaceAfterMutation();
                 if ($changed) {
+                    $this->refreshWorkspaceAfterMutation();
                     $this->forceRender();
-                }
-
-                if ($changed) {
                     app(AdminNotifier::class)->notification(
                         title: 'Artwork saved',
                         status: 'success',
@@ -257,32 +236,32 @@ trait GalleryWorkspaceArtworkDialogs
         );
     }
 
-    /** @return array<string, mixed> */
-    private function normalizeArtworkFormData(array $data): array
+    /** Submit owns creation, primary attachment and optional Working publication.
+     * The caller owns the transaction (one for a single submit or a whole batch).
+     */
+    private function submitGalleryArtwork(array $data, ?MediaAsset $asset): bool
     {
-        $data['artwork_category_id'] = (int) $this->galleryContext['id'];
-        $data = array_merge($data, ArtworkDate::normalize($data['artwork_date'] ?? null));
-        unset($data['artwork_date']);
-        $data['medium'] = filled($data['medium'] ?? null) ? trim((string) $data['medium']) : null;
-        $data['dimensions'] = ArtworkDimensions::compose(
-            $data['dimension_height'] ?? null,
-            $data['dimension_width'] ?? null,
-            $data['dimension_depth'] ?? null,
-            $data['dimension_unit'] ?? null,
-            null,
-        );
+        if ($asset !== null && blank($asset->getAttribute('alt_text'))) {
+            $asset = app(MediaAssetEditorialService::class)->updateMetadata($asset, [
+                'alt_text' => MediaAssetEditorialService::defaultAltTextFromFilename(
+                    (string) $asset->getAttribute('original_filename'),
+                ),
+            ]);
+        }
+        $payload = app(ArtworkEditDialog::class)->normalizeArtworkFormData($data, (int) $this->galleryContext['id']);
+        if (! ($data['position_explicit'] ?? false)) {
+            unset($payload['position']);
+        }
+        unset($payload['position_explicit']);
 
-        foreach ([
-            'dimension_height',
-            'dimension_width',
-            'dimension_depth',
-            'dimension_unit',
-            'primary_media_asset_id',
-            'primary_upload',
-        ] as $field) {
-            unset($data[$field]);
+        $artwork = app(ArtworkDraftService::class)->create($payload, $asset === null ? null : (int) $asset->getKey());
+        if ($asset !== null) {
+            $artwork = app(ArtworkPrimaryMediaService::class)->attachAsset($artwork, $asset);
         }
 
-        return $data;
+        return app(ArtworkPublicationService::class)->publishSubmittedIfReady(
+            $artwork,
+            app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
+        );
     }
 }

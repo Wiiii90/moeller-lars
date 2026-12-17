@@ -60,9 +60,6 @@ final class GalleryWorkspace extends Page
     public array $galleryContext = [];
 
     /** @var list<array<string, mixed>> */
-    public array $artworks = [];
-
-    /** @var list<array<string, mixed>> */
     public array $artworkDataset = [];
 
     /** @var list<array{id:int,name:string,state:string}> */
@@ -79,8 +76,6 @@ final class GalleryWorkspace extends Page
     /** @var list<array{label:string,value:string,description:string}> */
     public array $metrics = [];
 
-    public ?int $pendingPrimaryMediaAssetId = null;
-
     /** @var array<string, mixed> Canonical Gallery Settings form state. */
     public array $galleryStageSettingsData = [];
 
@@ -95,7 +90,7 @@ final class GalleryWorkspace extends Page
     /** @var array<string, mixed> */
     public array $selectedStageArtworkData = [];
 
-    /** @var array<int, array{form:array<string,mixed>,original:array<string,mixed>,dirty:bool}> */
+    /** @var array<int, array{form:array<string,mixed>,original:array<string,mixed>,initial:array<string,mixed>,dirty:bool}> */
     #[Locked]
     public array $selectedGalleryArtworkEdits = [];
 
@@ -202,7 +197,7 @@ final class GalleryWorkspace extends Page
         $this->syncGalleryPreviewFocus();
     }
 
-    private function publishStagedArtworkPreview(bool $forceRefresh = false): void
+    private function publishStagedArtworkPreview(bool $forceRefresh = false, bool $focus = true, bool $dispatchRefresh = true): void
     {
         if ($this->selectedStagedMediaAssetId === null || $this->galleryStagePanel !== 'upload') {
             return;
@@ -212,7 +207,7 @@ final class GalleryWorkspace extends Page
             'gallery_id' => (int) $this->galleryContext['id'],
             'media_asset_id' => $this->selectedStagedMediaAssetId,
             'form' => $this->stagedArtworkData,
-        ], $forceRefresh);
+        ], $forceRefresh, $focus, $dispatchRefresh);
     }
 
     private function forgetStagedArtworkPreview(): void
@@ -221,18 +216,22 @@ final class GalleryWorkspace extends Page
     }
 
     /** Existing and uploaded Artwork drafts share one protected Preview snapshot. */
-    private function publishSelectedGalleryArtworkPreview(bool $forceRefresh = false): void
+    private function publishSelectedGalleryArtworkPreview(bool $forceRefresh = false, bool $focus = true, bool $dispatchRefresh = true): void
     {
         $id = $this->selectedStageArtworkId;
         if ($id === null || $this->galleryStagePanel !== 'selected') {
             return;
         }
 
+        $edit = $this->selectedGalleryArtworkEdits[$id] ?? null;
+        $form = $edit['form'] ?? $this->selectedStageArtworkData;
+        $form['position_explicit'] = filled($form['position'] ?? null)
+            && (int) $form['position'] !== (int) ($edit['initial']['position'] ?? 0);
         $this->publishGalleryEditorPreview([
             'gallery_id' => (int) $this->galleryContext['id'],
             'artwork_id' => $id,
-            'form' => $this->selectedGalleryArtworkEdits[$id]['form'] ?? $this->selectedStageArtworkData,
-        ], $forceRefresh);
+            'form' => $form,
+        ], $forceRefresh, $focus, $dispatchRefresh);
     }
 
     private function galleryEditorPreviewUrl(): string
@@ -243,21 +242,27 @@ final class GalleryWorkspace extends Page
         ]);
     }
 
+    private function galleryEditorFocusUrl(): string
+    {
+        return $this->galleryEditorPreviewUrl()
+            .(($this->galleryContext['artwork_pages_enabled'] ?? true) ? '' : '#gallery-editor-artwork');
+    }
+
     /** @param array<string,mixed> $next */
-    private function publishGalleryEditorPreview(array $next, bool $forceRefresh): void
+    private function publishGalleryEditorPreview(array $next, bool $forceRefresh, bool $focus, bool $dispatchRefresh): void
     {
         $key = 'gallery.stage.preview.'.$this->getId();
         $changed = session()->get($key) !== $next;
         if ($changed) {
             session()->put($key, $next);
         }
-        if (! $changed && ! $forceRefresh) {
+        if (! $dispatchRefresh || (! $changed && ! $forceRefresh)) {
             return;
         }
 
-        if ($this->galleryPreviewAutoFocus) {
+        if ($focus && $this->galleryPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
-                url: $this->galleryEditorPreviewUrl(), title: $this->galleryStagePreviewTitle());
+                url: $this->galleryEditorFocusUrl(), title: $this->galleryStagePreviewTitle());
         } elseif ($forceRefresh) {
             // An actual saved content mutation can affect the viewed Public
             // page even when it is not the active draft route.
@@ -279,7 +284,7 @@ final class GalleryWorkspace extends Page
     }
 
     /** The editor selection and the staged queue own the focused preview. */
-    private function syncGalleryPreviewFocus(bool $forceRefresh = false): void
+    private function syncGalleryPreviewFocus(bool $forceRefresh = false, bool $focus = true, bool $dispatchRefresh = true): void
     {
         $upload = $this->galleryStagePanel === 'upload' && $this->selectedStagedMediaAssetId !== null;
         $selectedId = $this->selectedStageArtworkId;
@@ -289,31 +294,41 @@ final class GalleryWorkspace extends Page
                     && ($row['can_editor_preview'] ?? false) === true,
             );
 
-        if (! $this->galleryPreviewAutoFocus) {
-            // The browser owns the actual viewed URL. Keep a draft live if
-            // that document is open, without forcing a different Public page.
-            if ($upload) {
-                $this->publishStagedArtworkPreview($forceRefresh);
-
-                return;
-            }
-            if ($selected) {
-                $this->publishSelectedGalleryArtworkPreview($forceRefresh);
-
-                return;
-            }
-            $invalidEditor = ($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId === null)
-                || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId === null);
+        if (! $focus || ! $this->galleryPreviewAutoFocus) {
+            // A disabled or non-requested focus pins the current document,
+            // including the identity behind its private draft address.
+            $snapshot = session()->get('gallery.stage.preview.'.$this->getId());
+            $snapshotArtwork = is_array($snapshot) ? ($snapshot['artwork_id'] ?? null) : null;
+            $snapshotMedia = is_array($snapshot) ? ($snapshot['media_asset_id'] ?? null) : null;
+            $invalidEditor = ($snapshotMedia !== null && ! collect($this->pendingBatchArtworkMedia)->contains(
+                fn (array $row): bool => (int) $row['media_asset_id'] === (int) $snapshotMedia,
+            )) || ($snapshotArtwork !== null && ! collect($this->artworkDataset)->contains(
+                fn (array $row): bool => (int) $row['id'] === (int) $snapshotArtwork
+                    && ($row['can_editor_preview'] ?? false) === true,
+            ));
             if ($invalidEditor) {
                 $this->forgetStagedArtworkPreview();
                 $this->galleryStagePreview = 'gallery';
                 $this->galleryStagePreviewArtworkId = null;
-                $this->dispatch('admin-live-preview-updated',
-                    onlyIfViewing: $this->galleryEditorPreviewUrl(), url: $this->publishedGalleryPreviewUrl());
+                if ($dispatchRefresh) {
+                    $this->dispatch('admin-live-preview-updated',
+                        onlyIfViewing: $this->galleryEditorPreviewUrl(), url: $this->publishedGalleryPreviewUrl());
+                }
 
                 return;
             }
-            if ($forceRefresh) {
+
+            if ($upload && $snapshotMedia === $this->selectedStagedMediaAssetId) {
+                $this->publishStagedArtworkPreview($forceRefresh, focus: false, dispatchRefresh: $dispatchRefresh);
+
+                return;
+            }
+            if ($selected && $snapshotArtwork === $selectedId) {
+                $this->publishSelectedGalleryArtworkPreview($forceRefresh, focus: false, dispatchRefresh: $dispatchRefresh);
+
+                return;
+            }
+            if ($dispatchRefresh && $forceRefresh) {
                 $this->dispatch('admin-live-preview-updated');
             }
 
@@ -324,7 +339,7 @@ final class GalleryWorkspace extends Page
             $changed = $this->galleryStagePreview !== 'staged';
             $this->galleryStagePreview = 'staged';
             $this->galleryStagePreviewArtworkId = null;
-            $this->publishStagedArtworkPreview($changed || $forceRefresh);
+            $this->publishStagedArtworkPreview($changed || $forceRefresh, dispatchRefresh: $dispatchRefresh);
 
             return;
         }
@@ -334,17 +349,18 @@ final class GalleryWorkspace extends Page
                 || $this->galleryStagePreviewArtworkId !== $selectedId;
             $this->galleryStagePreview = 'selected';
             $this->galleryStagePreviewArtworkId = $selectedId;
-            $this->publishSelectedGalleryArtworkPreview($changed || $forceRefresh);
+            $this->publishSelectedGalleryArtworkPreview($changed || $forceRefresh, dispatchRefresh: $dispatchRefresh);
 
             return;
         }
 
         $background = $this->galleryBackgroundPreviewTarget();
+        $this->forgetStagedArtworkPreview();
         $changed = $this->galleryStagePreview !== $background['kind']
             || $this->galleryStagePreviewArtworkId !== $background['artwork_id'];
         $this->galleryStagePreview = $background['kind'];
         $this->galleryStagePreviewArtworkId = $background['artwork_id'];
-        if ($changed || $forceRefresh) {
+        if ($dispatchRefresh && ($changed || $forceRefresh)) {
             $this->dispatch('admin-live-preview-updated',
                 url: $this->galleryStagePreviewUrl(), title: $this->galleryStagePreviewTitle(),
                 focusOnly: ! $forceRefresh);
@@ -368,9 +384,9 @@ final class GalleryWorkspace extends Page
 
     public function galleryStagePreviewUrl(): string
     {
-        if (($this->galleryStagePreview === 'staged' && $this->selectedStagedMediaAssetId !== null)
-            || ($this->galleryStagePreview === 'selected' && $this->selectedStageArtworkId !== null)) {
-            return $this->galleryEditorPreviewUrl();
+        if (in_array($this->galleryStagePreview, ['staged', 'selected'], true)
+            && session()->has('gallery.stage.preview.'.$this->getId())) {
+            return $this->galleryPreviewAutoFocus ? $this->galleryEditorFocusUrl() : $this->galleryEditorPreviewUrl();
         }
         if ($this->galleryStagePreview !== 'artwork' || $this->galleryStagePreviewArtworkId === null) {
             return $this->publishedGalleryPreviewUrl();
@@ -403,7 +419,7 @@ final class GalleryWorkspace extends Page
     /** Toggle one visible Artwork using the same explicit row-selection action as Journals. */
     public function toggleArtworkSelection(int $artworkId): void
     {
-        if (! in_array($artworkId, array_column($this->artworks, 'id'), true)) {
+        if (! in_array($artworkId, array_column($this->visibleArtworks(), 'id'), true)) {
             return;
         }
 
@@ -416,7 +432,7 @@ final class GalleryWorkspace extends Page
 
     public function toggleVisibleArtworkSelection(): void
     {
-        $visibleIds = array_map(static fn (array $row): int => (int) $row['id'], $this->artworks);
+        $visibleIds = array_map(static fn (array $row): int => (int) $row['id'], $this->visibleArtworks());
         if ($visibleIds === []) {
             return;
         }
@@ -431,7 +447,7 @@ final class GalleryWorkspace extends Page
     public function updatedSearch(): void
     {
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged(activateSelected: false);
+        $this->onGalleryStageSelectionChanged(activateSelected: false, focusPreview: false);
     }
 
     public function updatedStatusFilter(): void
@@ -441,7 +457,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged(activateSelected: false);
+        $this->onGalleryStageSelectionChanged(activateSelected: false, focusPreview: false);
     }
 
     public function updatedReadinessFilter(): void
@@ -451,7 +467,7 @@ final class GalleryWorkspace extends Page
         }
 
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged(activateSelected: false);
+        $this->onGalleryStageSelectionChanged(activateSelected: false, focusPreview: false);
     }
 
     public function resetFilters(): void
@@ -460,7 +476,7 @@ final class GalleryWorkspace extends Page
         $this->statusFilter = 'any';
         $this->readinessFilter = 'any';
         $this->projectArtworks();
-        $this->onGalleryStageSelectionChanged(activateSelected: false);
+        $this->onGalleryStageSelectionChanged(activateSelected: false, focusPreview: false);
     }
 
     public function renameArtwork(int $artworkId, string $title): ?string

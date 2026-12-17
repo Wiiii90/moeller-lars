@@ -1,11 +1,15 @@
 <?php
 
+use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\JournalEntryMedia;
+use App\Models\JournalSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
+use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 
 function journalImageUsage(): array
@@ -94,6 +98,17 @@ it('enables the Journal image viewer for opted-in media and Rich Text', function
         ->toContain('data-viewer-alt="Detail view"');
 });
 
+function journalVideoElement(string $markup): DOMElement
+{
+    $document = new DOMDocument;
+    $document->loadHTML($markup, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $video = $document->getElementsByTagName('video')->item(0);
+
+    expect($video)->toBeInstanceOf(DOMElement::class);
+
+    return $video;
+}
+
 it('respects per-media video playback controls while keeping the existing default', function (): void {
     $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/journal-video.mp4',
@@ -109,20 +124,22 @@ it('respects per-media video playback controls while keeping the existing defaul
     $renderer = app(JournalMediaRenderer::class);
 
     $default = $renderer->render($usage, enableViewer: true)->toHtml();
+    $video = journalVideoElement($default);
     expect($usage->videoControlsEnabled())->toBeTrue()
-        ->and($default)->toContain('<video ')
-        ->toContain(' controls muted loop playsinline')
-        ->not->toContain('data-artwork-viewer-trigger');
+        ->and($video->hasAttribute('controls'))->toBeTrue()
+        ->and($video->hasAttribute('loop'))->toBeTrue()
+        ->and($video->hasAttribute('playsinline'))->toBeTrue()
+        ->and($video->hasAttribute('data-public-loop-video'))->toBeTrue()
+        ->and($video->hasAttribute('muted'))->toBeFalse()
+        ->and($default)->not->toContain('data-artwork-viewer-trigger');
 
     $usage->setAttribute('video_controls_enabled', false);
     $disabled = $renderer->render($usage, enableViewer: true)->toHtml();
     expect($usage->videoControlsEnabled())->toBeFalse()
-        ->and($disabled)->toContain('<video ')
-        ->toContain(' muted loop playsinline')
-        ->not->toContain(' controls');
+        ->and(journalVideoElement($disabled)->hasAttribute('controls'))->toBeFalse();
 
     $usage->setAttribute('video_controls_enabled', true);
-    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
     $address = e(route('media.original', ['mediaAsset' => $asset]));
     $html = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
     expect($html)->toContain('src="'.$address.'"', 'data-viewer-src="'.$address.'"', 'aria-label="Studio motion"')
@@ -179,4 +196,40 @@ it('reserves the validated media dimensions before decoding without introducing 
         request()->attributes->remove(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
         view()->flushState();
     }
+});
+
+it('resolves Blog video controls from media override, post override, then Journal default', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $section = app(SiteSectionEditorialService::class)->createJournal('Playback Journal', 'playback-journal', 'blog');
+    JournalSetting::forSection($section)->update([
+        'default_settings_enabled' => true,
+        'default_video_controls_enabled' => false,
+    ]);
+    $service = app(BlogEditorialService::class);
+    $inherited = $service->createDraft(['site_section_id' => $section->id, 'title' => 'Inherited playback']);
+    $explicit = $service->createDraft([
+        'site_section_id' => $section->id, 'title' => 'Explicit playback', 'video_controls_enabled' => true,
+    ]);
+    $asset = MediaAsset::query()->create([
+        'storage_key' => 'originals/blog-playback.mp4',
+        'original_filename' => 'blog-playback.mp4',
+        'mime_type' => 'video/mp4',
+        'byte_size' => 16,
+        'sha256' => hash('sha256', 'blog-playback'),
+        'state' => 'available',
+        'alt_text' => 'Playback motion',
+    ]);
+    $renderer = app(JournalMediaRenderer::class);
+    $usage = new JournalEntryMedia;
+    $usage->setRelation('mediaAsset', $asset);
+    $usage->setAttribute('blog_post_id', $inherited->id);
+    $usage->setAttribute('video_controls_enabled', null);
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeFalse();
+    $usage->setAttribute('blog_post_id', $explicit->id);
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
+    $usage->setAttribute('video_controls_enabled', false);
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeFalse();
+    $usage->setAttribute('blog_post_id', $inherited->id);
+    $usage->setAttribute('video_controls_enabled', true);
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
 });

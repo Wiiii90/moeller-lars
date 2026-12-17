@@ -22,6 +22,7 @@ final class SiteSectionPathPolicy
         'artworks',
         'media',
         'journal-entries',
+        'legal',
         'preview',
         'robots',
         'sitemap',

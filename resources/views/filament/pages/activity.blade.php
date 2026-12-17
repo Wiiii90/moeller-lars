@@ -462,8 +462,8 @@
                     <colgroup>
                         <col class="activity-col--change">
                         <col class="activity-col--who admin-table__yield--compact">
-                        <col class="activity-col--when">
-                        <col class="activity-col--target">
+                        <col class="activity-col--when admin-table__yield--small">
+                        <col class="activity-col--target admin-table__yield--small">
                         <col class="activity-col--area admin-table__yield--minimal">
                         <col class="activity-col--type admin-table__yield--minimal">
                         <col class="activity-col--publication admin-table__yield--compact">
@@ -474,8 +474,8 @@
                         <tr>
                             <th scope="col" class="activity-col--change">{{ __('Change') }}</th>
                             <th scope="col" class="activity-col--who admin-table__yield--compact">{{ __('Who') }}</th>
-                            <th scope="col" class="activity-col--when">{{ __('When') }}</th>
-                            <th scope="col" class="activity-col--target">{{ __('Target') }}</th>
+                            <th scope="col" class="activity-col--when admin-table__yield--small">{{ __('When') }}</th>
+                            <th scope="col" class="activity-col--target admin-table__yield--small">{{ __('Target') }}</th>
                             <th scope="col" class="activity-col--area admin-table__yield--minimal">{{ __('Area') }}</th>
                             <th scope="col" class="activity-col--type admin-table__yield--minimal">{{ __('Type') }}</th>
                             <th scope="col" class="activity-col--publication admin-table__yield--compact">{{ __('Publication') }}</th>
@@ -519,13 +519,14 @@
                                             <strong>{{ $first['edit_group_title'] }}</strong>
                                             <span class="admin-dashboard__group-count">{{ count($members) }}</span>
                                         </button>
+                                        <small class="admin-responsive-meta admin-responsive-meta--small" title="{{ $first['target'] }}">{{ $first['target'] }} · {{ $first['timestamp'] }}</small>
                                     </td>
                                     <td class="activity-who-cell activity-col--who admin-table__yield--compact"><strong>{{ $first['actor'] }}</strong></td>
-                                    <td class="activity-when-cell activity-col--when">
+                                    <td class="activity-when-cell activity-col--when admin-table__yield--small">
                                         <time title="{{ $first['timestamp'] }}">{{ $first['when'] }}</time>
                                         <small>{{ $first['timestamp'] }}</small>
                                     </td>
-                                    <td class="activity-target-cell activity-col--target"><strong>{{ $first['target'] }}</strong></td>
+                                    <td class="activity-target-cell activity-col--target admin-table__yield--small"><strong>{{ $first['target'] }}</strong></td>
                                     <td class="activity-area-cell activity-col--area admin-table__yield--minimal"><span>{{ $first['area'] }}</span></td>
                                     <td class="activity-type-cell activity-col--type admin-table__yield--minimal"><span>{{ $first['type'] }}</span></td>
                                     <td class="activity-publication-cell activity-col--publication admin-table__yield--compact">
@@ -570,13 +571,14 @@
                                     <strong>{{ $event['change'] }}</strong>
                                     <small class="admin-responsive-meta">{{ $event['actor'] }} · {{ ucfirst($event['publication_status']) }}</small>
                                     <small class="admin-responsive-meta admin-responsive-meta--minimal">{{ $event['area'] }} · {{ $event['type'] }}</small>
+                                    <small class="admin-responsive-meta admin-responsive-meta--small" title="{{ $event['target'] }} · {{ $event['timestamp'] }}">{{ $event['target'] }} · {{ $event['timestamp'] }}</small>
                                 </td>
                                 <td class="activity-who-cell activity-col--who admin-table__yield--compact" title="{{ $event['actor'] }}"><strong>{{ $event['actor'] }}</strong></td>
-                                <td class="activity-when-cell activity-col--when">
+                                <td class="activity-when-cell activity-col--when admin-table__yield--small">
                                     <time datetime="{{ str_replace(' ', 'T', $event['timestamp']) }}" title="{{ $event['timestamp'] }}">{{ $event['when'] }}</time>
                                     <small>{{ $event['timestamp'] }}</small>
                                 </td>
-                                <td class="activity-target-cell activity-col--target" title="{{ $event['target'] }}"><strong>{{ $event['target'] }}</strong></td>
+                                <td class="activity-target-cell activity-col--target admin-table__yield--small" title="{{ $event['target'] }}"><strong>{{ $event['target'] }}</strong></td>
                                 <td class="activity-area-cell activity-col--area admin-table__yield--minimal"><span>{{ $event['area'] }}</span></td>
                                 <td class="activity-type-cell activity-col--type admin-table__yield--minimal"><span>{{ $event['type'] }}</span></td>
                                 <td class="activity-publication-cell activity-col--publication admin-table__yield--compact">
@@ -662,9 +664,9 @@
             <x-admin.table class="admin-table--data activity-workspace__table activity-commits-table" wire:key="activity-commits-table">
                 <table class="admin-table--six-grid">
                     <colgroup>
-                        <col class="activity-commit-col--commit">
+                        <col class="activity-commit-col--commit admin-table__yield--small">
                         <col class="activity-commit-col--who admin-table__yield--compact">
-                        <col class="activity-commit-col--when">
+                        <col class="activity-commit-col--when admin-table__yield--small">
                         <col class="activity-commit-col--summary">
                         <col class="activity-commit-col--publication admin-table__yield--compact">
                         <col class="activity-commit-col--actions">
@@ -672,9 +674,9 @@
                     </colgroup>
                     <thead>
                         <tr>
-                            <th scope="col" class="activity-commit-col--commit">{{ __('Commit') }}</th>
+                            <th scope="col" class="activity-commit-col--commit admin-table__yield--small">{{ __('Commit') }}</th>
                             <th scope="col" class="activity-commit-col--who admin-table__yield--compact">{{ __('Who') }}</th>
-                            <th scope="col" class="activity-commit-col--when">{{ __('When') }}</th>
+                            <th scope="col" class="activity-commit-col--when admin-table__yield--small">{{ __('When') }}</th>
                             <th scope="col" class="activity-commit-col--summary">{{ __('Summary') }}</th>
                             <th scope="col" class="activity-commit-col--publication admin-table__yield--compact">{{ __('Publication') }}</th>
                             <th scope="col" class="admin-table__actions"><span class="admin-row-actions-heading">{{ __('Actions') }}</span></th>
@@ -700,19 +702,20 @@
                     <tbody>
                         @forelse ($commits as $commit)
                             <tr class="{{ in_array((int) $commit['id'], $selectedCommitIds, true) ? 'is-selected' : '' }}">
-                                <td class="activity-commit-cell activity-commit-col--commit">
+                                <td class="activity-commit-cell activity-commit-col--commit admin-table__yield--small">
                                     <div class="activity-commit-cell__heading">
                                         <code>{{ $commit['short_hash'] }}</code>
                                         @if ($commit['live'])<span class="admin-status is-published">{{ __('LIVE') }}</span>@endif
                                     </div>
                                 </td>
                                 <td class="activity-who-cell activity-commit-col--who admin-table__yield--compact"><strong>{{ $commit['actor'] }}</strong></td>
-                                <td class="activity-when-cell activity-commit-col--when">
+                                <td class="activity-when-cell activity-commit-col--when admin-table__yield--small">
                                     <time datetime="{{ str_replace(' ', 'T', $commit['timestamp']) }}" title="{{ $commit['timestamp'] }}">{{ $commit['when'] }}</time>
                                     <small>{{ $commit['timestamp'] }}</small>
                                 </td>
                                 <td class="activity-commit-summary activity-commit-col--summary">
                                     <strong>{{ $commit['message'] ?? 'No commit message' }}</strong>
+                                    <small class="admin-responsive-meta admin-responsive-meta--small" title="{{ $commit['timestamp'] }}"><code>{{ $commit['short_hash'] }}</code>@if ($commit['live']) · {{ __('LIVE') }}@endif · {{ $commit['timestamp'] }}</small>
                                     <small>
                                         {{ $commit['operation_label'] }}
                                         @if ($commit['parent_short_hash']) · parent {{ $commit['parent_short_hash'] }} @endif

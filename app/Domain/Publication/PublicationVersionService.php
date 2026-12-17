@@ -5,6 +5,9 @@ namespace App\Domain\Publication;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Content\ExhibitionDate;
 use App\Domain\Content\HistoricalCustomPageBlockCanonicalizer;
+use App\Domain\Content\LegalPageSettings;
+use App\Domain\Content\PublicAppearance;
+use App\Domain\Content\PublicSiteChrome;
 use App\Domain\Media\MediaTypePolicy;
 use App\Models\PublicationCheckpoint;
 use App\Models\User;
@@ -393,9 +396,273 @@ SQL;
         return hash('sha256', json_encode($columns, JSON_THROW_ON_ERROR));
     }
 
+    /** Exact known removal sets for the forward appearance migrations. */
+    private function schemaBeforeSiteChrome(array $columns): array
+    {
+        return $this->withoutSiteChromeFields($columns, [...PublicSiteChrome::ORIGINAL_DEFAULTS, ...PublicSiteChrome::SHEET_DEFAULTS, ...PublicSiteChrome::FOOTER_DISCLOSURE_DEFAULTS, 'footer_column_dividers' => false]);
+    }
+
+    private function withoutSiteChromeFields(array $columns, array $fields): array
+    {
+        return array_values(array_filter($columns, static fn (array $column): bool => $column['table_name'] !== 'public_content_settings'
+            || ! array_key_exists($column['column_name'], $fields)));
+    }
+
+    /** Exact predecessor of the three Blog section switches. */
+    private function schemaBeforeBlogVisibility(array $columns): array
+    {
+        return array_values(array_filter($columns, static fn (array $column): bool => $column['table_name'] !== 'blog_posts'
+            || ! in_array($column['column_name'], ['excerpt_enabled', 'text_enabled', 'gallery_enabled'], true)));
+    }
+
+    /** Exact predecessor of nullable Blog media preferences. */
+    private function schemaBeforeBlogMediaDefaults(array $columns): array
+    {
+        $columns = array_values(array_filter($columns, static fn (array $column): bool => $column['table_name'] !== 'blog_posts' || $column['column_name'] !== 'video_controls_enabled'));
+
+        return array_map(static function (array $column): array {
+            if ($column['table_name'] === 'blog_posts' && $column['column_name'] === 'image_viewer_enabled') {
+                $column['is_nullable'] = 'NO';
+            }
+
+            return $column;
+        }, $columns);
+    }
+
+    private function schemaBeforeBlogCover(array $columns): array
+    {
+        return array_values(array_filter($columns, static fn (array $column): bool => $column['table_name'] !== 'blog_posts'
+            || ! in_array($column['column_name'], ['cover_alignment', 'cover_scale_percent'], true)));
+    }
+
+    /** Recover the columns added by the three original profile migrations. */
+    private function schemaBeforeSocialProfileRetirement(array $columns): array
+    {
+        $historical = [];
+        foreach ($columns as $column) {
+            if ($column['table_name'] !== 'public_content_settings') {
+                $historical[] = $column;
+
+                continue;
+            }
+
+            // The email and Instagram columns were adjacent. Generalized
+            // profile links were added immediately before the scope column.
+            if ($column['column_name'] === 'scope') {
+                $historical[] = array_replace($column, [
+                    'column_name' => 'social_links',
+                    'ordinal_position' => $column['ordinal_position'] - 1,
+                    'data_type' => 'jsonb',
+                    'udt_name' => 'jsonb',
+                    'is_nullable' => 'YES',
+                    'character_maximum_length' => null,
+                ]);
+            }
+            $historical[] = $column;
+            $legacy = match ($column['column_name']) {
+                'public_email' => ['column_name' => 'instagram_handle', 'character_maximum_length' => 30],
+                'show_public_email' => ['column_name' => 'show_instagram'],
+                default => null,
+            };
+            if ($legacy !== null) {
+                $historical[] = array_replace($column, $legacy, ['ordinal_position' => $column['ordinal_position'] + 1]);
+            }
+        }
+
+        return $historical;
+    }
+
+    /** @param  list<array<string, mixed>>  $columns */
+    private function schemaWithRetiredRegionalOverride(array $columns): array
+    {
+        foreach ($columns as $index => $column) {
+            if ($column['table_name'] === 'public_content_settings' && $column['column_name'] === 'footer_column_dividers') {
+                // Both flags were non-null booleans. The regional switch
+                // was appended directly after the last remaining setting.
+                $legacy = array_replace($column, [
+                    'column_name' => 'regional_formats_overridden',
+                    'ordinal_position' => $column['ordinal_position'] + 1,
+                ]);
+                array_splice($columns, $index + 1, 0, [$legacy]);
+
+                break;
+            }
+        }
+
+        return $columns;
+    }
+
+    private function schemaBeforeLegalTranslations(array $columns): array
+    {
+        return $this->withoutSiteChromeFields($columns, ['legal_translations' => null]);
+    }
+
+    /** Recover the former appended locale-selection column for immutable checkpoints. */
+    private function schemaWithRetiredFooterLocales(array $columns): array
+    {
+        foreach ($columns as $index => $column) {
+            if ($column['table_name'] === 'public_content_settings' && $column['column_name'] === 'legal_translations') {
+                $legacy = array_replace($column, [
+                    'column_name' => 'footer_legal_locales',
+                    'ordinal_position' => $column['ordinal_position'] + 1,
+                ]);
+                array_splice($columns, $index + 1, 0, [$legacy]);
+
+                break;
+            }
+        }
+
+        return $columns;
+    }
+
+    private function schemaBeforeVideoPlayback(array $columns): array
+    {
+        return array_values(array_filter($columns, static fn (array $column): bool => ! in_array($column['table_name'], ['artwork_categories', 'journal_settings', 'custom_page_settings', 'blog_posts', 'exhibitions'], true)
+            || ! in_array($column['column_name'], ['video_autoplay_enabled', 'video_sound_on_start'], true)));
+    }
+
+    private function withVideoPlaybackDefaults(string $payload, string $table): string
+    {
+        $default = match ($table) {
+            'artwork_categories', 'journal_settings', 'custom_page_settings' => "'true'::jsonb",
+            'blog_posts', 'exhibitions' => "'null'::jsonb",
+            default => null,
+        };
+
+        if ($default === null) {
+            return $payload;
+        }
+
+        return "({$payload} || jsonb_build_object(
+            'video_autoplay_enabled', COALESCE(version_row.payload->'video_autoplay_enabled', {$default}),
+            'video_sound_on_start', COALESCE(version_row.payload->'video_sound_on_start', {$default})))";
+    }
+
+    private function schemaBeforeFooterVisibility(array $columns): array
+    {
+        return array_map(static function (array $column): array {
+            if ($column['table_name'] === 'public_content_settings' && $column['column_name'] === 'footer_contact_mode') {
+                $column['column_name'] = 'footer_template';
+            }
+
+            return $column;
+        }, $this->withoutSiteChromeFields($columns, PublicSiteChrome::FOOTER_VISIBILITY_DEFAULTS));
+    }
+
+    private function schemaBeforeScrollbarArrows(): array
+    {
+        return $this->withoutSiteChromeFields($this->schemaColumns(), ['scrollbar_show_arrows' => true]);
+    }
+
+    private function schemaBeforeFooterContactAction(): array
+    {
+        return $this->withoutSiteChromeFields($this->schemaBeforeScrollbarArrows(), [
+            'footer_contact_action_text' => null,
+            'footer_contact_action_show_icon' => true,
+        ]);
+    }
+
+    private function schemaBeforeScrollbar(): array
+    {
+        return $this->withoutSiteChromeFields($this->schemaBeforeFooterContactAction(), PublicAppearance::SCROLLBAR_DEFAULTS);
+    }
+
+    private function withScrollbarDefaults(string $payload, string $table): string
+    {
+        if ($table !== 'public_content_settings') {
+            return $payload;
+        }
+
+        $defaults = json_encode(PublicAppearance::SCROLLBAR_DEFAULTS, JSON_THROW_ON_ERROR);
+
+        return "('{$defaults}'::jsonb || {$payload})";
+    }
+
+    private function schemaBeforePublicEmailIcon(): array
+    {
+        return $this->withoutSiteChromeFields($this->schemaBeforeScrollbar(), ['public_email_show_icon' => true]);
+    }
+
+    private function withPublicEmailIconDefault(string $payload, string $table): string
+    {
+        return $table !== 'public_content_settings' ? $payload : "({$payload} || jsonb_build_object(
+            'public_email_show_icon', COALESCE(version_row.payload->'public_email_show_icon', 'true'::jsonb)))";
+    }
+
     private function matchesKnownColumnTransition(string $hash): bool
     {
-        $columns = $this->schemaColumns();
+        $beforeEmailIcon = $this->schemaBeforePublicEmailIcon();
+        $beforeVideo = $this->schemaBeforeVideoPlayback($beforeEmailIcon);
+        foreach ([$this->schemaBeforeScrollbarArrows(), $this->schemaBeforeFooterContactAction(), $this->schemaBeforeScrollbar(), $beforeEmailIcon, $beforeVideo] as $previous) {
+            if (hash_equals($hash, $this->fingerprintSchema($previous))
+                || hash_equals($hash, $this->fingerprintSchema($previous, true))) {
+                return true;
+            }
+        }
+        // Remove appended columns in reverse order to recover each genuine
+        // earlier fingerprint without changing preceding physical ordinals.
+        $beforeFooterVisibility = $this->schemaBeforeFooterVisibility($this->schemaBeforePublicEmailIcon());
+        $beforeFooterAndVideo = $this->schemaBeforeVideoPlayback($beforeFooterVisibility);
+        $beforeTextConstants = $this->withoutSiteChromeFields($beforeFooterAndVideo, ['text_constants' => null]);
+        $beforeLegalOrder = $this->withoutSiteChromeFields($beforeTextConstants, ['legal_page_order' => null]);
+        $beforeExternalLinks = array_map(static function (array $column): array {
+            if ($column['table_name'] === 'public_content_settings' && $column['column_name'] === 'external_links') {
+                return array_replace($column, [
+                    'column_name' => 'footer_instagram_url', 'data_type' => 'character varying',
+                    'udt_name' => 'varchar', 'is_nullable' => 'YES', 'character_maximum_length' => 64,
+                ]);
+            }
+
+            return $column;
+        }, $beforeLegalOrder);
+        $beforeLegalPage = $this->withoutSiteChromeFields($beforeExternalLinks, [
+            'legal_page_enabled' => false,
+            'legal_page_sections' => null,
+        ]);
+        $beforeFooterLocales = $this->withoutSiteChromeFields($beforeLegalPage, ['footer_instagram_url' => null]);
+        $withRetiredFooterLocales = $this->schemaWithRetiredFooterLocales($beforeFooterLocales);
+        $columns = $this->schemaBeforeLegalTranslations($beforeFooterLocales);
+        $beforeVisibility = $this->schemaBeforeBlogVisibility($columns);
+        $current = $this->schemaBeforeBlogMediaDefaults($beforeVisibility);
+        foreach ([$beforeFooterVisibility, $beforeFooterAndVideo, $beforeTextConstants, $beforeLegalOrder, $beforeExternalLinks, $beforeLegalPage, $withRetiredFooterLocales, $beforeFooterLocales, $columns, $this->schemaWithRetiredRegionalOverride($columns), $beforeVisibility, $this->schemaWithRetiredRegionalOverride($beforeVisibility), $current, $this->schemaBeforeBlogCover($current)] as $predecessor) {
+            if (hash_equals($hash, $this->fingerprintSchema($predecessor))
+                || hash_equals($hash, $this->fingerprintSchema($predecessor, true))) {
+                return true;
+            }
+        }
+
+        // All earlier snapshots were created before the social profile table
+        // controls and their stored values were retired from General.
+        $historical = $this->schemaBeforeSocialProfileRetirement($current);
+        $beforeChrome = $this->schemaBeforeSiteChrome($historical);
+        $beforeBoth = $this->schemaBeforeBlogCover($beforeChrome);
+        $beforeColumnDividers = $this->withoutSiteChromeFields($historical, ['footer_column_dividers' => false]);
+        $beforeDisclosure = $this->withoutSiteChromeFields($beforeColumnDividers, PublicSiteChrome::FOOTER_DISCLOSURE_DEFAULTS);
+        $beforeSheets = $this->withoutSiteChromeFields($beforeDisclosure, PublicSiteChrome::SHEET_DEFAULTS);
+        $beforeLegalMode = array_map(static function (array $column): array {
+            if ($column['table_name'] === 'public_content_settings' && $column['column_name'] === 'footer_legal_open_mode') {
+                // The in-place boolean conversion retains the physical ordinal.
+                $column['column_name'] = 'footer_legal_expanded';
+                $column['data_type'] = 'boolean';
+                $column['udt_name'] = 'bool';
+                $column['character_maximum_length'] = null;
+            }
+
+            return $column;
+        }, $beforeColumnDividers);
+        foreach ([$historical, $beforeColumnDividers, $beforeLegalMode, $beforeDisclosure, $beforeSheets, $beforeChrome, $beforeBoth] as $columns) {
+            if (hash_equals($hash, $this->fingerprintSchema($columns))
+                || hash_equals($hash, $this->fingerprintSchema($columns, true))) {
+                return true;
+            }
+        }
+
+        return $this->matchesEarlierColumnTransition($hash, $beforeChrome)
+            || $this->matchesEarlierColumnTransition($hash, $beforeBoth);
+    }
+
+    private function matchesEarlierColumnTransition(string $hash, array $columns): bool
+    {
         $without = static fn (array $columns, string $table, array $names): array => array_values(array_filter(
             $columns,
             static fn (array $column): bool => $column['table_name'] !== $table
@@ -438,7 +705,22 @@ SQL;
             }
         }
         unset($column);
-        $predecessors = [$timestamp, $withoutOverrides, $without($columns, 'artworks', ['description_enabled'])];
+        // The released chronology used timestamp(0), added the Exhibition
+        // override panels, then Artwork description visibility, then changed
+        // the opening to text. Reconstruct those complete source-era shapes.
+        $originalTimestamp = array_map(static function (array $column): array {
+            if ($column['table_name'] === 'exhibitions' && $column['column_name'] === 'vernissage_at') {
+                $column['datetime_precision'] = 0;
+            }
+
+            return $column;
+        }, $timestamp);
+        $beforeDescription = $without($originalTimestamp, 'artworks', ['description_enabled']);
+        $beforeOverrides = $without($beforeDescription, 'exhibitions', ['override_details_enabled', 'override_defaults_enabled']);
+        $predecessors = [
+            $timestamp, $withoutOverrides, $without($columns, 'artworks', ['description_enabled']),
+            $originalTimestamp, $beforeDescription, $beforeOverrides,
+        ];
         if ($dateText !== null) {
             array_splice($dates, $lastExhibitionColumn + 1, 0, [$dateText]);
             $predecessors[] = $dates;
@@ -571,10 +853,12 @@ SQL;
 
     private function projectCustomPageBlocks(mixed $blocks, int $settingsId, array $videoIds): mixed
     {
-        return HistoricalCustomPageBlockCanonicalizer::withComponentIds(
+        $canonical = HistoricalCustomPageBlockCanonicalizer::withComponentIds(
             HistoricalCustomPageBlockCanonicalizer::canonicalize($blocks, static fn (int $id): bool => isset($videoIds[$id])),
             $settingsId,
         );
+
+        return array_map(HistoricalCustomPageBlockCanonicalizer::withoutRetiredContactChildren(...), $canonical);
     }
 
     private function replaceWorkingFromSchema(string $schema): void
@@ -671,6 +955,23 @@ SQL;
         return $differences;
     }
 
+    private function historicalLegalPageSectionsExpression(PublicationCheckpoint $checkpoint): string
+    {
+        $rows = DB::table('publication_version_rows')
+            ->where('publication_checkpoint_id', $checkpoint->getKey())
+            ->where('table_name', 'public_content_settings')
+            ->whereRaw("NOT jsonb_exists(payload, 'legal_page_sections')")
+            ->get(['row_key', 'payload']);
+        $sections = [];
+        foreach ($rows as $row) {
+            $payload = json_decode($row->payload, true, 512, JSON_THROW_ON_ERROR);
+            $sections[(int) $row->row_key] = LegalPageSettings::authoredEnglishSections($payload);
+        }
+        $map = json_encode((object) $sections, JSON_THROW_ON_ERROR);
+
+        return "COALESCE('{$map}'::jsonb -> version_row.row_key, '[]'::jsonb)";
+    }
+
     /**
      * Project immutable historical rows into the one current publication
      * schema. Values are taken from source-era migrations, not guessed.
@@ -679,7 +980,73 @@ SQL;
     private function versionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
         if ($this->hasCurrentSchema($checkpoint)) {
+            if ($table === 'custom_page_settings') {
+                // A content-only retirement leaves the physical fingerprint unchanged.
+                return <<<'SQL'
+                    CASE WHEN jsonb_typeof(version_row.payload->'blocks') = 'array'
+                        THEN jsonb_set(version_row.payload, '{blocks}', COALESCE((
+                            SELECT jsonb_agg(
+                                CASE WHEN block->>'type' = 'contact' AND jsonb_typeof(block->'children') = 'array'
+                                    THEN jsonb_set(block, '{children}', COALESCE((
+                                        SELECT jsonb_agg(child ORDER BY child_position)
+                                        FROM jsonb_array_elements(block->'children') WITH ORDINALITY AS children(child, child_position)
+                                        WHERE child->>'type' = 'contact_form'
+                                    ), '[]'::jsonb))
+                                    ELSE block END
+                                ORDER BY block_position
+                            )
+                            FROM jsonb_array_elements(version_row.payload->'blocks') WITH ORDINALITY AS blocks(block, block_position)
+                        ), '[]'::jsonb))
+                        ELSE version_row.payload END
+                    SQL;
+            }
+
             return 'version_row.payload';
+        }
+
+        $payload = $this->historicalVersionPayloadExpression($checkpoint, $table);
+        if ($table !== 'public_content_settings') {
+            return $payload;
+        }
+
+        // The former width presets also encoded end-button visibility.
+        // Project that choice at the immutable checkpoint boundary only.
+        return "('{\"footer_contact_action_text\":null,\"footer_contact_action_show_icon\":true}'::jsonb || {$payload}
+            || jsonb_build_object(
+                'scrollbar_width', CASE WHEN version_row.payload->>'scrollbar_width' = 'plain' THEN 'auto'
+                    ELSE COALESCE(version_row.payload->>'scrollbar_width', 'thin') END,
+                'scrollbar_show_arrows', COALESCE(version_row.payload->'scrollbar_show_arrows',
+                    to_jsonb(COALESCE((version_row.payload->>'scrollbar_width') NOT IN ('plain', 'wide'), true)))))";
+    }
+
+    private function historicalVersionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
+    {
+        $beforeArrows = $this->schemaBeforeScrollbarArrows();
+        $hash = (string) $checkpoint->getAttribute('schema_hash');
+        if (hash_equals($hash, $this->fingerprintSchema($beforeArrows))
+            || hash_equals($hash, $this->fingerprintSchema($beforeArrows, true))) {
+            return 'version_row.payload';
+        }
+
+        $beforeContactAction = $this->schemaBeforeFooterContactAction();
+        $beforeEmailIcon = $this->schemaBeforePublicEmailIcon();
+        $beforeVideo = $this->schemaBeforeVideoPlayback($beforeEmailIcon);
+        if (hash_equals($hash, $this->fingerprintSchema($beforeContactAction))
+            || hash_equals($hash, $this->fingerprintSchema($beforeContactAction, true))) {
+            return 'version_row.payload';
+        }
+        $beforeScrollbar = $this->schemaBeforeScrollbar();
+        if (hash_equals($hash, $this->fingerprintSchema($beforeScrollbar))
+            || hash_equals($hash, $this->fingerprintSchema($beforeScrollbar, true))) {
+            return $this->withScrollbarDefaults('version_row.payload', $table);
+        }
+        if (hash_equals($hash, $this->fingerprintSchema($beforeEmailIcon))
+            || hash_equals($hash, $this->fingerprintSchema($beforeEmailIcon, true))) {
+            return $this->withScrollbarDefaults($this->withPublicEmailIconDefault('version_row.payload', $table), $table);
+        }
+        if (hash_equals($hash, $this->fingerprintSchema($beforeVideo))
+            || hash_equals($hash, $this->fingerprintSchema($beforeVideo, true))) {
+            return $this->withScrollbarDefaults($this->withPublicEmailIconDefault($this->withVideoPlaybackDefaults('version_row.payload', $table), $table), $table);
         }
 
         $payload = match ($table) {
@@ -761,15 +1128,61 @@ SQL,
     END
 ))
 SQL,
+            'blog_posts' => "((CASE WHEN NOT jsonb_exists_any(version_row.payload, ARRAY['cover_alignment', 'cover_scale_percent'])
+                THEN version_row.payload || jsonb_build_object('cover_alignment', 'left', 'cover_scale_percent', 100)
+                ELSE version_row.payload END) || jsonb_build_object('video_controls_enabled', COALESCE(version_row.payload->'video_controls_enabled', 'null'::jsonb))) || (CASE
+                WHEN NOT jsonb_exists_any(version_row.payload, ARRAY['excerpt_enabled', 'text_enabled', 'gallery_enabled'])
+                THEN jsonb_build_object('excerpt_enabled', true, 'text_enabled', true, 'gallery_enabled', true)
+                ELSE '{}'::jsonb END)",
             'media_variants' => "(version_row.payload - 'transform_profile')",
             // Admin confirmation is now a per-user preference, not published
             // site content. Preserve old immutable snapshots without the field.
-            'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled')",
+            'public_content_settings' => "(version_row.payload - 'pages_delete_without_confirmation' - 'pages_auto_publish' - 'navigation_hover_preview' - 'navigation_nesting_enabled' - 'social_links' - 'instagram_handle' - 'show_instagram' - 'regional_formats_overridden' - 'footer_legal_locales' - 'footer_instagram_url')",
             'exhibitions' => self::HISTORICAL_EXHIBITION_OVERRIDES_PAYLOAD
                 .($this->hasOldExhibitionDates($checkpoint) ? " - 'date_text'" : ''),
             default => 'version_row.payload',
         };
 
+        if ($table === 'public_content_settings') {
+            foreach ([PublicSiteChrome::ORIGINAL_DEFAULTS, PublicSiteChrome::SHEET_DEFAULTS] as $introduced) {
+                $keys = implode(', ', array_map(static fn (string $key): string => "'{$key}'", array_keys($introduced)));
+                $defaults = json_encode($introduced, JSON_THROW_ON_ERROR);
+                $payload = "(CASE WHEN NOT jsonb_exists_any(version_row.payload, ARRAY[{$keys}])
+                    THEN {$payload} || '{$defaults}'::jsonb ELSE {$payload} END)";
+            }
+
+            $footerMode = "({$payload}->>'footer_template')";
+            $payload = "(({$payload} - 'footer_template') || jsonb_build_object(
+                'footer_contact_mode', COALESCE(version_row.payload->>'footer_contact_mode',
+                    CASE WHEN {$footerMode} = 'contact-form-toggle' THEN 'collapsible' ELSE 'always' END),
+                'footer_show_external_links', COALESCE(version_row.payload->'footer_show_external_links', 'true'::jsonb),
+                'footer_show_site_title', COALESCE(version_row.payload->'footer_show_site_title', 'false'::jsonb),
+                'footer_show_copyright', COALESCE(version_row.payload->'footer_show_copyright', 'true'::jsonb),
+                'footer_show_contact_form', COALESCE(version_row.payload->'footer_show_contact_form',
+                    to_jsonb(COALESCE({$footerMode} IN ('contact-links-form', 'contact-form-toggle', 'legal-contact', 'contact'), false))),
+                'footer_show_legal_links', COALESCE(version_row.payload->'footer_show_legal_links', 'true'::jsonb)
+            ))";
+
+            $payload = "({$payload} || jsonb_build_object('legal_translations', COALESCE(version_row.payload->'legal_translations', 'null'::jsonb)))";
+            $payload = "({$payload} || jsonb_build_object('footer_column_dividers', COALESCE(version_row.payload->'footer_column_dividers', 'false'::jsonb)))";
+            $payload = "({$payload} || jsonb_build_object('external_links', COALESCE(version_row.payload->'external_links',
+                CASE WHEN NULLIF(btrim(version_row.payload->>'footer_instagram_url'), '') IS NULL THEN '[]'::jsonb
+                ELSE jsonb_build_array(jsonb_build_object('id', '1d2b3121-a4c1-4ad2-9474-29fa00ec70b8',
+                    'name', 'Instagram', 'url', version_row.payload->>'footer_instagram_url', 'icon', 'instagram')) END)))";
+            $legalPageSections = $this->historicalLegalPageSectionsExpression($checkpoint);
+            $payload = "({$payload} || jsonb_build_object(
+                'legal_page_enabled', COALESCE(version_row.payload->'legal_page_enabled', to_jsonb(jsonb_array_length({$legalPageSections}) > 0)),
+                'legal_page_sections', COALESCE(version_row.payload->'legal_page_sections', {$legalPageSections}),
+                'legal_page_order', COALESCE(version_row.payload->'legal_page_order', 'null'::jsonb),
+                'text_constants', COALESCE(version_row.payload->'text_constants', '[]'::jsonb)
+            ))";
+            $payload = "(CASE WHEN jsonb_exists(version_row.payload, 'footer_legal_open_mode') THEN {$payload}
+                ELSE ({$payload} - 'footer_legal_expanded') || jsonb_build_object('footer_legal_open_mode',
+                    CASE WHEN (version_row.payload->>'footer_legal_expanded')::boolean IS TRUE
+                        THEN 'all' ELSE 'closed' END) END)";
+        }
+
+        $payload = $this->withScrollbarDefaults($this->withPublicEmailIconDefault($this->withVideoPlaybackDefaults($payload, $table), $table), $table);
         $era = $checkpoint->getAttribute('schema_hash');
         if (! in_array($era, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)) {
             return $payload;
@@ -806,9 +1219,13 @@ SQL,
     {
         $id = (int) $checkpoint->getKey();
         $schemaHash = (string) $checkpoint->getAttribute('schema_hash');
-        $knownTransition = in_array($schemaHash, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)
-            ? hash_equals(self::NOVEMBER_PROJECTION_TARGET, $this->semanticSchemaHash())
-            : $this->matchesKnownColumnTransition($schemaHash);
+        // The November payload maps to the released pre-Hotfix schema.
+        // Confirm that exact target via the same chronological predecessor chain.
+        $knownTransition = $this->matchesKnownColumnTransition(
+            in_array($schemaHash, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)
+                ? self::NOVEMBER_PROJECTION_TARGET
+                : $schemaHash,
+        );
         if (! $knownTransition) {
             return false;
         }

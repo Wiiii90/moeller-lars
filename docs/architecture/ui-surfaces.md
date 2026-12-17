@@ -11,7 +11,7 @@ The table records **the former classes and their literal `$slug` declarations**,
 | Historical Page | Former class slug | Interpretation at the pinned revision |
 | --- | --- | --- |
 | Dashboard | `''` | Feed, selection, notifications |
-| General | `general` | Appearance, account-facing General settings, social links |
+| General | `general` | Appearance, regional formats, Legal & Contact |
 | SitePages | `pages` | Navigation and Page hierarchy |
 | HomePresentation | `pages/home` | **Retired standalone Home editor**, absent from current `dev` |
 | GalleryWorkspace | `pages/gallery/{gallery}` | Gallery and Artwork editor |
@@ -75,7 +75,7 @@ The Gallery-specific branch uses the existing `GalleryEditorialService::update($
 | Home retains the canonical `/` slug, first position, protected type/publication rules and independent menu choice. | Home Edit with independently customized title/navigation label, including concurrent edits. |
 | A stale opened Edit form is rejected if the full persisted baseline changed. | Two-session interleaving with expected validation and no partial unrelated mutation. |
 
-Authored tests, older source links and static comparison alone do not prove these runtime/browser cases. [Admin Dialogs](../admin/dialogs.md#pages-and-general-social-media-dialog-identities) owns the current editor lifecycle; [Public Site](../public/site.md#site-navigation) owns navigation/public eligibility. A second identity mechanism or duplicate Home Page editor is not authorized.
+Authored tests, older source links and static comparison alone do not prove these runtime/browser cases. [Admin Dialogs](../admin/dialogs.md#pages-dialog-identities) owns the current editor lifecycle; [Public Site](../public/site.md#site-navigation) owns navigation/public eligibility. A second identity mechanism or duplicate Home Page editor is not authorized.
 
 ## Native Page hierarchy and Custom Page Layout placement
 
@@ -126,7 +126,7 @@ The full source-level race investigation at earlier `dev@45ec3a0d` and historic 
 | Investigated workspace | Canonical responsibility | Historical source-review questions and current boundary |
 | --- | --- | --- |
 | **Dashboard** | `DashboardFeed`, pinned/read/unread entries, user preferences and contact notifications | Read/pin actions are intentionally silent; Contact Delete feedback differs between explicit dialog and row/bulk actions in the **historical** trace. Confirm policy in the current notification owner before changing anything. |
-| **General** | `AdminSettingsService` and `PublicContentSetting`; individual Social edit workflow | Source guards included row lock, expected former social list and dirty-field checks. An older missing expected-argument description was later obsolete; avoid rewriting the service from that trace. |
+| **General** | `AdminSettingsService` and `PublicContentSetting` | Appearance, format and Legal & Contact edits use the same normalized autosave boundary. |
 | **Pages** | `SitePages`, `SiteSectionEditorialService` and `SiteSectionOrderService` | Individual row placement, state and delete actions have domain guards. Historical bulk operations had per-record results; review the current exact transaction before promising all-or-nothing. The former title/navigation-label conflation was corrected at current `dev@50998968` (see [identity](#identity-stale-edits-and-serialization)). |
 | **Home (historical)** | Former `HomePresentation`/`HomeSettingsDialog`/`HomePresentationEditorialService` | The former Home component selection/Delete notification issue and Home child hierarchy are **retired source evidence**. Current Home is a protected Site Section using the native Page editor; do not carry over removed Action/Component bugs as live. |
 | **Gallery** | `GalleryWorkspace`, `ArtworkDraftService`, `ArtworkPublicationService`, `GalleryEditorialService` | Artwork publish/unpublish batches and source-specific Remove/Delete/Reassign have distinct persistence and notification paths. The current Materials dialog is a per-change viewer, not the old batch Apply Repeater. |
@@ -139,7 +139,6 @@ The full source-level race investigation at earlier `dev@45ec3a0d` and historic 
 
 1. **Dashboard Contact Delete feedback:** compare one explicit dialog Delete with equivalent row/bulk Delete, including persistence, count, failures and intended notification. Do not equate silent Read/Pin actions with an editorial Delete contract.
 2. **Bulk transaction differences:** place an invalid item between valid entries for Pages, Journal, Storage and Activity in a disposable database. Confirm whether each owner is intentionally per-record, all-or-nothing, independently recoverable, or a staged mutation; never infer global atomicity from a common “Delete selected” label.
-3. **General social concurrent update:** mount two editors with distinct expected `social_links` revisions; the canonical service must compare expected state under row lock and report an actual conflict without a false success.
 4. **Custom Page same-type stale identity:** distinguish full-snapshot guarded mounted Edit from positional Type Change, direct state, Table Placement and selection commands; assert target ID, domain rollback and Audit/Notification counts across two sessions. Do **not** retest the removed Image-child/Home component controllers as if current.
 
 The completed historical nine-workspace breadth trace is not a completeness proof of the current application. Current Livewire and Filament registration involves dynamic framework code outside that source selection. The contemporary native inventory was regenerated as recorded above; its source-only scope does not replace the registered-route and interaction gates.

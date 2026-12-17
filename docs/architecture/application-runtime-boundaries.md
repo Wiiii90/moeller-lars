@@ -88,11 +88,21 @@ All commands in the Apache path execute as the PHP actor. Individual cache comma
 
 ### Matomo boot validation versus current feature flags
 
-[CheckRuntimeConfiguration](../../app/Console/Commands/CheckRuntimeConfiguration.php) uses the same [MatomoConfiguration](../../app/Domain/Analytics/MatomoConfiguration.php) as HTTP. Tracking is effective only when requested and `MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED=true`; reporting is independent (legacy enable remains a fallback for request flags). Unapproved tracking is disabled, not an invalid enabled configuration. Effective enabled integrations require a validated endpoint and positive site ID; tracking uses HTTPS, Production endpoint requires HTTPS, and reporting additionally validates token, timeout and cache/stale durations. Errors identify the configuration key, not its value. No network request is made. Invalid enabled configuration prevents normal Apache startup (exit 78). HTTP additionally omits invalid optional tracking settings instead of throwing after a response-side effect; see the [security boundary](public-security-privacy-boundaries.md) and [analytics contract](../operations/analytics.md). The old legacy-flag-only check is historical, not an open source defect.
+[CheckRuntimeConfiguration](../../app/Console/Commands/CheckRuntimeConfiguration.php)
+is the application boot preflight, not a visitor-consent decision or network
+probe. The HTTP tracker now requires a positive versioned visitor choice
+and a distinct event site. Reporting remains independent. Effective enabled
+integrations must validate their site IDs and endpoint; browser collection
+requires HTTPS, and reporting also requires the token and its supported
+timing bounds. Report only the invalid configuration key, not its value.
+The CLI validates the request flags without requiring visitor consent, shares
+the tracking endpoint and event-site checks with HTTP, and does not require
+tracking settings when only reporting is enabled. See the [analytics contract](../operations/analytics.md)
+and the [release checks](../operations/release.md#matomo).
 
 ### Release marker location versus public URL
 
-The release [Dockerfile](../../Dockerfile) requires a full lowercase 40-hex APP_GIT_SHA, labels the image, and writes immutable mode-0444 `/app-release.json`. [Apache](../../docker/apache-vhost.conf) now serves exactly that path via anchored AliasMatch, JSON content type and no-store header; it exposes neither the filesystem root nor private files. The [release smoke](../../scripts/release-smoke.sh) compares a bounded HTTP 200 JSON response containing exactly the approved git_sha, rather than trusting a self-reported candidate. The [runtime image smoke](../../scripts/smoke-release-image.sh) verifies the image label, internal isolated PostgreSQL 17 tmpfs and effective Laravel/PDO identity before migration, refusal to boot with pending migrations, the separate migration CLI, negative enabled Matomo cases and positive unapproved tracking-disabled Apache boot. It checks marker/cache header and readiness, then removes only its owned containers/network. It has no host binds, published ports or persistent volumes. The actual ingress, TLS, immutable digest, artist-data recovery and remote service readiness are still separate acceptance evidence. The earlier marker exposure discrepancy is corrected in source; no new image/HTTP run by Docs.
+The release [Dockerfile](../../Dockerfile) requires a full lowercase 40-hex APP_GIT_SHA, labels the image, and writes immutable mode-0444 `/app-release.json`. [Apache](../../docker/apache-vhost.conf) now serves exactly that path via anchored AliasMatch, JSON content type and no-store header; it exposes neither the filesystem root nor private files. The [release smoke](../../scripts/release-smoke.sh) compares a bounded HTTP 200 JSON response containing exactly the approved git_sha, rather than trusting a self-reported candidate. The [runtime image smoke](../../scripts/smoke-release-image.sh) verifies the image label, internal isolated PostgreSQL 17 tmpfs and effective Laravel/PDO identity before migration, refusal to boot with pending migrations, the separate migration CLI, negative enabled Matomo cases and positive tracking-and-reporting-disabled Apache boot. It checks marker/cache header and readiness, then removes only its owned containers/network. It has no host binds, published ports or persistent volumes. The actual ingress, TLS, immutable digest, artist-data recovery and remote service readiness are still separate acceptance evidence. The earlier marker exposure discrepancy is corrected in source; no new image/HTTP run by Docs.
 
 ## Rights metadata writer: offline, not an HTTP media owner
 

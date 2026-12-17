@@ -68,6 +68,8 @@ final class GalleryHeroConfigurationService
      *     show_gallery_link:bool,
      *     show_navigation:bool,
      *     video_sound_enabled:bool,
+     *     video_autoplay_enabled:bool,
+     *     video_sound_on_start:bool,
      *     enable_viewer:bool,
      *     show_media_credits:bool,
      *     show_media_copyright:bool,
@@ -94,6 +96,7 @@ final class GalleryHeroConfigurationService
             'show_gallery_link' => (bool) ($artwork['show_gallery_link'] ?? false),
             'show_navigation' => (bool) ($artwork['show_navigation'] ?? false),
             'video_sound_enabled' => (bool) ($artwork['video_sound_enabled'] ?? false),
+            ...VideoPlaybackPolicy::values($artwork),
             'enable_viewer' => (bool) ($artwork['enable_viewer'] ?? true),
             'show_media_credits' => (bool) ($artwork['show_media_credits'] ?? false),
             'show_media_copyright' => (bool) ($artwork['show_media_copyright'] ?? false),
@@ -399,6 +402,12 @@ final class GalleryHeroConfigurationService
             $artwork['show_gallery_link'] = $showGalleryLink;
             $artwork['show_navigation'] = $showNavigation;
             $artwork['video_sound_enabled'] = $videoSoundEnabled;
+            foreach (VideoPlaybackPolicy::input($input) as $field => $value) {
+                // Filling the dialog's effective defaults must not turn a no-op into another save.
+                if ($value !== $current[$field]) {
+                    $artwork[$field] = $value;
+                }
+            }
             $artwork['enable_viewer'] = $enableViewer;
             $artwork['show_media_credits'] = $showMediaCredits;
             $artwork['show_media_copyright'] = $showMediaCopyright;

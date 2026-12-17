@@ -184,7 +184,7 @@
       "fields": [
         "children"
       ],
-      "rule": "At most one of each normalized Contact child type; General owns the actual email and configured social profiles."
+      "rule": "At most one of each normalized Contact child type. General owns the email; profile links belong in Rich Text."
     },
     {
       "type": "legal_disclaimer",
@@ -266,15 +266,6 @@
         "type",
         "published"
       ]
-    },
-    {
-      "type": "social_links",
-      "fields": [
-        "type",
-        "published",
-        "social_platforms"
-      ],
-      "rule": "Unique selected supported General platforms."
     },
     {
       "type": "contact_form",

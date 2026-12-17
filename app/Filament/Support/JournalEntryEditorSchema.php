@@ -6,11 +6,13 @@ use App\Domain\Content\ExhibitionDirectoryService;
 use App\Domain\Content\ExhibitionMapAddress;
 use App\Domain\Content\ExhibitionMapPresentation;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\PublicImageViewer;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Pages\JournalWorkspace;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
+use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
@@ -18,11 +20,11 @@ use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ViewField;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
@@ -34,9 +36,9 @@ use Livewire\Component;
 
 final class JournalEntryEditorSchema
 {
-    public static function blog(Schema $schema): Schema
+    public static function blog(Schema $schema, bool $editing = false): Schema
     {
-        return self::entry($schema, JournalTemplate::Blog);
+        return self::entry($schema, JournalTemplate::Blog, editingBlog: $editing);
     }
 
     public static function exhibition(Schema $schema, ?Exhibition $exhibition = null): Schema
@@ -57,15 +59,17 @@ final class JournalEntryEditorSchema
             $fields[] = self::exhibitionGalleryPanel(stage: true);
         } else {
             // New and Selected use the same canonical enabled/disclosed panels.
-            $fields[] = self::blogStageTextPanel('Excerpt', 'stage_excerpt_enabled', 'excerpt', false);
-            $fields[] = self::blogStageTextPanel('Text', 'stage_text_enabled', 'body', true);
-            $fields[] = self::gallerySection(stage: true, stagePanel: true);
+            $fields[] = self::editorialTextPanel('Excerpt', 'excerpt_enabled', 'excerpt', false, stage: true);
+            $fields[] = self::editorialTextPanel('Text', 'text_enabled', 'body', true, stage: true);
+            $fields[] = self::blogGalleryPanel(stage: true);
         }
+
+        $fields[] = VideoPlaybackFields::overrides();
 
         return $schema->components($fields)->columns(['default' => 1]);
     }
 
-    private static function entry(Schema $schema, JournalTemplate $template, ?Exhibition $exhibition = null): Schema
+    private static function entry(Schema $schema, JournalTemplate $template, ?Exhibition $exhibition = null, bool $editingBlog = false): Schema
     {
         if ($template === JournalTemplate::Exhibitions) {
             return $schema
@@ -78,15 +82,18 @@ final class JournalEntryEditorSchema
                     self::exhibitionGalleryPanel(),
                     ...self::mapFields($exhibition),
                     self::exhibitionDefaultsPanel($exhibition),
+                    VideoPlaybackFields::overrides(),
                 ])
                 ->columns(['md' => 2]);
         }
 
         return $schema->components([
-            ...self::basicsFields($template),
-            self::textSection('body'),
-            self::gallerySection(),
-            self::blogImageViewerField(),
+            ...self::basicsFields($template, creating: ! $editingBlog),
+            self::editorialTextPanel('Excerpt', 'excerpt_enabled', 'excerpt', false),
+            self::editorialTextPanel('Text', 'text_enabled', 'body', true),
+            self::blogGalleryPanel(),
+            ...($editingBlog ? [self::blogDefaultsPanel()] : []),
+            VideoPlaybackFields::overrides(),
         ])->columns(['default' => 1]);
     }
 
@@ -116,17 +123,82 @@ final class JournalEntryEditorSchema
                 ->schema([$title, $cover->nullable()])
                 ->extraAttributes(['class' => 'journal-entry-heading-row'])
                 ->columnSpanFull(),
-            ...($template === JournalTemplate::Blog && ! $stage
-                ? AdminRichText::schema('excerpt', __('Excerpt'), null, allowEmbeddedMedia: false)
-                : []),
+            ...($template === JournalTemplate::Blog ? [
+                Hidden::make('state')->default('draft')->dehydrated(false),
+                self::blogCoverSettings($stage),
+                self::blogSchedulePanel(),
+            ] : []),
         ];
     }
 
-    /** Retain the Blog's existing per-entry image viewer action in Edit. */
-    private static function blogImageViewerField(): Toggle
+    /** Cover options are ordinary fields immediately below the selected cover. */
+    private static function blogCoverSettings(bool $stage): mixed
     {
-        return AdminControl::toggle('image_viewer_enabled', 'Enlarge images on click')
-            ->default(false)->columnSpanFull();
+        $alignment = AdminControl::select('cover_alignment', 'Alignment')
+            ->options(array_map('__', BlogPost::COVER_ALIGNMENTS))
+            ->default('left')
+            ->native()
+            ->required();
+        $size = AdminControl::number('cover_scale_percent', 'Size')
+            ->integer()
+            ->minValue(BlogPost::MIN_COVER_SCALE_PERCENT)
+            ->maxValue(BlogPost::MAX_COVER_SCALE_PERCENT)
+            ->suffix('%')
+            ->default(BlogPost::DEFAULT_COVER_SCALE_PERCENT)
+            ->required();
+
+        if ($stage) {
+            $alignment->live();
+            $size->live(onBlur: true);
+        }
+
+        return Grid::make()->columns(['default' => 2])
+            ->schema([$alignment, $size])
+            ->visibleJs('$get(\'cover_media_asset_id\')')
+            ->columnSpanFull();
+    }
+
+    /** One optional schedule field for every Blog editor. */
+    private static function blogSchedulePanel(): mixed
+    {
+        $blocked = static fn (Get $get): bool => in_array($get('state'), ['published', 'archived'], true);
+
+        return AdminPanelControl::make(
+            'Schedule publication',
+            'schedule_enabled',
+            [
+                AdminControl::dateTime('publication_schedule', 'Publish at')
+                    ->seconds(false)
+                    ->nullable()
+                    ->disabled($blocked)
+                    ->extraFieldWrapperAttributes(['class' => 'admin-panel-inline-field'], merge: true),
+            ],
+            onUpdated: static function (mixed $state, Set $set): void {
+                if (! (bool) $state) {
+                    $set('publication_schedule', null);
+                }
+            },
+            bodyColumns: ['default' => 1],
+            defaultEnabled: false,
+            toggleControl: AdminControl::toggle('schedule_enabled', 'Schedule publication')->disabled($blocked)->live(),
+        );
+    }
+
+    /** Individual media defaults are editable only in the full Blog editor. */
+    private static function blogDefaultsPanel(): mixed
+    {
+        return AdminPanelControl::make(
+            'Override Defaults',
+            'override_defaults_enabled',
+            [
+                AdminControl::checkbox('image_viewer_enabled', PublicImageViewer::TOGGLE_LABEL)->default(false),
+                AdminControl::checkbox('video_controls_enabled', 'Show video playback controls')->default(true),
+            ],
+            collapsible: true,
+            bodyColumns: ['default' => 2],
+            defaultEnabled: false,
+            toggleControl: AdminControl::toggle('override_defaults_enabled', 'Override Defaults'),
+        );
     }
 
     /** One real persisted master switch and two independently named checkboxes. */
@@ -175,7 +247,6 @@ final class JournalEntryEditorSchema
             ],
             collapsible: true,
             bodyColumns: ['default' => 2],
-            dense: true,
             defaultEnabled: false,
             toggleControl: AdminControl::toggle('override_defaults_enabled', 'Override Defaults'),
         );
@@ -211,7 +282,6 @@ final class JournalEntryEditorSchema
             ],
             collapsible: true,
             bodyColumns: ['default' => 1],
-            dense: true,
             defaultEnabled: false,
             onUpdated: static function (mixed $state, Get $get, Set $set): void {
                 if ((bool) $state) {
@@ -344,58 +414,9 @@ final class JournalEntryEditorSchema
             ])->columnSpanFull();
     }
 
-    /** The New Blog Stage uses the existing panel control, not a Filament Section. */
-    private static function blogStageTextPanel(string $title, string $enabledField, string $field, bool $allowEmbeddedMedia): mixed
+    private static function blogGalleryPanel(bool $stage = false): mixed
     {
-        return AdminPanelControl::make(
-            $title,
-            $enabledField,
-            AdminRichText::schema(
-                $field, __($title), null,
-                allowEmbeddedMedia: $allowEmbeddedMedia,
-                pageAutosave: true,
-                hideLabel: true,
-                stageCompact: true,
-                panelEmbedded: true,
-                previewLive: true,
-            ),
-            collapsible: true,
-            bodyColumns: ['default' => 1],
-            dense: true,
-        );
-    }
-
-    private static function gallerySection(bool $stage = false, bool $stagePanel = false): mixed
-    {
-        $presentation = Select::make('gallery_presentation')
-            ->label(__('Gallery presentation'))
-            ->options([
-                'sequence' => __('Media sequence'),
-                'grid' => __('Grid'),
-                'mosaic' => __('Mosaic'),
-                'slideshow' => __('Slideshow'),
-                'carousel' => __('Carousel'),
-            ])
-            ->disableOptionWhen(static fn (string $value, Get $get): bool => self::carouselOptionDisabled($value, $get))
-            ->default('sequence')
-            ->required();
-        if ($stage) {
-            $presentation->live();
-        }
-
-        $galleryFields = [$presentation, self::galleryImages(stage: $stage)];
-
-        return $stagePanel
-            ? AdminPanelControl::make(
-                'Gallery',
-                'stage_gallery_enabled',
-                $galleryFields,
-                collapsible: true,
-                bodyColumns: ['default' => 1],
-                compactRows: true,
-                dense: true,
-            )
-            : AdminForm::section(__('Gallery'))->schema($galleryFields);
+        return self::journalGalleryPanel('Gallery', JournalTemplate::Blog, $stage);
     }
 
     private static function carouselOptionDisabled(string $value, Get $get): bool
@@ -418,12 +439,17 @@ final class JournalEntryEditorSchema
 
     private static function exhibitionDescriptionPanel(bool $stage = false): mixed
     {
+        return self::editorialTextPanel('Description', 'description_enabled', 'description', true, $stage);
+    }
+
+    private static function editorialTextPanel(string $title, string $enabledField, string $field, bool $allowEmbeddedMedia, bool $stage = false): mixed
+    {
         return AdminPanelControl::make(
-            'Description',
-            'description_enabled',
+            $title,
+            $enabledField,
             AdminRichText::schema(
-                'description', __('Description'), null,
-                allowEmbeddedMedia: true,
+                $field, __($title), null,
+                allowEmbeddedMedia: $allowEmbeddedMedia,
                 pageAutosave: $stage,
                 hideLabel: true,
                 stageCompact: $stage,
@@ -432,24 +458,28 @@ final class JournalEntryEditorSchema
             ),
             collapsible: true,
             bodyColumns: ['default' => 1],
-            dense: $stage,
         );
     }
 
     private static function exhibitionGalleryPanel(bool $stage = false): mixed
     {
-        // The panel switch is the only Gallery visibility control.
-        // Presentation remains optional; the canonical default is Grid.
-        $presentation = Select::make('gallery_presentation')
-            ->label($stage ? __('Presentation') : __('Gallery presentation'))
+        return self::journalGalleryPanel('Exhibition gallery', JournalTemplate::Exhibitions, $stage);
+    }
+
+    /** The same master switch, presentation field, picker and table for both Journals. */
+    private static function journalGalleryPanel(string $title, JournalTemplate $template, bool $stage): mixed
+    {
+        $blog = $template === JournalTemplate::Blog;
+        $presentation = AdminControl::select('gallery_presentation', 'Presentation')
             ->options([
+                ...($blog ? ['sequence' => __('Media sequence')] : []),
                 'grid' => __('Grid'),
                 'mosaic' => __('Mosaic'),
                 'slideshow' => __('Slideshow'),
                 'carousel' => __('Carousel'),
             ])
             ->disableOptionWhen(static fn (string $value, Get $get): bool => self::carouselOptionDisabled($value, $get))
-            ->default('grid')
+            ->default($blog ? 'sequence' : 'grid')
             ->nullable()
             ->columnSpanFull();
         if ($stage) {
@@ -457,13 +487,12 @@ final class JournalEntryEditorSchema
         }
 
         return AdminPanelControl::make(
-            'Exhibition gallery',
+            $title,
             'gallery_enabled',
             [$presentation, self::galleryImages(stage: $stage)],
             collapsible: true,
             bodyColumns: ['default' => 1],
-            compactRows: $stage,
-            dense: $stage,
+            compactRows: true,
         );
     }
 
@@ -505,7 +534,6 @@ final class JournalEntryEditorSchema
                         })->columnSpanFull(),
                 ],
                 bodyColumns: ['default' => 1],
-                dense: true,
                 collapsible: false,
                 hideWhenDisabled: true,
                 toggleControl: $toggle,
@@ -518,19 +546,12 @@ final class JournalEntryEditorSchema
         return TextInput::make('title')->required()->maxLength(240)->live(onBlur: true);
     }
 
-    private static function textSection(string $name): mixed
-    {
-        return AdminForm::section(__('Text'))->schema([
-            ...AdminRichText::schema($name, __('Text'), null, allowEmbeddedMedia: true),
-        ]);
-    }
-
     /** Each media entry can inherit the Journal's playback setting or override it. */
     private static function videoControlsChoice(string $name): Select
     {
         return AdminControl::select($name, 'Show video playback controls')
             ->options([
-                'inherit' => 'Use Journal setting',
+                'inherit' => 'Use default',
                 'show' => 'Show',
                 'hide' => 'Hide',
             ])

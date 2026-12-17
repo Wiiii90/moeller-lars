@@ -34,7 +34,7 @@ final class BlogPostResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return JournalEntryEditorSchema::blog($schema);
+        return JournalEntryEditorSchema::blog($schema, editing: true);
     }
 
     public static function publicUrl(BlogPost $post): string

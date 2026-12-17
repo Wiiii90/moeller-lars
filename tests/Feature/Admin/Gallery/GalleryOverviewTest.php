@@ -5,6 +5,7 @@ use App\Domain\Artwork\ArtworkPublicationService;
 use App\Filament\Pages\GalleryWorkspace;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Livewire\Livewire;
 
 beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create(), 'web');
@@ -88,4 +89,18 @@ it('renders previews with incomplete drafts and invalid legacy primary rows with
         ->assertSee('Valid visible artwork')
         ->assertDontSee('No primary media')
         ->assertDontSee('No image ALT text');
+});
+
+it('derives filtered Gallery rows without hydrating a second copy of the dataset', function (): void {
+    $gallery = galleryFixtureCategory();
+    $first = galleryFixtureArtwork($gallery, ['position' => 0, 'title' => 'Visible work']);
+    galleryFixtureArtwork($gallery, ['position' => 1, 'title' => 'Other work']);
+    galleryFixtureUnavailableAnalytics();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id]);
+    expect(array_column($editor->instance()->visibleArtworks(), 'id'))->toHaveCount(2)
+        ->and(array_key_exists('artworks', get_object_vars($editor->instance())))->toBeFalse();
+    $editor->set('search', 'Visible work');
+    expect(array_column($editor->instance()->visibleArtworks(), 'id'))->toBe([(int) $first->id])
+        ->and($editor->get('artworkDataset'))->toHaveCount(2);
 });

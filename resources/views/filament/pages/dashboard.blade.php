@@ -31,7 +31,7 @@
             aria-label="Storage, Activity and Analytics overview"
             x-data="{
                 init() {
-                    window.adminRememberedTabs.connectRadio(
+                    window.adminRememberedPresentation.connectRadio(
                         this.$el,
                         'admin-stage.dashboard.overview',
                         'dashboard-overview-panel',
@@ -137,8 +137,8 @@
                 <p class="admin-dashboard__facts">
                     <span>{{ __('Visits') }} <strong>{{ $analytics['visits_display'] }}</strong></span>
                     <span>
-                        <span class="admin-dashboard__analytics-fact-label--long">{{ __('Unique visitors') }}</span>
-                        <span class="admin-dashboard__analytics-fact-label--short">{{ __('Visitors') }}</span>
+                        <span class="admin-dashboard__analytics-fact-label--long">{{ __('Estimated visitors') }}</span>
+                        <span class="admin-dashboard__analytics-fact-label--short">{{ __('Est. visitors') }}</span>
                         <strong>{{ $analytics['visitors_display'] }}</strong>
                     </span>
                     <span>

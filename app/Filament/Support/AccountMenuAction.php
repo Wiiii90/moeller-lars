@@ -3,10 +3,13 @@
 namespace App\Filament\Support;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Domain\Content\RegionalFormats;
+use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\User;
+use App\Support\AccountEmail;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
@@ -15,8 +18,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use LogicException;
@@ -32,7 +38,7 @@ final class AccountMenuAction
                 ->icon(AdminIcon::Account->value)
                 ->url(null)
                 ->sort(0)
-                ->modalHeading(fn (): string => __('Account & security'))
+                ->modalHeading(fn (): string => __('Account & Security'))
                 ->fillForm(fn (): array => [
                     'name' => (string) self::user()->getAttribute('name'),
                     'email' => (string) self::user()->getAttribute('email'),
@@ -46,12 +52,14 @@ final class AccountMenuAction
                             ->label(__('Name'))
                             ->required()
                             ->maxLength(255),
-                        TextInput::make('email')
-                            ->label(__('Email'))
-                            ->email()
-                            ->required()
-                            ->maxLength(255)
-                            ->rule(fn () => Rule::unique('users', 'email')->ignore(self::user()->getKey())),
+                        AdminControl::accountEmail(
+                            TextInput::make('email')
+                                ->label(__('Email'))
+                                ->email()
+                                ->required()
+                                ->maxLength(255)
+                                ->rule(fn () => Rule::unique('users', 'email')->ignore(self::user()->getKey())),
+                        ),
                     ])
                         ->columns(2)
                         ->columnSpanFull(),
@@ -63,13 +71,15 @@ final class AccountMenuAction
                             TextInput::make('password')->label(__('New password')),
                             'account',
                         )
-                            ->dehydrated(fn (#[SensitiveParameter] mixed $state): bool => filled($state))
-                            ->dehydrateStateUsing(fn (#[SensitiveParameter] string $state): string => Hash::make($state)),
+                            ->rule('nullable')
+                            ->required(fn (Get $get): bool => filled($get('passwordConfirmation')))
+                            ->dehydrated(fn (#[SensitiveParameter] mixed $state): bool => filled($state)),
                         AdminPasswordField::confirmation(
                             TextInput::make('passwordConfirmation')->label(__('Confirm new password')),
                             'account',
                         )
                             ->required(fn (Get $get): bool => filled($get('password')))
+                            ->rule('nullable')
                             ->dehydrated(false),
                         TextInput::make('currentPassword')
                             ->label(__('Current password'))
@@ -77,6 +87,7 @@ final class AccountMenuAction
                             ->autocomplete('current-password')
                             ->revealable(Filament::arePasswordsRevealable())
                             ->required(fn (Get $get): bool => self::requiresCurrentPassword($get))
+                            ->rule('nullable')
                             ->rule(
                                 'current_password:'.Filament::getAuthGuard(),
                                 fn (Get $get): bool => self::requiresCurrentPassword($get),
@@ -107,17 +118,37 @@ final class AccountMenuAction
                 })
                 ->action(function (array $data): void {
                     $user = self::user();
-                    $user->fill($data);
+                    $user->fill([
+                        'name' => $data['name'],
+                        'email' => $data['email'],
+                    ]);
+
+                    if (isset($data['password'])) {
+                        $user->setAttribute('password', Hash::make($data['password']));
+                    }
+
                     if (! $user->isDirty()) {
                         return;
                     }
 
                     $passwordChanged = $user->isDirty('password');
+
+                    if ($passwordChanged) {
+                        $user->setRememberToken(Str::random(60));
+                    }
+
                     $user->save();
 
                     if ($passwordChanged && request()->hasSession()) {
+                        /** @var SessionGuard $guard */
+                        $guard = Filament::auth();
+                        // Rotate the session identifier without changing the CSRF token
+                        // used by the already mounted Livewire administration.
+                        request()->session()->migrate(true);
+                        // The current cookie was issued for the old credential.
+                        Cookie::queue(Cookie::forget($guard->getRecallerName()));
                         request()->session()->put([
-                            'password_hash_'.Filament::getAuthGuard() => $user->getAuthPassword(),
+                            'password_hash_'.Filament::getAuthGuard() => $guard->hashPasswordForCookie($user->getAuthPassword()),
                         ]);
                     }
 
@@ -145,6 +176,7 @@ final class AccountMenuAction
                     'admin_number_format' => RegionalFormats::numberRegion(self::user()->getAttribute('admin_number_format')),
                     'admin_time_format' => RegionalFormats::timeFormat(self::user()->getAttribute('admin_time_format')),
                     'admin_time_zone' => RegionalFormats::timeZone(self::user()->getAttribute('admin_time_zone')),
+                    'analytics_excluded' => BrowserVisitorExclusion::enabled(request()),
                 ])
                 ->schema(fn (): array => [
                     View::make('filament.schemas.components.admin-section-heading')
@@ -171,25 +203,45 @@ final class AccountMenuAction
                             ->label(__('Time'))
                             ->options(fn (): array => array_map(static fn (string $value): string => __($value), RegionalFormats::TIME_OPTIONS))
                             ->in(array_keys(RegionalFormats::TIME_OPTIONS)),
-                        Select::make('admin_time_zone')
-                            ->label(__('Time zone'))
-                            ->options(RegionalFormats::timeZoneOptions())
-                            ->searchable()
-                            ->optionsLimit(count(RegionalFormats::timeZoneOptions()))
-                            ->in(array_keys(RegionalFormats::timeZoneOptions())),
+                        AdminControl::timeZone('admin_time_zone')
+                            ->label(__('Time zone')),
                     ])
                         ->columns(2)
                         ->columnSpanFull(),
+                    View::make('filament.schemas.components.admin-section-heading')
+                        ->viewData(['label' => __('Analytics')])
+                        ->columnSpanFull(),
+                    AdminControl::toggle('analytics_excluded')
+                        ->label(AdminHelp::label(
+                            __('Exclude this browser from visitor statistics'),
+                            __('Browser exclusion help'),
+                            __('Applies only to this browser profile on this website. The cookie expires after one year unless renewed. Clearing cookies removes the exclusion. Previously recorded visits and technical statistics are unaffected.'),
+                        ))
+                        ->rule('boolean')
+                        ->columnSpanFull(),
                 ])
                 ->action(function (array $data, Component $livewire): void {
+                    $excluded = (bool) $data['analytics_excluded'];
+                    unset($data['analytics_excluded']);
+
                     $user = self::user();
                     $user->fill($data);
-                    if (! $user->isDirty()) {
-                        return;
+                    $preferencesChanged = $user->isDirty();
+                    $languageChanged = $user->isDirty('admin_language');
+
+                    if ($preferencesChanged) {
+                        $user->save();
                     }
 
-                    $languageChanged = $user->isDirty('admin_language');
-                    $user->save();
+                    // Caddy reads the browser cookie directly; it is not user data.
+                    $exclusionChanged = $excluded !== BrowserVisitorExclusion::enabled(request());
+                    if ($excluded || request()->cookies->has(BrowserVisitorExclusion::COOKIE_NAME)) {
+                        Cookie::queue(BrowserVisitorExclusion::responseCookie($excluded));
+                    }
+
+                    if (! $preferencesChanged && ! $exclusionChanged) {
+                        return;
+                    }
 
                     app(AdminNotifier::class)->notification(
                         title: __('Settings updated'),
@@ -210,14 +262,14 @@ final class AccountMenuAction
     private static function requiresCurrentPassword(Get $get): bool
     {
         return filled($get('password'))
-            || ($get('email') !== self::user()->getAttribute('email'));
+            || (AccountEmail::normalizeInput($get('email')) !== self::user()->getAttribute('email'));
     }
 
     private static function user(): User
     {
         $user = Filament::auth()->user();
 
-        if (! $user instanceof User) {
+        if (! $user instanceof User || ! $user->canAccessPanel(Filament::getCurrentOrDefaultPanel())) {
             throw new LogicException('The account dialog requires an authenticated application user.');
         }
 

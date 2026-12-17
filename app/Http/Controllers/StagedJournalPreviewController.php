@@ -8,8 +8,10 @@ use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\ExhibitionVernissage;
 use App\Domain\Content\JournalMediaRenderer;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\PublicMedia;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
@@ -18,6 +20,8 @@ use App\Models\JournalSetting;
 use App\Models\MediaAsset;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Throwable;
@@ -51,24 +55,44 @@ final class StagedJournalPreviewController extends Controller
         $settings = JournalSetting::forSection($page);
         $defaultVideoControls = ! (bool) $settings->getAttribute('default_settings_enabled')
             || (bool) ($settings->getAttribute('default_video_controls_enabled') ?? true);
+        if ($existing instanceof BlogPost) {
+            $defaultVideoControls = $existing->shouldShowVideoPlaybackControls();
+        }
         $usages = $this->mediaUsages($form, $defaultVideoControls, $existing);
         $title = trim((string) ($form['title'] ?? ''));
         $title = $title !== '' ? $title : ($template === JournalTemplate::Blog ? 'Untitled post' : 'Untitled exhibition');
 
         if ($template === JournalTemplate::Blog) {
+            $schedule = ($form['schedule_enabled'] ?? false)
+                ? $this->previewSchedule($form['publication_schedule'] ?? null) : null;
+            $state = $schedule !== null ? 'scheduled' : ($existing?->effectiveState() ?? 'draft');
+            if ($state === 'scheduled' && $schedule === null) {
+                $state = 'draft';
+            }
             $post = new BlogPost;
             $post->forceFill([
                 ...($existing instanceof BlogPost ? $existing->getAttributes() : []),
                 'id' => $existing?->getKey() ?? -1,
                 'site_section_id' => $section,
                 'title' => $title,
-                'state' => $existing?->getAttribute('state') ?? 'draft',
+                'state' => $state,
+                'scheduled_at' => $schedule,
                 'body' => $this->richSource($form['body'] ?? null),
                 'excerpt' => $this->richSource($form['excerpt'] ?? null, false),
-                'published_at' => $existing?->getAttribute('published_at'),
+                'published_at' => $existing instanceof BlogPost && $existing->effectiveState() === 'published'
+                    ? $existing->publicationDate() : $existing?->getAttribute('published_at'),
+                'cover_alignment' => $form['cover_alignment'] ?? $existing?->getAttribute('cover_alignment') ?? 'left',
+                'cover_scale_percent' => $form['cover_scale_percent'] ?? $existing?->getAttribute('cover_scale_percent') ?? BlogPost::DEFAULT_COVER_SCALE_PERCENT,
                 'gallery_presentation' => $form['gallery_presentation'] ?? 'sequence',
-                'image_viewer_enabled' => (bool) ($form['image_viewer_enabled'] ?? false),
+                'excerpt_enabled' => (bool) ($form['excerpt_enabled'] ?? $existing?->getAttribute('excerpt_enabled') ?? false),
+                'text_enabled' => (bool) ($form['text_enabled'] ?? $existing?->getAttribute('text_enabled') ?? true),
+                'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? $existing?->getAttribute('gallery_enabled') ?? false),
+                'image_viewer_enabled' => $existing?->getAttribute('image_viewer_enabled'),
+                'video_controls_enabled' => $existing?->getAttribute('video_controls_enabled'),
+                ...VideoPlaybackPolicy::input($form, nullable: true),
             ]);
+            $page->setRelation('journalSetting', $settings);
+            $post->setRelation('siteSection', $page);
             $post->setRelation('mediaUsages', $usages);
 
             return view('pages.blog.show', [
@@ -108,6 +132,7 @@ final class StagedJournalPreviewController extends Controller
             'override_details_enabled' => (bool) ($form['override_details_enabled'] ?? $existing?->getAttribute('override_details_enabled') ?? false),
             'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? false),
             'gallery_presentation' => $form['gallery_presentation'] ?? 'grid',
+            ...VideoPlaybackPolicy::input($form, nullable: true),
             'image_viewer_enabled' => (bool) ($form['image_viewer_enabled'] ?? $existing?->getAttribute('image_viewer_enabled') ?? false),
             // A changed address has not yet been geocoded; keep old pins out.
             'map_enabled' => $existing instanceof Exhibition
@@ -116,6 +141,8 @@ final class StagedJournalPreviewController extends Controller
                 )
                 ? (bool) $existing->getAttribute('map_enabled') : false,
         ]);
+        $page->setRelation('journalSetting', $settings);
+        $exhibition->setRelation('siteSection', $page);
         $exhibition->setRelation('mediaUsages', $usages);
 
         // Published Working neighbors remain visible around the unsaved
@@ -135,6 +162,21 @@ final class StagedJournalPreviewController extends Controller
             'richText' => $this->richText, 'media' => $this->media,
             'journalMedia' => $this->journalMedia, 'siteNodeRoute' => $this->siteNodeRoute,
         ]);
+    }
+
+    private function previewSchedule(mixed $value): ?CarbonImmutable
+    {
+        if ($value instanceof DateTimeInterface) {
+            return CarbonImmutable::instance($value);
+        }
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+        try {
+            return CarbonImmutable::parse($value, RegionalFormats::adminTimeZone());
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function richSource(mixed $source, bool $allowMedia = true): ?string

@@ -70,6 +70,13 @@ done
 run_as_web_user php artisan config:clear --no-interaction
 run_as_web_user php artisan runtime:check-config --no-interaction || exit 78
 
+# The password policy admits long Unicode values; do not silently fall back
+# to a truncating hashing algorithm on a runtime without Argon2id support.
+if ! run_as_web_user php -r 'exit(in_array("argon2id", password_algos(), true) ? 0 : 1);'; then
+    echo "Production requires Argon2id password hashing support." >&2
+    exit 78
+fi
+
 # Laravel 13's --pending=1 is a read-only nonzero gate for pending migrations.
 # Migration execution is exclusively the separately authorized platform step.
 run_as_web_user php artisan migrate:status --pending=1 --no-interaction

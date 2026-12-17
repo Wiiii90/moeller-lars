@@ -219,3 +219,59 @@ it('commits bodyless Blog entries for both owners while still requiring ready me
     expect(DB::table('committed.journal_entry_media')->where('blog_post_id', $ordinary->id)
         ->where('role', JournalEntryMedia::ROLE_COVER)->sole()->media_asset_id)->toBe($asset->id);
 });
+
+it('validates explicit Blog cover placement and scale without resetting omitted values', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $section = app(SiteSectionEditorialService::class)->createJournal('Cover choices', 'cover-choices', JournalTemplate::Blog->value);
+    $editor = app(BlogEditorialService::class);
+    $post = $editor->createDraft(['site_section_id' => $section->id, 'title' => 'Cover']);
+    expect($post->coverAlignment())->toBe('left')->and($post->coverScalePercent())->toBe(100);
+    foreach (['left', 'center', 'right', 'float-left', 'float-right'] as $placement) {
+        $post = $editor->update($post, [
+            ...$post->attributesToArray(), 'cover_alignment' => $placement, 'cover_scale_percent' => 125,
+        ]);
+        expect($post->coverAlignment())->toBe($placement)->and($post->coverScalePercent())->toBe(125);
+    }
+    foreach ([
+        ['cover_alignment' => 'automatic'], ['cover_alignment' => 'unknown'],
+        ['cover_scale_percent' => 24], ['cover_scale_percent' => 201], ['cover_scale_percent' => 75.5],
+    ] as $invalid) {
+        expect(fn () => $editor->update($post, [...$post->attributesToArray(), ...$invalid]))
+            ->toThrow(ValidationException::class);
+    }
+    $post = $editor->update($post, [
+        'title' => 'Renamed cover', 'position' => $post->position, 'state' => $post->state,
+    ]);
+    expect($post->coverAlignment())->toBe('float-right')->and($post->coverScalePercent())->toBe(125);
+});
+
+it('keeps schedule mutations atomic, rejects ineligible dates and does not audit an unchanged schedule', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $section = app(SiteSectionEditorialService::class)->createJournal('Schedule checks', 'schedule-checks', 'blog');
+    $service = app(BlogEditorialService::class);
+    $future = now()->addDays(2)->startOfMinute();
+    $post = $service->createDraft([
+        'site_section_id' => $section->id, 'title' => 'Scheduled article', 'publication_schedule' => $future,
+    ]);
+    expect($post->state)->toBe('scheduled')->and($post->scheduled_at->equalTo($future))->toBeTrue();
+    $audits = AuditEvent::query()->count();
+    $service->update($post, [...$post->attributesToArray(), 'publication_schedule' => $future]);
+    expect(AuditEvent::query()->count())->toBe($audits);
+    expect(fn () => $service->update($post, [
+        ...$post->attributesToArray(), 'title' => 'Must roll back', 'publication_schedule' => now()->subDay(),
+    ]))->toThrow(ValidationException::class);
+    expect($post->fresh()->title)->toBe('Scheduled article')
+        ->and($post->fresh()->scheduled_at->equalTo($future))->toBeTrue();
+    expect(fn () => $service->createDraft([
+        'site_section_id' => $section->id, 'title' => 'Invalid planned article', 'publication_schedule' => now()->subDay(),
+    ]))->toThrow(ValidationException::class);
+    expect(BlogPost::query()->where('site_section_id', $section->id)->count())->toBe(1);
+
+    $post = $service->update($post->fresh(), [...$post->fresh()->attributesToArray(), 'publication_schedule' => null]);
+    expect($post->state)->toBe('draft')->and($post->scheduled_at)->toBeNull();
+    $post = $service->publish($post);
+    expect(fn () => $service->update($post, [
+        ...$post->attributesToArray(), 'publication_schedule' => $future,
+    ]))->toThrow(ValidationException::class);
+    expect($post->fresh()->state)->toBe('published');
+});

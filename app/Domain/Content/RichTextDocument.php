@@ -19,6 +19,23 @@ final class RichTextDocument
             return trim($source);
         }
 
+        // A linked icon without a visible label is still authored content.
+        $source = preg_replace_callback(
+            '/<span\b[^>]*\bdata-artist-social-icon\s*=\s*(["\'])([a-z]+)\1[^>]*>/i',
+            static fn (array $match): string => preg_match('/\bdata-artist-icon-decorative\s*=\s*(["\'])true\1/i', $match[0]) === 1
+                ? ''
+                : (ArtistSocialIcon::catalogue()[$match[2]] ?? ''),
+            $source,
+        ) ?? $source;
+
+        $source = preg_replace_callback(
+            RichTextMediaReference::VIDEO_NODE_PATTERN,
+            static fn (array $match): string => RichTextMediaReference::videoIdFromAttributes($match['attributes']) === null
+                ? $match[0]
+                : ' Video ',
+            $source,
+        ) ?? $source;
+
         $spaced = preg_replace('/<\\s*(?:br|hr)\\b[^>]*\\/?\\s*>|<\\s*\\/\\s*(?:p|div|h[1-6]|li|tr|blockquote)\\s*>/i', ' ', $source) ?? $source;
         $decoded = html_entity_decode(strip_tags($spaced), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 

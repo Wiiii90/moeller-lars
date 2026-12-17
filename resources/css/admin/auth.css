@@ -1,31 +1,331 @@
-/* Authentication and required-MFA simple pages share the admin's restrained editorial grammar. */
+/* Shared flat authentication surface. Filament owns theme and form state. */
 .fi-simple-layout {
     min-height: 100svh;
-    background: var(--admin-surface);
+    overflow: clip;
+    background: var(--admin-auth-background);
     color: var(--admin-text);
+    --admin-surface: var(--admin-auth-background);
 }
 
 .fi-simple-main-ctn {
-    padding: clamp(2rem, 7vh, 5rem) 1.5rem;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
+    min-height: 100svh;
+    background: transparent;
+}
+
+.fi-simple-main,
+.admin-auth-boot__center {
+    --admin-auth-frame-width: 10px;
+    --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
+    --admin-auth-content-height: 21rem;
+    width: min(100%, clamp(40rem, 44vw, 52rem));
+    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
+    box-sizing: border-box;
 }
 
 .fi-simple-main {
+    max-width: 100% !important;
+    min-width: 0;
+    margin-block: 0;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    padding: var(--admin-auth-padding) !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--admin-text);
+    outline: 1px solid var(--admin-line-strong);
+    outline-offset: calc(-1 * var(--admin-auth-frame-width));
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Match the stationary mask to the exact inner contour: the field's
+ * center 60% by 50% is the dialog opening at every actual form size. */
+.admin-auth-light-field {
+    position: absolute;
+    z-index: -1;
+    inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
+    pointer-events: none;
+    opacity: var(--admin-lighting-strength);
+    /* Auth-only optical treatment; shared Admin and progress colors stay intact. */
+    --auth-mint-color: #83d9bb;
+    --auth-gold-color: var(--admin-lighting-accent);
+    --auth-stop-core: .86;
+    --auth-stop-body: .55;
+    --auth-stop-edge: .19;
+    --auth-wash-strength: 1;
+    --auth-vein-opacity: .48;
+    --auth-vein-peak: .88;
+}
+
+html.fi.dark .admin-auth-light-field {
+    --auth-mint-color: var(--admin-lighting-accent);
+    --auth-gold-color: var(--admin-lighting-primary);
+    --auth-stop-core: .94;
+    --auth-stop-body: .42;
+    --auth-stop-edge: .10;
+    --auth-wash-strength: .59;
+    --auth-vein-opacity: .84;
+    --auth-vein-peak: 1;
+}
+
+.admin-auth-light-field svg {
+    display: block;
     width: 100%;
-    max-width: 27rem !important;
+    height: 100%;
+    overflow: visible;
+}
+
+.admin-auth-light-field .auth-light-primary { stop-color: var(--admin-lighting-primary); }
+.admin-auth-light-field .auth-light-secondary { stop-color: var(--admin-lighting-secondary); }
+.admin-auth-light-field .auth-light-gold { stop-color: var(--auth-gold-color); }
+.admin-auth-light-field .auth-light-cool { stop-color: var(--admin-lighting-cool); }
+.admin-auth-light-field .auth-light-mint { stop-color: var(--auth-mint-color); }
+.admin-auth-light-field .auth-light-stop--core { stop-opacity: var(--auth-stop-core); }
+.admin-auth-light-field .auth-light-stop--body { stop-opacity: var(--auth-stop-body); }
+.admin-auth-light-field .auth-light-stop--edge { stop-opacity: var(--auth-stop-edge); }
+
+.auth-light-wash { opacity: var(--auth-wash-strength); }
+html.fi.dark .auth-light-blooms { display: none; }
+html.fi.dark .auth-light-wash--center { opacity: .83; }
+/* Light retains the irregular, broad pigment bodies; dark uses the
+ * independently authored angular electric network. Both are contour-free. */
+.auth-pigment-field { opacity: .57; }
+.auth-electric-field { display: none; }
+html.fi.dark .auth-pigment-field { opacity: .17; }
+html.fi.dark .auth-electric-field { display: inline; }
+.auth-light-vein { opacity: var(--auth-vein-opacity); }
+
+/* The same field and palette accompany the native post-login handoff. */
+.admin-auth-boot {
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
+    isolation: isolate;
+    overflow: clip;
+    background: var(--admin-auth-background);
+    color: var(--admin-text);
+    animation: admin-auth-boot-enter .16s ease-out;
+}
+
+.admin-auth-boot[hidden] { display: none; }
+.admin-auth-boot[data-arrival] { animation: none; }
+
+/* The server-rendered cover is visible before deferred scripts. If the
+ * runtime never claims it, fail open rather than trapping the document. */
+.admin-auth-boot[data-arrival]:not([data-boot-owned]) {
+    animation: admin-auth-boot-fail-open 20s step-end forwards;
+}
+
+@keyframes admin-auth-boot-fail-open {
+    to { visibility: hidden; pointer-events: none; }
+}
+
+@media (scripting: none) {
+    .admin-auth-boot[data-arrival] { display: none; }
+}
+
+/* Let Alpine reveal the real content behind the cover without starting an
+ * independent shell fade. Restore normal transitions at handoff. */
+body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
+    transition: none !important;
+}
+
+.admin-auth-boot__center {
+    position: relative;
+    isolation: isolate;
+    padding: var(--admin-auth-padding);
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: .75rem;
+    text-align: center;
+}
+
+.admin-auth-boot__center::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 18% 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center,
+        var(--admin-auth-background) 0%,
+        color-mix(in srgb, var(--admin-auth-background) 88%, transparent) 24%,
+        color-mix(in srgb, var(--admin-auth-background) 48%, transparent) 46%,
+        transparent 73%);
+}
+
+.admin-auth-boot .admin-auth-light-field {
+    transition: opacity .25s ease;
+}
+
+.admin-auth-boot .auth-light-region {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: admin-auth-energy var(--energy-duration) ease-in-out infinite alternate;
+}
+
+.admin-auth-boot .auth-light-vein {
+    animation: admin-auth-flash var(--energy-flash) linear infinite;
+}
+
+/* Light uses pigment rather than neon veins. Animate the visible pigment
+ * bodies themselves; the resting login art and Dark remain unchanged. */
+html.fi:not(.dark) .admin-auth-boot:not([data-phase="4"]) .admin-auth-light-field {
+    opacity: .9;
+}
+
+html.fi:not(.dark) .admin-auth-boot .auth-light-region {
+    --energy-reach: 1.65;
+    --energy-scale: 1.10;
+}
+
+html.fi:not(.dark) .admin-auth-boot .auth-pigment-field {
+    animation: admin-auth-pigment-pulse var(--energy-duration) ease-in-out infinite alternate;
+}
+
+html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
+    animation: admin-auth-center-pulse 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes admin-auth-pigment-pulse {
+    from { opacity: .57; }
+    to { opacity: .93; }
+}
+
+@keyframes admin-auth-center-pulse {
+    from { opacity: .82; }
+    to { opacity: 1; }
+}
+
+.auth-light-region--left { --energy-x: -24px; --energy-y: 13px; --energy-angle: -4deg; --energy-duration: 2.1s; --energy-flash: .82s; }
+.auth-light-region--top { --energy-x: 19px; --energy-y: -28px; --energy-angle: 3deg; --energy-duration: 2.6s; --energy-flash: 1.13s; }
+.auth-light-region--right { --energy-x: 31px; --energy-y: -15px; --energy-angle: 5deg; --energy-duration: 1.9s; --energy-flash: .94s; }
+.auth-light-region--bottom { --energy-x: -17px; --energy-y: 25px; --energy-angle: -3deg; --energy-duration: 2.4s; --energy-flash: 1.27s; }
+
+.admin-auth-boot[data-phase="4"] .admin-auth-light-field {
+    opacity: 0;
+}
+
+.admin-auth-boot__status {
+    font-size: .82rem;
+    color: var(--admin-text);
+}
+
+.admin-auth-boot__rail {
+    position: relative;
+    width: min(100%, 34rem);
+    height: 3px;
+    overflow: hidden;
+    background: var(--admin-line);
+    box-shadow: 0 0 12px 3px var(--admin-auth-background);
+}
+
+.admin-auth-boot__rail::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 43%;
+    background: linear-gradient(90deg, transparent,
+        var(--admin-lighting-primary), var(--admin-lighting-secondary),
+        var(--admin-lighting-accent), transparent);
+    animation: admin-auth-rail 1.15s linear infinite;
+    will-change: transform;
+}
+
+.admin-auth-boot[data-phase="4"] .admin-auth-boot__rail::before {
+    width: 100%;
+    transform: none;
+    animation: none;
+    background: linear-gradient(90deg, var(--admin-lighting-primary), var(--admin-lighting-secondary), var(--admin-lighting-accent));
+}
+
+@keyframes admin-auth-rail {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(233%); }
+}
+
+@keyframes admin-auth-boot-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes admin-auth-energy {
+    from { transform: none; }
+    to {
+        transform: translate(calc(var(--energy-x) * var(--energy-reach, 1)), calc(var(--energy-y) * var(--energy-reach, 1)))
+            rotate(var(--energy-angle)) scale(var(--energy-scale, 1.06));
+    }
+}
+
+@keyframes admin-auth-flash {
+    0% { opacity: var(--auth-vein-opacity); }
+    38% { opacity: var(--auth-vein-peak); }
+    100% { opacity: var(--auth-vein-opacity); }
+}
+
+.fi-simple-page,
+.fi-simple-page-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
 .fi-simple-page-content {
-    gap: 1.75rem;
+    gap: var(--admin-section-gap);
+}
+
+/* The visible native Form and EmbeddedSchema wrappers fill the same
+ * shared window. Empty vendor hook slots do not introduce form spacing. */
+.fi-simple-page-content > .fi-sc,
+.fi-simple-page-content > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .fi-sc-form),
+.fi-simple-page-content > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .fi-sc-form),
+.fi-simple-page-content .fi-sc-form,
+.fi-simple-page-content .fi-sc-form > .fi-sc:has(.admin-auth-fields),
+.fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .admin-auth-fields),
+.fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .admin-auth-fields),
+.fi-simple-page-content .admin-auth-fields {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* The navigation row and submit footer are anchored to the bottom
+ * regardless of how many fields the active form contains. */
+.fi-simple-page-content .admin-auth-fields > :has(> .fi-sc-component > .admin-auth-options),
+.fi-simple-page-content .fi-sc-form > .fi-sc:last-child {
+    flex: 0 0 auto;
+    margin-block-start: auto;
 }
 
 .fi-simple-header {
     align-items: flex-start;
-    gap: .45rem;
+    gap: .15rem !important;
     text-align: left;
 }
 
 .fi-simple-header .fi-logo {
-    color: var(--admin-text);
+    margin: 0 !important;
+    color: var(--admin-text) !important;
     font-size: .78rem;
     font-weight: 650;
     letter-spacing: .08em;
@@ -33,39 +333,97 @@
 }
 
 .fi-simple-header-heading {
-    color: var(--admin-text);
-    font-size: clamp(1.65rem, 4vw, 2.05rem);
-    font-weight: 620;
-    letter-spacing: -.035em;
-    line-height: 1.05;
+    color: var(--admin-text) !important;
+    font-size: clamp(1.6rem, 3vw, 2rem);
+    font-weight: 650;
+    line-height: 1.15;
 }
 
 .fi-simple-header-subheading {
-    max-width: 36rem;
-    color: var(--admin-muted);
-    font-size: .8rem;
+    color: var(--admin-muted) !important;
+    font-size: var(--admin-control-value-size);
     line-height: 1.5;
     text-align: left;
 }
 
-.fi-simple-page .fi-btn {
-    border-radius: .2rem;
+.fi-simple-page :is(.fi-sc, .fi-sc-grid, .fi-sc-form) {
+    row-gap: var(--admin-section-gap);
 }
 
-.admin-auth-back {
-    margin-top: .15rem;
-    text-align: center;
+.fi-simple-page-content > .fi-sc {
+    row-gap: 0;
 }
 
-.admin-auth-back a {
-    color: var(--admin-muted);
-    font-size: .76rem;
-    text-decoration: none;
+.admin-auth-options :is(.fi-sc, .fi-sc-grid) {
+    align-items: center;
+    column-gap: .5rem;
+    row-gap: .25rem;
 }
 
-.admin-auth-back a:hover,
-.admin-auth-back a:focus-visible {
-    color: var(--admin-text);
-    text-decoration: underline;
-    text-underline-offset: .2em;
+.admin-auth-link {
+    display: flex;
+    min-height: var(--admin-control-height);
+    align-items: center;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+    margin-inline-start: auto;
+    font-size: var(--admin-control-value-size);
+    text-align: end;
+}
+
+/* Align the visible content, not the action's outer hit area. Keep
+ * the shared symmetric padding and let the button extend into the gutter. */
+.admin-auth-link.admin-action {
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
+}
+
+/* The footer rail uses the same content edges in labeled and compact mode. */
+.fi-simple-page .fi-sc-actions {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac {
+    container: admin-action-rail / inline-size;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: .5rem;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive {
+    box-sizing: border-box;
+    max-width: calc(100% + var(--admin-action-content-inset));
+    margin: 0;
+    min-height: var(--admin-header-control-size);
+    align-self: center;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:first-child {
+    grid-column: 1;
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--admin-action-content-inset));
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:last-child {
+    grid-column: 2;
+    justify-self: end;
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
+}
+
+/* Recovery's password pair stacks below the schema's md breakpoint.
+ * Reserve the same additional row for every auth page at that width. */
+@media (max-width: 63.999rem) {
+    .fi-simple-main,
+    .admin-auth-boot__center {
+        --admin-auth-content-height: 25rem;
+    }
 }

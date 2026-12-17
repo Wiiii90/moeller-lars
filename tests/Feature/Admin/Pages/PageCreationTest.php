@@ -7,6 +7,7 @@ use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
+use App\Models\Exhibition;
 use App\Models\SiteSection;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -119,3 +120,61 @@ it('creates Pages as drafts by default and publishes each supported type when co
 
     expect(SiteSection::query()->where('slug', 'draft-by-default')->value('state'))->toBe('hidden');
 });
+
+it('creates Stage pages with no parent by default and supports selecting and clearing a parent', function (): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
+
+    $parent = app(SiteSectionEditorialService::class)->createNavigationGroup('Stage parent');
+    $component = Livewire::test(SitePages::class)
+        ->assertSet('pagesStageNewData.parent_id', null)
+        ->set('pagesStageNewData.name', 'Stage root')
+        ->call('createStagePage')
+        ->assertHasNoFormErrors()
+        ->assertSet('pagesStageNewData.parent_id', null);
+
+    expect(SiteSection::query()->where('title', 'Stage root')->sole()->parent_id)->toBeNull();
+
+    $component->set('pagesStageNewData.name', 'Stage child')
+        ->set('pagesStageNewData.parent_id', (string) $parent->id)
+        ->call('createStagePage')
+        ->assertHasNoFormErrors()
+        ->assertSet('pagesStageNewData.parent_id', null);
+
+    expect(SiteSection::query()->where('title', 'Stage child')->sole()->parent_id)->toBe($parent->id);
+
+    $component->set('pagesStageNewData.parent_id', (string) $parent->id)
+        ->set('pagesStageNewData.parent_id', '')
+        ->set('pagesStageNewData.name', 'Stage cleared parent')
+        ->call('createStagePage')
+        ->assertHasNoFormErrors();
+
+    expect(SiteSection::query()->where('title', 'Stage cleared parent')->sole()->parent_id)->toBeNull();
+});
+
+it('copies an existing Exhibitions Page through both ordinary Page creation entrypoints', function (bool $stage): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    Filament::setCurrentPanel('admin');
+    Filament::bootCurrentPanel();
+    $source = app(SiteSectionEditorialService::class)->createJournal('Original Journal', 'original-copy-journal', JournalTemplate::Exhibitions->value);
+    Exhibition::query()->create(['site_section_id' => $source->getKey(), 'title' => 'Source entry', 'state' => 'draft']);
+    $component = Livewire::test(SitePages::class);
+    if ($stage) {
+        $component->set('pagesStageNewData.type', 'journal')
+            ->set('pagesStageNewData.template', 'exhibitions')
+            ->set('pagesStageNewData.name', 'Copied Journal')
+            ->set('pagesStageNewData.copy_from_page_id', $source->getKey())
+            ->call('createStagePage');
+    } else {
+        $component->mountAction('addPage')
+            ->set('mountedActions.0.data.type', 'journal')
+            ->set('mountedActions.0.data.template', 'exhibitions')
+            ->set('mountedActions.0.data.name', 'Copied Journal')
+            ->set('mountedActions.0.data.copy_from_page_id', $source->getKey())
+            ->callMountedAction()->assertHasNoFormErrors();
+    }
+    $target = SiteSection::query()->where('title', 'Copied Journal')->sole();
+    expect(Exhibition::query()->where('site_section_id', $target->getKey())->sole()->getAttribute('title'))->toBe('Source entry')
+        ->and(Exhibition::query()->where('site_section_id', $source->getKey())->count())->toBe(1);
+})->with([true, false]);

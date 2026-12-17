@@ -210,7 +210,7 @@ final class MediaRightsPublicationSelections
             ->chunkById(50, function ($assets) use ($checked, $publicMedia): void {
                 foreach ($assets as $asset) {
                     if (isset($checked[(int) $asset->getKey()])
-                        || ! $publicMedia->isPublicAsset($asset)) {
+                        || (! $publicMedia->isPublicAsset($asset) && ! $publicMedia->isFooterIconAsset($asset))) {
                         continue;
                     }
 

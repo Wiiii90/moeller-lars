@@ -59,6 +59,9 @@ html.fi::-webkit-scrollbar,
 .fi-topbar {
     position: relative;
     min-height: var(--admin-topbar-height);
+    /* Paint the divider over the opaque header, not over scrolling content.
+     * Filament's translucent outer ring otherwise reveals the text below it. */
+    box-shadow: inset 0 -1px 0 var(--admin-line);
 }
 
 /* The user rail is viewport/header geometry, not page geometry.
@@ -108,6 +111,14 @@ html.fi select option:disabled {
     color: var(--admin-control-popup-muted);
 }
 
+/* Caret paint is owned exclusively by controls.css. Keep native picker
+ * behavior here, including the browser fallback. */
+@supports not (appearance: base-select) {
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]):not(.admin-live-preview__device-select, .media-workspace__view-select) {
+        appearance: none;
+    }
+}
+
 /*
  * The canonical native Select style belongs to the entire Filament Admin.
  * Filament teleports action/modal schemas (Account Settings, Create/Edit) out
@@ -128,7 +139,15 @@ html.fi select option:disabled {
         appearance: base-select;
         /* The shared picker icon has its own end rail. Never paint a clipped
          * value underneath it when a truly narrow control cannot be avoided. */
-        padding-inline-end: 1.45rem !important;
+        padding-inline-end: var(--admin-select-caret-space) !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]) selectedcontent {
+        display: block;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -218,6 +237,9 @@ html.fi select option:disabled {
         padding: var(--admin-select-option-padding-y) var(--admin-select-option-padding-x);
         align-items: center;
         gap: .55rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         background: var(--admin-control-popup-surface);
         color: var(--admin-control-popup-ink);
         line-height: 1.2;
@@ -236,13 +258,7 @@ html.fi select option:disabled {
     }
 
     html.fi select:not([multiple]):is(:not([size]), [size="1"])::picker-icon {
-        position: absolute;
-        inset-block-start: 50%;
-        inset-inline-end: .35rem;
-        margin: 0;
-        color: var(--admin-muted);
-        transform: translateY(-50%);
-        pointer-events: none;
+        display: none;
     }
 }
 
@@ -376,6 +392,47 @@ html.fi .fi-page:has(.admin-workspace) {
 
     .fi-sidebar-nav {
         padding-top: var(--admin-shell-content-inset) !important;
+    }
+}
+
+/* A document-level utility in the same shell rail as the header controls.
+ * It never participates in workspace geometry or changes the scroll range. */
+html.fi .admin-scroll-to-top {
+    position: fixed;
+    z-index: 20;
+    inset-inline-end: max(var(--admin-header-control-edge-gap), env(safe-area-inset-right, 0px));
+    inset-block-end: max(var(--admin-header-control-edge-gap), env(safe-area-inset-bottom, 0px));
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+}
+
+html.fi .admin-scroll-to-top svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+html.fi .admin-scroll-to-top[hidden],
+html.fi .admin-scroll-to-top[x-cloak] {
+    display: none;
+}
+
+/* The foreground dialog/drawer owns its interaction, not this utility. */
+html.fi:has(.fi-modal.fi-modal-open:not(.fi-modal-click-through)) .admin-scroll-to-top {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+@media (max-width: 63.99rem) {
+    html.fi .admin-scroll-to-top[data-sidebar-open="true"] {
+        visibility: hidden;
+        pointer-events: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.fi .admin-scroll-to-top {
+        transition: none;
     }
 }
 

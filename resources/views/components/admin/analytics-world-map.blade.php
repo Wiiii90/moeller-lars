@@ -1,5 +1,6 @@
 @props([
     'points' => [],
+    'countryLevels' => [],
     'animateArrival' => false,
     'ariaLabel' => __('World visitor map'),
 ])
@@ -14,6 +15,16 @@
             </div>
         @endif
 
+        @if ($countryLevels !== [])
+            <div class="analytics-world__legend" aria-label="{{ __('Country shading: relative visits') }}">
+                <span>{{ __('Fewer visits') }}</span>
+                @foreach (range(1, 4) as $level)
+                    <span class="analytics-world__legend-swatch analytics-world__country--level-{{ $level }}" aria-hidden="true"></span>
+                @endforeach
+                <span>{{ __('More visits') }}</span>
+            </div>
+        @endif
+
         @if ($points !== [])
             <svg
                 class="analytics-world__marker-layer"
@@ -23,7 +34,7 @@
                 aria-label="{{ __('Country visit markers') }}"
             >
                 @foreach ($points as $point)
-                    @if ($animateArrival)
+                    @if ($animateArrival && $loop->index < 12)
                         <circle
                             class="analytics-world__marker-pulse"
                             cx="{{ number_format($point['x'], 2, '.', '') }}"
@@ -48,7 +59,7 @@
                         x-bind:aria-pressed="(selectedCountry === @js($point['label'])).toString()"
                         aria-label="{{ $point['label'] }}: {{ number_format($point['visits']) }} {{ __('visits') }}"
                     >
-                        <title>{{ $point['label'] }} · {{ number_format($point['visits']) }} {{ __('visits') }}</title>
+                        <title>{{ $point['label'] }}: {{ number_format($point['visits']) }} {{ __('visits') }}</title>
                     </circle>
                 @endforeach
             </svg>

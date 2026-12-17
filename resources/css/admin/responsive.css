@@ -44,8 +44,7 @@
 .activity-events-table table,
 .activity-commits-table table,
 .journal-table--blog,
-.journal-table--exhibitions,
-.general-social-table > table{
+.journal-table--exhibitions{
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
@@ -190,31 +189,6 @@
         width: 100%;
     }
 
-    .admin-selection__menu,
-.media-workspace__multi-action-menu{
-        right: auto;
-        left: 0;
-    }
-
-    /* Custom Page keeps one table-like hierarchy instead of becoming cards. */
-    .custom-page-component-sequence{
-        --admin-hierarchy-position-column: 2.5rem;
-        --admin-hierarchy-drag-column: 2rem;
-        --admin-hierarchy-actions-column: minmax(9rem, 34%);
-        --admin-hierarchy-name-column: minmax(0, 10%);
-        --admin-hierarchy-component-column: clamp(6.5rem, 15%, 8rem);
-        --admin-hierarchy-layout-column: clamp(6.5rem, 15%, 8.5rem);
-        --admin-hierarchy-columns:
-            var(--admin-hierarchy-position-column)
-            var(--admin-hierarchy-drag-column)
-            var(--admin-hierarchy-name-column)
-            var(--admin-hierarchy-component-column)
-            var(--admin-hierarchy-layout-column)
-            minmax(0, 1fr)
-            var(--admin-hierarchy-actions-column)
-            var(--admin-table-selection-width);
-        overflow-x: clip !important;
-    }
 
 }
 
@@ -278,16 +252,6 @@
         margin-left: 0 !important;
     }
 
-    .general-two-column-settings > .fi-sc{
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    }
-
-    .general-two-column-settings > .fi-sc > :first-child,
-.general-two-column-settings > .fi-sc > :last-child{
-        padding-right: .35rem;
-        padding-left: .35rem;
-    }
-
     .gallery-hero-workspace__skip-row{
         grid-template-columns: minmax(0, 1fr);
     }
@@ -308,8 +272,7 @@
 /* Form internals are workspace components too; their reductions follow
  * available content width rather than the browser viewport. */
 @container admin-workspace (max-width: 46rem){
-    .admin-component-image-preview,
-.admin-favicon-preview{
+    .admin-component-image-preview{
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -365,45 +328,9 @@
     }
 }
 
-/* General responsive authority
- * Wide/Compact: all six metrics and the live preview remain available.
- * Narrow: Public email + Contact delivery + Legal; Appearance owns the full
- * stage and the parallel preview is removed.
- * Minimal: Public email + Contact delivery only.
- * Filament's burger/sidebar shell is not a separate General state: once the
- * shell is mobile, the preview may not reappear merely because the workspace
- * gained horizontal room. */
+/* The editor-preview pair becomes editor-only at narrow workspace widths. */
 
 @container admin-workspace (max-width: 64rem){
-    .admin-general .general-status-metrics > .general-metric{
-        display: none !important;
-    }
-
-    .admin-general .general-status-metrics{
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    }
-
-    .admin-general .general-status-metrics > :is(.general-metric--public-email, .general-metric--contact-delivery, .general-metric--legal){
-        display: block !important;
-        min-width: 0;
-        padding: 1.05rem 1rem !important;
-        border-top: 0 !important;
-    }
-
-    .admin-general .general-metric--public-email{
-        padding-left: 0 !important;
-        border-right: 1px solid var(--admin-line) !important;
-    }
-
-    .admin-general .general-metric--contact-delivery{
-        border-right: 1px solid var(--admin-line) !important;
-    }
-
-    .admin-general .general-metric--legal{
-        border-right: 0 !important;
-    }
-
     /* One editor-only Narrow/Minimal state for direct Gallery and Journal
      * Stage pairs. The toolbar still owns every editorial action. */
     .admin-visual-stage--editor-preview{
@@ -427,79 +354,6 @@
 
     /* Expanded General keeps the same stable stage height and one field
      * scroller when the parallel Live Preview is intentionally hidden. */
-}
-
-@media (max-width: 63.99rem){
-    @container admin-workspace (max-width: 38rem){
-        .admin-general .general-status-metrics{
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        }
-
-        .admin-general .general-status-metrics > .general-metric{
-            display: none !important;
-        }
-
-        .admin-general .general-status-metrics > :is(.general-metric--public-email, .general-metric--contact-delivery){
-            display: block !important;
-            min-width: 0;
-            padding: 1.05rem 1rem !important;
-            border-top: 0 !important;
-        }
-
-        .admin-general .general-metric--public-email{
-            padding-left: 0 !important;
-            border-right: 1px solid var(--admin-line) !important;
-        }
-
-        .admin-general .general-metric--contact-delivery{
-            border-right: 0 !important;
-        }
-    }
-}
-
-
-/* General Social Media keeps Platform and Profile URL as direct inline
- * controls. Shared row actions compact before either editable field yields. */
-@container admin-table (max-width: 64rem){
-    .general-social-table col.admin-table__col-position{
-        width: 3rem !important;
-    }
-
-    .general-social-table col.admin-table__col-drag{
-        width: 2rem !important;
-    }
-
-    .general-social-table .general-social-table__col-platform{
-        width: 9rem !important;
-    }
-
-    .general-social-table .general-social-table__col-url{
-        width: auto !important;
-    }
-
-    .general-social-table .general-social-table__col-actions{
-        width: 14rem !important;
-    }
-}
-
-@container admin-table (max-width: 38rem){
-    .general-social-table .general-social-table__col-platform{
-        width: 7.5rem !important;
-    }
-
-    .general-social-table .general-social-table__col-actions{
-        width: 4.95rem !important;
-    }
-
-    .general-social-table .admin-row-actions-heading{
-        --admin-row-actions-width: 4.95rem;
-    }
-
-    .general-social-table .general-social-table__position-cell,
-    .general-social-table .general-social-table__drag-cell{
-        overflow: visible !important;
-    }
 }
 
 /* Gallery / Custom Page / Journal choose semantic members for the same
@@ -827,11 +681,33 @@
         display: block !important;
     }
 
-    .admin-storage .media-workspace__table-wrap:not(.is-dense) .media-workspace__col-preview{ width: 4rem !important; }
     .admin-storage .media-workspace__col-actions{ width: 6.75rem !important; }
 
     .admin-storage .media-workspace__actions-head .admin-row-actions-heading{
         --admin-row-actions-width: 6.75rem;
+    }
+}
+
+/* List and Dense differ by the actual preview column, even on phones.
+ * Gallery and Storage share its narrow sizing; never remove it from List. */
+@container admin-table (max-width: 38rem) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+        width: 4rem !important;
+    }
+}
+@container admin-table (max-width: 30rem) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+        width: 3rem !important;
+    }
+
+    .media-workspace__table .media-workspace__thumb {
+        padding-inline: .2rem !important;
+    }
+
+    .media-workspace__table .media-workspace__thumb button {
+        width: 100%;
+        max-width: 2.6rem;
+        height: 2.5rem;
     }
 }
 
@@ -868,6 +744,18 @@
     .activity-commits-table .admin-row-actions-heading{ --admin-row-actions-width: 4.95rem; }
 
     .activity-events-table .admin-responsive-meta--minimal{
+        display: block !important;
+    }
+}
+
+/* At phone widths, secondary Activity columns fold into the identity cells.
+ * Keep the same table, actions and terminal selection axis. */
+:is(.activity-events-table, .activity-commits-table) .admin-responsive-meta--small {
+    display: none !important;
+}
+
+@container admin-table (max-width: 30rem) {
+    :is(.activity-events-table, .activity-commits-table) .admin-responsive-meta--small {
         display: block !important;
     }
 }
@@ -1038,45 +926,6 @@
     }
 }
 
-@media (max-width: 63.99rem){
-    @container admin-workspace (max-width: 38rem){
-        .admin-general .general-status-metrics{
-            --admin-metric-columns: 2 !important;
-            position: relative;
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            gap: 0 !important;
-        }
-
-        .admin-general .general-status-metrics > .general-metric{
-            grid-column: auto !important;
-            grid-row: auto !important;
-            width: 100% !important;
-            max-width: none !important;
-            min-width: 0 !important;
-            justify-self: stretch !important;
-            align-self: stretch !important;
-            border-right: 0 !important;
-        }
-
-        .admin-general .general-status-metrics::before{
-            position: absolute;
-            z-index: 1;
-            top: 0;
-            bottom: 0;
-            left: 50%;
-            width: 1px;
-            background: var(--admin-line);
-            content: "";
-            pointer-events: none;
-        }
-
-        .admin-general .general-status-metrics::after{
-            display: none !important;
-            content: none !important;
-        }
-    }
-}
-
 /* Storage / Activity / Analytics Stage content compression.
  *
  * Stage geometry itself belongs to stage.css. Narrow keeps the desktop
@@ -1141,20 +990,12 @@
     }
 }
 
-/* General's first retained metric must beat the canonical six-metric child
- * geometry itself; source DOM position is irrelevant once earlier metrics hide. */
-@container admin-workspace (max-width: 64rem){
-    .admin-workspace.admin-general .general-status-metrics:has(> .general-metric:nth-child(6)) > .general-metric--public-email{
-        padding-left: 0 !important;
-    }
-}
-
 /* Canonical metric leading-edge invariant.
  * Responsive semantic visibility may hide earlier DOM siblings. The first
  * visible metric of every retained Narrow/Minimal set still starts flush on
  * the workspace edge. Container width alone owns this geometry. */
 @container admin-workspace (max-width: 64rem){
-    .admin-general .general-metric--public-email,
+    .admin-general .general-metric--total,
     .gallery-status-metrics > .gallery-metric--artworks,
     .custom-page-status-metrics > .custom-page-metric--components,
     .journal-status-metrics--blog > .journal-metric--published,
@@ -1167,7 +1008,7 @@
 }
 
 @container admin-workspace (max-width: 38rem){
-    .admin-general .general-metric--public-email,
+    .admin-general .general-metric--total,
     .gallery-status-metrics > .gallery-metric--artworks,
     .custom-page-status-metrics > .custom-page-metric--components,
     .journal-status-metrics--blog > .journal-metric--published,

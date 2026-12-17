@@ -65,13 +65,9 @@ if (is_array($publicProfileConfig) === false || array_is_list($publicProfileConf
 }
 
 $publicEmail = trim((string) ($publicProfileConfig['public_email'] ?? ''));
-$instagramHandle = trim((string) ($publicProfileConfig['instagram_handle'] ?? ''));
 $legalDisclaimer = trim((string) ($publicProfileConfig['legal_disclaimer'] ?? ''));
 if (filter_var($publicEmail, FILTER_VALIDATE_EMAIL) === false) {
     throw new RuntimeException('public_profile.public_email must be a valid email address.');
-}
-if (preg_match('/^[A-Za-z0-9._]{1,30}$/', $instagramHandle) !== 1) {
-    throw new RuntimeException('public_profile.instagram_handle must be a valid Instagram handle.');
 }
 if ($legalDisclaimer === '') {
     throw new RuntimeException('public_profile.legal_disclaimer must be explicit non-empty text.');
@@ -79,7 +75,6 @@ if ($legalDisclaimer === '') {
 
 $manifestPublicProfile = [
     'public_email' => $publicEmail,
-    'instagram_handle' => $instagramHandle,
     'legal_disclaimer' => $legalDisclaimer,
 ];
 

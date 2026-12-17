@@ -10,9 +10,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * An embedded complete template is a real SiteSection owned by its Custom
- * Page. It has one canonical Gallery/Hero/Journal workspace and settings.
- * It cannot borrow or mutate an unrelated Page through a source selector.
+ * Own native component Pages or resolve non-owning references to matching
+ * existing Pages. Only owned Pages may be mutated by component actions.
  */
 final class CustomPageComponentPageService
 {
@@ -32,6 +31,56 @@ final class CustomPageComponentPageService
                 'type' => 'Choose a supported complete page component.',
             ]),
         };
+    }
+
+    /** @param array<string,mixed> $block */
+    public static function isReference(array $block): bool
+    {
+        return array_key_exists('reference_page_id', $block);
+    }
+
+    /** @return list<string> Only query the distinct native template pairs for picker availability. */
+    public function referenceTypes(): array
+    {
+        $templates = SiteSection::query()
+            ->whereIn('type', [SiteSectionType::Gallery->value, SiteSectionType::Journal->value])
+            ->distinct()->get(['type', 'template'])
+            ->map(static fn (SiteSection $page): array => [$page->getAttribute('type'), $page->getAttribute('template')])
+            ->all();
+
+        return array_values(array_filter(
+            CustomPageSetting::EMBEDDED_COMPONENT_TYPES,
+            static fn (string $type): bool => in_array(self::template($type), $templates, true),
+        ));
+    }
+
+    /** @return array<int,string> */
+    public function sourceOptions(string $type): array
+    {
+        [$pageType, $template] = self::template($type);
+
+        return app(SiteSectionTemplateContentService::class)->sourceOptions($pageType, $template);
+    }
+
+    /** A reference never owns the source, including when both share a parent. */
+    public function lockReference(CustomPageSetting $owner, array $block): void
+    {
+        if (! self::isReference($block) || isset($block['page_id'])) {
+            throw ValidationException::withMessages(['reference_page_id' => 'Choose an existing matching Page without creating an owned Page.']);
+        }
+        $this->resolve($owner, $block, lock: true);
+    }
+
+    /** Prevent a source identity or template from disappearing behind saved references. */
+    public function assertNotReferenced(SiteSection $page): void
+    {
+        if (CustomPageSetting::query()->whereJsonContains('blocks', [
+            ['reference_page_id' => (int) $page->getKey()],
+        ])->exists()) {
+            throw ValidationException::withMessages([
+                'section' => 'Remove references to this Page from Custom Pages before deleting or changing its template.',
+            ]);
+        }
     }
 
     /** Create an actual child page using the existing canonical factories. */
@@ -82,22 +131,30 @@ final class CustomPageComponentPageService
     }
 
     /** @param array<string,mixed> $block */
-    public function resolve(CustomPageSetting $owner, array $block, bool $required = true): ?SiteSection
+    public function resolve(CustomPageSetting $owner, array $block, bool $required = true, bool $lock = false): ?SiteSection
     {
         [$type, $template] = self::template((string) ($block['type'] ?? ''));
-        $id = $block['page_id'] ?? null;
+        $reference = self::isReference($block);
+        $field = $reference ? 'reference_page_id' : 'page_id';
+        $id = $block[$field] ?? null;
         if (! is_int($id) || $id < 1) {
             if (! $required) {
                 return null;
             }
-            throw ValidationException::withMessages(['page_id' => 'The component page is unavailable.']);
+            throw ValidationException::withMessages([$field => 'The component page is unavailable.']);
         }
-        $page = SiteSection::query()
-            ->whereKey($id)->where('parent_id', $owner->getAttribute('site_section_id'))
-            ->where('type', $type)->where('template', $template)->first();
+        $query = SiteSection::query()->whereKey($id)
+            ->where('type', $type)->where('template', $template);
+        if (! $reference) {
+            $query->where('parent_id', $owner->getAttribute('site_section_id'));
+        }
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        $page = $query->first();
         if (! $page instanceof SiteSection && $required) {
             throw ValidationException::withMessages([
-                'page_id' => 'The component page is missing, has moved or does not match its template.',
+                $field => 'The component page is missing, has moved or does not match its template.',
             ]);
         }
 
@@ -107,6 +164,10 @@ final class CustomPageComponentPageService
     /** Synchronize component visibility to its actual page publication state. */
     public function synchronize(CustomPageSetting $owner, array $block): void
     {
+        if (self::isReference($block)) {
+            return;
+        }
+
         $page = $this->resolve($owner, $block);
         $published = CustomPageSetting::componentPublished($block);
         $state = $published ? 'published' : 'hidden';
@@ -120,6 +181,10 @@ final class CustomPageComponentPageService
     /** Renaming the component renames its own canonical page, not another page. */
     public function rename(CustomPageSetting $owner, array $block): void
     {
+        if (self::isReference($block)) {
+            return;
+        }
+
         $page = $this->resolve($owner, $block);
         $title = trim((string) ($block['name'] ?? ''));
         if ($title === '' || $title === (string) $page->getAttribute('title')) {
@@ -150,6 +215,10 @@ final class CustomPageComponentPageService
     /** Never silently delete a Gallery's Artworks or Journal's entries. */
     public function delete(CustomPageSetting $owner, array $block): void
     {
+        if (self::isReference($block)) {
+            return;
+        }
+
         $page = $this->resolve($owner, $block, required: false);
         if ($page === null) {
             // Removing an obsolete reference must not delete an unrelated

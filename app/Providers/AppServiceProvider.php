@@ -5,21 +5,28 @@ namespace App\Providers;
 use App\Database\PublicationPostgresGrammar;
 use App\Domain\Admin\AdminMutationSnapshotBuffer;
 use App\Domain\Admin\AdminUndoContext;
+use App\Domain\Content\LegalStarterInstallation;
 use App\Domain\Content\PublicSiteContext;
 use App\Domain\Media\MediaCapacityService;
 use App\Domain\Publication\PublicationReadContext;
 use App\Models\User;
 use App\Support\AdminPasswordPolicy;
+use App\Support\AdminSession;
 use App\Support\LocalPreviewDatabaseGuard;
 use Filament\Actions\Action as FilamentAction;
 use Filament\Forms\Components\Field;
 use Filament\Tables\Columns\Column as FilamentColumn;
+use Illuminate\Auth\Events\Login as LoginEvent;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Events\MigrationsEnded;
+use Illuminate\Database\Events\MigrationsStarted;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -58,16 +65,24 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->extend(
             HtmlSanitizerConfig::class,
-            static fn (HtmlSanitizerConfig $config): HtmlSanitizerConfig => $config->allowAttribute(
-                'data-artist-line-spacing',
-                ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-            ),
+            static fn (HtmlSanitizerConfig $config): HtmlSanitizerConfig => $config
+                ->allowAttribute('data-artist-line-spacing', ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+                ->allowAttribute('data-artist-social-icon', ['span'])
+                ->allowAttribute('data-artist-video-id', ['div'])
+                ->allowAttribute('data-artist-constant', ['span', 'div'])
+                ->allowAttribute('data-artist-constant-label', ['span', 'div'])
+                ->allowAttribute('data-artist-icon-decorative', ['span'])
+                ->allowAttribute('data-artist-icon-color', ['span'])
+                ->allowAttribute('role', ['span'])
+                ->allowAttribute('aria-label', ['span'])
+                ->allowAttribute('aria-hidden', ['span']),
         );
 
         // Resolve labels at render time, after the authenticated request's
         // language has been selected. English remains the source language.
         Field::configureUsing(static fn (Field $field): Field => $field->translateLabel());
         FilamentAction::configureUsing(static fn (FilamentAction $action): FilamentAction => $action->translateLabel());
+
         FilamentColumn::configureUsing(static fn (FilamentColumn $column): FilamentColumn => $column->translateLabel());
 
         // Keep Livewire's temporary-upload ceiling aligned with the actual
@@ -124,6 +139,16 @@ class AppServiceProvider extends ServiceProvider
 
         Password::defaults(fn (): Password => AdminPasswordPolicy::rule());
 
+        // Native login (including a validated recaller) is the only origin
+        // of a new authenticated session's fixed age and security version.
+        Event::listen(LoginEvent::class, static function (LoginEvent $event): void {
+            if ($event->guard === 'web' && $event->user instanceof User && $event->user->getAttribute('is_admin')) {
+                /** @var SessionGuard $guard */
+                $guard = Auth::guard('web');
+                AdminSession::start(app('session.store'), $guard, $event->user);
+            }
+        });
+
         Gate::define('viewPulse', static fn (User $user): bool => (bool) $user->getAttribute('is_admin'));
 
         Event::listen('eloquent.updating: *', static function (string $eventName, array $payload): void {
@@ -156,6 +181,14 @@ class AppServiceProvider extends ServiceProvider
                 app(AdminMutationSnapshotBuffer::class)->finishDelete($model);
             }
         });
+
+        // Fixture databases remain blank unless their test explicitly
+        // exercises installation. Regular upgrades never acquire this marker.
+        if ($this->app->runningInConsole() && ! $this->app->runningUnitTests()) {
+            $this->app->singleton(LegalStarterInstallation::class);
+            Event::listen(MigrationsStarted::class, [LegalStarterInstallation::class, 'starting']);
+            Event::listen(MigrationsEnded::class, [LegalStarterInstallation::class, 'finished']);
+        }
 
         Event::listen(CommandStarting::class, function (CommandStarting $event): void {
             if (in_array($event->command, [

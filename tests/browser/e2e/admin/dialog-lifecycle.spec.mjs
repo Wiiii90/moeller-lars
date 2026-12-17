@@ -23,6 +23,115 @@ async function expectCatalogOwnership(input, listbox, trigger) {
   }, { message: 'Catalog input, trigger and teleported listbox must share one unique owner ID' }).toBe(true);
 }
 
+test('account password generator fills both native fields without saving the account', async ({ page }) => {
+  await signIn(page);
+  await page.locator('.fi-user-menu-trigger:visible').click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+
+  const dialog = adminDialogWindow(page, 'Account & Security');
+  await expect(dialog).toBeVisible();
+  const password = dialog.locator('input[data-admin-password-input="account"]');
+  const confirmation = dialog.locator('input[data-admin-password-confirmation="account"]');
+  const generate = dialog.getByRole('button', { name: 'Generate secure password', exact: true });
+  await expect(password).toBeEmpty();
+  await expect(confirmation).toBeEmpty();
+
+  let submitted = 0;
+  const observeRequest = request => {
+    if (callsLivewireMethod(request, 'callMountedAction')) submitted++;
+  };
+  page.on('request', observeRequest);
+  try {
+    await generate.click();
+    await expect.poll(async () => (await password.inputValue()).length).toBe(28);
+    await expect.poll(async () => (await password.inputValue()) === (await confirmation.inputValue())).toBe(true);
+
+    const closed = page.waitForResponse(response => callsLivewireMethod(response.request(), 'unmountAction'));
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    expect((await closed).ok()).toBe(true);
+    await expect(dialog).toBeHidden();
+    expect(submitted).toBe(0);
+  } finally {
+    page.off('request', observeRequest);
+  }
+  await page.locator('.fi-user-menu-trigger:visible').click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(password).toBeEmpty();
+  await expect(confirmation).toBeEmpty();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+});
+
+test('authenticator setup centers instructions and separates Back from closing the stack', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const account = adminDialogWindow(page, 'Account & Security');
+  const setup = adminDialogWindow(page, 'Set up authenticator app');
+  const openAccount = async () => {
+    await page.locator('.fi-user-menu-trigger:visible').click();
+    await page.getByRole('button', { name: 'Account', exact: true }).click();
+    await expect(account).toBeVisible();
+    await expect(account.locator('[data-admin-dialog-back]')).toHaveCount(0);
+  };
+  const openSetup = async () => {
+    await account.getByRole('button', { name: 'Set up', exact: true }).click();
+    await expect(setup).toBeVisible();
+  };
+
+  await openAccount();
+  await openSetup();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await setup.evaluate((element, width) => {
+      const header = element.querySelector('.fi-modal-header');
+      const description = header.querySelector('.fi-modal-description');
+      const group = element.querySelector('.admin-dialog-centered-content');
+      const instruction = group.querySelector('.fi-sc-text');
+      const manual = group.querySelector('.fi-sc-flex');
+      const center = el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left + rect.width / 2;
+      };
+      const headerStyle = getComputedStyle(header);
+      const descStyle = getComputedStyle(description);
+      return {
+        centered: getComputedStyle(instruction).textAlign === 'center'
+          && Math.abs(center(instruction) - center(group)) < 2,
+        manualCentered: Array.from(manual.children).every(child =>
+          width >= 640 || Math.abs(center(child) - center(group)) < 2)
+          && getComputedStyle(manual).justifyContent === 'center',
+        fullDescription: Math.abs(description.getBoundingClientRect().width
+          - (header.clientWidth - parseFloat(headerStyle.paddingLeft) - parseFloat(headerStyle.paddingRight))) < 3,
+        descriptionOneLine: description.clientHeight <= parseFloat(descStyle.lineHeight) + 2,
+      };
+    }, width);
+    expect(geometry.centered).toBe(true);
+    expect(geometry.manualCentered).toBe(true);
+    expect(geometry.fullDescription).toBe(true);
+    if (width === 1440) expect(geometry.descriptionOneLine).toBe(true);
+  }
+
+  await setup.locator('[data-admin-dialog-back]').click();
+  await expect(setup).toBeHidden();
+  await expect(account).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSetup();
+  await setup.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(setup).toBeHidden();
+  await expect(account).toBeHidden();
+
+  await openAccount();
+  await openSetup();
+  await page.mouse.click(24, 180);
+  await expect(setup).toBeHidden();
+  await expect(account).toBeHidden();
+  await openAccount();
+  await openSetup();
+  await page.keyboard.press('Escape');
+  await expect(setup).toBeHidden();
+  await expect(account).toBeHidden();
+});
+
 test('admin create dialog closes with Escape and can be opened again', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
@@ -41,6 +150,37 @@ test('admin create dialog closes with Escape and can be opened again', async ({ 
   await expect(heading).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(heading).toBeHidden();
+});
+
+test.describe('wide touch-first workspace', () => {
+  test.use({ hasTouch: true, viewport: { width: 1500, height: 1100 } });
+
+  test('an attached mouse or keyboard can still move a dialog', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await page.getByLabel('Page controls').getByRole('button', { name: 'Add page', exact: true }).click();
+
+    const dialog = adminDialogWindow(page, 'Add page');
+    const header = dialog.locator('.fi-modal-header');
+    await expect(header).toHaveAttribute('tabindex', '0');
+    await header.focus();
+    await header.press('Alt+ArrowDown');
+    const modal = page.getByRole('dialog', { name: 'Add page', exact: true });
+    const offset = () => modal.evaluate(el => parseFloat(el.style.getPropertyValue('--admin-dialog-drag-y') || '0'));
+    await expect.poll(offset).toBe(12);
+
+    const handle = header.getByRole('heading', { name: 'Add page', exact: true });
+    const point = await handle.boundingBox();
+    await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2 + 40, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(offset).toBe(52);
+
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  });
 });
 
 test('native Edit close remains clickable during blur autosave and the saved value survives reopening', async ({ page }) => {

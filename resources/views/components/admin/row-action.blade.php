@@ -12,6 +12,7 @@
         : \App\Filament\Support\AdminRowAction::from((string) $action);
     $resolvedLabel = __($label ?? $rowAction->label());
     $actionAttributes = $attributes->merge([
+        'data-admin-row-action' => $rowAction->value,
         'title' => $resolvedLabel,
         'aria-label' => $resolvedLabel,
     ]);

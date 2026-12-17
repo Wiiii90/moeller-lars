@@ -6,6 +6,7 @@ use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
+use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -225,4 +226,15 @@ it('rejects stale Home identity edits without overwriting another editor or noti
     expect($home->fresh()->title)->toBe('Current studio')
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe($notifications);
+});
+
+it('updates shared Pages heading settings without navigating the selected preview', function (): void {
+    $service = app(SiteSectionEditorialService::class);
+    $section = $service->createCustomPage('Preview page', 'preview-page');
+    $service->updatePlacement($section, 'published', null);
+    $editor = Livewire::test(SitePages::class)->set('selectedSectionIds', [(int) $section->id]);
+    $editor->call('showPagesStagePanel', 'settings')->assertNotDispatched('admin-live-preview-updated');
+    $current = (bool) PublicContentSetting::general()->getAttribute('page_heading_enabled');
+    $editor->call('updatePagesStageHeadingDefault', 'page_heading_enabled', ! $current)
+        ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
 });

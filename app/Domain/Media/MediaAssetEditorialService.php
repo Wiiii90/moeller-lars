@@ -6,9 +6,11 @@ use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminUndoContext;
 use App\Domain\Artwork\ArtworkDraftService;
 use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\ExternalLinks;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\RichTextMediaReference;
+use App\Domain\Content\TextConstants;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Domain\Publication\PublicationSnapshot;
 use App\Jobs\PrepareMediaRightsImage;
@@ -351,6 +353,50 @@ class MediaAssetEditorialService
                 (int) $setting->getKey(),
                 ['media_asset_id' => $assetId],
             );
+        }
+
+        foreach (PublicContentSetting::query()->whereNotNull('text_constants')->lockForUpdate()->get() as $setting) {
+            $constants = $setting->getAttribute('text_constants');
+            $retained = array_values(array_filter(
+                $constants,
+                static fn (array $row): bool => TextConstants::mediaAssetId($row) !== $assetId,
+            ));
+            if ($retained === $constants) {
+                continue;
+            }
+
+            $setting->setAttribute('text_constants', $retained);
+            $setting->save();
+            $this->adminAuditService->record(
+                $actor,
+                'public_content_setting.media_constant_removed',
+                'public_content_setting',
+                (int) $setting->getKey(),
+                ['media_asset_id' => $assetId],
+            );
+        }
+
+        foreach (PublicContentSetting::query()->whereNotNull('external_links')->lockForUpdate()->get() as $setting) {
+            $links = $setting->getAttribute('external_links');
+            $updated = array_map(static function (array $row) use ($assetId): array {
+                if (ExternalLinks::storageIconId($row) === $assetId) {
+                    unset($row['icon_media_asset_id']);
+                }
+
+                return $row;
+            }, $links);
+
+            if ($updated !== $links) {
+                $setting->setAttribute('external_links', $updated);
+                $setting->save();
+                $this->adminAuditService->record(
+                    $actor,
+                    'public_content_setting.external_link_icon_removed',
+                    'public_content_setting',
+                    (int) $setting->getKey(),
+                    ['media_asset_id' => $assetId],
+                );
+            }
         }
 
         $this->removeCustomPageReferences($assetId);

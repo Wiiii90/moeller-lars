@@ -2,6 +2,7 @@
 
 use App\Support\AdminPasswordPolicy;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
@@ -44,4 +45,14 @@ it('blocks administration-specific guessable passwords in strict environments', 
 
     expect($blocked->fails())->toBeTrue()
         ->and($allowed->passes())->toBeTrue();
+});
+
+it('hashes the complete allowed Unicode password without truncation', function (): void {
+    $first = str_repeat('ä', 127).'a';
+    $second = str_repeat('ä', 127).'b';
+    $hash = Hash::make($first);
+
+    expect(Hash::info($hash)['algoName'])->toBe('argon2id')
+        ->and(Hash::check($first, $hash))->toBeTrue()
+        ->and(Hash::check($second, $hash))->toBeFalse();
 });
