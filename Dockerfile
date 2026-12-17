@@ -47,7 +47,7 @@ RUN apt-get update \
 # IPTC/PLUS DataMining property. This runs at image build, never on requests.
 RUN set -eu; \
     curl --fail --silent --show-error --location \
-      "https://www.cpan.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz" \
+      "https://backpan.perl.org/authors/id/E/EX/EXIFTOOL/Image-ExifTool-${EXIFTOOL_VERSION}.tar.gz" \
       --output /tmp/image-exiftool.tar.gz; \
     printf '%s  %s\n' "$EXIFTOOL_SHA256" /tmp/image-exiftool.tar.gz | sha256sum --check --status; \
     mkdir -p /opt; \
