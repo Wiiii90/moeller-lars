@@ -20,6 +20,7 @@ pest()->extend(QualifiedLaravelTestCase::class)->in(
     'Unit/Artwork/GalleryPresentationTest.php',
     'Unit/Content/RegionalFormatsTest.php',
     'Unit/Content/SafeRichTextRendererTest.php',
+    'Unit/Content/VideoPlaybackPolicyTest.php',
 );
 
 pest()->extend(TestCase::class)
