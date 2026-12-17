@@ -23,7 +23,7 @@ final class AdminPanelControl
      *                                           presentation variants. The original Filament fields keep their own
      *                                           state, labels, validation, and event handling.
      */
-    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = true, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $dense = false, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null, bool $saveDisabledValues = false): Group
+    public static function make(string $title, string $enabledField, array $fields, ?Closure $onUpdated = null, bool $collapsible = true, array $bodyColumns = ['default' => 2], bool $unlinedFields = false, bool $compactRows = true, bool $hideWhenDisabled = false, ?bool $defaultEnabled = null, ?Toggle $toggleControl = null, bool $saveDisabledValues = false): Group
     {
         $toggle = ($toggleControl ?? AdminControl::toggle($enabledField, $title))
             ->inline()
@@ -59,10 +59,14 @@ final class AdminPanelControl
             ? 'expanded'
             : ($hideWhenDisabled ? '$get('.Js::from($enabledField).')' : null);
 
+        $isBodyDisabled = static fn (Get $get): bool => ! (bool) $get($enabledField);
         $body = Group::make($fields)
-            ->disabled(fn (Get $get): bool => ! (bool) $get($enabledField))
+            ->disabled($isBodyDisabled)
             ->visibleJs($bodyVisibility)
-            ->extraAttributes(['class' => 'admin-option-panel__body'])
+            ->extraAttributes(fn (Get $get): array => [
+                'class' => 'admin-option-panel__body',
+                'data-admin-panel-disabled' => $isBodyDisabled($get) ? 'true' : 'false',
+            ])
             ->columns($bodyColumns)
             ->columnSpanFull();
         if ($saveDisabledValues) {
@@ -72,8 +76,7 @@ final class AdminPanelControl
         $classes = 'admin-option-panel'
             .($collapsible ? ' admin-option-panel--collapsible' : '')
             .($unlinedFields ? ' admin-option-panel--unlined-fields' : '')
-            .($compactRows ? ' admin-option-panel--compact-rows' : '')
-            .($dense ? ' admin-option-panel--dense' : '');
+            .($compactRows ? ' admin-option-panel--compact-rows' : '');
 
         return Group::make([$header, $body])
             ->columns(1)
@@ -113,9 +116,29 @@ final class AdminPanelControl
         ])
             ->columns(1)
             ->extraAttributes([
-                'class' => 'admin-option-panel admin-option-panel--dense admin-option-panel--collapsible',
+                'class' => 'admin-option-panel admin-option-panel--compact-rows admin-option-panel--collapsible',
                 'x-data' => '{ expanded: true, disclosureOverride: null }',
             ])
+            ->columnSpanFull();
+    }
+
+    /** Heading and inline fields with neither a switch nor a disclosure.
+     *
+     * @param  list<mixed>  $fields
+     */
+    public static function section(string $title, array $fields): Group
+    {
+        return Group::make([
+            View::make('filament.support.admin-panel-heading')
+                ->viewData(['title' => $title, 'disclosure' => false])
+                ->columnSpanFull(),
+            Group::make($fields)
+                ->columns(1)
+                ->extraAttributes(['class' => 'admin-option-panel__body'])
+                ->columnSpanFull(),
+        ])
+            ->columns(1)
+            ->extraAttributes(['class' => 'admin-option-panel admin-option-panel--compact-rows admin-option-panel--section'])
             ->columnSpanFull();
     }
 
@@ -135,14 +158,16 @@ final class AdminPanelControl
     /**
      * One shared, panel-width responsive row for a two-field pair or
      * Heading Text (half) + Alignment and Divider (quarters).
-     * State and semantics remain owned by the original Filament fields.
+     * A compact pair is reserved for short related values (such as color and
+     * opacity); it keeps two tracks in a narrow Stage until the shared compact
+     * panel-width breakpoint. State stays with the original Filament fields.
      *
      * @param  list<mixed>  $fields
      */
-    public static function inlineFields(array $fields, bool $leadingHalf = false): Group
+    public static function inlineFields(array $fields, bool $leadingHalf = false, bool $compactPair = false): Group
     {
         $count = count($fields);
-        if (! in_array($count, [2, 3], true) || ($leadingHalf && $count !== 3)) {
+        if (! in_array($count, [2, 3], true) || ($leadingHalf && $count !== 3) || ($compactPair && $count !== 2)) {
             throw new \InvalidArgumentException('Panel inline rows require two fields, or three with a leading half-width field.');
         }
 
@@ -150,7 +175,8 @@ final class AdminPanelControl
             ->columns(['default' => $count])
             ->extraAttributes([
                 'class' => 'admin-option-panel__inline-fields'
-                    .($leadingHalf ? ' admin-option-panel__inline-fields--leading-half' : ''),
+                    .($leadingHalf ? ' admin-option-panel__inline-fields--leading-half' : '')
+                    .($compactPair ? ' admin-option-panel__inline-fields--compact-pair' : ''),
             ]);
     }
 

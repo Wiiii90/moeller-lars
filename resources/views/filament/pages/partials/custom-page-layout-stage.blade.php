@@ -17,13 +17,14 @@
             $type = (string) ($component['type'] ?? '');
             $componentId = (string) $component['id'];
             $isLayout = $type === 'layout';
-            $typeLabel = \App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component';
+            $retired = $type === \App\Models\CustomPageSetting::RETIRED_LEGAL_COMPONENT;
+            $typeLabel = $retired ? __('Invalid component') : (\App\Filament\Support\ComponentEditorTypes::LABELS[$type] ?? 'Component');
             $name = $isLayout
                 ? \App\Models\CustomPageSetting::layoutLabel($component, $this->settings()->components())
                 : (trim((string) ($component['name'] ?? ''))
                     ?: ($type === 'text' && filled($component['title'] ?? null)
                         ? (string) $component['title']
-                        : 'Untitled'));
+                        : ($retired ? __('Legal Disclaimer') : 'Untitled')));
         @endphp
         <div class="custom-page-layout-stage__item"
             wire:key="custom-layout-component-{{ $componentId }}"
@@ -61,7 +62,8 @@
                 </section>
             @else
                 <div class="custom-page-layout-stage__component">
-                    <button class="admin-drag-handle" type="button" wire:sort:handle
+                    <button class="admin-drag-handle" type="button"
+                        @if (! $retired) wire:sort:handle @endif @disabled($retired)
                         aria-label="Move {{ $name }}" title="Move component">
                         ⋮⋮
                     </button>

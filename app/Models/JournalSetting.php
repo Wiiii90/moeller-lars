@@ -7,13 +7,15 @@ use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['listing_title', 'listing_intro', 'default_settings_enabled', 'default_image_viewer_enabled', 'default_video_controls_enabled'])]
+#[Fillable(['video_autoplay_enabled', 'video_sound_on_start', 'listing_title', 'listing_intro', 'default_settings_enabled', 'default_image_viewer_enabled', 'default_video_controls_enabled'])]
 #[Guarded(['id', 'site_section_id'])]
 final class JournalSetting extends Model
 {
     protected function casts(): array
     {
         return [
+            'video_autoplay_enabled' => 'boolean',
+            'video_sound_on_start' => 'boolean',
             'default_image_viewer_enabled' => 'boolean',
             'default_settings_enabled' => 'boolean',
             'default_video_controls_enabled' => 'boolean',

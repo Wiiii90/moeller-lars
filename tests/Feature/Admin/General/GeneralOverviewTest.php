@@ -1,11 +1,13 @@
 <?php
 
+use App\Domain\Admin\AdminSettingsService;
 use App\Filament\Pages\General;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -41,4 +43,39 @@ it('uses General as the canonical singleton route with no global save action', f
     // The superseded resource is no longer an alternative write boundary.
     $this->get('/admin/public-content-settings/'.PublicContentSetting::general()->getKey().'/edit')
         ->assertNotFound();
+});
+
+it('renders working constant counts before Appearance and keeps them independent of filters', function (): void {
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'favicon_media_asset_id' => null,
+        'public_email' => 'artist@example.invalid',
+        'contact_recipient_email' => null,
+        'default_media_copyright_notice' => null,
+        'legal_imprint' => '<p>Artist</p>',
+        'legal_privacy' => '<p>Privacy copy</p>',
+        'legal_usage_rights' => '<p>Copyright copy</p>',
+        'legal_disclaimer' => '<p>External links copy</p>',
+        'legal_translations' => ['de' => ['legal_imprint' => '<p>Künstler</p>']],
+        'legal_page_sections' => ['legal_imprint', 'legal_privacy'],
+        'external_links' => [['id' => (string) Str::uuid(), 'name' => 'Gallery', 'url' => 'https://gallery.example.test/', 'icon' => null]],
+        'text_constants' => [['id' => (string) Str::uuid(), 'name' => 'Tagline', 'type' => 'text', 'value' => 'Studio']],
+    ]);
+
+    $component = Livewire::test(General::class);
+    $assertMetrics = static function (string $html): void {
+        $document = new DOMDocument;
+        @$document->loadHTML($html);
+        $xpath = new DOMXPath($document);
+        $metrics = [];
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " general-metric ")]') as $metric) {
+            $metrics[trim($xpath->evaluate('string(span)', $metric))] = trim($xpath->evaluate('string(strong)', $metric));
+            expect(trim($xpath->evaluate('string(div[@class="admin-metric__detail"])', $metric)))->not->toBe('');
+        }
+        expect($metrics)->toBe(['Total constants' => '12', 'Unfilled values' => '3', 'Complete editions' => '1', 'Custom constants' => '2', 'Languages with text' => '2', 'Selected sections' => '2']);
+    };
+
+    $component->assertSeeInOrder(['general-status-metrics', 'Total constants', 'general-appearance-stage admin-visual-stage', 'aria-label="Constants"'], false);
+    $assertMetrics($component->html());
+    $component->set('constantSearch', 'no matching row')->call('selectConstantType', 'links');
+    $assertMetrics($component->html());
 });

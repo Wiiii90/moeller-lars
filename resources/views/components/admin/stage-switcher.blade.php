@@ -6,6 +6,7 @@
     'externalState' => null,
     'rememberedState' => [],
     'paneHelp' => [],
+    'wrapTabs' => false,
     'livewireActivePane' => null,
     'livewireAction' => null,
 ])
@@ -17,11 +18,14 @@
     $paneKeys = array_keys($normalizedPanes);
 @endphp
 
+@if ($wrapTabs)
+    <div class="admin-stage-tabs-frame">
+@endif
 <div
-    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null || $livewireAction !== null) admin-stage-tabs--inline @endif @if ($paneHelp !== []) admin-stage-tabs--with-help @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
+    class="admin-stage-tabs admin-stage-switcher @if ($externalState !== null || $livewireAction !== null) admin-stage-tabs--inline @endif @if ($paneHelp !== []) admin-stage-tabs--with-help @endif @if ($wrapTabs) admin-stage-tabs--wrap @endif @isset($tools) admin-stage-tabs--with-tools @endisset"
     role="group"
     aria-label="{{ $ariaLabel }}"
-    {{ $attributes }}
+    {{ $attributes->style(['--admin-stage-tabs-columns: '.count($paneKeys)]) }}
     @if ($livewireAction === null)
     x-data="{
         activePane: @js($defaultPane),
@@ -29,7 +33,7 @@
         storageKey: @js($storageKey),
         rememberedState: @js($rememberedState),
         init() {
-            window.adminRememberedTabs.connectAlpine(this, {
+            window.adminRememberedPresentation.connectAlpine(this, {
                 property: 'activePane',
                 key: this.storageKey,
                 allowed: this.allowedPanes,
@@ -44,7 +48,7 @@
                 const current = this[name]
                 if (typeof current !== 'string' && typeof current !== 'boolean') continue
 
-                window.adminRememberedTabs.connectAlpine(this, {
+                window.adminRememberedPresentation.connectAlpine(this, {
                     property: name,
                     key: this.storageKey + '.' + name,
                     allowed: permitted,
@@ -63,11 +67,13 @@
     @endif
 >
     @foreach ($normalizedPanes as $value => $label)
-        @if (isset($paneHelp[$value]))
-            <span class="admin-stage-tabs__item">
-        @endif
+        @php($helpId = isset($paneHelp[$value]) ? 'admin-help-'.$storageKey.'-'.$value : null)
         <button
-            class="{{ isset($paneHelp[$value]) ? 'admin-stage-tabs__button' : 'admin-action' }}"
+            @class(['admin-action', 'admin-stage-tab--help' => $helpId !== null])
+            @if ($helpId !== null)
+                aria-label="{{ $label }}"
+                aria-describedby="{{ $helpId }}"
+            @endif
             type="button"
             data-admin-stage-slot="{{ $loop->iteration }}"
             aria-pressed="{{ $value === ($livewireAction === null ? $defaultPane : $livewireActivePane) ? 'true' : 'false' }}"
@@ -83,14 +89,18 @@
                     x-bind:aria-pressed="({{ $externalState }} === @js($value)).toString()"
                 @endif
             @endif
-        >{{ $label }}</button>
-        @if (isset($paneHelp[$value]))
-                <x-admin.help :label="$paneHelp[$value]['label']" :text="$paneHelp[$value]['text']" />
-            </span>
-        @endif
+        >
+            <span class="admin-stage-tab__label">{{ $label }}</span>
+            @if ($helpId !== null)
+                <x-admin.help :label="$paneHelp[$value]['label']" :text="$paneHelp[$value]['text']" :passive="true" :tooltip-id="$helpId" />
+            @endif
+        </button>
     @endforeach
     @isset($tools)
         <span class="admin-control-separator admin-stage-tabs__separator" aria-hidden="true"></span>
         {{ $tools }}
     @endisset
 </div>
+@if ($wrapTabs)
+    </div>
+@endif

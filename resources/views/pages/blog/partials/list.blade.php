@@ -1,8 +1,8 @@
     @php
         $preview = app(\App\Domain\Content\SitePreviewContext::class);
-        $illustratedIndex = 0;
+        $blogTimeZone = \App\Domain\Content\RegionalFormats::publicTimeZone();
     @endphp
-    <section class="blog-page" aria-label="Blog posts">
+    <section class="blog-page" data-layout-flow="stream" aria-label="Blog posts">
         @foreach ($posts as $post)
             @php
                 $entrySection = ($embeddedListing ?? false) ? ($post->siteSection ?? $section) : $section;
@@ -13,27 +13,19 @@
                 );
                 $cover = $post->mediaUsages->firstWhere('role', \App\Models\JournalEntryMedia::ROLE_COVER);
                 $hasCover = $cover instanceof \App\Models\JournalEntryMedia;
-                if ($hasCover) {
-                    $illustratedIndex++;
-                }
-                $reverseCover = $hasCover && $illustratedIndex % 2 === 0;
-                $postDate = $post->published_at ?? $post->scheduled_at;
-                $excerpt = trim((string) ($post->excerpt ?? ''));
+                $postDate = $post->publicationDate()?->copy()->setTimezone($blogTimeZone);
+                $excerpt = $post->excerpt_enabled ? trim((string) ($post->excerpt ?? '')) : '';
                 $excerptFallback = $excerpt === '';
-                if ($excerptFallback) {
+                if ($excerptFallback && $post->text_enabled) {
                     $excerpt = \Illuminate\Support\Str::limit(
                         \App\Domain\Content\RichTextDocument::plainText((string) ($post->body ?? '')), 220,
                     );
                 }
             @endphp
-            <article class="blog-entry @if ($hasCover) blog-entry--illustrated @if ($reverseCover) blog-entry--reverse @endif @else blog-entry--text-only @endif">
+            <article class="blog-entry @if ($hasCover) blog-entry--illustrated @else blog-entry--text-only @endif" data-layout-flow="unit" {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::forEntry($post)) !!}>
                 <div class="blog-entry__body">
                     @if ($hasCover)
-                        <div class="blog-entry__mount">
-                            <a href="{{ $postUrl }}" class="blog-entry__cover" aria-label="Read {{ $post->title }}">
-                                {!! $journalMedia->render($cover, 'journal-entry-media journal-entry-media--listing-cover', $loop->first, includeInheritedCopyright: false, includeCopyrightNotice: false, showCaption: false) !!}
-                            </a>
-                        </div>
+                        <x-blog-cover :post="$post" :cover="$cover" :journal-media="$journalMedia" :post-url="$postUrl" :priority="$loop->first" />
                     @endif
                     <header class="blog-entry__header">
                         @if ($postDate instanceof \DateTimeInterface)

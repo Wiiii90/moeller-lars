@@ -9,6 +9,9 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Models\Artwork;
 use App\Models\AuditEvent;
 use App\Models\CustomPageSetting;
+use App\Models\Exhibition;
+use App\Models\JournalEntryMedia;
+use App\Models\JournalSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
@@ -196,7 +199,8 @@ it('renders legal copy as escaped disclosures and omits unpublished or blank con
         ->toContain('Line B</p>')
         ->toContain('Privacy &amp; safety')
         ->not->toContain('<script>alert(1)</script>')
-        ->toContain('<details');
+        ->toContain('<details')
+        ->not->toContain('data-legal-section');
 
     $blocks = [['type' => 'legal_disclaimer', 'published' => false]];
     $hidden = Blade::render(
@@ -452,4 +456,83 @@ it('validates changed component edits and keeps unchanged edits silent', functio
     expect($service->updateBlock($settings, 0, 'text', [...$block, 'body' => 'Edited']))->toBeTrue()
         ->and($settings->fresh()->components()[0]['body'])->toBe('Edited')
         ->and(AuditEvent::query()->count())->toBe($before + 1);
+});
+
+it('references an existing Exhibitions Page without taking ownership or changing its publication', function (): void {
+    $sections = app(SiteSectionEditorialService::class);
+    $source = $sections->createJournal('Source exhibitions', 'source-exhibitions', 'exhibitions');
+    $host = $sections->createCustomPage('CV and exhibitions', 'cv-and-exhibitions');
+    $settings = $host->customPageSetting()->firstOrFail();
+    $editor = app(CustomPageEditorialService::class);
+    $editor->addBlock($settings, [
+        'type' => 'exhibitions', 'published' => true, 'reference_page_id' => (int) $source->getKey(),
+    ]);
+
+    $settings->refresh();
+    expect($settings->componentPageIds())->toBe([])
+        ->and($source->fresh()->getAttribute('parent_id'))->toBeNull()
+        ->and($source->fresh()->getAttribute('state'))->toBe('hidden');
+    $block = $settings->components()[0];
+    $renderer = app(CustomPageEmbeddedContent::class);
+    expect($renderer->presentation($block, $settings))->toBeNull();
+    $settings->assertReadyForPublic();
+
+    $sections->updatePlacement($source, 'published', null);
+    expect($renderer->presentation($block, $settings)['section']->getKey())->toBe($source->getKey());
+    expect(fn () => $sections->deleteConfigurableSection($source))->toThrow(ValidationException::class, 'Remove references');
+
+    $editor->updateBlock($settings, 0, 'exhibitions', [...$block, 'published' => false, 'name' => 'Local heading']);
+    $editor->deleteBlock($settings, 0, 'exhibitions');
+    expect($source->fresh()->getAttribute('state'))->toBe('published')
+        ->and($source->fresh()->getAttribute('title'))->toBe('Source exhibitions');
+});
+
+it('copies an Exhibitions source into an independent owned component including states and media links', function (): void {
+    $sections = app(SiteSectionEditorialService::class);
+    $source = $sections->createJournal('Original exhibitions', 'original-exhibitions', 'exhibitions');
+    $asset = customPageComponentAsset('copy-exhibition');
+    $entry = Exhibition::query()->create([
+        'site_section_id' => $source->getKey(),
+        'title' => 'Original exhibition',
+        'state' => 'published',
+        'starts_on' => '2025-03',
+        'gallery_enabled' => true,
+    ]);
+    JournalEntryMedia::query()->create([
+        'exhibition_id' => $entry->getKey(), 'media_asset_id' => $asset->getKey(),
+        'role' => JournalEntryMedia::ROLE_GALLERY, 'position' => 1,
+    ]);
+    Exhibition::query()->create([
+        'site_section_id' => $source->getKey(), 'title' => 'Private draft', 'state' => 'draft',
+    ]);
+    JournalSetting::forSection($source)->update([
+        'default_settings_enabled' => true, 'default_image_viewer_enabled' => true,
+    ]);
+    $host = $sections->createCustomPage('Independent CV', 'independent-cv');
+    $settings = $host->customPageSetting()->firstOrFail();
+    $editor = app(CustomPageEditorialService::class);
+    $editor->addBlock($settings, [
+        'type' => 'exhibitions', 'published' => false, 'name' => 'Copied exhibitions',
+    ], copyFromPageId: $source->getKey());
+
+    $block = $settings->fresh()->components()[0];
+    $copyPage = SiteSection::query()->findOrFail($block['page_id']);
+    $copies = Exhibition::query()->where('site_section_id', $copyPage->getKey())->orderBy('id')->get();
+    expect($copyPage->getAttribute('parent_id'))->toBe($host->getKey())
+        ->and($copyPage->getAttribute('state'))->toBe('hidden')
+        ->and($block)->not->toHaveKey('copy_from_page_id')
+        ->and($copies->pluck('state')->all())->toBe(['published', 'draft'])
+        ->and($copies[0]->getKey())->not->toBe($entry->getKey())
+        ->and($copies[0]->mediaUsages()->firstOrFail()->getAttribute('media_asset_id'))->toBe($asset->getKey())
+        ->and(JournalSetting::forSection($copyPage)->getAttribute('default_image_viewer_enabled'))->toBeTrue();
+
+    $copies[0]->update(['title' => 'Changed copy']);
+    expect($entry->fresh()->getAttribute('title'))->toBe('Original exhibition')
+        ->and($source->fresh()->getAttribute('state'))->toBe('hidden');
+
+    $count = SiteSection::query()->count();
+    expect(fn () => $editor->addBlock($settings, ['type' => 'blog', 'published' => false], copyFromPageId: $source->getKey()))
+        ->toThrow(ValidationException::class, 'same template');
+    expect(SiteSection::query()->count())->toBe($count)
+        ->and($settings->fresh()->components())->toHaveCount(1);
 });

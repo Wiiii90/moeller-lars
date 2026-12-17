@@ -1,18 +1,6 @@
-param(
-    # Internal target used by the fixed hotfix launcher. The normal entry
-    # always defaults to dev, regardless of the currently checked-out branch.
-    [ValidateSet('dev', 'hotfix/v0.4.1')]
-    [string] $PreviewBranch = 'dev'
-)
-
 $ErrorActionPreference = 'Stop'
 
-# Temporary exclusive ownership of the existing persistent preview during
-# v0.4.1. Remove this policy only after the accepted Hotfix schema and source
-# have been reconciled into dev, or genuinely independent previews exist.
-if ($PreviewBranch -ne 'hotfix/v0.4.1') {
-    throw 'Shared local preview is reserved for hotfix/v0.4.1. Use scripts/local-preview-hotfix.ps1. Dev preview is disabled until release reconciliation.'
-}
+$PreviewBranch = 'dev'
 
 $RunTimer = [System.Diagnostics.Stopwatch]::StartNew()
 
@@ -50,20 +38,15 @@ if ($LASTEXITCODE -or $ActualBranch -ne $PreviewBranch) {
 $UpdatedScriptHash = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
 if ($UpdatedScriptHash -ne $OriginalScriptHash) {
     Write-Host 'Preview script was updated; restarting the current version.'
-    if ($PreviewBranch -eq 'dev') {
-        & $PSCommandPath
-    } else {
-        & (Join-Path $PSScriptRoot 'local-preview-hotfix.ps1')
-    }
+    & $PSCommandPath
     return
 }
 
-# The persistent preview belongs exclusively to this maintenance branch now.
-# Compare the released migration baseline, not an independently evolving dev.
+# Protect the released v0.4.1 migration baseline when starting the Dev preview.
 # Additional forward migrations are allowed; existing migration files must
 # remain byte-identical. The actual local migration ledger is checked below
 # before the new image can execute migrations.
-$ReleasedMigrationBase = '3a1cad0e2f3a9239eb6e9ff3edfb6f84770693a9'
+$ReleasedMigrationBase = 'abcf7484eddf83e93b7426dcf7a730ac2c5d8378'
 $MigrationChanges = @(git diff --name-status --no-renames $ReleasedMigrationBase HEAD -- database/migrations)
 if ($LASTEXITCODE) { throw 'Cannot verify released migration baseline.' }
 $UnexpectedMigrationChanges = @($MigrationChanges | Where-Object { $_ -notmatch '^A\s' })
@@ -114,7 +97,7 @@ if ($MigrationTable[0] -eq 't') {
         $UnknownMigrations = @($UnknownMigrations | Where-Object { $_ -cnotin $RetiredProjectionMigrations })
     }
     if ($UnknownMigrations.Count -gt 0) {
-        throw ('Local preview contains migrations absent from Hotfix: ' + ($UnknownMigrations -join '; ') + '. Review before starting; do not reset the database.')
+        throw ('Local preview contains migrations absent from Dev: ' + ($UnknownMigrations -join '; ') + '. Review before starting; do not reset the database.')
     }
 } elseif ($MigrationTable[0] -eq 'f') {
     $ExistingTables = @(docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d moeller_lars_testing -c "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('public', 'committed')")

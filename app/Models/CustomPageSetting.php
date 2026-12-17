@@ -8,7 +8,7 @@ use App\Domain\Content\DividerVariant;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePageHeading;
-use App\Domain\Content\SocialLinks;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,11 +19,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
+#[Fillable(['video_autoplay_enabled', 'video_sound_on_start', 'blocks', 'component_heading_enabled', 'component_heading_alignment', 'component_heading_divider'])]
 #[Guarded(['id', 'site_section_id'])]
 final class CustomPageSetting extends Model
 {
-    public const COMPONENT_TYPES = [
+    public const EDITOR_COMPONENT_TYPES = [
         'image',
         'video',
         'text',
@@ -34,8 +34,11 @@ final class CustomPageSetting extends Model
         'exhibitions',
         'blog',
         'contact',
-        'legal_disclaimer',
     ];
+
+    public const RETIRED_LEGAL_COMPONENT = 'legal_disclaimer';
+
+    public const COMPONENT_TYPES = [...self::EDITOR_COMPONENT_TYPES, self::RETIRED_LEGAL_COMPONENT];
 
     /** Media kinds share the same canonical asset lifecycle. */
     public const MEDIA_COMPONENT_TYPES = ['image', 'video'];
@@ -56,12 +59,6 @@ final class CustomPageSetting extends Model
 
     public const IMAGE_ALIGNMENTS = ['left', 'center', 'right'];
 
-    public const CONTACT_CHILD_TYPES = [
-        'public_email',
-        'social_links',
-        'contact_form',
-    ];
-
     public const DIVIDER_VARIANTS = DividerVariant::VALUES;
 
     public const DEFAULT_IMAGE_SCALE_PERCENT = 100;
@@ -72,7 +69,7 @@ final class CustomPageSetting extends Model
 
     protected function casts(): array
     {
-        return ['blocks' => 'array', 'component_heading_enabled' => 'boolean'];
+        return ['video_autoplay_enabled' => 'boolean', 'video_sound_on_start' => 'boolean', 'blocks' => 'array', 'component_heading_enabled' => 'boolean'];
     }
 
     protected static function booted(): void
@@ -180,6 +177,11 @@ final class CustomPageSetting extends Model
             && ($this->componentHeadingOverride($block) ?? $this->componentHeadingDefault());
     }
 
+    public static function isEditorComponentType(mixed $type): bool
+    {
+        return in_array($type, self::EDITOR_COMPONENT_TYPES, true);
+    }
+
     public function componentHeadingText(array $block): string
     {
         $name = trim((string) ($block['name'] ?? ''));
@@ -214,6 +216,7 @@ final class CustomPageSetting extends Model
         $ids = [];
         foreach ($this->components() as $block) {
             if (in_array($block['type'] ?? null, self::EMBEDDED_COMPONENT_TYPES, true)
+                && ! CustomPageComponentPageService::isReference($block)
                 && is_numeric($block['page_id'] ?? null)) {
                 $ids[] = (int) $block['page_id'];
             }
@@ -240,6 +243,7 @@ final class CustomPageSetting extends Model
                 && ($previous['id'] ?? null) === $id
                 && ($previous['type'] ?? null) === ($block['type'] ?? null)
                 && ($previous['page_id'] ?? null) === ($block['page_id'] ?? null)
+                && ($previous['reference_page_id'] ?? null) === ($block['reference_page_id'] ?? null)
                 && ($previous['module_id'] ?? null) === ($block['module_id'] ?? null)) {
                 return ! self::componentPublished($block) || self::componentPublished($previous);
             }
@@ -529,7 +533,7 @@ final class CustomPageSetting extends Model
      */
     public static function canDeleteComponent(array $component, array $remaining = []): bool
     {
-        if (self::componentPublished($component)) {
+        if (self::componentPublished($component) && ($component['type'] ?? null) !== self::RETIRED_LEGAL_COMPONENT) {
             return false;
         }
         if (($component['type'] ?? null) !== 'layout') {
@@ -549,7 +553,7 @@ final class CustomPageSetting extends Model
     /** Reused by Home and Custom Page mutation owners, including bulk actions. */
     public static function assertComponentDeletable(array $component, array $remaining = []): void
     {
-        if (self::componentPublished($component)) {
+        if (self::componentPublished($component) && ($component['type'] ?? null) !== self::RETIRED_LEGAL_COMPONENT) {
             throw ValidationException::withMessages(['component' => 'Unpublish the component before deleting it.']);
         }
         if (! self::canDeleteComponent($component, $remaining)) {
@@ -612,6 +616,11 @@ final class CustomPageSetting extends Model
             }
 
             $published = self::componentPublished($block);
+            if (CustomPageComponentPageService::isReference($block)
+                && (! in_array($type, self::EMBEDDED_COMPONENT_TYPES, true)
+                    || isset($block['page_id']) || isset($block['module_id']))) {
+                throw ValidationException::withMessages(['reference_page_id' => 'A reference cannot also own a component Page.']);
+            }
             $canonical = match ($type) {
                 'image', 'video' => [
                     'type' => $type,
@@ -620,6 +629,7 @@ final class CustomPageSetting extends Model
                     'image_decorative' => (bool) ($block['image_decorative'] ?? false),
                     ...($this->validatedImageAlignment($block) !== 'left' ? ['image_alignment' => $this->validatedImageAlignment($block)] : []),
                     ...($type === 'video' && ! self::videoControls($block) ? ['video_controls_enabled' => false] : []),
+                    ...($type === 'video' ? array_filter(VideoPlaybackPolicy::input($block, nullable: true), static fn ($value) => $value !== null) : []),
                     ...$this->normalizedImageScale($block),
                 ],
                 'layout' => [
@@ -639,12 +649,16 @@ final class CustomPageSetting extends Model
                 'gallery' => [
                     'type' => 'gallery',
                     'published' => $published,
-                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
+                    ...(CustomPageComponentPageService::isReference($block)
+                        ? ['reference_page_id' => is_numeric($block['reference_page_id']) ? (int) $block['reference_page_id'] : null]
+                        : ['page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null]),
                 ],
                 'hero_artworks', 'exhibitions', 'blog' => [
                     'type' => $type,
                     'published' => $published,
-                    'page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null,
+                    ...(CustomPageComponentPageService::isReference($block)
+                        ? ['reference_page_id' => is_numeric($block['reference_page_id']) ? (int) $block['reference_page_id'] : null]
+                        : ['page_id' => is_numeric($block['page_id'] ?? null) ? (int) $block['page_id'] : null]),
                 ],
                 'text' => [
                     'type' => 'text',
@@ -959,9 +973,6 @@ final class CustomPageSetting extends Model
             if ($type === 'text') {
                 $this->validateRichText($block['body'] ?? null, 'blocks.'.$blockIndex.'.body', $public);
             }
-            if ($type === 'contact') {
-                $this->validateContactComponent($block);
-            }
             if ($type === 'legal_disclaimer') {
                 $legalDisclaimerCount++;
                 if ($legalDisclaimerCount > 1) {
@@ -1026,77 +1037,22 @@ final class CustomPageSetting extends Model
         }
     }
 
-    /** @param array<string, mixed> $block */
-    private function validateContactComponent(array $block): void
-    {
-        $children = $this->normalizeContactChildren($block);
-        $seen = [];
-        foreach ($children as $child) {
-            $type = $child['type'] ?? null;
-            if (! is_string($type) || ! in_array($type, self::CONTACT_CHILD_TYPES, true)) {
-                throw ValidationException::withMessages(['blocks' => 'Contact contains an unsupported child component.']);
-            }
-            if (isset($seen[$type])) {
-                throw ValidationException::withMessages(['blocks' => 'Each Contact child component can only be used once.']);
-            }
-            $seen[$type] = true;
-            if (! is_bool($child['published'] ?? true)) {
-                throw ValidationException::withMessages(['blocks' => 'Contact child publication state must be boolean.']);
-            }
-            if ($type === 'social_links') {
-                $platforms = $child['social_platforms'] ?? [];
-                if (! is_array($platforms) || ! array_is_list($platforms)) {
-                    throw ValidationException::withMessages(['blocks' => 'Contact social links must be an ordered selection.']);
-                }
-                foreach ($platforms as $platform) {
-                    if (! is_string($platform) || ! SocialLinks::supports($platform)) {
-                        throw ValidationException::withMessages(['blocks' => 'A Contact component references an unsupported social platform.']);
-                    }
-                }
-            }
-        }
-    }
-
-    /** @param array<string, mixed> $block
-     * @return list<array<string, mixed>>
+    /**
+     * @param  array<string, mixed>  $block
+     * @return list<array{type: string, published: bool}>
      */
     private function normalizeContactChildren(array $block): array
     {
         $children = $block['children'] ?? null;
-        if (! is_array($children) || ! array_is_list($children)) {
-            return [];
+        if (is_array($children) && array_is_list($children)) {
+            foreach ($children as $child) {
+                if (is_array($child) && ($child['type'] ?? null) === 'contact_form') {
+                    return [['type' => 'contact_form', 'published' => self::contactChildPublished($child)]];
+                }
+            }
         }
 
-        $normalized = [];
-        $seen = [];
-        foreach ($children as $child) {
-            if (! is_array($child)) {
-                continue;
-            }
-            $type = $child['type'] ?? null;
-            if (! is_string($type) || ! in_array($type, self::CONTACT_CHILD_TYPES, true) || isset($seen[$type])) {
-                continue;
-            }
-            $seen[$type] = true;
-            $published = self::contactChildPublished($child);
-            $normalized[] = match ($type) {
-                'public_email' => ['type' => 'public_email', 'published' => $published],
-                'social_links' => [
-                    'type' => 'social_links',
-                    'published' => $published,
-                    'social_platforms' => array_values(array_unique(array_filter(
-                        is_array($child['social_platforms'] ?? null) ? $child['social_platforms'] : [],
-                        static fn (mixed $platform): bool => is_string($platform),
-                    ))),
-                ],
-                'contact_form' => [
-                    'type' => 'contact_form',
-                    'published' => $published,
-                ],
-            };
-        }
-
-        return $normalized;
+        return [];
     }
 
     private function nullableTrimmedString(mixed $value): ?string

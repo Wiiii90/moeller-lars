@@ -1,5 +1,34 @@
 // Shared Admin Public Preview: actual responsive layout viewports, with
 // browser-local device preference and a single interactive Public frame.
+import { isProtectedPreviewDestination } from './public-spa.js'
+
+// Refresh events distinguish a deliberate focus request from an unavailable
+// public route. Compare route paths, not transient query/fragment state.
+export function previewRefreshTarget(detail, current, origin) {
+    const viewed = new URL(current, origin)
+    const sameOriginPath = (value) => {
+        const url = new URL(value, origin)
+        return url.origin === viewed.origin ? url.pathname.replace(/\/$/, '') : null
+    }
+    const viewedPath = sameOriginPath(viewed)
+    for (const change of detail.routeChanges ?? []) {
+        const from = sameOriginPath(change.from)
+        if (from === null || !(viewedPath === from
+            || (change.descendants && from !== '/preview' && viewedPath.startsWith(from + '/')))) continue
+        const destination = new URL(change.to, origin)
+        if (change.preserveSuffix) {
+            destination.pathname = destination.pathname.replace(/\/$/, '') + viewedPath.slice(from.length)
+            destination.search = viewed.search
+            destination.hash = viewed.hash
+        }
+        return destination.toString()
+    }
+    if ((detail.invalidatedUrls ?? []).some(value => sameOriginPath(value) === viewedPath)) {
+        return detail.replacementUrl
+    }
+    return detail.url
+}
+
 export function adminLivePreview(element) {
     const profiles = JSON.parse(element.dataset.previewProfiles || '{}')
     const preferenceKey = 'moeller-lars:admin-live-preview-device'
@@ -94,8 +123,7 @@ export function adminLivePreview(element) {
         viewedPreviewUrl() {
             try {
                 const value = new URL(this.$refs.frame?.contentWindow?.location.href)
-                if (value.origin === window.location.origin
-                    && (value.pathname === '/preview' || value.pathname.startsWith('/preview/'))) {
+                if (isProtectedPreviewDestination(value, window.location.href)) {
                     return value.toString()
                 }
             } catch (_) {
@@ -118,10 +146,10 @@ export function adminLivePreview(element) {
             this.scheduleFit()
             this.bindFrameShortcuts()
             this.scheduleDiagnostics()
-            if (hash) {
-                this.focusEmbeddedTarget(hash)
-            } else if (scroll && viewed) {
+            if (scroll && viewed) {
                 this.$refs.frame.contentWindow.scrollTo({ left: scroll.x, top: scroll.y, behavior: 'instant' })
+            } else if (hash) {
+                this.focusEmbeddedTarget(hash)
             }
         },
         focusEmbeddedTarget(hash) {
@@ -326,6 +354,24 @@ export function adminLivePreview(element) {
 
             const blur = () => this.cancelPanGesture()
             const changed = () => this.scheduleDiagnostics()
+            const contentAtBind = documentRef.querySelector('#content')
+            let observedUrl = this.viewedPreviewUrl()
+            const navigationCompleted = () => {
+                if (this.pendingPreviewLoad) return
+                const viewed = this.viewedPreviewUrl()
+                if (viewed && viewed !== observedUrl) {
+                    this.currentUrl = viewed
+                    observedUrl = viewed
+                }
+                // Livewire swaps the Public content without loading a new iframe.
+                // Rebind the existing observer/gesture lifecycle to the new tree.
+                if (documentRef.querySelector('#content') !== contentAtBind) {
+                    this.cancelPanGesture()
+                    this.touchPanStart = null
+                    this.bindFrameShortcuts()
+                }
+                this.scheduleDiagnostics()
+            }
             const frameWheel = (event) => this.zoomWithWheel(event, true)
             const frameDown = (event) => this.startPan(event, true)
             const frameClick = (event) => this.suppressPanClick(event)
@@ -348,6 +394,8 @@ export function adminLivePreview(element) {
             documentRef.addEventListener('touchcancel', frameTouchEnd)
             // Recheck after actual iframe reflow, media completion and fonts.
             documentRef.addEventListener('load', changed, true)
+            documentRef.addEventListener('livewire:navigated', navigationCompleted)
+            windowRef.addEventListener('hashchange', navigationCompleted)
             windowRef.addEventListener('resize', changed)
             windowRef.addEventListener('blur', blur)
             const observer = typeof windowRef.ResizeObserver === 'function'
@@ -368,6 +416,8 @@ export function adminLivePreview(element) {
                 () => documentRef.removeEventListener('touchend', frameTouchEnd),
                 () => documentRef.removeEventListener('touchcancel', frameTouchEnd),
                 () => documentRef.removeEventListener('load', changed, true),
+                () => documentRef.removeEventListener('livewire:navigated', navigationCompleted),
+                () => windowRef.removeEventListener('hashchange', navigationCompleted),
                 () => windowRef.removeEventListener('resize', changed),
                 () => windowRef.removeEventListener('blur', blur),
                 () => observer?.disconnect(),
@@ -601,7 +651,7 @@ export function adminLivePreview(element) {
 
             const current = this.pendingPreviewLoad
                 ? (this.currentUrl || frame.src)
-                : (this.viewedPreviewUrl() || frame.src)
+                : (this.viewedPreviewUrl() || this.currentUrl || frame.src)
             const documentKey = value => {
                 const url = new URL(value, window.location.origin)
                 url.hash = ''
@@ -613,8 +663,10 @@ export function adminLivePreview(element) {
             if (typeof detail.onlyIfViewing === 'string'
                 && documentKey(current) !== documentKey(detail.onlyIfViewing)) return
 
-            const explicitTarget = typeof detail.url === 'string' && detail.url !== ''
-            const url = new URL(explicitTarget ? detail.url : current, window.location.origin)
+            const target = previewRefreshTarget(detail, current, window.location.origin)
+            const explicitTarget = typeof target === 'string' && target !== ''
+            const url = new URL(explicitTarget ? target : current, window.location.origin)
+            if (!isProtectedPreviewDestination(url, window.location.href)) return
             if (typeof detail.title === 'string' && detail.title !== '') frame.title = detail.title
             if (detail.focusOnly === true && documentKey(current) === documentKey(url.toString())) {
                 // A different anchor in an unchanged document needs only an

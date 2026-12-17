@@ -5,16 +5,21 @@ namespace App\Http\Controllers;
 use App\Domain\Artwork\ArtworkDate;
 use App\Domain\Artwork\ArtworkDimensions;
 use App\Domain\Artwork\ArtworkInformation;
+use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Artwork\PublicArtworkQuery;
+use App\Domain\Artwork\PublicArtworkViewerItem;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Media\MediaAssetEditorialService;
 use App\Domain\Media\MediaTypePolicy;
 use App\Domain\Media\PublicMedia;
+use App\Http\Responses\GalleryIndexResponse;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\ArtworkMedia;
 use App\Models\MediaAsset;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
 final class StagedArtworkPreviewController extends Controller
@@ -25,11 +30,11 @@ final class StagedArtworkPreviewController extends Controller
     ) {}
 
     /**
-     * Render the canonical Public Artwork page with an in-memory draft.
+     * Render the canonical Public Artwork or Gallery with an in-memory draft.
      * The private Livewire editor supplies this browser-session snapshot;
      * no Artwork or media relationship is persisted until Create Artwork.
      */
-    public function show(int $gallery, string $token): View
+    public function show(int $gallery, string $token): View|JsonResponse
     {
         $snapshot = session()->get('gallery.stage.preview.'.$token);
         abort_unless(is_array($snapshot) && (int) ($snapshot['gallery_id'] ?? 0) === $gallery, 404);
@@ -97,20 +102,14 @@ final class StagedArtworkPreviewController extends Controller
         $usage->setRelation('mediaAsset', $asset);
         $artwork->setRelation('artworkMedia', new Collection([$usage]));
 
-        return view('pages.artworks.show', [
-            'artwork' => $artwork,
-            'media' => $this->media,
-            'richText' => $this->richText,
-            'viewerArtworks' => new Collection([$artwork]),
-            'stagedPreview' => true,
-        ]);
+        return $this->renderDraft($category, $artwork, $data);
     }
 
     /**
      * Preview an existing selected Artwork with its unsubmitted compact edits.
      * Its model and existing primary-media relation are changed in memory only.
      */
-    private function showSelectedArtwork(ArtworkCategory $category, int $id, array $data): View
+    private function showSelectedArtwork(ArtworkCategory $category, int $id, array $data): View|JsonResponse
     {
         $artwork = Artwork::query()
             ->whereKey($id)
@@ -121,7 +120,7 @@ final class StagedArtworkPreviewController extends Controller
         abort_unless($media->count() === 1 && $media->first()->getRelationValue('mediaAsset') instanceof MediaAsset, 404);
 
         try {
-            $date = ArtworkDate::normalize($data['artwork_date'] ?? ArtworkDate::fromArtwork($artwork));
+            $date = ArtworkDate::normalize(array_key_exists('artwork_date', $data) ? $data['artwork_date'] : ArtworkDate::fromArtwork($artwork));
         } catch (ValidationException) {
             $date = ArtworkDate::normalize(ArtworkDate::fromArtwork($artwork));
         }
@@ -166,12 +165,41 @@ final class StagedArtworkPreviewController extends Controller
         }
         $artwork->setRelation('category', $category);
 
-        return view('pages.artworks.show', [
-            'artwork' => $artwork,
-            'media' => $this->media,
-            'richText' => $this->richText,
-            'viewerArtworks' => new Collection([$artwork]),
-            'stagedPreview' => true,
-        ]);
+        return $this->renderDraft($category, $artwork, $data);
+    }
+
+    private function renderDraft(ArtworkCategory $category, Artwork $artwork, array $data): View|JsonResponse
+    {
+        if (GalleryPresentation::artworkPagesEnabled($category)) {
+            return view('pages.artworks.show', [
+                'artwork' => $artwork,
+                'media' => $this->media,
+                'richText' => $this->richText,
+                'viewerArtworks' => new Collection([$artwork]),
+                'stagedPreview' => true,
+            ]);
+        }
+
+        $section = $category->siteSection()->firstOrFail();
+        $manifest = request()->query('gallery_viewer') === '1'
+            && request()->header('X-Gallery-Viewer') === '1';
+        $requestedPage = request()->query('gallery_page', '1');
+        abort_unless(is_scalar($requestedPage)
+            && preg_match('/^[1-9][0-9]{0,4}$/', (string) $requestedPage) === 1, 404);
+        $batch = app(PublicArtworkQuery::class)->stagedCategoryBatch(
+            $category, $artwork, $data, (int) $requestedPage,
+            request()->header('X-Gallery-Chunk') === '1', $manifest,
+        );
+        if ($manifest) {
+            $viewer = app(PublicArtworkViewerItem::class);
+
+            return response()->json(['items' => $batch['artworks']
+                ->map(fn (Artwork $item): array => $viewer->forArtwork($item, $this->media))
+                ->values()->all()])->header('Cache-Control', 'private, no-store');
+        }
+
+        return app(GalleryIndexResponse::class)->render(
+            $section, $category, $batch, $batch['page'], (int) $artwork->getKey(),
+        );
     }
 }

@@ -6,6 +6,7 @@ use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\PublicImageViewer;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\Controls\AdminControl;
 use App\Models\GalleryHeroSetting;
 use Closure;
@@ -31,6 +32,7 @@ final class GalleryHeroSettingsDialog
             'show_gallery_link' => $hero['show_gallery_link'],
             'show_navigation' => $hero['show_navigation'],
             'video_sound_enabled' => $hero['video_sound_enabled'],
+            ...VideoPlaybackPolicy::values($hero),
             'enable_viewer' => $hero['enable_viewer'],
             'show_media_credits' => $hero['show_media_credits'],
             'show_media_copyright' => $hero['show_media_copyright'],
@@ -134,7 +136,7 @@ final class GalleryHeroSettingsDialog
                     ->options(['days' => __('Days'), 'weeks' => __('Weeks'), 'months' => __('Months')])
                     ->required()
                     ->visible(fn (callable $get): bool => $get('display_strategy') === 'sequential'),
-                $this->heroDisplayToggle('show_details', 'Show artwork information', $persistHeroToggle),
+                $this->heroDisplayToggle('show_details', 'Show artwork details', $persistHeroToggle),
                 $this->heroDisplayToggle('show_gallery_link', 'Show Gallery link for single Hero', $persistHeroToggle),
                 $this->heroDisplayToggle('show_navigation', 'Navigate Hero group', $persistHeroToggle),
                 $this->heroDisplayToggle('show_media_credits', 'Show authored Media File credits', $persistHeroToggle),
@@ -142,9 +144,10 @@ final class GalleryHeroSettingsDialog
                 AdminControl::select('caption_layout', 'Caption arrangement')
                     ->options(GalleryPresentation::CAPTION_LAYOUTS)
                     ->required(),
-                $this->heroDisplayToggle('video_sound_enabled', 'Allow visitors to unmute looping Hero videos', $persistHeroToggle),
+                $this->heroDisplayToggle('video_sound_enabled', 'Show sound control', $persistHeroToggle),
                 $this->heroDisplayToggle('enable_viewer', PublicImageViewer::TOGGLE_LABEL, $persistHeroToggle),
             ]),
+            VideoPlaybackFields::settings($persistHeroToggle),
         ];
     }
 
@@ -155,6 +158,7 @@ final class GalleryHeroSettingsDialog
         $source = (string) ($data['group_source'] ?? $current['group_source']);
         $input = [];
         foreach ([
+            ...VideoPlaybackPolicy::FIELDS,
             'show_details', 'show_gallery_link', 'show_navigation', 'video_sound_enabled',
             'enable_viewer',
             'show_media_credits', 'show_media_copyright', 'caption_layout',

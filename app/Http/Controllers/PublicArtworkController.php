@@ -11,6 +11,7 @@ use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\PublicMedia;
+use App\Http\Responses\GalleryIndexResponse;
 use App\Models\ArtworkCategory;
 use App\Models\Redirect;
 use App\Models\SiteSection;
@@ -91,39 +92,8 @@ class PublicArtworkController extends Controller
         $page = (int) $requestedPage;
 
         $batch = $this->artworks->categoryBatch($slug, $section, $page);
-        $isChunk = request()->header('X-Gallery-Chunk') === '1';
-        $presentation = [
-            'category' => $categoryRecord,
-            'section' => $section,
-            'artworks' => $batch['artworks'],
-            'outline' => $batch['outline'],
-            'hasMore' => $batch['hasMore'],
-            'page' => $page,
-            'media' => $this->media,
-            'galleryOffsets' => GalleryPresentation::indexCardOffsets($batch['outline'], $categoryRecord),
-            'galleryGaps' => GalleryPresentation::indexCardGapSteps($batch['outline'], $categoryRecord),
-        ];
 
-        if ($isChunk) {
-            // Reuse precisely the same Artwork cards and nonce-protected
-            // component styles as the full Gallery. Read the stack inside
-            // the render callback, before Laravel flushes the view state.
-            // The browser attaches these styles using the document's nonce.
-            $styles = '';
-            /** @var \Illuminate\View\View $batchView */
-            $batchView = view('pages.artworks.partials.batch', $presentation);
-            $html = $batchView->render(function () use (&$styles): void {
-                $styles = app('view')->yieldPushContent('public-component-styles');
-            });
-
-            return response()->json([
-                'html' => $html,
-                'styles' => $styles,
-                'nextPage' => $batch['hasMore'] ? $page + 1 : null,
-            ])->header('Cache-Control', 'private, no-store');
-        }
-
-        return view('pages.artworks.index', $presentation);
+        return app(GalleryIndexResponse::class)->render($section, $categoryRecord, $batch, $page);
     }
 
     public function show(string $slug): View|RedirectResponse

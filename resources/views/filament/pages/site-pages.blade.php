@@ -197,7 +197,7 @@
                 </x-slot:actions>
 
                 <x-slot:selection>
-                    <div class="admin-task-control-group admin-selection admin-pages__selection" x-data="{ open: false }">
+                    <div class="admin-task-control-group admin-selection admin-pages__selection" x-data="{ open: false }" x-on:keydown.escape.window="open = false">
                         <div class="admin-selection__anchor">
                             <button
                                 class="admin-action admin-selection__trigger"

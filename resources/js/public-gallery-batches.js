@@ -2,7 +2,7 @@
 // the sole source of Artwork order, media eligibility and rendered card markup.
 // This transport only appends canonical fragments and informs page-scoped owners.
 function initializeGalleryBatch(root, list, more) {
-    if (!list || !more) return () => {};
+    if (!list || !more || typeof IntersectionObserver !== 'function') return () => {};
     const status = more.querySelector('[data-gallery-load-more-label]');
     const dots = more.querySelector('[data-gallery-load-more-dots]');
     if (!status || !dots) return () => {};
@@ -104,18 +104,20 @@ function initializeGalleryBatch(root, list, more) {
     };
     more.addEventListener('click', onClick);
 
-    if (typeof IntersectionObserver === 'function') {
-        const lookahead = Math.max(960, Math.ceil(window.innerHeight * 1.2));
-        observer = new IntersectionObserver((entries) => {
-            if (!failed && entries.some((entry) => entry.isIntersecting)) void next();
-        }, { rootMargin: `${lookahead}px 0px` });
-        observer.observe(more);
-    }
+    const lookahead = Math.max(960, Math.ceil(window.innerHeight * 1.2));
+    observer = new IntersectionObserver((entries) => {
+        if (!failed && entries.some((entry) => entry.isIntersecting)) void next();
+    }, { rootMargin: `${lookahead}px 0px` });
+    observer.observe(more);
 
     return () => {
         lifetime.abort();
         observer?.disconnect();
         more.removeEventListener('click', onClick);
+        delete more.dataset.galleryLoadState;
+        more.removeAttribute('aria-busy');
+        status.textContent = 'Load more artworks';
+        dots.hidden = true;
     };
 }
 

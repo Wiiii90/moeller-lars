@@ -5,7 +5,7 @@
         $renderGroup = $navigableHero || ($previewSimulation && $heroGroup->count() > 1);
         $imageViewer = app(\App\Domain\Content\PublicImageViewer::class);
     @endphp
-    <div class="gallery-hero-presentation" data-artwork-viewer-sequence @if ($renderGroup) data-gallery-hero @endif @if ($previewSimulation) data-gallery-hero-preview @endif>
+    <div class="gallery-hero-presentation" {!! \App\Domain\Content\VideoPlaybackPolicy::attributes($videoPlayback ?? \App\Domain\Content\VideoPlaybackPolicy::values(null)) !!} data-artwork-viewer-sequence @if ($renderGroup) data-gallery-hero @endif @if ($previewSimulation) data-gallery-hero-preview @endif>
         @foreach ($renderGroup ? $heroGroup : [$heroCandidate] as $candidate)
             @php
                 $artwork = $candidate->artwork();

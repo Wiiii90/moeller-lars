@@ -1,3 +1,5 @@
+import { trackMatomoEvent } from './matomo.js';
+
 // Hero navigation and the authenticated editor's simulation select the same
 // already-resolved slides. Eligibility and rendering stay with their server owners.
 export function adjacentHeroIndex(index, direction, length) {
@@ -17,10 +19,11 @@ export function initializeGalleryHero(root = document, transition = (change) => 
         const showSlide = (nextIndex) => {
             const index = slides.findIndex((slide) => !slide.hidden);
             if (index < 0 || nextIndex < 0 || nextIndex === index) return;
-            slides[index].querySelectorAll('video').forEach((video) => video.pause());
             transition(() => {
                 slides[index].hidden = true;
                 slides[nextIndex].hidden = false;
+                // Notify the shared playback controller after slide visibility changes.
+                group.dispatchEvent(new Event('public:video-context-change', { bubbles: true }));
                 // The shared media fitter measures the newly active slide.
                 group.dispatchEvent(new Event('gallery-hero-change'));
             });
@@ -36,6 +39,8 @@ export function initializeGalleryHero(root = document, transition = (change) => 
             if (index < 0) return;
             const nextIndex = adjacentHeroIndex(index, direction, slides.length);
             showSlide(nextIndex);
+            const galleryKey = group.closest?.('#content')?.dataset.matomoEventName;
+            if (galleryKey?.startsWith('gallery:')) trackMatomoEvent('Gallery', 'gallery_hero_navigation', galleryKey);
             slides[nextIndex].querySelector('[data-gallery-hero-direction="' +
                 button.dataset.galleryHeroDirection + '"]')?.focus({ preventScroll: true });
         };

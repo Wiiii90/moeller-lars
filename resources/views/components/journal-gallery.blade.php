@@ -11,7 +11,7 @@
         : [$gallery->values()->all()];
     $stepped = in_array($effectivePresentation, ['slideshow', 'carousel'], true);
 @endphp
-<div class="journal-entry-gallery journal-entry-gallery--{{ $effectivePresentation }} @if ($effectivePresentation === 'mosaic' && $gallery->count() === 1) journal-entry-gallery--single @endif" aria-label="{{ $label }}" @if ($effectivePresentation === 'slideshow') data-journal-slideshow @elseif ($effectivePresentation === 'carousel') data-journal-carousel @if ($gallery->count() >= 5) data-journal-carousel-five @endif @endif>
+<div class="journal-entry-gallery journal-entry-gallery--{{ $effectivePresentation }} @if ($effectivePresentation === 'mosaic' && $gallery->count() === 1) journal-entry-gallery--single @endif" aria-label="{{ $label }}" @if ($effectivePresentation === 'slideshow') data-journal-slideshow @elseif ($effectivePresentation === 'carousel') data-journal-carousel @endif>
     @if ($stepped && $gallery->count() > 1)
         <nav class="journal-entry-gallery__controls" aria-label="{{ $label }} navigation">
             <button type="button" data-journal-slide-prev aria-label="Previous media"><x-public-icon name="arrow-left" /></button>

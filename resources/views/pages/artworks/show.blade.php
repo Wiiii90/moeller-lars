@@ -62,6 +62,7 @@
 
 @section('content')
     <article class="artwork-detail" data-artwork-viewer-sequence
+        {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::values($category)) !!}
         data-matomo-event-on-load="artwork_detail_view"
         data-matomo-event-category="Artwork"
         data-matomo-event-name="{{ $artwork->analytics_key }}"
@@ -80,6 +81,7 @@
             @if ($isVideo)
                 <video
                     class="artwork-detail__video"
+                    data-matomo-artwork-visibility="{{ $artwork->analytics_key }}"
                     src="{{ $originalUrl }}"
                     @if ($posterUrl) poster="{{ $posterUrl }}" @endif
                     @if ($posterVariant)
@@ -122,6 +124,7 @@
                 @else
                     <img
                         class="artwork-image artwork-detail__image"
+                        data-matomo-artwork-visibility="{{ $artwork->analytics_key }}"
                         data-artwork-image-state="pending"
                         src="{{ $imageUrl }}"
                         alt="{{ $media->altText($artwork) }}"

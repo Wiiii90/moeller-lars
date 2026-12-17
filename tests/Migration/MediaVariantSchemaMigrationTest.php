@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Restore only the immediately preceding media_variants schema inside the
@@ -121,7 +122,7 @@ it('migrates media independently of unrelated site_sections drift while the full
         ->toThrow(RuntimeException::class, 'Publication snapshot schema drift detected for site_sections.');
 });
 
-it('keeps the historical media variant payload immutable and restores it through the new schema', function (): void {
+it('keeps legacy media payload immutable and refuses to restore an unrecognized mixed schema', function (): void {
     preparePreviousMediaVariantSchema();
     $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/retained-old-preview.jpg',
@@ -153,14 +154,14 @@ it('keeps the historical media variant payload immutable and restores it through
 
     DB::table('media_variants')->where('id', $variantId)->delete();
     $versions = app(PublicationVersionService::class);
-    $review = $versions->verifyCheckpointReadOnly($checkpoint->fresh());
-    expect($review['checkpoint_id'])->toBe((int) $checkpoint->id)
-        ->and($review['differences_from_working'])->toBeGreaterThan(0)
-        ->and(DB::table('media_variants')->where('id', $variantId)->exists())->toBeFalse();
-
-    $versions->stageVersion($checkpoint->fresh(), $actor);
-    expect(DB::table('media_variants')->where('id', $variantId)->value('storage_key'))
-        ->toBe('variants/retained-old-preview.webp')
+    // The test adds the retired column to an otherwise modern schema. That
+    // hybrid signature is not one of the source-era schemas we can restore.
+    expect($versions->checkpointStatus($checkpoint->fresh()))->toBe('unsupported_schema');
+    expect(fn () => $versions->verifyCheckpointReadOnly($checkpoint->fresh()))
+        ->toThrow(ValidationException::class, 'Snapshot validation failed');
+    expect(fn () => $versions->stageVersion($checkpoint->fresh(), $actor))
+        ->toThrow(ValidationException::class, 'Snapshot validation failed');
+    expect(DB::table('media_variants')->where('id', $variantId)->exists())->toBeFalse()
         ->and(DB::table('committed.media_variants')->where('id', $variantId)->exists())->toBeTrue()
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($originalSnapshotHash);
     app(PublicationSchemaGuard::class)->assertParity();

@@ -20,10 +20,10 @@ final class AdminHelp
         // wraps normally instead of reserving an icon slot at the far edge.
         $parts = preg_split('/\s+(?=\S+$)/u', trim($text), 2) ?: [$text];
         $lastWord = array_pop($parts);
-        $prefix = $parts === [] ? '' : e($parts[0]).' ';
+        $prefix = $parts === [] ? '' : '<span class="admin-form-label-with-help__prefix">'.e($parts[0]).'</span> ';
 
         return new HtmlString(
-            '<span class="admin-form-label-with-help">'.$prefix
+            '<span class="admin-form-label-with-help" data-admin-full-label="'.e(trim($text)).'">'.$prefix
             .'<span class="admin-form-label-with-help__tail"><span class="admin-form-label-with-help__text">'.e($lastWord).'</span>'
             .self::make($helpLabel, $description)->toHtml()
             .'</span></span>',

@@ -13,6 +13,7 @@ use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
+use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
@@ -184,7 +185,7 @@ final class BrowserProfilingSeeder extends Seeder
             ]);
             $section->journalSetting()->create(['listing_title' => $section->title]);
             foreach (range(1, 26) as $position) {
-                $entryClass::query()->create([
+                $entry = $entryClass::query()->create([
                     'site_section_id' => $section->id,
                     'title' => 'Browser '.$template.' entry '.$position, 'state' => 'published',
                     'published_at' => now(),
@@ -192,6 +193,71 @@ final class BrowserProfilingSeeder extends Seeder
                         ? ['position' => $position, 'body' => 'Synthetic Journal ordering content.']
                         : ['starts_on' => '2020-01-01', 'ends_on' => '2020-01-02']),
                 ]);
+
+                if ($entry instanceof BlogPost && $position === 24) {
+                    $entry->mediaUsages()->create([
+                        'media_asset_id' => $media['gallery']['artworks'][0]['id'],
+                        'role' => JournalEntryMedia::ROLE_COVER,
+                        'position' => 0,
+                    ]);
+                }
+                if ($entry instanceof BlogPost && $position === 26) {
+                    // A long real Blog detail exercises cover, embedded media and
+                    // gallery triggers without changing the existing list order.
+                    $paragraph = '<p>Synthetic Journal ordering content. A long reading passage checks that the original scroll and focus survive the media Viewer.</p>';
+                    $entry->update([
+                        'excerpt' => 'Synthetic Journal ordering content.',
+                        'body' => str_repeat($paragraph, 12)
+                            .'<p><img data-id="'.$media['committed']['id'].'" alt="Browser committed media" data-artist-placement="center"></p>'
+                            .str_repeat($paragraph, 12),
+                        'gallery_presentation' => 'slideshow',
+                        'image_viewer_enabled' => true,
+                        'cover_alignment' => 'float-right',
+                        'cover_scale_percent' => 75,
+                    ]);
+                    $entry->mediaUsages()->create([
+                        'media_asset_id' => $media['gallery']['artworks'][0]['id'],
+                        'role' => JournalEntryMedia::ROLE_COVER,
+                        'position' => 0,
+                    ]);
+                    foreach ([$media['gallery']['artworks'][1], $sortMedia] as $index => $fixture) {
+                        $entry->mediaUsages()->create([
+                            'media_asset_id' => $fixture['id'],
+                            'role' => JournalEntryMedia::ROLE_GALLERY,
+                            'position' => $index,
+                        ]);
+                    }
+                }
+                if ($entry instanceof Exhibition && $position === 25) {
+                    // Real committed map markup; browser tests intercept only
+                    // external tiles and exercise the locally served runtime.
+                    $entry->update([
+                        'city' => 'Hamburg',
+                        'country' => 'Germany',
+                        'map_enabled' => true,
+                        'latitude' => 53.5486,
+                        'longitude' => 9.9611,
+                        'geocoded_at' => now(),
+                    ]);
+                }
+
+                // The last Exhibition is below the fold on a genuine long page.
+                // Reuse existing public test media without changing chronological order.
+                if ($entry instanceof Exhibition && $position === 26) {
+                    $entry->update([
+                        'gallery_enabled' => true,
+                        'gallery_presentation' => 'carousel',
+                        'override_defaults_enabled' => true,
+                        'image_viewer_enabled' => true,
+                    ]);
+                    foreach ([$media['gallery']['artworks'][0], $media['gallery']['artworks'][1], $sortMedia] as $index => $fixture) {
+                        $entry->mediaUsages()->create([
+                            'media_asset_id' => $fixture['id'],
+                            'role' => JournalEntryMedia::ROLE_GALLERY,
+                            'position' => $index,
+                        ]);
+                    }
+                }
             }
         }
 

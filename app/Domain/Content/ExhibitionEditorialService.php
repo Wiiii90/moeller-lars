@@ -257,7 +257,7 @@ final class ExhibitionEditorialService
         });
     }
 
-    private function assertPublicReady(Exhibition $entry): void
+    public function assertPublicReady(Exhibition $entry): void
     {
         $startsOn = $entry->getAttribute('starts_on');
         $legacySource = $entry->getAttribute('legacy_source');
@@ -422,7 +422,7 @@ final class ExhibitionEditorialService
         }
         $payload['gallery_presentation'] = (string) ($payload['gallery_presentation'] ?? ($entry?->getAttribute('gallery_presentation') ?? 'grid'));
 
-        return $payload;
+        return [...$payload, ...VideoPlaybackPolicy::input($data, nullable: true)];
     }
 
     /**

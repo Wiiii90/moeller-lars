@@ -19,7 +19,7 @@ final class EditBlogPost extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return [...$data, ...app(JournalEntryEditorState::class)->for($this->post())];
+        return [...$data, ...app(JournalEntryEditorState::class)->for($this->post(), editingBlog: true)];
     }
 
     protected function mutateFormDataBeforeSave(array $data): array

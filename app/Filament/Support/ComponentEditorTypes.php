@@ -21,7 +21,6 @@ final class ComponentEditorTypes
         'exhibitions' => 'Exhibitions',
         'blog' => 'Blog',
         'contact' => 'Contact',
-        'legal_disclaimer' => 'Legal Disclaimer',
     ];
 
     public const DIVIDER_LABELS = DividerVariant::LABELS;

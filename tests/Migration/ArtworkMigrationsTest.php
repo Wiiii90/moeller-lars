@@ -8,6 +8,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\HistoricalPublicationFixture;
 
 function artworkDateMigration(): Migration
 {
@@ -108,11 +109,7 @@ function artworkDescriptionVisibilityMigration(): Migration
 }
 
 it('preserves existing Artwork descriptions as visible in both publication schemas at cutover', function (): void {
-    // Reconstruct only the missing legacy field inside the isolated database
-    // transaction; never run this against the persistent Preview database.
-    foreach (['public', 'committed'] as $schema) {
-        DB::statement("ALTER TABLE {$schema}.artworks DROP COLUMN description_enabled");
-    }
+    HistoricalPublicationFixture::before('2026_12_01_000040_add_artwork_description_visibility');
 
     $actor = User::factory()->admin()->create();
     $this->actingAs($actor, 'web');
@@ -141,7 +138,7 @@ it('preserves existing Artwork descriptions as visible in both publication schem
         ->update(['description' => '<p>Working editorial text</p>']);
 
     $migration = artworkDescriptionVisibilityMigration();
-    $migration->up();
+    HistoricalPublicationFixture::through('2026_12_01_000040_add_artwork_description_visibility');
 
     foreach ([
         'public' => '<p>Working editorial text</p>',
@@ -162,6 +159,8 @@ it('preserves existing Artwork descriptions as visible in both publication schem
         ->and((bool) DB::table('committed.artworks')->where('id', $id)->value('description_enabled'))->toBeTrue()
         ->and(DB::table('public.artworks')->where('id', $id)->value('description'))->toBe('<p>Working editorial text</p>')
         ->and(DB::table('committed.artworks')->where('id', $id)->value('description'))->toBe('<p>Previously published historical text</p>');
+
+    HistoricalPublicationFixture::current();
 
     // The old complete checkpoint can be projected losslessly: its absent
     // visibility flag means true, not null or false. Never rewrite its payload.

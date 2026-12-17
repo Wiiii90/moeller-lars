@@ -3,7 +3,9 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Admin\AdminSettingsService;
+use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\RegionalFormats;
+use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\General;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
@@ -11,6 +13,7 @@ use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -28,7 +31,7 @@ it('rolls back an autosave audit failure and successfully retries without false 
     $audit->shouldReceive('record')->once()->andThrow(new RuntimeException('Audit unavailable'));
     app()->instance(AdminAuditService::class, $audit);
     app()->forgetInstance(AdminSettingsService::class);
-    $component = Livewire::test(General::class)->set('data.public_email', 'after@example.invalid')
+    $component = Livewire::test(General::class)->call('updateFixedConstant', 'public_email', 'after@example.invalid', 'before@example.invalid')
         ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     expect(PublicContentSetting::query()->findOrFail(1)->public_email)->toBe('before@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($before)
@@ -36,7 +39,7 @@ it('rolls back an autosave audit failure and successfully retries without false 
         ->and(AdminNotification::query()->where('status', 'danger')->count())->toBe(1);
     app()->forgetInstance(AdminAuditService::class);
     app()->forgetInstance(AdminSettingsService::class);
-    $component->call('persistChangedField', 'public_email')->assertHasNoErrors()->assertDispatched('admin-header-notification');
+    $component->call('updateFixedConstant', 'public_email', 'after@example.invalid', 'before@example.invalid')->assertHasNoErrors()->assertDispatched('admin-header-notification');
     expect(PublicContentSetting::query()->findOrFail(1)->public_email)->toBe('after@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(1);
@@ -49,12 +52,15 @@ it('keeps public Dates and Numbers independently editable', function (): void {
     $notificationBefore = AdminNotification::query()->count();
 
     $page = Livewire::test(General::class)
-        ->assertSet('data.regional_format', 'de-DE')
-        ->assertSet('data.number_format', 'de-DE')
-        ->set('data.number_format', 'en-US')
+        ->mountAction('constantsSettings')
+        ->assertSet('mountedActions.0.data.regional_format', 'de-DE')
+        ->assertSet('mountedActions.0.data.number_format', 'de-DE')
+        ->set('mountedActions.0.data.number_format', 'en-US')
+        ->callMountedAction()
         ->assertHasNoErrors()
         ->assertDispatched('admin-header-notification')
-        ->set('data.regional_format', 'en-GB')
+        ->set('mountedActions.0.data.regional_format', 'en-GB')
+        ->callMountedAction()
         ->assertHasNoErrors()
         ->assertDispatched('admin-header-notification');
 
@@ -82,7 +88,7 @@ it('persists changed text once and skips normalized no-op commits', function ():
     $notificationsBefore = AdminNotification::query()->count();
 
     $component = Livewire::test(General::class)
-        ->set('data.public_email', 'after@example.invalid')
+        ->call('updateFixedConstant', 'public_email', 'after@example.invalid', 'before@example.invalid')
         ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
             return $event === 'admin-header-notification'
                 && ($params['notification']['status'] ?? null) === 'success';
@@ -151,20 +157,17 @@ it('saves distinct General layout changes with one audit and one success feedbac
         ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 2);
 });
 
-it('persists contact legal and social edits with success feedback and unchanged-value no-ops', function (): void {
+it('persists contact and legal edits with success feedback and unchanged-value no-ops', function (): void {
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
         'contact_recipient_email' => 'before@example.invalid',
         'legal_disclaimer' => 'Before legal text.',
-        'social_links' => [
-            ['platform' => 'instagram', 'url' => 'https://example.invalid/before'],
-        ],
     ]);
     app(AdminActivityNotificationContext::class)->discard();
     $auditBefore = generalSettingsAuditCount();
     $notificationsBefore = AdminNotification::query()->count();
 
     $component = Livewire::test(General::class)
-        ->set('data.contact_recipient_email', 'after@example.invalid')
+        ->call('updateFixedConstant', 'contact_recipient_email', 'after@example.invalid', 'before@example.invalid')
         ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
             return $event === 'admin-header-notification'
                 && ($params['notification']['status'] ?? null) === 'success';
@@ -175,26 +178,19 @@ it('persists contact legal and social edits with success feedback and unchanged-
         ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
             return $event === 'admin-header-notification'
                 && ($params['notification']['status'] ?? null) === 'success';
-        })
-        ->call('updateSocialLink', 0, 'url', 'https://example.invalid/after')
-        ->assertDispatched('admin-header-notification', function (string $event, array $params): bool {
-            return $event === 'admin-header-notification'
-                && ($params['notification']['status'] ?? null) === 'success';
         });
 
     $saved = PublicContentSetting::general();
     expect($saved->getAttribute('contact_recipient_email'))->toBe('after@example.invalid')
         ->and($saved->getAttribute('legal_disclaimer'))->toBe('<p>After legal text.</p>')
-        ->and($saved->getAttribute('social_links')[0]['url'])->toBe('https://example.invalid/after')
-        ->and(generalSettingsAuditCount())->toBe($auditBefore + 3)
-        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 3);
+        ->and(generalSettingsAuditCount())->toBe($auditBefore + 2)
+        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 2);
 
     $component->call('persistChangedField', 'contact_recipient_email')
-        ->call('persistActiveLegalEditor')
-        ->call('updateSocialLink', 0, 'url', 'https://example.invalid/after');
+        ->call('persistActiveLegalEditor');
 
-    expect(generalSettingsAuditCount())->toBe($auditBefore + 3)
-        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 3);
+    expect(generalSettingsAuditCount())->toBe($auditBefore + 2)
+        ->and(AdminNotification::query()->count())->toBe($notificationsBefore + 2);
 });
 
 it('keeps invalid event persistence visible without replacing persisted data', function (): void {
@@ -202,7 +198,7 @@ it('keeps invalid event persistence visible without replacing persisted data', f
     $auditBefore = generalSettingsAuditCount();
     $notificationsBefore = AdminNotification::query()->count();
 
-    $component = Livewire::test(General::class)->set('data.public_email', 'not-an-email');
+    $component = Livewire::test(General::class)->call('updateFixedConstant', 'public_email', 'not-an-email', 'valid@example.invalid');
 
     expect(PublicContentSetting::general()->getAttribute('public_email'))->toBe('valid@example.invalid')
         ->and(generalSettingsAuditCount())->toBe($auditBefore)
@@ -232,17 +228,17 @@ it('persists media copyright and legal settings through event-driven controls', 
     $auditBefore = generalSettingsAuditCount();
 
     Livewire::test(General::class)
-        ->set('data.favicon_media_asset_id', $favicon->id)
-        ->call('selectLegalPane', 'copyright')
-        ->set('data.default_media_copyright_notice', '<p>Copyright notice</p>')
-        ->call('persistActiveLegalEditor')
+        ->mountAction('editFavicon')
+        ->set('mountedActions.0.data.value', (string) $favicon->id)
+        ->unmountAction()
+        ->call('updateFixedConstant', 'default_media_copyright_notice', '<p>Copyright notice</p>', (string) PublicContentSetting::normalizeDefaultCopyrightNotice(PublicContentSetting::general()->default_media_copyright_notice))
         ->call('selectLegalPane', 'links')
         ->set('data.legal_disclaimer', '<p>Legal text.</p>')
         ->call('persistActiveLegalEditor');
 
     $fresh = PublicContentSetting::general();
     expect((int) $fresh->getAttribute('favicon_media_asset_id'))->toBe((int) $favicon->id)
-        ->and($fresh->getAttribute('default_media_copyright_notice'))->toBe('<p>Copyright notice</p>')
+        ->and($fresh->getAttribute('default_media_copyright_notice'))->toBe('Copyright notice')
         ->and($fresh->getAttribute('legal_disclaimer'))->toBe('<p>Legal text.</p>')
         ->and(generalSettingsAuditCount())->toBeGreaterThan($auditBefore);
 });
@@ -317,4 +313,280 @@ it('does not rewrite archived disclaimer whitespace when another General field c
     ]);
 
     expect($settings->fresh()->getAttribute('legal_disclaimer'))->toBe($legacy);
+});
+
+it('changes the language of the single Legal editor without overwriting the original text', function (): void {
+    $settings = PublicContentSetting::general();
+    $settings->update(['legal_imprint' => '<p>English imprint.</p>', 'footer_enabled' => true]);
+    $page = Livewire::test(General::class)
+        ->call('selectLegalPane', 'imprint')
+        ->call('selectLegalRowLocale', 'imprint', 'de')
+        ->assertSet('legalLanguage', 'de')
+        ->set('data.legal_editor_de_imprint', '<p>Deutsches Impressum.</p>')
+        ->call('selectLegalRowLocale', 'imprint', 'en')
+        ->assertSet('legalLanguage', 'en')
+        ->assertSet('data.legal_imprint.content.0.content.0.text', 'English imprint.')
+        ->call('persistActiveLegalEditor', 'imprint', 'de')
+        ->assertNotDispatched('admin-header-notification');
+
+    $fresh = $settings->fresh();
+    expect($fresh->getAttribute('legal_imprint'))->toBe('<p>English imprint.</p>')
+        ->and($fresh->getAttribute('legal_translations'))->toBe(['de' => ['legal_imprint' => '<p>Deutsches Impressum.</p>']]);
+    $page->call('selectLegalRowLocale', 'imprint', 'de')
+        ->set('data.legal_editor_de_imprint', '<p></p>')
+        ->call('persistActiveLegalEditor');
+    expect($settings->fresh()->getAttribute('legal_translations'))->toBe(['de' => []]);
+});
+
+it('labels the Legal rows in the text language independently of the Admin language', function (): void {
+    app()->setLocale('de');
+
+    $page = Livewire::test(General::class)
+        ->assertSee('aria-label="Bearbeiten Imprint"', false)
+        ->assertSee('aria-label="Bearbeiten Privacy Policy"', false)
+        ->call('selectLegalRowLocale', 'imprint', 'de')
+        ->assertSee('aria-label="Bearbeiten Impressum"', false)
+        ->assertSee('aria-label="Bearbeiten Privacy Policy"', false)
+        ->assertSee('aria-label="Bearbeiten Copyright &amp; AI Use"', false)
+        ->assertSee('aria-label="Bearbeiten External Links Notice"', false)
+        ->assertDontSee('aria-label="Bearbeiten Imprint"', false);
+
+    expect(app()->getLocale())->toBe('de');
+    $page->call('selectLegalRowLocale', 'imprint', 'en')->assertSee('aria-label="Bearbeiten Imprint"', false);
+    expect(app()->getLocale())->toBe('de');
+});
+
+it('offers four Legal editing languages independently of the Footer', function (): void {
+    $settings = PublicContentSetting::general();
+    $page = Livewire::test(General::class)
+        ->assertDontSee('Additional legal languages')
+        ->call('selectLegalRowLocale', 'imprint', 'de')
+        ->assertSet('legalLanguage', 'de')
+        ->call('selectLegalRowLocale', 'imprint', 'fr')
+        ->assertSet('legalLanguage', 'fr')
+        ->call('selectLegalRowLocale', 'imprint', 'es')
+        ->assertSet('legalLanguage', 'es')
+        ->call('selectLegalRowLocale', 'imprint', 'en')
+        ->assertSet('legalLanguage', 'en');
+
+    expect(array_keys(PublicLegalContent::LOCALES))->toBe(['en', 'de', 'fr', 'es'])
+        ->and($settings->fresh()->getAttribute('legal_translations'))->toBeNull();
+});
+
+it('lets General filter and edit external links without publishing or reordering them', function (): void {
+    $one = '1d2b3121-a4c1-4ad2-9474-29fa00ec70b8';
+    $two = '79778b54-fa2f-4a2d-b06f-1e1d49a98199';
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), ['external_links' => [
+        ['id' => $one, 'name' => 'Instagram', 'url' => 'https://www.instagram.com/artist/', 'icon' => 'instagram'],
+        ['id' => $two, 'name' => 'Gallery', 'url' => 'https://gallery.example.test/', 'icon' => null],
+    ]]);
+
+    Livewire::test(General::class)
+        ->assertSee('Constants')
+        ->assertDontSee('Footer Instagram profile')
+        ->assertSee('data-artist-social-icon="instagram"', false)
+        ->call('selectConstantType', 'contact')
+        ->assertSee('id="constant-group-contact"', false)
+        ->assertDontSee('id="constant-group-links"', false)
+        ->call('selectConstantType', 'links')
+        ->assertDontSee('id="constant-group-contact"', false)
+        ->assertSeeInOrder(['Gallery', 'Instagram'])
+        ->call('selectConstantType', 'social')
+        ->assertSet('constantType', 'links')
+        ->set('constantSearch', 'no matching hostname')
+        ->assertSee('No matching constants')
+        ->set('constantSearch', '')
+        ->call('updateConstantCell', $two, 'name', 'Studio gallery', 'Gallery')
+        ->call('updateConstantCell', $two, 'url', 'javascript:alert(0)', 'https://gallery.example.test/')
+        ->assertDontSee('aria-label="Edit Links"', false)
+        ->assertSeeInOrder(['Instagram', 'Studio gallery']);
+
+    $working = PublicContentSetting::forScope('general')->external_links;
+    expect(array_column($working, 'name'))->toBe(['Instagram', 'Studio gallery'])
+        ->and($working[1]['url'])->toBe('https://gallery.example.test/')
+        ->and(DB::table('committed.public_content_settings')->where('scope', 'general')->value('external_links'))->toBe('[]');
+});
+
+it('limits Constants multi-selection and confirmed deletion to links', function (): void {
+    $id = '1d2b3121-a4c1-4ad2-9474-29fa00ec70b8';
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'public_email' => 'protected@example.invalid',
+        'external_links' => [['id' => $id, 'name' => 'Gallery', 'url' => 'https://gallery.example.test/', 'icon' => null]],
+    ]);
+
+    $page = Livewire::test(General::class)
+        ->call('toggleConstantSelection', 'contact', 'public_email')
+        ->call('toggleConstantSelection', 'legal', 'privacy')
+        ->assertSet('selectedConstantRows', [])
+        ->call('toggleVisibleConstantGroup', 'links')
+        ->assertSet('selectedConstantRows.links', [$id])
+        ->call('selectConstantType', 'legal')
+        ->assertSet('selectedConstantRows', [])
+        ->call('selectConstantType', 'all')
+        ->call('toggleConstantSelection', 'links', $id)
+        ->call('mountAction', 'deleteSelectedConstants', ['group' => 'links'])
+        ->call('callMountedAction')
+        ->assertSet('selectedConstantRows.links', []);
+
+    $general = PublicContentSetting::forScope('general');
+    expect($general->external_links)->toBe([])
+        ->and($general->public_email)->toBe('protected@example.invalid');
+});
+
+it('adds independent text and Rich Text constants without publishing them', function (): void {
+    $general = Livewire::test(General::class)
+        ->call('mountAction', 'addConstant')
+        ->set('mountedActions.0.data.type', 'text')
+        ->set('mountedActions.0.data.name', 'Site tagline')
+        ->set('mountedActions.0.data.plain_value', 'Independent artist')
+        ->call('callMountedAction')
+        ->assertHasNoErrors();
+
+    $id = PublicContentSetting::general()->getAttribute('text_constants')[0]['id'];
+    $general->call('updateConstantCell', $id, 'value', 'Artist and printmaker', 'Independent artist')
+        ->assertHasNoErrors()
+        ->call('mountAction', 'addConstant')
+        ->set('mountedActions.0.data.type', 'rich-text')
+        ->set('mountedActions.0.data.name', 'Studio note')
+        ->set('mountedActions.0.data.rich_value', '<p><strong>Visits by appointment.</strong></p>')
+        ->call('callMountedAction')
+        ->assertHasNoErrors();
+
+    $rows = PublicContentSetting::general()->getAttribute('text_constants');
+    expect(array_column($rows, 'name'))->toBe(['Site tagline', 'Studio note'])
+        ->and($rows[0]['value'])->toBe('Artist and printmaker')
+        ->and($rows[1]['value'])->toContain('<strong>Visits by appointment.</strong>')
+        ->and(DB::table('committed.public_content_settings')->where('scope', 'general')->value('text_constants'))->toBe('[]');
+});
+
+it('deletes selected texts without deleting the independent link selection', function (): void {
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor);
+    $link = '1d2b3121-a4c1-4ad2-9474-29fa00ec70b8';
+    $text = '79778b54-fa2f-4a2d-b06f-1e1d49a98199';
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'external_links' => [['id' => $link, 'name' => 'Gallery', 'url' => 'https://gallery.example.test/', 'icon' => null]],
+        'text_constants' => [['id' => $text, 'type' => 'text', 'name' => 'Tagline', 'value' => 'Studio']],
+    ]);
+
+    Livewire::test(General::class)
+        ->call('toggleVisibleConstantGroup', 'links')
+        ->call('toggleVisibleConstantGroup', 'texts')
+        ->call('mountAction', 'deleteSelectedConstants', ['group' => 'texts'])
+        ->call('callMountedAction')
+        ->assertSet('selectedConstantRows.links', [$link])
+        ->assertSet('selectedConstantRows.texts', []);
+
+    $record = PublicContentSetting::general();
+    expect($record->getAttribute('text_constants'))->toBe([])
+        ->and(array_column($record->external_links, 'id'))->toBe([$link]);
+});
+
+it('edits the existing site title as a fixed constant without replacing the Footer copyright', function (): void {
+    $actor = auth()->user();
+    $settings = PublicContentSetting::general();
+    app(AdminSettingsService::class)->updatePublicContent($settings, [
+        'header_name_text' => 'Original Studio',
+        'default_media_copyright_notice' => '© Original Studio',
+        'public_email' => 'studio@example.invalid',
+        'footer_enabled' => true,
+        'footer_show_contact_form' => false,
+    ]);
+    $publication = app(PublicationService::class);
+    $publication->commit($actor, 'Publish original site title');
+    $appearance = $settings->fresh()->only(['header_name_alignment', 'header_name_visible', 'header_name_caps']);
+
+    Livewire::test(General::class)
+        ->assertSee('id="constant-group-site"', false)
+        ->assertSee('data-constant-id="header_name_text"', false)
+        ->assertDontSee('data.header_name_text', false)
+        ->call('selectConstantType', 'site')
+        ->call('updateFixedConstant', 'header_name_text', '', 'Original Studio')
+        ->assertSee('Original Studio')
+        ->call('updateFixedConstant', 'header_name_text', 'New Studio', 'Original Studio')
+        ->assertDispatched('general-appearance-updated')
+        ->assertSee('New Studio');
+
+    expect($settings->fresh()->only(array_keys($appearance)))->toBe($appearance)
+        ->and($settings->fresh()->header_name_text)->toBe('New Studio');
+
+    $this->get(route('preview.home'))->assertOk()
+        ->assertSee('New Studio')
+        ->assertSee('class="site-footer__copyright">© Original Studio</p>', false);
+    $this->get(route('home'))->assertOk()
+        ->assertSee('class="site-footer__copyright">© Original Studio</p>', false);
+
+    Livewire::test(General::class)
+        ->call('selectConstantType', 'texts')
+        ->call('updateFixedConstant', 'default_media_copyright_notice', '© Updated notice', '© Original Studio');
+    $this->get(route('preview.home'))->assertOk()
+        ->assertSee('class="site-footer__copyright">© Updated notice</p>', false);
+    $this->get(route('home'))->assertOk()
+        ->assertSee('class="site-footer__copyright">© Original Studio</p>', false);
+
+    $publication->commit($actor, 'Publish new site title and copyright');
+    $this->get(route('home'))->assertOk()
+        ->assertSee('New Studio')
+        ->assertSee('class="site-footer__copyright">© Updated notice</p>', false);
+});
+
+it('paginates Constants without empty groups and keeps the fixed copyright in Texts', function (): void {
+    $rows = [];
+    foreach (range(1, 26) as $index) {
+        $rows[] = ['id' => (string) Str::uuid(), 'type' => 'text',
+            'name' => 'Reusable value '.$index, 'value' => 'Text '.$index];
+    }
+
+    $page = Livewire::test(General::class)
+        ->assertSee('id="constant-group-texts"', false)
+        ->assertDontSee('id="constant-group-links"', false)
+        ->call('selectConstantType', 'texts')
+        ->assertSee('Copyright Notice')
+        ->assertDontSee('Delete Copyright Notice')
+        ->call('toggleVisibleConstantGroup', 'texts')
+        ->assertSet('selectedConstantRows', [])
+        ->call('selectConstantType', 'legal')
+        ->assertDontSee('Copyright Notice')
+        ->assertDontSee('Contact form recipient')
+        ->assertSee('aria-label="Language: Imprint"', false);
+
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), ['text_constants' => $rows]);
+
+    $page->call('selectConstantType', 'texts')
+        ->assertSee('Reusable value 24')
+        ->assertDontSee('Reusable value 25')
+        ->call('moveConstantPage', 1)
+        ->assertSee('Reusable value 26')
+        ->assertSee('Reusable value 25')
+        ->assertDontSee('Reusable value 24')
+        ->call('setConstantPageSize', 50)
+        ->assertSee('Reusable value 25')
+        ->assertSee('Reusable value 26');
+});
+
+it('creates an image constant from Storage and edits a link without changing its type', function (): void {
+    $icon = generalStatusFavicon();
+    $linkId = (string) Str::uuid();
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'external_links' => [['id' => $linkId, 'name' => 'Studio', 'url' => 'https://studio.example.invalid/', 'type' => 'social', 'icon' => 'instagram']],
+    ]);
+    $page = Livewire::test(General::class)
+        ->mountAction('addConstant')
+        ->set('mountedActions.0.data.type', 'image')
+        ->set('mountedActions.0.data.name', 'Studio mark')
+        ->set('mountedActions.0.data.image_value', (string) $icon->id)
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertSee('Studio mark')
+        ->mountAction('editConstant', ['id' => $linkId])
+        ->set('mountedActions.0.data.name', 'Studio site')
+        ->set('mountedActions.0.data.brand_icon', true)
+        ->callMountedAction()
+        ->assertHasNoErrors();
+
+    $record = PublicContentSetting::forScope('general');
+    expect($record->text_constants[0]['value'])->toBe((string) $icon->id)
+        ->and($record->external_links[0]['name'])->toBe('Studio site')
+        ->and($record->external_links[0]['type'])->toBe('social')
+        ->and($record->external_links[0]['icon_color'])->toBe('brand');
 });

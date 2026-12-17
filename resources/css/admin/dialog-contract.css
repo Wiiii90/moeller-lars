@@ -138,20 +138,6 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     transition-timing-function: cubic-bezier(.4, 0, .2, 1) !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .fi-modal-window.admin-task-dialog.fi-transition-enter,
-    .fi-modal-window.admin-task-dialog.fi-transition-leave,
-    .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
-        transition-duration: 1ms !important;
-    }
-
-    .fi-modal-window.admin-task-dialog.fi-transition-enter-start,
-    .fi-modal-window.admin-task-dialog.fi-transition-enter-end,
-    .fi-modal-window.admin-task-dialog.fi-transition-leave-start,
-    .fi-modal-window.admin-task-dialog.fi-transition-leave-end {
-        transform: none !important;
-    }
-}
 /* Filament retains the sole modal-internal content scroller. Hiding its
  * scrollbar chrome does not alter modal focus, overflow or scroll locking. */
 .fi-modal:not(.fi-modal-click-through) .fi-modal-content {
@@ -218,24 +204,23 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 
 /* The native header is the sole move handle. Header actions and inputs
  * remain independently interactive; no resize handles or alternate overlays. */
-@media (min-width: 46.01rem) and (pointer: fine) {
+@media (min-width: 46.01rem) and (any-pointer: fine) {
     .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
         cursor: grab;
-        touch-action: none;
     }
 
     html.admin-dialog--dragging .fi-modal .fi-modal-window > .fi-modal-header {
         cursor: grabbing;
     }
 
-    .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header:focus-visible {
-        outline: 2px solid var(--admin-text);
-        outline-offset: -2px;
-    }
-
     html.admin-dialog--dragging {
         user-select: none;
     }
+}
+
+.fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header[data-admin-dialog-move-handle]:focus-visible {
+    outline: 2px solid var(--admin-text);
+    outline-offset: -2px;
 }
 
 /*
@@ -300,16 +285,23 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     min-height: calc(var(--admin-dialog-header-action-size) + (2 * var(--admin-dialog-header-action-inset)));
     padding:
         var(--admin-dialog-header-action-inset)
-        var(--admin-dialog-header-reserve)
+        var(--admin-dialog-content-inset)
         .7rem
         var(--admin-dialog-content-inset) !important;
     align-items: flex-start !important;
 }
 
-.admin-dialog--header-actions .fi-modal-header > div:last-child {
+.admin-dialog--header-actions > .fi-modal-header > div:last-child {
     display: grid;
-    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 0%;
     min-width: 0;
+}
+
+/* Only the title row competes with the header actions. A description
+ * underneath has the entire content width, not the action rail's inset. */
+.admin-dialog--header-actions :is(.fi-modal-heading, .fi-modal-eyebrow) {
+    padding-inline-end: max(0px, calc(var(--admin-dialog-header-reserve) - var(--admin-dialog-content-inset)));
 }
 
 .admin-dialog--header-actions .fi-modal-heading {
@@ -320,15 +312,38 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     line-height: 1.25 !important;
 }
 
-.admin-dialog--header-actions .fi-modal-description {
-    max-width: 46rem;
+.admin-dialog--header-actions > .fi-modal-header .fi-modal-description {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
     margin: .45rem 0 0 !important;
     color: var(--admin-muted) !important;
     font-size: .76rem !important;
     line-height: 1.5 !important;
 }
 
-.admin-dialog--header-actions .fi-modal-footer {
+/* A centered informational group (for example enrollment instructions) is
+ * independent of the alignment of the surrounding form and credential fields. */
+.admin-dialog-centered-content {
+    text-align: center;
+}
+
+.admin-dialog-centered-content .fi-sc-flex {
+    align-items: center;
+}
+
+.admin-dialog--wizard {
+    /* Back/Previous, Next/Submit and the native X share three reserved slots.
+     * Reserve all three from the outset so the heading does not jump. */
+    --admin-dialog-header-reserve: calc(
+        (2 * var(--admin-dialog-header-action-inset))
+        + (3 * var(--admin-dialog-header-action-size))
+        + (2 * var(--admin-dialog-header-action-gap))
+    );
+}
+
+.admin-dialog--header-actions .fi-modal-footer,
+.admin-dialog--wizard > .fi-modal-content .fi-sc-wizard-footer {
     position: absolute !important;
     z-index: 10;
     inset-block-start: var(--admin-dialog-header-action-inset) !important;
@@ -368,6 +383,23 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     align-items: center;
     flex-wrap: nowrap;
     pointer-events: auto;
+}
+
+.admin-dialog--wizard > .fi-modal-content .fi-sc-wizard-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--admin-dialog-header-action-gap);
+    pointer-events: auto;
+}
+
+.admin-dialog--wizard > .fi-modal-content .fi-sc-wizard-footer > :empty {
+    display: none;
+}
+
+/* A native acknowledgment-only dialog has no cancel/X slot. */
+.admin-dialog--header-actions:not(.fi-modal-window-has-close-btn) > .fi-modal-footer {
+    inset-inline-end: var(--admin-dialog-header-action-inset) !important;
 }
 
 /* Filament Action buttons can render through wrappers that carry a native
@@ -619,6 +651,7 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
     margin: 0;
     color: var(--admin-text);
     overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
 @media (max-width: 46rem) {

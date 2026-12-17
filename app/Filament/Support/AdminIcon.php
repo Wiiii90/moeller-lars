@@ -37,6 +37,8 @@ enum AdminIcon: string
     case Account = 'heroicon-o-user-circle';
     case Language = 'heroicon-o-language';
     case GeneratePassword = 'heroicon-o-sparkles';
+    case AuthenticatorEnable = 'heroicon-o-lock-closed';
+    case AuthenticatorDisable = 'heroicon-o-lock-open';
     case Copy = 'heroicon-o-clipboard-document';
     case Clear = 'admin-eraser';
     case Filter = 'heroicon-o-funnel';
@@ -46,6 +48,7 @@ enum AdminIcon: string
     case Back = 'heroicon-o-arrow-left';
     case Previous = 'heroicon-o-chevron-left';
     case Next = 'heroicon-o-chevron-right';
+    case SignIn = 'heroicon-o-arrow-right-end-on-rectangle';
     case OpenPublic = 'heroicon-o-arrow-top-right-on-square';
     case OpenEntry = 'heroicon-o-inbox-arrow-down';
     case Redirect = 'heroicon-o-arrow-right';
@@ -77,6 +80,11 @@ enum AdminIcon: string
     case ViewList = 'heroicon-o-list-bullet';
     case ViewGrid = 'heroicon-o-squares-2x2';
     case ViewDense = 'heroicon-o-bars-3';
+
+    // Password visibility uses the same canonical glyphs as publication visibility.
+    public const RevealPassword = self::Publish;
+
+    public const HidePassword = self::Unpublish;
 
     public function mini(): string
     {

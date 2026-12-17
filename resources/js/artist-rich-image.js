@@ -180,9 +180,18 @@ export default () => {
                 // attributes onto its root element. Project the caption onto
                 // that existing root after each document/view update instead.
                 view: editorView => {
-                    const syncCaptions = view => {
+                    const syncImages = (view, previousState) => {
+                        if (previousState?.doc === view.state.doc) return;
+                        const sameSize = previousState?.doc.content.size === view.state.doc.content.size;
+                        let resized = false;
                         view.state.doc.descendants((node, position) => {
                             if (node.type.name !== 'image') return;
+                            const before = sameSize ? previousState.doc.nodeAt(position) : null;
+                            if (before?.type.name === 'image' && before.attrs.id === node.attrs.id
+                                && (String(before.attrs.width ?? '') !== String(node.attrs.width ?? '')
+                                    || String(before.attrs.height ?? '') !== String(node.attrs.height ?? ''))) {
+                                resized = true;
+                            }
                             const container = view.nodeDOM(position);
                             if (!(container instanceof HTMLElement)
                                 || container.dataset.resizeContainer === undefined
@@ -197,9 +206,19 @@ export default () => {
                                 container.removeAttribute('data-artist-caption');
                             }
                         });
+                        // Native resizing commits the image attributes once.
+                        // Let Filament synchronize that transaction before the
+                        // existing autosave event is dispatched.
+                        if (resized) {
+                            queueMicrotask(() => {
+                                if (view.dom.isConnected) view.dom.dispatchEvent(
+                                    new CustomEvent('artist-rich-image-changed', { bubbles: true }),
+                                );
+                            });
+                        }
                     };
-                    syncCaptions(editorView);
-                    return { update: syncCaptions };
+                    syncImages(editorView);
+                    return { update: syncImages };
                 },
             })];
         },

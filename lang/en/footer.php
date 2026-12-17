@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'heading' => 'Legal & Privacy',
+    'legal_language' => 'Legal text language',
+    'legal_imprint' => 'Imprint',
+    'legal_privacy' => 'Privacy Policy',
+    'legal_usage_rights' => 'Copyright & AI Use',
+    'legal_disclaimer' => 'External Links Notice',
+    'contact' => 'Contact',
+    'name' => 'Name',
+    'email' => 'Email',
+    'message' => 'Message',
+    'company' => 'Company',
+    'preview' => 'Contact form preview',
+    'write_message' => 'Write a message!',
+    'send' => 'Send message',
+    'received' => 'Your message was received.',
+    'required' => 'Please fill in this field.',
+    'invalid_email' => 'Please enter a valid email address.',
+    'too_long' => 'Please shorten this field.',
+    'invalid' => 'Please check this field.',
+    'confirmation' => 'Contact confirmation',
+    'dismiss' => 'Dismiss confirmation',
+];

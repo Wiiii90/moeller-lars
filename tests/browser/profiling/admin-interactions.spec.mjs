@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { signIn } from '../support/admin.mjs';
+import { callsLivewireMethod, signIn } from '../support/admin.mjs';
 
 const metricsFile = path.resolve('artifacts/performance/admin-interactions.json');
 
@@ -13,12 +13,15 @@ test.setTimeout(90_000);
 test('representative admin operations finish without unexpected navigation or runtime errors', async ({ page }) => {
   const flows = [];
   const setup = [];
+  let boot = null;
   // Setup is not part of the measured flows. Retain the timing of the
   // document request even when DOMContentLoaded or login never completes.
   async function prepare(name, action) {
     const started = Date.now();
     const documents = new Map();
+    const authentication = [];
     const onRequest = request => {
+      if (name === 'sign_in' && callsLivewireMethod(request, 'authenticate')) authentication.push(request);
       if (!request.isNavigationRequest()) return;
       try {
         if (request.frame() !== page.mainFrame()) return;
@@ -56,6 +59,10 @@ test('representative admin operations finish without unexpected navigation or ru
         name,
         completed,
         duration_ms: Date.now() - started,
+        authentication_requests: authentication.map(request => {
+          const timing = request.timing();
+          return { response_start_ms: timing.responseStart, response_end_ms: timing.responseEnd };
+        }),
         documents: [...documents].map(([request, entry]) => {
           const timing = request.timing();
           return {
@@ -119,7 +126,27 @@ test('representative admin operations finish without unexpected navigation or ru
   }
 
   try {
-    await prepare('sign_in', () => signIn(page));
+    await prepare('sign_in', async () => {
+      await signIn(page);
+      // A successful login must release the presentation after actual
+      // initialization. Capture the same document's navigation timing.
+      await page.waitForFunction(() => performance.getEntriesByName('admin:boot:4').length > 0);
+      await expect(page.locator('[data-admin-auth-boot]')).toBeHidden();
+      boot = await page.evaluate(() => {
+        const nav = performance.getEntriesByType('navigation')[0];
+        return {
+          response_start_ms: nav?.responseStart ?? null,
+          response_end_ms: nav?.responseEnd ?? null,
+          dom_interactive_ms: nav?.domInteractive ?? null,
+          milestones: Object.fromEntries(
+            [2, 3, 4].map(phase => [
+              phase,
+              performance.getEntriesByName('admin:boot:' + phase).at(-1)?.startTime ?? null,
+            ]),
+          ),
+        };
+      });
+    });
     await prepare('warm_pages', async () => {
       await page.goto('/admin/pages', { waitUntil: 'domcontentloaded' });
       await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toBeVisible();
@@ -149,6 +176,6 @@ test('representative admin operations finish without unexpected navigation or ru
     );
   } finally {
     fs.mkdirSync(path.dirname(metricsFile), { recursive: true });
-    fs.writeFileSync(metricsFile, JSON.stringify({ setup, flows }, null, 2));
+    fs.writeFileSync(metricsFile, JSON.stringify({ setup, boot, flows }, null, 2));
   }
 });

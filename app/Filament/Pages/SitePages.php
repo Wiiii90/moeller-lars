@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
@@ -19,10 +20,13 @@ use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
+use App\Filament\Support\Dialogs\PageDeletionImpact;
+use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\SiteNodePresentation;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
+use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
@@ -36,7 +40,6 @@ use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
@@ -227,10 +230,6 @@ final class SitePages extends Page
 
     public function pagesStagePreviewUrl(): string
     {
-        if ($this->pagesStagePanel === 'settings') {
-            return route('preview.home');
-        }
-
         if ($this->pagesPreviewAutoFocus && $this->pagesPreviewFocusedSectionId !== null) {
             foreach ($this->stageNavigationRows() as $row) {
                 if ((int) $row['id'] === $this->pagesPreviewFocusedSectionId
@@ -254,7 +253,7 @@ final class SitePages extends Page
             : 'Interactive Pages preview';
     }
 
-    private function syncPagesPreviewFocus(bool $forceRefresh = false): void
+    private function syncPagesPreviewFocus(bool $forceRefresh = false, bool $focus = true): void
     {
         $selectedIds = $this->pagesStageSelectedSectionId === null
             ? $this->selectedIds() : [$this->pagesStageSelectedSectionId];
@@ -269,6 +268,10 @@ final class SitePages extends Page
         $nextId = count($selectedIds) === 1 ? ($previewableIds[0] ?? null) : null;
         $changed = $nextId !== $this->pagesPreviewFocusedSectionId;
         $this->pagesPreviewFocusedSectionId = $nextId;
+
+        if (! $focus) {
+            return;
+        }
 
         if (($this->pagesPreviewAutoFocus && $changed) || $forceRefresh) {
             if ($this->pagesPreviewAutoFocus) {
@@ -310,9 +313,8 @@ final class SitePages extends Page
             $this->loadPagesSelectedEntry($this->pagesStageSelectedIds()[0]);
         }
 
-        // Settings previews site-wide heading defaults on Home; other modes
-        // preserve the existing selection-based preview focus.
-        if ($this->pagesPreviewAutoFocus) {
+        // Settings modifies the currently viewed page rather than returning Home.
+        if ($panel !== 'settings' && $this->pagesPreviewAutoFocus) {
             $this->dispatch('admin-live-preview-updated',
                 url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle(), focusOnly: true);
         }
@@ -344,7 +346,6 @@ final class SitePages extends Page
         ], fn (mixed $state) => $this->updatePagesStageHeadingDefault('page_heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
-            dense: true,
         );
     }
 
@@ -379,8 +380,7 @@ final class SitePages extends Page
             $updated = app(AdminSettingsService::class)->updatePublicContent($setting, [$field => $value]);
             $this->refreshPagesStageSettings();
             if ($updated->wasChanged($field)) {
-                $this->dispatch('admin-live-preview-updated',
-                    url: $this->pagesStagePreviewUrl(), title: $this->pagesStagePreviewTitle());
+                $this->dispatch('admin-live-preview-updated');
                 app(AdminNotifier::class)->notification(
                     title: 'Pages heading defaults updated', status: 'success',
                 );
@@ -398,17 +398,14 @@ final class SitePages extends Page
             ->components([
                 Grid::make(['default' => 1, 'md' => 2])->schema([
                     AdminControl::text('name', 'Name')->maxLength(160),
-                    AdminControl::select('parent_id', 'Parent')
-                        ->options(fn (): array => $this->parentOptions)
-                        ->placeholder(__('Top level'))
-                        ->native()
-                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
-                        ->nullable(),
+                    HierarchyParentField::make('parent_id', fn (): array => $this->parentOptions, 'Parent', 'No parent')
+                        ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
                     AdminControl::select('type', 'Type')
                         ->options(array_map('__', SiteSectionType::compactOptions()))
                         ->native()
                         ->live()
                         ->afterStateUpdated(function (?string $state, Set $set): void {
+                            $set('copy_from_page_id', null);
                             $set('template', match ($state) {
                                 SiteSectionType::Gallery->value => GalleryTemplate::Standard->value,
                                 SiteSectionType::Journal->value => JournalTemplate::Blog->value,
@@ -421,10 +418,12 @@ final class SitePages extends Page
                             SiteSectionType::Journal->value => array_map('__', JournalTemplate::options()),
                             default => [],
                         })
-                        ->native()
+                        ->native()->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('copy_from_page_id', null))
                         ->visible(fn (Get $get): bool => in_array($get('type'), [
                             SiteSectionType::Gallery->value, SiteSectionType::Journal->value,
                         ], true)),
+                    $this->pageTemplateCopyField(),
                 ]),
             ])
             ->statePath('pagesStageNewData');
@@ -436,6 +435,7 @@ final class SitePages extends Page
         return [
             'type' => SiteSectionType::CustomPage->value,
             'template' => null,
+            'copy_from_page_id' => null,
             'name' => '',
             'parent_id' => null,
         ];
@@ -462,7 +462,7 @@ final class SitePages extends Page
             // Creating a page does not implicitly check it in the table.
             $this->pagesStageSelectedSectionId = null;
             $this->selectedSectionIds = [];
-            $this->syncPagesPreviewFocus();
+            $this->syncPagesPreviewFocus(focus: false);
             $this->pagesStagePanel = 'create';
             app(AdminNotifier::class)->notification(title: $section->nodeType()->label().' added', status: 'success');
         } catch (ValidationException $exception) {
@@ -586,12 +586,14 @@ final class SitePages extends Page
                     $this->deleteSection((int) ($arguments['section'] ?? 0));
                 }),
             heading: 'Delete page?',
-            description: 'The page will be removed from Working.',
+            description: fn (array $arguments): string => PageDeletionImpact::describe(
+                'The page will be removed from Working.',
+                $this->deleteImpactGroups([(int) ($arguments['section'] ?? 0)]),
+            ),
             submitLabel: 'Delete',
             danger: true,
             condition: fn (array $arguments): bool => ! $this->deleteWithoutConfirmation()
                 || SiteSection::query()->where('parent_id', (int) ($arguments['section'] ?? 0))->exists(),
-            content: fn (array $arguments): ?View => $this->deleteImpactView([(int) ($arguments['section'] ?? 0)]),
         );
     }
 
@@ -604,12 +606,14 @@ final class SitePages extends Page
                     $this->bulkDelete();
                 }),
             heading: 'Delete pages?',
-            description: 'The selected pages will be removed from Working.',
+            description: fn (): string => PageDeletionImpact::describe(
+                'The selected pages will be removed from Working.',
+                $this->deleteImpactGroups($this->selectedIds()),
+            ),
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->deleteWithoutConfirmation()
                 || SiteSection::query()->whereIn('parent_id', $this->selectedIds())->exists(),
-            content: fn (): ?View => $this->deleteImpactView($this->selectedIds()),
         );
     }
 
@@ -755,6 +759,7 @@ final class SitePages extends Page
 
     private function loadSections(bool $navigationChanged = false): void
     {
+        $previousRows = $navigationChanged ? $this->stageNavigationRows() : [];
         $this->orderService = app(SiteSectionOrderService::class);
 
         /** @var EloquentCollection<int, SiteSection> $topLevel */
@@ -868,9 +873,28 @@ final class SitePages extends Page
         // Page creation must not implicitly tick a row just to populate Stage.
         if ($this->pagesStageSelectedSectionId !== null
             && ! in_array($this->pagesStageSelectedSectionId, $this->pagesStageSelectedIds(), true)) {
-            $this->onPagesStageSelectionChanged(activateSelected: false);
+            $this->onPagesStageSelectionChanged(activateSelected: false, focusPreview: false);
         }
-        $this->syncPagesPreviewFocus(forceRefresh: $navigationChanged);
+        $this->syncPagesPreviewFocus(focus: false);
+        if ($navigationChanged) {
+            $this->refreshCleanPagesSelectedDraft();
+            $currentRows = collect($this->stageNavigationRows())->keyBy('id');
+            $routeChanges = [];
+            foreach ($previousRows as $row) {
+                $before = $row['preview_url'] ?? null;
+                $after = $currentRows->get($row['id']);
+                $url = $after['preview_url'] ?? null;
+                if (is_string($before) && $before !== $url) {
+                    $routeChanges[] = [
+                        'from' => $before,
+                        'to' => $url ?? route('preview.home'),
+                        'descendants' => ! ($row['is_home'] ?? false),
+                        'preserveSuffix' => $url !== null && ($row['type'] ?? null) === ($after['type'] ?? null),
+                    ];
+                }
+            }
+            $this->dispatch('admin-live-preview-updated', routeChanges: $routeChanges);
+        }
         $this->reorderEnabled = ! $this->filtersActive && $this->totalGroups <= $this->perPage;
 
         if ($navigationChanged) {
@@ -1145,20 +1169,30 @@ final class SitePages extends Page
         return $user instanceof User && (bool) $user->getAttribute('pages_delete_without_confirmation');
     }
 
-    /** @param list<int> $parentIds */
-    private function deleteImpactView(array $parentIds): ?View
+    /**
+     * @param  list<int>  $parentIds
+     * @return list<array{parent:string,children:list<array{label:string,type:string}>}>
+     */
+    private function deleteImpactGroups(array $parentIds): array
     {
         if ($parentIds === []) {
-            return null;
+            return [];
         }
 
         $parents = SiteSection::query()->whereKey($parentIds)->get()->keyBy('id');
-        $children = SiteSection::query()
-            ->whereIn('parent_id', $parentIds)
-            ->orderBy('parent_id')
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get();
+        $children = new EloquentCollection;
+        $pending = $parentIds;
+        $seen = [];
+        while ($pending !== []) {
+            $seen = [...$seen, ...$pending];
+            $batch = SiteSection::query()->whereIn('parent_id', $pending)
+                ->orderBy('parent_id')->orderBy('position')->orderBy('id')->get();
+            $children = $children->merge($batch);
+            foreach ($batch as $child) {
+                $parents->put($child->getKey(), $child);
+            }
+            $pending = array_values(array_diff($batch->modelKeys(), $seen));
+        }
 
         $groups = [];
         foreach ($children as $child) {
@@ -1180,9 +1214,7 @@ final class SitePages extends Page
             ];
         }
 
-        return $groups === [] ? null : view('filament.pages.partials.delete-children-dialog', [
-            'groups' => array_values($groups),
-        ]);
+        return array_values($groups);
     }
 
     /**
@@ -1192,24 +1224,34 @@ final class SitePages extends Page
     private function deleteSectionTree(SiteSection $section): int
     {
         return DB::transaction(function () use ($section): int {
-            /** @var SiteSection $parent */
-            $parent = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
-            /** @var EloquentCollection<int, SiteSection> $children */
-            $children = SiteSection::query()
-                ->where('parent_id', $parent->getKey())
-                ->orderBy('position')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            foreach ($children as $child) {
-                $this->deleteSectionRecord($child);
+            $nodes = $this->lockedDeletionTree($section);
+            // Remove outgoing links from Pages that are themselves being deleted.
+            // Any blocked descendant rolls back these edits with the whole tree.
+            foreach ($nodes as $node) {
+                if ($node->nodeType() === SiteSectionType::CustomPage) {
+                    $settings = CustomPageSetting::query()->where('site_section_id', $node->getKey())->firstOrFail();
+                    app(CustomPageEditorialService::class)->discardReferencesForPageDeletion($settings);
+                }
+            }
+            foreach ($nodes as $node) {
+                $this->deleteSectionRecord($node);
             }
 
-            $this->deleteSectionRecord($parent);
-
-            return 1 + $children->count();
+            return count($nodes);
         });
+    }
+
+    /** @return list<SiteSection> Children precede their parent at every depth. */
+    private function lockedDeletionTree(SiteSection $section): array
+    {
+        $parent = SiteSection::query()->whereKey($section->getKey())->lockForUpdate()->firstOrFail();
+        $nodes = [];
+        foreach (SiteSection::query()->where('parent_id', $parent->getKey())->orderBy('id')->lockForUpdate()->get() as $child) {
+            array_push($nodes, ...$this->lockedDeletionTree($child));
+        }
+        $nodes[] = $parent;
+
+        return $nodes;
     }
 
     private function deleteSectionRecord(SiteSection $section): void

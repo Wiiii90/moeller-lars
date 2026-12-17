@@ -3,8 +3,11 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Analytics\AnalyticsReportAvailability;
+use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Analytics\ArtworkAttentionReport;
+use App\Domain\Analytics\MatomoConfiguration;
 use App\Domain\Analytics\MatomoReportingClient;
+use App\Domain\Analytics\OperationalMetricsQuery;
 use App\Domain\Content\RegionalFormats;
 use App\Filament\Support\AdminIcon;
 use App\Models\User;
@@ -36,11 +39,14 @@ final class Analytics extends Page
     /** @var array<string, string> */
     private const DETAIL_REPORTS = [
         'content' => 'Content',
+        'traffic' => 'Traffic',
         'geography' => 'Geography',
         'acquisition' => 'Acquisition',
         'behavior' => 'Behavior',
         'interactions' => 'Interactions',
         'artwork' => 'Artwork',
+        'exposure' => 'Artwork exposure',
+        'content_interactions' => 'Content interactions',
         'technology' => 'Technology',
     ];
 
@@ -66,17 +72,15 @@ final class Analytics extends Page
     /** @var array<int, array<string, mixed>> */
     public array $kpis = [];
 
-    /** @var array<string, mixed> */
-    public array $trendChart = [];
-
-    /** @var array<string, int|float|string> */
-    public array $interactionSignals = [];
-
     /** @var array<int, array<string, mixed>> */
     public array $artworkAttention = [];
 
-    /** @var array<int, array{label:string,value:string,detail:string}> */
-    public array $audienceHighlights = [];
+    /** @var array<string, int|string|null> */
+    public array $trafficClasses = [];
+
+    public bool $eventCollectionEnabled = false;
+
+    public int $reportRefreshAttempts = 0;
 
     public static function canAccess(): bool
     {
@@ -101,6 +105,17 @@ final class Analytics extends Page
 
         $this->range = $range;
         $this->detailPage = 1;
+        $this->reportRefreshAttempts = 0;
+        $this->loadRange();
+    }
+
+    public function refreshPendingReport(): void
+    {
+        if (($this->matomo['status'] ?? null) !== 'loading' || $this->reportRefreshAttempts >= 5) {
+            return;
+        }
+
+        $this->reportRefreshAttempts++;
         $this->loadRange();
     }
 
@@ -169,6 +184,15 @@ final class Analytics extends Page
     public function detailTableLayout(): array
     {
         return match ($this->detailReport) {
+            'traffic' => [
+                'columns' => [
+                    ['index' => 0, 'span' => 6, 'numeric' => false],
+                    ['index' => 1, 'span' => 2, 'numeric' => false],
+                    ['index' => 2, 'span' => 2, 'numeric' => true],
+                    ['index' => 3, 'span' => 2, 'numeric' => true],
+                ],
+                'meta_index' => null,
+            ],
             'geography' => [
                 'columns' => [
                     ['index' => 0, 'span' => 4, 'numeric' => false],
@@ -205,6 +229,25 @@ final class Analytics extends Page
                     ['index' => 2, 'span' => 2, 'numeric' => true],
                 ],
                 'meta_index' => null,
+            ],
+            'content_interactions' => [
+                'columns' => [
+                    ['index' => 0, 'span' => 5, 'numeric' => false],
+                    ['index' => 1, 'span' => 3, 'numeric' => false],
+                    ['index' => 2, 'span' => 2, 'numeric' => true],
+                    ['index' => 3, 'span' => 2, 'numeric' => true],
+                ],
+                'meta_index' => null,
+            ],
+            'exposure' => [
+                'columns' => [
+                    ['index' => 0, 'span' => 4, 'numeric' => false],
+                    ['index' => 2, 'span' => 2, 'numeric' => true],
+                    ['index' => 3, 'span' => 2, 'numeric' => true],
+                    ['index' => 4, 'span' => 2, 'numeric' => true],
+                    ['index' => 5, 'span' => 2, 'numeric' => true],
+                ],
+                'meta_index' => 1,
             ],
             'artwork' => [
                 'columns' => [
@@ -312,25 +355,17 @@ final class Analytics extends Page
 
     private function loadRange(): void
     {
-        $this->matomo = app(MatomoReportingClient::class)->report($this->range);
+        $client = app(MatomoReportingClient::class);
+        $dates = $client->range($this->range, 'UTC');
+        $this->trafficClasses = app(OperationalMetricsQuery::class)->publicDocumentTraffic($dates['start'], $dates['end']);
+        $this->eventCollectionEnabled = app(MatomoConfiguration::class)->browserTracking() !== null;
+        $this->matomo = $client->report($this->range);
         $this->kpis = $this->buildKpis($this->matomo);
-        $this->trendChart = $this->buildTrendChart($this->matomo['series'] ?? []);
         $this->artworkAttention = app(ArtworkAttentionReport::class)->build(
             $this->matomo['artwork_events'] ?? [],
             $this->matomo['artwork_event_series'] ?? [],
         );
 
-        $availability = AnalyticsReportAvailability::fromReport($this->matomo);
-        $eventsAvailable = $availability->isAvailable('events');
-        $artworkEventsAvailable = $availability->isAvailable('artwork_events');
-
-        $this->interactionSignals = $this->buildInteractionSignals(
-            $this->matomo['events'] ?? [],
-            $this->artworkAttention,
-            $eventsAvailable,
-            $artworkEventsAvailable,
-        );
-        $this->audienceHighlights = $this->buildAudienceHighlights($this->matomo);
     }
 
     /**
@@ -340,14 +375,24 @@ final class Analytics extends Page
     {
         $report = array_key_exists($report, self::DETAIL_REPORTS) ? $report : 'content';
         $columns = $this->detailColumns($report);
+
+        // These application-local request counts do not depend on Matomo.
+        if ($report === 'traffic') {
+            return $this->trafficDetail($columns);
+        }
+
         $status = $this->matomo['status'] ?? null;
 
         if (! in_array($status, ['available', 'stale'], true)) {
             return $this->unavailableDetail(
                 $columns,
-                $status === 'disabled'
-                    ? 'No reporting data for this environment.'
-                    : 'Reporting data is currently unavailable.',
+                match ($status) {
+                    'disabled' => 'No reporting data for this environment.',
+                    'loading' => $this->reportRefreshAttempts < 5
+                        ? 'Loading report'
+                        : 'Report unavailable. Change the range to retry.',
+                    default => 'Reporting data is currently unavailable.',
+                },
             );
         }
 
@@ -357,6 +402,8 @@ final class Analytics extends Page
             'behavior' => $this->behaviorDetail($columns),
             'interactions' => $this->interactionDetail($columns),
             'artwork' => $this->artworkDetail($columns),
+            'exposure' => $this->artworkExposureDetail($columns),
+            'content_interactions' => $this->contentInteractionDetail($columns),
             'technology' => $this->technologyDetail($columns),
             default => $this->contentDetail($columns),
         };
@@ -366,14 +413,51 @@ final class Analytics extends Page
     private function detailColumns(string $report): array
     {
         return match ($report) {
+            'traffic' => ['Request type', 'Recorded since', 'Share', 'Requests'],
             'geography' => ['Country', 'Visits', 'Share', 'Rank', 'Tracked actions'],
-            'acquisition' => ['Type', 'Source', 'Visits', 'Unique visitors', 'Tracked actions'],
-            'behavior' => ['Dimension', 'Behavior', 'Visits', 'Unique visitors', 'Share'],
-            'interactions' => ['Event', 'Events', 'Visits', 'Unique visitors'],
+            'acquisition' => ['Type', 'Source', 'Visits', 'Estimated visitors', 'Tracked actions'],
+            'behavior' => ['Dimension', 'Behavior', 'Visits', 'Estimated visitors', 'Share'],
+            'interactions' => ['Event', 'Events', 'Visits', 'Estimated visitors'],
             'artwork' => ['Artwork', 'Gallery', 'Detail views', 'Opens', 'Zooms', 'Active time', 'Average active'],
-            'technology' => ['Type', 'Item', 'Visits', 'Unique visitors', 'Bounce rate'],
+            'exposure' => ['Artwork', 'Gallery', 'Impressions', 'Visible time', 'Average interval', 'Viewer time'],
+            'content_interactions' => ['Content', 'Event', 'Events', 'Visits'],
+            'technology' => ['Type', 'Item', 'Visits', 'Estimated visitors', 'Bounce rate'],
             default => ['Content', 'Views', 'Visits', 'Bounce rate', 'Average time'],
         };
+    }
+
+    /**
+     * @param  list<string>  $columns
+     * @return array{columns:list<string>,rows:list<list<string>>,state:string,message:string|null,partial:string|null}
+     */
+    private function trafficDetail(array $columns): array
+    {
+        $firstRecorded = $this->trafficClasses['first_recorded'] ?? null;
+        if ($firstRecorded === null) {
+            return $this->unavailableDetail($columns, 'No classified requests recorded in this period.');
+        }
+
+        $classes = [
+            'visitor_candidate' => 'Visitor candidates',
+            'bot' => 'Recognized bots',
+            'excluded' => 'Excluded browser requests',
+        ];
+        $total = array_sum(array_map(
+            fn (string $kind): int => (int) ($this->trafficClasses[$kind] ?? 0),
+            array_keys($classes),
+        ));
+        $rows = [];
+        foreach ($classes as $kind => $label) {
+            $count = (int) ($this->trafficClasses[$kind] ?? 0);
+            $rows[] = [
+                __($label),
+                (string) $firstRecorded,
+                $total > 0 ? RegionalFormats::adminNumber($count / $total * 100, 1).'%' : '—',
+                $this->formatNullableInteger($count),
+            ];
+        }
+
+        return $this->availableDetail($columns, $rows, partial: 'Request counts by UTC calendar day.');
     }
 
     /**
@@ -505,8 +589,8 @@ final class Analytics extends Page
         return $this->availableDetail(
             $columns,
             $rows,
-            'No acquisition activity in this period.',
-            $unavailableGroups > 0 ? 'Some acquisition reports are unavailable.' : null,
+            'Referrers are not collected in server logs.',
+            $unavailableGroups > 0 ? 'Some reports are unavailable. Server logs omit referrers.' : 'Historical referral data only; server logs omit referrers.',
         );
     }
 
@@ -591,7 +675,7 @@ final class Analytics extends Page
             $columns,
             $rows,
             'No behavior distribution in this period.',
-            $unavailableGroups > 0 ? 'Some behavior reports are unavailable.' : null,
+            $unavailableGroups > 0 ? 'Some reports are unavailable. Visitor recognition is estimated.' : 'Visitor recognition is estimated from server logs.',
         );
     }
 
@@ -603,7 +687,7 @@ final class Analytics extends Page
     {
         $availability = AnalyticsReportAvailability::fromReport($this->matomo);
         if (! $availability->isAvailable('events')) {
-            return $this->unavailableDetail($columns, 'Interaction event report is unavailable.');
+            return $this->unavailableDetail($columns, $this->eventReportMessage('Interaction event report is unavailable.'));
         }
 
         $rows = [];
@@ -620,18 +704,60 @@ final class Analytics extends Page
             ];
         }
 
-        return $this->availableDetail($columns, $rows, 'No tracked interactions in this period.');
+        return $this->availableDetail($columns, $rows, $this->eventReportMessage('No tracked interactions in this period.'));
     }
 
     /**
      * @param  list<string>  $columns
      * @return array{columns:list<string>,rows:list<list<string>>,state:string,message:string|null,partial:string|null}
      */
+    private function artworkExposureDetail(array $columns): array
+    {
+        if (! AnalyticsReportAvailability::fromReport($this->matomo)->isAvailable('artwork_events')) {
+            return $this->unavailableDetail($columns, $this->eventReportMessage('Artwork exposure report is unavailable.'));
+        }
+
+        $rows = [];
+        foreach ($this->artworkAttention as $row) {
+            $rows[] = [
+                (string) ($row['title'] ?? 'Untitled'),
+                (string) ($row['category'] ?? 'No Gallery'),
+                $this->formatNullableInteger($row['impressions'] ?? null),
+                (string) ($row['visible_label'] ?? '—'),
+                (string) ($row['average_visible_label'] ?? '—'),
+                (string) ($row['attention_label'] ?? '—'),
+            ];
+        }
+
+        return $this->availableDetail($columns, $rows, $this->eventReportMessage('No measured artwork exposure in this period.'));
+    }
+
+    /** @param list<string> $columns */
+    private function contentInteractionDetail(array $columns): array
+    {
+        if (! AnalyticsReportAvailability::fromReport($this->matomo)->isAvailable('content_events')) {
+            return $this->unavailableDetail($columns, $this->eventReportMessage('Named content interaction report is unavailable.'));
+        }
+
+        $rows = [];
+        foreach (app(ArtistReportingService::class)->contentInteractions($this->matomo) as $row) {
+            $rows[] = [
+                $row['title'],
+                $this->humanizeLabel($row['action']),
+                $this->formatNullableInteger($row['nb_events'] ?? null),
+                $this->formatNullableInteger($row['nb_visits'] ?? null),
+            ];
+        }
+
+        return $this->availableDetail($columns, $rows, $this->eventReportMessage('No measured gallery, exhibition or blog interactions in this period.'));
+    }
+
+    /** @param list<string> $columns */
     private function artworkDetail(array $columns): array
     {
         $availability = AnalyticsReportAvailability::fromReport($this->matomo);
         if (! $availability->isAvailable('artwork_events')) {
-            return $this->unavailableDetail($columns, 'Per-artwork interaction report is unavailable.');
+            return $this->unavailableDetail($columns, $this->eventReportMessage('Per-artwork interaction report is unavailable.'));
         }
 
         $rows = [];
@@ -650,7 +776,7 @@ final class Analytics extends Page
         return $this->availableDetail(
             $columns,
             $rows,
-            'No stable per-artwork interaction data is available for this period yet.',
+            $this->eventReportMessage('No stable per-artwork interaction data is available for this period yet.'),
         );
     }
 
@@ -721,6 +847,11 @@ final class Analytics extends Page
         ];
     }
 
+    private function eventReportMessage(string $message): string
+    {
+        return $this->eventCollectionEnabled ? $message : 'Browser interaction collection is disabled.';
+    }
+
     /**
      * @param  list<string>  $columns
      * @return array{columns:list<string>,rows:list<list<string>>,state:string,message:string,partial:null}
@@ -743,7 +874,7 @@ final class Analytics extends Page
     {
         $definitions = [
             'nb_visits' => 'Visits',
-            'nb_uniq_visitors' => 'Unique visitors',
+            'nb_uniq_visitors' => 'Estimated visitors',
             'nb_actions' => 'Tracked actions',
             'nb_actions_per_visit' => 'Actions / visit',
             'avg_time_on_site' => 'Average visit',
@@ -762,7 +893,11 @@ final class Analytics extends Page
                     'key' => $key,
                     'label' => $label,
                     'value' => '—',
-                    'comparison' => 'Not measured',
+                    'comparison' => match ($status) {
+                        'loading' => $this->reportRefreshAttempts < 5 ? 'Loading report' : 'Report unavailable',
+                        'disabled' => 'Reporting disabled',
+                        default => 'Report unavailable',
+                    },
                     'delta' => null,
                 ];
 
@@ -798,205 +933,6 @@ final class Analytics extends Page
         }
 
         return $kpis;
-    }
-
-    /** @param array<int, array<string, mixed>> $series
-     * @return array<string, mixed>
-     */
-    private function buildTrendChart(array $series): array
-    {
-        if ($series === []) {
-            return [];
-        }
-
-        $width = 1000.0;
-        $height = 260.0;
-        $padding = 22.0;
-        $max = max(1.0, ...array_map(
-            static fn (array $point): float => max((float) ($point['visits'] ?? 0), (float) ($point['actions'] ?? 0)),
-            $series,
-        ));
-        $count = count($series);
-
-        $visits = [];
-        $actions = [];
-        foreach ($series as $index => $point) {
-            $x = $count === 1
-                ? $width / 2
-                : $padding + (($width - 2 * $padding) * ($index / ($count - 1)));
-            $visitsY = $height - $padding - (($height - 2 * $padding) * (((float) ($point['visits'] ?? 0)) / $max));
-            $actionsY = $height - $padding - (($height - 2 * $padding) * (((float) ($point['actions'] ?? 0)) / $max));
-            $visits[] = round($x, 2).','.round($visitsY, 2);
-            $actions[] = round($x, 2).','.round($actionsY, 2);
-        }
-
-        return [
-            'visits_points' => implode(' ', $visits),
-            'actions_points' => implode(' ', $actions),
-            'max' => $max,
-            'start' => (string) ($series[0]['date'] ?? ''),
-            'end' => (string) ($series[$count - 1]['date'] ?? ''),
-            'points' => $count,
-        ];
-    }
-
-    /** @param array<int, array<string, mixed>> $events
-     * @param  array<int, array<string, mixed>>  $artworkAttention
-     * @return array<string, int|float|string>
-     */
-    private function buildInteractionSignals(
-        array $events,
-        array $artworkAttention,
-        bool $eventsAvailable = true,
-        bool $artworkEventsAvailable = true,
-    ): array {
-        /** @var array<string, int|null> $counts */
-        $counts = [];
-        foreach ($events as $event) {
-            $label = is_string($event['label'] ?? null) ? trim($event['label']) : '';
-            if ($label === '') {
-                continue;
-            }
-
-            $rawCount = $event['nb_events'] ?? null;
-            $counts[$label] = is_numeric($rawCount) ? (int) round((float) $rawCount) : null;
-        }
-
-        $eventSignal = static function (string $label) use ($counts, $eventsAvailable): int|string {
-            if (! $eventsAvailable) {
-                return '—';
-            }
-            if (array_key_exists($label, $counts) && $counts[$label] === null) {
-                return '—';
-            }
-
-            return $counts[$label] ?? 0;
-        };
-        $combinedEventSignal = static function (array $labels) use ($eventSignal): int|string {
-            $total = 0;
-            foreach ($labels as $label) {
-                $value = $eventSignal($label);
-                if (! is_int($value)) {
-                    return '—';
-                }
-                $total += $value;
-            }
-
-            return $total;
-        };
-
-        $detailViews = array_sum(array_map(static fn (array $row): int => (int) ($row['detail_views'] ?? 0), $artworkAttention));
-        $attentionEvents = array_sum(array_map(static fn (array $row): int => (int) ($row['attention_events'] ?? 0), $artworkAttention));
-
-        return [
-            'Artwork detail views' => $artworkEventsAvailable ? $detailViews : '—',
-            'Artwork opens' => $eventSignal('artwork_open'),
-            'Artwork zooms' => $eventSignal('artwork_zoom_used'),
-            'Active artwork views' => $artworkEventsAvailable ? $attentionEvents : '—',
-            'Next / previous' => $combinedEventSignal(['artwork_next', 'artwork_previous']),
-            'Exhibition views' => $eventSignal('exhibition_view'),
-            'Exhibition outbound' => $combinedEventSignal(['exhibition_external_click', 'exhibition_directions_click']),
-            'Blog reads' => $eventSignal('blog_view'),
-            'Contact messages' => $eventSignal('contact_submit_success'),
-            'Email / Instagram clicks' => $combinedEventSignal(['email_click', 'instagram_click']),
-        ];
-    }
-
-    /** @param array<string, mixed> $report
-     * @return array<int, array{label:string,value:string,detail:string}>
-     */
-    private function buildAudienceHighlights(array $report): array
-    {
-        if (! in_array($report['status'] ?? null, ['available', 'stale'], true)) {
-            return [];
-        }
-
-        $availability = AnalyticsReportAvailability::fromReport($report);
-        $rawVisits = $report['metrics']['nb_visits'] ?? null;
-        $rawReturning = $report['returning']['nb_visits_returning'] ?? null;
-        $visits = is_numeric($rawVisits) ? (int) round((float) $rawVisits) : null;
-        $returning = is_numeric($rawReturning) ? (int) round((float) $rawReturning) : null;
-
-        if ($visits === 0 && $returning === null) {
-            $returning = 0;
-        }
-
-        $visitorSplit = $visits !== null && $returning !== null
-            ? [
-                'value' => RegionalFormats::adminNumber(max(0, $visits - $returning)).' / '.RegionalFormats::adminNumber($returning),
-                'detail' => 'visits in selected period',
-            ]
-            : [
-                'value' => '—',
-                'detail' => 'Returning-visitor split unavailable',
-            ];
-
-        $sourceAvailable = $availability->isAvailable('referrers');
-        $countryAvailable = $availability->isAvailable('countries');
-        $contentAvailable = $availability->isAvailable('content');
-        $aiAvailable = $availability->isAvailable('ai_assistants');
-
-        $topSource = $sourceAvailable ? $this->topRow($report['referrers'] ?? []) : null;
-        $topCountry = $countryAvailable ? $this->topRow($report['countries'] ?? []) : null;
-        $topContent = $contentAvailable ? $this->topRow($report['content'] ?? [], 'nb_hits') : null;
-        $topAi = $aiAvailable ? $this->topRow($report['ai_assistants'] ?? []) : null;
-
-        return [
-            [
-                'label' => 'New / returning',
-                'value' => $visitorSplit['value'],
-                'detail' => $visitorSplit['detail'],
-            ],
-            [
-                'label' => 'Leading source',
-                'value' => $sourceAvailable ? ($topSource['label'] ?? 'No data') : '—',
-                'detail' => ! $sourceAvailable
-                    ? 'Referrer report unavailable'
-                    : (isset($topSource['nb_visits']) ? RegionalFormats::adminNumber((int) $topSource['nb_visits']).' visits' : 'No referrer data'),
-            ],
-            [
-                'label' => 'Leading country',
-                'value' => $countryAvailable ? ($topCountry['label'] ?? 'No data') : '—',
-                'detail' => ! $countryAvailable
-                    ? 'Country report unavailable'
-                    : (isset($topCountry['nb_visits']) ? RegionalFormats::adminNumber((int) $topCountry['nb_visits']).' visits' : 'No geography data'),
-            ],
-            [
-                'label' => 'Most viewed content',
-                'value' => $contentAvailable ? ($topContent['label'] ?? 'No data') : '—',
-                'detail' => ! $contentAvailable
-                    ? 'Content report unavailable'
-                    : (isset($topContent['nb_hits']) ? RegionalFormats::adminNumber((int) $topContent['nb_hits']).' views/actions' : 'No content data'),
-            ],
-            [
-                'label' => 'AI referrals',
-                'value' => $aiAvailable ? ($topAi['label'] ?? 'None detected') : '—',
-                'detail' => ! $aiAvailable
-                    ? 'AI-assistant report unavailable'
-                    : (isset($topAi['nb_visits']) ? RegionalFormats::adminNumber((int) $topAi['nb_visits']).' visits' : 'No AI-assistant referrals in range'),
-            ],
-        ];
-    }
-
-    /** @param array<int, array<string, mixed>> $rows
-     * @return array<string, mixed>|null
-     */
-    private function topRow(array $rows, string $metric = 'nb_visits'): ?array
-    {
-        $rankedRows = array_values(array_filter(
-            $rows,
-            static fn (array $row): bool => is_string($row['label'] ?? null)
-                && trim($row['label']) !== ''
-                && is_numeric($row[$metric] ?? null),
-        ));
-
-        if ($rankedRows === []) {
-            return null;
-        }
-
-        usort($rankedRows, static fn (array $a, array $b): int => ((float) $b[$metric]) <=> ((float) $a[$metric]));
-
-        return $rankedRows[0];
     }
 
     private function formatMetric(string $key, float $value): string

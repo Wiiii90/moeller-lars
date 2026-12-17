@@ -3,12 +3,17 @@
 Technical release notes are maintained in `resources/release-notes/versions/`
 and displayed in the Dashboard. This index does not duplicate their content.
 
-## Current milestone candidate
+## Current maintenance candidate
 
-- [v0.4.0 — Publication and editorial workspace](resources/release-notes/versions/v0.4.0.md) — candidate prepared **2026-12-02**
-- [Artist-facing announcement](resources/release-notes/announcements/v0-4-0.md)
+- [v0.4.1 — Website controls and editorial improvements](resources/release-notes/versions/v0.4.1.md) — candidate prepared **2026-12-16**
+- [Artist-facing announcement](resources/release-notes/announcements/v0-4-1.md)
 
-The candidate preparation date is distinct from the actual publication, tag or Production deployment date. Integrated qualification remains pending.
+The notes cover the changes from the released v0.4.0 source to the hotfix candidate. Candidate preparation does not establish a release tag, production deployment or final qualification.
+
+## Previous milestone
+
+- [v0.4.0 — Publication and editorial workspace](resources/release-notes/versions/v0.4.0.md) — original candidate prepared **2026-12-02**
+- [v0.4.0 artist-facing announcement](resources/release-notes/announcements/v0-4-0.md)
 
 ## Historical pre-release milestones
 

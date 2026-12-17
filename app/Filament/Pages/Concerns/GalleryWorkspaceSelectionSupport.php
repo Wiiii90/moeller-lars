@@ -41,7 +41,7 @@ trait GalleryWorkspaceSelectionSupport
     private function selectedArtworks(): EloquentCollection
     {
         $ids = array_keys($this->selectedArtworkIdSet());
-        $visibleIds = array_column($this->artworks, 'id');
+        $visibleIds = array_column($this->visibleArtworks(), 'id');
         if (array_diff($ids, $visibleIds) !== []) {
             throw ValidationException::withMessages([
                 'artworks' => 'The selection includes hidden artworks. Review the current results and select again.',
@@ -102,8 +102,8 @@ trait GalleryWorkspaceSelectionSupport
 
     private function clearSelection(): void
     {
+        // Bulk mutations reconcile once with the refreshed dataset.
         $this->selectedArtworkIds = [];
-        $this->onGalleryStageSelectionChanged();
     }
 
     private function loadGallery(int $galleryId): void
@@ -115,10 +115,12 @@ trait GalleryWorkspaceSelectionSupport
 
         $this->galleryContext = [
             'id' => (int) $gallery->getKey(),
+            'section_id' => (int) $section->getKey(),
             'name' => (string) $gallery->getAttribute('name'),
             'slug' => (string) $gallery->getAttribute('slug'),
             'state' => (string) $section->getAttribute('state'),
             'sort_mode' => GalleryPresentation::sortMode($gallery),
+            'artwork_pages_enabled' => GalleryPresentation::artworkPagesEnabled($gallery),
             'show_artwork_information' => GalleryPresentation::showArtworkInformation($gallery),
             'caption_layout' => GalleryPresentation::captionLayout($gallery),
             'path' => app(SiteNodeRoute::class)->path($section) ?? '/',

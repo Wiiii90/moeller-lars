@@ -84,19 +84,17 @@ Durable local interface:
 - internal application port: `8080`;
 - preview build target: `local-preview` in the root `Dockerfile`;
 - Windows helper: `scripts/local-preview.ps1`;
-- active maintenance invocation from any PowerShell location: `& 'P:\moeller-lars\scripts\local-preview-hotfix.ps1'`;
+- canonical copy/paste invocation from any PowerShell location: `& 'P:\moeller-lars\scripts\local-preview.ps1'`;
 - private media mount destination: `/var/www/html/storage/app/private`.
 
-Temporary v0.4.1 browser cycle:
+Normal browser cycle:
 
-1. Run `& 'P:\moeller-lars\scripts\local-preview-hotfix.ps1'`. The wrapper selects `hotfix/v0.4.1`; the shared build helper refuses Dev starts before switching branches or touching Docker.
-2. The helper fast-forwards the maintenance branch itself; no preceding manual pull is needed for routine runs.
-3. It checks that released migration files are unchanged, permits new forward migrations, and builds the preview image once. It then verifies the existing local PostgreSQL migration ledger against that branch before starting the new application. Unknown applied migrations fail closed.
-4. It stops the old local media-rights worker before the replacement preview runs migrations, then starts the already-built preview and its existing worker. No database or media reset is permitted; no second build is triggered.
+1. fast-forward local `dev` to the intended head;
+2. run the canonical helper with `& 'P:\moeller-lars\scripts\local-preview.ps1'`;
+3. the helper fast-forwards `dev`, checks that released migration files are unchanged, verifies the existing local PostgreSQL migration ledger, and builds the `preview` service exactly once;
+4. after stopping the old media-rights worker, it starts the already-built image with `docker compose up -d --no-build --wait preview`, so container startup cannot trigger a second build;
 5. after the container is healthy, the helper reloads the existing local `storage/app/analytics-demo.php` fixture into the preview cache; this is a post-start data step, not another image build;
 6. review the exact built candidate in the browser.
-
-The same database volume and private-media mount are reserved for Hotfix until the accepted source and schema have been reconciled into Dev and the owner explicitly lifts the temporary lock. In a future cycle, separate persistent preview database and writable media ownership by workstream, while retaining one canonical build helper. Do not copy or reset existing data merely to bypass this lock.
 
 Do not rebuild a separate runtime image before the preview build. Docker/BuildKit reuses unchanged PHP, Composer and Node layers from the single graph. The local analytics fixture is deliberately loaded after startup so browser preview data remains available without coupling that data preparation to Docker image construction.
 

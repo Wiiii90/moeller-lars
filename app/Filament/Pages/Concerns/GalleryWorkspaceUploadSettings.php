@@ -4,16 +4,18 @@ namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotifier;
-use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\ArtworkCategory;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -29,44 +31,23 @@ trait GalleryWorkspaceUploadSettings
 {
     public function gallerySettingsAction(): Action
     {
+        $convenience = new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::GALLERY);
         $action = Action::make('gallerySettings')
             ->label('Settings')
             ->fillForm(fn (): array => [
                 ...$this->gallerySettingsValues(
                     ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']),
                 ),
-                'gallery_delete_without_confirmation' => app(GalleryDeletionPreferences::class)->enabled(),
-                'gallery_auto_publish' => app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::GALLERY),
+                ...$convenience->fill(),
             ])
             ->schema([
                 $this->gallerySettingsFields(false),
                 // Personal workflow preferences are dialog-only. The Stage
                 // schema stays limited to Gallery presentation controls.
-                AdminPanelControl::settings('Convenience Settings', [
-                    AdminControl::checkbox('gallery_delete_without_confirmation')
-                        ->label(AdminHelp::label(
-                            'Delete without confirmation',
-                            'Gallery deletion convenience',
-                            'Skips the dialog when deleting one Artwork. The original Storage file is kept. Bulk deletion and file removal still require review.',
-                        ))
-                        ->live()
-                        ->afterStateUpdated(static function (mixed $state): void {
-                            app(GalleryDeletionPreferences::class)->update((bool) $state);
-                        }),
-                    AdminControl::checkbox('gallery_auto_publish')
-                        ->label(AdminHelp::label(
-                            'Auto-publish submitted Artworks',
-                            'Auto-publish on Submit',
-                            'When Submit is clicked, publish each Artwork that meets publication requirements. Unfinished Artworks remain drafts. Uploading files alone never publishes them.',
-                        ))
-                        ->live()
-                        ->afterStateUpdated(static function (mixed $state): void {
-                            app(AdminAutoPublishPreferences::class)->update(AdminAutoPublishPreferences::GALLERY, (bool) $state);
-                        }),
-                ]),
+                ...$convenience->schema(fn (array $data) => $convenience->save($data)),
             ])
             ->modalHeading('Gallery settings')
-            ->action(function (array $data): void {
+            ->action(function (array $data) use ($convenience): void {
                 /** @var ArtworkCategory $gallery */
                 $gallery = ArtworkCategory::query()->findOrFail((int) $this->galleryContext['id']);
                 $service = app(GalleryEditorialService::class);
@@ -74,6 +55,7 @@ trait GalleryWorkspaceUploadSettings
                 try {
                     $updated = $service->update($gallery, [
                         'name' => $data['name'],
+                        ...VideoPlaybackPolicy::input($data),
                         'edge_navigation_mode' => $this->galleryEdgeNavigationMode($data, GalleryPresentation::edgeMode($gallery)),
                         // Sort changes are exclusively committed through the
                         // confirmed Action, never the Edit modal's autosave.
@@ -99,21 +81,15 @@ trait GalleryWorkspaceUploadSettings
                     throw ValidationException::withMessages($errors);
                 }
 
-                $preferences = app(GalleryDeletionPreferences::class);
-                $preferenceChanged = $preferences->update((bool) (
-                    $data['gallery_delete_without_confirmation'] ?? $preferences->enabled()
-                ));
-                $autoPublish = app(AdminAutoPublishPreferences::class);
-                $autoPublishChanged = $autoPublish->update(
-                    AdminAutoPublishPreferences::GALLERY,
-                    (bool) ($data['gallery_auto_publish'] ?? $autoPublish->enabled(AdminAutoPublishPreferences::GALLERY)),
-                );
+                $preferenceChanged = $convenience->save($data);
 
-                $this->loadGallery((int) $gallery->getKey());
-                $this->loadMoveTargets();
-                $this->refreshWorkspaceAfterMutation();
-                $this->refreshGalleryStageSettings();
-                if ($changed || $preferenceChanged || $autoPublishChanged) {
+                if ($changed) {
+                    $this->loadGallery((int) $gallery->getKey());
+                    $this->loadMoveTargets();
+                    $this->refreshWorkspaceAfterMutation();
+                    $this->refreshGalleryStageSettings();
+                }
+                if ($changed || $preferenceChanged) {
                     app(AdminNotifier::class)->notification(
                         title: 'Gallery settings saved',
                         status: 'success',
@@ -195,6 +171,10 @@ trait GalleryWorkspaceUploadSettings
         $fields[] = Grid::make(['default' => 1])
             ->schema([$this->galleryInformationPanel($stage)]);
 
+        $fields[] = VideoPlaybackFields::settings(
+            $stage ? fn (string $field, bool $value) => $this->updateGalleryStageSetting($field, $value) : null,
+        );
+
         return Grid::make(['default' => 1, 'sm' => 2])->schema($fields);
     }
 
@@ -212,10 +192,9 @@ trait GalleryWorkspaceUploadSettings
         }
 
         return AdminPanelControl::make(
-            'Show Artwork Information', 'info_enabled', $fields,
+            'Show Artwork Details', 'info_enabled', $fields,
             $stage ? $update : null,
             collapsible: true,
-            dense: $stage,
         );
     }
 
@@ -245,7 +224,7 @@ trait GalleryWorkspaceUploadSettings
 
         return AdminPanelControl::make('Activate Modal Viewer', 'media_viewer_enabled', [
             AdminPanelControl::dependencyColumns($navigation, [$cyclic]),
-        ], $stage ? fn (mixed $state) => $this->updateGalleryStageSetting('media_viewer_enabled', $state) : null, collapsible: true, dense: $stage);
+        ], $stage ? fn (mixed $state) => $this->updateGalleryStageSetting('media_viewer_enabled', $state) : null, collapsible: true);
     }
 
     private function galleryDetailPagesPanel(bool $stage): Group
@@ -274,7 +253,7 @@ trait GalleryWorkspaceUploadSettings
 
         return AdminPanelControl::make('Activate Artwork Pages', 'artwork_pages_enabled', [
             AdminPanelControl::dependencyColumns($navigation, [$cyclic]),
-        ], $stage ? fn (mixed $state) => $this->updateGalleryStageSetting('artwork_pages_enabled', $state) : null, collapsible: true, dense: $stage);
+        ], $stage ? fn (mixed $state) => $this->updateGalleryStageSetting('artwork_pages_enabled', $state) : null, collapsible: true);
     }
 
     /** @param array<string,mixed> $data */
@@ -348,6 +327,7 @@ trait GalleryWorkspaceUploadSettings
     {
         return [
             'name' => (string) $gallery->getAttribute('name'),
+            ...VideoPlaybackPolicy::values($gallery),
             'edge_navigation_enabled' => GalleryPresentation::edgeMode($gallery) !== GalleryPresentation::EDGE_DISABLED,
             'edge_navigation_cyclic' => GalleryPresentation::edgeMode($gallery) === GalleryPresentation::EDGE_CYCLIC,
             'sort_mode' => GalleryPresentation::sortMode($gallery),
@@ -407,10 +387,10 @@ trait GalleryWorkspaceUploadSettings
                     return;
                 }
 
-                $this->loadGallery((int) $gallery->getKey());
-                $this->refreshWorkspaceAfterMutation();
-                $this->refreshGalleryStageSettings();
                 if ($changed) {
+                    $this->loadGallery((int) $gallery->getKey());
+                    $this->refreshWorkspaceAfterMutation();
+                    $this->refreshGalleryStageSettings();
                     app(AdminNotifier::class)->notification(
                         title: 'Gallery order updated',
                         status: 'success',
@@ -453,6 +433,7 @@ trait GalleryWorkspaceUploadSettings
     private function updateGalleryStageSettings(array $changes): void
     {
         $editable = [
+            ...VideoPlaybackPolicy::FIELDS,
             'add_placement',
             'media_viewer_enabled',
             'viewer_navigation_enabled',

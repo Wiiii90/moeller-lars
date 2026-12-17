@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Admin\AdminActivityNotificationContext;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
@@ -385,6 +386,7 @@ it('filters Exhibition timing using the exact same partial-date certainty as the
 });
 
 it('previews unsaved new Exhibition details without creating entries or directory records and submits only the current draft', function (): void {
+    app(AdminAutoPublishPreferences::class)->update('journal', true);
     PublicContentSetting::general()->update(['time_format' => '24']);
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Stage opening journal', 'stage-opening-journal', JournalTemplate::Exhibitions->value,

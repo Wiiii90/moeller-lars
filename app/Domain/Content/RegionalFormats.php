@@ -32,20 +32,24 @@ final class RegionalFormats
 
     public const DEFAULT_TIME_ZONE = 'UTC';
 
+    public const DEFAULT_PUBLIC_REGION = 'en-US';
+
+    public const DEFAULT_PUBLIC_TIME_FORMAT = '12';
+
     /** @return key-of<self::OPTIONS> */
     public static function publicRegion(): string
     {
-        return self::region(PublicContentSetting::general()->getAttribute('regional_format'));
+        return self::region(PublicContentSetting::general()->getAttribute('regional_format'), self::DEFAULT_PUBLIC_REGION);
     }
 
     public static function publicNumberRegion(): string
     {
-        return self::numberRegion(PublicContentSetting::general()->getAttribute('number_format'));
+        return self::numberRegion(PublicContentSetting::general()->getAttribute('number_format'), self::DEFAULT_PUBLIC_REGION);
     }
 
     public static function publicTimeFormat(): string
     {
-        return self::timeFormat(PublicContentSetting::general()->getAttribute('time_format'));
+        return self::timeFormat(PublicContentSetting::general()->getAttribute('time_format'), self::DEFAULT_PUBLIC_TIME_FORMAT);
     }
 
     public static function publicTimeZone(): string
@@ -156,26 +160,29 @@ final class RegionalFormats
         };
     }
 
-    /** @return key-of<self::OPTIONS> */
-    public static function region(mixed $value): string
+    /**
+     * @param  key-of<self::OPTIONS>  $fallback
+     * @return key-of<self::OPTIONS>
+     */
+    public static function region(mixed $value, string $fallback = self::DEFAULT): string
     {
         return is_string($value) && array_key_exists($value, self::OPTIONS)
             ? $value
-            : self::DEFAULT;
+            : $fallback;
     }
 
-    public static function numberRegion(mixed $value): string
+    public static function numberRegion(mixed $value, string $fallback = self::DEFAULT): string
     {
         return is_string($value) && array_key_exists($value, self::NUMBER_OPTIONS)
             ? $value
-            : self::DEFAULT;
+            : $fallback;
     }
 
-    public static function timeFormat(mixed $value): string
+    public static function timeFormat(mixed $value, string $fallback = self::DEFAULT_TIME_FORMAT): string
     {
         return is_string($value) && array_key_exists($value, self::TIME_OPTIONS)
             ? $value
-            : self::DEFAULT_TIME_FORMAT;
+            : $fallback;
     }
 
     public static function timeZone(mixed $value): string
@@ -205,6 +212,65 @@ final class RegionalFormats
         }
 
         return $options;
+    }
+
+    /**
+     * The initial picker shows one representative for each known offset
+     * schedule over the next ten calendar years. This is a presentation
+     * reduction only: exact IANA identifiers remain valid and searchable.
+     *
+     * @return array<string,string>
+     */
+    public static function suggestedTimeZoneOptions(mixed $selected = null): array
+    {
+        $all = self::timeZoneOptions();
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $start = $now->setDate((int) $now->format('Y'), 1, 1)->setTime(0, 0);
+        $end = $start->modify('+10 years');
+        $preferred = [
+            'UTC', 'Europe/Berlin', 'Europe/London', 'America/New_York',
+            'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix',
+            'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Kolkata', 'Australia/Sydney',
+        ];
+
+        $seen = [];
+        $options = [];
+        foreach (array_unique([...$preferred, ...array_keys($all)]) as $zone) {
+            if (! isset($all[$zone])) {
+                continue;
+            }
+
+            $transitions = (new DateTimeZone($zone))->getTransitions($start->getTimestamp(), $end->getTimestamp());
+            $schedule = [];
+            $lastOffset = null;
+            foreach ($transitions ?: [] as $transition) {
+                if ($transition['offset'] !== $lastOffset) {
+                    $schedule[] = [$transition['ts'], $transition['offset']];
+                    $lastOffset = $transition['offset'];
+                }
+            }
+            $signature = json_encode($schedule, JSON_THROW_ON_ERROR);
+            if (! isset($seen[$signature])) {
+                $seen[$signature] = true;
+                $options[$zone] = $all[$zone];
+            }
+        }
+
+        // Do not change or hide a precisely selected location merely because
+        // another city currently follows the same rules.
+        if (is_string($selected) && isset($all[$selected])) {
+            $options[$selected] = $all[$selected];
+        }
+
+        return $options;
+    }
+
+    /** @return array<string,string> */
+    public static function searchTimeZoneOptions(string $search): array
+    {
+        $search = str_replace('_', ' ', trim($search));
+
+        return array_filter(self::timeZoneOptions(), static fn (string $label): bool => stripos($label, $search) !== false);
     }
 
     private static function datePattern(string $region): string

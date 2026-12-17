@@ -1,7 +1,6 @@
 /* Content semantics only. Public shell/layout geometry lives in public-presentation.css. */
 
 .exhibitions-page,
-.public-contact-details,
 .contact-section,
 .legal-disclaimer {
     min-width: 0;
@@ -9,58 +8,10 @@
 
 .rich-text {
     color: inherit;
-    line-height: 1.5;
-}
-
-.rich-text p {
-    margin: .35rem 0;
-}
-
-.rich-text p:first-child {
-    margin-top: 0;
-}
-
-.rich-text p:last-child {
-    margin-bottom: 0;
-}
-
-.rich-text ul,
-.rich-text ol {
-    margin: .45rem 0;
-    padding-left: 1.25rem;
-}
-
-.rich-text h1,
-.rich-text h2,
-.rich-text h3,
-.rich-text h4,
-.rich-text h5,
-.rich-text h6 {
-    margin: .9rem 0 .35rem;
-    color: inherit;
-    font-weight: 600;
-    line-height: 1.3;
-}
-
-.rich-text h1,
-.rich-text h2 {
-    font-size: 1.05rem;
-}
-
-.rich-text h3,
-.rich-text h4 {
-    font-size: .95rem;
-}
-
-.rich-text h5,
-.rich-text h6 {
-    font-size: .85rem;
 }
 
 .rich-text blockquote {
-    margin: .65rem 0;
-    padding-left: .85rem;
-    border-left: 2px solid var(--public-divider);
+    border-left-color: var(--public-divider);
     color: var(--public-muted);
 }
 
@@ -84,22 +35,19 @@
 
 /* Paragraph alignment from the same Tiptap document controls image
    positioning; it must not require a separate public layout mode. */
-.rich-text [style*="text-align: center"] img,
-.rich-text [style*="text-align:center"] img {
+.rich-text [data-artist-text-align="center"] > img {
     margin-inline: auto;
 }
 
-.rich-text [style*="text-align: right"] img,
-.rich-text [style*="text-align:right"] img {
-    margin-left: auto;
-    margin-right: 0;
+.rich-text [data-artist-text-align="right"] > img,
+.rich-text [data-artist-text-align="end"] > img {
+    margin-inline: auto 0;
 }
 
 .rich-text a,
 .blog-entry a,
 .blog-post a,
 .contact-section a,
-.public-contact-details a,
 .legal-disclaimer a {
     color: #555;
     text-decoration: underline;
@@ -113,19 +61,15 @@
 .blog-post a:focus-visible,
 .contact-section a:hover,
 .contact-section a:focus-visible,
-.public-contact-details a:hover,
-.public-contact-details a:focus-visible,
 .legal-disclaimer a:hover,
 .legal-disclaimer a:focus-visible {
     color: #111;
 }
 
-.public-contact-details p,
 .legal-disclaimer p {
     margin: .3rem 0;
 }
 
-.public-contact-details h2,
 .legal-disclaimer h2 {
     margin: 0 0 .55rem;
     color: #555;
@@ -182,6 +126,84 @@
     margin: 0;
 }
 
+.public-contact-feedback[open] {
+    position: fixed;
+    inset: auto max(var(--public-gutter), env(safe-area-inset-right)) max(var(--public-gutter), env(safe-area-inset-bottom)) auto;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .5rem;
+    box-sizing: border-box;
+    width: 17.5rem;
+    max-width: calc(100% - max(var(--public-gutter), env(safe-area-inset-left)) - max(var(--public-gutter), env(safe-area-inset-right)));
+    margin: 0;
+    padding: .75rem .45rem .75rem .9rem;
+    border: 1px solid var(--public-divider);
+    border-radius: .35rem;
+    background: #fff;
+    color: var(--public-index-ink);
+    box-shadow: 0 .25rem .9rem rgba(0, 0, 0, .11);
+}
+
+.public-contact-feedback__copy {
+    min-width: 0;
+}
+
+.public-contact-feedback__label {
+    display: block;
+    margin-bottom: .2rem;
+    color: var(--public-active);
+    font-family: var(--public-typeface);
+    font-size: .62rem;
+    font-weight: 500;
+    letter-spacing: .085em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.public-contact-feedback p {
+    margin: 0;
+    font-family: var(--public-index-typeface);
+    font-size: .94rem;
+    font-weight: 400;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.public-contact-feedback form {
+    margin: 0;
+}
+
+.public-contact-feedback button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: .25rem;
+    background: transparent;
+    color: var(--public-active);
+    cursor: pointer;
+}
+
+.public-contact-feedback button .public-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.public-contact-feedback button:hover,
+.public-contact-feedback button:focus-visible {
+    color: #111;
+    background: #f3f1ed;
+}
+
+.public-contact-feedback button:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -2px;
+}
+
 .contact-message {
     width: 100%;
     margin: 0 0 .75rem;
@@ -190,6 +212,258 @@
     background: transparent;
     color: #555;
     line-height: 1.4;
+}
+
+/* Shared editorial heading, with the embedding context owning alignment
+ * and dividers independently. */
+.custom-page__contact .category-heading,
+.custom-page__legal > h2 {
+    color: var(--public-index-ink);
+    font: 400 1rem / 1.35 var(--public-index-typeface);
+    margin: 0 0 .45rem;
+}
+
+/* Native fragments and scrollIntoView keep Legal headings below the same
+ * sticky navigation used throughout the public layout. */
+:is([data-legal-section], details.custom-page__legal-section[id]) {
+    scroll-margin-block-start: calc(var(--public-sticky-header-size, 6rem) + var(--legal-language-bar-height, 0px) + .75rem);
+}
+
+/* Legacy embedded Legal disclosures stay in normal document flow until
+ * their Custom Page blocks are removed. */
+.custom-page__legal-section {
+    min-width: 0;
+}
+
+.custom-page__legal-text {
+    overflow-wrap: anywhere;
+}
+
+.custom-page__legal-sections .rich-text > :first-child {
+    margin-block-start: 0;
+}
+
+.custom-page__legal-section > summary {
+    display: flex;
+    align-items: center;
+    gap: .4em;
+    padding: 0;
+    list-style: none;
+    cursor: pointer;
+    color: var(--public-ink);
+    font: 400 .875rem / 1.45 var(--public-typeface);
+}
+
+.custom-page__legal-section > summary::-webkit-details-marker {
+    display: none;
+}
+
+.custom-page__legal-section > summary::after {
+    content: "";
+    flex: none;
+    inline-size: .38em;
+    block-size: .46em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.custom-page__legal-section > summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.custom-page__legal-section[open] > summary {
+    color: #535b56;
+}
+
+.custom-page__legal-section[open] > summary::after {
+    transform: rotate(90deg);
+}
+
+.custom-page__legal-section + .custom-page__legal-section {
+    margin-block-start: .5rem;
+}
+
+.custom-page__legal-sections .custom-page__legal-text {
+    padding: .25rem 0 0;
+    font-size: .8rem;
+    line-height: 1.5;
+}
+
+/* One compact composer in both the Footer and embedded Contact. */
+.contact-form--composer {
+    --contact-composer-paper: #fff;
+    display: grid;
+    font-family: var(--public-index-typeface);
+    width: 100%;
+    margin: 0;
+    container: contact-composer / inline-size;
+}
+
+.contact-form__surface {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-block-size: 0;
+}
+
+.contact-form--composer .contact-form__field {
+    min-width: 0;
+    margin: 0;
+    padding: .4rem .62rem .3rem;
+    background: var(--contact-composer-paper);
+}
+
+.contact-form--composer :is(.contact-form__field--name, .contact-form__field--email) {
+    padding-block-start: 0;
+}
+
+.contact-form--composer .contact-form__field--email {
+    border-inline-start: 1px solid var(--surface-hairline);
+}
+
+.contact-form--composer .contact-form__field--message {
+    display: flex;
+    flex-direction: column;
+    grid-column: 1 / -1;
+    border-block-start: 1px solid var(--surface-hairline);
+}
+
+.contact-form--composer label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.contact-form--composer :is(input, textarea) {
+    min-block-size: 1.55rem;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: .12rem 0;
+    appearance: none;
+    border: 0;
+    border-radius: 0;
+    font: inherit;
+    line-height: 1.4;
+    background: var(--contact-composer-paper);
+    color: #383633;
+    caret-color: #383633;
+    font-size: .875rem;
+}
+
+.contact-form--composer input {
+    line-height: 1.45;
+}
+
+.contact-form--composer :is(input, textarea)::placeholder {
+    color: #6d6963;
+    font-size: .875rem;
+    font-style: italic;
+    opacity: 1;
+}
+
+.contact-form--composer :is(input, textarea):focus::placeholder {
+    color: transparent;
+}
+
+.contact-form--composer :is(input, textarea):focus {
+    outline: none;
+}
+
+@media (forced-colors: none) {
+    /* The browser's autofill background outranks author backgrounds. Keep
+     * the same paper and text colors without disabling native autofill. */
+    .contact-form--composer .contact-form__surface input:is(:autofill, :-webkit-autofill) {
+        box-shadow: inset 0 0 0 1.5rem var(--contact-composer-paper);
+        -webkit-text-fill-color: #383633;
+    }
+}
+
+@media (pointer: coarse) {
+    /* Keep touch browsers from zooming the input on focus. The visible
+     * prompts retain the same small type as the desktop composer. */
+    .contact-form--composer :is(input, textarea) {
+        font-size: 1rem;
+    }
+}
+
+@media (forced-colors: active) {
+    .contact-form--composer :is(input, textarea):focus-visible {
+        outline: 1px solid currentColor;
+        outline-offset: -1px;
+    }
+}
+
+.contact-form--composer textarea {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    min-block-size: calc(3lh + .24rem);
+    block-size: calc(3lh + .24rem);
+    overflow: auto;
+    scrollbar-width: none;
+    resize: none;
+}
+
+.contact-form--composer textarea::-webkit-scrollbar {
+    display: none;
+}
+
+.contact-form__send {
+    display: grid;
+    place-items: center;
+    appearance: none;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 2rem;
+    grid-column: 1 / -1;
+    margin-block-start: .45rem;
+    padding: .35rem 0;
+    border: 1px solid #ccc;
+    border-radius: 0;
+    background: #fff;
+    background-clip: border-box;
+    color: #000;
+    text-align: center;
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .22s ease;
+}
+
+@media (hover: hover) {
+    .contact-form__send:enabled:hover {
+        border-color: #888;
+    }
+}
+
+.contact-form__send:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: -3px;
+}
+
+.contact-form__send:disabled {
+    opacity: .48;
+    cursor: default;
+}
+
+@container contact-composer (width < 8rem) {
+    .contact-form--composer .contact-form__field--email {
+        padding-block-start: .3rem;
+    }
+
+    .contact-form__surface {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .contact-form--composer .contact-form__field--email {
+        border-inline-start: 0;
+        border-block-start: 1px solid var(--surface-hairline);
+    }
 }
 
 .contact-form__error {
@@ -220,7 +494,7 @@
     max-width: min(100%, 34rem);
     margin-block: .75rem;
 }
-.rich-text__image img {
+.rich-text .rich-text__image img {
     display: block;
     max-width: 100%;
     height: auto;
@@ -247,10 +521,15 @@
 .rich-text__image--left { margin-inline: 0 auto; }
 .rich-text__image--center { margin-inline: auto; }
 .rich-text__image--right { margin-inline: auto 0; }
+.rich-text__image--sized { max-width: 100%; }
+.rich-text__image--sized.rich-text__image--inline { max-width: calc(100% - .5em); }
 .rich-text__image--float-left,
 .rich-text__image--float-right {
     max-width: min(45%, 22rem);
     margin-block: .2rem .8rem;
+}
+.rich-text__image--sized:is(.rich-text__image--float-left, .rich-text__image--float-right) {
+    max-width: 45%;
 }
 .rich-text__image--float-left {
     float: left;
@@ -289,12 +568,12 @@
 .rich-text td > p:last-child, .rich-text th > p:last-child { margin-bottom: 0; }
 .rich-text sub,
 .rich-text sup { line-height: 0; }
-.rich-text [style*="text-align: center"],
-.rich-text [style*="text-align:center"] { text-align: center; }
-.rich-text [style*="text-align: right"],
-.rich-text [style*="text-align:right"] { text-align: right; }
-.rich-text [style*="text-align: justify"],
-.rich-text [style*="text-align:justify"] { text-align: justify; }
+.rich-text [data-artist-text-align="start"] { text-align: start; }
+.rich-text [data-artist-text-align="left"] { text-align: left; }
+.rich-text [data-artist-text-align="center"] { text-align: center; }
+.rich-text [data-artist-text-align="end"] { text-align: end; }
+.rich-text [data-artist-text-align="right"] { text-align: right; }
+.rich-text [data-artist-text-align="justify"] { text-align: justify; }
 
 @media (max-width: 38rem) {
     .rich-text__image--float-left,
@@ -302,6 +581,9 @@
         float: none;
         max-width: min(100%, 34rem);
         margin-inline: auto;
+    }
+    .rich-text__image--sized:is(.rich-text__image--float-left, .rich-text__image--float-right) {
+        max-width: 100%;
     }
     .rich-text table { display: block; max-width: 100%; overflow-x: auto; }
 }

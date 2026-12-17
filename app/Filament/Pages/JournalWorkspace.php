@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Analytics\ArtistReportingService;
@@ -9,6 +10,7 @@ use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\ExhibitionChronology;
 use App\Domain\Content\ExhibitionDate;
 use App\Domain\Content\ExhibitionEditorialService;
+use App\Domain\Content\JournalEntryMediaService;
 use App\Domain\Content\JournalEntryOrderService;
 use App\Domain\Content\JournalSettingsService;
 use App\Domain\Content\JournalTemplate;
@@ -26,6 +28,8 @@ use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\JournalEntryEditorSchema;
 use App\Filament\Support\JournalEntryEditorState;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\JournalEntryMedia;
@@ -34,11 +38,8 @@ use App\Models\MediaVariant;
 use App\Models\SiteSection;
 use App\Models\User;
 use App\Routing\SiteNodeRoute;
-use Carbon\CarbonInterface;
-use DateTimeInterface;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
@@ -124,10 +125,8 @@ final class JournalWorkspace extends Page
 
     public array $selectedExhibitionIds = [];
 
-    /** The shared Journal Stage follows the most recently selected visible entry. */
+    /** Explicit editor focus may navigate the preview; ordinary mutations refresh in place. */
     public bool $journalPreviewAutoFocus = true;
-
-    public ?int $journalPreviewFocusedEntryId = null;
 
     public int $page = 1;
 
@@ -166,7 +165,7 @@ final class JournalWorkspace extends Page
     public function updatedStatusFilter(): void
     {
         $allowed = $this->journalTemplate() === JournalTemplate::Blog
-            ? ['any', 'draft', 'scheduled', 'published', 'unpublished']
+            ? ['any', 'unscheduled', 'scheduled', 'published']
             : ['any', 'published', 'unpublished'];
         if (! in_array($this->statusFilter, $allowed, true)) {
             $this->statusFilter = 'any';
@@ -236,7 +235,7 @@ final class JournalWorkspace extends Page
         }
         $this->loadPosts(false);
         if ($changed) {
-            $this->syncJournalPreviewFocus(forceRefresh: true);
+            $this->refreshJournalPreview();
         }
     }
 
@@ -299,14 +298,12 @@ final class JournalWorkspace extends Page
     public function togglePostSelection(int $id): void
     {
         $this->selectedPostIds = $this->toggleSelection($this->selectedPostIds, $id);
-        $this->syncJournalPreviewFocus(updateOnly: true);
         $this->onJournalStageSelectionChanged();
     }
 
     public function toggleExhibitionSelection(int $id): void
     {
         $this->selectedExhibitionIds = $this->toggleSelection($this->selectedExhibitionIds, $id);
-        $this->syncJournalPreviewFocus(updateOnly: true);
         $this->onJournalStageSelectionChanged();
     }
 
@@ -315,14 +312,12 @@ final class JournalWorkspace extends Page
         if ($this->journalTemplate() === JournalTemplate::Blog) {
             $visible = collect($this->posts)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
             $this->selectedPostIds = $this->toggledVisibleSelection($this->selectedPostIds, $visible);
-            $this->syncJournalPreviewFocus(updateOnly: true);
             $this->onJournalStageSelectionChanged();
 
             return;
         }
         $visible = collect($this->exhibitions)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
         $this->selectedExhibitionIds = $this->toggledVisibleSelection($this->selectedExhibitionIds, $visible);
-        $this->syncJournalPreviewFocus(updateOnly: true);
         $this->onJournalStageSelectionChanged();
     }
 
@@ -330,84 +325,81 @@ final class JournalWorkspace extends Page
     {
         $this->journalPreviewAutoFocus = ! $this->journalPreviewAutoFocus;
         if ($this->journalPreviewAutoFocus) {
-            $this->syncJournalPreviewFocus(forceRefresh: true);
+            if ($this->journalStagePanel === 'settings') {
+                $this->focusJournalPreview();
+            } else {
+                $this->publishJournalEditorPreview(forceFocus: true);
+            }
         }
     }
 
     public function journalStagePreviewUrl(): string
     {
-        if ($this->journalStagePanel === 'new'
-            || ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null)) {
-            $url = route('preview.journal.staged-entry', ['section' => $this->sectionId, 'token' => $this->getId()]);
+        $snapshot = $this->journalEditorPreviewSnapshot();
+        if ($snapshot !== null) {
+            $url = $this->journalEditorPreviewUrl();
 
             if ($this->journalPreviewAutoFocus && $this->journalTemplate() === JournalTemplate::Exhibitions) {
-                return $url.'#exhibition-'.($this->journalStagePanel === 'new' ? '-1' : $this->selectedJournalEntryId);
+                return $url.'#exhibition-'.($snapshot['entry_id'] ?? '-1');
             }
 
             return $url;
         }
-        if ($this->journalPreviewAutoFocus && $this->journalPreviewFocusedEntryId !== null) {
-            $rows = $this->journalTemplate() === JournalTemplate::Blog ? $this->posts : $this->exhibitions;
-            foreach ($rows as $row) {
-                if ((int) $row['id'] === $this->journalPreviewFocusedEntryId
-                    && is_string($row['preview_url'] ?? null)) {
-                    return $row['preview_url'];
-                }
-            }
-        }
 
-        return $this->journalPreviewUrl ?? route('preview.home');
+        return $this->journalIndexPreviewUrl();
     }
 
     public function journalStagePreviewTitle(): string
     {
-        if ($this->journalStagePanel === 'new'
-            || ($this->journalStagePanel === 'selected' && $this->selectedJournalEntryId !== null)) {
+        if ($this->journalEditorPreviewSnapshot() !== null) {
             return $this->journalTemplate() === JournalTemplate::Blog
                 ? 'Interactive Blog editor preview' : 'Interactive Exhibition editor preview';
-        }
-        if ($this->journalPreviewAutoFocus && $this->journalPreviewFocusedEntryId !== null) {
-            return $this->journalTemplate() === JournalTemplate::Blog
-                ? 'Interactive Blog post preview' : 'Interactive Exhibition preview';
         }
 
         return 'Interactive Journal preview';
     }
 
-    /** Selection does not alter a manually navigated preview while Auto-focus is off. */
-    private function syncJournalPreviewFocus(bool $forceRefresh = false, bool $updateOnly = false): void
+    private function journalIndexPreviewUrl(): string
     {
-        $isBlog = $this->journalTemplate() === JournalTemplate::Blog;
-        $selected = $isBlog ? $this->selectedPostIds : $this->selectedExhibitionIds;
-        $rows = $isBlog ? $this->posts : $this->exhibitions;
-        // Like Gallery, one selected entry focuses its own preview; zero
-        // or multiple selections return to the Journal's normal index.
-        $single = count($selected) === 1 ? (int) reset($selected) : null;
-        $next = null;
-        foreach ($rows as $row) {
-            if ($single !== null && (int) $row['id'] === $single
-                && is_string($row['preview_url'] ?? null)) {
-                $next = $single;
-                break;
-            }
-        }
-        $changed = $this->journalPreviewFocusedEntryId !== $next;
-        $this->journalPreviewFocusedEntryId = $next;
-
-        if (! $updateOnly && (($this->journalPreviewAutoFocus && $changed) || $forceRefresh)) {
-            $this->refreshJournalPreview();
-        }
+        return $this->journalPreviewUrl ?? route('preview.home');
     }
 
-    private function refreshJournalPreview(): void
+    private function journalEditorPreviewUrl(): string
     {
-        if ($this->journalPreviewAutoFocus) {
-            $this->dispatch('admin-live-preview-updated',
-                url: $this->journalStagePreviewUrl(), title: $this->journalStagePreviewTitle());
-        } else {
-            // Preserve the Public URL selected manually inside the iframe.
-            $this->dispatch('admin-live-preview-updated');
+        return route('preview.journal.staged-entry', ['section' => $this->sectionId, 'token' => $this->getId()]);
+    }
+
+    private function journalPostPreviewUrl(int $id, bool $isHome): string
+    {
+        return $isHome
+            ? route('preview.home.journal.show', ['slug' => $id])
+            : route('preview.journal.show', ['section' => $this->journalSlug, 'slug' => $id]);
+    }
+
+    /** Explicit editor/selection focus, never a side effect of a content mutation. */
+    private function focusJournalPreview(): void
+    {
+        $this->dispatch('admin-live-preview-updated',
+            url: $this->journalStagePreviewUrl(), title: $this->journalStagePreviewTitle());
+    }
+
+    /** Refresh the viewed document; navigate only if that exact entry became unavailable. */
+    private function refreshJournalPreview(array $invalidatedUrls = []): void
+    {
+        $this->refreshCleanJournalSelectedDraft();
+        $snapshot = $this->journalEditorPreviewSnapshot();
+        if ($snapshot !== null && ! $this->journalPreviewSnapshotAvailable($snapshot)) {
+            session()->forget('journal.stage.preview.'.$this->getId());
+            $invalidatedUrls[] = $this->journalEditorPreviewUrl();
         }
+        if ($invalidatedUrls === []) {
+            $this->dispatch('admin-live-preview-updated');
+
+            return;
+        }
+
+        $this->dispatch('admin-live-preview-updated',
+            invalidatedUrls: $invalidatedUrls, replacementUrl: $this->journalIndexPreviewUrl());
     }
 
     public function movePost(int $id, string $direction): void
@@ -421,7 +413,7 @@ final class JournalWorkspace extends Page
         }
         $this->loadPosts(false);
         if ($changed) {
-            $this->syncJournalPreviewFocus(forceRefresh: true);
+            $this->refreshJournalPreview();
         }
     }
 
@@ -469,7 +461,7 @@ final class JournalWorkspace extends Page
             $this->notifyBatch('posts reordered', $ok, $failed);
             $this->loadPosts(false);
             if ($ok > 0) {
-                $this->syncJournalPreviewFocus(forceRefresh: true);
+                $this->refreshJournalPreview();
             }
 
             return;
@@ -479,7 +471,7 @@ final class JournalWorkspace extends Page
     public function publishSelectedPosts(): void
     {
         $this->runPostBatch('posts published', function (BlogPost $post): bool {
-            if ((string) $post->getAttribute('state') === 'published') {
+            if ($post->effectiveState() === 'published') {
                 return false;
             }
             app(BlogEditorialService::class)->publish($post);
@@ -491,7 +483,7 @@ final class JournalWorkspace extends Page
     public function unpublishSelectedPosts(): void
     {
         $this->runPostBatch('posts unpublished', function (BlogPost $post): bool {
-            if ($post->getAttribute('state') !== 'published') {
+            if ($post->effectiveState() !== 'published') {
                 return false;
             }
             app(BlogEditorialService::class)->unpublish($post);
@@ -503,7 +495,7 @@ final class JournalWorkspace extends Page
     public function restoreSelectedPosts(): void
     {
         $this->runPostBatch('posts restored to draft', function (BlogPost $post): bool {
-            if (! in_array((string) $post->getAttribute('state'), ['scheduled', 'unpublished', 'archived'], true)) {
+            if (! in_array($post->effectiveState(), ['scheduled', 'unpublished', 'archived'], true)) {
                 return false;
             }
             app(BlogEditorialService::class)->restoreDraft($post);
@@ -512,22 +504,29 @@ final class JournalWorkspace extends Page
         });
     }
 
+    private function journalConvenienceSettings(): PageWorkspaceSettingsDialog
+    {
+        return new PageWorkspaceSettingsDialog(AdminAutoPublishPreferences::JOURNAL);
+    }
+
     public function journalSettingsAction(): Action
     {
+        $convenience = $this->journalConvenienceSettings();
         $action = Action::make('journalSettings')
             ->label('Settings')
-            ->fillForm(function (): array {
+            ->fillForm(function () use ($convenience): array {
                 $section = $this->section();
                 $this->journalSettingsOriginal = ['title' => (string) $section->getAttribute('title')];
 
                 return [
                     ...$this->journalSettingsOriginal,
                     ...app(JournalSettingsService::class)->displayValues($section),
+                    ...$convenience->fill(),
                 ];
             })
-            ->schema([$this->journalSettingFields(false)])
+            ->schema([$this->journalSettingFields(false), ...$convenience->schema(fn (array $data) => $convenience->save($data))])
             ->modalHeading(__('Journal settings'))
-            ->action(function (array $data): void {
+            ->action(function (array $data) use ($convenience): void {
                 $section = $this->section();
                 $before = (string) $section->getAttribute('title');
                 $service = app(JournalSettingsService::class);
@@ -541,13 +540,16 @@ final class JournalWorkspace extends Page
                     $this->throwMountedValidation($exception);
                 }
 
+                $preferenceChanged = $convenience->save($data);
                 $this->journalSettingsOriginal = ['title' => (string) $updated->getAttribute('title')];
                 $this->loadJournalContext($updated);
                 $this->reloadEntries();
                 $this->refreshJournalStageSettings();
                 if ($displayChanged || $before !== (string) $updated->getAttribute('title')) {
-                    $this->syncJournalPreviewFocus(forceRefresh: true);
+                    $this->refreshJournalPreview();
                     $this->forceRender();
+                }
+                if ($preferenceChanged || $displayChanged || $before !== (string) $updated->getAttribute('title')) {
                     app(AdminNotifier::class)->notification(title: 'Journal settings saved', status: 'success');
                 }
             });
@@ -578,7 +580,10 @@ final class JournalWorkspace extends Page
             $stage ? fn (mixed $state) => $this->updateJournalStageSetting('default_settings_enabled', (bool) $state) : null,
             collapsible: true,
             bodyColumns: ['default' => 2],
-            dense: true,
+        );
+
+        $fields[] = VideoPlaybackFields::settings(
+            $stage ? fn (string $field, bool $value) => $this->updateJournalStageSetting($field, $value) : null,
         );
 
         return Grid::make(['default' => 1])->schema($fields);
@@ -609,9 +614,44 @@ final class JournalWorkspace extends Page
 
         $this->refreshJournalStageSettings();
         if ($changed) {
-            $this->syncJournalPreviewFocus(forceRefresh: true);
+            $this->refreshJournalPreview();
             app(AdminNotifier::class)->notification(title: 'Journal settings saved', status: 'success');
         }
+    }
+
+    /** Both creation surfaces respect the same per-administrator preference. */
+    private function createJournalEntry(array $data): BlogPost|Exhibition
+    {
+        return DB::transaction(function () use ($data): BlogPost|Exhibition {
+            $autoPublish = app(AdminAutoPublishPreferences::class)->enabled(AdminAutoPublishPreferences::JOURNAL);
+            if ($this->journalTemplate() === JournalTemplate::Blog) {
+                $service = app(BlogEditorialService::class);
+                $post = $service->createDraft($data);
+                if (! $autoPublish || $post->getAttribute('state') === 'scheduled') {
+                    return $post;
+                }
+                try {
+                    app(JournalEntryMediaService::class)->assertPublicReady($post);
+                } catch (ValidationException) {
+                    return $post;
+                }
+
+                return $service->publish($post);
+            }
+
+            $service = app(ExhibitionEditorialService::class);
+            $entry = $service->createDraft($data);
+            if (! $autoPublish) {
+                return $entry;
+            }
+            try {
+                $service->assertPublicReady($entry);
+            } catch (ValidationException) {
+                return $entry;
+            }
+
+            return $service->publish($entry);
+        });
     }
 
     public function addPostAction(): Action
@@ -623,7 +663,7 @@ final class JournalWorkspace extends Page
             ->action(function (Action $action, array $data): void {
                 $data['site_section_id'] = $this->sectionId;
                 try {
-                    app(BlogEditorialService::class)->createDraft($data);
+                    $post = $this->createJournalEntry($data);
                 } catch (ValidationException $exception) {
                     $this->notifyValidationFailure('Post was not created', $exception);
                     $action->halt();
@@ -631,14 +671,18 @@ final class JournalWorkspace extends Page
                     return;
                 }
                 $this->loadPosts();
-                $this->syncJournalPreviewFocus(forceRefresh: true);
+                $this->refreshJournalPreview();
                 app(AdminNotifier::class)->notification(
-                    title: 'Post draft created',
+                    title: match ($post->getAttribute('state')) {
+                        'scheduled' => 'Publication scheduled',
+                        'published' => 'Post published',
+                        default => 'Post draft created',
+                    },
                     status: 'success',
                 );
             });
 
-        return AdminDialog::create($action, 'Create draft', AdminDialogSize::Large);
+        return AdminDialog::create($action, 'Create', AdminDialogSize::Large);
     }
 
     public function editPostAction(): Action
@@ -649,9 +693,9 @@ final class JournalWorkspace extends Page
 
                 $this->entryEditorOriginal = JournalEntryEditorState::mutationSnapshot($post);
 
-                return [...$post->attributesToArray(), ...app(JournalEntryEditorState::class)->for($post)];
+                return [...$post->attributesToArray(), ...app(JournalEntryEditorState::class)->for($post, editingBlog: true)];
             })
-            ->schema(fn (Schema $schema): Schema => JournalEntryEditorSchema::blog($schema))
+            ->schema(fn (Schema $schema): Schema => JournalEntryEditorSchema::blog($schema, editing: true))
             ->modalHeading(__('Edit post'))
             ->extraModalFooterActions(fn (array $arguments): array => $this->journalEditHeaderActions($arguments, 'post'))
             ->action(function (Action $action, array $data, array $arguments): void {
@@ -667,7 +711,7 @@ final class JournalWorkspace extends Page
                 $changed = $before !== JournalEntryEditorState::mutationSnapshot($updated);
                 $this->loadPosts(false);
                 if ($changed) {
-                    $this->syncJournalPreviewFocus(forceRefresh: true);
+                    $this->refreshJournalPreview();
                     $this->forceRender();
                     app(AdminNotifier::class)->notification(
                         title: 'Post saved',
@@ -677,33 +721,6 @@ final class JournalWorkspace extends Page
             });
 
         return AdminDialog::edit($action, AdminDialogSize::Large);
-    }
-
-    public function schedulePostAction(): Action
-    {
-        $action = Action::make('schedulePost')->label('Schedule publication')->visible(fn (): bool => $this->journalTemplate() === JournalTemplate::Blog)
-            ->schema([DateTimePicker::make('scheduled_at')->label('Publish at')->seconds(false)->required()])
-            ->modalHeading(__('Schedule publication'))
-            ->action(function (Action $action, array $data, array $arguments): void {
-                try {
-                    app(BlogEditorialService::class)->schedule($this->post((int) ($arguments['post'] ?? 0)), $data['scheduled_at'] ?? null);
-                } catch (ValidationException $exception) {
-                    $this->notifyValidationFailure('Post was not scheduled', $exception);
-                    $action->halt();
-
-                    return;
-                }
-                $this->loadPosts();
-                app(AdminNotifier::class)->notification(
-                    title: 'Publication scheduled',
-                    status: 'success',
-                );
-                if (($arguments['returnToEditor'] ?? false) === true) {
-                    $this->replaceMountedAction('editPost', ['post' => (int) $arguments['post']]);
-                }
-            });
-
-        return AdminDialog::command($action, 'Schedule publication');
     }
 
     public function addExhibitionAction(): Action
@@ -716,7 +733,7 @@ final class JournalWorkspace extends Page
                 $data = JournalEntryEditorSchema::detailsPayload($data);
                 $data['site_section_id'] = $this->sectionId;
                 try {
-                    app(ExhibitionEditorialService::class)->createDraft($data);
+                    $entry = $this->createJournalEntry($data);
                 } catch (ValidationException $exception) {
                     $this->notifyValidationFailure('Exhibition was not created', $exception);
                     $action->halt();
@@ -724,16 +741,16 @@ final class JournalWorkspace extends Page
                     return;
                 }
                 $this->loadExhibitions();
-                $this->syncJournalPreviewFocus(forceRefresh: true);
+                $this->refreshJournalPreview();
                 app(AdminNotifier::class)->notification(
-                    title: 'Exhibition draft created',
+                    title: $entry->getAttribute('state') === 'published' ? 'Exhibition published' : 'Exhibition draft created',
                     status: 'success',
                 );
             });
 
         return AdminDialog::create(
             $action,
-            'Create draft',
+            'Create',
             AdminDialogSize::Large,
             readinessFields: ['title', 'starts_on'],
         );
@@ -790,7 +807,7 @@ final class JournalWorkspace extends Page
                 $changed = $before !== JournalEntryEditorState::mutationSnapshot($updated);
                 $this->loadExhibitions(false);
                 if ($changed) {
-                    $this->syncJournalPreviewFocus(forceRefresh: true);
+                    $this->refreshJournalPreview();
                     $this->forceRender();
                     app(AdminNotifier::class)->notification(
                         title: 'Exhibition saved',
@@ -814,7 +831,7 @@ final class JournalWorkspace extends Page
         $isPost = $kind === 'post';
         $id = (int) ($arguments[$kind] ?? 0);
         $entry = $isPost ? $this->post($id) : $this->exhibition($id);
-        $state = (string) $entry->getAttribute('state');
+        $state = $entry instanceof BlogPost ? $entry->effectiveState() : (string) $entry->getAttribute('state');
         $target = [$kind => $id];
         $editAction = $isPost ? 'editPost' : 'editExhibition';
         $actions = [];
@@ -843,9 +860,7 @@ final class JournalWorkspace extends Page
                     $this->replaceMountedAction($editAction, $target);
                 },
             );
-            $actions[] = AdminDialog::headerAction('dialogDeleteExhibition', AdminRowAction::Delete, function () use ($target): void {
-                $this->replaceMountedAction('deleteExhibition', $target);
-            })->disabled($published);
+            $actions[] = $this->journalDeleteHeaderAction('exhibition', $target, $published);
 
             return $actions;
         }
@@ -853,6 +868,7 @@ final class JournalWorkspace extends Page
         $publicationRole = match ($state) {
             'published' => AdminRowAction::Unpublish,
             'scheduled' => AdminRowAction::CancelSchedule,
+            'archived' => AdminRowAction::Restore,
             default => AdminRowAction::Publish,
         };
         $actions[] = AdminDialog::headerAction(
@@ -861,36 +877,27 @@ final class JournalWorkspace extends Page
             function () use ($state, $id, $editAction, $target): void {
                 if ($state === 'published') {
                     $this->unpublishPost($id);
-                } elseif ($state === 'scheduled') {
+                } elseif (in_array($state, ['scheduled', 'archived'], true)) {
                     $this->restorePostDraft($id);
                 } else {
                     $this->publishPost($id);
                 }
                 $this->replaceMountedAction($editAction, $target);
             },
-        )->disabled($state === 'archived');
+        );
 
-        $actions[] = AdminDialog::headerAction('dialogSchedulePost', AdminRowAction::Schedule, function () use ($target): void {
-            $this->replaceMountedAction('schedulePost', [...$target, 'returnToEditor' => true]);
-        })->disabled(! in_array($state, ['draft', 'unpublished'], true));
-
-        // Older archived records remain recoverable; no new Archive action.
-        if ($state === 'archived') {
-            $actions[] = AdminDialog::headerAction(
-                'dialogRestorePost',
-                AdminRowAction::Restore,
-                function () use ($id, $editAction, $target): void {
-                    $this->restorePostDraft($id);
-                    $this->replaceMountedAction($editAction, $target);
-                },
-            );
-        }
-
-        $actions[] = AdminDialog::headerAction('dialogDeletePost', AdminRowAction::Delete, function () use ($target): void {
-            $this->replaceMountedAction('deletePost', $target);
-        })->disabled(in_array($state, ['published', 'scheduled'], true));
+        $actions[] = $this->journalDeleteHeaderAction('post', $target, in_array($state, ['published', 'scheduled'], true));
 
         return $actions;
+    }
+
+    /** A nested confirmation retains the saved Edit when dismissed. */
+    private function journalDeleteHeaderAction(string $kind, array $target, bool $blocked): Action
+    {
+        return $this->deleteAction('dialogDelete'.ucfirst($kind), $kind, $target)
+            ->disabled($blocked)->tooltip(__($blocked
+                ? ($kind === 'post' ? 'Unpublish or cancel schedule before deleting' : 'Unpublish this exhibition before deleting')
+                : 'Delete'));
     }
 
     public function deletePostAction(): Action
@@ -903,34 +910,43 @@ final class JournalWorkspace extends Page
         return $this->deleteAction('deleteExhibition', 'exhibition');
     }
 
-    private function deleteAction(string $name, string $type): Action
+    private function deleteAction(string $name, string $type, ?array $headerTarget = null): Action
     {
-        $action = Action::make($name)->label('Delete')->color('danger')
-            ->action(function (Action $action, array $arguments) use ($type): void {
-                $id = (int) ($arguments[$type] ?? 0);
-                try {
-                    if ($type === 'post') {
-                        app(BlogEditorialService::class)->delete($this->post($id));
-                        $this->selectedPostIds = array_values(array_filter($this->selectedPostIds, fn (mixed $selected): bool => (int) $selected !== $id));
-                        $this->loadPosts();
-                    } else {
-                        app(ExhibitionEditorialService::class)->delete($this->exhibition($id));
-                        $this->selectedExhibitionIds = array_values(array_filter($this->selectedExhibitionIds, fn (mixed $selected): bool => (int) $selected !== $id));
-                        $this->loadExhibitions();
-                    }
-                } catch (ValidationException $exception) {
-                    $this->notifyValidationFailure(ucfirst($type).' was not deleted', $exception);
-                    $action->halt();
-
-                    return;
+        $delete = function (Action $action, array $arguments) use ($type, $headerTarget): void {
+            $id = (int) (($headerTarget ?? $arguments)[$type] ?? 0);
+            try {
+                if ($type === 'post') {
+                    app(BlogEditorialService::class)->delete($this->post($id));
+                    $this->selectedPostIds = array_values(array_filter($this->selectedPostIds, fn (mixed $selected): bool => (int) $selected !== $id));
+                    $this->loadPosts();
+                } else {
+                    app(ExhibitionEditorialService::class)->delete($this->exhibition($id));
+                    $this->selectedExhibitionIds = array_values(array_filter($this->selectedExhibitionIds, fn (mixed $selected): bool => (int) $selected !== $id));
+                    $this->loadExhibitions();
                 }
-                $this->syncJournalPreviewFocus(updateOnly: true);
-                $this->onJournalStageSelectionChanged();
-                app(AdminNotifier::class)->notification(
-                    title: ucfirst($type).' deleted',
-                    status: 'success',
-                );
-            });
+            } catch (ValidationException $exception) {
+                $this->notifyValidationFailure(ucfirst($type).' was not deleted', $exception);
+                $action->halt();
+
+                return;
+            }
+            $this->onJournalStageSelectionChanged(focusPreview: false);
+            $this->refreshJournalPreview();
+            app(AdminNotifier::class)->notification(
+                title: ucfirst($type).' deleted',
+                status: 'success',
+            );
+            if ($headerTarget !== null) {
+                // The record is gone: close both dialogs before Filament
+                // attempts to render the deleted record's editor schema.
+                $this->unmountAction(cancelParentActions: true);
+                $this->forceRender();
+                $action->halt();
+            }
+        };
+        $action = $headerTarget === null
+            ? Action::make($name)->label('Delete')->color('danger')->action($delete)
+            : AdminDialog::headerAction($name, AdminRowAction::Delete, $delete);
 
         return AdminDialog::confirm(
             $action,
@@ -938,6 +954,8 @@ final class JournalWorkspace extends Page
             'Files in Storage are preserved. Only this Journal entry and its references are removed.',
             'Delete',
             danger: true,
+            // This domain operation removes no independent dependent content.
+            condition: fn (): bool => ! $this->journalConvenienceSettings()->deleteWithoutConfirmation(),
         );
     }
 
@@ -949,8 +967,10 @@ final class JournalWorkspace extends Page
                 $this->selectedPostIds = [];
                 $this->notifyBatch('posts deleted', $ok, $failed);
                 $this->loadPosts();
-                $this->syncJournalPreviewFocus(updateOnly: true);
-                $this->onJournalStageSelectionChanged();
+                $this->onJournalStageSelectionChanged(focusPreview: false);
+                if ($ok > 0) {
+                    $this->refreshJournalPreview();
+                }
             });
 
         return AdminDialog::confirm(
@@ -959,6 +979,7 @@ final class JournalWorkspace extends Page
             'Published and scheduled posts are kept. Files in Storage are preserved.',
             'Delete',
             danger: true,
+            condition: fn (): bool => ! $this->journalConvenienceSettings()->deleteWithoutConfirmation(),
         );
     }
 
@@ -970,8 +991,10 @@ final class JournalWorkspace extends Page
                 $this->selectedExhibitionIds = [];
                 $this->notifyBatch('exhibitions deleted', $ok, $failed);
                 $this->loadExhibitions();
-                $this->syncJournalPreviewFocus(updateOnly: true);
-                $this->onJournalStageSelectionChanged();
+                $this->onJournalStageSelectionChanged(focusPreview: false);
+                if ($ok > 0) {
+                    $this->refreshJournalPreview();
+                }
             });
 
         return AdminDialog::confirm(
@@ -980,6 +1003,7 @@ final class JournalWorkspace extends Page
             'Published exhibitions are kept. Files in Storage are preserved.',
             'Delete',
             danger: true,
+            condition: fn (): bool => ! $this->journalConvenienceSettings()->deleteWithoutConfirmation(),
         );
     }
 
@@ -1004,10 +1028,9 @@ final class JournalWorkspace extends Page
         if ($refreshMetrics) {
             $this->loadPostMetrics();
         }
-        $query = BlogPost::query()->where('site_section_id', $this->sectionId);
-        if ($this->statusFilter !== 'any') {
-            $query->where('state', $this->statusFilter);
-        }
+        $now = now();
+        $query = BlogPost::query()->where('site_section_id', $this->sectionId)
+            ->publicationTiming($this->statusFilter, $now);
         $term = trim($this->search);
         if ($term !== '') {
             $query->where(fn (Builder $search) => $search->where('title', 'ilike', '%'.$term.'%')->orWhere('excerpt', 'ilike', '%'.$term.'%'));
@@ -1026,29 +1049,23 @@ final class JournalWorkspace extends Page
             ->orderBy('blog_posts.position')->orderBy('blog_posts.id')
             ->forPage($this->page, $this->pageSize)
             ->get(['blog_posts.*', 'canonical_order.canonical_rank', 'canonical_order.canonical_count']);
-        $now = now();
         $isHome = $this->section()->isHome();
         $this->posts = $records->map(function (BlogPost $post) use ($now, $isHome): array {
-            $state = (string) $post->getAttribute('state');
-            $published = $post->getAttribute('published_at');
-            $scheduled = $post->getAttribute('scheduled_at');
-            $publication = match (true) {
-                $state === 'scheduled' && $scheduled instanceof DateTimeInterface => RegionalFormats::adminDateTime($scheduled),
-                $published instanceof DateTimeInterface => RegionalFormats::adminDate($published),
-                default => null,
-            };
+            $state = $post->effectiveState($now);
+            $timing = $post->publicationTiming($now);
+            $date = $post->publicationDate();
+            $publication = $date !== null ? RegionalFormats::adminDateTime($date) : null;
             $rank = (int) $post->getAttribute('canonical_rank');
             $count = (int) $post->getAttribute('canonical_count');
 
             return [
                 'id' => (int) $post->getKey(), 'rank' => $rank, 'title' => (string) $post->getAttribute('title'),
                 'excerpt' => $this->postTableExcerpt($post),
-                'publication' => $publication, 'state' => $state, 'thumbnail_url' => $this->coverThumbnailUrl($post),
-                'public_url' => $this->journalPublicUrl !== null && $this->postIsPublic($post, $now) ? route('journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()]) : null,
-                'preview_url' => $this->journalPreviewUrl === null || ! $this->postIsPublic($post, $now)
-                    ? null : ($isHome
-                        ? route('preview.home.journal.show', ['slug' => $post->getKey()])
-                        : route('preview.journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()])),
+                'publication' => $publication, 'timing' => $timing,
+                'state' => $state, 'thumbnail_url' => $this->coverThumbnailUrl($post),
+                'public_url' => $this->journalPublicUrl !== null && $post->isPublicAt($now) ? route('journal.show', ['section' => $this->journalSlug, 'slug' => $post->getKey()]) : null,
+                'preview_url' => $this->journalPreviewUrl === null || ! $post->isPublicAt($now)
+                    ? null : $this->journalPostPreviewUrl((int) $post->getKey(), $isHome),
                 'can_move_up' => $rank > 1, 'can_move_down' => $rank < $count,
                 'can_delete' => ! in_array($state, ['published', 'scheduled'], true),
                 'delete_help' => in_array($state, ['published', 'scheduled'], true) ? 'Unpublish or cancel schedule before deleting' : null,
@@ -1131,15 +1148,16 @@ final class JournalWorkspace extends Page
     private function loadPostMetrics(): void
     {
         $counts = BlogPost::query()->where('site_section_id', $this->sectionId)
-            ->selectRaw('state, count(*) as aggregate')
-            ->groupBy('state')
-            ->pluck('aggregate', 'state');
+            ->selectRaw("CASE WHEN state = 'scheduled' AND scheduled_at <= ? THEN 'published' ELSE state END AS effective_state, count(*) as aggregate", [now()])
+            ->groupBy('effective_state')
+            ->pluck('aggregate', 'effective_state');
         $this->unfilteredEntryCount = (int) $counts->sum();
-        $analytics = app(ArtistReportingService::class)->blog(null, '30d');
+        $entryIds = BlogPost::query()->where('site_section_id', $this->sectionId)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $analytics = app(ArtistReportingService::class)->blog(null, '30d', $entryIds);
         $this->metrics = [
             ['label' => 'Reads · 30d', 'value' => $this->analyticsValue($analytics['reads'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Posts opened')],
             ['label' => 'Published', 'value' => (int) $counts->get('published', 0), 'description' => 'Working state, commit to go live'],
-            ['label' => 'Scheduled', 'value' => (int) $counts->get('scheduled', 0), 'description' => 'Queued posts'],
+            ['label' => 'Scheduled', 'value' => (int) $counts->get('scheduled', 0), 'description' => 'Upcoming publication'],
             ['label' => 'Draft', 'value' => (int) $counts->get('draft', 0), 'description' => 'Work in progress'],
             ['label' => 'Unpublished', 'value' => (int) $counts->get('unpublished', 0), 'description' => 'Offline posts'],
             ['label' => 'Total', 'value' => $this->unfilteredEntryCount, 'description' => 'All posts'],
@@ -1152,14 +1170,18 @@ final class JournalWorkspace extends Page
         $this->unfilteredEntryCount = $records->count();
         $now = now();
         $timing = $records->map(fn (Exhibition $entry): string => $entry->temporalState($now));
-        $analytics = app(ArtistReportingService::class)->exhibitions('30d');
+        $analytics = app(ArtistReportingService::class)->exhibitions(
+            '30d',
+            app(SiteNodeRoute::class)->path($this->section()) ?? '/',
+            $records->modelKeys(),
+        );
         $this->metrics = [
             ['label' => 'Visits · 30d', 'value' => $this->analyticsValue($analytics['page']['visits'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Journal page')],
             ['label' => 'Views · 30d', 'value' => $this->analyticsValue($analytics['page']['views'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Journal page')],
             ['label' => 'Published', 'value' => $records->where('state', 'published')->count(), 'description' => 'Working state, commit to go live'],
             ['label' => 'Current', 'value' => $timing->filter(fn (string $value): bool => $value === 'current')->count(), 'description' => 'Happening now'],
             ['label' => 'Upcoming', 'value' => $timing->filter(fn (string $value): bool => $value === 'upcoming')->count(), 'description' => 'Coming next'],
-            ['label' => 'Interactions · 30d', 'value' => $this->analyticsSum($analytics['external_clicks'] ?? null, $analytics['directions_clicks'] ?? null), 'description' => $this->analyticsDescription($analytics, 'External + map')],
+            ['label' => 'Interactions · 30d', 'value' => $this->analyticsSum($analytics['opens'] ?? null, $analytics['external_clicks'] ?? null, $analytics['directions_clicks'] ?? null), 'description' => $this->analyticsDescription($analytics, 'Opens, external and map')],
         ];
     }
 
@@ -1209,18 +1231,6 @@ final class JournalWorkspace extends Page
         return $variant instanceof MediaVariant ? route('admin.media.variant', $variant) : null;
     }
 
-    private function postIsPublic(BlogPost $post, CarbonInterface $now): bool
-    {
-        $state = (string) $post->getAttribute('state');
-        $published = $post->getAttribute('published_at');
-        if ($state === 'published' && $published instanceof CarbonInterface) {
-            return $published->lessThanOrEqualTo($now);
-        }
-        $scheduled = $post->getAttribute('scheduled_at');
-
-        return $state === 'scheduled' && $scheduled instanceof CarbonInterface && $scheduled->lessThanOrEqualTo($now);
-    }
-
     private function reloadEntries(bool $refreshMetrics = true): void
     {
         $isBlog = $this->journalTemplate() === JournalTemplate::Blog;
@@ -1234,8 +1244,7 @@ final class JournalWorkspace extends Page
         }
         if ($ids !== array_map('intval', $previous)
             || ($this->selectedJournalEntryId !== null && ! in_array($this->selectedJournalEntryId, $ids, true))) {
-            $this->syncJournalPreviewFocus(updateOnly: true);
-            $this->onJournalStageSelectionChanged(activateSelected: false);
+            $this->onJournalStageSelectionChanged(activateSelected: false, focusPreview: false);
         }
     }
 
@@ -1272,12 +1281,17 @@ final class JournalWorkspace extends Page
     private function runEntryAction(string $successTitle, BlogPost|Exhibition $entry, callable $action): void
     {
         $changed = false;
+        $invalidatedUrls = [];
+        $wasPublic = $entry instanceof BlogPost && $entry->isPublicAt(now());
         try {
             $before = JournalEntryEditorState::mutationSnapshot($entry);
             $updated = $action($entry);
             $changed = ($updated instanceof BlogPost || $updated instanceof Exhibition)
                 && $before !== JournalEntryEditorState::mutationSnapshot($updated);
             if ($changed) {
+                if ($wasPublic && $updated instanceof BlogPost && ! $updated->isPublicAt(now())) {
+                    $invalidatedUrls[] = $this->journalPostPreviewUrl((int) $updated->getKey(), $this->section()->isHome());
+                }
                 app(AdminNotifier::class)->notification(
                     title: $successTitle,
                     status: 'success',
@@ -1288,24 +1302,25 @@ final class JournalWorkspace extends Page
         }
         $this->reloadEntries();
         if ($changed) {
-            $this->syncJournalPreviewFocus(forceRefresh: true);
+            $this->refreshJournalPreview($invalidatedUrls);
         }
     }
 
     private function runPostBatch(string $label, callable $action): void
     {
-        $previousEditorEntryId = $this->selectedJournalEntryId;
-        [$ok, $failed] = $this->runEntryBatch($this->selectedPosts(), $action);
+        $posts = $this->selectedPosts();
+        $publicIds = $posts->filter(fn (BlogPost $post): bool => $post->isPublicAt(now()))->modelKeys();
+        [$ok, $failed] = $this->runEntryBatch($posts, $action);
         $this->selectedPostIds = [];
         $this->notifyBatch($label, $ok, $failed);
         $this->loadPosts();
-        $this->syncJournalPreviewFocus(updateOnly: true);
-        $this->onJournalStageSelectionChanged();
-        // Selection changes already refresh the Stage draft. Otherwise a
-        // successful batch publication change must refresh the current
-        // published Working page even if no editor target changed.
-        if ($ok > 0 && $this->selectedJournalEntryId === $previousEditorEntryId) {
-            $this->refreshJournalPreview();
+        $this->onJournalStageSelectionChanged(focusPreview: false);
+        if ($ok > 0) {
+            $stillPublic = BlogEditorialService::publicQuery()->whereKey($publicIds)->pluck('id')->all();
+            $isHome = $this->section()->isHome();
+            $invalidatedUrls = array_map(fn (int $id): string => $this->journalPostPreviewUrl($id, $isHome),
+                array_values(array_diff($publicIds, $stillPublic)));
+            $this->refreshJournalPreview($invalidatedUrls);
         }
     }
 

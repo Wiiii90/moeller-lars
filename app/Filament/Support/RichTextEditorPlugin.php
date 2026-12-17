@@ -2,8 +2,12 @@
 
 namespace App\Filament\Support;
 
+use App\Domain\Content\ArtistBlockConstant;
 use App\Domain\Content\ArtistImageLayout;
+use App\Domain\Content\ArtistInlineConstant;
+use App\Domain\Content\ArtistSocialIcon;
 use App\Domain\Content\ArtistTextSpacing;
+use App\Domain\Content\ArtistVideo;
 use Filament\Forms\Components\RichEditor\FileAttachmentProviders\Contracts\FileAttachmentProvider;
 use Filament\Forms\Components\RichEditor\Plugins\Contracts\HasFileAttachmentProvider;
 use Filament\Forms\Components\RichEditor\Plugins\Contracts\RichContentPlugin;
@@ -26,9 +30,11 @@ final class RichTextEditorPlugin implements HasFileAttachmentProvider, RichConte
         'tableDelete' => '$getEditor()?.chain().focus().deleteTable().run()',
     ];
 
-    public static function make(): static
+    private function __construct(private readonly bool $publicRendering = false) {}
+
+    public static function make(bool $publicRendering = false): static
     {
-        return new self;
+        return new self($publicRendering);
     }
 
     public function getFileAttachmentProvider(): FileAttachmentProvider
@@ -38,7 +44,7 @@ final class RichTextEditorPlugin implements HasFileAttachmentProvider, RichConte
 
     public function getTipTapPhpExtensions(): array
     {
-        return [new ArtistImageLayout, new ArtistTextSpacing];
+        return [new ArtistImageLayout, new ArtistSocialIcon, new ArtistInlineConstant, new ArtistBlockConstant, new ArtistVideo, new ArtistTextSpacing(['publicRendering' => $this->publicRendering])];
     }
 
     public function getTipTapJsExtensions(): array
@@ -46,6 +52,10 @@ final class RichTextEditorPlugin implements HasFileAttachmentProvider, RichConte
         return [
             Vite::asset('resources/js/artist-rich-image.js'),
             Vite::asset('resources/js/artist-rich-spacing.js'),
+            Vite::asset('resources/js/artist-rich-video.js'),
+            Vite::asset('resources/js/artist-rich-social-icon.js'),
+            Vite::asset('resources/js/artist-rich-inline-constant.js'),
+            Vite::asset('resources/js/artist-rich-block-constant.js'),
         ];
     }
 
@@ -60,6 +70,16 @@ final class RichTextEditorPlugin implements HasFileAttachmentProvider, RichConte
                 ->toggle()
                 ->activeStyling(false)
                 ->jsHandler("\$event.stopPropagation(); \$dispatch('artist-rich-link-toggle', { editor: \$getEditor(), anchor: \$event.currentTarget })"),
+            RichEditorTool::make('socialIcon')
+                ->label(__('Social Media Icon'))
+                ->icon('heroicon-o-at-symbol')
+                ->activeStyling(false)
+                ->jsHandler("\$event.stopPropagation(); \$dispatch('artist-rich-social-toggle', { editor: \$getEditor(), anchor: \$event.currentTarget })"),
+            RichEditorTool::make('insertConstant')
+                ->label(__('Insert constant'))
+                ->icon('heroicon-o-variable')
+                ->activeStyling(false)
+                ->jsHandler("\$event.stopPropagation(); \$dispatch('artist-rich-constant-toggle', { editor: \$getEditor(), anchor: \$event.currentTarget })"),
             RichEditorTool::make('textColor')
                 ->label(__('Text color'))
                 ->icon('heroicon-o-swatch')

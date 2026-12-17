@@ -213,8 +213,8 @@ trait GalleryWorkspaceBatchActions
                     return;
                 }
 
-                $this->refreshWorkspaceAfterMutation();
                 if ($changed > 0) {
+                    $this->refreshWorkspaceAfterMutation();
                     app(AdminNotifier::class)->notification(
                         title: $changed === 1 ? 'Artwork published' : $changed.' artworks published',
                         status: 'success',
@@ -242,8 +242,8 @@ trait GalleryWorkspaceBatchActions
                     return $changed;
                 });
 
-                $this->refreshWorkspaceAfterMutation();
                 if ($changed > 0) {
+                    $this->refreshWorkspaceAfterMutation();
                     app(AdminNotifier::class)->notification(
                         title: $changed === 1 ? 'Artwork unpublished' : $changed.' artworks unpublished',
                         status: 'success',

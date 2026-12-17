@@ -4,6 +4,22 @@
 return [
     'items' => [
         [
+            'id' => 'announcement-v0.4.1',
+            'type' => 'announcement',
+            'date' => '2026-12-16',
+            'title' => 'More control over the website, with a smoother editing workflow',
+            'body_file' => 'announcements/v0-4-1.md',
+            'related_key' => 'static:changelog-v0.4.1',
+            'related_label' => 'Read the v0.4.1 changelog',
+        ],
+        [
+            'id' => 'changelog-v0.4.1',
+            'type' => 'changelog',
+            'date' => '2026-12-16',
+            'title' => 'v0.4.1 — Website controls and editorial improvements',
+            'body_file' => 'versions/v0.4.1.md',
+        ],
+        [
             'id' => 'announcement-v0.4.0',
             'type' => 'announcement',
             'date' => '2026-12-02',

@@ -3,14 +3,20 @@
 namespace App\Filament\Auth;
 
 use App\Domain\Admin\AdminNotifier;
+use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminPasswordField;
+use App\Support\AccountEmail;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword as BaseResetPassword;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Schema;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
@@ -18,7 +24,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 class ResetPassword extends BaseResetPassword
@@ -33,12 +38,16 @@ class ResetPassword extends BaseResetPassword
             return null;
         }
 
-        if ($this->isResetPasswordRateLimitedWithoutFrameworkFeedback($this->email)) {
+        // The signed URL and locked property remain authoritative; normalize
+        // only its address value, not the URL or token.
+        $email = $this->email === null ? null : AccountEmail::normalize($this->email);
+
+        if ($this->isResetPasswordRateLimited($email)) {
             return null;
         }
 
         $data = $this->form->getState();
-        $data['email'] = $this->email;
+        $data['email'] = $email;
         $data['token'] = $this->token;
         $hasPanelAccess = true;
 
@@ -56,8 +65,9 @@ class ResetPassword extends BaseResetPassword
 
                 $user->forceFill([
                     $user->getAuthPasswordName() => Hash::make($data['password']),
-                    $user->getRememberTokenName() => Str::random(60),
-                ])->save();
+                ]);
+                $user->setRememberToken(Str::random(60));
+                $user->save();
 
                 event(new PasswordReset($user));
             },
@@ -68,6 +78,8 @@ class ResetPassword extends BaseResetPassword
         }
 
         if ($status === Password::PASSWORD_RESET) {
+            $this->form->fill(['email' => $this->email]);
+
             app(AdminNotifier::class)->notification(
                 title: __($status),
                 status: 'success',
@@ -87,6 +99,36 @@ class ResetPassword extends BaseResetPassword
     public function getHeading(): string|Htmlable|null
     {
         return 'Choose a new password';
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            $this->getEmailFormComponent(),
+            Group::make([
+                $this->getPasswordFormComponent(),
+                $this->getPasswordConfirmationFormComponent(),
+            ])->columns(['default' => 1, 'md' => 2]),
+            AdminAuthLayout::recoveryOptions(),
+        ])->extraAttributes(['class' => 'admin-auth-fields']);
+    }
+
+    protected function getFormActions(): array
+    {
+        return [
+            AdminAuthLayout::viewSiteAction(),
+            $this->getResetPasswordFormAction(),
+        ];
+    }
+
+    public function getResetPasswordFormAction(): Action
+    {
+        return AdminAuthLayout::footerAction(parent::getResetPasswordFormAction(), AdminIcon::DialogSubmit, __('Reset password'));
+    }
+
+    protected function hasFullWidthFormActions(): bool
+    {
+        return false;
     }
 
     protected function getPasswordFormComponent(): Component
@@ -111,28 +153,25 @@ class ResetPassword extends BaseResetPassword
         );
     }
 
-    private function isResetPasswordRateLimitedWithoutFrameworkFeedback(?string $email): bool
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function getCredentialsFromFormData(#[\SensitiveParameter] array $data): array
     {
-        if (blank($email)) {
-            return false;
-        }
+        return [
+            'email' => $data['email'],
+            'token' => $data['token'],
+            'password' => $data['password'],
+            'is_admin' => true,
+        ];
+    }
 
-        $rateLimitingKey = 'filament-reset-password:'.sha1($email);
+    protected function getRateLimitedNotification(TooManyRequestsException $exception): ?Notification
+    {
+        $this->rateLimitedFeedback($exception);
 
-        if (RateLimiter::tooManyAttempts($rateLimitingKey, maxAttempts: 2)) {
-            $this->rateLimitedFeedback(new TooManyRequestsException(
-                static::class,
-                'resetPassword',
-                request()->ip(),
-                RateLimiter::availableIn($rateLimitingKey),
-            ));
-
-            return true;
-        }
-
-        RateLimiter::hit($rateLimitingKey);
-
-        return false;
+        return null;
     }
 
     private function rateLimitedFeedback(TooManyRequestsException $exception): void

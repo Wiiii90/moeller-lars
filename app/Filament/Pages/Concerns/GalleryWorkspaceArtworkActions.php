@@ -155,8 +155,8 @@ trait GalleryWorkspaceArtworkActions
             return false;
         }
 
-        $this->refreshWorkspaceAfterMutation();
         if ($previousState !== (string) $updated->getAttribute('state')) {
+            $this->refreshWorkspaceAfterMutation();
             app(AdminNotifier::class)->notification(
                 title: 'Artwork published',
                 status: 'success',
@@ -181,9 +181,8 @@ trait GalleryWorkspaceArtworkActions
         $artwork = $this->actionArtwork(['artwork' => $id])->fresh();
         $previousState = (string) $artwork->getAttribute('state');
         $updated = app(ArtworkPublicationService::class)->unpublish($artwork);
-        $this->refreshWorkspaceAfterMutation();
-
         if ($previousState !== (string) $updated->getAttribute('state')) {
+            $this->refreshWorkspaceAfterMutation();
             app(AdminNotifier::class)->notification(
                 title: 'Artwork unpublished',
                 status: 'success',
@@ -200,7 +199,7 @@ trait GalleryWorkspaceArtworkActions
         if (isset($this->artworkPreviewDialogDataCache[$artworkId])) {
             return $this->artworkPreviewDialogDataCache[$artworkId];
         }
-        $visibleRows = collect($this->artworks);
+        $visibleRows = collect($this->visibleArtworks());
         $visibleIds = $visibleRows
             ->pluck('id')
             ->map(static fn (mixed $id): int => (int) $id)

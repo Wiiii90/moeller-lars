@@ -2,17 +2,20 @@
 
 namespace App\Domain\Media;
 
+use App\Domain\Content\ExternalLinks;
 use App\Domain\Content\GalleryHeroCandidate;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Content\TextConstants;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\GalleryHeroSetting;
 use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
+use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -337,6 +340,19 @@ final class MediaReferenceQuery
 
         foreach (GalleryHeroSetting::query()->get(['id', 'configuration']) as $settings) {
             $ids = array_merge($ids, $this->galleryHeroMediaIds($settings));
+        }
+
+        foreach (PublicContentSetting::query()->get(['id', 'text_constants', 'external_links']) as $settings) {
+            foreach ($settings->getAttribute('external_links') ?? [] as $row) {
+                if (is_array($row) && ($id = ExternalLinks::storageIconId($row)) !== null) {
+                    $ids[] = $id;
+                }
+            }
+            foreach ($settings->getAttribute('text_constants') ?? [] as $row) {
+                if (is_array($row) && ($id = TextConstants::mediaAssetId($row)) !== null) {
+                    $ids[] = $id;
+                }
+            }
         }
 
         return $this->directContentMediaIds = array_values(array_unique($ids));

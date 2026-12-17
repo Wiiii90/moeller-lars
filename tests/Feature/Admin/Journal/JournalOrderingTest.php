@@ -143,6 +143,32 @@ it('sorts Blog entries with one audit and feedback and keeps repeated sorting si
     expect(AuditEvent::query()->count())->toBe($before + 1)->and(AdminNotification::query()->count())->toBe(1);
 });
 
+it('returns from a nested Journal deletion or closes the whole dialog stack without deleting', function (string $template): void {
+    [$section, $entries] = journalOrderingFixture($template);
+    $type = $template === 'blog' ? 'post' : 'exhibition';
+    $edit = 'edit'.ucfirst($type);
+    $delete = 'dialogDelete'.ucfirst($type);
+    $entry = $entries[1];
+    $before = AuditEvent::query()->count();
+
+    $dialog = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
+        ->mountAction($edit, [$type => $entry->id])
+        ->call('mountAction', $delete);
+
+    $confirmation = $dialog->instance()->getMountedAction();
+    expect($confirmation->getModalCancelAction()?->getLabel())->toBe(__('Back'))
+        ->and($confirmation->getParentActionsToCancelOnClose())->toBeTrue();
+
+    $dialog->unmountAction(false);
+    expect(array_column($dialog->instance()->mountedActions, 'name'))->toBe([$edit]);
+
+    $dialog->call('mountAction', $delete);
+    $dialog->unmountAction($dialog->instance()->getMountedAction()->getParentActionsToCancelOnClose());
+    expect($dialog->instance()->mountedActions)->toBe([])
+        ->and($entry->fresh())->not->toBeNull()
+        ->and(AuditEvent::query()->count())->toBe($before);
+})->with(['blog', 'exhibitions']);
+
 it('deletes an unpublished Journal entry without losing other entries, compacting only Blog positions', function (string $template): void {
     [$section, $entries] = journalOrderingFixture($template);
     $before = AuditEvent::query()->count();
@@ -436,12 +462,12 @@ it('keeps canonical Blog ranks and unfiltered state metrics across filtered page
         ->and($row['can_move_up'])->toBeTrue()->and($row['can_move_down'])->toBeTrue()
         ->and($metrics())->toBe($expected);
 
-    $component->set('search', '')->set('statusFilter', 'draft')->assertSet('total', 23);
-    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 26))
+    $component->set('search', '')->set('statusFilter', 'unscheduled')->assertSet('total', 24);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(3, 26))
         ->and($metrics())->toBe($expected);
     $component->mountAction('deletePost', ['post' => $ids[25]])->callMountedAction()->assertHasNoErrors();
-    $component->assertSet('total', 22);
-    expect(array_column($component->get('posts'), 'rank'))->toBe(range(4, 25))
+    $component->assertSet('total', 23);
+    expect(array_column($component->get('posts'), 'rank'))->toBe(range(3, 25))
         ->and($metrics())->toBe([...$expected, 'Draft' => 22, 'Total' => 25])
         ->and(BlogPost::query()->where('site_section_id', $other->id)->count())->toBe(1);
 

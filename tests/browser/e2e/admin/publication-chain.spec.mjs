@@ -35,15 +35,21 @@ function requireIsolatedPublicationProject(testInfo) {
 
 const commitState = page => page.locator('[data-publication-commit]');
 
-async function commitThroughSidebar(page) {
+async function commitThroughSidebar(page, { requireScroll = false } = {}) {
     const state = commitState(page);
     await expect(state).toHaveCount(1);
     await expect(state).toHaveAttribute('data-publication-commit', 'enabled');
-    const action = state.getByRole('link', { name: 'Commit', exact: true });
+    const action = state.getByRole('button', { name: 'Commit', exact: true });
     // The accessible native sidebar label is part of the application contract.
     // Fail on a missing control before starting an unrelated response timer.
     await expect(action).toHaveCount(1);
     await expect(action).toBeVisible();
+    await expect(action).toHaveAttribute('aria-disabled', 'false');
+    await action.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => ({ url: location.href, scroll: window.scrollY }));
+    const latest = requireScroll ? page.locator('.activity-publication__latest strong') : null;
+    const previousVersion = latest ? await latest.innerText() : null;
+    if (requireScroll) expect(before.scroll).toBeGreaterThan(100);
     const feedback = await observeAdminNotifications(page);
     const [result] = await Promise.all([
         page.waitForResponse(response => callsLivewireMethod(response.request(), 'commitPublication')),
@@ -53,6 +59,13 @@ async function commitThroughSidebar(page) {
     await expect(state).toHaveAttribute('data-publication-commit', 'disabled', { timeout: 30_000 });
     await expect.poll(async () => (await feedback()).some(message => message.status === 'success')).toBe(true);
     expect((await feedback()).filter(message => message.status === 'danger')).toEqual([]);
+    // Activity refreshes in a separate Livewire request after the state event.
+    // Wait for that real snapshot change before asserting final scroll/focus.
+    if (latest) await expect(latest).not.toHaveText(previousVersion);
+    await expect(action).toHaveAttribute('aria-disabled', 'true');
+    await expect(action).toBeFocused();
+    expect(page.url()).toBe(before.url);
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before.scroll)).toBeLessThanOrEqual(1);
 }
 
 test.beforeEach(async ({ page }, testInfo) => {
@@ -210,7 +223,13 @@ test('Custom Page and published Rich Text become Public only after sidebar Commi
         await expect(publicPage.locator('body')).not.toContainText(privateText);
     });
 
-    await commitThroughSidebar(page);
+    // Commit from a genuinely scrolled Activity workspace; its snapshot also
+    // refreshes after publication, so this covers the other scroll owner.
+    await page.setViewportSize({ width: 1440, height: 500 });
+    await page.goto('/admin/activity', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.activity-workspace__table')).toBeVisible();
+    await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+    await commitThroughSidebar(page, { requireScroll: true });
     await anonymousPage(browser, publicPath, 200, assertText);
     await anonymousPage(browser, previewPath, 404);
 });

@@ -20,21 +20,21 @@
     @if ($pinned) wire:sort:item="{{ $item['key'] }}" @endif
 >
     <td class="admin-table__position">
-        <span
-            @class(['admin-position', 'admin-dashboard__priority-position' => $pinned])
-            @if ($pinned) title="Pinned priority {{ $position }}" @endif
-        >{{ $pinned ? 'P'.$position : $position }}</span>
-    </td>
-    <td class="admin-table__drag">
-        @if ($pinned)
-            <button
-                class="admin-drag-handle"
-                type="button"
-                wire:sort:handle
-                aria-label="Drag pinned entry to a new priority"
-                title="Reorder pinned priority"
-            >⋮⋮</button>
-        @endif
+        <div class="admin-dashboard__ordering">
+            <span
+                @class(['admin-position', 'admin-dashboard__priority-position' => $pinned])
+                @if ($pinned) title="Pinned priority {{ $position }}" @endif
+            >{{ $pinned ? 'P'.$position : $position }}</span>
+            @if ($pinned)
+                <button
+                    class="admin-drag-handle"
+                    type="button"
+                    wire:sort:handle
+                    aria-label="Drag pinned entry to a new priority"
+                    title="Reorder pinned priority"
+                >⋮⋮</button>
+            @endif
+        </div>
     </td>
     <td class="admin-data-nowrap admin-dashboard__col-type">{{ $item['type_label'] }}</td>
     <td class="admin-data-nowrap admin-dashboard__col-date"><time datetime="{{ $item['date'] }}">{{ $item['date_display'] }}</time></td>
@@ -49,8 +49,10 @@
     </td>
     <td class="admin-data-sender admin-dashboard__col-sender">
         @if ($item['type'] === 'contact')
-            <strong>{{ $item['sender_name'] }}</strong>
-            <small>{{ $item['sender_email'] }}</small>
+            <strong>{{ $item['sender_name'] !== '' ? $item['sender_name'] : $item['sender_email'] }}</strong>
+            @if ($item['sender_name'] !== '')
+                <small>{{ $item['sender_email'] }}</small>
+            @endif
         @else
             <strong>{{ __('System') }}</strong>
         @endif

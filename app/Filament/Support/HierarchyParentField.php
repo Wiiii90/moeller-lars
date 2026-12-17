@@ -14,7 +14,8 @@ final class HierarchyParentField
         return Select::make($name)
             ->label($label)
             ->options($options)
-            ->placeholder($root)
+            ->placeholder(__($root))
+            ->selectablePlaceholder(true)
             ->native()
             ->nullable();
     }

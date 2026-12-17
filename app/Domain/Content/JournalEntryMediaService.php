@@ -117,8 +117,7 @@ final class JournalEntryMediaService
         /** @var EloquentCollection<int, JournalEntryMedia> $usages */
         $usages = $entry->mediaUsages;
         foreach ($usages as $usage) {
-            if ($entry instanceof Exhibition
-                && ! (bool) $entry->getAttribute('gallery_enabled')
+            if (! (bool) $entry->getAttribute('gallery_enabled')
                 && $usage->getAttribute('role') === JournalEntryMedia::ROLE_GALLERY) {
                 continue;
             }
@@ -130,12 +129,12 @@ final class JournalEntryMediaService
 
         $source = $this->source($entry);
         if ($source !== '') {
-            // Hidden Exhibition descriptions still retain valid Storage references.
+            // Hidden Blog text and Exhibition descriptions retain valid Storage references.
             // Only rendered content needs public ALT and thumbnail readiness.
             $this->richText->assertValid(
                 $source,
                 allowEmbeddedMedia: true,
-                requirePublicMedia: ! ($entry instanceof Exhibition) || (bool) $entry->getAttribute('description_enabled'),
+                requirePublicMedia: (bool) $entry->getAttribute($entry instanceof Exhibition ? 'description_enabled' : 'text_enabled'),
             );
         }
     }

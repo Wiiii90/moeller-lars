@@ -1,9 +1,9 @@
-@props(['section'])
+@props(['section' => null, 'title' => null])
 
 @php
     $heading = $section instanceof \App\Models\SiteSection
         ? \App\Domain\Content\SitePageHeading::resolved($section)
-        : null;
+        : (is_string($title) ? \App\Domain\Content\SitePageHeading::forPageTitle($title) : null);
 @endphp
 @if ($heading !== null && $heading['enabled'])
     <header class="public-page-heading public-page-heading--{{ $heading['alignment'] }}">

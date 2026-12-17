@@ -40,6 +40,7 @@ function fixture(t) {
             if (listeners.get(name) === callback) listeners.delete(name);
         },
         querySelectorAll() { return []; },
+        querySelector() { return null; },
     };
     const beforeWindow = globalThis.window;
     const beforeDocument = globalThis.document;
@@ -49,6 +50,7 @@ function fixture(t) {
             assert.equal(selector, 'body[data-matomo-tracking]');
             return configuration;
         },
+        cookie: 'ml_analytics_consent=v1-allow',
         title: 'Public artwork',
         referrer: 'https://referrer.example.test/private?token=2',
         createElement(tag) {
@@ -84,7 +86,7 @@ test('does not create a tracker or event queue without an eligible body or with 
     }
 });
 
-test('initializes one minimized tracker, disposes SPA events and heartbeat and never switches identity in-place', async (t) => {
+test('initializes one minimized tracker, disposes SPA events without pageviews or heartbeat and never switches identity in-place', async (t) => {
     const f = fixture(t);
     const tracker = await import('../../resources/js/matomo.js?eligible');
     f.configure('https://analytics.example.test/matomo');
@@ -98,8 +100,12 @@ test('initializes one minimized tracker, disposes SPA events and heartbeat and n
     assert.ok(commands().includes('disableCookies'));
     assert.ok(commands().includes('disableBrowserFeatureDetection'));
     assert.ok(!commands().includes('enableLinkTracking'));
-    assert.equal(commands().filter(command => command === 'trackPageView').length, 1);
+    assert.equal(commands().filter(command => command === 'trackPageView').length, 0);
+    assert.ok(!commands().includes('enableHeartBeatTimer'));
     assert.equal(tracker.trackMatomoEvent('Artwork', 'artwork_open', 'public-key'), true);
+    document.cookie = 'ml_analytics_consent=v1-deny';
+    assert.equal(tracker.trackMatomoEvent('Artwork', 'artwork_open', 'public-key'), false);
+    document.cookie = 'ml_analytics_consent=v1-allow';
 
     const click = f.listeners.get('click');
     click({ target: { closest(selector) {
@@ -109,14 +115,14 @@ test('initializes one minimized tracker, disposes SPA events and heartbeat and n
     assert.deepEqual(window._paq.at(-1), ['trackLink', 'https://other.example.test', 'link']);
     stop();
     assert.equal(f.listeners.size, 0);
-    assert.deepEqual(window._paq.at(-1), ['disableHeartBeatTimer']);
+    assert.ok(!commands().includes('disableHeartBeatTimer'));
     assert.equal(tracker.trackMatomoEvent('Contact', 'contact_submit_success'), false);
 
     window.location = new URL(`${origin}/contact?private=1`);
     tracker.initializeMatomoTracking(f.root);
     assert.equal(f.scripts.length, 1);
-    assert.equal(commands().filter(command => command === 'trackPageView').length, 2);
-    assert.equal(f.listeners.size, 1);
+    assert.equal(commands().filter(command => command === 'trackPageView').length, 0);
+    assert.equal(f.listeners.size, 5);
     f.configure(null);
     tracker.initializeMatomoTracking(f.root);
     assert.equal(f.listeners.size, 0);
@@ -124,5 +130,31 @@ test('initializes one minimized tracker, disposes SPA events and heartbeat and n
     f.configure('https://other-analytics.example.test', '8');
     tracker.initializeMatomoTracking(f.root);
     assert.equal(f.scripts.length, 1);
-    assert.equal(commands().filter(command => command === 'trackPageView').length, 2);
+    assert.equal(commands().filter(command => command === 'trackPageView').length, 0);
+});
+
+
+test('requires a current explicit consent choice and counts only opened exhibitions', async (t) => {
+    const f = fixture(t);
+    const tracker = await import('../../resources/js/matomo.js?choice');
+    f.configure('https://analytics.example.test/matomo');
+    for (const cookie of ['', 'ml_analytics_consent=v1-deny', 'ml_analytics_consent=invalid']) {
+        document.cookie = cookie;
+        tracker.initializeMatomoTracking(f.root);
+        assert.equal(f.scripts.length, 0);
+        assert.equal(tracker.trackMatomoEvent('Artwork', 'artwork_open', 'public-key'), false);
+    }
+    document.cookie = 'ml_analytics_consent=v1-allow';
+    const stop = tracker.initializeMatomoTracking(f.root);
+    const target = { open: false, dataset: { matomoEventOpen: 'exhibition_open', matomoEventCategory: 'Journal', matomoEventName: 'exhibition:7' } };
+    const before = window._paq.length;
+    f.listeners.get('toggle')({ target });
+    assert.equal(window._paq.length, before);
+    target.open = true;
+    f.listeners.get('toggle')({ target });
+    assert.deepEqual(window._paq.at(-1), ['trackEvent', 'Journal', 'exhibition_open', 'exhibition:7']);
+    document.cookie = 'ml_analytics_consent=v1-deny';
+    assert.equal(tracker.trackMatomoEvent('Artwork', 'artwork_open', 'public-key'), false);
+    stop();
+    assert.equal(f.listeners.size, 0);
 });

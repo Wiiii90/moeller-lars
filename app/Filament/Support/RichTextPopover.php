@@ -55,6 +55,12 @@ final class RichTextPopover extends View
             return null;
         }
 
+        return self::storageImageAttributes($id);
+    }
+
+    /** @return array{id: string, src: string, alt: string}|null */
+    public static function storageImageAttributes(int $id): ?array
+    {
         $asset = MediaAsset::query()->whereKey($id)->where('state', 'available')
             ->where('mime_type', 'like', 'image/%')->with('variants')->first();
         $variant = $asset instanceof MediaAsset ? MediaPreviewVariant::imageThumbnail($asset) : null;

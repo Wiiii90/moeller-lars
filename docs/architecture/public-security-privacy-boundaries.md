@@ -45,7 +45,7 @@ This is a route/transaction **architecture sketch**, not a complete Laravel disp
 
 For public and Preview responses, one request-scoped random nonce authorizes project-owned inline scripts and styles alongside `'self'`. Normal public CSP avoids `unsafe-inline` and `unsafe-eval` and permits image loading from `'self'`, `data:` and the configured OpenStreetMap tile origin. If browser tracking is eligible (including explicit approval), only a **validated HTTPS configured Matomo origin** is added to script/connect/image sources. The **Pulse** endpoint has an explicitly separate framework CSP including its own required exemptions; never generalize that to the Public site. Inline Public layout, custom content dimensions and SPA head replacements must pass the shared nonce/DOM contract rather than inventing CSS exceptions. [Public SPA](public-spa-lifecycle.md) is the owner of the actual client-side head/nonce transition.
 
-**Integrated failure boundary:** `SecurityHeaders` resolves `MatomoConfiguration::browserTracking()` before `$next($request)` and stores the same nullable configuration for the body marker and response CSP. Browser tracking requires both requested tracking and strict Boolean `MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED=true`, a valid HTTPS endpoint and Site ID. Preview, invalid settings and absent approval yield null and strict non-tracking headers; the previous post-side-effect configuration exception is superseded. Only eligible tracking uses `strict-origin` Referrer-Policy and adds the validated origin to script/connect/image sources. No `unsafe-inline` or `unsafe-eval` relaxation for Public. See [Analytics](../operations/analytics.md).
+**Integrated failure boundary:** `SecurityHeaders` resolves `MatomoConfiguration::browserTracking()` before `$next($request)` and stores the same nullable configuration for the body marker and response CSP. Browser tracking requires requested tracking, explicit positive visitor choice, a valid HTTPS endpoint and distinct event Site ID. Preview, excluded browsers, invalid settings and absent consent yield null and strict non-tracking headers; the previous post-side-effect configuration exception is superseded. Only eligible tracking uses `strict-origin` Referrer-Policy and adds the validated origin to script/connect/image sources. No `unsafe-inline` or `unsafe-eval` relaxation for Public. See [Analytics](../operations/analytics.md).
 
 ## 3. Rights reservation signals and canonical media delivery
 
@@ -57,9 +57,16 @@ A header-setting PHP method is **not proof** of the response bytes ultimately se
 
 ## 4. Authored legal content: one General editor and existing public component
 
-[`General`](../../app/Filament/Pages/General.php) has **one five-tab Legal switcher**, mounting exactly **one full-width `AdminRichText` field at a time**. The saved fields are `default_media_copyright_notice`, `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). The prior source description of a 2×2 array of ordinary Textareas is **obsolete**. Switching panes persists or rejects the previous active editor before mounting another; this is not five parallel rich-text editors or a second legal store.
+[`General`](../../app/Filament/Pages/General.php) has **one four-tab Legal switcher**, mounting exactly **one full-width `AdminRichText` field at a time**. The saved rich-text fields are `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). `default_media_copyright_notice` is a separate single-line TextInput above the tabs, with the existing contextual Help and plain-text inheritance projection. Switching panes persists or rejects the previous active editor before mounting another; this is not four parallel rich-text editors or a second legal store.
 
-The existing Custom Page component type remains `legal_disclaimer` / **Legal Disclaimer**. [`PublicLegalContent::sections()`](../../app/Domain/Content/PublicLegalContent.php) selects **only nonempty authored content** for Imprint, Privacy Policy, Copyright & AI Use and External Links Notice. The [shared Public renderer](../../resources/views/pages/partials/component-sequence.blade.php) renders the text through the canonical safe Rich Text service under native `details/summary`, with fragment IDs `legal-imprint`, `legal-privacy`, `legal-copyright-ai` and `legal-external-links`. [`public-legal.js`](../../resources/js/public-legal.js) opens a targeted fragment disclosure on navigation. No new legal page, automatic Footer, forced navigation node or compulsory popup is created.
+The retired Custom Page type `legal_disclaimer` remains in stored documents
+and in the published renderer until the editor explicitly removes it and
+commits. Admin marks it invalid and permits deletion, not new creation or
+editing. The canonical Legal page and the old published block read General's
+authored sections through the same safe Rich Text service. The standalone
+page has its own publication gate; the optional Footer links only to an
+available public edition. Neither the old block nor the new page implies
+a mandatory menu entry or popup.
 
 The existing artwork detail intentionally does **not** show an inherited generic copyright-notice row, while its allowed photographic credit remains separate. These are authored/technical source decisions, not certification that actual operator data, legal addresses, publication state and reachability comply with applicable law. Artist control over the legal component and public visibility remains intact; operator facts, text correctness and actual browser discoverability need separate review. [Public Rights and Privacy](../public/rights-privacy.md#a-general--content--public-legal-rendering) is the normative owner.
 
@@ -83,7 +90,11 @@ Repository code describes multiple **independent** data flows. It cannot establi
 | **Exhibition map** | The public Exhibition display opens map content in an interactive dialog; local Leaflet code may load map tiles from the **external OSM tile server** when opened. | Actual network requests before/after opening and appropriate external-service disclosure; a local Leaflet JS bundle is not locally hosted map tiles |
 | **Server access logs / possible Matomo log import** | App repository and browser-tracking code do not establish Caddy/Apache access-log configuration, host-level Matomo processing, mail/DB backups or retention. | [Server boundary](../operations/server-boundary.md) and deployed operator configuration require separate verification; disabling browser Matomo does not automatically stop server logs or log import |
 
-**Current editorial placement:** Imprint and Privacy content remain inside the artist-controlled published **Legal Disclaimer** Custom Page component under About/Contact. Do not invent a separate Footer or global legal navigation on the basis of an audit note. Equally, do not claim that a legally required destination is discoverable in every Home-gate, mobile and SPA state until tested. No personal operator identity, contact address, rights holder or retention period is inferred from this repository.
+**Current editorial placement:** New sites use the standalone Legal page
+and may expose its links in the Footer. Existing published About/Contact
+Legal blocks remain until explicitly removed. Verify discoverability
+independently in each Home-gate, mobile and navigation state; do not infer
+personal operator details or legal compliance from controller code.
 
 ## 7. Source evidence, negative paths and acceptance boundaries
 

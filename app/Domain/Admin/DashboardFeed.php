@@ -592,7 +592,7 @@ final class DashboardFeed
             'date_display' => RegionalFormats::adminDate($receivedAt),
             'time_display' => $receivedAt->format('H:i'),
             'title' => 'Contact message',
-            'sender' => trim($senderName.' — '.$senderEmail),
+            'sender' => $senderName === '' ? $senderEmail : $senderName.' — '.$senderEmail,
             'sender_name' => $senderName,
             'sender_email' => $senderEmail,
             'message_excerpt' => Str::limit(preg_replace('/\s+/u', ' ', trim($body)) ?: $body, 120),

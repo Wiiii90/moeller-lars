@@ -22,7 +22,7 @@ final class MatomoReportingClient
 
     public const PRESETS = ['today', '7d', '30d', '12m'];
 
-    public const CACHE_SCHEMA = 8;
+    public const CACHE_SCHEMA = 13;
 
     public static function cacheKey(string $identity, string $preset, string $freshness): string
     {
@@ -31,7 +31,7 @@ final class MatomoReportingClient
 
     public function cacheIdentity(?string $date = null): string
     {
-        return $this->configuration->reportingIdentity().':'.($date ?? now()->toDateString());
+        return $this->configuration->reportingIdentity().':'.($date ?? now($this->configuration->reportTimezone())->toDateString());
     }
 
     public static function isCurrentReport(mixed $report): bool
@@ -126,12 +126,13 @@ final class MatomoReportingClient
         $summaryPeriod = $range['preset'] === 'today' ? 'day' : 'range';
         $summaryDate = $range['preset'] === 'today' ? $range['end'] : $date;
         $previousSummaryDate = $range['preset'] === 'today' ? $range['previous_end'] : $previousDate;
+        $eventSiteId = $this->configuration->eventSiteId();
         $artworkEventOptions = [
             'expanded' => 1,
             'secondaryDimension' => 'eventName',
             'filter_pattern' => '^artwork_',
             'filter_column' => 'label',
-            'filter_limit' => 100,
+            'filter_limit' => -1,
             'filter_sort_column' => 'nb_events',
             'filter_sort_order' => 'desc',
         ];
@@ -140,35 +141,39 @@ final class MatomoReportingClient
             'summary' => $this->nestedRequest('VisitsSummary.get', $siteId, $summaryPeriod, $summaryDate),
             'previous_summary' => $this->nestedRequest('VisitsSummary.get', $siteId, $summaryPeriod, $previousSummaryDate),
             'series' => $this->nestedRequest('VisitsSummary.get', $siteId, 'day', $date),
-            'content' => $this->nestedRequest('Actions.getPageUrls', $siteId, 'range', $date, $this->topRows(15, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
-            'entry_pages' => $this->nestedRequest('Actions.getEntryPageUrls', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_entrances'])),
-            'exit_pages' => $this->nestedRequest('Actions.getExitPageUrls', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_exits'])),
-            'downloads' => $this->nestedRequest('Actions.getDownloads', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
-            'outlinks' => $this->nestedRequest('Actions.getOutlinks', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
-            'site_searches' => $this->nestedRequest('Actions.getSiteSearchKeywords', $siteId, 'range', $date, $this->topRows(12)),
-            'site_search_no_results' => $this->nestedRequest('Actions.getSiteSearchNoResultKeywords', $siteId, 'range', $date, $this->topRows(8)),
-            'events' => $this->nestedRequest('Events.getAction', $siteId, 'range', $date, $this->topRows(30, ['filter_sort_column' => 'nb_events'])),
-            'event_categories' => $this->nestedRequest('Events.getCategory', $siteId, 'range', $date, $this->topRows(20, ['filter_sort_column' => 'nb_events'])),
-            'event_names' => $this->nestedRequest('Events.getName', $siteId, 'range', $date, $this->topRows(30, ['filter_sort_column' => 'nb_events'])),
-            'referrers' => $this->nestedRequest('Referrers.getReferrerType', $siteId, 'range', $date, $this->topRows(10)),
-            'referrer_websites' => $this->nestedRequest('Referrers.getWebsites', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1])),
-            'socials' => $this->nestedRequest('Referrers.getSocials', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1])),
-            'search_engines' => $this->nestedRequest('Referrers.getSearchEngines', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1])),
-            'campaigns' => $this->nestedRequest('Referrers.getCampaigns', $siteId, 'range', $date, $this->topRows(12)),
-            'ai_assistants' => $this->nestedRequest('Referrers.getAIAssistants', $siteId, 'range', $date, $this->topRows(12, ['flat' => 1])),
-            'continents' => $this->nestedRequest('UserCountry.getContinent', $siteId, 'range', $date, $this->topRows(10)),
-            'countries' => $this->nestedRequest('UserCountry.getCountry', $siteId, 'range', $date, $this->topRows(15)),
-            'devices' => $this->nestedRequest('DevicesDetection.getType', $siteId, 'range', $date, $this->topRows(10)),
-            'browsers' => $this->nestedRequest('DevicesDetection.getBrowsers', $siteId, 'range', $date, $this->topRows(12)),
-            'operating_systems' => $this->nestedRequest('DevicesDetection.getOsFamilies', $siteId, 'range', $date, $this->topRows(12)),
-            'visit_duration' => $this->nestedRequest('VisitorInterest.getNumberOfVisitsPerVisitDuration', $siteId, 'range', $date),
-            'pages_per_visit' => $this->nestedRequest('VisitorInterest.getNumberOfVisitsPerPage', $siteId, 'range', $date),
-            'local_time' => $this->nestedRequest('VisitTime.getVisitInformationPerLocalTime', $siteId, 'range', $date),
-            'day_of_week' => $this->nestedRequest('VisitTime.getByDayOfWeek', $siteId, 'range', $date),
-            'returning' => $this->nestedRequest('VisitFrequency.get', $siteId, 'range', $date),
-            'artwork_events' => $this->nestedRequest('Events.getAction', $siteId, 'range', $date, $artworkEventOptions),
-            'artwork_event_series' => $this->nestedRequest('Events.getAction', $siteId, 'day', $date, $artworkEventOptions),
+            'content' => $this->nestedRequest('Actions.getPageUrls', $siteId, $summaryPeriod, $summaryDate, $this->topRows(-1, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
+            'entry_pages' => $this->nestedRequest('Actions.getEntryPageUrls', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_entrances'])),
+            'exit_pages' => $this->nestedRequest('Actions.getExitPageUrls', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_exits'])),
+            'downloads' => $eventSiteId === null ? null : $this->nestedRequest('Actions.getDownloads', $eventSiteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
+            'outlinks' => $eventSiteId === null ? null : $this->nestedRequest('Actions.getOutlinks', $eventSiteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1, 'filter_sort_column' => 'nb_hits'])),
+            'site_searches' => $this->nestedRequest('Actions.getSiteSearchKeywords', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12)),
+            'site_search_no_results' => $this->nestedRequest('Actions.getSiteSearchNoResultKeywords', $siteId, $summaryPeriod, $summaryDate, $this->topRows(8)),
+            'events' => $eventSiteId === null ? null : $this->nestedRequest('Events.getAction', $eventSiteId, $summaryPeriod, $summaryDate, $this->topRows(-1, ['filter_sort_column' => 'nb_events', 'expanded' => 1, 'secondaryDimension' => 'eventName'])),
+            'event_categories' => $eventSiteId === null ? null : $this->nestedRequest('Events.getCategory', $eventSiteId, $summaryPeriod, $summaryDate, $this->topRows(20, ['filter_sort_column' => 'nb_events'])),
+            'event_names' => $eventSiteId === null ? null : $this->nestedRequest('Events.getName', $eventSiteId, $summaryPeriod, $summaryDate, $this->topRows(30, ['filter_sort_column' => 'nb_events'])),
+            'referrers' => $this->nestedRequest('Referrers.getReferrerType', $siteId, $summaryPeriod, $summaryDate, $this->topRows(10)),
+            'referrer_websites' => $this->nestedRequest('Referrers.getWebsites', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1])),
+            'socials' => $this->nestedRequest('Referrers.getSocials', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1])),
+            'search_engines' => $this->nestedRequest('Referrers.getSearchEngines', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1])),
+            'campaigns' => $this->nestedRequest('Referrers.getCampaigns', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12)),
+            'ai_assistants' => $this->nestedRequest('Referrers.getAIAssistants', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12, ['flat' => 1])),
+            'continents' => $this->nestedRequest('UserCountry.getContinent', $siteId, $summaryPeriod, $summaryDate, $this->topRows(10)),
+            'countries' => $this->nestedRequest('UserCountry.getCountry', $siteId, $summaryPeriod, $summaryDate, $this->topRows(-1)),
+            'previous_countries' => $this->nestedRequest('UserCountry.getCountry', $siteId, $summaryPeriod, $previousSummaryDate, $this->topRows(-1)),
+            'devices' => $this->nestedRequest('DevicesDetection.getType', $siteId, $summaryPeriod, $summaryDate, $this->topRows(10)),
+            'browsers' => $this->nestedRequest('DevicesDetection.getBrowsers', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12)),
+            'operating_systems' => $this->nestedRequest('DevicesDetection.getOsFamilies', $siteId, $summaryPeriod, $summaryDate, $this->topRows(12)),
+            'visit_duration' => $this->nestedRequest('VisitorInterest.getNumberOfVisitsPerVisitDuration', $siteId, $summaryPeriod, $summaryDate),
+            'pages_per_visit' => $this->nestedRequest('VisitorInterest.getNumberOfVisitsPerPage', $siteId, $summaryPeriod, $summaryDate),
+            'local_time' => $this->nestedRequest('VisitTime.getVisitInformationPerLocalTime', $siteId, $summaryPeriod, $summaryDate),
+            'day_of_week' => $this->nestedRequest('VisitTime.getByDayOfWeek', $siteId, $summaryPeriod, $summaryDate),
+            'returning' => $this->nestedRequest('VisitFrequency.get', $siteId, $summaryPeriod, $summaryDate),
+            'artwork_event_series' => $eventSiteId === null ? null : $this->nestedRequest('Events.getAction', $eventSiteId, 'day', $date, $artworkEventOptions),
         ];
+
+        // Keep unavailable event reports explicit, without querying the
+        // log-import site or shifting the response-to-report mapping.
+        $requests = array_filter($definitions, static fn (?string $request): bool => $request !== null);
 
         $response = Http::asForm()
             ->acceptJson()
@@ -178,7 +183,7 @@ final class MatomoReportingClient
                 'method' => 'API.getBulkRequest',
                 'format' => 'JSON',
                 'token_auth' => $this->configuration->apiToken(),
-                'urls' => array_values($definitions),
+                'urls' => array_values($requests),
             ]);
 
         if (! $response->successful()) {
@@ -190,8 +195,8 @@ final class MatomoReportingClient
             throw new RuntimeException('Matomo Reporting API returned malformed bulk JSON.');
         }
 
-        $reports = [];
-        foreach (array_keys($definitions) as $index => $name) {
+        $reports = array_fill_keys(array_keys($definitions), null);
+        foreach (array_keys($requests) as $index => $name) {
             $reports[$name] = $this->reportPayload($payload, $index);
         }
 
@@ -204,7 +209,8 @@ final class MatomoReportingClient
             ? null
             : $this->normalizeSummary($reports['previous_summary'], false);
         $series = $reports['series'] === null ? [] : $this->normalizeSeries($reports['series']);
-        $artworkEvents = $this->normalizeArtworkEvents($reports['artwork_events']);
+        $artworkEvents = $this->normalizeNamedEvents($reports['events'], ['artwork_']);
+        $contentEvents = $this->normalizeNamedEvents($reports['events'], ['gallery_', 'exhibition_', 'blog_']);
         $artworkEventSeries = $this->normalizeArtworkEventSeries($reports['artwork_event_series'], $range['end']);
 
         $rowMetrics = ['nb_visits', 'nb_uniq_visitors', 'nb_actions', 'nb_hits', 'nb_events', 'nb_entrances', 'nb_exits', 'bounce_rate', 'exit_rate', 'avg_time_on_page', 'avg_time_on_site'];
@@ -229,7 +235,8 @@ final class MatomoReportingClient
             'campaigns' => $this->normalizeRows($reports['campaigns'], $visitMetrics),
             'ai_assistants' => $this->normalizeRows($reports['ai_assistants'], $visitMetrics),
             'continents' => $this->normalizeRows($reports['continents'], $visitMetrics),
-            'countries' => $this->normalizeRows($reports['countries'], $visitMetrics),
+            'countries' => $this->normalizeRows($reports['countries'], $visitMetrics, 'country'),
+            'previous_countries' => $this->normalizeRows($reports['previous_countries'], $visitMetrics, 'country'),
             'devices' => $this->normalizeRows($reports['devices'], $visitMetrics),
             'browsers' => $this->normalizeRows($reports['browsers'], $visitMetrics),
             'operating_systems' => $this->normalizeRows($reports['operating_systems'], $visitMetrics),
@@ -243,6 +250,8 @@ final class MatomoReportingClient
         // a successful empty report from a failed request.
         $reportAvailability = array_map(static fn (?array $report): bool => $report !== null, $reports);
         $reportAvailability['series'] = $series !== [];
+        $reportAvailability['artwork_events'] = $this->namedEventsAvailable($reports['events'], ['artwork_']);
+        $reportAvailability['content_events'] = $this->namedEventsAvailable($reports['events'], ['gallery_', 'exhibition_', 'blog_']);
 
         $warnings = [];
         if ($previousMetrics === null) {
@@ -259,7 +268,7 @@ final class MatomoReportingClient
                 $warnings[] = ucfirst(str_replace('_', ' ', $name)).' report is unavailable.';
             }
         }
-        if ($reports['artwork_events'] === null) {
+        if (! $reportAvailability['artwork_events']) {
             $warnings[] = 'Per-artwork interaction report is unavailable.';
         }
         if ($reports['artwork_event_series'] === null) {
@@ -279,6 +288,7 @@ final class MatomoReportingClient
             'series' => $series,
             ...$sections,
             'artwork_events' => $artworkEvents,
+            'content_events' => $contentEvents,
             'artwork_event_series' => $artworkEventSeries,
             'returning' => $this->normalizeNumericMap($reports['returning']),
             'report_availability' => $reportAvailability,
@@ -330,25 +340,9 @@ final class MatomoReportingClient
     {
         $metrics = [];
         foreach (self::METRICS as $metric) {
-            if (! array_key_exists($metric, $payload)) {
-                if ($metric === 'nb_uniq_visitors' || $required === false) {
-                    $metrics[$metric] = null;
-
-                    continue;
-                }
-
-                throw new RuntimeException('Matomo Reporting API omitted required aggregate metric '.$metric.'.');
-            }
-
-            $value = $this->numericValue($payload[$metric]);
-            if ($value === null) {
-                if ($metric === 'nb_uniq_visitors' || $required === false) {
-                    $metrics[$metric] = null;
-
-                    continue;
-                }
-
-                throw new RuntimeException('Matomo Reporting API returned an invalid aggregate metric '.$metric.'.');
+            $value = $this->numericValue($payload[$metric] ?? null);
+            if ($value === null && $required && $metric === 'nb_visits') {
+                throw new RuntimeException('Matomo Reporting API returned no valid visit count.');
             }
             $metrics[$metric] = $value;
         }
@@ -356,7 +350,7 @@ final class MatomoReportingClient
         return $metrics;
     }
 
-    /** @return array<int, array{date:string,visits:float,actions:float}> */
+    /** @return array<int, array{date:string,visits:float|null,actions:float|null}> */
     private function normalizeSeries(array $payload): array
     {
         $series = [];
@@ -374,8 +368,8 @@ final class MatomoReportingClient
 
             $series[] = [
                 'date' => $date,
-                'visits' => $this->numericValue($row['nb_visits'] ?? null) ?? 0.0,
-                'actions' => $this->numericValue($row['nb_actions'] ?? null) ?? 0.0,
+                'visits' => $this->numericValue($row['nb_visits'] ?? null),
+                'actions' => $this->numericValue($row['nb_actions'] ?? null),
             ];
         }
 
@@ -384,8 +378,10 @@ final class MatomoReportingClient
         return $series;
     }
 
-    /** @return list<array<string, float|string>> */
-    private function normalizeArtworkEvents(?array $payload): array
+    /** @param list<string> $prefixes
+     * @return list<array<string, float|string|null>>
+     */
+    private function normalizeNamedEvents(?array $payload, array $prefixes): array
     {
         if ($payload === null) {
             return [];
@@ -398,7 +394,7 @@ final class MatomoReportingClient
             }
 
             $action = trim($actionRow['label']);
-            if (! str_starts_with($action, 'artwork_')) {
+            if (! $this->matchesEventPrefix($action, $prefixes)) {
                 continue;
             }
 
@@ -420,9 +416,9 @@ final class MatomoReportingClient
                 $rows[] = [
                     'action' => $action,
                     'analytics_key' => $analyticsKey,
-                    'nb_events' => $this->numericValue($nameRow['nb_events'] ?? null) ?? 0.0,
-                    'nb_visits' => $this->numericValue($nameRow['nb_visits'] ?? null) ?? 0.0,
-                    'nb_uniq_visitors' => $this->numericValue($nameRow['nb_uniq_visitors'] ?? null) ?? 0.0,
+                    'nb_events' => $this->numericValue($nameRow['nb_events'] ?? null),
+                    'nb_visits' => $this->numericValue($nameRow['nb_visits'] ?? null),
+                    'nb_uniq_visitors' => $this->numericValue($nameRow['nb_uniq_visitors'] ?? null),
                     'nb_events_with_value' => $this->numericValue($nameRow['nb_events_with_value'] ?? null) ?? 0.0,
                     'sum_event_value' => $this->numericValue($nameRow['sum_event_value'] ?? null) ?? 0.0,
                     'avg_event_value' => $this->numericValue($nameRow['avg_event_value'] ?? null) ?? 0.0,
@@ -431,6 +427,36 @@ final class MatomoReportingClient
         }
 
         return $rows;
+    }
+
+    /** @param list<string> $prefixes */
+    private function matchesEventPrefix(string $action, array $prefixes): bool
+    {
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($action, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @param list<string> $prefixes */
+    private function namedEventsAvailable(?array $payload, array $prefixes): bool
+    {
+        if ($payload === null) {
+            return false;
+        }
+        foreach ($payload as $row) {
+            if (is_array($row) && is_string($row['label'] ?? null)
+                && $this->matchesEventPrefix($row['label'], $prefixes)
+                && ($row['nb_events'] ?? 0) > 0
+                && empty($row['subtable'])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return list<array<string, float|string>> */
@@ -442,7 +468,7 @@ final class MatomoReportingClient
 
         $series = [];
         if (array_is_list($payload)) {
-            foreach ($this->normalizeArtworkEvents($payload) as $row) {
+            foreach ($this->normalizeNamedEvents($payload, ['artwork_']) as $row) {
                 $series[] = ['date' => $fallbackDate, ...$row];
             }
 
@@ -454,7 +480,7 @@ final class MatomoReportingClient
                 continue;
             }
 
-            foreach ($this->normalizeArtworkEvents($dayPayload) as $row) {
+            foreach ($this->normalizeNamedEvents($dayPayload, ['artwork_']) as $row) {
                 $series[] = ['date' => $date, ...$row];
             }
         }
@@ -480,6 +506,12 @@ final class MatomoReportingClient
             }
 
             $normalized = ['label' => $this->sanitizeLabel($row['label'], $labelMode)];
+            if ($labelMode === 'country') {
+                $code = $row['code'] ?? null;
+                $normalized['code'] = is_string($code) && preg_match('/^[a-z]{2}$/i', $code) === 1
+                    ? strtolower($code)
+                    : null;
+            }
             foreach ($metricNames as $metric) {
                 $normalized[$metric] = $this->numericValue($row[$metric] ?? null);
             }
@@ -539,9 +571,9 @@ final class MatomoReportingClient
     }
 
     /** @return array{preset:string,label:string,start:string,end:string,previous_start:string,previous_end:string} */
-    private function range(string $preset): array
+    public function range(string $preset, ?string $timezone = null): array
     {
-        $end = now()->startOfDay();
+        $end = now($timezone ?? $this->configuration->reportTimezone())->startOfDay();
         $start = match ($preset) {
             'today' => $end->copy(),
             '7d' => $end->copy()->subDays(6),

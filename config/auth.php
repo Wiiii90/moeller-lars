@@ -40,6 +40,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Native SessionGuard uses this duration for the recaller cookie.
+            'remember' => max(1, (int) env('ADMIN_REMEMBER_MINUTES', 43200)),
         ],
     ],
 

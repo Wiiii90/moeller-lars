@@ -1,0 +1,5 @@
+Pixel Flags v1.0.0
+Source: https://github.com/tgines/pixel-flags
+License: MIT
+
+This repository vendors all 195 two-letter-code SVG flags from the pinned v1.0.0 release for the Analytics geography list. Territory codes absent from that set are displayed as text. No browser request is made to an external flag service.

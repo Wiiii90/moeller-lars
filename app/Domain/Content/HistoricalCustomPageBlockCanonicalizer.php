@@ -178,4 +178,37 @@ final class HistoricalCustomPageBlockCanonicalizer
 
         return $block;
     }
+
+    /** Preserve all unrelated options, component fields and component identities. */
+    public static function withoutRetiredContactProfiles(array $block): array
+    {
+        if (($block['type'] ?? null) !== 'contact') {
+            return $block;
+        }
+
+        unset($block['social_platforms']);
+        if (is_array($block['children'] ?? null) && array_is_list($block['children'])) {
+            $block['children'] = array_values(array_filter(
+                $block['children'],
+                static fn (mixed $child): bool => ! is_array($child) || ($child['type'] ?? null) !== 'social_links',
+            ));
+        }
+
+        return $block;
+    }
+
+    /** Project historical Contact documents onto the only supported child. */
+    public static function withoutRetiredContactChildren(array $block): array
+    {
+        if (($block['type'] ?? null) !== 'contact' || ! is_array($block['children'] ?? null)) {
+            return $block;
+        }
+
+        $block['children'] = array_values(array_filter(
+            $block['children'],
+            static fn (mixed $child): bool => is_array($child) && ($child['type'] ?? null) === 'contact_form',
+        ));
+
+        return $block;
+    }
 }

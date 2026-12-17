@@ -82,6 +82,8 @@ Application implementation happens on `dev`; dedicated Testing, Docs and Refacto
 
 ## Releases
 
+See the [Changelog](CHANGELOG.md) for versioned release notes and artist-facing announcements.
+
 Daily integration happens on `dev`. Once a coherent browser/product milestone is accepted, the exact accepted `dev` head is promoted to protected `main` through the normal integration/release gates. `main` is the canonical source for release-image publication and release-candidate Validation; branch/SHA preview images remain pre-release evidence only. See [release contract](docs/operations/release.md) for the canonical CI, image publication and Validation contract.
 
 A green CI run, a local browser candidate, a published preview image or a successful Validation deployment does not itself authorize a Production deployment.

@@ -15,12 +15,8 @@ final class CheckRuntimeConfiguration extends Command
 
     public function handle(MatomoConfiguration $matomo): int
     {
-        $tracking = $matomo->trackingAllowed();
+        $tracking = $matomo->trackingRequested();
         $reporting = $matomo->reportingEnabled();
-
-        if ($matomo->trackingRequested() && ! $tracking) {
-            $this->info('Matomo tracking disabled: tracking without consent has not been approved.');
-        }
 
         if (! $tracking && ! $reporting) {
             $this->info('Matomo tracking and reporting are disabled.');
@@ -29,17 +25,16 @@ final class CheckRuntimeConfiguration extends Command
         }
 
         $checks = [
-            'MATOMO_BASE_URL' => function () use ($matomo, $tracking): void {
-                $url = $matomo->baseUrl();
-                if ($tracking && parse_url($url, PHP_URL_SCHEME) !== 'https') {
-                    throw new \LogicException('Browser tracking requires HTTPS.');
-                }
-            },
+            'MATOMO_BASE_URL' => $tracking ? $matomo->trackingBaseUrl(...) : $matomo->baseUrl(...),
             'MATOMO_SITE_ID' => $matomo->siteId(...),
         ];
+        if ($tracking) {
+            $checks['MATOMO_EVENT_SITE_ID'] = $matomo->trackingEventSiteId(...);
+        }
         if ($reporting) {
             $checks += [
                 'MATOMO_API_TOKEN' => $matomo->apiToken(...),
+                'MATOMO_REPORT_TIMEZONE' => $matomo->reportTimezone(...),
                 'MATOMO_REPORT_TIMEOUT_SECONDS' => $matomo->timeoutSeconds(...),
                 'MATOMO_REPORT_CACHE_SECONDS' => $matomo->reportCacheSeconds(...),
                 'MATOMO_REPORT_STALE_SECONDS' => $matomo->reportStaleSeconds(...),

@@ -1,9 +1,25 @@
 // Gallery Artwork cards carry one native lazy-loaded src. Server batches
 // limit initial markup; no second image-fetch queue or <noscript> duplicate.
+// Fitted pages and scrolling Gallery cards use the same shallow reading
+// room rule: the actual reading area's proportions, not a viewport height
+// cutoff, determine when the adjacent arrangement is suitable.
+// A wide image may be width-limited; never overflow or crop it.
+export function adjacentCaptionFit(width, height, aspect, rem) {
+    const minimum = 12 * rem;
+    const gap = .75 * rem;
+    if (!(height > 0 && aspect > 0 && width >= 1.6 * height
+        && width >= minimum + gap + 8 * rem)) return null;
+    const imageWidth = Math.min(height * aspect, width - minimum - gap);
+    return {
+        imageWidth,
+        captionWidth: Math.min(16 * rem, width - imageWidth - gap),
+    };
+}
+
 /* The shared fitted-media owner. Both a Gallery's individual Artwork and
    Home's currently visible Hero slide use the same measured width/height
    budget, so captions and bottom padding cannot diverge between templates. */
-function fittedMediaWidth(page, owner, availableWidth, sourceWidth, sourceHeight, footer, controls = null) {
+function fitMedia(page, owner, availableWidth, sourceWidth, sourceHeight, footer, controls, fitStyle) {
     const viewport = window.visualViewport;
     const viewportHeight = viewport?.height ?? window.innerHeight;
     const pageStyle = getComputedStyle(page);
@@ -19,15 +35,39 @@ function fittedMediaWidth(page, owner, availableWidth, sourceWidth, sourceHeight
     // rectangle. The Page top plus visible heading/folio heights is stable.
     const heading = page.querySelector(':scope > .public-content-reveal > .public-page-heading');
     const folio = owner.querySelector('.artwork-folio');
-    const stageStart = page.getBoundingClientRect().top
+    const frame = page.closest('.public-paper-frame');
+    // Measure against the first Page frame, not the current scroll position.
+    const stageStart = page.getBoundingClientRect().top - (frame?.getBoundingClientRect().top ?? -window.scrollY)
         + (Number.parseFloat(pageStyle.paddingTop) || 0)
         + outerHeight(heading) + outerHeight(folio);
-    const imageTop = Math.max(0, stageStart - (viewport?.offsetTop ?? 0));
-    /* The Content's real bottom margin supplies the ONE external shell
-       gap. Do not subtract that gap again at the frame level. */
-    const reserveBelow = outerHeight(footer) + outerHeight(controls)
+    const imageTop = Math.max(0, stageStart);
+    // Include the Page frame's real lower gap in the same viewport budget,
+    // so only an actual Footer or overflowing content adds scroll.
+    const pageEndGap = frame ? Number.parseFloat(getComputedStyle(frame).paddingBottom) || 0 : 0;
+    const fixedReserve = outerHeight(controls)
         + (Number.parseFloat(pageStyle.paddingBottom) || 0)
-        + (Number.parseFloat(pageStyle.marginBottom) || 0);
+        + pageEndGap;
+    const mediaHeight = viewportHeight - imageTop - fixedReserve;
+    const aspect = sourceWidth / sourceHeight;
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const adjacent = footer ? adjacentCaptionFit(availableWidth, mediaHeight, aspect, rem) : null;
+
+    // The decision never depends on the previously fitted caption height.
+    if (adjacent) {
+        fitStyle.setProperty('--public-fitted-image-width', Math.max(1, Math.floor(adjacent.imageWidth)) + 'px');
+        fitStyle.setProperty('--public-fitted-caption-width', Math.floor(adjacent.captionWidth) + 'px');
+        page.dataset.fittedCaption = 'side';
+        return;
+    }
+
+    // Restore the normal composition before measuring its caption. Do not
+    // use the adjacent track's dimensions as input to the stacked layout.
+    if (page.dataset.fittedCaption === 'side') {
+        delete page.dataset.fittedCaption;
+        fitStyle.removeProperty('--public-fitted-caption-width');
+        fitStyle.setProperty('--public-fitted-image-width', Math.floor(availableWidth) + 'px');
+    }
+    const reserveBelow = outerHeight(footer) + fixedReserve;
     const remaining = viewportHeight - imageTop - reserveBelow;
     // Exceptionally long Artwork information may scroll below the Page.
     // Never shrink the image toward zero through a feedback loop where its
@@ -36,7 +76,14 @@ function fittedMediaWidth(page, owner, availableWidth, sourceWidth, sourceHeight
     const heightForImage = Math.max(
         minimumMediaHeight, remaining > 0 ? remaining : viewportHeight - reserveBelow,
     );
-    return Math.max(1, Math.floor(Math.min(availableWidth, heightForImage * sourceWidth / sourceHeight)));
+    fitStyle.setProperty('--public-fitted-image-width', Math.max(1, Math.floor(Math.min(availableWidth, heightForImage * aspect))) + 'px');
+}
+
+function clearMediaFit(page, fitStyle) {
+    if (page) delete page.dataset.fittedCaption;
+    fitStyle?.removeProperty('--public-fitted-image-width');
+    fitStyle?.removeProperty('--public-fitted-caption-width');
+    fitStyle?.removeProperty('--public-fitted-paper-width');
 }
 
 function fittedStyleRule() {
@@ -79,11 +126,7 @@ function initializeArtworkDetailMedia(root) {
     const fitStyle = fittedStyleRule();
     let frameRequest = 0;
 
-    const clearFit = () => {
-        fitStyle?.removeProperty('--public-fitted-image-width');
-        // Retire the previous fitted-paper override on SPA transitions.
-        fitStyle?.removeProperty('--public-fitted-paper-width');
-    };
+    const clearFit = () => clearMediaFit(page, fitStyle);
 
     const fit = () => {
         if (lifetime.signal.aborted || !fitStyle || !page || !detail || !stage) return;
@@ -95,13 +138,11 @@ function initializeArtworkDetailMedia(root) {
             || Number(image?.naturalHeight) || Number(media.videoHeight) || 0;
         if (sourceWidth <= 0 || sourceHeight <= 0) return;
 
-        const fittedWidth = fittedMediaWidth(
-            page, detail, Math.max(1, stage.getBoundingClientRect().width),
+        fitMedia(
+            page, detail, Math.max(1, detail.getBoundingClientRect().width),
             sourceWidth, sourceHeight, detail.querySelector('.artwork-detail__footer'),
-            detail.querySelector('.artwork-detail__viewer-trigger--video-action'),
+            detail.querySelector('.artwork-detail__viewer-trigger--video-action'), fitStyle,
         );
-        fitStyle.setProperty('--public-fitted-image-width', Math.max(1, Math.floor(fittedWidth)) + 'px');
-        fitStyle.removeProperty('--public-fitted-paper-width');
     };
 
     const scheduleFit = () => {
@@ -160,7 +201,7 @@ function initializeGalleryHeroFitting(root) {
         const owner = active?.querySelector('.artwork-card');
         const media = owner?.querySelector('.artwork-card__composition--gallery-hero :is(.artwork-card__image, .artwork-card__video)');
         if (!owner || !media) {
-            fitStyle.removeProperty('--public-fitted-image-width');
+            clearMediaFit(page, fitStyle);
             return;
         }
 
@@ -169,15 +210,14 @@ function initializeGalleryHeroFitting(root) {
         const height = Number(media.getAttribute('height')) || Number(media.naturalHeight)
             || Number(media.videoHeight) || 0;
         if (width <= 0 || height <= 0) {
-            fitStyle.removeProperty('--public-fitted-image-width');
+            clearMediaFit(page, fitStyle);
             return;
         }
-        const fittedWidth = fittedMediaWidth(
+        fitMedia(
             page, owner, Math.max(1, owner.getBoundingClientRect().width),
             width, height, owner.querySelector('.artwork-card__footer'),
-            owner.querySelector('.public-video__controls'),
+            owner.querySelector('.public-video__controls'), fitStyle,
         );
-        fitStyle.setProperty('--public-fitted-image-width', fittedWidth + 'px');
     };
     const schedule = () => {
         if (frameRequest) cancelAnimationFrame(frameRequest);
@@ -206,16 +246,162 @@ function initializeGalleryHeroFitting(root) {
         lifetime.abort();
         footerObserver?.disconnect();
         if (frameRequest) cancelAnimationFrame(frameRequest);
-        fitStyle.removeProperty('--public-fitted-image-width');
+        clearMediaFit(page, fitStyle);
+    };
+}
+
+// The scrolling Gallery retains its aspect-derived card widths and drift.
+// Only the adjacent composition uses the reading height below the sticky
+// header. Card width also reflects an embedded Custom Page Layout area.
+function initializeGalleryCaptionFitting(root) {
+    if (!root.querySelector?.('.artwork-list')) return () => {};
+    const fitStyle = fittedStyleRule();
+    if (!fitStyle) return () => {};
+
+    const lifetime = new AbortController();
+    const header = root.querySelector('.site-header');
+    const selector = '.artwork-list > .artwork-card--gallery-dimensioned';
+    // Only a standalone Gallery opens at the top of the Page. An embedded
+    // Gallery may begin anywhere in an editorial stream.
+    const first = root.querySelector('#content > .public-content-reveal > .artwork-list > .artwork-card--gallery-dimensioned:first-child');
+    const page = first?.closest('#content');
+    const paper = page?.closest('.public-paper-frame');
+    const cards = new Set();
+    const widths = new WeakMap();
+    let frame = 0;
+    const heading = page?.querySelector(':scope > .public-content-reveal > .public-page-heading');
+    const heights = new WeakMap();
+    const fit = () => {
+        frame = 0;
+        if (lifetime.signal.aborted) return;
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+        // A scrolling card occupies the reading viewport independently of
+        // the Page's first/last insets. Keep one rem above and below.
+        const mediaHeight = Math.floor(viewportHeight - (header?.getBoundingClientRect().height ?? 0) - 2 * rem);
+        const decisions = [...cards].map(card => {
+            const aspect = Number(card.dataset.galleryMediaAspect);
+            const width = card.getBoundingClientRect().width;
+            const footer = card.querySelector(':scope > .artwork-card__composition > .artwork-card__footer');
+            return [card, Boolean(footer && adjacentCaptionFit(width, mediaHeight, aspect, rem))];
+        });
+        const height = Math.max(0, mediaHeight) + 'px';
+        if (fitStyle.getPropertyValue('--public-gallery-available-height') !== height) {
+            fitStyle.setProperty('--public-gallery-available-height', height);
+        }
+        for (const [card, side] of decisions) {
+            if (side) card.dataset.fittedCaption = 'side';
+            else delete card.dataset.fittedCaption;
+        }
+
+        if (first && page) {
+            // Use the initial document position, not the current scroll
+            // offset or the sticky header's displaced viewport position.
+            const top = first.getBoundingClientRect().top
+                - (paper?.getBoundingClientRect().top ?? -window.scrollY);
+            const bottomInset = Number.parseFloat(getComputedStyle(page).paddingBottom) || 0;
+            const room = Math.max(1, Math.floor(viewportHeight - top - bottomInset));
+            const setLimit = value => {
+                const px = Math.max(1, Math.floor(value)) + 'px';
+                if (fitStyle.getPropertyValue('--public-gallery-first-height') !== px) {
+                    fitStyle.setProperty('--public-gallery-first-height', px);
+                }
+            };
+            const composition = first.querySelector(':scope > .artwork-card__composition');
+            const footer = composition?.querySelector(':scope > .artwork-card__footer');
+            const controls = composition?.querySelector(':scope > .public-video__controls');
+            const outerHeight = node => {
+                if (!node) return 0;
+                const style = getComputedStyle(node);
+                if (style.display === 'none') return 0;
+                return node.getBoundingClientRect().height
+                    + (Number.parseFloat(style.marginTop) || 0)
+                    + (Number.parseFloat(style.marginBottom) || 0);
+            };
+            // The first Artwork uses the same proportions and presentation
+            // mode as later cards, but cannot spend the space above it twice.
+            // Reset the bound before measuring actual wrapped information.
+            let limit = room;
+            setLimit(limit);
+            if (first.dataset.fittedCaption === 'side' && outerHeight(footer) + outerHeight(controls) > room) {
+                // Exceptionally long captions cannot fit next to the first
+                // image. Keep the image visible and let the text scroll below.
+                delete first.dataset.fittedCaption;
+            }
+            if (composition) {
+                // Width changes can wrap a stacked caption. Re-evaluate only
+                // while the limit decreases, never chase a growing caption
+                // down to a vanishing image. The image itself always fits.
+                for (let pass = 0; pass < 4; pass++) {
+                    const overflow = composition.getBoundingClientRect().height - room;
+                    if (overflow <= 1) break;
+                    const next = Math.floor(limit - overflow);
+                    const textHeight = outerHeight(footer) + outerHeight(controls);
+                    if (next < Math.min(room, textHeight)) break;
+                    limit = next;
+                    setLimit(limit);
+                }
+            }
+        }
+    };
+    const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(fit);
+    };
+    // Width can change within an authored column without a window resize.
+    // Ignore card-height notifications caused by our own composition.
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+        let changed = false;
+        for (const entry of entries) {
+            if (entry.target === header || entry.target === heading) {
+                if (heights.get(entry.target) !== entry.contentRect.height) {
+                    heights.set(entry.target, entry.contentRect.height);
+                    changed = true;
+                }
+            } else if (widths.get(entry.target) !== entry.contentRect.width) {
+                widths.set(entry.target, entry.contentRect.width);
+                changed = true;
+            }
+        }
+        if (changed) schedule();
+    }) : null;
+    const track = card => {
+        if (cards.has(card) || (card !== first && !card.querySelector(':scope > .artwork-card__composition > .artwork-card__footer'))) return;
+        cards.add(card);
+        observer?.observe(card);
+    };
+    root.querySelectorAll(selector).forEach(track);
+    if (header) observer?.observe(header);
+    if (heading) observer?.observe(heading);
+    document.fonts?.ready?.then(() => {
+        if (!lifetime.signal.aborted) schedule();
+    });
+    window.addEventListener('resize', schedule, { passive: true, signal: lifetime.signal });
+    window.visualViewport?.addEventListener('resize', schedule, { passive: true, signal: lifetime.signal });
+    root.addEventListener('gallery:items-appended', event => {
+        for (const element of event.detail.elements) {
+            if (element.matches(selector)) track(element);
+        }
+        schedule();
+    }, { signal: lifetime.signal });
+    fit();
+    return () => {
+        lifetime.abort();
+        observer?.disconnect();
+        if (frame) cancelAnimationFrame(frame);
+        for (const card of cards) delete card.dataset.fittedCaption;
+        fitStyle.removeProperty('--public-gallery-available-height');
+        fitStyle.removeProperty('--public-gallery-first-height');
     };
 }
 
 export function initializeGalleryImageLoading(root = document) {
     const disposeDetail = initializeArtworkDetailMedia(root);
     const disposeGalleryHero = initializeGalleryHeroFitting(root);
+    const disposeGalleryCaptions = initializeGalleryCaptionFitting(root);
     const disposeFitted = () => {
         disposeDetail();
         disposeGalleryHero();
+        disposeGalleryCaptions();
     };
     const images = new Set(root.querySelectorAll('.artwork-card__image'));
     if (images.size === 0 && !root.querySelector?.('[data-gallery-infinite]')) return disposeFitted;
