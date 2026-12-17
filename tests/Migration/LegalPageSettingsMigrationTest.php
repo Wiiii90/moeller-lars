@@ -8,14 +8,13 @@ use App\Models\PublicContentSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\HistoricalPublicationFixture;
 
 it('preserves older English legal availability independently and projects immutable checkpoints', function (): void {
+    HistoricalPublicationFixture::before('2026_12_16_090000_add_legal_page_settings');
     $actor = User::factory()->admin()->create();
     $this->actingAs($actor, 'web');
 
-    foreach (['public', 'committed'] as $schema) {
-        DB::statement("ALTER TABLE {$schema}.public_content_settings DROP COLUMN legal_page_enabled, DROP COLUMN legal_page_sections");
-    }
     $working = DB::table('public.public_content_settings')->where('scope', 'general');
     $committed = DB::table('committed.public_content_settings')->where('scope', 'general');
     $working->update(['legal_imprint' => 'Original English imprint.']);
@@ -27,8 +26,7 @@ it('preserves older English legal availability independently and projects immuta
         ['legal_imprint' => '<p>&nbsp;</p>'],
     ));
 
-    $migration = require database_path('migrations/2026_12_16_090000_add_legal_page_settings.php');
-    $migration->up();
+    HistoricalPublicationFixture::current();
     app(PublicationSchemaGuard::class)->assertParity();
 
     expect($working->value('legal_page_enabled'))->toBeFalse()

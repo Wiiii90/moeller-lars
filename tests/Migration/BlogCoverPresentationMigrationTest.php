@@ -6,36 +6,36 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationSchemaGuard;
 use App\Domain\Publication\PublicationService;
 use App\Domain\Publication\PublicationVersionService;
+use App\Models\BlogPost;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\HistoricalPublicationFixture;
 
 it('projects pre-cover Blog snapshots with explicit defaults without rewriting immutable history', function (): void {
+    HistoricalPublicationFixture::before('2026_12_15_000001_add_blog_cover_presentation');
     $actor = User::factory()->admin()->create();
     $this->actingAs($actor, 'web');
     $section = app(SiteSectionEditorialService::class)->createJournal('Cover history', 'cover-history', JournalTemplate::Blog->value);
     $editor = app(BlogEditorialService::class);
-    $entry = $editor->publish($editor->createDraft(['site_section_id' => $section->id, 'title' => 'Original cover entry']));
+    // Insert the historical row without the current model's new-column defaults.
+    $entryId = DB::table('public.blog_posts')->insertGetId([
+        'site_section_id' => $section->id,
+        'title' => 'Original cover entry',
+        'state' => 'published',
+        'position' => 1,
+        'published_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $entry = BlogPost::query()->findOrFail($entryId);
 
-    // Reconstruct the exact pre-migration table signature in the isolated
-    // migration test transaction; do not make a destructive production down().
-    foreach (['public', 'committed'] as $schema) {
-        DB::statement("UPDATE {$schema}.blog_posts SET image_viewer_enabled = false WHERE image_viewer_enabled IS NULL");
-        DB::statement("ALTER TABLE {$schema}.blog_posts DROP COLUMN cover_alignment, DROP COLUMN cover_scale_percent,
-            DROP COLUMN video_controls_enabled, DROP COLUMN excerpt_enabled, DROP COLUMN text_enabled, DROP COLUMN gallery_enabled,
-            ALTER COLUMN image_viewer_enabled SET NOT NULL, ALTER COLUMN image_viewer_enabled SET DEFAULT false");
-    }
     $publication = app(PublicationService::class);
     $versions = app(PublicationVersionService::class);
     $before = $publication->commit($actor, 'Before Blog cover presentation');
     expect($before)->not->toBeNull();
     $hash = $before->snapshot_hash;
 
-    $migration = require database_path('migrations/2026_12_15_000001_add_blog_cover_presentation.php');
-    $migration->up();
-    $mediaDefaults = require database_path('migrations/2026_12_15_070600_add_blog_media_default_overrides.php');
-    $mediaDefaults->up();
-    $visibility = require database_path('migrations/2026_12_15_100000_add_blog_section_visibility.php');
-    $visibility->up();
+    HistoricalPublicationFixture::current();
     app(PublicationSchemaGuard::class)->assertParity();
     foreach (['public', 'committed'] as $schema) {
         $row = DB::table($schema.'.blog_posts')->where('id', $entry->id)->sole();

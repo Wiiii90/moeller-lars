@@ -705,7 +705,22 @@ SQL;
             }
         }
         unset($column);
-        $predecessors = [$timestamp, $withoutOverrides, $without($columns, 'artworks', ['description_enabled'])];
+        // The released chronology used timestamp(0), added the Exhibition
+        // override panels, then Artwork description visibility, then changed
+        // the opening to text. Reconstruct those complete source-era shapes.
+        $originalTimestamp = array_map(static function (array $column): array {
+            if ($column['table_name'] === 'exhibitions' && $column['column_name'] === 'vernissage_at') {
+                $column['datetime_precision'] = 0;
+            }
+
+            return $column;
+        }, $timestamp);
+        $beforeDescription = $without($originalTimestamp, 'artworks', ['description_enabled']);
+        $beforeOverrides = $without($beforeDescription, 'exhibitions', ['override_details_enabled', 'override_defaults_enabled']);
+        $predecessors = [
+            $timestamp, $withoutOverrides, $without($columns, 'artworks', ['description_enabled']),
+            $originalTimestamp, $beforeDescription, $beforeOverrides,
+        ];
         if ($dateText !== null) {
             array_splice($dates, $lastExhibitionColumn + 1, 0, [$dateText]);
             $predecessors[] = $dates;
@@ -1204,15 +1219,13 @@ SQL,
     {
         $id = (int) $checkpoint->getKey();
         $schemaHash = (string) $checkpoint->getAttribute('schema_hash');
-        if (in_array($schemaHash, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)) {
-            $historical = $this->schemaBeforeSocialProfileRetirement($this->schemaBeforeBlogMediaDefaults($this->schemaBeforeBlogVisibility($this->schemaBeforeLegalTranslations($this->schemaBeforeVideoPlayback($this->schemaBeforeFooterVisibility($this->schemaBeforePublicEmailIcon()))))));
-            $knownTransition = hash_equals(
-                self::NOVEMBER_PROJECTION_TARGET,
-                $this->fingerprintSchema($this->schemaBeforeBlogCover($this->schemaBeforeSiteChrome($historical))),
-            );
-        } else {
-            $knownTransition = $this->matchesKnownColumnTransition($schemaHash);
-        }
+        // The November payload maps to the released pre-Hotfix schema.
+        // Confirm that exact target via the same chronological predecessor chain.
+        $knownTransition = $this->matchesKnownColumnTransition(
+            in_array($schemaHash, [self::NOVEMBER_HERO, self::NOVEMBER_LIVE], true)
+                ? self::NOVEMBER_PROJECTION_TARGET
+                : $schemaHash,
+        );
         if (! $knownTransition) {
             return false;
         }

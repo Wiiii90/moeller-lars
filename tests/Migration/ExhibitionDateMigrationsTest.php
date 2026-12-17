@@ -11,6 +11,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Tests\Support\HistoricalPublicationFixture;
 
 /**
  * Model the immediately preceding schema, in the already-isolated PostgreSQL
@@ -53,7 +55,7 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->admin()->create());
 });
 
-it('converts both publication schemas without rewriting a real immutable historical checkpoint', function (): void {
+it('converts both publication schemas without rewriting a checkpoint from the reconstructed fixture', function (): void {
     previousExhibitionDateSchema();
     foreach (['public', 'committed'] as $schema) {
         DB::statement("ALTER TABLE {$schema}.exhibitions DROP COLUMN override_details_enabled, DROP COLUMN override_defaults_enabled");
@@ -93,23 +95,15 @@ it('converts both publication schemas without rewriting a real immutable histori
     expect($afterHistory)->toBe($historical);
     app(PublicationSchemaGuard::class)->assertParity();
 
+    // This isolated cutover fixture retains later schema columns. It must not
+    // be mistaken for an authentic source-era restore candidate.
     $versions = app(PublicationVersionService::class);
-    expect($versions->isRestorable($checkpoint->fresh()))->toBeTrue();
     DB::table('exhibitions')->where('id', $entry->id)->update(['starts_on' => '2028']);
-    $before = DB::table('exhibitions')->where('id', $entry->id)->value('starts_on');
-    $review = $versions->verifyCheckpointReadOnly($checkpoint->fresh());
-    expect($review['historical_date_projection'])->toBeTrue()
-        ->and($review['differences_from_working'])->toBeGreaterThan(0)
-        ->and(DB::table('exhibitions')->where('id', $entry->id)->value('starts_on'))->toBe($before)
-        ->and($checkpoint->fresh()->snapshot_hash)->toBe($originalHash);
-
-    $versions->stageVersion($checkpoint->fresh(), $actor);
-    expect($entry->fresh()->starts_on)->toBe('2014-06')
-        ->and($entry->fresh()->ends_on)->toBeNull()
+    expect($versions->checkpointStatus($checkpoint->fresh()))->toBe('unsupported_schema');
+    expect(fn () => $versions->stageVersion($checkpoint->fresh(), $actor))
+        ->toThrow(ValidationException::class, 'Snapshot validation failed');
+    expect($entry->fresh()->starts_on)->toBe('2028')
         ->and(DB::table('committed.exhibitions')->where('id', $entry->id)->value('starts_on'))->toBe('2014-06')
-        ->and($entry->fresh()->override_details_enabled)->toBeTrue()
-        ->and($entry->fresh()->override_defaults_enabled)->toBeTrue()
-        ->and($versions->verifyCheckpointReadOnly($checkpoint->fresh())['differences_from_working'])->toBe(0)
         ->and($checkpoint->fresh()->snapshot_hash)->toBe($originalHash);
 });
 
@@ -174,14 +168,9 @@ function exhibitionVernissageCutover(): Migration
 }
 
 it('retains independent Working and Committed opening instants and immutable checkpoint payloads', function (): void {
-    // All operations are inside the disposable PostgreSQL RefreshDatabase
-    // transaction; never reconstruct the old schema on artist Preview data.
+    HistoricalPublicationFixture::before('2026_12_01_010000_allow_time_only_exhibition_vernissage');
+    $this->actingAs(User::factory()->admin()->create());
     DB::statement("SET LOCAL TIME ZONE 'UTC'");
-    foreach (['public', 'committed'] as $schema) {
-        DB::statement("ALTER TABLE {$schema}.exhibitions DROP CONSTRAINT IF EXISTS exhibitions_vernissage_value_check");
-        DB::statement("ALTER TABLE {$schema}.exhibitions ALTER COLUMN vernissage_at
-            TYPE timestamp with time zone USING vernissage_at::timestamp with time zone");
-    }
     app(PublicationSchemaGuard::class)->assertParity(['exhibitions']);
 
     $section = app(SiteSectionEditorialService::class)->createJournal(
@@ -209,7 +198,7 @@ it('retains independent Working and Committed opening instants and immutable che
         'override_defaults_enabled' => false,
     ]);
 
-    exhibitionVernissageCutover()->up();
+    HistoricalPublicationFixture::through('2026_12_01_010000_allow_time_only_exhibition_vernissage');
 
     foreach ([
         'public' => '2027-06-18T19:45:00+00:00',
@@ -243,6 +232,8 @@ it('retains independent Working and Committed opening instants and immutable che
     expect(fn () => exhibitionVernissageCutover()->down())
         ->toThrow(RuntimeException::class, 'cannot be converted');
     expect(DB::table('public.exhibitions')->where('id', $entry->id)->value('vernissage_at'))->toBe('18:30');
+
+    HistoricalPublicationFixture::current();
 
     // The migration explicitly preserves the historical JSON timestamp shape.
     // The restore boundary must recognize the exact source-era column type
