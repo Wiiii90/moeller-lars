@@ -3,7 +3,7 @@ import { signIn } from '../../support/admin.mjs';
 
 test('Constants remember explicit groups without retaining filter reveals', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     const group = key => page.locator('#constant-group-' + key);
     const expanded = (key, value) => expect(group(key)).toHaveAttribute('aria-expanded', String(value));
     const filter = page.getByRole('combobox', { name: 'Constant type' });
@@ -19,7 +19,7 @@ test('Constants remember explicit groups without retaining filter reveals', asyn
     await expanded('legal', true);
 
     await page.goto('/admin/pages');
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await expanded('legal', true);
     await expanded('contact', false);
 
@@ -30,7 +30,7 @@ test('Constants remember explicit groups without retaining filter reveals', asyn
 
 test('Constants put Edit on one axis for group, ordered and static rows', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     for (const key of ['site', 'contact', 'legal']) {
         await page.locator('#constant-group-' + key).click();
     }
@@ -85,7 +85,7 @@ test('Constants put Edit on one axis for group, ordered and static rows', async 
 test('Legal quick edit stays in the row while Edit opens the shared dialog', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await page.locator('#constant-group-legal[aria-expanded=false]').click();
     const table = page.getByRole('table', { name: 'Constants' });
     const picker = table.locator('[data-constant-id=imprint]').getByRole('combobox');
@@ -155,7 +155,7 @@ test('Legal quick edit stays in the row while Edit opens the shared dialog', asy
 test('Favicon Value opens Storage directly, separate from the Edit dialog', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 390, height: 900 });
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await page.locator('#constant-group-site[aria-expanded=false]').click();
     const row = page.locator('[data-constant-id=favicon_media_asset_id]');
     const picker = row.getByRole('combobox');
@@ -172,7 +172,7 @@ test('Favicon Value opens Storage directly, separate from the Edit dialog', asyn
 
 test('Constants keep Copyright fixed without group-level Edit or Reorder', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     const table = page.getByRole('table', { name: 'Constants' });
     await expect(table.getByRole('columnheader', { name: 'Position', exact: true })).toHaveCount(0);
     await expect(table.locator('.admin-drag-handle')).toHaveCount(0);
@@ -186,14 +186,14 @@ test('Constants keep Copyright fixed without group-level Edit or Reorder', async
     await expect(table.getByRole('button', { name: 'Reorder Legal' })).toHaveCount(0);
     await expect(table.getByRole('button', { name: 'Edit Legal', exact: true })).toHaveCount(0);
     await expect(table.getByRole('button', { name: 'Edit Links', exact: true })).toHaveCount(0);
-    await expect(page.getByLabel('General controls').locator('.admin-data-control-label')
-        .filter({ hasText: /^General$/ })).toBeVisible();
+    await expect(page.getByLabel('Global controls').locator('.admin-data-control-label')
+        .filter({ hasText: /^Global$/ })).toBeVisible();
 });
 
 test('Clear keeps the chosen Constant type and the Add row has one boundary', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await page.locator('#constant-group-legal[aria-expanded=false]').click();
     const table = page.getByRole('table', { name: 'Constants' });
     const pixels = await table.evaluate(node => {
@@ -223,7 +223,7 @@ test('Clear keeps the chosen Constant type and the Add row has one boundary', as
 
 test('Public email keeps its address when its footer icon is changed', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await page.locator('#constant-group-contact[aria-expanded=false]').click();
     const row = page.locator('[data-constant-id=public_email]');
     const openEdit = () => row.getByRole('button', { name: 'Edit Public email' }).click();
@@ -252,7 +252,7 @@ test('Public email keeps its address when its footer icon is changed', async ({ 
 
 test('The fixed contact button stores a custom label and an independent icon preference', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     await page.locator('#constant-group-contact[aria-expanded=false]').click();
     const row = page.locator('[data-constant-id=footer_contact_action_text]');
     const openEdit = () => row.getByRole('button', { name: 'Edit Contact form button' }).click();

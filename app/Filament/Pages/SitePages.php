@@ -349,7 +349,7 @@ final class SitePages extends Page
         );
     }
 
-    /** The site-wide heading defaults use the existing audited General owner. */
+    /** The site-wide heading defaults use the existing audited Global owner. */
     public function pagesStageSettingsForm(Schema $schema): Schema
     {
         return $schema

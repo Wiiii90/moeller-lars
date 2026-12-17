@@ -2,7 +2,7 @@
 
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicLegalContent;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -18,7 +18,7 @@ it('saves the outgoing legal language before loading another edition and tracks 
         'legal_translations' => ['de' => ['legal_imprint' => '<p>Deutsche Fassung bleibt unverändert.</p>']],
     ]);
 
-    $page = Livewire::test(General::class)
+    $page = Livewire::test(GlobalSettings::class)
         ->call('mountAction', 'editLegalConstant', ['pane' => 'imprint'])
         ->assertSet('mountedActions.0.data.language', 'en')
         ->set('mountedActions.0.data.value', '<p>Updated English edition.</p>')

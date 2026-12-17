@@ -41,7 +41,7 @@
     "Controls decimal and thousands separators for numerical values formatted on the public website. Stored values and administrator number preferences are unchanged.": "Bestimmt Dezimal- und Tausendertrennzeichen für Zahlen, die auf der öffentlichen Website formatiert werden. Gespeicherte Werte und die Zahlenformate der Administration bleiben unverändert.",
     "Dates and numbers": "Datum und Zahlen",
     "Dashboard": "Dashboard",
-    "General": "Allgemein",
+    "Global": "Global",
     "Pages": "Seiten",
     "Home": "Startseite",
     "Gallery": "Galerie",

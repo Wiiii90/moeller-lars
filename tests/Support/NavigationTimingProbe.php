@@ -15,7 +15,7 @@ if (getenv('APP_ENV') !== 'testing'
     || preg_match('/^(pages|general|artwork)-(first|repeat)$/D', $tag, $match) !== 1
     || ($_SERVER['REQUEST_URI'] ?? '') !== match ($match[1]) {
         'pages' => '/admin/pages',
-        'general' => '/admin/general',
+        'general' => '/admin/global',
         'artwork' => '/artworks/browser-artwork-1',
     }) {
     return;

@@ -80,7 +80,7 @@ final class PublicationSnapshot
     public const GROUPS = [
         'site_sections' => ['area' => 'Website', 'entity' => 'Pages and navigation'],
         'redirects' => ['area' => 'Website', 'entity' => 'Redirects'],
-        'public_content_settings' => ['area' => 'Website', 'entity' => 'General'],
+        'public_content_settings' => ['area' => 'Website', 'entity' => 'Global'],
         'gallery_hero_settings' => ['area' => 'Gallery', 'entity' => 'Hero Artworks'],
         'custom_page_settings' => ['area' => 'Website', 'entity' => 'Custom Pages'],
         'custom_page_modules' => ['area' => 'Website', 'entity' => 'Custom Page modules'],

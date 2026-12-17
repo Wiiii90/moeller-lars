@@ -2,7 +2,7 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminSettingsService;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Filament\Support\MediaAssetSelect;
 use App\Models\AdminNotification;
 use App\Models\MediaAsset;
@@ -20,16 +20,16 @@ beforeEach(function (): void {
 it('persists and removes the site icon once per real change', function (): void {
     $image = generalStatusFavicon();
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)
+    $component = Livewire::test(GlobalSettings::class)
         ->assertSee('data-constant-id="favicon_media_asset_id"', false)
         ->assertDontSee('general-site-icon-control', false)
         ->mountAction('editFavicon')
         ->set('mountedActions.0.data.value', (string) $image->id)
-        ->assertDispatched('general-appearance-updated')->assertDispatched('admin-header-notification');
+        ->assertDispatched('global-appearance-updated')->assertDispatched('admin-header-notification');
     expect((int) PublicContentSetting::general()->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
-    $component->set('mountedActions.0.data.value', null)->assertDispatched('general-appearance-updated');
+    $component->set('mountedActions.0.data.value', null)->assertDispatched('global-appearance-updated');
     expect(PublicContentSetting::general()->favicon_media_asset_id)->toBeNull()
         ->and($image->fresh())->not->toBeNull()->and(generalSettingsAuditCount())->toBe($before + 2)
         ->and(AdminNotification::query()->count())->toBe(2);
@@ -47,7 +47,7 @@ it('preserves the selected icon when a replacement is unavailable or not an imag
         'sha256' => hash('sha256', 'rejected-icon'), 'state' => $kind === 'unavailable' ? 'quarantined' : 'available',
     ])->id;
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)
+    $component = Livewire::test(GlobalSettings::class)
         ->mountAction('editFavicon')
         ->assertSet('mountedActions.0.data.value', $image->id)
         ->set('mountedActions.0.data.value', (string) $id);
@@ -59,7 +59,7 @@ it('preserves the selected icon when a replacement is unavailable or not an imag
         ->pluck('params.notification.status')->all())->toBe(['danger']);
 })->with(['missing', 'video', 'unavailable']);
 
-require_once __DIR__.'/GeneralFixtures.php';
+require_once __DIR__.'/GlobalFixtures.php';
 
 it('searches favicon choices by filename and keeps the picker image-only and available-only', function (): void {
     $image = MediaAsset::query()->create([

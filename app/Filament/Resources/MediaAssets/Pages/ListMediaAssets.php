@@ -794,9 +794,9 @@ final class ListMediaAssets extends Page
                 ->schema([
                     Select::make('copyright_notice_mode')
                         ->label('Copyright notice')
-                        ->hint(AdminHelp::make('Copyright help', 'Legal notice about rights in this media file. Inherit the General default, enter an asset-specific notice, or intentionally display none.'))
+                        ->hint(AdminHelp::make('Copyright help', 'Legal notice about rights in this media file. Inherit the Global default, enter an asset-specific notice, or intentionally display none.'))
                         ->options([
-                            MediaAsset::COPYRIGHT_INHERIT => 'Inherit General default',
+                            MediaAsset::COPYRIGHT_INHERIT => 'Inherit Global default',
                             MediaAsset::COPYRIGHT_OVERRIDE => 'Use asset override',
                             MediaAsset::COPYRIGHT_NONE => 'No notice',
                         ])

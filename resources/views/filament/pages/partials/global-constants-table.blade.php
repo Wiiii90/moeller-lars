@@ -41,7 +41,7 @@
         },
     }">
     <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact"
-        aria-label="General controls" metric-grid :filter-count="1">
+        aria-label="Global controls" metric-grid :filter-count="1">
         <x-slot:search>
             <label class="admin-data-field">
                 <span>{{ __('Search') }}</span>
@@ -68,7 +68,7 @@
         </x-slot:reset>
         <x-slot:actions>
             <div class="admin-data-control-group">
-                <span class="admin-data-control-label">{{ __('General') }}</span>
+                <span class="admin-data-control-label">{{ __('Global') }}</span>
                 <x-admin.toolbar class="admin-editorial-actions">
                     <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('constantsSettings')" aria-label="{{ __('Settings') }}" title="{{ __('Settings') }}">
                         <x-filament::icon :icon="AdminIcon::Settings->mini()" class="admin-action__icon" />
@@ -118,7 +118,7 @@
                     <th scope="col">{{ __('Value') }}</th>
                     <th scope="col" class="admin-table__actions"><span class="admin-row-actions-heading">{{ __('Actions') }}</span></th>
                     <th scope="col" class="admin-table__selection admin-table__selection--trailing" aria-label="{{ __('Selection') }}">
-                        @include('filament.pages.partials.general-constant-selection-box', [
+                        @include('filament.pages.partials.global-constant-selection-box', [
                             'selectionGroups' => $selectableGroups,
                             'revealSelectionGroups' => true,
                             'selectionAction' => 'toggleAllVisibleConstantGroups',
@@ -147,7 +147,7 @@
                         <td class="admin-table__actions"></td>
                         <td class="admin-table__selection admin-table__selection--trailing">
                             @if (isset($selectableGroups[$group]))
-                                @include('filament.pages.partials.general-constant-selection-box', [
+                                @include('filament.pages.partials.global-constant-selection-box', [
                                     'selectionGroups' => [$group => $selectableGroups[$group]],
                                     'revealSelectionGroups' => true,
                                     'selectionAction' => 'toggleVisibleConstantGroup', 'selectionArguments' => [$group],
@@ -177,7 +177,7 @@
                                     @if ($fixed)
                                         <strong>{{ $row['name'] }}</strong>
                                     @else
-                                        @include('filament.pages.partials.general-constant-cell', [
+                                        @include('filament.pages.partials.global-constant-cell', [
                                             'id' => $row['id'], 'field' => 'name', 'value' => $row['name'], 'fixed' => false,
                                             'label' => __('Name').': '.$row['name'], 'maxLength' => 120, 'icon' => $row['icon'] ?? null, 'iconColor' => $row['icon_color'] ?? null,
                                             'iconUrl' => $row['icon_url'] ?? null,
@@ -222,7 +222,7 @@
                                         wire:click="selectInlineConstant('{{ $row['id'] }}')" aria-expanded="{{ $richExpanded ? 'true' : 'false' }}"
                                         aria-label="{{ __('Quick edit :name', ['name' => $row['name']]) }}"><span>{{ $row['value'] ?: '—' }}</span></button>
                                 @else
-                                    @include('filament.pages.partials.general-constant-cell', [
+                                    @include('filament.pages.partials.global-constant-cell', [
                                         'id' => $row['id'], 'field' => $group === 'links' ? 'url' : 'value',
                                         'value' => $group === 'links' ? $row['url'] : $row['value'], 'fixed' => $fixed,
                                         'label' => $fixed ? $row['name'] : __($group === 'links' ? 'Link address' : 'Value').': '.$row['name'],
@@ -247,7 +247,7 @@
                             </td>
                             <td class="admin-table__selection admin-table__selection--trailing">
                                 @unless ($fixed)
-                                    @include('filament.pages.partials.general-constant-selection-box', [
+                                    @include('filament.pages.partials.global-constant-selection-box', [
                                         'selectionGroups' => [$group => [$row['id']]],
                                         'selectionAction' => 'toggleConstantSelection', 'selectionArguments' => [$group, $row['id']],
                                         'selectionLabel' => __('Select :name', ['name' => $row['name']]),
@@ -263,7 +263,7 @@
                             </tr>
                         @elseif ($richExpanded)
                             <tr class="admin-table__row-continuation" wire:key="inline-constant-editor-{{ $row['id'] }}">
-                                <td colspan="4" class="general-legal-editor" x-data
+                                <td colspan="4" class="global-legal-editor" x-data
                                     x-on:artist-rich-editor-commit.stop="$wire.persistInlineConstantRichText('{{ $row['id'] }}')">
                                     {{ $getChildSchema()->getComponent(static fn ($component): bool => $component->getKey(isAbsolute: false) === 'inline-constant-editor') }}
                                 </td>

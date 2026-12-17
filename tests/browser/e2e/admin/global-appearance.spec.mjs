@@ -3,14 +3,14 @@ import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
 test.setTimeout(90_000);
 
-test('General keeps the same Preview frame through autosaves, tab switches and shared device controls', async ({ page }) => {
+test('Global keeps the same Preview frame through autosaves, tab switches and shared device controls', async ({ page }) => {
   await signIn(page);
   // The canonical Narrow workspace (<=64rem), not viewport width,
   // intentionally hides the parallel Preview. Exercise the wide stage.
   await page.setViewportSize({ width: 2200, height: 1000 });
   const dashboardReference = await page.locator('.admin-dashboard .admin-metric:visible').first().boundingBox();
-  await page.goto('/admin/general', { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  const metrics = page.locator('.general-status-metrics');
+  await page.goto('/admin/global', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  const metrics = page.locator('.global-status-metrics');
   await expect(metrics).toBeVisible();
   for (const label of ['Total constants', 'Unfilled values', 'Complete editions', 'Custom constants', 'Languages with text', 'Selected sections']) {
     await expect(metrics.getByText(label, { exact: true })).toBeVisible();
@@ -19,14 +19,14 @@ test('General keeps the same Preview frame through autosaves, tab switches and s
   for (const cell of await metrics.locator('.admin-metric:visible').all()) {
     expect((await cell.boundingBox()).height).toBeCloseTo(dashboardReference.height, 0);
   }
-  const stage = page.locator('.general-appearance-stage');
+  const stage = page.locator('.global-appearance-stage');
   const preview = stage.locator('.admin-live-preview');
   const frame = preview.locator('iframe');
   await expect(frame).toHaveCount(1);
   await expect.poll(() => stage.evaluate(node => {
     const workspace = node.closest('.admin-workspace');
     return workspace.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
-  }), { message: 'General fixture must exceed the 64rem workspace preview breakpoint' }).toBeGreaterThan(64);
+  }), { message: 'Global fixture must exceed the 64rem workspace preview breakpoint' }).toBeGreaterThan(64);
   await expect(frame).toBeVisible();
   await frame.evaluate(node => { window.generalFrameIdentity = node; });
   const retained = () => frame.evaluate(node => node === window.generalFrameIdentity && node.isConnected && node.clientWidth > 0);
@@ -75,10 +75,10 @@ test('General keeps the same Preview frame through autosaves, tab switches and s
   }
 });
 
-test('General Site icon retains searchable Storage dropdown outside the clipped field pane', async ({ page }) => {
+test('Global Site icon retains searchable Storage dropdown outside the clipped field pane', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1900, height: 1000 });
-  await page.goto('/admin/general', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.goto('/admin/global', { waitUntil: 'domcontentloaded', timeout: 30_000 });
 
   const siteIcon = page.locator('.general-site-icon-control');
   const trigger = siteIcon.getByRole('combobox');
@@ -101,8 +101,8 @@ test('General Site icon retains searchable Storage dropdown outside the clipped 
 
 test('a disabled Title color panel does not dim or disable active Title fields', async ({ page }) => {
   await signIn(page);
-  await page.goto('/admin/general');
-  const stage = page.locator('.general-appearance-stage');
+  await page.goto('/admin/global');
+  const stage = page.locator('.global-appearance-stage');
   await stage.getByRole('button', { name: 'Header', exact: true }).click();
 
   const header = stage.locator('[data-appearance-panel="header"]');
@@ -145,18 +145,18 @@ test('a disabled Title color panel does not dim or disable active Title fields',
   }
 });
 
-test('General keeps Formats and Legal page controls in Settings', async ({ page }) => {
+test('Global keeps Formats and Legal page controls in Settings', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
+  await page.goto('/admin/global', { waitUntil: 'domcontentloaded' });
 
-  const stage = page.locator('.general-appearance-stage');
+  const stage = page.locator('.global-appearance-stage');
   const global = stage.locator('[data-appearance-panel="global"]');
   await expect(global.getByText('Formats', { exact: true })).toHaveCount(0);
   await expect(global.getByRole('switch', { name: 'Legal page' })).toHaveCount(0);
-  const toolbar = page.getByLabel('General controls', { exact: true });
+  const toolbar = page.getByLabel('Global controls', { exact: true });
   const settingsButton = toolbar.getByRole('button', { name: 'Settings', exact: true });
-  const settings = page.getByRole('dialog', { name: 'General settings' });
+  const settings = page.getByRole('dialog', { name: 'Global settings' });
   await settingsButton.click();
   const panel = settings.locator('.admin-option-panel').filter({ has: page.getByText('Formats', { exact: true }) });
   await expect(panel).toBeVisible();
@@ -280,7 +280,7 @@ test('General keeps Formats and Legal page controls in Settings', async ({ page 
 test('Constants retains its type filter when the toolbar collapses and expands', async ({ page }) => {
   await page.setViewportSize({ width: 1700, height: 950 });
   await signIn(page);
-  await page.goto('/admin/general');
+  await page.goto('/admin/global');
   const controls = page.getByLabel('Constants controls');
   const type = controls.getByLabel('Constant type', { exact: true });
   const trigger = controls.getByRole('button', { name: 'Filters', exact: true });
@@ -310,8 +310,8 @@ test('Constants retains its type filter when the toolbar collapses and expands',
 test('Scrollbar uses the shared inline hex controls and a paired opacity field', async ({ page }) => {
   await page.setViewportSize({ width: 2200, height: 1000 });
   await signIn(page);
-  await page.goto('/admin/general');
-  const stage = page.locator('.general-appearance-stage');
+  await page.goto('/admin/global');
+  const stage = page.locator('.global-appearance-stage');
   await stage.getByRole('button', { name: 'Page', exact: true }).click();
   const enabled = stage.locator('[data-appearance-panel="page"]').getByRole('switch', { name: 'Scrollbar', exact: true });
   const panel = enabled.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," admin-option-panel ")][1]');

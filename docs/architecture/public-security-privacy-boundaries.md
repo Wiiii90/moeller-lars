@@ -57,7 +57,7 @@ A header-setting PHP method is **not proof** of the response bytes ultimately se
 
 ## 4. Authored legal content: one General editor and existing public component
 
-[`General`](../../app/Filament/Pages/General.php) has **one four-tab Legal switcher**, mounting exactly **one full-width `AdminRichText` field at a time**. The saved rich-text fields are `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). `default_media_copyright_notice` is a separate single-line TextInput above the tabs, with the existing contextual Help and plain-text inheritance projection. Switching panes persists or rejects the previous active editor before mounting another; this is not four parallel rich-text editors or a second legal store.
+[`General`](../../app/Filament/Pages/GlobalSettings.php) has **one four-tab Legal switcher**, mounting exactly **one full-width `AdminRichText` field at a time**. The saved rich-text fields are `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). `default_media_copyright_notice` is a separate single-line TextInput above the tabs, with the existing contextual Help and plain-text inheritance projection. Switching panes persists or rejects the previous active editor before mounting another; this is not four parallel rich-text editors or a second legal store.
 
 The retired Custom Page type `legal_disclaimer` remains in stored documents
 and in the published renderer until the editor explicitly removes it and

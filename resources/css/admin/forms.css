@@ -124,7 +124,7 @@
     justify-content: flex-start !important;
 }
 
-.general-form-controls {
+.global-form-controls {
     margin-top: var(--admin-section-gap);
 }
 

@@ -34,7 +34,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
-trait InteractsWithGeneralConstants
+trait InteractsWithGlobalConstants
 {
     public const CONSTANT_GROUPS = [
         'contact' => 'Contact',
@@ -154,7 +154,7 @@ trait InteractsWithGeneralConstants
     /** @return array{total:int, unfilled:int, custom:int, drafts:int, complete:int, selected:int} */
     private function constantOverview(): array
     {
-        $record = $this->generalSettingsRecord();
+        $record = $this->globalSettingsRecord();
         $custom = count($record->text_constants ?? []);
         foreach ($record->external_links ?? [] as $row) {
             $type = ExternalLinks::type($row);
@@ -239,7 +239,7 @@ trait InteractsWithGeneralConstants
     #[Computed]
     public function constantRows(): array
     {
-        $record = $this->generalSettingsRecord();
+        $record = $this->globalSettingsRecord();
         $search = mb_strtolower(trim($this->constantSearch));
         $matches = fn (string $type, string $text): bool => ($this->constantType === 'all' || $this->constantType === $type)
             && ($search === '' || str_contains(mb_strtolower($text), $search));
@@ -451,7 +451,7 @@ trait InteractsWithGeneralConstants
         if ($type === 'rich-text') {
             return AdminRichText::schema(
                 'inline_constant_value', __('Value'), allowEmbeddedMedia: false, pageAutosave: true,
-                hideLabel: true, fixedHeight: 'var(--general-legal-writing-height)', constantLocale: $this->legalLanguage,
+                hideLabel: true, fixedHeight: 'var(--global-legal-writing-height)', constantLocale: $this->legalLanguage,
             );
         }
         if (! in_array($type, ['image', 'video'], true)) {
@@ -531,7 +531,7 @@ trait InteractsWithGeneralConstants
             ->nullable()
             ->live()
             ->afterStateUpdated(function (Select $component, mixed $state): void {
-                $previous = $this->generalSettingsRecord()->favicon_media_asset_id;
+                $previous = $this->globalSettingsRecord()->favicon_media_asset_id;
                 $this->data['favicon_media_asset_id'] = $state;
                 if (! $this->persistChangedFields(['favicon_media_asset_id'])) {
                     $this->data['favicon_media_asset_id'] = $previous;
@@ -549,7 +549,7 @@ trait InteractsWithGeneralConstants
     {
         $action = Action::make('editFavicon')
             ->modalHeading(__('Favicon'))
-            ->fillForm(fn (): array => ['value' => $this->generalSettingsRecord()->favicon_media_asset_id])
+            ->fillForm(fn (): array => ['value' => $this->globalSettingsRecord()->favicon_media_asset_id])
             ->schema([$this->faviconPicker('value')]);
 
         return AdminDialog::edit($action, AdminDialogSize::Small);
@@ -568,7 +568,7 @@ trait InteractsWithGeneralConstants
     private function fillLegalConstantModal(Schema $schema, array $context): void
     {
         ['field' => $field, 'locale' => $locale] = $context;
-        $record = $this->generalSettingsRecord();
+        $record = $this->globalSettingsRecord();
         $document = $locale === PublicLegalContent::DEFAULT_LOCALE
             ? $record->getAttribute($field)
             : (PublicLegalContent::translations($record)[$locale][$field] ?? null);
@@ -646,7 +646,7 @@ trait InteractsWithGeneralConstants
 
                 return ['value' => $this->fixedConstantValue($id)] + ($iconField === null
                     ? []
-                    : [$iconField => $this->generalSettingsRecord()->getAttribute($iconField)]);
+                    : [$iconField => $this->globalSettingsRecord()->getAttribute($iconField)]);
             })
             ->schema(function (array $arguments): array {
                 $id = $arguments['id'] ?? '';
@@ -735,7 +735,7 @@ trait InteractsWithGeneralConstants
         if (! isset(self::FIXED_CONSTANTS[$id])) {
             return '';
         }
-        $value = $this->generalSettingsRecord()->getAttribute($id);
+        $value = $this->globalSettingsRecord()->getAttribute($id);
 
         return match ($id) {
             'header_name_text' => PublicAppearance::headerText($value),
@@ -748,11 +748,11 @@ trait InteractsWithGeneralConstants
     {
         return AdminDialog::edit(
             Action::make('constantsSettings')
-                ->modalHeading(__('General settings'))
-                ->fillForm(fn (): array => $this->generalSettingsModalState())
-                ->schema(fn (): array => $this->generalSettingsModalSchema())
+                ->modalHeading(__('Global settings'))
+                ->fillForm(fn (): array => $this->globalSettingsModalState())
+                ->schema(fn (): array => $this->globalSettingsModalSchema())
                 ->action(function (Action $action, array $data): void {
-                    if (! $this->persistGeneralSettingsModal($data)) {
+                    if (! $this->persistGlobalSettingsModal($data)) {
                         $action->halt();
                     }
                 }),
@@ -923,7 +923,7 @@ trait InteractsWithGeneralConstants
 
     private function textConstantRow(string $id): array
     {
-        foreach ($this->generalSettingsRecord()->getAttribute('text_constants') ?? [] as $row) {
+        foreach ($this->globalSettingsRecord()->getAttribute('text_constants') ?? [] as $row) {
             if ($row['id'] === $id) {
                 return $row;
             }
@@ -942,7 +942,7 @@ trait InteractsWithGeneralConstants
                 'video_value' => $text['type'] === 'video' ? $text['value'] : null];
         }
 
-        $links = $this->generalSettingsRecord()->external_links ?? [];
+        $links = $this->globalSettingsRecord()->external_links ?? [];
         // Missing rows must never target another item if the table has changed.
         $index = array_search($id, array_column($links, 'id'), true);
 
@@ -1016,7 +1016,7 @@ trait InteractsWithGeneralConstants
         if ($updated->wasChanged($field)) {
             app(AdminNotifier::class)->notification(title: __($title), status: 'success');
             $this->forceRender();
-            $this->dispatch('general-appearance-updated');
+            $this->dispatch('global-appearance-updated');
         }
 
         return $updated->getAttribute($field) ?? [];

@@ -8,7 +8,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Media\MediaReferenceQuery;
 use App\Domain\Media\MediaTypePolicy;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
@@ -279,7 +279,7 @@ final class MediaReferenceCatalog
                 'usage_filter' => 'site-identity',
                 'type' => 'Site identity',
                 'label' => 'Favicon',
-                'url' => General::getUrl(),
+                'url' => GlobalSettings::getUrl(),
             ];
         }
 

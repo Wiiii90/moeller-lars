@@ -12,7 +12,7 @@ const SESSION_LIMIT_MS = 90_000;
 const TOTAL_GET_LIMIT_MS = 180_000;
 const routes = [
     { name: 'pages', pathname: '/admin/pages', authenticated: true },
-    { name: 'general', pathname: '/admin/general', authenticated: true },
+    { name: 'general', pathname: '/admin/global', authenticated: true },
     { name: 'artwork', pathname: '/artworks/browser-artwork-1', authenticated: false },
 ];
 

@@ -47,7 +47,7 @@ Do not interpret this as a requirement to add fake metrics or a fake toolbar to 
 
 **Admin and public navigation are separate projections of the same site tree.** The Filament Sidebar is the editorial navigation: it includes existing draft and published pages in their persisted order, including component-owned Gallery/Hero/Journal editor children shown with dashed connectors. The public menu includes only eligible published ordinary Pages, not component-owned editor children; an ordinary published child of an unavailable editorial parent becomes a public root entry. Preview has its separate authenticated draft exception. The Home Page is always a published `/` root; its explicit **Show in public navigation** flag controls only its optional menu entry, not the route or the draft Admin Sidebar. Legacy page-visibility fields retained for History do not replace the current publication rules; only the Home-specific navigation flag remains an active independent menu visibility control.
 
-**Current sidebar destinations (source checked through `dev@fdd07599`):** [AdminPanelProvider](../../app/Providers/Filament/AdminPanelProvider.php) constructs one explicit ungrouped sequence: **Dashboard → General → Pages → Storage → Activity → Analytics → Preview → Commit → View Site**. The Pages entry is both the link to the management workspace and the root of the recursive editorial tree. [SiteNavigation](../../app/Filament/Support/SiteNavigation.php) loads Site Sections with their Custom Page settings, orders by position then ID, builds child lists from persisted parent IDs and identifies embedded editor Pages by their actual owner's component references. `SiteNodePresentation` provides the native template workspace destination and semantic icon; a Group Node has no workspace link. Navigation label takes precedence over title. The active branch is computed from the original request's path and required destination query parameters (important for different Pages sharing one workspace route); a matching descendant marks its ancestors active. This does not override the user's stored disclosure choice. The [responsive shell contract](responsive.md#shellheader-geometry) owns the shared indentation, connector and disclosure geometry.
+**Current sidebar destinations (source checked through `dev@fdd07599`):** [AdminPanelProvider](../../app/Providers/Filament/AdminPanelProvider.php) constructs one explicit ungrouped sequence: **Dashboard → Global → Pages → Storage → Activity → Analytics → Preview → Commit → View Site**. The Pages entry is both the link to the management workspace and the root of the recursive editorial tree. [SiteNavigation](../../app/Filament/Support/SiteNavigation.php) loads Site Sections with their Custom Page settings, orders by position then ID, builds child lists from persisted parent IDs and identifies embedded editor Pages by their actual owner's component references. `SiteNodePresentation` provides the native template workspace destination and semantic icon; a Group Node has no workspace link. Navigation label takes precedence over title. The active branch is computed from the original request's path and required destination query parameters (important for different Pages sharing one workspace route); a matching descendant marks its ancestors active. This does not override the user's stored disclosure choice. The [responsive shell contract](responsive.md#shellheader-geometry) owns the shared indentation, connector and disclosure geometry.
 
 **Preview, Commit and View Site are different operations.** Preview opens the protected `preview.home` route in a new tab; View Site opens the public `home` route in a new tab, reading committed public state rather than Working. Commit does not navigate to either page. Its pending status initially comes from `PublicationService::hasPendingChanges()`; the sidebar listens to `publication-state-changed` and enables the existing `publication-commit` action only when changes are pending. The persistent Livewire publication control receives that event and calls the existing publication service. `AttachPublicationState` adds `X-Publication-Pending: 0|1` to Livewire responses when the mutation buffer indicates publication state may have changed; the registered response interceptor dispatches the state event. Missing/invalid headers leave the displayed state unchanged, and a failed status read is reported without inventing a pending value. This is a separate feedback channel from refreshing the site tree, not a second publishing implementation. The [Activity and publication contract](activity-publication.md) owns actual Commit eligibility, validation, history and transaction semantics.
 
@@ -129,13 +129,13 @@ For toolbars, geometry is **real content minimum + ruler subdivision**: derive t
 
 For tables, preserve canonical role order and the terminal Selection rail; supportive columns and action labels yield before Selection drifts or horizontal scrolling appears.
 
-For Visual Stages, reuse the shared stage height, pane/divider geometry and semantic Wide/Narrow/Minimal composition before adding feature-local dimensions. A page must not recreate an already-owned stage axis or breakpoint. General's two-pane desktop/mobile split uses the shared `admin-visual-stage--split` divider with a metric-aligned `--admin-stage-divider-axis` and the shared `admin-visual-stage__heading` vertical rail, rather than its own pseudo-divider or top-offset. Its live preview scales the complete device inside the stage viewport, so a small bottom inset is intentional.
+For Visual Stages, reuse the shared stage height, pane/divider geometry and semantic Wide/Narrow/Minimal composition before adding feature-local dimensions. A page must not recreate an already-owned stage axis or breakpoint. Global's two-pane desktop/mobile split uses the shared `admin-visual-stage--split` divider with a metric-aligned `--admin-stage-divider-axis` and the shared `admin-visual-stage__heading` vertical rail, rather than its own pseudo-divider or top-offset. Its live preview scales the complete device inside the stage viewport, so a small bottom inset is intentional.
 
 A screenshot-specific span, page-local Selection offset, page-local standard-toolbar grid or duplicate shared-stage geometry is a contract violation unless the shared primitive demonstrably cannot represent the task.
 
-### General Appearance: one control family, fixed Stage height
+### Global Appearance: one control family, fixed Stage height
 
-Header uses the shared `AdminPanelControl` for Title and Navigation, including the existing paint controls within each group. Footer uses that same control with independent visibility, width and contact form display choices. All fields retain the General autosave and the existing Live Preview refresh. Footer content reuses the established Legal and Contact settings; no second editor is mounted.
+Header uses the shared `AdminPanelControl` for Title and Navigation, including the existing paint controls within each group. Footer uses that same control with independent visibility, width and contact form display choices. All fields retain the Global autosave and the existing Live Preview refresh. Footer content reuses the established Legal and Contact settings; no second editor is mounted.
 
 The **Constants** table has expandable Site, Contact, Legal, Links, Texts and Media groups. Empty groups are omitted. Use the shared pagination and Add constant row. The terminal selection column reflects page-wide, group and item selection, including mixed state; only mutable entries can be selected. **Site title** is used by Header and Footer; styling stays in Appearance. The fixed **Favicon** row uses the image-only Storage picker without deleting the chosen file. Copyright Notice is a fixed Texts entry, independent of Legal editions and order. Legal language can be changed inline or through Edit, independently of legal section order and visibility.
 
@@ -143,11 +143,11 @@ The **Constants** table has expandable Site, Contact, Legal, Links, Texts and Me
 
 Comparable plain rows in Constants and the Pages/Custom Page hierarchies derive their baseline from the shared text-row height and vertical inset. Image-led tables retain their larger geometry; multiline content may grow instead of clipping.
 
-General metrics count the full Working constants inventory, independent of filters or pagination. Fixed rows count once even when their values are blank; Legal texts count once per section, not per translation. The total includes Site constants.
+Global metrics count the full Working constants inventory, independent of filters or pagination. Fixed rows count once even when their values are blank; Legal texts count once per section, not per translation. The total includes Site constants.
 
-The five optional General paints — Global Background, Title color, Menu background, Divider color and Page background — reuse the **same** `AdminPanelControl` disclosure/enable boundary with the existing `AdminColorControl` and Filament fields. Solid shows one inline ColorPicker. Linear/Radial/Conic use the shared **native non-table Filament Repeater**, whose compact rows hold Color and numeric Position, built-in removal and Add color. Two to twelve stops are validated by the single `PublicAppearance` Domain owner; typed degrees/angle picker, optional repeat span and Radial/Conic center/shape are part of that same field family. **Do not restore the retired `x-admin.table` color-stop interface, hidden duplicate inputs, a second palette/dialog or an extra AdminTableRepeater implementation.**
+The five optional Global paints — Global Background, Title color, Menu background, Divider color and Page background — reuse the **same** `AdminPanelControl` disclosure/enable boundary with the existing `AdminColorControl` and Filament fields. Solid shows one inline ColorPicker. Linear/Radial/Conic use the shared **native non-table Filament Repeater**, whose compact rows hold Color and numeric Position, built-in removal and Add color. Two to twelve stops are validated by the single `PublicAppearance` Domain owner; typed degrees/angle picker, optional repeat span and Radial/Conic center/shape are part of that same field family. **Do not restore the retired `x-admin.table` color-stop interface, hidden duplicate inputs, a second palette/dialog or an extra AdminTableRepeater implementation.**
 
-The General Appearance Stage uses one **fixed shared outer height** and a bounded internal scroller for Global/Header/Page/Footer tabs. Disabling a paint, adding/removing stops, switching a tab or changing the Preview device must not expand the Stage or move its toolbar. The former More/Less Space button and dynamic expanded Stage are retired; a legitimate design-wide height change belongs to the single shared Stage token. The [Admin paint-control owner](controls.md#public-appearance-controls) defines persistence, disable/`off:<mode>` semantics and default inheritance; the [responsive General Stage owner](responsive.md#general-appearance-stage-and-live-preview) defines the fixed frame, toolbar/scrollport and common Preview lifecycle. **No independent General-specific table, expanded-height preference or second preview implementation is authorized.** Browser performance and field interaction remain a separate verification step.
+The Global Appearance Stage uses one **fixed shared outer height** and a bounded internal scroller for Global/Header/Page/Footer tabs. Disabling a paint, adding/removing stops, switching a tab or changing the Preview device must not expand the Stage or move its toolbar. The former More/Less Space button and dynamic expanded Stage are retired; a legitimate design-wide height change belongs to the single shared Stage token. The [Admin paint-control owner](controls.md#public-appearance-controls) defines persistence, disable/`off:<mode>` semantics and default inheritance; the [responsive Global Stage owner](responsive.md#global-appearance-stage-and-live-preview) defines the fixed frame, toolbar/scrollport and common Preview lifecycle. **No independent Global-specific table, expanded-height preference or second preview implementation is authorized.** Browser performance and field interaction remain a separate verification step.
 
 
 
@@ -252,7 +252,7 @@ Their task surfaces remain distinct:
 - Gallery is a visual Artwork/contact-sheet workflow;
 - Storage is a dense reusable media-library workflow.
 
-Do not turn Custom, Journal, Home, Pages or General into the wrong task model merely for consistency. Reuse the **accepted shell, controls and geometry**, then keep the task-specific surface appropriate to the page.
+Do not turn Custom, Journal, Home, Pages or Global into the wrong task model merely for consistency. Reuse the **accepted shell, controls and geometry**, then keep the task-specific surface appropriate to the page.
 
 Do not introduce a competing page-local width, card family, toolbar grammar, table grammar, metric implementation or typography system when the accepted references/shared primitives already solve that dimension.
 
@@ -400,7 +400,7 @@ Important current shared/admin modules include:
 - `gallery.css`;
 - `media.css`;
 - `home.css`;
-- `general.css`;
+- `global.css`;
 - `custom-page.css`;
 - `journal.css`.
 
@@ -448,7 +448,7 @@ Rules:
 - variable Stage content that can exceed its pane must scroll or clip inside that pane; it must not increase the shared Stage height, append a pseudo-section below the Stage, or silently discard meaningful rows merely to fit;
 - pane actions/help may use a reserved action rail while variable content remains bounded independently. Storage keeps Media Distribution scrollable inside its own pane and places Refresh / `Free storage` beneath the Capacity visual;
 - schema-backed Filament pages use the shared `admin-visual-stage-block` / `admin-visual-stage-followup` mechanism so framework grid gaps do not shift their post-stage separator;
-- General may own its internal desktop/mobile matrix divider, but it does not own a separate outer stage height or a compensating post-stage margin.
+- Global may own its internal desktop/mobile matrix divider, but it does not own a separate outer stage height or a compensating post-stage margin.
 
 If a browser pass shows one stage or separator at a different vertical position, first determine whether the shared token/primitive is being bypassed. Do not immediately add a local correction.
 
@@ -458,9 +458,9 @@ Shared admin navigation/action semantics use `App\Filament\Support\AdminIcon`. P
 
 See [Admin browser workflow](browser-review.md) for the direct/worker browser-reconciliation loop around these contracts.
 
-### General Appearance composition ownership
+### Global Appearance composition ownership
 
-[General paint controls](controls.md#public-appearance-controls) own the five enableable colors, compact native non-table Repeater and persisted mode/parameter validation. [General Stage and Live Preview](responsive.md#general-appearance-stage-and-live-preview) own one fixed outer height and a bounded tab-specific field scrollport; switching paint modes does not turn the Stage into a resizable page section. [Public Appearance](../public/site.md#global-public-appearance-surfaces) owns the same normalized values in protected Preview and committed public CSS. This index does not duplicate their table or sizing rules.
+[Global paint controls](controls.md#public-appearance-controls) own the five enableable colors, compact native non-table Repeater and persisted mode/parameter validation. [Global Stage and Live Preview](responsive.md#global-appearance-stage-and-live-preview) own one fixed outer height and a bounded tab-specific field scrollport; switching paint modes does not turn the Stage into a resizable page section. [Public Appearance](../public/site.md#global-public-appearance-surfaces) owns the same normalized values in protected Preview and committed public CSS. This index does not duplicate their table or sizing rules.
 
 ## 27. Administration language and regional display
 
@@ -479,7 +479,7 @@ Livewire/Alpine tree contains already rendered server-side labels.
 
 `SetAdminLocale` is a persistent authenticated admin middleware, including
 Livewire updates. Public routes MUST NOT inherit a signed-in editor's language
-or region. **General → Settings → Formats** edits the
+or region. **Global → Settings → Formats** edits the
 existing public date, number, time and time-zone settings; the public
 language is unchanged (English). **Legal & Contact** owns the public email,
 private form recipient, default media copyright notice, and Legal rich text.

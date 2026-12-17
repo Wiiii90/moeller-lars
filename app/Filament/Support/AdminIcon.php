@@ -5,7 +5,7 @@ namespace App\Filament\Support;
 enum AdminIcon: string
 {
     case Dashboard = 'heroicon-o-home';
-    case General = 'heroicon-o-globe-alt';
+    case GlobalSettings = 'heroicon-o-globe-alt';
     case Pages = 'heroicon-o-rectangle-stack';
     case Home = 'heroicon-o-building-library';
     case Gallery = 'heroicon-o-photo';

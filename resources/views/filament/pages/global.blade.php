@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <x-admin.workspace title="General" class="admin-general">
+    <x-admin.workspace :title="__('Global')" class="admin-global">
         <div class="admin-visual-stage-block">
             {{ $this->form }}
         </div>

@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Admin\AdminSettingsService;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -16,9 +16,9 @@ beforeEach(function (): void {
     Filament::bootCurrentPanel();
 });
 
-it('rejects General requests after administrative access is lost', function (bool $guest): void {
+it('rejects Global requests after administrative access is lost', function (bool $guest): void {
     $actor = Auth::user();
-    $component = Livewire::test(General::class);
+    $component = Livewire::test(GlobalSettings::class);
     if ($guest) {
         Auth::guard('web')->logout();
     } else {
@@ -29,16 +29,16 @@ it('rejects General requests after administrative access is lost', function (boo
     expect(PublicContentSetting::query()->findOrFail(1)->public_email)->toBe($before);
 })->with(['guest' => true, 'revoked admin' => false]);
 
-require_once __DIR__.'/GeneralFixtures.php';
+require_once __DIR__.'/GlobalFixtures.php';
 
-it('uses General as the canonical singleton route with no global save action', function (): void {
-    expect(parse_url(General::getUrl(), PHP_URL_PATH))->toBe('/admin/general')
-        ->and(General::getNavigationItems()[0]->getUrl())->toBe(General::getUrl())
+it('uses Global as the canonical singleton route with no global save action', function (): void {
+    expect(parse_url(GlobalSettings::getUrl(), PHP_URL_PATH))->toBe('/admin/global')
+        ->and(GlobalSettings::getNavigationItems()[0]->getUrl())->toBe(GlobalSettings::getUrl())
         ->and(Route::has('filament.admin.resources.public-content-settings.edit'))->toBeFalse();
 
-    $this->get(General::getUrl())
+    $this->get(GlobalSettings::getUrl())
         ->assertOk()
-        ->assertSee('General');
+        ->assertSee('Global');
 
     // The superseded resource is no longer an alternative write boundary.
     $this->get('/admin/public-content-settings/'.PublicContentSetting::general()->getKey().'/edit')
@@ -61,20 +61,20 @@ it('renders working constant counts before Appearance and keeps them independent
         'text_constants' => [['id' => (string) Str::uuid(), 'name' => 'Tagline', 'type' => 'text', 'value' => 'Studio']],
     ]);
 
-    $component = Livewire::test(General::class);
+    $component = Livewire::test(GlobalSettings::class);
     $assertMetrics = static function (string $html): void {
         $document = new DOMDocument;
         @$document->loadHTML($html);
         $xpath = new DOMXPath($document);
         $metrics = [];
-        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " general-metric ")]') as $metric) {
+        foreach ($xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " global-metric ")]') as $metric) {
             $metrics[trim($xpath->evaluate('string(span)', $metric))] = trim($xpath->evaluate('string(strong)', $metric));
             expect(trim($xpath->evaluate('string(div[@class="admin-metric__detail"])', $metric)))->not->toBe('');
         }
         expect($metrics)->toBe(['Total constants' => '12', 'Unfilled values' => '3', 'Complete editions' => '1', 'Custom constants' => '2', 'Languages with text' => '2', 'Selected sections' => '2']);
     };
 
-    $component->assertSeeInOrder(['general-status-metrics', 'Total constants', 'general-appearance-stage admin-visual-stage', 'aria-label="Constants"'], false);
+    $component->assertSeeInOrder(['global-status-metrics', 'Total constants', 'global-appearance-stage admin-visual-stage', 'aria-label="Constants"'], false);
     $assertMetrics($component->html());
     $component->set('constantSearch', 'no matching row')->call('selectConstantType', 'links');
     $assertMetrics($component->html());

@@ -47,8 +47,8 @@ test('Settings excludes only this browser and restores the actual cookie state a
   expect((await localCookie()).expires).toBeGreaterThan(Date.now() / 1000 + 364 * 86400);
 
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('link', { name: 'General', exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
+  await page.getByRole('link', { name: 'Global', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/global(?:[/?#]|$)/);
   dialog = await openSettings(page);
   toggle = exclusionToggle(dialog);
   await expect(toggle).toBeChecked();

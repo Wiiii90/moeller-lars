@@ -9,7 +9,7 @@ use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\Activity;
 use App\Filament\Pages\GalleryWorkspace;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Filament\Pages\SitePages;
 use App\Filament\Resources\Artworks\ArtworkResource;
 use App\Filament\Resources\BlogPosts\BlogPostResource;
@@ -723,7 +723,7 @@ final class AdminActivityFeed
             'exhibition' => ExhibitionResource::getUrl('edit', ['record' => $entityId]),
             'blog_post' => BlogPostResource::getUrl('edit', ['record' => $entityId]),
             'blog_setting' => SitePages::getUrl(),
-            'public_content_setting' => General::getUrl(),
+            'public_content_setting' => GlobalSettings::getUrl(),
             'publication_checkpoint' => Activity::getUrl().'?view=commits',
             default => null,
         };

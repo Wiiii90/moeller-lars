@@ -317,7 +317,7 @@ test('admin modal closes from sidebar, topbar and outer page background', async 
 
 test('shared Admin Help remains a single keyboard- and pointer-accessible native popover', async ({ page }) => {
   await signIn(page);
-  await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
+  await page.goto('/admin/global', { waitUntil: 'domcontentloaded' });
   const triggers = page.locator('.admin-help__trigger:visible');
   expect(await triggers.count(), 'The General editor must expose shared help labels')
     .toBeGreaterThanOrEqual(2);
@@ -348,7 +348,7 @@ test('shared Admin Help remains a single keyboard- and pointer-accessible native
   await expect(firstPopover).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(firstPopover).toBeHidden();
-  await expect(page).toHaveURL(/\/admin\/general(?:[/?#]|$)/);
+  await expect(page).toHaveURL(/\/admin\/global(?:[/?#]|$)/);
 });
 
 test('Exhibition New stage preserves paired catalog selection, picker ownership and independent disclosure', async ({ page }) => {

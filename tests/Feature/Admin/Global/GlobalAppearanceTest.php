@@ -5,7 +5,7 @@ use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Models\AdminNotification;
 use App\Models\ContactMessage;
 use App\Models\PublicContentSetting;
@@ -39,7 +39,7 @@ it('restricts title alignment inside the frame and preserves center outside it',
         'header_name_alignment' => 'center',
     ]);
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_name_alignment', 'center')
         ->set('data.header_name_position', 'below')
         ->assertSet('data.header_name_alignment', 'center')
@@ -59,16 +59,16 @@ it('reopens the title controls with their saved off values and suppresses no-op 
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
 
-    $general = Livewire::test(General::class);
+    $general = Livewire::test(GlobalSettings::class);
     foreach (['header_name_auto_scale' => ['1', '0'], 'header_name_visible' => [true, false]] as $field => [$on, $off]) {
         $general->assertSet("data.{$field}", $on)
             ->set("data.{$field}", $off)
-            ->assertDispatched('general-appearance-updated')
+            ->assertDispatched('global-appearance-updated')
             ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success');
         expect(PublicContentSetting::general()->fresh()->getAttribute($field))->toBeFalse();
     }
 
-    $reopened = Livewire::test(General::class)
+    $reopened = Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_name_visible', false)
         ->assertSet('data.header_name_auto_scale', '0');
     $reopened->set('data.header_name_visible', false)->assertNotDispatched('admin-header-notification');
@@ -77,13 +77,13 @@ it('reopens the title controls with their saved off values and suppresses no-op 
 });
 
 it('validates and persists the configured Menu type', function (): void {
-    $page = Livewire::test(General::class)
+    $page = Livewire::test(GlobalSettings::class)
         ->assertSet('data.menu_type', 'cyclic_inline')
         ->assertHasNoErrors();
     $page->set('data.menu_type', 'cyclic_inline')->assertHasNoErrors();
     expect(PublicContentSetting::general()->getAttribute('menu_type'))->toBe('cyclic_inline');
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.menu_type', 'cyclic_inline')
         ->assertHasNoErrors();
 
@@ -97,7 +97,7 @@ it('saves a first solid color as one complete action and repeats silently', func
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), ['background_mode' => null, 'background_color' => '#123456']);
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)->call('persistAppearanceColor', 'primary', '#ABCDEF');
+    $component = Livewire::test(GlobalSettings::class)->call('persistAppearanceColor', 'primary', '#ABCDEF');
     expect(PublicContentSetting::general()->background_mode)->toBe('solid')
         ->and(PublicContentSetting::general()->background_color)->toBe('#ABCDEF')
         ->and(generalSettingsAuditCount())->toBe($before + 1)
@@ -111,7 +111,7 @@ it('rolls back the complete first color action when its color is invalid', funct
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), ['background_mode' => null, 'background_color' => '#123456']);
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)->call('persistAppearanceColor', 'primary', 'invalid')
+    $component = Livewire::test(GlobalSettings::class)->call('persistAppearanceColor', 'primary', 'invalid')
         ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'danger');
     $saved = PublicContentSetting::query()->findOrFail(1);
     expect($saved->background_mode)->toBeNull()->and($saved->background_color)->toBe('#123456')
@@ -129,14 +129,14 @@ it('commits a mode switch and its effective solid color with one feedback', func
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), ['background_mode' => null, 'background_color' => '#123456']);
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
-    Livewire::test(General::class)->set('data.background_mode', 'solid')->assertDispatched('admin-header-notification');
+    Livewire::test(GlobalSettings::class)->set('data.background_mode', 'solid')->assertDispatched('admin-header-notification');
     expect(PublicContentSetting::general()->background_mode)->toBe('solid')
         ->and(PublicContentSetting::general()->background_color)->toBe('#777777')
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
 });
 
-require_once __DIR__.'/GeneralFixtures.php';
+require_once __DIR__.'/GlobalFixtures.php';
 
 it('updates separate persisted solid and gradient colors through the shared controls', function (): void {
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
@@ -146,7 +146,7 @@ it('updates separate persisted solid and gradient colors through the shared cont
         'background_gradient_end' => '#445566',
     ]);
 
-    $component = Livewire::test(General::class)
+    $component = Livewire::test(GlobalSettings::class)
         ->assertSet('data.background_primary_color', '#123456')
         ->assertSet('data.background_secondary_color', null)
         ->set('data.background_mode', 'gradient')
@@ -180,7 +180,7 @@ it('treats legacy default background as solid 777777 without writing on mount', 
     ]);
     $auditBefore = generalSettingsAuditCount();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.background_mode', 'solid')
         ->assertSet('data.background_primary_color', '#777777');
 
@@ -291,7 +291,7 @@ it('preserves the original white Menu and Page until independent global paint is
         ->and(PublicAppearance::surfaceCss($settings, 'page_background'))->toBeNull();
 
     $before = generalSettingsAuditCount();
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.menu_background_mode', 'solid')
         ->assertSet('data.page_background_mode', 'solid')
         ->assertSet('data.menu_background_primary_color', '#FFFFFF')
@@ -323,11 +323,11 @@ it('preserves the original white Menu and Page until independent global paint is
     ]))->toThrow(ValidationException::class);
 });
 
-it('autosaves Menu and Page colors independently using the shared General controls', function (): void {
+it('autosaves Menu and Page colors independently using the shared Global controls', function (): void {
     app(AdminActivityNotificationContext::class)->discard();
     $before = generalSettingsAuditCount();
 
-    $component = Livewire::test(General::class)
+    $component = Livewire::test(GlobalSettings::class)
         ->call('persistSurfaceColor', 'menu_background', 'primary', '#ABCDEF')
         ->assertHasNoErrors()
         ->call('persistSurfaceColor', 'page_background', 'primary', '#123456')
@@ -471,7 +471,7 @@ it('leaves legacy two-color gradients unchanged until the new stops are edited',
     ]);
     expect(PublicAppearance::backgroundCss(PublicContentSetting::general()))
         ->toBe('linear-gradient(24deg, #123456, #AABBCC) fixed');
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.background_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === [
             ['color' => '#123456', 'position' => 0],
             ['color' => '#AABBCC', 'position' => 100],
@@ -499,7 +499,7 @@ it('keeps Working multi-stop appearance distinct from Committed until publicatio
 });
 
 it('keeps Appearance gradient actions on the shared line-based admin control contract', function (): void {
-    $component = Livewire::test(General::class);
+    $component = Livewire::test(GlobalSettings::class);
     $component
         ->assertSet('data.background_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === [
             ['color' => '#777777', 'position' => 0],
@@ -533,7 +533,7 @@ it('hydrates the effective gradient defaults without modifying stored settings',
     }
 
     $stored = $record->only($fields);
-    $page = Livewire::test(General::class)->assertHasNoErrors();
+    $page = Livewire::test(GlobalSettings::class)->assertHasNoErrors();
 
     foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
         $expected = [
@@ -555,13 +555,13 @@ it('hydrates the effective gradient defaults without modifying stored settings',
 });
 
 it('does not persist color defaults on mount', function (): void {
-    Livewire::test(General::class)->assertHasNoErrors();
+    Livewire::test(GlobalSettings::class)->assertHasNoErrors();
     expect(PublicContentSetting::general()->getAttribute('header_name_color'))->toBeNull()
         ->and(PublicContentSetting::general()->getAttribute('header_divider_color'))->toBeNull();
 });
 
-it('round-trips each Solid paint and a multi-stop gradient through fresh General instances', function (): void {
-    $page = Livewire::test(General::class);
+it('round-trips each Solid paint and a multi-stop gradient through fresh Global instances', function (): void {
+    $page = Livewire::test(GlobalSettings::class);
 
     foreach (PublicAppearance::SURFACE_PREFIXES as $index => $surface) {
         $color = sprintf('#%06X', 0x113355 + (int) $index * 0x10101);
@@ -571,7 +571,7 @@ it('round-trips each Solid paint and a multi-stop gradient through fresh General
         expect(PublicContentSetting::general()->getAttribute($field))->toBe($color);
     }
 
-    $fresh = Livewire::test(General::class);
+    $fresh = Livewire::test(GlobalSettings::class);
     foreach (PublicAppearance::SURFACE_PREFIXES as $index => $surface) {
         $color = sprintf('#%06X', 0x113355 + (int) $index * 0x10101);
         $fresh->assertSet('data.'.PublicAppearance::solidColorField($surface), $color);
@@ -588,13 +588,13 @@ it('round-trips each Solid paint and a multi-stop gradient through fresh General
         ->assertHasNoErrors();
 
     expect(PublicContentSetting::general()->getAttribute('menu_background_gradient_stops'))->toBe($stops);
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.menu_background_mode', 'gradient')
         ->assertSet('data.menu_background_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
 });
 
 it('saves color stops sorted by the chosen numeric position', function (): void {
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->set('data.page_background_mode', 'gradient')
         ->set('data.page_background_gradient_stops', [
             ['color' => '#112233', 'position' => 10],
@@ -617,7 +617,7 @@ it('preserves the inherited title color until the artist explicitly sets a title
     expect($settings->getAttribute('header_name_mode'))->toBeNull()
         ->and(PublicAppearance::titleGradientCss($settings))->toBeNull();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_name_mode', 'solid')
         ->assertSet('data.header_name_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === [
             ['color' => $originalColor ?? PublicAppearance::DEFAULT_TITLE_GRADIENT_COLOR, 'position' => 0],
@@ -664,7 +664,7 @@ it('publishes a multistop title gradient through the existing Working and Commit
 });
 
 it('reuses the same title color-stop persistence as Background, Menu and Page', function (): void {
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->set('data.header_name_mode', 'gradient')
         ->set('data.header_name_gradient_stops', [
             ['color' => '#AABBCC', 'position' => 0],
@@ -689,14 +689,14 @@ it('preserves the established solid menu divider color when the gradient editor 
     $settings = PublicContentSetting::general();
     expect(PublicAppearance::dividerGradientCss($settings))->toBeNull();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_divider_paint_mode', 'solid')
         ->assertSet('data.header_divider_color', '#ABCDEF');
 
     expect(PublicContentSetting::general()->header_divider_paint_mode)->toBeNull()
         ->and(PublicContentSetting::general()->header_divider_color)->toBe('#ABCDEF');
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->set('data.header_divider_color', '#112233')
         ->assertHasNoErrors();
 
@@ -751,7 +751,7 @@ it('uses the same gradient controls and stops for every global paint including D
     expect(PublicAppearance::dividerGradientCss($settings))
         ->toBe('radial-gradient(circle at 40% 65%, #112233 0%, #445566 100%)');
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_divider_paint_mode', 'radial')
         ->assertSet('data.header_divider_paint_gradient_stops', static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === [
             ['color' => '#112233', 'position' => 0],
@@ -763,13 +763,13 @@ it('uses the same gradient controls and stops for every global paint including D
 it('materializes the Divider Solid fallback only when Solid is explicitly selected', function (): void {
     expect(PublicContentSetting::general()->header_divider_color)->toBeNull();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.header_divider_paint_mode', 'solid')
         ->assertHasNoErrors();
 
     expect(PublicContentSetting::general()->header_divider_color)->toBeNull();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->set('data.header_divider_paint_mode', 'gradient')
         ->set('data.header_divider_paint_mode', 'solid')
         ->call('persistSurfaceMode', 'header_divider_paint')
@@ -779,7 +779,7 @@ it('materializes the Divider Solid fallback only when Solid is explicitly select
 });
 
 it('uses the single canonical divider Solid color for the shared direct-color update path', function (): void {
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->call('persistSurfaceColor', 'header_divider_paint', 'primary', '#AABBCC')
         ->assertHasNoErrors()
         ->assertSet('data.header_divider_color', '#AABBCC')
@@ -825,7 +825,7 @@ it('disables and restores an authored paint without erasing its settings or chan
     $css = PublicAppearance::surfaceCss(PublicContentSetting::general(), $surface);
     expect($css)->not->toBeNull();
 
-    $editor = Livewire::test(General::class)
+    $editor = Livewire::test(GlobalSettings::class)
         ->assertSet('data.'.$surface.'_enabled', true)
         ->assertSet('data.'.$mode, 'gradient')
         ->set('data.'.$surface.'_enabled', false)->assertHasNoErrors();
@@ -839,7 +839,7 @@ it('disables and restores an authored paint without erasing its settings or chan
         ->and(AdminNotification::query()->count())->toBe($notices + 1)
         ->and(DB::table('committed.public_content_settings')->where('scope', 'general')->value($mode))->toBe('gradient');
 
-    $editor = Livewire::test(General::class)
+    $editor = Livewire::test(GlobalSettings::class)
         ->assertSet('data.'.$surface.'_enabled', false)
         ->assertSet('data.'.$mode, 'gradient')
         ->assertSet('data.'.$stopsField, static fn (array $state): bool => PublicAppearance::normalizeStops($state, 'gradient_stops') === $stops);
@@ -861,7 +861,7 @@ it('persists shared chrome and Legal page settings in Working without changing L
         'legal_disclaimer' => 'An unselected external links notice.',
     ]);
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.footer_enabled', false)
         ->set('data.navigation_width', 'full')
         ->set('data.footer_enabled', true)
@@ -922,7 +922,7 @@ it('edits saved public formats without changing admin format defaults', function
         'time_zone' => 'Europe/Berlin',
     ];
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), $choices);
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->mountAction('constantsSettings')
         ->assertSet('mountedActions.0.data.regional_format', 'de-DE')
         ->set('mountedActions.0.data.regional_format', 'en-US')
@@ -1009,7 +1009,7 @@ it('offers only all-four complete legal editions despite displaying fewer sectio
 });
 
 it('persists native document scrollbar appearance without losing disabled or system-mode colors', function (): void {
-    $general = Livewire::test(General::class);
+    $general = Livewire::test(GlobalSettings::class);
     $general->assertSet('data.scrollbar_enabled', true)
         ->assertSet('data.scrollbar_width', 'thin')
         ->assertSet('data.scrollbar_show_arrows', true)
@@ -1019,7 +1019,7 @@ it('persists native document scrollbar appearance without losing disabled or sys
         ->set('data.scrollbar_track_hex', '#14283C')
         ->set('data.scrollbar_track_opacity', '50')
         ->set('data.scrollbar_color_mode', 'system')
-        ->assertDispatched('general-appearance-updated')
+        ->assertDispatched('global-appearance-updated')
         ->assertHasNoErrors();
 
     $settings = PublicContentSetting::general()->fresh();
@@ -1029,12 +1029,12 @@ it('persists native document scrollbar appearance without losing disabled or sys
         ->and($settings->getAttribute('scrollbar_thumb_color'))->toBe('#123456')
         ->and($settings->getAttribute('scrollbar_track_color'))->toBe('rgba(20, 40, 60, 0.5)');
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.scrollbar_color_mode', 'system')
         ->assertSet('data.scrollbar_track_hex', '#14283C')
         ->set('data.scrollbar_color_mode', 'custom')
         ->set('data.scrollbar_enabled', false)
-        ->assertDispatched('general-appearance-updated');
+        ->assertDispatched('global-appearance-updated');
     $settings = PublicContentSetting::general()->fresh();
     expect(PublicAppearance::scrollbarCss($settings))->toBe([
         'width' => 'none', 'color' => '#123456 rgba(20, 40, 60, 0.5)',
@@ -1052,7 +1052,7 @@ it('persists native document scrollbar appearance without losing disabled or sys
         ->assertSee('--public-scrollbar-width: none;', false)
         ->assertSee('--public-scrollbar-color: #123456 rgba(20, 40, 60, 0.5);', false);
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.scrollbar_enabled', false)
         ->set('data.scrollbar_enabled', true);
     expect(PublicAppearance::scrollbarCss(PublicContentSetting::general()->fresh()))->toBe([
@@ -1095,7 +1095,7 @@ it('round trips the existing scrollbar track paint through a hex picker and sepa
 });
 
 it('independently persists all five widths and both arrow states and projects the public appearance', function (): void {
-    $general = Livewire::test(General::class);
+    $general = Livewire::test(GlobalSettings::class);
     foreach ([
         'xthin' => ['extra-thin', 'thin'],
         'thin' => ['thin', 'thin'],
@@ -1107,7 +1107,7 @@ it('independently persists all five widths and both arrow states and projects th
 
         foreach ([false, true] as $arrows) {
             $general->set('data.scrollbar_show_arrows', $arrows)
-                ->assertDispatched('general-appearance-updated')
+                ->assertDispatched('global-appearance-updated')
                 ->assertHasNoErrors();
 
             $settings = PublicContentSetting::general()->fresh();

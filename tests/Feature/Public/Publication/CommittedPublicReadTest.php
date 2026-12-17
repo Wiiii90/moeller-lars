@@ -8,7 +8,7 @@ use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\CustomPageWorkspace;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Filament\Support\ArtworkEditDialog;
 use App\Livewire\Admin\PublicationStateControl;
 use App\Models\PublicationCheckpoint;
@@ -56,7 +56,7 @@ it('keeps anonymous Public on Committed through General autosaves and the Admin 
     $working = '#0F19FA';
     expect(app(PublicationService::class)->hasPendingChanges())->toBeFalse();
 
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.background_secondary_color', $committed)
         ->call('persistSurfaceColor', 'background', 'secondary', $working)
         ->assertHasNoErrors()
@@ -87,7 +87,7 @@ it('keeps anonymous Public on Committed through General autosaves and the Admin 
         ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
     $nextWorking = '#123ABC';
-    Livewire::test(General::class)
+    Livewire::test(GlobalSettings::class)
         ->assertSet('data.background_secondary_color', $working)
         ->call('persistSurfaceColor', 'background', 'secondary', $nextWorking)
         ->assertHasNoErrors()

@@ -147,7 +147,7 @@ trait CustomPageWorkspaceLifecycle
         $this->onCustomStageSelectionChanged();
     }
 
-    /** Page-specific user preference; this never controls Pages or General. */
+    /** Page-specific user preference; this never controls Pages or Global. */
     private function customPageDeleteWithoutConfirmation(): bool
     {
         $user = Filament::auth()->user();

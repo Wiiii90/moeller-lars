@@ -49,7 +49,7 @@ Canonical responsibilities:
 5. **Journals** — Blog/Exhibitions workspaces and settings.
 6. **Custom Pages** — safe structured composition including CV/Vita and reusable Contact.
 7. **Storage** — canonical reusable MediaAsset library plus artist-facing whole-site allowance/usage across media, generated variants and logical persistent application data; not host-wide infrastructure or raw PostgreSQL physical footprint.
-8. **General** — site identity, contact/social/global legal/public settings; no infrastructure secrets.
+8. **Global** — site identity, contact/social/global legal/public settings; no infrastructure secrets.
 9. **Analytics** — privacy-conscious Matomo reporting plus clearly separate operational aggregates.
 10. **Activity** — durable admin/editorial history.
 

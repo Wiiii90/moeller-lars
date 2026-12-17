@@ -1,16 +1,16 @@
-/* General Appearance uses the shared editor/preview frame and field scroll
+/* Global Appearance uses the shared editor/preview frame and field scroll
  * owner. Only Filament's structural wrappers need adapting to that frame. */
-.general-appearance-stage > .fi-sc,
-.general-appearance-stage > .fi-sc > .fi-grid-col,
-.general-appearance-stage > .fi-sc > .fi-grid-col > .fi-sc-component,
-.general-appearance-stage__controls > .fi-sc > .fi-grid-col,
-.general-appearance-stage__controls > .fi-sc > .fi-grid-col > .fi-sc-component {
+.global-appearance-stage > .fi-sc,
+.global-appearance-stage > .fi-sc > .fi-grid-col,
+.global-appearance-stage > .fi-sc > .fi-grid-col > .fi-sc-component,
+.global-appearance-stage__controls > .fi-sc > .fi-grid-col,
+.global-appearance-stage__controls > .fi-sc > .fi-grid-col > .fi-sc-component {
     display: contents;
 }
 
 /* The three actual children are the heading, tabs and shared scrollport.
  * The final grid track is bounded independently of the visible form. */
-.general-appearance-stage__controls > .fi-sc {
+.global-appearance-stage__controls > .fi-sc {
     flex: 1 1 auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -20,20 +20,20 @@
     gap: 0;
 }
 
-.general-appearance-stage__controls .general-stage-kicker {
+.global-appearance-stage__controls .global-stage-kicker {
     margin-bottom: var(--admin-stage-header-gap);
 }
 
-.general-appearance-stage__toolbar {
+.global-appearance-stage__toolbar {
     container: admin-stage-tab-strip / inline-size;
     min-width: 0;
 }
 
-.general-appearance-stage__scroll {
+.global-appearance-stage__scroll {
     align-content: start;
 }
 
-.general-stage-kicker {
+.global-stage-kicker {
     margin: 0;
     line-height: 1.2;
 }
@@ -41,14 +41,14 @@
 /* Select the retained measures; the shared six-metric primitive owns
  * the layout, divider geometry and gated Minimal state. */
 @container admin-workspace (max-width: 64rem) {
-    .general-status-metrics > .general-metric {
+    .global-status-metrics > .global-metric {
         display: none !important;
     }
 
-    .general-status-metrics > :is(
-        .general-metric--total,
-        .general-metric--unfilled,
-        .general-metric--complete
+    .global-status-metrics > :is(
+        .global-metric--total,
+        .global-metric--unfilled,
+        .global-metric--complete
     ) {
         display: block !important;
     }
@@ -56,14 +56,14 @@
 
 @media (max-width: 63.99rem) {
     @container admin-workspace (max-width: 38rem) {
-        .general-status-metrics > .general-metric--complete {
+        .global-status-metrics > .global-metric--complete {
             display: none !important;
         }
     }
 }
 
-/* Required state remains validation state; General does not need red marks. */
-.admin-general :is(.fi-fo-field-label, .fi-fo-field-label-content, .fi-fo-field-wrp-label) > :is(
+/* Required state remains validation state; Global does not need red marks. */
+.admin-global :is(.fi-fo-field-label, .fi-fo-field-label-content, .fi-fo-field-wrp-label) > :is(
     sup,
     .fi-fo-field-label-required-mark,
     .fi-fo-field-wrp-label-required-mark
@@ -71,20 +71,20 @@
     display: none !important;
 }
 
-.admin-general select option[value=""] {
+.admin-global select option[value=""] {
     display: none;
 }
 
-/* The expanded Legal row uses AdminRichText; General controls only size. */
-.general-legal-editor {
+/* The expanded Legal row uses AdminRichText; Global controls only size. */
+.global-legal-editor {
     min-width: 0;
-    --general-legal-writing-height: clamp(14rem, 27vh, 20rem);
+    --global-legal-writing-height: clamp(14rem, 27vh, 20rem);
     --admin-rich-text-min-height: 0px;
 }
 
 /* Filament initially cloaks its asynchronously initialized editor. Keep the
  * already-rendered frame in layout while the selected document initializes. */
-.general-legal-editor .fi-fo-rich-editor[x-cloak] {
+.global-legal-editor .fi-fo-rich-editor[x-cloak] {
     display: block !important;
     visibility: hidden;
 }

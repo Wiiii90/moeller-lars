@@ -72,7 +72,7 @@ mutation boundary; do not duplicate notifications in outer Actions.
 Use **Canonical** for ordinary successful edits with one factual Activity headline/Details. Use **ActionSummary** for a batch or partial outcome retaining the user's meaningful result/severity and every successful Audit ID, even if severity is warning. Use **Independent** only for a separate system message that must not consume or discard the ongoing action's Audit context. Do not add a second notifier or request-local queue. Non-admin/background services may need a different recipient and no immediate header event.
 
 **Required proof:** for representative edit/selection/ordering flows
-including Pages/Home heading, native Custom Page Contact, General, Journal,
+including Pages/Home heading, native Custom Page Contact, Global, Journal,
 Custom Page, Gallery and Storage, exercise the **real** Livewire action/
 form-update path. Assert persistence, Activity and **action-level Notification cardinality**: one Canonical message for a single ordinary Activity; one authored ActionSummary with ordered audit IDs for a partial-success warning or multiple Audits; and Independent messages that leave request-local Activity unchanged. Assert the matching mailbox row and header event for the actor; separate user actions remain separate Notification calls. Repeat the same value and
 test invalid input: no success Notification and no duplicate audit.

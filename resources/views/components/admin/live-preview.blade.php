@@ -12,7 +12,7 @@
     data-preview-profiles='@json(\App\Domain\Content\PreviewDeviceProfiles::all())'
     data-preview-url="{{ $url }}"
     x-data="adminLivePreview($el)"
-    @if ($refreshOnAppearance) x-on:general-appearance-updated.window="refreshPreview()" @endif
+    @if ($refreshOnAppearance) x-on:global-appearance-updated.window="refreshPreview()" @endif
     x-on:admin-live-preview-updated.window="refreshPreview($event.detail); scheduleFit()"
     x-on:resize.window="scheduleFit()"
 >

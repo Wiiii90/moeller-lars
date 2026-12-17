@@ -117,8 +117,8 @@ async function authenticatedPreview(admin, url, status, verify = async () => {})
 }
 
 test('General Content width reaches rendered Preview first and anonymous Public only after sidebar Commit', async ({ page, browser }) => {
-    await page.goto('/admin/general', { waitUntil: 'domcontentloaded' });
-    const stage = page.locator('.general-appearance-stage');
+    await page.goto('/admin/global', { waitUntil: 'domcontentloaded' });
+    const stage = page.locator('.global-appearance-stage');
     await stage.getByRole('button', { name: 'Page', exact: true }).click();
     const width = stage.locator('[data-appearance-panel="page"]').getByRole('spinbutton', { name: 'Content width', exact: true });
     const old = Number(await width.inputValue());

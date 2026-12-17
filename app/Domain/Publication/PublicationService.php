@@ -213,8 +213,8 @@ final class PublicationService
         }
 
         $message = PublicLegalContent::pageFields($settings) === []
-            ? __('Select at least one section in General → Settings → Legal page, or turn the Legal page off before committing.')
-            : __('Complete all four English Legal texts in General, or turn the Legal page off before committing.');
+            ? __('Select at least one section in Global → Settings → Legal page, or turn the Legal page off before committing.')
+            : __('Complete all four English Legal texts in Global, or turn the Legal page off before committing.');
 
         throw ValidationException::withMessages(['legal_page_enabled' => $message]);
     }

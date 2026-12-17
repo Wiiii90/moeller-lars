@@ -121,7 +121,7 @@ test('embedded preview accepts only same-origin protected document destinations'
         '/preview/journal-stage/42/AbC123', '#content', '?language=de#content']) {
         assert.equal(isProtectedPreviewDestination(href, preview), true, href);
     }
-    for (const href of ['/', '/gallery', '/admin/general', '/previewed',
+    for (const href of ['/', '/gallery', '/admin/global', '/previewed',
         '/preview/../gallery', '/preview/media/original/12', '/preview/file.pdf',
         'https://external.example/preview', '//external.example/preview',
         'mailto:artist@example.org', 'tel:+1234', 'javascript:alert(1)']) {

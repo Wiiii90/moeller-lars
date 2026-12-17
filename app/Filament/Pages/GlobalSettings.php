@@ -42,9 +42,9 @@ use UnitEnum;
  * @property-read array<string, mixed> $constantRows
  * @property-read array<string, mixed> $constantTable
  */
-final class General extends Page
+final class GlobalSettings extends Page
 {
-    use Concerns\InteractsWithGeneralConstants;
+    use Concerns\InteractsWithGlobalConstants;
 
     private const PERSISTED_FIELDS = [
         'favicon_media_asset_id',
@@ -154,7 +154,7 @@ final class General extends Page
         'time_zone',
     ];
 
-    protected static string|BackedEnum|null $navigationIcon = AdminIcon::General;
+    protected static string|BackedEnum|null $navigationIcon = AdminIcon::GlobalSettings;
 
     protected static string|UnitEnum|null $navigationGroup = null;
 
@@ -166,20 +166,20 @@ final class General extends Page
         'links' => ['field' => 'legal_disclaimer'],
     ];
 
-    protected static ?string $navigationLabel = 'General';
+    protected static ?string $navigationLabel = 'Global';
 
-    protected static ?string $title = 'General';
+    protected static ?string $title = 'Global';
 
     public function getTitle(): string
     {
-        return __('General');
+        return __('Global');
     }
 
-    protected static ?string $slug = 'general';
+    protected static ?string $slug = 'global';
 
     protected static ?int $navigationSort = 1;
 
-    protected string $view = 'filament.pages.general';
+    protected string $view = 'filament.pages.global';
 
     private ?PublicContentSetting $settingsRecord = null;
 
@@ -190,14 +190,15 @@ final class General extends Page
     #[Locked]
     public bool $legalEditorOpen = false;
 
-    #[Session, Locked]
+    // Keep existing authoring preferences when the registered page class changes.
+    #[Session(key: 'lw2526474594'), Locked]
     public string $legalTab = 'imprint';
 
-    #[Session, Locked]
+    #[Session(key: 'lw881955738'), Locked]
     public string $legalLanguage = PublicLegalContent::DEFAULT_LOCALE;
 
     /** @var array<string, string> */
-    #[Session, Locked]
+    #[Session(key: 'lw3744137733'), Locked]
     public array $legalRowLocales = [];
 
     public static function canAccess(): bool
@@ -213,7 +214,7 @@ final class General extends Page
             $this->legalTab = 'imprint';
         }
 
-        $record = $this->generalSettingsRecord();
+        $record = $this->globalSettingsRecord();
         $data = $record->only(self::PERSISTED_FIELDS);
         $translations = PublicLegalContent::translations($record);
         if ($this->legalRowLocales === [] && $this->legalLanguage !== PublicLegalContent::DEFAULT_LOCALE
@@ -224,7 +225,7 @@ final class General extends Page
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
             $modeField = $surface.'_mode';
             $mode = PublicAppearance::normalizeMode($data[$modeField] ?? null, $modeField);
-            $data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+            $data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->globalSettingsRecord(), $surface);
             $data[$modeField] = PublicAppearance::editableMode($mode);
             if ($mode === null) {
                 if (! in_array($surface, ['header_name', 'header_divider_paint'], true)) {
@@ -265,7 +266,7 @@ final class General extends Page
         $data['public_content_padding'] = PublicAppearance::normalizeContentPadding($data['public_content_padding'] ?? null);
 
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
-            $data[$surface.'_gradient_stops'] = PublicAppearance::stops($this->generalSettingsRecord(), $surface);
+            $data[$surface.'_gradient_stops'] = PublicAppearance::stops($this->globalSettingsRecord(), $surface);
 
             // Apply public presentation defaults to the editor only.
             // Unset gradient parameters remain unset until explicitly changed.
@@ -312,8 +313,8 @@ final class General extends Page
         return $schema
             ->components([
                 Group::make([
-                    View::make('filament.schemas.components.general-status-metrics')
-                        ->key('general-status-metrics')
+                    View::make('filament.schemas.components.global-status-metrics')
+                        ->key('global-status-metrics')
                         ->viewData(fn (): array => ['overview' => $this->constantOverview()])
                         ->columnSpanFull(),
 
@@ -322,13 +323,13 @@ final class General extends Page
                             View::make('filament.schemas.components.admin-section-heading')
                                 ->viewData([
                                     'label' => __('Appearance'),
-                                    'class' => 'general-stage-kicker admin-visual-stage__heading',
+                                    'class' => 'global-stage-kicker admin-visual-stage__heading',
                                 ])
                                 ->columnSpanFull(),
 
-                            View::make('filament.schemas.components.general-appearance-switcher')
-                                ->viewData(fn ($livewire): array => ['generalPage' => $livewire])
-                                ->extraAttributes(['class' => 'general-appearance-stage__toolbar'])
+                            View::make('filament.schemas.components.global-appearance-switcher')
+                                ->viewData(fn ($livewire): array => ['globalPage' => $livewire])
+                                ->extraAttributes(['class' => 'global-appearance-stage__toolbar'])
                                 ->columnSpanFull(),
 
                             Group::make([
@@ -345,7 +346,7 @@ final class General extends Page
                                     ->columns(1)
                                     ->visibleJs("appearanceTab === 'global'")
                                     ->extraAttributes([
-                                        'class' => 'general-appearance-stage__panel',
+                                        'class' => 'global-appearance-stage__panel',
                                         'data-appearance-panel' => 'global',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'global' }",
                                     ])
@@ -477,7 +478,7 @@ final class General extends Page
                                     ->columns(1)
                                     ->visibleJs("appearanceTab === 'header'")
                                     ->extraAttributes([
-                                        'class' => 'general-appearance-stage__panel',
+                                        'class' => 'global-appearance-stage__panel',
                                         'data-appearance-panel' => 'header',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'header' }",
                                     ])
@@ -573,7 +574,7 @@ final class General extends Page
                                     ->columns(1)
                                     ->visibleJs("appearanceTab === 'page'")
                                     ->extraAttributes([
-                                        'class' => 'general-appearance-stage__panel',
+                                        'class' => 'global-appearance-stage__panel',
                                         'data-appearance-panel' => 'page',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'page' }",
                                     ])
@@ -601,9 +602,9 @@ final class General extends Page
                                             ->afterStateUpdated(self::persist('footer_contact_mode')),
                                         AdminControl::toggle('footer_show_legal_links')
                                             ->label(AdminHelp::label(__('Show legal links'), __('About footer legal links'),
-                                                __('Enable the Legal page in General Settings. Preview links to saved draft sections. Public links require a complete English edition and a Commit.')))
+                                                __('Enable the Legal page in Global Settings. Preview links to saved draft sections. Public links require a complete English edition and a Commit.')))
                                             ->disabled(fn (callable $get): bool => ! $get('footer_show_legal_links')
-                                                && ! $this->generalSettingsRecord()->legal_page_enabled)
+                                                && ! $this->globalSettingsRecord()->legal_page_enabled)
                                             ->live()
                                             ->afterStateUpdated(self::persist('footer_show_legal_links')),
                                         Select::make('footer_width')
@@ -625,7 +626,7 @@ final class General extends Page
                                     ->columns(1)
                                     ->visibleJs("appearanceTab === 'footer'")
                                     ->extraAttributes([
-                                        'class' => 'general-appearance-stage__panel',
+                                        'class' => 'global-appearance-stage__panel',
                                         'data-appearance-panel' => 'footer',
                                         'x-bind:class' => "{ 'is-active': appearanceTab === 'footer' }",
                                     ])
@@ -642,23 +643,23 @@ final class General extends Page
                                 ->extraAttributes([
                                     // Filament positions searchable dropdowns outside clipped
                                     // field scrollers when this native context is present.
-                                    'class' => 'general-appearance-stage__scroll admin-visual-stage__field-scroll fi-fixed-positioning-context',
+                                    'class' => 'global-appearance-stage__scroll admin-visual-stage__field-scroll fi-fixed-positioning-context',
                                     'x-ref' => 'appearanceScroll',
                                 ])
                                 ->columnSpanFull(),
                         ])
                             ->columns(1)
-                            ->extraAttributes(['class' => 'general-appearance-stage__controls admin-visual-stage__pane admin-visual-stage__editor-pane'])
+                            ->extraAttributes(['class' => 'global-appearance-stage__controls admin-visual-stage__pane admin-visual-stage__editor-pane'])
                             ->columnSpanFull(),
 
-                        View::make('filament.schemas.components.general-live-preview')
+                        View::make('filament.schemas.components.global-live-preview')
                             ->columnSpanFull(),
                     ])
                         ->columns(3)
                         ->extraAttributes(fn ($livewire): array => [
-                            'class' => 'general-appearance-stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview',
+                            'class' => 'global-appearance-stage admin-visual-stage admin-visual-stage--split admin-visual-stage--editor-preview',
                             'x-data' => "{ appearanceTab: 'global' }",
-                            'aria-label' => 'General settings and live public preview',
+                            'aria-label' => 'Global settings and live public preview',
                         ])
                         ->columnSpanFull(),
                 ])
@@ -666,7 +667,7 @@ final class General extends Page
                     ->extraAttributes(['class' => 'admin-visual-stage-block'])
                     ->columnSpanFull(),
 
-                View::make('filament.pages.partials.general-constants-table')
+                View::make('filament.pages.partials.global-constants-table')
                     ->key('constants')
                     ->schema([
                         $this->faviconPicker('favicon_media_asset_id')
@@ -682,7 +683,7 @@ final class General extends Page
                             ->schema(fn (): array => $this->activeLegalEditorSchema())
                             ->columns(1)
                             ->extraAttributes(fn (): array => [
-                                'class' => 'general-legal-editor',
+                                'class' => 'global-legal-editor',
                                 'data-legal-pane' => $this->legalTab,
                                 'data-legal-language' => $this->legalLanguage,
                                 'x-on:artist-rich-editor-commit.stop' => '$wire.persistActiveLegalEditor($el.dataset.legalPane, $el.dataset.legalLanguage)',
@@ -691,7 +692,7 @@ final class General extends Page
                     ])
                     ->columnSpanFull(),
             ])
-            ->record($this->generalSettingsRecord())
+            ->record($this->globalSettingsRecord())
             ->statePath('data');
     }
 
@@ -811,7 +812,7 @@ final class General extends Page
             allowEmbeddedMedia: false,
             pageAutosave: true,
             hideLabel: true,
-            fixedHeight: 'var(--general-legal-writing-height)',
+            fixedHeight: 'var(--global-legal-writing-height)',
             constantLocale: $this->legalLanguage,
         );
     }
@@ -824,21 +825,21 @@ final class General extends Page
     }
 
     /** @return array<string, mixed> */
-    private function generalSettingsModalState(): array
+    private function globalSettingsModalState(): array
     {
-        return $this->generalSettingsRecord()->only([
+        return $this->globalSettingsRecord()->only([
             'legal_page_enabled', 'legal_page_sections', 'regional_format', 'number_format', 'time_format', 'time_zone',
         ]);
     }
 
-    private function persistGeneralSettingsModal(array $data): bool
+    private function persistGlobalSettingsModal(array $data): bool
     {
         if (! $this->persistActiveLegalEditor()) {
             return false;
         }
 
         $previous = $this->data ?? [];
-        $before = $this->generalSettingsModalState();
+        $before = $this->globalSettingsModalState();
         $data = array_intersect_key($data, $before);
         $this->data = array_replace($previous, $data);
         if (! $this->persistChangedFields(array_keys($data))) {
@@ -847,7 +848,7 @@ final class General extends Page
             return false;
         }
 
-        $after = $this->generalSettingsModalState();
+        $after = $this->globalSettingsModalState();
         if ($after['legal_page_enabled'] && ($before['legal_page_enabled'] !== $after['legal_page_enabled']
             || $before['legal_page_sections'] !== $after['legal_page_sections'])) {
             $this->dispatch('admin-live-preview-updated', url: route('preview.legal', ['lang' => $this->legalLanguage]));
@@ -856,7 +857,7 @@ final class General extends Page
         return true;
     }
 
-    private function generalSettingsModalSchema(): array
+    private function globalSettingsModalSchema(): array
     {
         return [
             AdminPanelControl::make('Legal page', 'legal_page_enabled', [
@@ -868,8 +869,8 @@ final class General extends Page
                 toggleControl: AdminControl::toggle('legal_page_enabled')
                     ->label(AdminHelp::label(__('Legal page'), __('Legal page requirements'),
                         __('Complete all four English Legal texts before enabling the Legal page.')))
-                    ->disabled(fn (): bool => ! $this->generalSettingsRecord()->legal_page_enabled
-                        && ! PublicLegalContent::hasCompleteEnglish($this->generalSettingsRecord())),
+                    ->disabled(fn (): bool => ! $this->globalSettingsRecord()->legal_page_enabled
+                        && ! PublicLegalContent::hasCompleteEnglish($this->globalSettingsRecord())),
             ),
             AdminPanelControl::section('Formats', [
                 AdminPanelControl::inlineFields([
@@ -966,7 +967,7 @@ final class General extends Page
         $statePath = $this->legalEditorStatePath();
         $value = $locale === PublicLegalContent::DEFAULT_LOCALE
             ? ($this->data[$statePath] ?? null)
-            : (PublicLegalContent::translations($this->generalSettingsRecord())[$locale][self::LEGAL_SECTIONS[$pane]['field']] ?? null);
+            : (PublicLegalContent::translations($this->globalSettingsRecord())[$locale][self::LEGAL_SECTIONS[$pane]['field']] ?? null);
         $editor = $this->form->getComponentByStatePath($statePath);
         if ($editor instanceof RichEditor && ! is_array($value)) {
             $editor->state(is_string($value) ? RichTextDocument::forEditor($value) : $value);
@@ -1158,8 +1159,8 @@ final class General extends Page
         if (! in_array($slot, ['primary', 'secondary'], true) || (! $isGradient && $slot !== 'primary')) {
             return;
         }
-        if ($isGradient && is_array($this->generalSettingsRecord()->getAttribute($surface.'_gradient_stops'))) {
-            $stops = PublicAppearance::stops($this->generalSettingsRecord(), $surface);
+        if ($isGradient && is_array($this->globalSettingsRecord()->getAttribute($surface.'_gradient_stops'))) {
+            $stops = PublicAppearance::stops($this->globalSettingsRecord(), $surface);
             $index = $slot === 'primary' ? 0 : count($stops) - 1;
             $stops[$index]['color'] = $value;
             $this->data[$surface.'_gradient_stops'] = $stops;
@@ -1173,7 +1174,7 @@ final class General extends Page
             $this->persistChangedFields($isGradient ? [$field] : [$surface.'_mode', $field]);
         }
 
-        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->globalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -1196,9 +1197,9 @@ final class General extends Page
         // The form always presents the configured paint type, even while the
         // persisted mode is inactive and the panel body is disabled.
         $this->data[$modeField] = PublicAppearance::editableMode(
-            PublicAppearance::normalizeMode($this->generalSettingsRecord()->getAttribute($modeField), $modeField),
+            PublicAppearance::normalizeMode($this->globalSettingsRecord()->getAttribute($modeField), $modeField),
         );
-        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->globalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -1213,14 +1214,14 @@ final class General extends Page
             $solidField = PublicAppearance::solidColorField($surface);
             // Legacy dividers may have inherited a CSS default rather than a
             // stored color. Only an explicit switch to Solid materializes the
-            // visible fallback; simply opening General must not change it.
+            // visible fallback; simply opening Global must not change it.
             if ($surface === 'header_divider_paint' && blank($this->data[$solidField] ?? null)) {
                 $this->data[$solidField] = PublicAppearance::DEFAULT_DIVIDER_COLOR;
             }
             $fields[] = $solidField;
         }
         $this->persistChangedFields($fields);
-        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->generalSettingsRecord(), $surface);
+        $this->data[$surface.'_enabled'] = PublicAppearance::surfaceEnabled($this->globalSettingsRecord(), $surface);
         $this->syncAppearanceControlState();
     }
 
@@ -1239,7 +1240,7 @@ final class General extends Page
             };
             $mode = $this->data[$surface.'_mode'] ?? PublicAppearance::MODE_SOLID;
             if (PublicAppearance::isGradient($mode)) {
-                $stops = PublicAppearance::stops($this->generalSettingsRecord(), $surface);
+                $stops = PublicAppearance::stops($this->globalSettingsRecord(), $surface);
                 $this->data[$surface.'_primary_color'] = $stops[0]['color'];
                 $this->data[$surface.'_secondary_color'] = $stops[count($stops) - 1]['color'];
             } else {
@@ -1474,7 +1475,7 @@ final class General extends Page
                 'public_page_width',
                 'public_content_padding',
             ]) !== []) {
-                $this->dispatch('general-appearance-updated');
+                $this->dispatch('global-appearance-updated');
             }
 
             app(AdminNotifier::class)->notification(
@@ -1680,7 +1681,7 @@ final class General extends Page
         return preg_match('/^#[0-9A-F]{6}$/', $candidate) === 1 ? $candidate : $value;
     }
 
-    private function generalSettingsRecord(): PublicContentSetting
+    private function globalSettingsRecord(): PublicContentSetting
     {
         return $this->settingsRecord ??= PublicContentSetting::general();
     }

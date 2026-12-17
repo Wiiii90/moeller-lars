@@ -10,7 +10,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Pages\Activity;
 use App\Filament\Pages\Analytics;
 use App\Filament\Pages\Dashboard;
-use App\Filament\Pages\General;
+use App\Filament\Pages\GlobalSettings;
 use App\Filament\Pages\SitePages;
 use App\Filament\Pages\Users;
 use App\Filament\Resources\MediaAssets\MediaAssetResource;
@@ -164,7 +164,7 @@ class AdminPanelProvider extends PanelProvider
 
     private function navigation(NavigationBuilder $builder): NavigationBuilder
     {
-        $generalItem = General::getNavigationItems()[0]->group(null)->label(__('General'));
+        $globalItem = GlobalSettings::getNavigationItems()[0]->group(null)->label(__('Global'));
         $pagesItem = SitePages::getNavigationItems()[0]
             ->group(null)
             ->label(__('Pages'))
@@ -199,7 +199,7 @@ class AdminPanelProvider extends PanelProvider
         return $builder
             ->items([
                 ...array_map(static fn (NavigationItem $item): NavigationItem => $item->label(__('Dashboard')), Dashboard::getNavigationItems()),
-                $generalItem,
+                $globalItem,
                 $pagesItem,
                 ...(Users::canAccess() ? Users::getNavigationItems() : []),
                 $storageItem,

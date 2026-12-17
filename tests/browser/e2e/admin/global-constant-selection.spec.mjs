@@ -4,7 +4,7 @@ import { signIn } from '../../support/admin.mjs';
 test('Constants selection cannot leave checked or mixed boxes after rapid select-all and row toggles', async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/admin/general');
+    await page.goto('/admin/global');
     const prefix = 'Selection proof ' + Date.now();
     const addConstant = async (label, type) => {
         await page.locator('.admin-add-row').click();

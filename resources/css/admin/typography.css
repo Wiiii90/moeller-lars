@@ -12,10 +12,10 @@
 }
 
 /* Form labels and compact value lines need enough vertical ink room as well. */
-.admin-general :is(
+.admin-global :is(
     .fi-fo-field-label,
     .fi-fo-field-label-content,
-    .general-layout-field > span:first-child
+    .global-layout-field > span:first-child
 ) {
     overflow: visible;
     padding-bottom: .06em;

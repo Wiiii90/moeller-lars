@@ -56,7 +56,7 @@ final class ContactDeliveryReadiness
     {
         $recipient = $generalSettings->getAttribute('contact_recipient_email');
         if (is_string($recipient) && filter_var($recipient, FILTER_VALIDATE_EMAIL) !== false) {
-            return 'General';
+            return 'Global';
         }
 
         $fallback = config('contact.recipient');

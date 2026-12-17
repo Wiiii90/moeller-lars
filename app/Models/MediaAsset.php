@@ -50,7 +50,7 @@ class MediaAsset extends Model
         return match ((string) $this->getAttribute('copyright_notice_mode')) {
             self::COPYRIGHT_OVERRIDE => 'Asset override',
             self::COPYRIGHT_NONE => 'No notice',
-            default => 'Inherited from General',
+            default => 'Inherited from Global',
         };
     }
 

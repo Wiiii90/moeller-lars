@@ -11,7 +11,7 @@ The table records **the former classes and their literal `$slug` declarations**,
 | Historical Page | Former class slug | Interpretation at the pinned revision |
 | --- | --- | --- |
 | Dashboard | `''` | Feed, selection, notifications |
-| General | `general` | Appearance, regional formats, Legal & Contact |
+| Global | `global` | Appearance, regional formats, Legal & Contact |
 | SitePages | `pages` | Navigation and Page hierarchy |
 | HomePresentation | `pages/home` | **Retired standalone Home editor**, absent from current `dev` |
 | GalleryWorkspace | `pages/gallery/{gallery}` | Gallery and Artwork editor |
@@ -126,7 +126,7 @@ The full source-level race investigation at earlier `dev@45ec3a0d` and historic 
 | Investigated workspace | Canonical responsibility | Historical source-review questions and current boundary |
 | --- | --- | --- |
 | **Dashboard** | `DashboardFeed`, pinned/read/unread entries, user preferences and contact notifications | Read/pin actions are intentionally silent; Contact Delete feedback differs between explicit dialog and row/bulk actions in the **historical** trace. Confirm policy in the current notification owner before changing anything. |
-| **General** | `AdminSettingsService` and `PublicContentSetting` | Appearance, format and Legal & Contact edits use the same normalized autosave boundary. |
+| **Global** | `AdminSettingsService` and `PublicContentSetting` | Appearance, format and Legal & Contact edits use the same normalized autosave boundary. |
 | **Pages** | `SitePages`, `SiteSectionEditorialService` and `SiteSectionOrderService` | Individual row placement, state and delete actions have domain guards. Historical bulk operations had per-record results; review the current exact transaction before promising all-or-nothing. The former title/navigation-label conflation was corrected at current `dev@50998968` (see [identity](#identity-stale-edits-and-serialization)). |
 | **Home (historical)** | Former `HomePresentation`/`HomeSettingsDialog`/`HomePresentationEditorialService` | The former Home component selection/Delete notification issue and Home child hierarchy are **retired source evidence**. Current Home is a protected Site Section using the native Page editor; do not carry over removed Action/Component bugs as live. |
 | **Gallery** | `GalleryWorkspace`, `ArtworkDraftService`, `ArtworkPublicationService`, `GalleryEditorialService` | Artwork publish/unpublish batches and source-specific Remove/Delete/Reassign have distinct persistence and notification paths. The current Materials dialog is a per-change viewer, not the old batch Apply Repeater. |
