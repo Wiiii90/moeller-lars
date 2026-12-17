@@ -158,6 +158,11 @@ html.fi .admin-workspace__heading {
     grid-row: 1;
 }
 
+/* Reserve a status track only on pages that actually render a status. */
+html.fi .admin-workspace__header:not(:has(> .admin-workspace__status)) > .admin-workspace__heading {
+    grid-column: 1 / -1;
+}
+
 html.fi .admin-workspace__status {
     grid-column: 6 / 7;
     grid-row: 1;

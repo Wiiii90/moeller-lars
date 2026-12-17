@@ -318,23 +318,9 @@
     overflow: hidden;
 }
 
-.activity-atlas__view.activity-clock,
-.activity-atlas__view.activity-clock[style*="display: none"] {
-    position: relative;
-    box-sizing: border-box;
-    display: grid !important;
+.activity-atlas__view.activity-clock {
     grid-column: 2;
     grid-row: 1;
-    width: 100% !important;
-    height: 100% !important;
-    min-width: 0;
-    min-height: 0;
-    grid-template-rows: calc(var(--admin-stage-header-height) + var(--admin-stage-header-gap) - var(--admin-stage-divider-inset) - var(--admin-stage-orbit-gap)) minmax(0, 1fr) auto !important;
-    gap: var(--admin-stage-orbit-gap);
-    margin: 0 !important;
-    padding: var(--admin-stage-divider-inset) var(--admin-stage-pane-space) !important;
-    overflow: hidden;
-    place-items: center;
 }
 
 .activity-calendar__plot,
@@ -349,21 +335,6 @@
     align-self: end;
 }
 
-.activity-clock__figure {
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0 !important;
-    place-items: center;
-}
-
-.activity-clock__dial {
-    width: min(100%, var(--admin-stage-orbit-size)) !important;
-    max-width: 100%;
-    max-height: 100%;
-}
-
 .activity-publication {
     grid-column: 3;
     grid-row: 1 !important;
@@ -375,17 +346,6 @@
     align-content: start !important;
     border-left: 0 !important;
     overflow: hidden;
-}
-
-/* Activity has no Open link on its own page. Keep the clock's first stage
- * track as the equivalent Dashboard header rail so the shared dial and
- * caption align vertically without an artificial control or translation. */
-.activity-atlas__view.activity-clock > .activity-clock__figure {
-    grid-row: 2;
-}
-
-.activity-atlas__view.activity-clock > .activity-clock__caption {
-    grid-row: 3;
 }
 
 /* Keep the stage focused on state rather than checkpoint prose. */
@@ -664,7 +624,6 @@
         }
     
         .admin-focus-stage .activity-calendar[data-admin-stage-pane],
-        .admin-focus-stage .activity-clock[data-admin-stage-pane],
         .admin-focus-stage .activity-publication[data-admin-stage-pane] {
             padding: var(--admin-stage-divider-inset) 0 !important;
             overflow: hidden !important;

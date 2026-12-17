@@ -101,6 +101,19 @@
     line-height: 1.05;
 }
 
+/* Keep page titles on one line; truncate only after using the actual track. */
+.admin-workspace__title,
+.fi-header > div > .fi-header-heading {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Filament's native heading wrapper must shrink next to real actions. */
+.fi-header > div:has(> .fi-header-heading) {
+    min-inline-size: 0;
+}
+
 .admin-workspace__summary,
 .admin-metrics {
     display: grid;

@@ -39,7 +39,7 @@ For a normal primary admin workspace, use this vertical sequence when applicable
 4. the actual task surface;
 5. pager/add-row/footer controls where the task requires them.
 
-Do not add a decorative kicker above the page heading.
+Keep the page heading on one line. An unoccupied status track must not take width from the heading. Ellipsize only when the title genuinely cannot fit, keeping the full heading text accessible. Do not add a decorative kicker above the page heading.
 
 Do not interpret this as a requirement to add fake metrics or a fake toolbar to a page that does not need them.
 
