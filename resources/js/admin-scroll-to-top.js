@@ -8,28 +8,7 @@ export function adminScrollToTop() {
         },
 
         sync() {
-            const viewportHeight = document.documentElement.clientHeight;
-            this.visible = window.scrollY >= Math.max(160, viewportHeight / 2);
-            let lift = 0;
-
-            // Keep the floating action away from the table's pagination on
-            // the compact shell without adding blank document scroll space.
-            const workspace = this.visible && window.matchMedia('(max-width: 63.99rem)').matches
-                ? document.querySelector('.fi-main') : null;
-            if (workspace) {
-                const style = getComputedStyle(this.$el);
-                const bottom = viewportHeight - parseFloat(style.insetBlockEnd);
-                const top = bottom - parseFloat(style.height);
-                const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
-                for (const pager of workspace.querySelectorAll('.admin-pager, .fi-pagination')) {
-                    const rect = pager.getBoundingClientRect();
-                    if (rect.height && rect.top < bottom + gap && rect.bottom > top - gap) {
-                        lift = Math.max(lift, bottom - rect.top + gap);
-                    }
-                }
-            }
-
-            this.$el.style.translate = lift > 0 ? `0 ${-lift}px` : '';
+            this.visible = window.scrollY >= Math.max(160, document.documentElement.clientHeight / 2);
         },
 
         returnToTop() {

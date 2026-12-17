@@ -395,21 +395,23 @@ html.fi .fi-page:has(.admin-workspace) {
     }
 }
 
-/* A document-level utility in the same shell rail as the header controls.
- * It never participates in workspace geometry or changes the scroll range. */
+/* A document-level utility in the same shell rail as the header controls. */
+html.fi {
+    --admin-scroll-to-top-bottom-inset: max(var(--admin-header-control-edge-gap), env(safe-area-inset-bottom, 0px));
+}
 html.fi .admin-scroll-to-top {
     position: fixed;
     z-index: 20;
     inset-inline-end: max(var(--admin-header-control-edge-gap), env(safe-area-inset-right, 0px));
-    inset-block-end: max(var(--admin-header-control-edge-gap), env(safe-area-inset-bottom, 0px));
-    width: 2.75rem;
-    height: 2.75rem;
+    inset-block-end: var(--admin-scroll-to-top-bottom-inset);
+    width: var(--admin-header-control-size);
+    height: var(--admin-header-control-size);
     border-radius: 50%;
 }
 
 html.fi .admin-scroll-to-top svg {
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1rem;
+    height: 1rem;
 }
 
 html.fi .admin-scroll-to-top[hidden],
@@ -424,6 +426,19 @@ html.fi:has(.fi-modal.fi-modal-open:not(.fi-modal-click-through)) .admin-scroll-
 }
 
 @media (max-width: 63.99rem) {
+    /* The compact shell has no trailing content rail. Extend the document
+     * only once the button is shown, so any last action can scroll clear. */
+    html.fi body.fi-body:has(.admin-scroll-to-top:not([hidden], [x-cloak]))::after {
+        content: "";
+        display: block;
+        flex: none;
+        block-size: calc(
+            var(--admin-scroll-to-top-bottom-inset)
+            + var(--admin-header-control-size)
+            + var(--admin-header-control-edge-gap)
+        );
+    }
+
     html.fi .admin-scroll-to-top[data-sidebar-open="true"] {
         visibility: hidden;
         pointer-events: none;

@@ -68,6 +68,18 @@ test('the mobile navigation drawer takes precedence over the floating control', 
     await scrollToBottom(page);
     await expect(utility(page)).toBeVisible();
 
+    const topButton = await utility(page).boundingBox();
+    const burger = await page.locator('.fi-topbar-open-sidebar-btn').boundingBox();
+    const user = await page.locator('.fi-topbar .fi-user-menu-trigger').boundingBox();
+    expect(topButton.width).toBe(burger.width);
+    expect(topButton.height).toBe(user.height);
+
+    // Revisit the document end after the button has appeared: any last
+    // action, not only pagination, must be able to scroll above the circle.
+    await scrollToBottom(page);
+    const pager = await page.getByLabel('Pages pagination').boundingBox();
+    expect(pager.y + pager.height).toBeLessThan(topButton.y);
+
     await page.locator('.fi-topbar-open-sidebar-btn').click();
     await expect(page.locator('.admin-sidebar-close-button')).toBeVisible();
     await expect(utility(page)).toBeHidden();
