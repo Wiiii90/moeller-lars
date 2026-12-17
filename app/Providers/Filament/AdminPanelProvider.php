@@ -107,7 +107,7 @@ class AdminPanelProvider extends PanelProvider
                 fn (): string => view('filament.partials.admin-scroll-to-top')->render(),
             )
             ->renderHook(
-                PanelsRenderHook::SIMPLE_PAGE_START,
+                PanelsRenderHook::SIMPLE_LAYOUT_START,
                 fn (): string => view('filament.partials.admin-auth-light', ['prefix' => 'admin-auth-light'])->render(),
                 scopes: [Login::class, RequestPasswordReset::class, ResetPassword::class],
             )

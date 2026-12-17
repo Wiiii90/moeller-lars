@@ -18,7 +18,7 @@
     data-boot-dashboard-label="{{ __('Loading Dashboard') }}"
     data-boot-administration-label="{{ __('Loading Administration') }}">
     <div class="admin-auth-boot__center">
-        @include('filament.partials.admin-auth-light', ['prefix' => 'admin-boot-light', 'startup' => true])
+        @include('filament.partials.admin-auth-light', ['prefix' => 'admin-boot-light'])
         <div class="admin-auth-boot__status" role="status" aria-live="polite" data-boot-status>{{ $arrival ? $loadingLabel : '' }}</div>
         <div class="admin-auth-boot__rail" role="progressbar" aria-label="{{ __('Administration startup') }}" data-boot-progress></div>
         <template data-boot-labels>

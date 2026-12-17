@@ -66,15 +66,9 @@ body:has(> .fi-simple-layout) {
     --tw-ring-shadow: 0 0 #0000 !important;
 }
 
-/* Match the stationary mask to the exact inner contour: the field's
- * center 60% by 50% is the dialog opening at every actual form size. */
 .admin-auth-light-field {
-    position: absolute;
-    z-index: -1;
-    inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
     pointer-events: none;
     opacity: var(--admin-lighting-strength);
-    mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
     /* Auth-only optical treatment; shared Admin and progress colors stay intact. */
     --auth-mint-color: #83d9bb;
     --auth-gold-color: var(--admin-lighting-accent);
@@ -84,6 +78,28 @@ body:has(> .fi-simple-layout) {
     --auth-wash-strength: 1;
     --auth-vein-opacity: .48;
     --auth-vein-peak: .88;
+}
+
+/* The login/reset artwork is a page backdrop, not a scaled form decoration.
+ * The separate inset surface keeps the form readable at any dialog size. */
+.fi-simple-layout:has(> .admin-auth-light-field) {
+    isolation: isolate;
+}
+
+.fi-simple-layout > .admin-auth-light-field {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: clip;
+}
+
+.fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main::before {
+    content: "";
+    position: absolute;
+    inset: var(--admin-auth-frame-width);
+    z-index: -1;
+    background: var(--admin-auth-background);
+    pointer-events: none;
 }
 
 html.fi.dark .admin-auth-light-field {
@@ -191,6 +207,10 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
 }
 
 .admin-auth-boot .admin-auth-light-field {
+    position: absolute;
+    z-index: -1;
+    inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
+    mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
     transition: opacity .25s ease;
 }
 

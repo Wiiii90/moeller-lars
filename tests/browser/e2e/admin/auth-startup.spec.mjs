@@ -6,38 +6,48 @@ for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
         const main = page.locator('.fi-simple-main');
+        const backdrop = page.locator('.fi-simple-layout > .admin-auth-light-field');
         await expect(main).toBeVisible();
+        await expect(backdrop).toBeVisible();
         const styles = await main.evaluate(element => ({
             shadow: getComputedStyle(element).boxShadow,
             surface: getComputedStyle(element).backgroundColor,
             dark: document.documentElement.classList.contains('dark'),
-            field: !!element.querySelector('.admin-auth-light-field svg'),
             overflow: document.documentElement.scrollWidth > window.innerWidth,
         }));
-        expect(styles).toEqual({ shadow: 'none', surface: 'rgba(0, 0, 0, 0)', dark: colorScheme === 'dark', field: true, overflow: false });
-        // The stationary mask's opening must coincide with the real form contour.
-        const alignment = await main.evaluate(element => {
-            const field = element.querySelector('.admin-auth-light-field svg').getBoundingClientRect();
-            const form = element.getBoundingClientRect();
-            const inset = -parseFloat(getComputedStyle(element).outlineOffset);
-            return [
-                field.left + field.width * .2 - form.left - inset,
-                field.top + field.height * .25 - form.top - inset,
-                field.right - field.width * .2 - form.right + inset,
-                field.bottom - field.height * .25 - form.bottom + inset,
-            ];
-        });
-        expect(alignment.every(delta => Math.abs(delta) < 1)).toBe(true);
+        expect(styles).toEqual({ shadow: 'none', surface: 'rgba(0, 0, 0, 0)', dark: colorScheme === 'dark', overflow: false });
+        // A wide window must not expose a dialog-sized artwork edge. A short
+        // mobile viewport should retain the same coverage and horizontal fit.
+        for (const viewport of [{ width: 2048, height: 1037 }, { width: 390, height: 667 }]) {
+            await page.setViewportSize(viewport);
+            await expect.poll(() => main.evaluate(element => {
+                const field = element.closest('.fi-simple-layout').querySelector(':scope > .admin-auth-light-field');
+                const { left, top, width, height } = field.getBoundingClientRect();
+                const surface = getComputedStyle(element, '::before');
+                const frame = getComputedStyle(element);
+                return {
+                    coverage: [left, top, width, height].map(Math.round),
+                    mask: getComputedStyle(field).maskImage,
+                    fittedSurface: parseFloat(surface.inset) === -parseFloat(frame.outlineOffset),
+                    overflow: document.documentElement.scrollWidth > window.innerWidth,
+                };
+            })).toEqual({
+                coverage: [0, 0, viewport.width, viewport.height],
+                mask: 'none',
+                fittedSurface: true,
+                overflow: false,
+            });
+        }
         // Tapered shapes are filled and softened, never stroked outlines.
-        await expect(main.locator('.admin-auth-light-field :is(line, polyline, [stroke])')).toHaveCount(0);
-        const pigmentPaths = main.locator('.auth-pigment-field path');
+        await expect(backdrop.locator(':is(line, polyline, [stroke])')).toHaveCount(0);
+        const pigmentPaths = backdrop.locator('.auth-pigment-field path');
         expect(await pigmentPaths.count()).toBeGreaterThan(8);
-        const cores = main.locator('.auth-electric-field').first();
+        const cores = backdrop.locator('.auth-electric-field').first();
         if (colorScheme === 'dark') await expect(cores).toBeVisible();
         else await expect(cores).toBeHidden();
         await expect(page.locator('[data-admin-auth-boot]')).toBeHidden();
         await page.getByRole('link', { name: /forgot password/i }).click();
-        await expect(page.locator('.fi-simple-main .admin-auth-light-field')).toBeVisible();
+        await expect(backdrop).toBeVisible();
         await expect(page.locator('[data-admin-auth-boot]')).toHaveCount(0);
     });
 }

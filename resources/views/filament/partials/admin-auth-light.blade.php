@@ -1,5 +1,4 @@
-{{-- Auth artwork: individually shaped pigment ribbons and electric branches.
-     All shapes are filled, tapered and filtered before masking. No line strokes.
+{{-- Auth artwork: individually shaped, filled and softened pigment ribbons and electric branches.
      The same geometry is reused for the login and startup surface. --}}
 <div class="admin-auth-light-field" aria-hidden="true">
     <svg viewBox="0 0 1200 800" preserveAspectRatio="none" focusable="false" xmlns="http://www.w3.org/2000/svg">
@@ -100,14 +99,9 @@
             <filter id="{{ $prefix }}-electric-soft" x="-30%" y="-40%" width="160%" height="180%" color-interpolation-filters="sRGB">
                 <feGaussianBlur stdDeviation="15" />
             </filter>
-            <mask id="{{ $prefix }}-outside" maskUnits="userSpaceOnUse" x="-900" y="-700" width="3000" height="2200">
-                <rect x="-900" y="-700" width="3000" height="2200" fill="white" />
-                <rect x="240" y="200" width="720" height="400" fill="black" />
-            </mask>
         </defs>
-        <g @unless($startup ?? false) mask="url(#{{ $prefix }}-outside)" @endunless>
-            {{-- Broad, overlapping color sources anchored at the opening. The
-                 distribution is intentionally unequal, not a ring of copies. --}}
+        <g>
+            {{-- Broad, overlapping color sources. The distribution is intentionally unequal. --}}
             <g class="auth-light-wash">
                 <ellipse cx="225" cy="292" rx="301" ry="152" transform="rotate(13 225 292)" fill="url(#{{ $prefix }}-berry)" opacity=".72" />
                 <ellipse cx="174" cy="479" rx="270" ry="136" transform="rotate(-18 174 479)" fill="url(#{{ $prefix }}-mint)" opacity=".59" />
