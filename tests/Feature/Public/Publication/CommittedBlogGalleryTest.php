@@ -81,7 +81,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     ]);
     expect($post->fresh()->slug)->toBeNull();
     $editor->update($post, [
-        ...$post->fresh()->attributesToArray(),
+        ...$post->fresh()->only(['title', 'state', 'position', 'published_at']),
         'gallery_presentation' => 'grid',
         'cover_media_asset_id' => $assets[0]->getKey(),
         'gallery_images' => [
@@ -141,7 +141,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     // seeing the grid until the separate, explicit Commit.
     $this->actingAs($actor, 'web');
     $editor->update($post, [
-        ...$post->fresh()->attributesToArray(),
+        ...$post->fresh()->only(['title', 'state', 'position', 'published_at']),
         'gallery_presentation' => 'slideshow',
         'cover_alignment' => 'float-right',
         'cover_scale_percent' => 75,
@@ -188,7 +188,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     // the public read boundary must follow the committed visibility.
     $this->actingAs($actor, 'web');
     $editor->update($post->fresh(), [
-        ...$post->fresh()->attributesToArray(),
+        ...$post->fresh()->only(['title', 'state', 'position', 'published_at']),
         'text_enabled' => false,
         'gallery_enabled' => false,
     ]);

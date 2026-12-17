@@ -142,12 +142,17 @@ it('renders compact footer links without an extra gesture and only adds the sele
         ->assertSee('data-footer-contact-closed', false)
         ->assertSee('action="'.route('contact.submit').'"', false);
 
-    $this->from(route('home'))->post(route('contact.submit'), [
+    $submission = $this->from(route('home'))->post(route('contact.submit'), [
         'contact_source' => 'footer',
         'message' => 'Keep an invalid draft.',
     ])->assertRedirect(route('home'))->assertSessionHasErrors(['email'])->assertSessionDoesntHaveErrors(['name']);
-    $this->get(route('home'))->assertOk()
+
+    // The test client does not carry cookies across requests as a browser does.
+    $cookie = $submission->getCookie(config('session.cookie'), decrypt: false);
+    expect($cookie)->not->toBeNull();
+    $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue())->get(route('home'))->assertOk()
         ->assertDontSee('data-footer-contact-closed', false)
+        ->assertSee('The email field is required.')
         ->assertSee('Keep an invalid draft.');
 });
 
