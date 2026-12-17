@@ -1,8 +1,10 @@
 # Filament and Livewire composition: source-pinned inventory and current boundaries
 
-This technical reference combines the current generated UI inventory with source-checked orchestration; historical observations are explicitly labeled. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; a source-composition graph does not establish a runtime route or permission model.
+This technical reference combines the source-pinned generated UI inventory with source-checked orchestration; historical observations are explicitly labeled. Use [Admin UI](../admin/ui.md), [Admin Dialogs](../admin/dialogs.md), [Admin Tables](../admin/tables.md), [Structured Components](structured-components.md) and [Publication](publication.md) as the current normative owners; a source-composition graph does not establish a runtime route or permission model.
 
 **Historical extraction:** `docs@8c9bd0a0f0fca46b1aa5637049372726d6970c4c`, run 19 October 2026 using PHP 8.3.33: **9 Filament Pages, 23 Concerns, 2 Livewire components**, 34 units in all. `--write` and `--check` at that checkout found 23 internal trait edges and 73 literal Actions. These numbers are historical. The operator's native `--write`/`--check` at `dev@9cae29e7bc01b17877781331568f28942163dd6c` on 2 December 2026 confirmed **9 Filament Pages, 23 Concerns, 3 Livewire components, 23 trait uses and 68 literal Actions**. The refreshed [UI inventory](generated/ui-surfaces.json) and [composition graph](generated/ui-composition.mmd) were published at `dev@e3e7b8cc906d4b9b1ada8abc9bd6d85660595747`. No browser or database execution is implied.
+
+The current [Global workspace](../../app/Filament/Pages/GlobalSettings.php) replaces the former General page at `/admin/global`. The pinned inventory below retains the original names.
 
 ## Historical Page declarations and routes
 
@@ -11,7 +13,7 @@ The table records **the former classes and their literal `$slug` declarations**,
 | Historical Page | Former class slug | Interpretation at the pinned revision |
 | --- | --- | --- |
 | Dashboard | `''` | Feed, selection, notifications |
-| Global | `global` | Appearance, regional formats, Legal & Contact |
+| General | `general` | Appearance, regional formats, Legal & Contact |
 | SitePages | `pages` | Navigation and Page hierarchy |
 | HomePresentation | `pages/home` | **Retired standalone Home editor**, absent from current `dev` |
 | GalleryWorkspace | `pages/gallery/{gallery}` | Gallery and Artwork editor |
@@ -126,7 +128,7 @@ The full source-level race investigation at earlier `dev@45ec3a0d` and historic 
 | Investigated workspace | Canonical responsibility | Historical source-review questions and current boundary |
 | --- | --- | --- |
 | **Dashboard** | `DashboardFeed`, pinned/read/unread entries, user preferences and contact notifications | Read/pin actions are intentionally silent; Contact Delete feedback differs between explicit dialog and row/bulk actions in the **historical** trace. Confirm policy in the current notification owner before changing anything. |
-| **Global** | `AdminSettingsService` and `PublicContentSetting` | Appearance, format and Legal & Contact edits use the same normalized autosave boundary. |
+| **General (now Global)** | `AdminSettingsService` and `PublicContentSetting` | Appearance, format and Legal & Contact edits use the same normalized autosave boundary. |
 | **Pages** | `SitePages`, `SiteSectionEditorialService` and `SiteSectionOrderService` | Individual row placement, state and delete actions have domain guards. Historical bulk operations had per-record results; review the current exact transaction before promising all-or-nothing. The former title/navigation-label conflation was corrected at current `dev@50998968` (see [identity](#identity-stale-edits-and-serialization)). |
 | **Home (historical)** | Former `HomePresentation`/`HomeSettingsDialog`/`HomePresentationEditorialService` | The former Home component selection/Delete notification issue and Home child hierarchy are **retired source evidence**. Current Home is a protected Site Section using the native Page editor; do not carry over removed Action/Component bugs as live. |
 | **Gallery** | `GalleryWorkspace`, `ArtworkDraftService`, `ArtworkPublicationService`, `GalleryEditorialService` | Artwork publish/unpublish batches and source-specific Remove/Delete/Reassign have distinct persistence and notification paths. The current Materials dialog is a per-change viewer, not the old batch Apply Repeater. |

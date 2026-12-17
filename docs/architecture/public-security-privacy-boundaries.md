@@ -55,14 +55,14 @@ Current source exposes `tdm-reservation: 1` on ordinary non-Preview public respo
 
 A header-setting PHP method is **not proof** of the response bytes ultimately served by Apache/Caddy/X-Sendfile, actual byte-range/206 behavior or forwarding of CSP/TDM headers by the proxy. The optional prepared IPTC/XMP rights-artifact pipeline has **separate preparation and public-delivery flags**, off by default; code presence is not deployment activation. Current [Public Rights and Privacy](../public/rights-privacy.md#b-rights-metadata-across-storage-public-files-and-seo) owns metadata authorship, artifact integrity, optional rollout and abuse limits. Preserve full-quality artwork browsing and do not invent DRM/watermarks or unlimited scraping controls.
 
-## 4. Authored legal content: one General editor and existing public component
+## 4. Authored legal content in Global and its public rendering
 
-[`General`](../../app/Filament/Pages/GlobalSettings.php) has **one four-tab Legal switcher**, mounting exactly **one full-width `AdminRichText` field at a time**. The saved rich-text fields are `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). `default_media_copyright_notice` is a separate single-line TextInput above the tabs, with the existing contextual Help and plain-text inheritance projection. Switching panes persists or rejects the previous active editor before mounting another; this is not four parallel rich-text editors or a second legal store.
+[`Global`](../../app/Filament/Pages/GlobalSettings.php) edits the four Legal text constants in the Constants table, with a locale selector and either quick editing or the standard Edit dialog. The saved fields are `legal_imprint`, `legal_privacy`, `legal_usage_rights` and the historical storage key `legal_disclaimer` (displayed as **External Links Notice**). The separate Copyright Notice is a plain-text constant; it is not one of the four legal sections.
 
 The retired Custom Page type `legal_disclaimer` remains in stored documents
 and in the published renderer until the editor explicitly removes it and
 commits. Admin marks it invalid and permits deletion, not new creation or
-editing. The canonical Legal page and the old published block read General's
+editing. The canonical Legal page and the old published block read Global's
 authored sections through the same safe Rich Text service. The standalone
 page has its own publication gate; the optional Footer links only to an
 available public edition. Neither the old block nor the new page implies
