@@ -2,8 +2,8 @@
 
 namespace App\Domain\Content;
 
-use App\Domain\Media\PublicMedia;
 use App\Domain\Media\MediaTypePolicy;
+use App\Domain\Media\PublicMedia;
 use App\Filament\Support\RichTextEditorPlugin;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\MediaAsset;

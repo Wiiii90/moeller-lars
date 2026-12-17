@@ -3,8 +3,8 @@
 namespace App\Filament\Pages;
 
 use App\Domain\Analytics\AnalyticsReportAvailability;
-use App\Domain\Analytics\ArtworkAttentionReport;
 use App\Domain\Analytics\ArtistReportingService;
+use App\Domain\Analytics\ArtworkAttentionReport;
 use App\Domain\Analytics\MatomoConfiguration;
 use App\Domain\Analytics\MatomoReportingClient;
 use App\Domain\Analytics\OperationalMetricsQuery;

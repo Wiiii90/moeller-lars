@@ -6,6 +6,7 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\SitePreviewContext;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Pages\Concerns\GalleryHeroWorkspaceProjection;
 use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSourceActions;
 use App\Filament\Pages\Concerns\GalleryHeroWorkspaceSources;
@@ -235,7 +236,7 @@ final class GalleryHeroWorkspace extends Page
         if (! in_array($field, [
             'show_details', 'show_gallery_link', 'show_navigation', 'enable_viewer',
             'video_sound_enabled', 'show_media_credits', 'show_media_copyright',
-            ...\App\Domain\Content\VideoPlaybackPolicy::FIELDS,
+            ...VideoPlaybackPolicy::FIELDS,
         ], true)) {
             throw new \InvalidArgumentException('Unsupported Hero display setting.');
         }

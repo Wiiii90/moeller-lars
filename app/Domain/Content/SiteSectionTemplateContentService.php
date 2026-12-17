@@ -5,7 +5,6 @@ namespace App\Domain\Content;
 use App\Domain\Admin\AdminAuditService;
 use App\Domain\Artwork\ArtworkPublicationService;
 use App\Models\Artwork;
-use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\GalleryHeroSetting;

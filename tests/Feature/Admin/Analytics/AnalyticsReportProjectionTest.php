@@ -7,6 +7,7 @@ use App\Jobs\RefreshMatomoReporting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -325,6 +326,7 @@ it('requests browser event reports only from a distinct configured event website
             $requests[] = $params;
         }
         $captured[] = $requests;
+
         return Http::response([$summary, $summary, ...array_fill(0, count($requests) - 2, [])]);
     });
     config(['analytics.matomo.event_site_id' => null]);
@@ -347,7 +349,7 @@ it('requests browser event reports only from a distinct configured event website
 it('uses the reporting website timezone for ranges and cache identity independently of UTC traffic days', function (): void {
     $client = configuredReportingClient();
     config(['analytics.matomo.report_timezone' => 'Europe/Berlin']);
-    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-16T23:30:00Z'));
+    $this->travelTo(Carbon::parse('2026-12-16T23:30:00Z'));
 
     expect($client->range('today')['end'])->toBe('2026-12-17')
         ->and($client->range('today', 'UTC')['end'])->toBe('2026-12-16')

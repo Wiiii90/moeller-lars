@@ -119,7 +119,8 @@ final class AdminControl
      * submission. Ordinary contact addresses retain their own field contract.
      *
      * @template T of Component
-     * @param T $field
+     *
+     * @param  T  $field
      * @return T
      */
     public static function accountEmail(Component $field): Component

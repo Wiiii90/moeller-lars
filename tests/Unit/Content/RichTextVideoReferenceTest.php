@@ -5,6 +5,8 @@ use App\Domain\Content\RichTextDocument;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\UnsafeRichTextException;
+use App\Filament\Support\RichTextEditorPlugin;
+use Filament\Forms\Components\RichEditor\RichContentRenderer;
 use Tests\Support\QualifiedLaravelTestCase;
 
 uses(QualifiedLaravelTestCase::class);
@@ -37,8 +39,8 @@ it('does not accept user-authored media URLs or video atoms in text-only fields'
 });
 
 it('preserves the native video placeholder through the canonical HTML sanitizer', function (): void {
-    $html = \Filament\Forms\Components\RichEditor\RichContentRenderer::make('<div data-artist-video-id="87"></div>')
-        ->plugins([\App\Filament\Support\RichTextEditorPlugin::make(publicRendering: true)])
+    $html = RichContentRenderer::make('<div data-artist-video-id="87"></div>')
+        ->plugins([RichTextEditorPlugin::make(publicRendering: true)])
         ->toHtml();
 
     expect($html)->toContain('<div data-artist-video-id="87"></div>');

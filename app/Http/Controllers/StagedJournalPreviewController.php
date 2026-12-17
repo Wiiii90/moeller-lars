@@ -11,6 +11,7 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\PublicMedia;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
@@ -88,7 +89,7 @@ final class StagedJournalPreviewController extends Controller
                 'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? $existing?->getAttribute('gallery_enabled') ?? false),
                 'image_viewer_enabled' => $existing?->getAttribute('image_viewer_enabled'),
                 'video_controls_enabled' => $existing?->getAttribute('video_controls_enabled'),
-                ...\App\Domain\Content\VideoPlaybackPolicy::input($form, nullable: true),
+                ...VideoPlaybackPolicy::input($form, nullable: true),
             ]);
             $page->setRelation('journalSetting', $settings);
             $post->setRelation('siteSection', $page);
@@ -131,7 +132,7 @@ final class StagedJournalPreviewController extends Controller
             'override_details_enabled' => (bool) ($form['override_details_enabled'] ?? $existing?->getAttribute('override_details_enabled') ?? false),
             'gallery_enabled' => (bool) ($form['gallery_enabled'] ?? false),
             'gallery_presentation' => $form['gallery_presentation'] ?? 'grid',
-            ...\App\Domain\Content\VideoPlaybackPolicy::input($form, nullable: true),
+            ...VideoPlaybackPolicy::input($form, nullable: true),
             'image_viewer_enabled' => (bool) ($form['image_viewer_enabled'] ?? $existing?->getAttribute('image_viewer_enabled') ?? false),
             // A changed address has not yet been geocoded; keep old pins out.
             'map_enabled' => $existing instanceof Exhibition

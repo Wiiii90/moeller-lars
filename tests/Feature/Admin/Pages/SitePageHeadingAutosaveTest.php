@@ -6,6 +6,7 @@ use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\SitePages;
 use App\Models\AdminNotification;
 use App\Models\AuditEvent;
+use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -233,7 +234,7 @@ it('updates shared Pages heading settings without navigating the selected previe
     $service->updatePlacement($section, 'published', null);
     $editor = Livewire::test(SitePages::class)->set('selectedSectionIds', [(int) $section->id]);
     $editor->call('showPagesStagePanel', 'settings')->assertNotDispatched('admin-live-preview-updated');
-    $current = (bool) \App\Models\PublicContentSetting::general()->getAttribute('page_heading_enabled');
+    $current = (bool) PublicContentSetting::general()->getAttribute('page_heading_enabled');
     $editor->call('updatePagesStageHeadingDefault', 'page_heading_enabled', ! $current)
         ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
 });

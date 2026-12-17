@@ -6,6 +6,7 @@ use App\Domain\Artwork\GalleryPresentation;
 use App\Domain\Content\GalleryHeroConfigurationService;
 use App\Domain\Content\GalleryHeroResolver;
 use App\Domain\Content\PublicImageViewer;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\Controls\AdminControl;
 use App\Models\GalleryHeroSetting;
 use Closure;
@@ -31,7 +32,7 @@ final class GalleryHeroSettingsDialog
             'show_gallery_link' => $hero['show_gallery_link'],
             'show_navigation' => $hero['show_navigation'],
             'video_sound_enabled' => $hero['video_sound_enabled'],
-            ...\App\Domain\Content\VideoPlaybackPolicy::values($hero),
+            ...VideoPlaybackPolicy::values($hero),
             'enable_viewer' => $hero['enable_viewer'],
             'show_media_credits' => $hero['show_media_credits'],
             'show_media_copyright' => $hero['show_media_copyright'],
@@ -157,7 +158,7 @@ final class GalleryHeroSettingsDialog
         $source = (string) ($data['group_source'] ?? $current['group_source']);
         $input = [];
         foreach ([
-            ...\App\Domain\Content\VideoPlaybackPolicy::FIELDS,
+            ...VideoPlaybackPolicy::FIELDS,
             'show_details', 'show_gallery_link', 'show_navigation', 'video_sound_enabled',
             'enable_viewer',
             'show_media_credits', 'show_media_copyright', 'caption_layout',

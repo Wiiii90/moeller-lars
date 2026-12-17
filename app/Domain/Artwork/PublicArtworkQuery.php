@@ -10,6 +10,7 @@ use App\Models\SiteSection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class PublicArtworkQuery
@@ -116,7 +117,7 @@ class PublicArtworkQuery
         if ($isNew) {
             try {
                 $plan = ArtworkSort::additionOrder($category, $draft, $assetId, $rank);
-            } catch (\Illuminate\Validation\ValidationException) {
+            } catch (ValidationException) {
                 // Incomplete or out-of-range input remains an unsaved draft.
                 $plan = ArtworkSort::additionOrder($category, $draft, $assetId);
             }

@@ -2,8 +2,8 @@
 
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\JournalMediaRenderer;
-use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SafeRichTextRenderer;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\JournalEntryMedia;
 use App\Models\JournalSetting;

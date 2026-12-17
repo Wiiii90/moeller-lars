@@ -29,6 +29,7 @@ use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\JournalEntryEditorSchema;
 use App\Filament\Support\JournalEntryEditorState;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\JournalEntryMedia;
@@ -581,7 +582,7 @@ final class JournalWorkspace extends Page
             bodyColumns: ['default' => 2],
         );
 
-        $fields[] = \App\Filament\Support\VideoPlaybackFields::settings(
+        $fields[] = VideoPlaybackFields::settings(
             $stage ? fn (string $field, bool $value) => $this->updateJournalStageSetting($field, $value) : null,
         );
 

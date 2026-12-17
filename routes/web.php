@@ -2,9 +2,9 @@
 
 use App\Http\Controllers\AdminMediaController;
 use App\Http\Controllers\AdminResumableMediaUploadController;
+use App\Http\Controllers\PublicAnalyticsPreferenceController;
 use App\Http\Controllers\PublicArtworkController;
 use App\Http\Controllers\PublicContactController;
-use App\Http\Controllers\PublicAnalyticsPreferenceController;
 use App\Http\Controllers\PublicHomeController;
 use App\Http\Controllers\PublicLegalController;
 use App\Http\Controllers\PublicMediaController;

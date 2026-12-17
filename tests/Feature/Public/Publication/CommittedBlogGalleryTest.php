@@ -2,6 +2,7 @@
 
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Publication\PublicationService;
 use App\Models\MediaAsset;
@@ -275,7 +276,7 @@ it('automatically exposes a committed scheduled Blog at its planned instant and 
     $this->get($path)->assertNotFound();
     $this->travelTo($date->copy()->addMinute());
     try {
-        $day = $date->copy()->setTimezone(\App\Domain\Content\RegionalFormats::publicTimeZone());
+        $day = $date->copy()->setTimezone(RegionalFormats::publicTimeZone());
         $this->get($path)->assertOk()
             ->assertSee('datetime="'.$day->format('Y-m-d').'"', false)
             ->assertSee('Planned publication');

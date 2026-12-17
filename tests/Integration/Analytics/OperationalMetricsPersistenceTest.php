@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Analytics\OperationalMetricsQuery;
 use App\Http\Middleware\RecordOperationalMetrics;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
 
 it('defers operational metric persistence until response termination', function (): void {
@@ -38,13 +40,13 @@ it('defers operational metric persistence until response termination', function 
 
 it('classifies successful ordinary public documents once and excludes private and speculative requests', function (): void {
     $middleware = app(RecordOperationalMetrics::class);
-    $query = app(\App\Domain\Analytics\OperationalMetricsQuery::class);
+    $query = app(OperationalMetricsQuery::class);
     $date = now()->toDateString();
     $before = $query->publicDocumentTraffic($date, $date);
 
     $run = function (string $routeName, string $agent, array $cookies = [], array $headers = [], int $status = 200) use ($middleware): void {
         $request = Request::create('/', 'GET', [], $cookies, [], ['HTTP_USER_AGENT' => $agent, ...$headers]);
-        $route = new \Illuminate\Routing\Route(['GET'], '/', static fn () => null);
+        $route = new Route(['GET'], '/', static fn () => null);
         $route->name($routeName);
         $request->setRouteResolver(static fn () => $route);
         $response = $middleware->handle($request, fn () => response('OK', $status, ['Content-Type' => 'text/html']));

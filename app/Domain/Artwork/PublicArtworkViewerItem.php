@@ -3,6 +3,7 @@
 namespace App\Domain\Artwork;
 
 use App\Domain\Content\SitePreviewContext;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\PublicMedia;
 use App\Models\Artwork;
 
@@ -21,7 +22,7 @@ final class PublicArtworkViewerItem
     {
         $category = $artwork->getRelationValue('category');
         $detailUrl = $this->preview->url(route('artworks.show', $artwork->slug));
-        $playback = \App\Domain\Content\VideoPlaybackPolicy::values($category);
+        $playback = VideoPlaybackPolicy::values($category);
 
         return [
             'key' => (string) $artwork->slug,

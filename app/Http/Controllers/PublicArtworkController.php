@@ -92,6 +92,7 @@ class PublicArtworkController extends Controller
         $page = (int) $requestedPage;
 
         $batch = $this->artworks->categoryBatch($slug, $section, $page);
+
         return app(GalleryIndexResponse::class)->render($section, $categoryRecord, $batch, $page);
     }
 

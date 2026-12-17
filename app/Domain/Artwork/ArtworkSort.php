@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** Shared stable Artwork and primary-Media-added sorting for Gallery and Home. */
 final class ArtworkSort
@@ -140,7 +141,7 @@ final class ArtworkSort
             : ['artworks.id']);
         $ids = array_map('intval', $existing->modelKeys());
         if ($requestedPosition !== null && ($requestedPosition < 1 || $requestedPosition > count($ids) + 1)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['position' => 'Choose a position within the Gallery.']);
+            throw ValidationException::withMessages(['position' => 'Choose a position within the Gallery.']);
         }
 
         $rank = $requestedPosition ?? match (true) {

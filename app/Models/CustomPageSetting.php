@@ -8,6 +8,7 @@ use App\Domain\Content\DividerVariant;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePageHeading;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\MediaPreviewVariant;
 use App\Domain\Media\MediaTypePolicy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -627,7 +628,7 @@ final class CustomPageSetting extends Model
                     'image_decorative' => (bool) ($block['image_decorative'] ?? false),
                     ...($this->validatedImageAlignment($block) !== 'left' ? ['image_alignment' => $this->validatedImageAlignment($block)] : []),
                     ...($type === 'video' && ! self::videoControls($block) ? ['video_controls_enabled' => false] : []),
-                    ...($type === 'video' ? array_filter(\App\Domain\Content\VideoPlaybackPolicy::input($block, nullable: true), static fn ($value) => $value !== null) : []),
+                    ...($type === 'video' ? array_filter(VideoPlaybackPolicy::input($block, nullable: true), static fn ($value) => $value !== null) : []),
                     ...$this->normalizedImageScale($block),
                 ],
                 'layout' => [

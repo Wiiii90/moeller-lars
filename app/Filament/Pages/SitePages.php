@@ -6,29 +6,29 @@ use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Artwork\GalleryEditorialService;
+use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionEditorialService;
-use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
 use App\Domain\Content\SiteSectionType;
 use App\Filament\Pages\Concerns\ManagesSitePageDialogs;
 use App\Filament\Pages\Concerns\ManagesSitePagesSelectedStage;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
-use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\PageDeletionImpact;
+use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\SiteNodePresentation;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\BlogPost;
+use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\PublicContentSetting;
-use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Models\User;
 use BackedEnum;
@@ -1170,7 +1170,7 @@ final class SitePages extends Page
     }
 
     /**
-     * @param list<int> $parentIds
+     * @param  list<int>  $parentIds
      * @return list<array{parent:string,children:list<array{label:string,type:string}>}>
      */
     private function deleteImpactGroups(array $parentIds): array

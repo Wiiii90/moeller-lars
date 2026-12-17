@@ -228,8 +228,7 @@ trait GalleryWorkspaceSelectedStage
                 // Validate and save all metadata before reordering any row;
                 // otherwise Save All would change another row's original
                 // position before its concurrency check.
-                $positions = array_filter($edits, static fn (array $edit): bool =>
-                    filled($edit['form']['position'] ?? null)
+                $positions = array_filter($edits, static fn (array $edit): bool => filled($edit['form']['position'] ?? null)
                     && (int) $edit['form']['position'] !== (int) ($edit['initial']['position'] ?? 0));
                 if ($positions !== []) {
                     $originalOrder = $this->orderedArtworkIds();

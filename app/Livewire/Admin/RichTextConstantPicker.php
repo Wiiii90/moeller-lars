@@ -2,8 +2,8 @@
 
 namespace App\Livewire\Admin;
 
-use App\Domain\Content\RichTextConstantSnapshot;
 use App\Domain\Admin\AdminNotifier;
+use App\Domain\Content\RichTextConstantSnapshot;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Concerns\InteractsWithSchemas;

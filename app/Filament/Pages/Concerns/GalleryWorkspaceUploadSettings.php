@@ -8,12 +8,14 @@ use App\Domain\Artwork\ArtworkInformation;
 use App\Domain\Artwork\ArtworkMaterialPresetService;
 use App\Domain\Artwork\GalleryEditorialService;
 use App\Domain\Artwork\GalleryPresentation;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\AdminHelp;
-use App\Filament\Support\PageWorkspaceSettingsDialog;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
+use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\ArtworkCategory;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
@@ -53,7 +55,7 @@ trait GalleryWorkspaceUploadSettings
                 try {
                     $updated = $service->update($gallery, [
                         'name' => $data['name'],
-                        ...\App\Domain\Content\VideoPlaybackPolicy::input($data),
+                        ...VideoPlaybackPolicy::input($data),
                         'edge_navigation_mode' => $this->galleryEdgeNavigationMode($data, GalleryPresentation::edgeMode($gallery)),
                         // Sort changes are exclusively committed through the
                         // confirmed Action, never the Edit modal's autosave.
@@ -169,7 +171,7 @@ trait GalleryWorkspaceUploadSettings
         $fields[] = Grid::make(['default' => 1])
             ->schema([$this->galleryInformationPanel($stage)]);
 
-        $fields[] = \App\Filament\Support\VideoPlaybackFields::settings(
+        $fields[] = VideoPlaybackFields::settings(
             $stage ? fn (string $field, bool $value) => $this->updateGalleryStageSetting($field, $value) : null,
         );
 
@@ -325,7 +327,7 @@ trait GalleryWorkspaceUploadSettings
     {
         return [
             'name' => (string) $gallery->getAttribute('name'),
-            ...\App\Domain\Content\VideoPlaybackPolicy::values($gallery),
+            ...VideoPlaybackPolicy::values($gallery),
             'edge_navigation_enabled' => GalleryPresentation::edgeMode($gallery) !== GalleryPresentation::EDGE_DISABLED,
             'edge_navigation_cyclic' => GalleryPresentation::edgeMode($gallery) === GalleryPresentation::EDGE_CYCLIC,
             'sort_mode' => GalleryPresentation::sortMode($gallery),
@@ -431,7 +433,7 @@ trait GalleryWorkspaceUploadSettings
     private function updateGalleryStageSettings(array $changes): void
     {
         $editable = [
-            ...\App\Domain\Content\VideoPlaybackPolicy::FIELDS,
+            ...VideoPlaybackPolicy::FIELDS,
             'add_placement',
             'media_viewer_enabled',
             'viewer_navigation_enabled',

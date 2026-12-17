@@ -9,8 +9,8 @@ use App\Domain\Content\SiteSectionPathPolicy;
 use App\Domain\Publication\PublicationService;
 use App\Livewire\Admin\PublicationStateControl;
 use App\Models\AdminNotification;
-use App\Models\PublicContentSetting;
 use App\Models\PublicationCheckpoint;
+use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -332,7 +332,6 @@ it('renders inline and block references from Current Settings without exposing p
     $update(['public_email' => 'second@example.test']);
     expect($renderer->render($source)->toHtml())->toContain('mailto:second@example.test')->not->toContain('first@example.test');
 });
-
 
 it('previews authored German independently of English starter copy without embedding diagnostics', function (): void {
     $actor = User::factory()->admin()->create();

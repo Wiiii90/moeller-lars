@@ -144,7 +144,7 @@ final class ArtworkAttentionReport
     }
 
     /** @param array<string, int|float> $metrics
-     * @param array<string, mixed> $event
+     * @param  array<string, mixed>  $event
      */
     private function addVisibleTime(array &$metrics, array $event, int $count): null
     {

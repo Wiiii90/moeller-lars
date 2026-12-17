@@ -6,12 +6,14 @@ use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\LayoutColumnWidths;
 use App\Domain\Content\SitePageHeading;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminRichText;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\MediaAssetSelect;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\CustomPageSetting;
 use Closure;
 use Filament\Forms\Components\Select;
@@ -279,7 +281,7 @@ trait CustomPageWorkspaceForms
                     ->required(),
                 ...($type === 'video' ? [
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
-                    \App\Filament\Support\VideoPlaybackFields::overrides(),
+                    VideoPlaybackFields::overrides(),
                 ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
@@ -582,7 +584,7 @@ trait CustomPageWorkspaceForms
                 ...$this->imageAlignmentPayload($data, $existing),
                 ...($type === 'video' ? [
                     ...$this->videoControlsPayload($data, $existing),
-                    ...array_filter(\App\Domain\Content\VideoPlaybackPolicy::input([...($existing ?? []), ...$data], nullable: true), static fn ($value) => $value !== null),
+                    ...array_filter(VideoPlaybackPolicy::input([...($existing ?? []), ...$data], nullable: true), static fn ($value) => $value !== null),
                 ] : []),
                 ...$this->imageScalePayload($data, $existing),
             ],

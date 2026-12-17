@@ -3,8 +3,8 @@
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
-use App\Jobs\SendAdminPasswordReset;
 use App\Filament\Pages\Dashboard;
+use App\Jobs\SendAdminPasswordReset;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\User;
@@ -279,11 +279,10 @@ it('keeps artist preview non-discoverable to guests and non-admin users', functi
     $this->actingAs(User::factory()->create(), 'web')->get('/preview')->assertNotFound();
 });
 
-
 it('rejects a stale password-bound session on protected admin and preview requests', function (string $path): void {
     $admin = User::factory()->admin()->create();
     $oldHash = $admin->getAuthPassword();
-    $admin->forceFill(['password' => \Illuminate\Support\Facades\Hash::make('new-test-password')])->save();
+    $admin->forceFill(['password' => Hash::make('new-test-password')])->save();
 
     $this->actingAs($admin, 'web')
         ->withSession(['password_hash_web' => $oldHash])
@@ -296,7 +295,7 @@ it('rejects a stale password-bound session on protected admin and preview reques
 it('rejects a stale session on a private upload action', function (): void {
     $admin = User::factory()->admin()->create();
     $oldHash = $admin->getAuthPassword();
-    $admin->forceFill(['password' => \Illuminate\Support\Facades\Hash::make('new-test-password')])->save();
+    $admin->forceFill(['password' => Hash::make('new-test-password')])->save();
 
     $this->actingAs($admin, 'web')
         ->withSession(['password_hash_web' => $oldHash])

@@ -15,6 +15,7 @@ final class RichTextMediaReference
     private const HTML_IMAGE_PATTERN = '/<img\\b(?=[^>]*\\bdata-id\\s*=\\s*[\"\\\'](\\d+)[\"\\\'])[^>]*>/i';
 
     public const VIDEO_NODE_PATTERN = '~<div\b(?P<attributes>(?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>\s*</div>~i';
+
     // Accept only the renderer's actual attribute list, never a lookalike
     // inside a quoted attribute. Reference discovery also gates delivery.
     private const VIDEO_ID_ATTRIBUTE = '~\A\s+data-artist-video-id\s*=\s*(["\'])([1-9][0-9]*)\1(?:\s+contenteditable\s*=\s*(["\'])false\3)?\s*\z~i';

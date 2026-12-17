@@ -7,11 +7,13 @@ use App\Domain\Admin\AdminNotifier;
 use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionType;
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Filament\Support\PageWorkspaceSettingsDialog;
+use App\Filament\Support\VideoPlaybackFields;
 use App\Models\CustomPageSetting;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -176,7 +178,7 @@ trait CustomPageWorkspaceLifecycle
 
     private function customVideoSettingsPanel(): Group
     {
-        return \App\Filament\Support\VideoPlaybackFields::settings(
+        return VideoPlaybackFields::settings(
             fn (string $field, bool $value) => $this->updateCustomVideoPlaybackSetting($field, $value),
         );
     }
@@ -196,7 +198,7 @@ trait CustomPageWorkspaceLifecycle
         $settings = $this->settings();
 
         return [
-            ...\App\Domain\Content\VideoPlaybackPolicy::values($settings),
+            ...VideoPlaybackPolicy::values($settings),
             'component_heading_enabled' => $settings->componentHeadingDefault(),
             'component_heading_alignment' => $settings->componentHeadingAlignment(),
             'component_heading_divider' => $settings->componentHeadingDivider(),

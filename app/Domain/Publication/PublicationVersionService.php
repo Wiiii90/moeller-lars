@@ -517,8 +517,7 @@ SQL;
 
     private function schemaBeforeVideoPlayback(array $columns): array
     {
-        return array_values(array_filter($columns, static fn (array $column): bool =>
-            ! in_array($column['table_name'], ['artwork_categories', 'journal_settings', 'custom_page_settings', 'blog_posts', 'exhibitions'], true)
+        return array_values(array_filter($columns, static fn (array $column): bool => ! in_array($column['table_name'], ['artwork_categories', 'journal_settings', 'custom_page_settings', 'blog_posts', 'exhibitions'], true)
             || ! in_array($column['column_name'], ['video_autoplay_enabled', 'video_sound_on_start'], true)));
     }
 
@@ -968,7 +967,7 @@ SQL;
         if ($this->hasCurrentSchema($checkpoint)) {
             if ($table === 'custom_page_settings') {
                 // A content-only retirement leaves the physical fingerprint unchanged.
-                return <<<SQL
+                return <<<'SQL'
                     CASE WHEN jsonb_typeof(version_row.payload->'blocks') = 'array'
                         THEN jsonb_set(version_row.payload, '{blocks}', COALESCE((
                             SELECT jsonb_agg(

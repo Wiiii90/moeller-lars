@@ -183,7 +183,7 @@ final class ArtistReportingService
     }
 
     /** @param array<string, mixed> $report
-     * @param list<string> $keys
+     * @param  list<string>  $keys
      * @return array{state:string,value:float|null}
      */
     private function namedEventMetric(array $report, string $action, array $keys): array

@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
-use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Domain\Analytics\BrowserInteractionConsent;
+use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Domain\Analytics\MatomoConfiguration;
 use Closure;
 use Illuminate\Http\Request;

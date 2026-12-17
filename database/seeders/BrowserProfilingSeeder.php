@@ -13,6 +13,7 @@ use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\ExhibitionOrganizerPreset;
 use App\Models\ExhibitionVenuePreset;
+use App\Models\JournalEntryMedia;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
@@ -196,7 +197,7 @@ final class BrowserProfilingSeeder extends Seeder
                 if ($entry instanceof BlogPost && $position === 24) {
                     $entry->mediaUsages()->create([
                         'media_asset_id' => $media['gallery']['artworks'][0]['id'],
-                        'role' => \App\Models\JournalEntryMedia::ROLE_COVER,
+                        'role' => JournalEntryMedia::ROLE_COVER,
                         'position' => 0,
                     ]);
                 }
@@ -216,13 +217,13 @@ final class BrowserProfilingSeeder extends Seeder
                     ]);
                     $entry->mediaUsages()->create([
                         'media_asset_id' => $media['gallery']['artworks'][0]['id'],
-                        'role' => \App\Models\JournalEntryMedia::ROLE_COVER,
+                        'role' => JournalEntryMedia::ROLE_COVER,
                         'position' => 0,
                     ]);
                     foreach ([$media['gallery']['artworks'][1], $sortMedia] as $index => $fixture) {
                         $entry->mediaUsages()->create([
                             'media_asset_id' => $fixture['id'],
-                            'role' => \App\Models\JournalEntryMedia::ROLE_GALLERY,
+                            'role' => JournalEntryMedia::ROLE_GALLERY,
                             'position' => $index,
                         ]);
                     }
@@ -252,7 +253,7 @@ final class BrowserProfilingSeeder extends Seeder
                     foreach ([$media['gallery']['artworks'][0], $media['gallery']['artworks'][1], $sortMedia] as $index => $fixture) {
                         $entry->mediaUsages()->create([
                             'media_asset_id' => $fixture['id'],
-                            'role' => \App\Models\JournalEntryMedia::ROLE_GALLERY,
+                            'role' => JournalEntryMedia::ROLE_GALLERY,
                             'position' => $index,
                         ]);
                     }

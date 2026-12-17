@@ -235,6 +235,7 @@ final class BlogEditorialService
     {
         $actor = $this->audit->requireActor();
         $date = $this->dateTime($scheduledAt, 'scheduled_at');
+
         return DB::transaction(function () use ($post, $date, $actor): BlogPost {
             $fresh = $this->locked($post);
             $state = (string) $fresh->getAttribute('state');

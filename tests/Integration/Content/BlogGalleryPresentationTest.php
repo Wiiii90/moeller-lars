@@ -254,24 +254,24 @@ it('keeps schedule mutations atomic, rejects ineligible dates and does not audit
         'site_section_id' => $section->id, 'title' => 'Scheduled article', 'publication_schedule' => $future,
     ]);
     expect($post->state)->toBe('scheduled')->and($post->scheduled_at->equalTo($future))->toBeTrue();
-    $audits = \App\Models\AuditEvent::query()->count();
+    $audits = AuditEvent::query()->count();
     $service->update($post, [...$post->attributesToArray(), 'publication_schedule' => $future]);
-    expect(\App\Models\AuditEvent::query()->count())->toBe($audits);
+    expect(AuditEvent::query()->count())->toBe($audits);
     expect(fn () => $service->update($post, [
         ...$post->attributesToArray(), 'title' => 'Must roll back', 'publication_schedule' => now()->subDay(),
-    ]))->toThrow(\Illuminate\Validation\ValidationException::class);
+    ]))->toThrow(ValidationException::class);
     expect($post->fresh()->title)->toBe('Scheduled article')
         ->and($post->fresh()->scheduled_at->equalTo($future))->toBeTrue();
     expect(fn () => $service->createDraft([
         'site_section_id' => $section->id, 'title' => 'Invalid planned article', 'publication_schedule' => now()->subDay(),
-    ]))->toThrow(\Illuminate\Validation\ValidationException::class);
-    expect(\App\Models\BlogPost::query()->where('site_section_id', $section->id)->count())->toBe(1);
+    ]))->toThrow(ValidationException::class);
+    expect(BlogPost::query()->where('site_section_id', $section->id)->count())->toBe(1);
 
     $post = $service->update($post->fresh(), [...$post->fresh()->attributesToArray(), 'publication_schedule' => null]);
     expect($post->state)->toBe('draft')->and($post->scheduled_at)->toBeNull();
     $post = $service->publish($post);
     expect(fn () => $service->update($post, [
         ...$post->attributesToArray(), 'publication_schedule' => $future,
-    ]))->toThrow(\Illuminate\Validation\ValidationException::class);
+    ]))->toThrow(ValidationException::class);
     expect($post->fresh()->state)->toBe('published');
 });

@@ -549,7 +549,6 @@ it('accepts a Contact form on the native Custom Page Home', function (): void {
     expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_DELIVERED);
 });
 
-
 it('retires the Custom Page email child without enabling a previously absent form', function (): void {
     PublicContentSetting::general()->update(['public_email' => 'artist@example.test']);
     $settings = enablePublishedContactForm([[

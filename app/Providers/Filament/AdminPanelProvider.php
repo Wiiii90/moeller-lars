@@ -23,6 +23,7 @@ use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetAdminLocale;
 use BladeUI\Icons\Factory as BladeIconFactory;
 use Filament\Actions\Action;
+use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -72,7 +73,7 @@ class AdminPanelProvider extends PanelProvider
                 '*/'.trim((string) config('pulse.path', 'pulse'), '/').'/*',
             ])
             ->login(Login::class)
-            ->defaultThemeMode(\Filament\Enums\ThemeMode::System)
+            ->defaultThemeMode(ThemeMode::System)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication([
                 $appAuthentication,

@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Domain\Analytics\BrowserInteractionConsent;
+use App\Domain\Analytics\BrowserVisitorExclusion;
 use App\Http\Middleware\AttachPublicationState;
 use App\Http\Middleware\RecordOperationalMetrics;
 use App\Http\Middleware\SecurityHeaders;

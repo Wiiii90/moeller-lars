@@ -2,6 +2,7 @@
 
 namespace App\Domain\Artwork;
 
+use App\Domain\Content\VideoPlaybackPolicy;
 use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use Illuminate\Database\Eloquent\Builder;
@@ -208,7 +209,7 @@ final class GalleryPresentation
     /** @return array<string, mixed> */
     public static function validateSettings(array $data): array
     {
-        $values = \App\Domain\Content\VideoPlaybackPolicy::input($data);
+        $values = VideoPlaybackPolicy::input($data);
         foreach (['show_artwork_information', 'show_media_credits', 'show_media_copyright'] as $field) {
             if (! array_key_exists($field, $data)) {
                 continue;

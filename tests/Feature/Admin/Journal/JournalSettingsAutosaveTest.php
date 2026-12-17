@@ -2,10 +2,12 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Admin\AdminAutoPublishPreferences;
 use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\ExhibitionEditorialService;
 use App\Domain\Content\JournalSettingsService;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionPathPolicy;
 use App\Filament\Pages\JournalWorkspace;
@@ -16,6 +18,7 @@ use App\Models\AuditEvent;
 use App\Models\BlogPost;
 use App\Models\Exhibition;
 use App\Models\JournalSetting;
+use App\Models\MediaAsset;
 use App\Models\Redirect;
 use App\Models\SiteSection;
 use App\Models\User;
@@ -406,10 +409,10 @@ it('exposes Blog media overrides only in Edit and preserves defaults through Sta
 
 it('schedules Blog posts from New, Selected and Edit without a separate Schedule action', function (): void {
     $section = journalSettingsFixture();
-    app(\App\Domain\Admin\AdminAutoPublishPreferences::class)->update('journal', true);
+    app(AdminAutoPublishPreferences::class)->update('journal', true);
     $first = now()->addDays(3)->startOfMinute();
     $second = $first->copy()->addDay();
-    $local = static fn ($date): string => $date->copy()->setTimezone(\App\Domain\Content\RegionalFormats::adminTimeZone())->format('Y-m-d H:i:s');
+    $local = static fn ($date): string => $date->copy()->setTimezone(RegionalFormats::adminTimeZone())->format('Y-m-d H:i:s');
     $editor = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->set('newJournalFormData.title', 'Planned article')
         ->set('newJournalFormData.schedule_enabled', true)
@@ -482,7 +485,7 @@ it('shares personal Journal convenience settings between templates, not the Stag
     $blog = $template === 'blog';
     $kind = $blog ? 'post' : 'exhibition';
     $service = $blog ? app(BlogEditorialService::class) : app(ExhibitionEditorialService::class);
-    $asset = \App\Models\MediaAsset::query()->create([
+    $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/journal-convenience.jpg',
         'original_filename' => 'journal-convenience.jpg',
         'mime_type' => 'image/jpeg',
@@ -540,7 +543,7 @@ it('shares personal Journal convenience settings between templates, not the Stag
 
 it('applies the same automatic publication preference to Journal Stage and Create dialog', function (string $template, bool $enabled): void {
     $section = journalSettingsFixture($template);
-    app(\App\Domain\Admin\AdminAutoPublishPreferences::class)->update('journal', $enabled);
+    app(AdminAutoPublishPreferences::class)->update('journal', $enabled);
     $blog = $template === 'blog';
     $model = $blog ? BlogPost::class : Exhibition::class;
     $stage = Livewire::test(JournalWorkspace::class, ['section' => $section->id])
@@ -562,7 +565,7 @@ it('applies the same automatic publication preference to Journal Stage and Creat
 
 it('keeps an Exhibition that is not ready for automatic publication as a draft', function (): void {
     $section = journalSettingsFixture('exhibitions');
-    app(\App\Domain\Admin\AdminAutoPublishPreferences::class)->update('journal', true);
+    app(AdminAutoPublishPreferences::class)->update('journal', true);
     Livewire::test(JournalWorkspace::class, ['section' => $section->id])
         ->set('newJournalFormData.title', 'Incomplete exhibition')
         ->call('submitNewJournalEntry')->assertHasNoErrors();
@@ -577,7 +580,7 @@ it('uses real Blog section switches without discarding content from disabled pan
         'excerpt' => '<p>Saved excerpt</p>',
         'body' => '<p>Saved body</p>',
     ]);
-    $asset = \App\Models\MediaAsset::query()->create([
+    $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/blog-panel.mp4',
         'original_filename' => 'blog-panel.mp4',
         'mime_type' => 'video/mp4',
@@ -642,7 +645,7 @@ it('allocates default Blog titles for empty New and Add submissions without over
         ->mountAction('addPost')->callMountedAction()->assertHasNoFormErrors();
     expect(BlogPost::query()->where('site_section_id', $section->id)->where('title', 'Blog 3')->sole()->state)->toBe('draft');
 
-    app(\App\Domain\Admin\AdminAutoPublishPreferences::class)->update('journal', true);
+    app(AdminAutoPublishPreferences::class)->update('journal', true);
     $stage->call('submitNewJournalEntry')->assertHasNoErrors();
     expect(BlogPost::query()->where('site_section_id', $section->id)->where('title', 'Blog 4')->sole()->state)->toBe('published');
     $stage->set('newJournalFormData.schedule_enabled', true)->call('submitNewJournalEntry');
@@ -666,7 +669,7 @@ it('projects Blog timing and actions independently of the stored lifecycle state
         $component->set('statusFilter', 'published')->assertSet('total', 1);
         $row = $component->get('posts')[0];
         expect($row['timing'])->toBe('published')->and($row['state'])->toBe('published')
-            ->and($row['publication'])->toBe(\App\Domain\Content\RegionalFormats::adminDateTime($date))
+            ->and($row['publication'])->toBe(RegionalFormats::adminDateTime($date))
             ->and($pending->fresh()->state)->toBe('scheduled');
         $component->call('unpublishPost', $pending->id)->assertHasNoErrors();
         expect($pending->fresh()->state)->toBe('unpublished')

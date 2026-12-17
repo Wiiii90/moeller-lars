@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Password;
 use SensitiveParameter;
 use Throwable;
 
-final class SendAdminPasswordReset implements ShouldQueue, ShouldBeEncrypted
+final class SendAdminPasswordReset implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

@@ -18,6 +18,7 @@ use App\Models\SiteSection;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 it('denies public delivery of an unreferenced original even after publication, while the admin can access it', function (): void {
     Storage::fake('public-media-access-test');
@@ -319,7 +320,7 @@ it('publishes a native rich-text video snapshot but never exposes an unused reus
     $this->actingAs($actor, 'web');
     $general = app(AdminSettingsService::class);
     $general->updatePublicContent(PublicContentSetting::general(), ['text_constants' => [[
-        'id' => (string) \Illuminate\Support\Str::uuid(),
+        'id' => (string) Str::uuid(),
         'type' => 'video',
         'name' => 'Studio clip',
         'value' => (string) $asset->getKey(),
