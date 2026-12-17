@@ -94,15 +94,15 @@ async function expectPhoneRow(row, selectors) {
     expect(identity.width, identity.selector + ' readable identity').toBeGreaterThan(64);
 }
 
-test('Pages and Custom Page phone hierarchies keep one physical grid row', async ({ page }) => {
+test('Pages and Custom Page hierarchies fit names, actions and selection on phones', async ({ page }) => {
     await signIn(page);
     const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
     expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
     const { componentOrdering } = JSON.parse(readFileSync(manifest, 'utf8'));
     expect(componentOrdering?.id).toBeGreaterThan(0);
-    for (const [path, row, cells] of [
-        ['/admin/pages', '.admin-pages__row', ['.admin-pages__page', '.admin-pages__type', '.admin-hierarchy__position-cell', '.admin-pages__drag-cell', '.admin-pages__row-actions', '.admin-hierarchy__selection']],
-        ['/admin/pages/custom/' + componentOrdering.id, '.custom-page-component__header', ['.custom-page-component__content', '.custom-page-component__name', '.custom-page-component__type', '.custom-page-component__layout', '.admin-hierarchy__position-cell', '.custom-page-component__drag', '.custom-page-component__actions', '.admin-hierarchy__selection']],
+    for (const [path, row, identity, type] of [
+        ['/admin/pages', '.admin-pages__row', '.admin-pages__page', '.admin-pages__type'],
+        ['/admin/pages/custom/' + componentOrdering.id, '.custom-page-component__header', '.custom-page-component__name', '.custom-page-component__type'],
     ]) {
         await page.goto(path);
         for (const width of [320, 390, 430, 768]) {
@@ -110,20 +110,45 @@ test('Pages and Custom Page phone hierarchies keep one physical grid row', async
             const rows = page.locator(row).filter({ visible: true });
             await expect(rows.first()).toBeVisible();
             for (const item of await rows.all()) {
-                const layout = await item.evaluate((el, selectors) => {
-                    const rowTracks = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/);
-                    const cells = selectors.map(selector => {
-                        const node = el.querySelector(selector);
-                        const box = node?.getBoundingClientRect();
-                        return box ? { center: box.top + box.height / 2, height: box.height } : null;
-                    });
-                    return { rows: rowTracks.length, cells };
-                }, cells);
-                expect(layout.rows).toBe(1);
-                for (const cell of layout.cells) expect(cell?.height).toBeGreaterThan(0);
-                const centers = layout.cells.map(cell => cell.center);
-                expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(3);
+                const layout = await item.evaluate((el, [name, type]) => {
+                    const row = el.getBoundingClientRect();
+                    const rect = selector => el.querySelector(selector).getBoundingClientRect();
+                    const identity = rect(name);
+                    const component = rect(type);
+                    const actions = rect('.admin-hierarchy__action-cell');
+                    const selection = rect('.admin-hierarchy__selection');
+                    return {
+                        rowCount: getComputedStyle(el).gridTemplateRows.trim().split(/\s+/).length,
+                        nameWidth: identity.width,
+                        typeWidth: component.width,
+                        actionWidth: actions.width,
+                        selectionWidth: selection.width,
+                        noOverlap: identity.right <= component.left + 1
+                            && component.right <= actions.left + 1
+                            && actions.right <= selection.left + 1
+                            && selection.right <= row.right + 1,
+                    };
+                }, [identity, type]);
+                expect(layout.rowCount).toBe(1);
+                expect(layout.nameWidth).toBeGreaterThan(40);
+                expect(layout.typeWidth).toBeGreaterThan(70);
+                expect(layout.actionWidth).toBeGreaterThan(40);
+                expect(layout.selectionWidth).toBeGreaterThan(32);
+                expect(layout.noOverlap).toBe(true);
             }
+            if (width <= 430) {
+                const menu = rows.getByRole('button', { name: /More actions for/ }).first();
+                await expect(menu).toBeVisible();
+                await menu.click();
+                await expect(page.locator('.admin-hierarchy__overflow-actions:visible').getByRole('menuitem', { name: /move .*up|move up/i }).first()).toBeVisible();
+                await page.keyboard.press('Escape');
+                await expect(page.locator('.admin-hierarchy__overflow-actions:visible')).toHaveCount(0);
+            }
+        }
+        if (row === '.custom-page-component__header') {
+            await page.setViewportSize({ width: 390, height: 850 });
+            await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+            await expect(page.getByRole('searchbox').first()).toBeVisible();
         }
     }
 });

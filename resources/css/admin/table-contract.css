@@ -872,13 +872,11 @@
     padding-left: 0;
 }
 
-/* Pages uses the shared fixed five-slot rail. The local class only preserves
- * hierarchy-specific placeholder/redirect behavior. */
-.admin-pages__row-actions {
-    padding-left: 0;
-}
-
-.admin-pages__action-placeholder {
+/* The hierarchy keeps the five desktop action slots. At Minimal pressure
+ * Edit remains direct and the same remaining commands move into Filament's
+ * viewport-positioned dropdown. */
+.admin-hierarchy__compact-actions { display: none; }
+.admin-hierarchy__action-placeholder {
     display: block;
     min-width: 0;
     min-height: 2rem;

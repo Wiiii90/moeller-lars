@@ -43,6 +43,7 @@ enum AdminIcon: string
     case Clear = 'admin-eraser';
     case Filter = 'heroicon-o-funnel';
     case Add = 'heroicon-o-plus';
+    case MoreActions = 'heroicon-o-ellipsis-horizontal';
     case Selection = 'heroicon-o-queue-list';
 
     case Back = 'heroicon-o-arrow-left';

@@ -499,29 +499,9 @@
     }
 }
 
-@container admin-table (max-width: 38rem){
-    .admin-hierarchy--pages .admin-pages__header,
-    .admin-hierarchy--pages .admin-pages__row{
-        grid-template-columns:
-            minmax(0, 1fr)
-            7.5rem
-            calc(var(--admin-row-actions-move-state-delete-compact-width) + var(--admin-table-selection-width)) !important;
-    }
-
-    .admin-pages__primary-grid{
-        grid-template-columns: 2.75rem 1.5rem minmax(0, 1fr) !important;
-        gap: .25rem !important;
-    }
-
-    .admin-hierarchy--pages .admin-pages__type{
-        padding-inline: .35rem;
-    }
-}
-
-/* ---------- Custom Page hierarchy ---------- */
-/* Component type is an editorial control, not a supportive identity label.
- * Keep Component / Kind and Content in distinct columns at every width.
- * Compact may shrink the column and the shared action rail, never hide type. */
+/* Both hierarchy tables keep one grid row and the shared trailing
+ * Selection rail. At Minimal pressure only, rule out collisions by moving
+ * secondary commands out of the action rail and giving identity a real track. */
 @container admin-table (max-width: 64rem){
     .custom-page-component-sequence{
         --admin-hierarchy-position-column: 3rem;
@@ -543,13 +523,110 @@
 }
 
 @container admin-table (max-width: 38rem){
-    .custom-page-component-sequence{
-        --admin-hierarchy-position-column: 3rem;
-        --admin-hierarchy-drag-column: 1.75rem;
-        --admin-hierarchy-layout-column: 5.5rem;
-        --admin-hierarchy-name-column: minmax(0, 4.5rem);
-        --admin-hierarchy-component-column: 5.5rem;
+    :is(.admin-hierarchy--pages, .custom-page-component-sequence) {
+        --admin-hierarchy-compact-action-size: 1.65rem;
+        --admin-hierarchy-compact-action-gap: .3rem;
+        --admin-hierarchy-compact-actions-width: calc(2 * var(--admin-hierarchy-compact-action-size) + var(--admin-hierarchy-compact-action-gap));
+        --admin-hierarchy-type-width: clamp(5.5rem, 27%, 8rem);
     }
+
+    :is(.admin-hierarchy--pages, .custom-page-component-sequence) .admin-hierarchy__inline-actions {
+        display: none !important;
+    }
+
+    :is(.admin-hierarchy--pages, .custom-page-component-sequence) .admin-hierarchy__compact-actions {
+        display: grid;
+        grid-template-columns: repeat(2, var(--admin-hierarchy-compact-action-size));
+        gap: var(--admin-hierarchy-compact-action-gap);
+        align-items: center;
+    }
+
+    .admin-hierarchy__compact-actions .admin-action {
+        display: inline-flex;
+        width: var(--admin-hierarchy-compact-action-size);
+        min-width: 0;
+        padding-inline: 0;
+        justify-content: center;
+    }
+
+    .admin-hierarchy__compact-actions .admin-action__label {
+        display: none;
+    }
+
+    .admin-hierarchy--pages .admin-pages__header,
+    .admin-hierarchy--pages .admin-pages__row {
+        grid-template-columns:
+            minmax(0, 1fr)
+            var(--admin-hierarchy-type-width)
+            calc(var(--admin-hierarchy-compact-actions-width) + var(--admin-table-selection-width)) !important;
+    }
+
+    .admin-pages__primary-grid {
+        grid-template-columns: 2.75rem 1.5rem minmax(0, 1fr) !important;
+        gap: .25rem !important;
+    }
+
+    .admin-hierarchy--pages .admin-pages__type {
+        padding-inline: .35rem;
+    }
+
+    .admin-pages__utility-grid {
+        grid-template-columns: var(--admin-hierarchy-compact-actions-width) var(--admin-table-selection-width) !important;
+    }
+
+    .custom-page-component-sequence {
+        --admin-hierarchy-position-column: 2.75rem;
+        --admin-hierarchy-drag-column: 1.5rem;
+        --admin-hierarchy-columns:
+            calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column))
+            minmax(0, 1fr)
+            var(--admin-hierarchy-type-width)
+            var(--admin-hierarchy-compact-actions-width)
+            var(--admin-table-selection-width);
+    }
+
+    .custom-page-component__header .admin-hierarchy__position-cell { grid-column: 1; justify-self: start; }
+    .custom-page-component__header .custom-page-component__drag { grid-column: 1; justify-self: end; }
+    .custom-page-component__header .custom-page-component__identity { display: grid; min-width: 0; grid-column: 2; }
+    .custom-page-component__header .custom-page-component__type { grid-area: 1 / 3; padding-inline: .35rem; }
+    .custom-page-component__header .admin-hierarchy__action-cell { grid-area: 1 / 4; }
+    .custom-page-component__header > .admin-hierarchy__selection { grid-area: 1 / 5; }
+
+    .custom-page-component__identity > :is(.custom-page-component__name, .custom-page-component__content) {
+        grid-area: auto;
+        padding-left: .25rem;
+    }
+
+    .custom-page-component-sequence__header .admin-hierarchy__ordering-heading { grid-column: 1; }
+    .custom-page-component-sequence__header .custom-page-component-sequence__actions-heading { padding-left: 0; }
+
+    /* Placement remains in Edit. The inline select yields only when it can
+     * no longer fit beside a useful identity and an editable Component. */
+    .custom-page-component__header .custom-page-component__layout,
+    .custom-page-component-sequence__layout-heading,
+    .custom-page-component-sequence__content-heading {
+        display: none;
+    }
+}
+
+@container admin-table (max-width: 30rem){
+    .admin-pages__primary-grid {
+        grid-template-columns: 2.75rem minmax(0, 1fr) !important;
+    }
+
+    :is(.admin-hierarchy--pages, .custom-page-component-sequence) .admin-hierarchy__ordering-heading {
+        grid-column: 1;
+        overflow: hidden;
+        padding-left: 0;
+        text-overflow: ellipsis;
+    }
+
+    .admin-pages__drag-cell,
+    .custom-page-component__header .custom-page-component__drag {
+        display: none;
+    }
+
+    .custom-page-component-sequence { --admin-hierarchy-drag-column: 0rem; }
 }
 
 /* Home selects semantic members for the shared Dashboard-style 6 / 3 / 2

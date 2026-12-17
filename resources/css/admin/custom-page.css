@@ -51,9 +51,16 @@
     min-width: 0;
 }
 
-.custom-page-component__actions {
-    min-width: 0;
-}
+/* Name and Content remain separate Wide/Compact cells. Minimal can stack
+ * the same identity and summary without duplicating text or controls. */
+.custom-page-component__identity { display: contents; }
+.custom-page-component__header > * { grid-row: 1; }
+.custom-page-component__header .custom-page-component__name { grid-area: 1 / 3; }
+.custom-page-component__header .custom-page-component__type { grid-area: 1 / 4; }
+.custom-page-component__header .custom-page-component__layout { grid-area: 1 / 5; }
+.custom-page-component__header .custom-page-component__content { grid-area: 1 / 6; }
+.custom-page-component__header .admin-hierarchy__action-cell { grid-area: 1 / 7; }
+.custom-page-component__header > .admin-hierarchy__selection { grid-area: 1 / 8; }
 
 
 /* Contact and Legal Disclaimer are two-line identities: heading + one summary. */

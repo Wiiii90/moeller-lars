@@ -2,6 +2,35 @@
     $label = $section['navigation_label'] ?: $section['title'];
     $isChild = (int) $section['depth'] === 1;
     $isHome = $section['is_home'];
+    $id = $section['id'];
+    $commands = [
+        'up' => ! $isHome && $section['can_reorder'] ? [
+            'action' => \App\Filament\Support\AdminRowAction::MoveUp,
+            'disabled' => ! $reorderEnabled || ! $section['can_move_up'],
+            'attributes' => ['wire:click' => "moveSection({$id}, 'up')", 'aria-label' => "Move {$label} up"],
+        ] : null,
+        'down' => ! $isHome && $section['can_reorder'] ? [
+            'action' => \App\Filament\Support\AdminRowAction::MoveDown,
+            'disabled' => ! $reorderEnabled || ! $section['can_move_down'],
+            'attributes' => ['wire:click' => "moveSection({$id}, 'down')", 'aria-label' => "Move {$label} down"],
+        ] : null,
+        'edit' => [
+            'action' => \App\Filament\Support\AdminRowAction::Edit,
+            'attributes' => ['wire:click' => "mountAction('editPage', { section: {$id} })"],
+        ],
+        'publication' => ! $isHome && $section['can_change_publication'] ? [
+            'action' => $section['state'] === 'published' ? \App\Filament\Support\AdminRowAction::Unpublish : \App\Filament\Support\AdminRowAction::Publish,
+            'attributes' => ['wire:click' => "toggleSectionState({$id})"],
+        ] : null,
+        'delete' => ! $isHome && $section['can_delete'] ? [
+            'action' => \App\Filament\Support\AdminRowAction::Delete,
+            'disabled' => ! $section['delete_available'],
+            'attributes' => [
+                'wire:click' => "mountAction('deletePage', { section: {$id} })",
+                'title' => $section['delete_help'] ?? 'Delete page',
+            ],
+        ] : null,
+    ];
 @endphp
 
 <div
@@ -87,64 +116,8 @@
     </div>
 
     <div class="admin-pages__utility-grid" role="presentation">
-        <div class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--move-state-delete admin-toolbar admin-pages__row-actions" role="cell" data-cell="actions" aria-label="Actions for {{ $label }}">
-            @if ($isHome)
-                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-
-                <x-admin.row-action
-                    :action="\App\Filament\Support\AdminRowAction::Edit"
-                    wire:click="mountAction('editPage', { section: {{ $section['id'] }} })"
-                />
-
-                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-
-                <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-            @else
-                @if ($section['can_reorder'])
-                    <x-admin.row-action
-                        :action="\App\Filament\Support\AdminRowAction::MoveUp"
-                        :disabled="! $reorderEnabled || ! $section['can_move_up']"
-                        wire:click="moveSection({{ $section['id'] }}, 'up')"
-                        aria-label="Move {{ $label }} up"
-                    />
-                    <x-admin.row-action
-                        :action="\App\Filament\Support\AdminRowAction::MoveDown"
-                        :disabled="! $reorderEnabled || ! $section['can_move_down']"
-                        wire:click="moveSection({{ $section['id'] }}, 'down')"
-                        aria-label="Move {{ $label }} down"
-                    />
-                @else
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                @endif
-
-                <x-admin.row-action
-                    :action="\App\Filament\Support\AdminRowAction::Edit"
-                    wire:click="mountAction('editPage', { section: {{ $section['id'] }} })"
-                />
-
-                @if ($section['can_change_publication'])
-                    <x-admin.row-action
-                        :action="$section['state'] === 'published' ? \App\Filament\Support\AdminRowAction::Unpublish : \App\Filament\Support\AdminRowAction::Publish"
-                        wire:click="toggleSectionState({{ $section['id'] }})"
-                    />
-                @else
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                @endif
-
-                @if ($section['can_delete'])
-                    <x-admin.row-action
-                        :action="\App\Filament\Support\AdminRowAction::Delete"
-                        wire:click="mountAction('deletePage', { section: {{ $section['id'] }} })"
-                        :disabled="! $section['delete_available']"
-                        :title="$section['delete_help'] ?? 'Delete page'"
-                    />
-                @else
-                    <span class="admin-pages__action-placeholder" aria-hidden="true"></span>
-                @endif
-            @endif
-        </div>
+        <x-admin.hierarchy-actions :label="__('More actions for :name', ['name' => $label])" :commands="$commands"
+            class="admin-pages__row-actions" role="cell" data-cell="actions" aria-label="Actions for {{ $label }}" />
 
         <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" role="cell" data-cell="selection">
             <input type="checkbox" aria-label="Select {{ $label }}" value="{{ $section['id'] }}" wire:model.live="selectedSectionIds">
