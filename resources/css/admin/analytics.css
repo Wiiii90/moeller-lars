@@ -439,3 +439,26 @@
     height: .75rem;
     background: color-mix(in srgb, var(--admin-accent) var(--country-fill), var(--admin-surface));
 }
+
+/* The compact map keeps the shared Stage dimensions. Its flat backdrop
+ * avoids the layered gradient rendering artifact on mobile WebKit. */
+@container admin-workspace (max-width: 38rem) {
+    .analytics-world__canvas {
+        background: var(--admin-surface);
+    }
+}
+
+/* The fixed report columns retain their data and order at narrow widths.
+ * Let the headings use another line instead of clipping the metric name. */
+@container admin-workspace (max-width: 46rem) {
+    .admin-table--data.analytics-detail-table th {
+        padding-inline: .25rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .admin-table--data.analytics-detail-table td.analytics-detail-table__numeric {
+        padding-inline: .25rem;
+        overflow-wrap: anywhere;
+    }
+}

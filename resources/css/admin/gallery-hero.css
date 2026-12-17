@@ -155,6 +155,47 @@
     overflow: visible;
 }
 
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        .gallery-hero-rail__heading-row {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .gallery-hero-rail__simulation {
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            text-align: start;
+            white-space: normal;
+        }
+
+        .gallery-hero-rail__simulation > span {
+            overflow: visible;
+        }
+
+        .gallery-hero-rail__simulation > .gallery-hero-rail__simulation-separator {
+            display: none;
+        }
+
+        .gallery-hero-stage-settings {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: var(--admin-stage-header-gap) var(--admin-stage-field-gap);
+        }
+
+        .gallery-hero-stage-candidates {
+            grid-template-columns: minmax(0, 1fr) 2.5rem;
+        }
+
+        .gallery-hero-rail {
+            --gallery-hero-candidate-tracks: 1.9rem 2.75rem minmax(0, 1fr) 4.25rem 3.52rem;
+        }
+
+        .gallery-hero-rail .gallery-hero-candidate__visual {
+            width: 100%;
+        }
+    }
+}
+
 .gallery-hero-rail__rows {
     box-sizing: border-box;
     min-height: 0;

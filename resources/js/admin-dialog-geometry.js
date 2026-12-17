@@ -1,5 +1,5 @@
 const openModalSelector = '.fi-modal.fi-modal-open:not(.fi-modal-click-through)';
-const dialogMoveViewport = window.matchMedia('(min-width: 46.01rem)');
+const dialogMoveViewport = window.matchMedia('(min-width: 46.01rem) and (pointer: fine)');
 const movedDialogs = new Map();
 let activeDrag = null;
 let syncScheduled = false;
@@ -144,7 +144,11 @@ function syncModalGeometry(modal, { resetScroll = false } = {}) {
 
     // Never clamp an untouched dialog at open. Filament may not have painted
     // it yet, and the original grid/CSS already centers it correctly.
-    clampMovedDialog(modal);
+    if (dialogMoveViewport.matches) {
+        clampMovedDialog(modal);
+    } else if (movedDialogs.delete(modal.id)) {
+        clearMovedDialog(modal);
+    }
 
     if (resetScroll) {
         resetModalScroll(modal);
@@ -305,10 +309,13 @@ function registerLivewireMorphSync() {
 
 registerLivewireMorphSync();
 document.addEventListener('livewire:init', registerLivewireMorphSync, { once: true });
-window.addEventListener('resize', () => {
+function syncAfterViewportChange() {
     finishDrag();
     syncOpenModalGeometry();
-}, { passive: true });
+}
+
+window.addEventListener('resize', syncAfterViewportChange, { passive: true });
+dialogMoveViewport.addEventListener('change', syncAfterViewportChange);
 document.addEventListener('livewire:navigated', () => {
     finishDrag();
     openModalIds.clear();

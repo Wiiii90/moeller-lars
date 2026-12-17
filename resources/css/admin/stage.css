@@ -79,6 +79,14 @@
     mask-composite: add, exclude, add;
 }
 
+/* Touch scrollbars overlay the field viewport. The desktop gutter mask
+ * is not needed here, and a single mask avoids the composite scroll layer. */
+@media (hover: none) and (pointer: coarse) {
+    .admin-visual-stage__field-scroll {
+        mask: linear-gradient(to bottom, #000 calc(100% - var(--admin-stage-scroll-fade)), transparent);
+    }
+}
+
 .admin-visual-stage__field-scroll:has(.fi-select-input-btn[aria-expanded="true"]:not(.admin-media-picker__trigger)),
 .admin-visual-stage__field-scroll:has(select:open) {
     mask: none;

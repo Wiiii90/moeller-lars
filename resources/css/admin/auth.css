@@ -1,6 +1,15 @@
 /* Shared flat authentication surface. Filament owns theme and form state. */
+html.fi:has(body > .fi-simple-layout),
+body:has(> .fi-simple-layout) {
+    background: var(--admin-auth-background);
+}
+
+body:has(> .fi-simple-layout) {
+    margin: 0;
+}
+
 .fi-simple-layout {
-    min-height: 100svh;
+    min-height: 100dvh;
     overflow: clip;
     background: var(--admin-auth-background);
     color: var(--admin-text);
@@ -14,9 +23,18 @@
     justify-content: center;
     box-sizing: border-box;
     width: 100%;
-    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
-    min-height: 100svh;
+    min-height: 100dvh;
     background: transparent;
+}
+
+.fi-simple-main-ctn,
+.admin-auth-boot {
+    --admin-auth-inline-gutter: clamp(1.25rem, 3vw, 4rem);
+    --admin-auth-block-gutter: clamp(1rem, 7svh, 8rem);
+    padding-block: max(var(--admin-auth-block-gutter), env(safe-area-inset-top))
+        max(var(--admin-auth-block-gutter), env(safe-area-inset-bottom));
+    padding-inline: max(var(--admin-auth-inline-gutter), env(safe-area-inset-left))
+        max(var(--admin-auth-inline-gutter), env(safe-area-inset-right));
 }
 
 .fi-simple-main,
@@ -25,11 +43,11 @@
     --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
     --admin-auth-content-height: 21rem;
     width: min(100%, clamp(40rem, 44vw, 52rem));
-    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
     box-sizing: border-box;
 }
 
 .fi-simple-main {
+    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
     max-width: 100% !important;
     min-width: 0;
     margin-block: 0;
@@ -56,6 +74,7 @@
     inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
     pointer-events: none;
     opacity: var(--admin-lighting-strength);
+    mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
     /* Auth-only optical treatment; shared Admin and progress colors stay intact. */
     --auth-mint-color: #83d9bb;
     --auth-gold-color: var(--admin-lighting-accent);
@@ -113,7 +132,6 @@ html.fi.dark .auth-electric-field { display: inline; }
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
     isolation: isolate;
     overflow: clip;
     background: var(--admin-auth-background);
@@ -147,7 +165,11 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
 .admin-auth-boot__center {
     position: relative;
     isolation: isolate;
-    padding: var(--admin-auth-padding);
+    /* The loading status and rail do not inherit the form's minimum height.
+     * Keep the same art scale when space permits, but let the grid center
+     * shrink in short viewports instead of clipping the status below center. */
+    block-size: min(100%, calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding)));
+    padding-inline: var(--admin-auth-padding);
     display: grid;
     align-content: center;
     justify-items: center;
@@ -425,5 +447,19 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     .fi-simple-main,
     .admin-auth-boot__center {
         --admin-auth-content-height: 25rem;
+    }
+}
+
+/* Narrow auth variants share their insets and field grouping. Short
+ * viewports can scroll the form naturally without a reserved empty row. */
+@media (max-width: 46rem), (max-height: 30rem) {
+    .fi-simple-main-ctn,
+    .admin-auth-boot {
+        --admin-auth-inline-gutter: clamp(1.25rem, 6vw, 2rem);
+        --admin-auth-block-gutter: clamp(1rem, 4svh, 2rem);
+    }
+
+    .fi-simple-main {
+        min-height: auto;
     }
 }

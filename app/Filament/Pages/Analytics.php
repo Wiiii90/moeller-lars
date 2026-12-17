@@ -912,7 +912,7 @@ final class Analytics extends Page
                     'label' => $label,
                     'value' => '—',
                     'comparison' => $key === 'nb_uniq_visitors'
-                        ? 'Not processed for this rolling range'
+                        ? 'Range not processed'
                         : 'Metric unavailable',
                     'delta' => null,
                 ];
@@ -926,8 +926,8 @@ final class Analytics extends Page
                 'label' => $label,
                 'value' => $this->formatMetric($key, $value),
                 'comparison' => $delta === null
-                    ? 'No comparable previous period'
-                    : sprintf('%+.1f%% vs previous period', (float) $delta),
+                    ? 'No prior comparison'
+                    : sprintf('%+.1f%% vs prior period', (float) $delta),
                 'delta' => $delta,
             ];
         }
