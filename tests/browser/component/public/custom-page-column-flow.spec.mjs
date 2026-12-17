@@ -6,7 +6,7 @@ const css = ['surface-tokens', 'app', 'public-content', 'public-presentation', '
     .map(name => source('css/'+name+'.css')).join('\n');
 
 const exhibitions = count => '<section data-layout-flow="stream" class="custom-page__component custom-page__embedded custom-page__embedded--exhibitions"><section class="exhibitions-page" data-layout-flow="stream">'+
-    Array.from({ length: count }, (_, index) => '<article class="exhibition-entry" data-layout-flow="unit"><details class="exhibition-entry__disclosure"><summary class="exhibition-entry__summary"><span class="exhibition-entry__schedule">2026</span><span class="exhibition-entry__heading">Exhibition '+index+'</span></summary><div class="exhibition-entry__body">Details</div></details></article>').join('<div class="exhibition-entry-boundary" data-layout-flow="unit" aria-hidden="true"></div>')+'</section></section>';
+    Array.from({ length: count }, (_, index) => '<article class="exhibition-entry" data-layout-flow="unit"><details class="exhibition-entry__disclosure"><summary class="exhibition-entry__summary"><span class="exhibition-entry__schedule">2026</span><span class="exhibition-entry__heading"><span class="exhibition-entry__title">Exhibition '+index+'</span></span></summary><div class="exhibition-entry__body">Details</div></details></article>').join('<div class="exhibition-entry-boundary" data-layout-flow="unit" aria-hidden="true"></div>')+'</section></section>';
 const gallery = count => '<section data-layout-flow="stream" class="custom-page__component custom-page__embedded custom-page__embedded--gallery"><div class="artwork-list" data-layout-flow="stream">'+
     Array.from({ length: count }, (_, index) => '<article class="artwork-card artwork-card--gallery-index" data-layout-flow="unit"><div class="artwork-card__composition">Artwork '+index+'</div></article>').join('')+'</div></section>';
 const photo = height => '<div data-layout-flow="unit"><figure class="custom-page__media"><div class="photo" style="height:'+height+'px"></div></figure></div>';
@@ -92,6 +92,26 @@ test('Exhibition expands at its original position beside a tall neighbouring are
     await entry.locator('summary').click();
     await expect(entry.locator('details')).not.toHaveAttribute('open', '');
     expect((await box(entry)).y).toBeCloseTo(before.y, 0);
+});
+
+test('opening and closing an Exhibition below the fold keeps it in view', async ({ page }) => {
+    await load(page, [photo(340), exhibitions(36)], 'columns', [40, 60]);
+    const entry = page.locator('.exhibition-entry').nth(24);
+    const title = entry.locator('.exhibition-entry__title');
+    const disclosure = entry.locator('details');
+    await title.evaluate(node => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 240));
+    const start = await page.evaluate(() => window.scrollY);
+    expect(start).toBeGreaterThan(900);
+
+    for (const open of [true, false]) {
+        await title.click();
+        await expect.poll(() => disclosure.evaluate(node => node.open)).toBe(open);
+        // Let the column layout's scheduled measurement run before sampling.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(Math.abs(await page.evaluate(() => window.scrollY) - start)).toBeLessThan(3);
+        expect((await box(title)).y).toBeGreaterThan(200);
+        expect((await box(title)).y).toBeLessThan(280);
+    }
 });
 
 test('plain text wraps line by line beside the exclusion and beneath it', async ({ page }) => {

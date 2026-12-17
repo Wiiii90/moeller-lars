@@ -116,7 +116,16 @@ export function initializeIndependentColumns(root = document) {
         const refresh = () => {
             frame = 0;
             if (signature(layout, areas) === last) return;
-            apply(layout, areas);
+            // Measuring the original tracks temporarily tears down the flowed
+            // grid. Keep its block size through that layout pass so WebKit
+            // cannot clamp the viewport scroll to the collapsed geometry.
+            const minHeight = layout.style.minHeight;
+            layout.style.minHeight = geometry(layout).height + 'px';
+            try {
+                apply(layout, areas);
+            } finally {
+                layout.style.minHeight = minHeight;
+            }
             last = signature(layout, areas);
         };
         const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
