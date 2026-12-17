@@ -152,7 +152,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
         ->assertOk()
         ->assertSee('blog-cover--float-right blog-cover--scale-75', false)
         ->assertSee('--blog-cover-scale: 0.75', false)
-        ->assertSee('class="blog-post" data-artwork-viewer-sequence', false)
+        ->assertSee('data-artwork-viewer-sequence', false)
         ->assertSee('data-artwork-viewer-trigger', false)
         ->assertSee('data-journal-slide-next', false)
         ->assertSee('1 / 2');
@@ -161,7 +161,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
         ->assertOk()
         ->assertSee('blog-cover--left blog-cover--scale-100', false)
         ->assertDontSee('blog-cover--float-right', false)
-        ->assertDontSee('class="blog-post" data-artwork-viewer-sequence', false)
+        ->assertDontSee('data-artwork-viewer-sequence', false)
         ->assertSee('journal-entry-gallery--grid', false)
         ->assertDontSee('data-journal-slide-next', false);
 
@@ -174,7 +174,7 @@ it('serves a committed Blog gallery without visual captions while retaining auth
     $this->get($publicUrl)
         ->assertOk()
         ->assertSee('blog-cover--float-right blog-cover--scale-75', false)
-        ->assertSee('class="blog-post" data-artwork-viewer-sequence', false)
+        ->assertSee('data-artwork-viewer-sequence', false)
         ->assertSee('data-artwork-viewer-trigger', false)
         ->assertSee('data-journal-slideshow', false)
         ->assertSee('data-journal-slide-next', false)

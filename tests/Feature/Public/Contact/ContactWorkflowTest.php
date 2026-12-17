@@ -348,17 +348,17 @@ it('uses Committed ancestor Layout visibility for Contact submissions and restor
     $contact = [...contactComponentBlocks()[0], 'layout_area_id' => $layout['areas'][0]['id']];
     $settings = enablePublishedContactForm([$layout, $contact]);
 
-    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
 
     $blocks = $settings->fresh()->components();
     $blocks[0]['published'] = false;
     $settings->update(['blocks' => $blocks]);
-    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
 
     commitContactWorkingState();
-    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())->assertNotFound();
     expect(ContactMessage::query()->count())->toBe(2);
     Mail::assertSent(WebsiteContactMessage::class, 2);
@@ -366,9 +366,9 @@ it('uses Committed ancestor Layout visibility for Contact submissions and restor
 
     $blocks[0]['published'] = true;
     $settings->update(['blocks' => $blocks]);
-    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('data-contact-composer', false);
     commitContactWorkingState();
-    $this->get('/contact-test-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
     expect(ContactMessage::query()->count())->toBe(3);
     Mail::assertSent(WebsiteContactMessage::class, 3);
@@ -385,8 +385,8 @@ it('keeps the global Contact endpoint available when a different published form 
     enablePublishedContactForm([$layout, [...contactComponentBlocks()[0], 'layout_area_id' => $layout['areas'][0]['id']]]);
     enablePublishedContactForm(slug: 'other-contact-page');
 
-    $this->get('/contact-test-page')->assertOk()->assertDontSee('class="contact-form"', false);
-    $this->get('/other-contact-page')->assertOk()->assertSee('class="contact-form"', false);
+    $this->get('/contact-test-page')->assertOk()->assertDontSee('data-contact-composer', false);
+    $this->get('/other-contact-page')->assertOk()->assertSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())->assertSessionHas('contact_success');
     expect(ContactMessage::query()->count())->toBe(1);
     Mail::assertSent(WebsiteContactMessage::class, 1);
@@ -542,7 +542,7 @@ it('accepts a Contact form on the native Custom Page Home', function (): void {
     commitContactWorkingState();
     auth('web')->logout();
 
-    $this->get('/')->assertOk()->assertSee('class="contact-form"', false);
+    $this->get('/')->assertOk()->assertSee('data-contact-composer', false);
     $this->post('/contact', contactPayload())
         ->assertRedirect()->assertSessionHas('contact_success', 'Your message was received.');
     Mail::assertSent(WebsiteContactMessage::class, 1);

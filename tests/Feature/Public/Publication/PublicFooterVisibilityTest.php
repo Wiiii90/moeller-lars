@@ -148,9 +148,10 @@ it('re-enables draft footer legal links without publishing an incomplete English
     // Saved drafts do not mutate Committed. Committing incomplete text
     // must not expose either a partial public page or links to a dead target.
     $this->get(route('home'))->assertOk()->assertSee(route('legal').'#legal-imprint');
-    $publication->commit($actor, 'Save the draft edition without exposing it');
-    $this->get(route('home'))->assertOk()->assertDontSee(route('legal').'#legal-imprint');
-    $this->get(route('legal'))->assertNotFound();
+    expect(fn () => $publication->commit($actor, 'Try to publish the incomplete edition'))
+        ->toThrow(ValidationException::class, 'Complete all four English Legal texts in General, or turn the Legal page off before committing.');
+    $this->get(route('home'))->assertOk()->assertSee(route('legal').'#legal-imprint');
+    $this->get(route('legal'))->assertOk()->assertSee('Artist identification.');
 });
 
 it('publishes the chosen contact popover without changing the existing modes', function (): void {

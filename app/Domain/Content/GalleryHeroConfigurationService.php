@@ -403,7 +403,10 @@ final class GalleryHeroConfigurationService
             $artwork['show_navigation'] = $showNavigation;
             $artwork['video_sound_enabled'] = $videoSoundEnabled;
             foreach (VideoPlaybackPolicy::input($input) as $field => $value) {
-                $artwork[$field] = $value;
+                // Filling the dialog's effective defaults must not turn a no-op into another save.
+                if ($value !== $current[$field]) {
+                    $artwork[$field] = $value;
+                }
             }
             $artwork['enable_viewer'] = $enableViewer;
             $artwork['show_media_credits'] = $showMediaCredits;

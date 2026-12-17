@@ -41,13 +41,14 @@ it('treats a capitalization-only Account edit as a no-op without requiring a pas
     Filament::setCurrentPanel('admin');
     $user = User::factory()->admin()->create(['email' => 'identity@example.com']);
     $this->actingAs($user, 'web');
-    $before = $user->getRawOriginal();
+    $before = $user->refresh()->getRawOriginal();
 
     Livewire::test(Topbar::class)
         ->mountAction('profile')
         ->fillForm(['email' => 'IDENTITY@Example.COM', 'currentPassword' => null])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoErrors()
+        ->assertActionNotMounted('profile');
 
     expect($user->fresh()->getRawOriginal())->toBe($before);
 });
@@ -71,7 +72,8 @@ it('preserves current password verification for a genuine email change', functio
 
     $dialog->fillForm(['currentPassword' => $password])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoErrors()
+        ->assertActionNotMounted('profile');
 
     expect($user->fresh()->email)->toBe('different@example.com');
 });

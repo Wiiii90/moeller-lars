@@ -12,6 +12,7 @@ use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\HtmlString;
 
 final class AdminDialog
 {
@@ -180,10 +181,15 @@ final class AdminDialog
                 ->extraAttributes(['class' => $submitClass]));
 
         if ($description !== null || $content !== null) {
-            $dialog->modalContent(fn (Action $action): View => view('filament.partials.admin-confirmation-content', [
-                'description' => $action->evaluate($description),
-                'content' => $action->evaluate($content),
-            ]));
+            $dialog->modalContent(function (Action $action) use ($description, $content): View {
+                $body = $action->evaluate($content);
+
+                return view('filament.partials.admin-confirmation-content', [
+                    'description' => $action->evaluate($description),
+                    // Laravel renders nested View data to strings before Blade evaluates it.
+                    'content' => $body instanceof View ? new HtmlString($body->render()) : $body,
+                ]);
+            });
         }
 
         return $dialog;

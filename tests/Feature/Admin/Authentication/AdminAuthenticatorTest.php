@@ -100,8 +100,10 @@ it('opens and closes Account independently of authenticator enrollment', functio
 
     $dialog = Livewire::test(Topbar::class)
         ->mountAction('profile')
-        ->assertActionMounted('profile')
-        ->assertSee('Account & Security');
+        ->assertActionMounted('profile');
+
+    expect($dialog->instance()->mountedActionShouldOpenModal())->toBeTrue()
+        ->and($dialog->instance()->getMountedAction()->getModalHeading())->toBe(__('Account & Security'));
 
     $dialog->unmountAction(false)->assertActionNotMounted('profile');
     $dialog->mountAction('profile')->assertActionMounted('profile');
@@ -331,7 +333,7 @@ it('regenerates codes through Account and disables with a valid recovery code an
         ->mountAction(adminAuthenticatorAction('regenerateAppAuthenticationRecoveryCodes'))
         ->fillForm(['code' => $provider->getCurrentCode($user), 'password' => $password])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoErrors();
 
     $mounted = $dialog->instance()->mountedActions;
     $acknowledgment = end($mounted);
@@ -352,14 +354,14 @@ it('regenerates codes through Account and disables with a valid recovery code an
         ->and(AdminSession::isCurrent(app('session.store'), $user))->toBeTrue();
     $beforeDisable = $user->authenticationVersion();
 
-    $dialog->callMountedAction()->assertHasNoFormErrors();
+    $dialog->callMountedAction()->assertHasNoErrors()->assertActionNotMounted('profile');
 
     Livewire::test(Topbar::class)
         ->mountAction('profile')
         ->mountAction(adminAuthenticatorAction('disableAppAuthentication'))
         ->fillForm(['useRecoveryCode' => true, 'recoveryCode' => $newCodes[0], 'password' => $password])
         ->callMountedAction()
-        ->assertHasNoFormErrors();
+        ->assertHasNoErrors();
 
     $user->refresh();
     expect($user->getAppAuthenticationSecret())->toBeNull()

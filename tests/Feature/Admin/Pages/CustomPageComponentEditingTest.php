@@ -688,14 +688,15 @@ it('renders owned child Page deletion impact as plain text in the mounted confir
         'type' => 'exhibitions', 'name' => 'ExhibitionsOff', 'published' => false,
     ]);
 
-    Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
+    $workspace = Livewire::test(CustomPageWorkspace::class, ['section' => $section->getKey()])
         ->mountAction('deleteComponent', ['componentIndex' => 0, 'componentType' => 'exhibitions'])
-        ->assertSeeHtml('The following child pages will also be deleted:')
-        ->assertSeeHtml('CV &amp; Exhibitions:')
-        ->assertSeeHtml('ExhibitionsOff (Exhibitions)')
-        ->assertDontSeeHtml('&lt;div class=')
-        ->assertDontSeeHtml('admin-delete-impact');
-    expect($settings->fresh()->componentPageIds())->toHaveCount(1);
+        ->assertActionMounted('deleteComponent');
+
+    expect($workspace->instance()->mountedActionShouldOpenModal())->toBeTrue();
+    $body = $workspace->instance()->getMountedAction()->getModalContent()->render();
+    expect($body)->toContain('The following child pages will also be deleted:', 'CV &amp; Exhibitions:', 'ExhibitionsOff (Exhibitions)')
+        ->not->toContain('&lt;div class=', 'admin-delete-impact')
+        ->and($settings->fresh()->componentPageIds())->toHaveCount(1);
 });
 
 it('keeps the viewed Custom Page draft on its original component with Auto-focus off', function (): void {

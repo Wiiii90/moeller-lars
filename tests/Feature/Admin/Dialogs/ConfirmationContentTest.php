@@ -1,6 +1,8 @@
 <?php
 
+use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\PageDeletionImpact;
+use Filament\Actions\Action;
 use Illuminate\Support\HtmlString;
 
 it('renders deletion impact as escaped plain text without nested HTML views', function (): void {
@@ -27,10 +29,12 @@ it('renders explicitly supplied server views as markup', function (): void {
         'description' => 'Review <this>',
         'content' => null,
     ]);
-    $html = view('filament.partials.admin-confirmation-content', [
-        'description' => 'Confirm.',
-        'content' => $content,
-    ])->render();
+    $html = AdminDialog::confirm(
+        Action::make('review'),
+        'Review',
+        'Confirm.',
+        content: $content,
+    )->getModalContent()->render();
 
     expect($html)->toContain('<p class="admin-confirmation-content__description">Review &lt;this&gt;</p>')
         ->not->toContain('&lt;div class=');

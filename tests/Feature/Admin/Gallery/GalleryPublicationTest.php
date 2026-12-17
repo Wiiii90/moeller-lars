@@ -43,7 +43,7 @@ it('requires unpublish before detach and preserves the historical publication ti
     expect($draft->fresh()->artwork_category_id)->toBeNull();
 });
 
-it('renders a published video artwork through the public viewer with native controls and no autoplay', function (): void {
+it('renders a published video artwork through the public viewer with native controls and configured autoplay', function (): void {
     $artwork = galleryFixtureArtwork(galleryFixtureCategory());
     $video = galleryFixtureReadyVideo();
     galleryFixturePrimary($artwork, $video);
@@ -56,9 +56,13 @@ it('renders a published video artwork through the public viewer with native cont
 
     $response->assertOk()
         ->assertSee('data-viewer-kind="video"', false)
-        ->assertSee('<video', false)
-        ->assertSee('controls', false)
-        ->assertDontSee('autoplay', false);
+        ->assertSee('data-video-autoplay="1"', false);
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $video = $document->getElementsByTagName('video')->item(0);
+    expect($video)->toBeInstanceOf(DOMElement::class)
+        ->and($video->hasAttribute('controls'))->toBeTrue()
+        ->and($video->hasAttribute('autoplay'))->toBeFalse();
 });
 
 it('notifies only when a Gallery publication action actually changes the artwork state', function (): void {

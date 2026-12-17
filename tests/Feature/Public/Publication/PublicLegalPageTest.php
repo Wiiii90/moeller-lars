@@ -145,7 +145,7 @@ it('renders compact footer links without an extra gesture and only adds the sele
     $this->from(route('home'))->post(route('contact.submit'), [
         'contact_source' => 'footer',
         'message' => 'Keep an invalid draft.',
-    ])->assertRedirect(route('home'))->assertSessionHasErrors(['name', 'email']);
+    ])->assertRedirect(route('home'))->assertSessionHasErrors(['email'])->assertSessionDoesntHaveErrors(['name']);
     $this->get(route('home'))->assertOk()
         ->assertDontSee('data-footer-contact-closed', false)
         ->assertSee('Keep an invalid draft.');
@@ -258,7 +258,9 @@ it('requires complete English before activation and never exposes a partially tr
     $save(['legal_disclaimer' => null]);
     $this->get(route('legal'))->assertOk();
     $this->get(route('home'))->assertOk()->assertSee(route('legal').'#legal-imprint', false);
-    $this->get(route('preview.legal'))->assertOk()->assertSee('English imprint.');
+    $this->get(route('preview.legal'))->assertOk()
+        ->assertSee('Vollständiges Impressum.')->assertDontSee('English imprint.')
+        ->assertDontSee('data-legal-languages', false);
 
     $message = 'Complete all four English Legal texts in General, or turn the Legal page off before committing.';
     expect($publication->preflight())->toMatchArray(['status' => 'blocked', 'blockers' => [$message]]);

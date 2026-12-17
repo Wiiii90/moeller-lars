@@ -324,7 +324,8 @@ it('changes the language of the single Legal editor without overwriting the orig
         ->assertSet('legalLanguage', 'de')
         ->set('data.legal_editor_de_imprint', '<p>Deutsches Impressum.</p>')
         ->call('selectLegalRowLocale', 'imprint', 'en')
-        ->assertSet('data.legal_imprint', '<p>English imprint.</p>')
+        ->assertSet('legalLanguage', 'en')
+        ->assertSet('data.legal_imprint.content.0.content.0.text', 'English imprint.')
         ->call('persistActiveLegalEditor', 'imprint', 'de')
         ->assertNotDispatched('admin-header-notification');
 
@@ -341,17 +342,17 @@ it('labels the Legal rows in the text language independently of the Admin langua
     app()->setLocale('de');
 
     $page = Livewire::test(General::class)
-        ->assertSee('aria-label="Edit Imprint"', false)
-        ->assertSee('aria-label="Edit Privacy Policy"', false)
+        ->assertSee('aria-label="Bearbeiten Imprint"', false)
+        ->assertSee('aria-label="Bearbeiten Privacy Policy"', false)
         ->call('selectLegalRowLocale', 'imprint', 'de')
-        ->assertSee('aria-label="Edit Impressum"', false)
-        ->assertSee('aria-label="Edit Privacy Policy"', false)
-        ->assertSee('aria-label="Edit Copyright &amp; AI Use"', false)
-        ->assertSee('aria-label="Edit External Links Notice"', false)
-        ->assertDontSee('aria-label="Edit Imprint"', false);
+        ->assertSee('aria-label="Bearbeiten Impressum"', false)
+        ->assertSee('aria-label="Bearbeiten Privacy Policy"', false)
+        ->assertSee('aria-label="Bearbeiten Copyright &amp; AI Use"', false)
+        ->assertSee('aria-label="Bearbeiten External Links Notice"', false)
+        ->assertDontSee('aria-label="Bearbeiten Imprint"', false);
 
     expect(app()->getLocale())->toBe('de');
-    $page->call('selectLegalRowLocale', 'imprint', 'en')->assertSee('aria-label="Edit Imprint"', false);
+    $page->call('selectLegalRowLocale', 'imprint', 'en')->assertSee('aria-label="Bearbeiten Imprint"', false);
     expect(app()->getLocale())->toBe('de');
 });
 

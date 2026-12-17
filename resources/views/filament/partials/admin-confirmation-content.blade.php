@@ -3,9 +3,7 @@
         <p class="admin-confirmation-content__description">{{ $description }}</p>
     @endif
 
-    @if ($content instanceof \Illuminate\Contracts\View\View)
-        {!! $content->render() !!}
-    @elseif ($content !== null)
+    @if ($content !== null)
         {{ $content }}
     @endif
 </div>
