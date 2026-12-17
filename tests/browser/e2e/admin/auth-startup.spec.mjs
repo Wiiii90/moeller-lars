@@ -28,13 +28,20 @@ for (const colorScheme of ['light', 'dark']) {
                 return {
                     coverage: [left, top, width, height].map(Math.round),
                     mask: getComputedStyle(field).maskImage,
-                    fittedSurface: parseFloat(surface.inset) === -parseFloat(frame.outlineOffset),
+                    fittedSurface: parseFloat(surface.inset) === parseFloat(frame.getPropertyValue('--admin-auth-frame-width')),
+                    radius: surface.borderTopLeftRadius,
+                    narrowGutters: window.innerWidth > 736 || (
+                        element.getBoundingClientRect().left + parseFloat(surface.inset) >= 34
+                        && parseFloat(frame.paddingLeft) - parseFloat(surface.inset) >= 16
+                    ),
                     overflow: document.documentElement.scrollWidth > window.innerWidth,
                 };
             })).toEqual({
                 coverage: [0, 0, viewport.width, viewport.height],
                 mask: 'none',
                 fittedSurface: true,
+                radius: '4px',
+                narrowGutters: true,
                 overflow: false,
             });
         }

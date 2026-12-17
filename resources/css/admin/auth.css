@@ -93,12 +93,18 @@ body:has(> .fi-simple-layout) {
     isolation: isolate;
 }
 
+.fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main {
+    outline: none;
+}
+
 .fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main::before {
     content: "";
     position: absolute;
     inset: var(--admin-auth-frame-width);
     z-index: -1;
     background: var(--admin-auth-background);
+    border: 1px solid var(--admin-line-strong);
+    border-radius: .25rem;
     pointer-events: none;
 }
 
@@ -466,7 +472,12 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
         --admin-auth-block-gutter: clamp(1rem, 4svh, 2rem);
     }
 
+    .fi-simple-main-ctn {
+        --admin-auth-inline-gutter: clamp(1.5rem, 8vw, 2.75rem);
+    }
+
     .fi-simple-main {
+        --admin-auth-padding: calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem));
         min-height: auto;
     }
 }
