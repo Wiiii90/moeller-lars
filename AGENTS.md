@@ -511,6 +511,15 @@ running database operation. When explaining a standalone Artisan migration,
 do not invent an extra Git synchronization step; use the known project
 workflow and distinguish source state from the already built preview image.
 
+**Separate Hotfix preview:** The user-approved Hotfix launcher
+`scripts/local-preview-hotfix.ps1` uses the same builder, but explicitly
+synchronizes `hotfix/v0.4.2` and runs at `http://127.0.0.1:8002` in the
+`moeller-lars-hotfix` Compose project. Its PostgreSQL and media volumes are
+separate and persistent. It starts empty; never seed it from the Dev database
+automatically, share media mounts, or reset either environment to switch
+branches. This is a second browser preview, **not** a qualification database.
+The normal `local-preview.ps1` command still targets Dev on port 8001.
+
 **Docker cleanup scope — strict project isolation:** Never suggest a Docker
 daemon-wide deletion or prune operation as cleanup for this project, even
 when Docker reports objects as reclaimable. `docker builder prune -a`,

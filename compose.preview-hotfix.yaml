@@ -1,0 +1,46 @@
+# The launcher combines this file with compose.yaml using its own project.
+# The same logical database name is safe only on this separate Postgres stack.
+services:
+  preview:
+    image: moeller-lars-local-hotfix-preview
+    container_name: moeller-lars-local-hotfix-web
+    environment:
+      APP_URL: http://127.0.0.1:8002
+      ASSET_URL: ""
+      DB_URL: ""
+      SESSION_DRIVER: file
+      SESSION_DOMAIN: "null"
+      SESSION_SECURE_COOKIE: "false"
+      SESSION_COOKIE: moeller_lars_hotfix_session
+      CACHE_STORE: database
+      DB_CACHE_CONNECTION: pgsql
+      DB_CACHE_LOCK_CONNECTION: pgsql
+      QUEUE_CONNECTION: database
+      DB_QUEUE_CONNECTION: pgsql
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+    volumes:
+      - hotfix_media_data:/var/www/html/storage/app/private
+
+  media-rights-worker:
+    image: moeller-lars-local-hotfix-preview
+    container_name: moeller-lars-local-hotfix-rights-worker
+    environment:
+      APP_URL: http://127.0.0.1:8002
+      DB_URL: ""
+      CACHE_STORE: database
+      DB_CACHE_CONNECTION: pgsql
+      DB_CACHE_LOCK_CONNECTION: pgsql
+      QUEUE_CONNECTION: database
+      DB_QUEUE_CONNECTION: pgsql
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+    volumes:
+      - hotfix_media_data:/var/www/html/storage/app/private
+
+volumes:
+  postgres_data:
+    external: true
+    name: moeller-lars_hotfix_postgres_data
+  hotfix_media_data:
+    name: moeller-lars_hotfix_media_data
