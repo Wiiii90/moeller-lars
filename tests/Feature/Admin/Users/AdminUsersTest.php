@@ -52,6 +52,42 @@ it('keeps owner access and permits only explicitly authorized users to open the 
         ->assertSee('Permission Groups')->assertSee('Pending invitations');
 });
 
+it('provisions an ordinary Admin account without sending mail or verifying their address', function (): void {
+    Notification::fake();
+    $service = app(AdminUserManagement::class);
+    $owner = User::factory()->admin()->create();
+    $group = AdminPermissionGroup::query()->firstOrFail();
+    $password = 'Synthetic-direct-admin-2026';
+
+    $user = $service->createAccount($owner, ' Direct.Admin@Example.com ', (int) $group->getKey(), ' Direct Admin ', $password);
+
+    expect($user->email)->toBe('direct.admin@example.com')
+        ->and($user->name)->toBe('Direct Admin')
+        ->and($user->is_admin)->toBeTrue()
+        ->and($user->isAdminOwner())->toBeFalse()
+        ->and($user->admin_permission_group_id)->toBe($group->getKey())
+        ->and($user->email_verified_at)->toBeNull()
+        ->and(Hash::check($password, $user->password))->toBeTrue()
+        ->and(AdminInvitation::query()->where('email', $user->email)->exists())->toBeFalse();
+    Notification::assertNothingSent();
+    $this->assertDatabaseHas('audit_events', ['action' => 'user.admin_created', 'entity_id' => $user->getKey()]);
+
+    expect(fn () => $service->createAccount($owner, 'DIRECT.ADMIN@example.com', (int) $group->getKey(), 'Duplicate', $password))
+        ->toThrow(ValidationException::class);
+});
+
+it('does not silently replace a pending invitation with a direct account', function (): void {
+    $owner = User::factory()->admin()->create();
+    $group = AdminPermissionGroup::query()->firstOrFail();
+    [$invitation] = issueAdminInvitation($owner, $group, 'pending@example.com');
+
+    expect(fn () => app(AdminUserManagement::class)->createAccount(
+        $owner, 'pending@example.com', (int) $group->getKey(), 'Pending', 'Synthetic-direct-admin-2026',
+    ))->toThrow(ValidationException::class);
+    expect($invitation->fresh()->isPending())->toBeTrue()
+        ->and(User::query()->where('email', 'pending@example.com')->exists())->toBeFalse();
+});
+
 it('creates an Admin account only after accepting the single-use invitation and never stores its code', function (): void {
     $owner = User::factory()->admin()->create();
     $group = AdminPermissionGroup::query()->firstOrFail();
@@ -102,6 +138,8 @@ it('prevents a delegated manager from granting manager access or changing instal
     $manager->forceFill(['admin_permission_group_id' => $managerGroup->getKey()])->save();
 
     expect(fn () => $service->invite($manager, 'escalation@example.com', (int) $managerGroup->getKey()))
+        ->toThrow(HttpException::class);
+    expect(fn () => $service->createAccount($manager, 'escalation@example.com', (int) $managerGroup->getKey(), 'Escalation', 'Synthetic-direct-admin-2026'))
         ->toThrow(HttpException::class);
     expect(fn () => $service->saveGroup($manager, null, 'Unauthorized group', true))
         ->toThrow(HttpException::class);

@@ -1,0 +1,80 @@
+/* The shared Stage owns its height, split, tabs and scroll viewport. */
+.admin-users-stage > .admin-users-stage__switcher {
+    display: none;
+}
+
+.admin-invitation-outcomes {
+    display: grid;
+    flex: 1 1 auto;
+    align-content: center;
+    gap: var(--admin-stage-field-gap);
+    min-height: 0;
+    margin: 0;
+    padding-block: var(--admin-stage-header-gap);
+    overflow: auto;
+}
+
+.admin-invitation-outcomes__plot {
+    display: grid;
+    gap: var(--admin-stage-field-gap);
+    margin: 0;
+}
+
+.admin-invitation-outcomes__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    color: var(--admin-text);
+    font-size: .8rem;
+}
+
+.admin-invitation-outcomes__row dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-invitation-outcomes__track {
+    grid-column: 1 / -1;
+    display: flex;
+    height: .35rem;
+    background: var(--admin-subtle);
+}
+
+.admin-invitation-outcomes__track span {
+    display: block;
+    width: var(--admin-invitation-share);
+    background-color: var(--admin-invitation-tone, var(--admin-faint));
+}
+
+.admin-invitation-outcomes__row--accepted { --admin-invitation-tone: var(--admin-success); }
+.admin-invitation-outcomes__row--pending { --admin-invitation-tone: var(--admin-accent); }
+.admin-invitation-outcomes__row--revoked { --admin-invitation-tone: var(--admin-danger); }
+
+.admin-invitation-outcomes__caption {
+    color: var(--admin-muted);
+    font-size: .75rem;
+}
+
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        .admin-users-stage > .admin-users-stage__switcher {
+            display: grid;
+            grid-column: 1 / -1;
+            grid-row: 1;
+        }
+
+        /* The shared focused Stage creates the rows; retain the editor's
+         * flex fill behavior inside whichever pane is active. */
+        .admin-users-stage > .admin-visual-stage__pane {
+            padding-inline: 0 !important;
+        }
+
+        .admin-users-stage:has(> .admin-users-stage__switcher > [data-admin-stage-slot="1"][aria-pressed="true"])
+            > [data-admin-stage-pane="editor"],
+        .admin-users-stage:has(> .admin-users-stage__switcher > [data-admin-stage-slot="2"][aria-pressed="true"])
+            > [data-admin-stage-pane="invitations"] {
+            display: flex !important;
+        }
+    }
+}

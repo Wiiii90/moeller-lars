@@ -24,22 +24,24 @@
     margin-top: var(--admin-section-space);
 }
 
-/* One editor/preview frame, also used by schema-backed General after its
- * structural Filament wrappers are flattened. */
-.admin-visual-stage--editor-preview {
+/* Editors paired with a preview or a data visual share the desktop split.
+ * Only actual Live Preview consumers collapse to editor-only at Narrow. */
+:is(.admin-visual-stage--editor-preview, .admin-visual-stage--editor-visual) {
     --admin-stage-divider-axis: 50%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
     gap: 0;
 }
-.admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]) {
+.admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]),
+.admin-visual-stage--editor-visual {
     --admin-stage-divider-axis: 66.666667%;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
-.admin-visual-stage--editor-preview :is(
+:is(.admin-visual-stage--editor-preview, .admin-visual-stage--editor-visual) :is(
     .admin-visual-stage__editor-pane,
-    .admin-visual-stage__preview-pane
+    .admin-visual-stage__preview-pane,
+    .admin-visual-stage__visual-pane
 ) {
     display: flex;
     flex-direction: column;
@@ -48,11 +50,12 @@
     min-height: 0;
     padding-block: var(--admin-stage-divider-inset);
 }
-.admin-visual-stage--editor-preview .admin-visual-stage__editor-pane {
+:is(.admin-visual-stage--editor-preview, .admin-visual-stage--editor-visual) .admin-visual-stage__editor-pane {
     grid-column: 1;
     padding-right: var(--admin-stage-pane-space);
 }
-.admin-visual-stage--editor-preview .admin-visual-stage__preview-pane {
+.admin-visual-stage--editor-preview .admin-visual-stage__preview-pane,
+.admin-visual-stage--editor-visual .admin-visual-stage__visual-pane {
     grid-column: 2;
     padding-left: var(--admin-stage-pane-space);
 }

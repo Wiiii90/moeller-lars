@@ -26,6 +26,41 @@ final class AdminUserManagement
 
     public function __construct(private readonly AdminAuditService $audit) {}
 
+    public function createAccount(User $actor, string $address, int $groupId, string $name, #[\SensitiveParameter] string $password): User
+    {
+        $actor = $this->authorized($actor);
+        $this->assignableGroup($actor, $groupId);
+        $email = AccountEmail::normalize($address);
+        $name = trim($name);
+        Validator::make(
+            ['email' => $email, 'name' => $name, 'password' => $password],
+            ['email' => ['required', 'email', 'max:255'], 'name' => ['required', 'string', 'max:255'], 'password' => ['required', Password::default()]],
+        )->validate();
+        // Keep password validation and hashing outside the transaction lock.
+        $user = new User(['name' => $name, 'email' => $email, 'password' => $password]);
+
+        try {
+            return DB::transaction(function () use ($actor, $groupId, $user): User {
+                $this->lock();
+                $actor = $this->authorized($actor);
+                $group = $this->assignableGroup($actor, $groupId);
+                $this->assertNewAddress($user->email);
+                $this->assertNoPendingInvitation($user->email);
+
+                // Direct provisioning does not prove ownership of the mailbox.
+                $user->forceFill([
+                    'is_admin' => true,
+                    'admin_permission_group_id' => $group->getKey(),
+                ])->save();
+                $this->audit->record($actor, 'user.admin_created', 'user', (int) $user->getKey());
+
+                return $user;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['email' => __('An account already uses this email.')]);
+        }
+    }
+
     /** @return array{invitation: AdminInvitation, submitted_to_mailer: bool} */
     public function invite(User $actor, string $address, int $groupId): array
     {
@@ -38,9 +73,7 @@ final class AdminUserManagement
             $actor = $this->authorized($actor);
             $group = $this->assignableGroup($actor, $groupId);
             $this->assertNewAddress($email);
-            if (AdminInvitation::query()->where('email', $email)->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->exists()) {
-                throw ValidationException::withMessages(['email' => __('There is already a pending invitation for this email.')]);
-            }
+            $this->assertNoPendingInvitation($email);
 
             $invitation = AdminInvitation::query()->create([
                 'email' => $email,
@@ -142,6 +175,61 @@ final class AdminUserManagement
         }
     }
 
+    /** @param list<int> $ids */
+    public function revokeMany(User $actor, array $ids): void
+    {
+        DB::transaction(function () use ($actor, $ids): void {
+            $this->lock();
+            $actor = $this->authorized($actor);
+            $ids = array_values(array_unique($ids));
+            $invitations = AdminInvitation::query()->with('adminPermissionGroup')->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            if ($ids === [] || $invitations->count() !== count($ids)
+                || ! $invitations->every(fn (AdminInvitation $invitation): bool => self::canRevokeInvitation($actor, $invitation))) {
+                throw ValidationException::withMessages(['selection' => __('Every selected invitation must be pending and manageable.')]);
+            }
+
+            foreach ($invitations as $invitation) {
+                $invitation->update(['revoked_at' => now()]);
+                $this->audit->record($actor, 'admin_invitation.revoked', 'admin_invitation', (int) $invitation->getKey());
+            }
+        });
+    }
+
+    /** @param list<int> $ids */
+    public function setAccessForMany(User $actor, array $ids, bool $enabled): void
+    {
+        DB::transaction(function () use ($actor, $ids, $enabled): void {
+            $this->lock();
+            $actor = $this->authorized($actor);
+            $ids = array_values(array_unique($ids));
+            $users = User::query()->with('adminPermissionGroup')->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            if ($ids === [] || $users->count() !== count($ids) || ! $users->every(
+                fn (User $user): bool => self::canManageAccount($actor, $user) && $user->is_admin !== $enabled,
+            )) {
+                throw ValidationException::withMessages(['selection' => __('Every selected account must be manageable and have the opposite access state.')]);
+            }
+
+            foreach ($users as $user) {
+                $user->forceFill(['is_admin' => $enabled]);
+                $user->rotateAuthenticationVersion();
+                $user->save();
+                $this->audit->record($actor, 'user.admin_membership_updated', 'user', (int) $user->getKey());
+            }
+        });
+    }
+
+    public static function canManageAccount(User $actor, User $user): bool
+    {
+        return ! $actor->is($user) && $user->adminPermissionGroup !== null
+            && ($actor->isAdminOwner() || ! $user->adminPermissionGroup->can_manage_users);
+    }
+
+    public static function canRevokeInvitation(User $actor, AdminInvitation $invitation): bool
+    {
+        return $invitation->isPending() && $invitation->adminPermissionGroup !== null
+            && ($actor->isAdminOwner() || ! $invitation->adminPermissionGroup->can_manage_users);
+    }
+
     private function acceptableInvitation(string $hash): AdminInvitation
     {
         $invitation = AdminInvitation::query()->with('adminPermissionGroup')->where('token_hash', $hash)->first();
@@ -215,8 +303,7 @@ final class AdminUserManagement
             $user = User::query()->with('adminPermissionGroup')->findOrFail($userId);
 
             // Provisioned owners have no group and cannot be disabled or reassigned in the UI.
-            abort_if($user->is($actor) || $user->admin_permission_group_id === null, 403);
-            abort_if(! $actor->isAdminOwner() && $user->adminPermissionGroup?->can_manage_users === true, 403);
+            abort_unless(self::canManageAccount($actor, $user), 403);
             $group = $this->assignableGroup($actor, $groupId);
 
             $user->forceFill(['is_admin' => $enabled, 'admin_permission_group_id' => $group->getKey()]);
@@ -253,6 +340,13 @@ final class AdminUserManagement
     {
         if (User::query()->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => __('An account already uses this email.')]);
+        }
+    }
+
+    private function assertNoPendingInvitation(string $email): void
+    {
+        if (AdminInvitation::query()->where('email', $email)->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->exists()) {
+            throw ValidationException::withMessages(['email' => __('There is already a pending invitation for this email.')]);
         }
     }
 

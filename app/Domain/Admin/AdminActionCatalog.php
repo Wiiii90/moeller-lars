@@ -95,6 +95,7 @@ final class AdminActionCatalog
         'admin_permission_group.created' => ['label' => 'Created permission group', 'area' => 'Users', 'family' => 'create'],
         'admin_permission_group.updated' => ['label' => 'Edited permission group', 'area' => 'Users', 'family' => 'settings'],
         'admin_permission_group.deleted' => ['label' => 'Deleted permission group', 'area' => 'Users', 'family' => 'lifecycle'],
+        'user.admin_created' => ['label' => 'Created Admin account', 'area' => 'Users', 'family' => 'create'],
         'user.admin_membership_updated' => ['label' => 'Changed Admin access', 'area' => 'Users', 'family' => 'settings'],
         'admin.undo_applied' => ['label' => 'Restored previous values', 'area' => 'Activity', 'family' => 'edit'],
     ];

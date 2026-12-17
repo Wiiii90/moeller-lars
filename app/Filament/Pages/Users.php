@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Domain\Accounts\AdminUserManagement;
 use App\Domain\Admin\AdminNotificationActivity;
 use App\Domain\Admin\AdminNotifier;
+use App\Filament\Pages\Concerns\ManagesUsersSelection;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
 use App\Models\AdminInvitation;
@@ -17,6 +18,8 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +28,8 @@ use Livewire\Attributes\Locked;
 
 final class Users extends Page
 {
+    use ManagesUsersSelection;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
     protected string $view = 'filament.pages.users';
@@ -37,7 +42,7 @@ final class Users extends Page
 
     public int $pageSize = 25;
 
-    public array $invite = ['email' => '', 'group' => null];
+    public array $newUser = ['method' => 'create', 'name' => '', 'email' => '', 'group' => null, 'password' => '', 'password_confirmation' => ''];
 
     #[Locked]
     public ?int $selectedUserId = null;
@@ -105,30 +110,37 @@ final class Users extends Page
         $this->notify('Admin access updated');
     }
 
-    public function discardInvitation(): void
+    public function discardNewUser(): void
     {
-        $this->reset('invite');
-        $this->resetErrorBag(['invite.email', 'invite.group']);
+        $this->reset('newUser');
+        $this->resetErrorBag(array_map(fn (string $field): string => 'newUser.'.$field, array_keys($this->newUser)));
     }
 
-    public function sendInvitation(): void
+    public function saveNewUser(): void
     {
         $actor = $this->actor();
-        $data = $this->validate([
-            'invite.email' => ['required', 'email', 'max:255'],
-            'invite.group' => ['required', 'integer'],
-        ]);
         try {
-            $this->send($actor, $data['invite']);
-        } catch (ValidationException $exception) {
-            throw ValidationException::withMessages(['invite.email' => $exception->validator->errors()->first()]);
+            $data = $this->newUserForm->getState();
+            try {
+                $this->provision($actor, $data);
+            } catch (ValidationException $exception) {
+                $errors = [];
+                foreach ($exception->errors() as $field => $messages) {
+                    $errors['newUser.'.$field] = $messages;
+                }
+
+                throw ValidationException::withMessages($errors);
+            }
+            $this->discardNewUser();
+        } finally {
+            $this->newUser['password'] = '';
+            $this->newUser['password_confirmation'] = '';
         }
-        $this->discardInvitation();
     }
 
-    public function inviteForm(Schema $schema): Schema
+    public function newUserForm(Schema $schema): Schema
     {
-        return $schema->statePath('invite')->components($this->inviteFields());
+        return $schema->statePath('newUser')->components($this->newUserFields());
     }
 
     public function membershipForm(Schema $schema): Schema
@@ -139,11 +151,26 @@ final class Users extends Page
         ]);
     }
 
-    private function inviteFields(): array
+    private function newUserFields(): array
     {
+        $direct = fn (Get $get): bool => $get('method') === 'create';
+
         return [
+            Select::make('method')->label(__('Creation method'))->native()->live()
+                ->options(['create' => __('Create account'), 'invite' => __('Send email invitation')])
+                ->default('create')->required()->in(['create', 'invite'])
+                ->afterStateUpdated(function (Set $set): void {
+                    $set('password', '');
+                    $set('password_confirmation', '');
+                }),
+            TextInput::make('name')->maxLength(255)->required()->visible($direct),
             TextInput::make('email')->email()->maxLength(255)->required(),
             $this->groupField(),
+            TextInput::make('password')->label(__('Initial password'))->password()->autocomplete('new-password')
+                ->helperText(__('Share the initial password separately and ask the user to change it after signing in.'))
+                ->required()->visible($direct),
+            TextInput::make('password_confirmation')->label(__('Confirm initial password'))->password()->autocomplete('new-password')
+                ->required()->same('password')->dehydrated(false)->visible($direct),
         ];
     }
 
@@ -158,17 +185,17 @@ final class Users extends Page
         $action = Action::make('addUser')
             ->label(__('Add User'))
             ->modalHeading(__('Add User'))
-            ->schema($this->inviteFields())
-            ->action(function (array $data, Action $action): void {
+            ->schema($this->newUserFields())
+            ->action(function (#[\SensitiveParameter] array $data, Action $action): void {
                 try {
-                    $this->send($this->actor(), $data);
+                    $this->provision($this->actor(), $data);
                 } catch (ValidationException $exception) {
-                    $this->notify('Invitation not created', $exception->validator->errors()->first(), 'warning');
+                    $this->notify('User not added', $exception->validator->errors()->first(), 'warning');
                     $action->halt();
                 }
             });
 
-        return AdminDialog::create($action, __('Send invitation'), readinessFields: ['email', 'group']);
+        return AdminDialog::create($action, __('Add User'), readinessFields: ['method', 'email', 'group']);
     }
 
     public function permissionGroupsAction(): Action
@@ -276,16 +303,32 @@ final class Users extends Page
         }
         $selected = $this->selectedUserId === null ? null : User::query()->with('adminPermissionGroup')->find($this->selectedUserId);
 
+        $now = now();
+        $invitationOutcomes = AdminInvitation::query()->selectRaw(
+            'count(*) filter (where accepted_at is not null) as accepted,
+             count(*) filter (where accepted_at is null and revoked_at is not null) as revoked,
+             count(*) filter (where accepted_at is null and revoked_at is null and expires_at <= ?) as expired,
+             count(*) filter (where accepted_at is null and revoked_at is null and expires_at > ?) as pending',
+            [$now, $now],
+        )->toBase()->first();
+
         return [
             'directory' => $page,
+            ...$this->userSelectionViewData($actor, $page->items()),
             'selectedUser' => $selected,
             'canEditMembership' => $selected !== null && ! $selected->is($actor)
                 && $selected->admin_permission_group_id !== null
                 && ($actor->isAdminOwner() || $selected->adminPermissionGroup?->can_manage_users !== true),
             'owner' => $actor->isAdminOwner(),
+            'invitationOutcomes' => [
+                'accepted' => (int) $invitationOutcomes->accepted,
+                'pending' => (int) $invitationOutcomes->pending,
+                'expired' => (int) $invitationOutcomes->expired,
+                'revoked' => (int) $invitationOutcomes->revoked,
+            ],
             'metrics' => [
                 'active' => User::query()->where('is_admin', true)->count(),
-                'pending' => AdminInvitation::query()->whereNull('accepted_at')->whereNull('revoked_at')->where('expires_at', '>', now())->count(),
+                'pending' => (int) $invitationOutcomes->pending,
                 'groups' => AdminPermissionGroup::query()->count(),
             ],
         ];
@@ -305,10 +348,19 @@ final class Users extends Page
             ->orderBy('name')->pluck('name', 'id')->all();
     }
 
-    private function send(User $actor, array $data): void
+    private function provision(User $actor, #[\SensitiveParameter] array $data): void
     {
-        $result = app(AdminUserManagement::class)->invite($actor, $data['email'], (int) $data['group']);
-        $this->notifyMailer($result['submitted_to_mailer']);
+        $service = app(AdminUserManagement::class);
+        $group = (int) $data['group'];
+        if ($data['method'] === 'invite') {
+            $result = $service->invite($actor, $data['email'], $group);
+            $this->notifyMailer($result['submitted_to_mailer']);
+
+            return;
+        }
+
+        $service->createAccount($actor, $data['email'], $group, $data['name'], $data['password']);
+        $this->notify('Admin account created');
     }
 
     private function notifyMailer(bool $submitted): void
