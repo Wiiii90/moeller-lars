@@ -194,13 +194,12 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 18% 0;
+    inset: 24% 14%;
     pointer-events: none;
     background: radial-gradient(ellipse at center,
-        var(--admin-auth-background) 0%,
-        color-mix(in srgb, var(--admin-auth-background) 88%, transparent) 24%,
-        color-mix(in srgb, var(--admin-auth-background) 48%, transparent) 46%,
-        transparent 73%);
+        color-mix(in srgb, var(--admin-auth-background) 72%, transparent) 0%,
+        color-mix(in srgb, var(--admin-auth-background) 40%, transparent) 35%,
+        transparent 70%);
 }
 
 .admin-auth-boot > .admin-auth-light-field {
@@ -396,62 +395,18 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 }
 
 .admin-auth-link {
-    display: flex;
-    min-height: var(--admin-control-height);
-    align-items: center;
-    justify-content: flex-end;
-    box-sizing: border-box;
-    width: fit-content;
-    max-width: 100%;
     margin-inline-start: auto;
-    font-size: var(--admin-control-value-size);
-    text-align: end;
 }
 
-/* Align the visible content, not the action's outer hit area. Keep
- * the shared symmetric padding and let the button extend into the gutter. */
-.admin-auth-link.admin-action {
-    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
-}
-
-/* The footer rail uses the same content edges in labeled and compact mode. */
-.fi-simple-page .fi-sc-actions {
-    box-sizing: border-box;
-    min-width: 0;
-    width: 100%;
-}
-
+/* Auth uses the shared icon action size and hover. The layout only places
+ * those native controls at opposite sides of the action row. */
 .fi-simple-page .fi-sc-actions .fi-ac {
-    container: admin-action-rail / inline-size;
-    box-sizing: border-box;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
-    gap: .5rem;
-    min-width: 0;
     width: 100%;
     margin: 0;
     padding: 0;
-}
-
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive {
-    box-sizing: border-box;
-    max-width: calc(100% + var(--admin-action-content-inset));
-    margin: 0;
-    min-height: var(--admin-header-control-size);
-    align-self: center;
-}
-
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:first-child {
-    grid-column: 1;
-    justify-self: start;
-    margin-inline-start: calc(-1 * var(--admin-action-content-inset));
-}
-
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:last-child {
-    grid-column: 2;
-    justify-self: end;
-    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
 }
 
 /* Recovery's password pair stacks below the schema's md breakpoint.
@@ -463,8 +418,8 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     }
 }
 
-/* Narrow auth variants share their insets and field grouping. Short
- * viewports can scroll the form naturally without a reserved empty row. */
+/* Compact login and recovery keep the same minimum frame size. Short
+ * viewports can scroll it; longer validation messages can grow the form. */
 @media (max-width: 46rem), (max-height: 30rem) {
     .fi-simple-main-ctn,
     .admin-auth-boot {
@@ -478,6 +433,6 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 
     .fi-simple-main {
         --admin-auth-padding: calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem));
-        min-height: auto;
+        --admin-auth-content-height: 19rem;
     }
 }

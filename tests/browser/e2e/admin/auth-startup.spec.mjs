@@ -53,9 +53,22 @@ for (const colorScheme of ['light', 'dark']) {
         if (colorScheme === 'dark') await expect(cores).toBeVisible();
         else await expect(cores).toBeHidden();
         await expect(page.locator('[data-admin-auth-boot]')).toBeHidden();
-        await page.getByRole('link', { name: /forgot password/i }).click();
-        await expect(backdrop).toBeVisible();
-        await expect(page.locator('[data-admin-auth-boot]')).toHaveCount(0);
+        for (const viewport of [{ width: 2048, height: 1037 }, { width: 390, height: 667 }]) {
+            await page.setViewportSize(viewport);
+            await expect(main.getByRole('button', { name: 'Sign in' })).toHaveClass(/\badmin-icon-action\b/);
+            const login = await main.boundingBox();
+            const forgotPassword = main.getByRole('link', { name: /forgot password/i });
+            await expect(forgotPassword).toHaveClass(/\badmin-icon-action\b/);
+            await forgotPassword.click();
+            await expect(backdrop).toBeVisible();
+            await expect(page.locator('[data-admin-auth-boot]')).toHaveCount(0);
+            const back = main.getByRole('link', { name: 'Back to Login' });
+            await expect(back).toHaveClass(/\badmin-icon-action\b/);
+            expect(await main.boundingBox()).toEqual(login);
+            await back.click();
+            await expect(forgotPassword).toBeVisible();
+            expect(await main.boundingBox()).toEqual(login);
+        }
     });
 }
 

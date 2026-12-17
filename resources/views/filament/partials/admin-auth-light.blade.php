@@ -1,6 +1,6 @@
 {{-- Auth artwork: individually shaped, filled and softened pigment ribbons and electric branches.
  The same geometry is reused for the login and startup surface. --}}
-<svg class="admin-auth-light-field" aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="none" focusable="false" xmlns="http://www.w3.org/2000/svg">
+<svg class="admin-auth-light-field" aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" focusable="false" xmlns="http://www.w3.org/2000/svg">
     <defs>
         <radialGradient id="{{ $prefix }}-berry">
             <stop offset="0" class="auth-light-primary auth-light-stop--core" />

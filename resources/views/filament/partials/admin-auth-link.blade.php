@@ -1,6 +1,10 @@
-<a @class(['admin-action', 'admin-auth-link', 'admin-action--with-icon' => $icon !== null]) href="{{ $url }}">
-    @if ($icon !== null)
-        <x-filament::icon :icon="$icon" :size="\Filament\Support\Enums\IconSize::Small" class="admin-action__icon" />
-    @endif
-    <span class="admin-action__label">{{ $label }}</span>
-</a>
+<x-filament::icon-button
+    tag="a"
+    :href="$url"
+    :icon="$icon"
+    icon-size="sm"
+    color="gray"
+    :label="$label"
+    :tooltip="$label"
+    class="admin-icon-action admin-auth-link"
+/>

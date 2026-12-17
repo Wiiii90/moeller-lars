@@ -297,163 +297,161 @@
             </aside>
         </section>
 
-        <section aria-label="{{ __('Activity and Commits') }}">
-            <div class="admin-visual-stage-followup">
-                <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls" metric-grid :filter-count="4" :search-span="2">
-                    <x-slot:search>
-                        <label class="admin-data-field activity-control--search">
-                            <span>{{ __('Search') }}</span>
-                            <x-admin.search-input
-                                model="search"
-                                name="search"
-                                placeholder="Change, actor, hash or message"
-                            />
-                        </label>
-                    </x-slot:search>
+        <section class="admin-visual-stage-followup" aria-label="{{ __('Activity and Commits') }}">
+            <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls" metric-grid :filter-count="4" :search-span="2">
+                <x-slot:search>
+                    <label class="admin-data-field activity-control--search">
+                        <span>{{ __('Search') }}</span>
+                        <x-admin.search-input
+                            model="search"
+                            name="search"
+                            placeholder="Change, actor, hash or message"
+                        />
+                    </label>
+                </x-slot:search>
 
-                    <x-slot:filters>
-                        <label class="admin-data-field activity-control--area">
-                            <span>{{ __('Area') }}</span>
-                            <select wire:model.live="areaFilter">
-                                <option value="">{{ __('All areas') }}</option>
-                                @foreach ($areaOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected($area === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="admin-data-field activity-control--type">
-                            <span>{{ __('Type') }}</span>
-                            <select wire:model.live="familyFilter">
-                                <option value="">{{ __('All changes') }}</option>
-                                @foreach ($familyOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected($family === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="admin-data-field activity-control--date">
-                            <span>{{ __('Date') }}</span>
-                            <input
-                                type="date"
-                                wire:model.live="dateFilter"
-                                min="2000-01-01"
-                                max="{{ $todayDate }}"
-                            >
-                        </label>
-                        <label class="admin-data-field activity-control--time">
-                            <span>{{ __('Time') }}</span>
-                            <select wire:model.live="hourFilter">
-                                <option value="">{{ __('All times') }}</option>
-                                @foreach (range(0, 23) as $hour)
-                                    <option value="{{ $hour }}" @selected($activeHour === $hour)>{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}:00–{{ str_pad((string) (($hour + 1) % 24), 2, '0', STR_PAD_LEFT) }}:00</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    </x-slot:filters>
-
-                    <x-slot:reset>
-                        <div class="admin-data-control-group activity-control--reset">
-                            <span class="admin-data-control-label">{{ __('Filter') }}</span>
-                            <x-admin.clear-filters
-                                :href="$resetUrl"
-                                wire:navigate
-                                aria-label="Clear activity filters"
-                                :disabled="trim($search) === '' && $areaFilter === '' && $familyFilter === '' && $dateFilter === '' && $hourFilter === ''"
-                            />
-                        </div>
-                    </x-slot:reset>
-
-                    <x-slot:actions>
-                        <div class="admin-data-control-group activity-control--view">
-                            <span class="admin-data-control-label">{{ __('View') }}</span>
-                            <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view">
-                                <button
-                                    class="admin-action admin-action--with-icon {{ $viewMode === 'activity' ? 'is-primary' : '' }}"
-                                    type="button"
-                                    wire:click="setViewMode('activity')"
-                                    wire:loading.attr="disabled"
-                                    wire:target="setViewMode"
-                                    aria-label="Activity events"
-                                    aria-pressed="{{ $viewMode === 'activity' ? 'true' : 'false' }}"
-                                >
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Activity->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Activity') }}</span>
-                                </button>
-                                <button
-                                    class="admin-action admin-action--with-icon {{ $viewMode === 'commits' ? 'is-primary' : '' }}"
-                                    type="button"
-                                    wire:click="setViewMode('commits')"
-                                    wire:loading.attr="disabled"
-                                    wire:target="setViewMode"
-                                    aria-label="Commits"
-                                    aria-pressed="{{ $viewMode === 'commits' ? 'true' : 'false' }}"
-                                >
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Commit->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Commits') }}</span>
-                                </button>
-                            </div>
-                        </div>
-                    </x-slot:actions>
-
-                    <x-slot:selection>
-                        <div
-                            class="admin-data-control-group admin-selection activity-control--selection"
-                            x-data="{ open: false }"
-                            x-on:click.outside="open = false"
-                            x-on:keydown.escape.window="open = false"
+                <x-slot:filters>
+                    <label class="admin-data-field activity-control--area">
+                        <span>{{ __('Area') }}</span>
+                        <select wire:model.live="areaFilter">
+                            <option value="">{{ __('All areas') }}</option>
+                            @foreach ($areaOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($area === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="admin-data-field activity-control--type">
+                        <span>{{ __('Type') }}</span>
+                        <select wire:model.live="familyFilter">
+                            <option value="">{{ __('All changes') }}</option>
+                            @foreach ($familyOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($family === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="admin-data-field activity-control--date">
+                        <span>{{ __('Date') }}</span>
+                        <input
+                            type="date"
+                            wire:model.live="dateFilter"
+                            min="2000-01-01"
+                            max="{{ $todayDate }}"
                         >
-                            <span class="admin-data-control-label">{{ __('Selection') }}</span>
-                            <div class="admin-selection__anchor">
-                                <button
-                                    class="admin-action admin-selection__trigger"
-                                    type="button"
-                                    x-on:click="open = ! open"
-                                    x-bind:aria-expanded="open.toString()"
-                                    aria-haspopup="menu"
-                                    aria-label="Selected {{ $viewMode === 'commits' ? 'commits' : 'activity events' }}: {{ $selectedCount }}"
-                                    @disabled($selectedCount === 0)
-                                >
-                                    <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
-                                </button>
+                    </label>
+                    <label class="admin-data-field activity-control--time">
+                        <span>{{ __('Time') }}</span>
+                        <select wire:model.live="hourFilter">
+                            <option value="">{{ __('All times') }}</option>
+                            @foreach (range(0, 23) as $hour)
+                                <option value="{{ $hour }}" @selected($activeHour === $hour)>{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}:00–{{ str_pad((string) (($hour + 1) % 24), 2, '0', STR_PAD_LEFT) }}:00</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </x-slot:filters>
 
-                                <div class="admin-selection__menu" role="menu" x-show="open" x-cloak>
-                                    <button class="admin-action" type="button" role="menuitem" wire:click="openSelectedDetails" x-on:click="open = false" @disabled($selectedCount !== 1)>{{ __('Details selected') }}</button>
+                <x-slot:reset>
+                    <div class="admin-data-control-group activity-control--reset">
+                        <span class="admin-data-control-label">{{ __('Filter') }}</span>
+                        <x-admin.clear-filters
+                            :href="$resetUrl"
+                            wire:navigate
+                            aria-label="Clear activity filters"
+                            :disabled="trim($search) === '' && $areaFilter === '' && $familyFilter === '' && $dateFilter === '' && $hourFilter === ''"
+                        />
+                    </div>
+                </x-slot:reset>
 
-                                    @if ($viewMode === 'activity')
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('undoSelectedActivity')"
-                                            x-on:click="open = false"
-                                            @disabled($selectedActivityUndoCount === 0)
-                                        >{{ __('Undo selected') }}</button>
-                                    @else
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('restoreSelectedCommit')"
-                                            x-on:click="open = false"
-                                            @disabled(! $selectedCommitCanRestore)
-                                        >{{ __('Restore selected') }}</button>
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('revertSelectedCommit')"
-                                            x-on:click="open = false"
-                                            @disabled(! $selectedCommitCanRevert)
-                                        >{{ __('Revert selected') }}</button>
-                                    @endif
-
-                                    <button class="admin-action" type="button" role="menuitem" wire:click="clearSelection" x-on:click="open = false" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
-                                </div>
-                            </div>
-                            <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
+                <x-slot:actions>
+                    <div class="admin-data-control-group activity-control--view">
+                        <span class="admin-data-control-label">{{ __('View') }}</span>
+                        <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view">
+                            <button
+                                class="admin-action admin-action--with-icon {{ $viewMode === 'activity' ? 'is-primary' : '' }}"
+                                type="button"
+                                wire:click="setViewMode('activity')"
+                                wire:loading.attr="disabled"
+                                wire:target="setViewMode"
+                                aria-label="Activity events"
+                                aria-pressed="{{ $viewMode === 'activity' ? 'true' : 'false' }}"
+                            >
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Activity->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Activity') }}</span>
+                            </button>
+                            <button
+                                class="admin-action admin-action--with-icon {{ $viewMode === 'commits' ? 'is-primary' : '' }}"
+                                type="button"
+                                wire:click="setViewMode('commits')"
+                                wire:loading.attr="disabled"
+                                wire:target="setViewMode"
+                                aria-label="Commits"
+                                aria-pressed="{{ $viewMode === 'commits' ? 'true' : 'false' }}"
+                            >
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Commit->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Commits') }}</span>
+                            </button>
                         </div>
-                    </x-slot:selection>
-                </x-admin.controls>
-            </div>
+                    </div>
+                </x-slot:actions>
+
+                <x-slot:selection>
+                    <div
+                        class="admin-data-control-group admin-selection activity-control--selection"
+                        x-data="{ open: false }"
+                        x-on:click.outside="open = false"
+                        x-on:keydown.escape.window="open = false"
+                    >
+                        <span class="admin-data-control-label">{{ __('Selection') }}</span>
+                        <div class="admin-selection__anchor">
+                            <button
+                                class="admin-action admin-selection__trigger"
+                                type="button"
+                                x-on:click="open = ! open"
+                                x-bind:aria-expanded="open.toString()"
+                                aria-haspopup="menu"
+                                aria-label="Selected {{ $viewMode === 'commits' ? 'commits' : 'activity events' }}: {{ $selectedCount }}"
+                                @disabled($selectedCount === 0)
+                            >
+                                <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
+                            </button>
+
+                            <div class="admin-selection__menu" role="menu" x-show="open" x-cloak>
+                                <button class="admin-action" type="button" role="menuitem" wire:click="openSelectedDetails" x-on:click="open = false" @disabled($selectedCount !== 1)>{{ __('Details selected') }}</button>
+
+                                @if ($viewMode === 'activity')
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('undoSelectedActivity')"
+                                        x-on:click="open = false"
+                                        @disabled($selectedActivityUndoCount === 0)
+                                    >{{ __('Undo selected') }}</button>
+                                @else
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('restoreSelectedCommit')"
+                                        x-on:click="open = false"
+                                        @disabled(! $selectedCommitCanRestore)
+                                    >{{ __('Restore selected') }}</button>
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('revertSelectedCommit')"
+                                        x-on:click="open = false"
+                                        @disabled(! $selectedCommitCanRevert)
+                                    >{{ __('Revert selected') }}</button>
+                                @endif
+
+                                <button class="admin-action" type="button" role="menuitem" wire:click="clearSelection" x-on:click="open = false" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
+                            </div>
+                        </div>
+                        <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
+                    </div>
+                </x-slot:selection>
+            </x-admin.controls>
         </section>
 
         @if ($viewMode === 'activity')
