@@ -39,7 +39,6 @@ body:has(> .fi-simple-layout) {
 
 .fi-simple-main,
 .admin-auth-boot__center {
-    --admin-auth-frame-width: 10px;
     --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
     --admin-auth-content-height: 21rem;
     width: min(100%, clamp(40rem, 44vw, 52rem));
@@ -47,6 +46,7 @@ body:has(> .fi-simple-layout) {
 }
 
 .fi-simple-main {
+    --admin-auth-frame-width: 10px;
     min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
     max-width: 100% !important;
     min-width: 0;
@@ -67,6 +67,13 @@ body:has(> .fi-simple-layout) {
 }
 
 .admin-auth-light-field {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
     pointer-events: none;
     opacity: var(--admin-lighting-strength);
     /* Auth-only optical treatment; shared Admin and progress colors stay intact. */
@@ -84,13 +91,6 @@ body:has(> .fi-simple-layout) {
  * The separate inset surface keeps the form readable at any dialog size. */
 .fi-simple-layout:has(> .admin-auth-light-field) {
     isolation: isolate;
-}
-
-.fi-simple-layout > .admin-auth-light-field {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    overflow: clip;
 }
 
 .fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main::before {
@@ -111,13 +111,6 @@ html.fi.dark .admin-auth-light-field {
     --auth-wash-strength: .59;
     --auth-vein-opacity: .84;
     --auth-vein-peak: 1;
-}
-
-.admin-auth-light-field svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
 }
 
 .admin-auth-light-field .auth-light-primary { stop-color: var(--admin-lighting-primary); }
@@ -181,9 +174,7 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
 .admin-auth-boot__center {
     position: relative;
     isolation: isolate;
-    /* The loading status and rail do not inherit the form's minimum height.
-     * Keep the same art scale when space permits, but let the grid center
-     * shrink in short viewports instead of clipping the status below center. */
+    /* In short viewports, the status and rail may use a shorter center. */
     block-size: min(100%, calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding)));
     padding-inline: var(--admin-auth-padding);
     display: grid;
@@ -206,11 +197,7 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
         transparent 73%);
 }
 
-.admin-auth-boot .admin-auth-light-field {
-    position: absolute;
-    z-index: -1;
-    inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
-    mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
+.admin-auth-boot > .admin-auth-light-field {
     transition: opacity .25s ease;
 }
 

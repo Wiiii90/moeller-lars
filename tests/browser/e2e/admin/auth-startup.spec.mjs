@@ -6,7 +6,7 @@ for (const colorScheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
         const main = page.locator('.fi-simple-main');
-        const backdrop = page.locator('.fi-simple-layout > .admin-auth-light-field');
+        const backdrop = page.locator('.fi-simple-layout > svg.admin-auth-light-field');
         await expect(main).toBeVisible();
         await expect(backdrop).toBeVisible();
         const styles = await main.evaluate(element => ({
@@ -107,6 +107,13 @@ test('native authentication animates the pending startup with reduced motion set
         await expect(boot).toBeVisible();
         await expect(boot).toHaveAttribute('data-phase', 'pending');
         await expect(boot.getByRole('status')).toHaveText('Signing in');
+        const backdrop = boot.locator(':scope > svg.admin-auth-light-field');
+        await expect(backdrop).toBeVisible();
+        await expect(backdrop).toHaveCSS('mask-image', 'none');
+        expect(await backdrop.evaluate(element => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return [x, y, width - window.innerWidth, height - window.innerHeight];
+        })).toEqual([0, 0, 0, 0]);
         const rail = boot.getByRole('progressbar');
         await expect(rail).toBeVisible();
         await expect(rail).not.toHaveAttribute('aria-valuenow');
