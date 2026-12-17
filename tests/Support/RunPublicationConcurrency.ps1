@@ -896,6 +896,30 @@ find "$root" -xdev -mindepth 1 -depth -delete
         }
     }
 }
+# A failing suite may have many more failures than the log tail can show.
+# List only bounded test identifiers from the already-redacted JUnit report.
+$junitReport = Join-Path $reportDirectory 'pest-results.xml'
+if ($testExit -ne 0 -and (Test-Path -LiteralPath $junitReport -PathType Leaf)) {
+    try {
+        $testReport = New-Object System.Xml.XmlDocument
+        $readerSettings = New-Object System.Xml.XmlReaderSettings
+        $readerSettings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+        $reader = [System.Xml.XmlReader]::Create($junitReport, $readerSettings)
+        try { $testReport.Load($reader) } finally { $reader.Dispose() }
+        $cases = $testReport.SelectNodes('//testcase[failure or error or warning or skipped]')
+        foreach ($case in ($cases | Select-Object -First 30)) {
+            $name = ($case.GetAttribute('name') -replace '[\p{Cc}\p{Cf}]', ' ').Trim()
+            if ($name.Length -gt 240) { $name = $name.Substring(0, 240) }
+            $file = [IO.Path]::GetFileName($case.GetAttribute('file'))
+            $line = $case.GetAttribute('line')
+            $kind = $case.SelectSingleNode('failure | error | warning | skipped').LocalName
+            Write-Output ("[php-result] {0}: {1}:{2} {3}" -f $kind, $file, $line, $name)
+        }
+        if ($cases.Count -gt 30) { Write-Output "[php-result] $($cases.Count - 30) more cases in the report." }
+    } catch {
+        Write-Output '[php-result] Could not summarize the JUnit report; see the qualification log.'
+    }
+}
 # Never stream an entire failure report into the terminal scrollback.
 Get-Content -LiteralPath $reportPath -Tail 16 | ForEach-Object {
     if ($_.Length -gt 500) { Write-Output ($_.Substring(0, 500) + ' ... (see log)') }
