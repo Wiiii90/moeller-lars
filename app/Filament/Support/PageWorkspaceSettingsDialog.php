@@ -20,11 +20,16 @@ use RuntimeException;
  */
 final class PageWorkspaceSettingsDialog
 {
-    public function __construct(private readonly string $scope = AdminAutoPublishPreferences::PAGES)
+    /** @var AdminAutoPublishPreferences::PAGES|AdminAutoPublishPreferences::CUSTOM_PAGE|AdminAutoPublishPreferences::GALLERY|AdminAutoPublishPreferences::JOURNAL */
+    private readonly string $scope;
+
+    public function __construct(string $scope = AdminAutoPublishPreferences::PAGES)
     {
         if (! in_array($scope, [AdminAutoPublishPreferences::PAGES, AdminAutoPublishPreferences::CUSTOM_PAGE, AdminAutoPublishPreferences::GALLERY, AdminAutoPublishPreferences::JOURNAL], true)) {
             throw new InvalidArgumentException('Unsupported Page workspace settings scope.');
         }
+
+        $this->scope = $scope;
     }
 
     private function deleteField(): string

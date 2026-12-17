@@ -37,7 +37,7 @@ final class AuthenticateAdminSession extends AuthenticateSession
         return parent::handle($request, $next);
     }
 
-    protected function redirectTo(Request $request): ?string
+    protected function redirectTo(Request $request): string
     {
         return route('filament.admin.auth.login');
     }

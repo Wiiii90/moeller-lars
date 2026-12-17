@@ -8,11 +8,12 @@ use App\Models\User;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
-use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Htmlable;
+use LogicException;
 
 class Login extends BaseLogin
 {
@@ -83,14 +84,24 @@ class Login extends BaseLogin
         ])->extraAttributes(['class' => 'admin-auth-fields']);
     }
 
-    protected function getEmailFormComponent(): Component
+    protected function getEmailFormComponent(): TextInput
     {
-        return AdminControl::accountEmail(parent::getEmailFormComponent())->autocomplete('username');
+        $field = parent::getEmailFormComponent();
+        if (! $field instanceof TextInput) {
+            throw new LogicException('Filament login email field must be a text input.');
+        }
+
+        return AdminControl::accountEmail($field)->autocomplete('username');
     }
 
-    protected function getPasswordFormComponent(): Component
+    protected function getPasswordFormComponent(): TextInput
     {
-        return parent::getPasswordFormComponent()->hint(null);
+        $field = parent::getPasswordFormComponent();
+        if (! $field instanceof TextInput) {
+            throw new LogicException('Filament login password field must be a text input.');
+        }
+
+        return $field->hint(null);
     }
 
     protected function getFormActions(): array

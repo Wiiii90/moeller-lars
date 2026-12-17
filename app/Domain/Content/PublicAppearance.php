@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Models\PublicContentSetting;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 final class PublicAppearance
 {
@@ -26,6 +27,7 @@ final class PublicAppearance
         'scrollbar_show_arrows' => true,
     ];
 
+    /** @param key-of<self::SCROLLBAR_DEFAULTS> $field */
     public static function normalizeScrollbarField(string $field, mixed $value): bool|string
     {
         $value ??= self::SCROLLBAR_DEFAULTS[$field];
@@ -127,6 +129,7 @@ final class PublicAppearance
             'auto' => 'normal',
             'medium' => 'medium-wide',
             'wide' => 'wide',
+            default => throw new LogicException('Normalized scrollbar width is not supported.'),
         } : 'native';
         $custom = $values['scrollbar_color_mode'] === 'custom';
 
@@ -706,7 +709,7 @@ final class PublicAppearance
             self::MODE_GRADIENT => $prefix.'linear-gradient('.$angle.'deg, '.implode(', ', $parts).')',
             self::MODE_RADIAL => $prefix.'radial-gradient('.$shape.' at '.$centerX.'% '.$centerY.'%, '.implode(', ', $parts).')',
             self::MODE_CONIC => $prefix.'conic-gradient(from '.$angle.'deg at '.$centerX.'% '.$centerY.'%, '.implode(', ', $parts).')',
-            default => throw new \LogicException('Unexpected gradient mode.'),
+            default => throw new LogicException('Unexpected gradient mode.'),
         };
 
         return $surface === 'background' ? $css.' fixed' : $css;

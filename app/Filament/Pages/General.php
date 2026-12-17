@@ -39,6 +39,8 @@ use UnitEnum;
 
 /**
  * @property-read Schema $form
+ * @property-read array<string, mixed> $constantRows
+ * @property-read array<string, mixed> $constantTable
  */
 final class General extends Page
 {

@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 #[Guarded(['id', 'site_section_id'])]
 final class CustomPageSetting extends Model
 {
-    public const COMPONENT_TYPES = [
+    public const EDITOR_COMPONENT_TYPES = [
         'image',
         'video',
         'text',
@@ -34,10 +34,11 @@ final class CustomPageSetting extends Model
         'exhibitions',
         'blog',
         'contact',
-        'legal_disclaimer',
     ];
 
     public const RETIRED_LEGAL_COMPONENT = 'legal_disclaimer';
+
+    public const COMPONENT_TYPES = [...self::EDITOR_COMPONENT_TYPES, self::RETIRED_LEGAL_COMPONENT];
 
     /** Media kinds share the same canonical asset lifecycle. */
     public const MEDIA_COMPONENT_TYPES = ['image', 'video'];
@@ -178,7 +179,7 @@ final class CustomPageSetting extends Model
 
     public static function isEditorComponentType(mixed $type): bool
     {
-        return $type !== self::RETIRED_LEGAL_COMPONENT && in_array($type, self::COMPONENT_TYPES, true);
+        return in_array($type, self::EDITOR_COMPONENT_TYPES, true);
     }
 
     public function componentHeadingText(array $block): string

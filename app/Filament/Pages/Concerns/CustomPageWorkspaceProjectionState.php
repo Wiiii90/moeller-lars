@@ -71,7 +71,7 @@ trait CustomPageWorkspaceProjectionState
             }
 
             $target = ($snapshot['index'] ?? '').':'.str_replace('reference:', '', (string) ($snapshot['type'] ?? ''));
-            if (is_string($target) && preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
+            if (preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
                 $anchor = in_array($matches[2], CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
                     ? 'custom-page-image-'.$matches[1]
                     : 'custom-page-component-page-'.$matches[1];

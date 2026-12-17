@@ -40,6 +40,9 @@ use LogicException;
  * @property int|null $public_page_width
  * @property int|null $public_content_padding
  * @property array $external_links
+ * @property string $navigation_width
+ * @property string $page_width
+ * @property bool $footer_enabled
  * @property bool $footer_show_external_links
  * @property bool $footer_show_site_title
  * @property bool $footer_show_copyright

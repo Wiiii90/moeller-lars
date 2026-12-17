@@ -37,6 +37,7 @@ class ArtworkCategory extends Model
         return $this->hasOne(SiteSection::class, 'artwork_category_id');
     }
 
+    /** @return HasMany<Artwork, $this> */
     public function artworks(): HasMany
     {
         return $this->hasMany(Artwork::class);

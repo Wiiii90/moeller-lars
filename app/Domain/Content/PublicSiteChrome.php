@@ -4,6 +4,7 @@ namespace App\Domain\Content;
 
 use App\Models\PublicContentSetting;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 final class PublicSiteChrome
 {
@@ -69,6 +70,7 @@ final class PublicSiteChrome
                 'footer_presentation' => self::PRESENTATIONS,
                 'footer_contact_mode' => self::FOOTER_CONTACT_MODES,
                 'footer_legal_open_mode' => self::FOOTER_LEGAL_OPEN_MODES,
+                default => throw new LogicException('Missing supported options for public site appearance field '.$field),
             };
 
             if (! is_string($settings[$field]) || ! array_key_exists($settings[$field], $choices)) {

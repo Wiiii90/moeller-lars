@@ -45,6 +45,7 @@ class Artwork extends Model
         return $this->belongsTo(ArtworkCategory::class, 'artwork_category_id');
     }
 
+    /** @return HasMany<ArtworkMedia, $this> */
     public function artworkMedia(): HasMany
     {
         return $this->hasMany(ArtworkMedia::class);
