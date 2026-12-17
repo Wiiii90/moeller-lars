@@ -1962,10 +1962,12 @@ html.public-preview--embedded {
     min-width: 0;
     width: auto;
     container-type: inline-size;
+    margin-inline-start: calc(var(--exhibition-gallery-text-inset, 0px) - var(--exhibition-gallery-reclaim-start, 0px));
+    margin-inline-end: calc(0px - var(--exhibition-gallery-reclaim-end, 0px));
 }
 @container (min-width: 27rem) {
     .exhibition-entry--with-cover .exhibition-entry__gallery-lane {
-        margin-inline-start: calc(var(--exhibition-cover-width) + var(--exhibition-column-gap));
+        --exhibition-gallery-text-inset: calc(var(--exhibition-cover-width) + var(--exhibition-column-gap));
     }
 }
 .exhibitions-page .journal-entry-gallery {

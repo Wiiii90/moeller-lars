@@ -223,6 +223,7 @@
    canonical model. Scope each rule to its own heading, not embedded content. */
 .custom-page__component {
     --component-heading-align: left;
+    --component-heading-gap: .85rem;
     --component-heading-divider-display: none;
     --component-heading-divider-border: 0;
 }
@@ -268,7 +269,7 @@
 .custom-page__embedded > h3,
 .custom-page__embedded > h2 {
     width: auto;
-    margin: 0 0 .85rem;
+    margin: 0 0 var(--component-heading-gap);
     color: #535b56;
     font-family: var(--public-index-typeface);
     font-size: 1.08rem;
@@ -276,6 +277,19 @@
     letter-spacing: 0;
     line-height: 1.25;
     text-transform: none;
+}
+
+/* With a component heading, that heading already supplies the lead-in.
+   Standalone templates and headingless embeds keep their normal inset. */
+.custom-page__embedded > :is(h2, h3) + :is(.exhibitions-page, .blog-page),
+.custom-page__embedded > :is(h2, h3) + .exhibitions-page > .exhibition-entry:first-child .exhibition-entry__summary,
+.custom-page__embedded > :is(h2, h3) + .blog-page > .blog-entry:first-child {
+    padding-block-start: 0;
+}
+
+.custom-page__contact .category-heading,
+.custom-page__legal > h2 {
+    margin-block-end: var(--component-heading-gap);
 }
 
 .custom-page__media {
