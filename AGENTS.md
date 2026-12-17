@@ -267,7 +267,16 @@ Current durable local interface assumptions:
 - the helper reloads the existing local `storage/app/analytics-demo.php` fixture after the preview container is healthy; do not fold the old large analytics-normalization block back into the Docker build;
 - canonical private media mount destination: `/var/www/html/storage/app/private`.
 
-The local browser database is the one persistent local development database. Do not run
+**Separate Hotfix preview:** The user-approved Hotfix launcher
+`scripts/local-preview-hotfix.ps1` uses the same builder, but explicitly
+synchronizes `hotfix/v0.4.2` and runs at `http://127.0.0.1:8002` in the
+`moeller-lars-hotfix` Compose project. Its PostgreSQL and media volumes are
+separate and persistent. It starts empty; never seed it from the Dev database
+automatically, share media mounts, or reset either environment to switch
+branches. This is a second browser preview, **not** a qualification database.
+The normal `local-preview.ps1` command still targets Dev on port 8001.
+
+Both local Preview databases are persistent development data, not disposable test databases. Do not run
 `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:wipe` locally. Do not spoof CI flags
 to bypass the guard. Local
 Feature/Pest tests and `migrate:fresh` against it are fail-closed; GitHub Actions

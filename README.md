@@ -53,6 +53,8 @@ docker compose stop
 
 Browser-polish/reconciliation uses the `local-preview` target in the root [`Dockerfile`](Dockerfile) through the opt-in Compose `preview` service. On Windows, the canonical local rebuild command from any PowerShell location is `& 'P:\moeller-lars\scripts\local-preview.ps1'`. The preview and production image share one build graph, so frontend/runtime stages are not rebuilt through a second Dockerfile. Branch/review rules are owned by [AGENTS.md](AGENTS.md); the browser-reconciliation loop is summarized in [Admin: browser-review.md](docs/admin/browser-review.md); CI, release-image and Validation contracts are owned by [release contract](docs/operations/release.md).
 
+For the maintenance branch, run `& 'P:\moeller-lars\scripts\local-preview-hotfix.ps1'`. It synchronizes `hotfix/v0.4.2` and serves [Hotfix Preview](http://127.0.0.1:8002) with its own PostgreSQL and media volumes. Dev remains on [port 8001](http://127.0.0.1:8001) with its existing data. The first Hotfix startup is empty; if you need an Admin account there, use `docker exec -it moeller-lars-local-hotfix-web php artisan admin:provision` after the launcher reports healthy. Do not reset the Dev database or copy it into Hotfix to switch previews.
+
 ## Site structure
 
 The editable public site is modeled as typed site nodes:
