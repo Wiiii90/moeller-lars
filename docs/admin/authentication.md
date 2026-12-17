@@ -178,3 +178,9 @@ Do not use a real password-reset email test as an excuse to place credentials or
 Durable application tests should protect the security contract rather than Filament markup. Current coverage includes private `/admin` access, rejection of authenticated non-admin users, access for administrators without MFA, the user-menu Account surface instead of a standalone profile route, the app-authentication/recovery contract, shared password-policy behavior, the browser password generator, prohibition of reactive auth-field synchronization and admin-only reset mail behavior.
 
 The canonical release verification remains defined in [RELEASE.md](../operations/release.md). Mail-server/runtime verification belongs to the platform/deployment layer, not to unit tests in this repository.
+
+## Admin onboarding and membership
+
+Fresh installations provision the first owner using `php artisan admin:provision`; no reusable password is seeded. The Users workspace is available to owners and group members with Manage Users permission. Existing ungrouped administrators retain owner access. Owners control permission groups; delegated managers may invite or manage ordinary administrators, but cannot grant management permission or change owner access. Existing editorial capabilities remain unchanged.
+
+Add User sends an invitation instead of assigning a password. Pending invitations expire after 48 hours and can be revoked or reissued. Invitation codes travel in mail-link fragments and are submitted only in the acceptance form body. Only token hashes are persisted. The configured application origin and a non-logging mail transport are required. A mail submission is not proof of inbox delivery. Administrator access changes retain user and audit history. Public registrations and profiles remain disabled.

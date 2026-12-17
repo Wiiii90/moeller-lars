@@ -12,6 +12,7 @@ use App\Filament\Pages\Analytics;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\General;
 use App\Filament\Pages\SitePages;
+use App\Filament\Pages\Users;
 use App\Filament\Resources\MediaAssets\MediaAssetResource;
 use App\Filament\Support\AccountMenuAction;
 use App\Filament\Support\AdminIcon;
@@ -200,6 +201,7 @@ class AdminPanelProvider extends PanelProvider
                 ...array_map(static fn (NavigationItem $item): NavigationItem => $item->label(__('Dashboard')), Dashboard::getNavigationItems()),
                 $generalItem,
                 $pagesItem,
+                ...(Users::canAccess() ? Users::getNavigationItems() : []),
                 $storageItem,
                 $activityItem,
                 $analyticsItem,

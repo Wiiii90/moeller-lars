@@ -39,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash([
+            'invitation',
             'current_password',
             'password',
             'password_confirmation',

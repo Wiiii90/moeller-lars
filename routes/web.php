@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminInvitationController;
 use App\Http\Controllers\AdminMediaController;
 use App\Http\Controllers\AdminResumableMediaUploadController;
 use App\Http\Controllers\PublicAnalyticsPreferenceController;
@@ -17,6 +18,10 @@ use App\Http\Middleware\EnforcePublicSiteGate;
 use App\Http\Middleware\ProtectArtistPreview;
 use Illuminate\Support\Facades\Route;
 use Livewire\Mechanisms\FrontendAssets\FrontendAssets;
+
+Route::get('/admin/invitations/accept', [AdminInvitationController::class, 'show'])->name('admin.invitation.show');
+Route::post('/admin/invitations/accept', [AdminInvitationController::class, 'accept'])
+    ->middleware('throttle:10,1')->name('admin.invitation.accept');
 
 Route::get('/', [PublicHomeController::class, 'show'])->name('home');
 Route::get('/legal', PublicLegalController::class)->name('legal');

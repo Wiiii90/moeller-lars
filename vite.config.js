@@ -9,6 +9,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/admin-viz.js',
                 'resources/js/admin-password-tools.js',
+                'resources/js/admin-invitation.js',
                 'resources/js/artist-rich-image.js',
                 'resources/js/artist-rich-spacing.js',
                 'resources/js/artist-rich-video.js',

@@ -23,7 +23,7 @@ final class SecurityHeaders
     {
         $pulsePath = trim((string) config('pulse.path', 'pulse'), '/');
         $isAdminRequest = $request->is('admin', 'admin/*');
-        $isAuthenticationRequest = $request->is('admin/login', 'admin/password-reset/*');
+        $isAuthenticationRequest = $request->is('admin/login', 'admin/password-reset/*', 'admin/invitations/accept');
         $isPulseRequest = $pulsePath !== '' && $request->is($pulsePath, $pulsePath.'/*');
         $isPublicRequest = $isAdminRequest === false && $isPulseRequest === false;
         $isArtistPreviewRequest = $request->is('preview', 'preview/*');

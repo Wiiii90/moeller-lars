@@ -88,6 +88,14 @@ final class AdminActionCatalog
         'publication.version_restored' => ['label' => 'Restored version to working state', 'area' => 'Publication', 'family' => 'publish'],
         'publication.commit_revert_staged' => ['label' => 'Staged commit revert', 'area' => 'Publication', 'family' => 'publish'],
         'storage.reclaimed' => ['label' => 'Freed recovery storage', 'area' => 'Storage', 'family' => 'lifecycle'],
+        'admin_invitation.created' => ['label' => 'Created invitation', 'area' => 'Users', 'family' => 'create'],
+        'admin_invitation.reissued' => ['label' => 'Reissued invitation', 'area' => 'Users', 'family' => 'settings'],
+        'admin_invitation.revoked' => ['label' => 'Revoked invitation', 'area' => 'Users', 'family' => 'lifecycle'],
+        'admin_invitation.accepted' => ['label' => 'Accepted invitation', 'area' => 'Users', 'family' => 'create'],
+        'admin_permission_group.created' => ['label' => 'Created permission group', 'area' => 'Users', 'family' => 'create'],
+        'admin_permission_group.updated' => ['label' => 'Edited permission group', 'area' => 'Users', 'family' => 'settings'],
+        'admin_permission_group.deleted' => ['label' => 'Deleted permission group', 'area' => 'Users', 'family' => 'lifecycle'],
+        'user.admin_membership_updated' => ['label' => 'Changed Admin access', 'area' => 'Users', 'family' => 'settings'],
         'admin.undo_applied' => ['label' => 'Restored previous values', 'area' => 'Activity', 'family' => 'edit'],
     ];
 

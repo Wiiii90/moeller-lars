@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Domain\Accounts\AuthenticationMail;
 use App\Models\User;
 use App\Notifications\AdminPasswordResetNotification;
 use App\Support\AccountEmail;
@@ -37,10 +38,7 @@ final class SendAdminPasswordReset implements ShouldBeEncrypted, ShouldQueue
             // The default development log mailer and the configured failover
             // fallback would persist the reset URL as plaintext. Only allow
             // non-logging transports for authentication mail.
-            $mailer = (string) config('mail.default');
-            $transport = config('mail.mailers.'.$mailer.'.transport');
-
-            if (! in_array($transport, ['smtp', 'sendmail', 'ses', 'postmark', 'resend', 'roundrobin', 'array'], true)) {
+            if (! AuthenticationMail::hasSafeTransport()) {
                 Log::warning('Administration password reset requires a non-logging mail transport.');
 
                 return;
