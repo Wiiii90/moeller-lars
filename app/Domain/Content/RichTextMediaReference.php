@@ -2,6 +2,10 @@
 
 namespace App\Domain\Content;
 
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
+
 final class RichTextMediaReference
 {
     /** Capture authored ALT text and numeric asset ID from stored Markdown. */
@@ -9,6 +13,11 @@ final class RichTextMediaReference
 
     // New visual rich content stores the canonical MediaAsset id in data-id.
     private const HTML_IMAGE_PATTERN = '/<img\\b(?=[^>]*\\bdata-id\\s*=\\s*[\"\\\'](\\d+)[\"\\\'])[^>]*>/i';
+
+    public const VIDEO_NODE_PATTERN = '~<div\b(?P<attributes>(?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>\s*</div>~i';
+    // Accept only the renderer's actual attribute list, never a lookalike
+    // inside a quoted attribute. Reference discovery also gates delivery.
+    private const VIDEO_ID_ATTRIBUTE = '~\A\s+data-artist-video-id\s*=\s*(["\'])([1-9][0-9]*)\1(?:\s+contenteditable\s*=\s*(["\'])false\3)?\s*\z~i';
 
     private const URL_PATTERN = '/\Amedia:(\d+)\z/';
 
@@ -66,8 +75,64 @@ final class RichTextMediaReference
         return $references;
     }
 
+    public static function videoId(mixed $value): ?int
+    {
+        if (! is_string($value) || preg_match('/\A[1-9][0-9]{0,15}\z/D', $value) !== 1) {
+            return null;
+        }
+        $id = (int) $value;
+
+        return $id <= 9007199254740991 ? $id : null;
+    }
+
+    public static function videoIdFromAttributes(string $attributes): ?int
+    {
+        return preg_match(self::VIDEO_ID_ATTRIBUTE, $attributes, $match) === 1
+            ? self::videoId($match[2])
+            : null;
+    }
+
+    /** @return list<int> */
+    public static function videoIds(string $source): array
+    {
+        if (! str_contains(strtolower($source), 'data-artist-video-id')) {
+            return [];
+        }
+
+        // This read is part of the public delivery authorization path.
+        // Parse real HTML elements, not strings in attributes/comments.
+        $document = new DOMDocument;
+        if (! $document->loadHTML('<!doctype html><meta charset="UTF-8">'.$source, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            return [];
+        }
+
+        $ids = [];
+        $nodes = (new DOMXPath($document))->query('//div[@data-artist-video-id and not(ancestor::template or ancestor::script or ancestor::style or ancestor::textarea)]');
+        foreach ($nodes ?: [] as $node) {
+            if (! $node instanceof DOMElement || trim($node->textContent) !== '' || $node->childElementCount !== 0) {
+                continue;
+            }
+
+            $id = self::videoId($node->getAttribute('data-artist-video-id'));
+            if ($id === null || $node->attributes->length !== ($node->hasAttribute('contenteditable') ? 2 : 1)
+                || ($node->hasAttribute('contenteditable') && $node->getAttribute('contenteditable') !== 'false')) {
+                continue;
+            }
+
+            $ids[] = $id;
+        }
+
+        return $ids;
+    }
+
     /** @return list<int> */
     public static function ids(string $source): array
+    {
+        return array_values(array_unique([...self::imageIds($source), ...self::videoIds($source)]));
+    }
+
+    /** @return list<int> */
+    public static function imageIds(string $source): array
     {
         preg_match_all(self::MARKDOWN_PATTERN, $source, $markdownMatches);
         preg_match_all(self::HTML_IMAGE_PATTERN, $source, $visualMatches);
@@ -98,6 +163,12 @@ final class RichTextMediaReference
         if (! is_string($clean)) {
             return $source;
         }
+
+        $clean = preg_replace_callback(
+            self::VIDEO_NODE_PATTERN,
+            static fn (array $match): string => self::videoIdFromAttributes($match['attributes']) === $mediaAssetId ? '' : $match[0],
+            $clean,
+        ) ?? $clean;
 
         $clean = preg_replace('/(?:\R[ \t]*){3,}/', "\n\n", $clean);
 

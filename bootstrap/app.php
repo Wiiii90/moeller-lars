@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Analytics\BrowserVisitorExclusion;
+use App\Domain\Analytics\BrowserInteractionConsent;
 use App\Http\Middleware\AttachPublicationState;
 use App\Http\Middleware\RecordOperationalMetrics;
 use App\Http\Middleware\SecurityHeaders;
@@ -18,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        // The ingress matcher must receive the literal, non-identifying exclusion marker.
+        $middleware->encryptCookies(except: [BrowserVisitorExclusion::COOKIE_NAME, BrowserInteractionConsent::COOKIE_NAME]);
+        $middleware->redirectGuestsTo(fn (): string => route('filament.admin.auth.login'));
         $middleware->append(RecordOperationalMetrics::class);
 
         // Keep session persistence outside REPEATABLE READ, but resolve public
@@ -37,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'current_password',
             'password',
             'password_confirmation',
+            'currentPassword',
+            'passwordConfirmation',
         ]);
 
         $exceptions->shouldRenderJsonWhen(

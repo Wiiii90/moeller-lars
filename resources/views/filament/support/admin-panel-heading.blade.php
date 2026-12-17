@@ -1,4 +1,6 @@
 <div class="admin-option-panel__settings-header">
     <span class="admin-option-panel__heading">{{ __($title) }}</span>
-    @include('filament.support.admin-panel-disclosure')
+    @if ($disclosure ?? true)
+        @include('filament.support.admin-panel-disclosure')
+    @endif
 </div>

@@ -131,6 +131,64 @@ test('Gallery viewer decodes public originals and supports bounded zoom, pan, na
     await verifyErrors();
 });
 
+test('Gallery viewer holds the same fitted preview while the original is pending', async ({ page }) => {
+    const gallery = galleryFixture();
+    const [first, second] = gallery.artworks;
+    const verifyErrors = await observePublicErrors(page);
+    let releaseFirst;
+    const pending = new Promise(resolve => { releaseFirst = resolve; });
+    await page.route(url => url.pathname === first.original.url, async route => {
+        await pending;
+        await route.continue();
+    });
+    try {
+        await page.goto(gallery.url);
+        const trigger = page.locator('#content [data-artwork-viewer-trigger]').first();
+        const thumbnail = trigger.locator('[data-viewer-preview]');
+        const previewUrl = await thumbnail.evaluate(async image => {
+            await image.decode();
+            return image.currentSrc;
+        });
+        await trigger.click();
+        const dialog = page.getByRole('dialog');
+        const image = dialog.locator('[data-viewer-image]');
+        await expect(dialog).toHaveAccessibleName(first.title);
+        await expect(image).toBeVisible();
+        await expect(image).toHaveAttribute('src', previewUrl);
+        await expect(dialog.locator('[data-viewer-loading]')).toBeHidden();
+        const before = await image.boundingBox();
+        releaseFirst();
+        await decodedArtwork(dialog, first);
+        const after = await image.boundingBox();
+        for (const axis of ['x', 'y', 'width', 'height']) {
+            expect(after[axis]).toBeCloseTo(before[axis], 0);
+        }
+
+        // An unavailable original must not erase the selected work's thumbnail.
+        await page.route(url => url.pathname === second.original.url, route => route.abort());
+        const secondThumbnail = page.locator('#content [data-viewer-preview]').nth(1);
+        const secondPreviewUrl = await secondThumbnail.evaluate(async element => {
+            await element.decode();
+            return element.currentSrc;
+        });
+        const failure = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === second.original.url);
+        await expect(dialog.getByRole('button', { name: 'Next media' })).toBeEnabled();
+        await page.keyboard.press('ArrowRight');
+        await failure;
+        await expect(dialog).toHaveAccessibleName(second.title);
+        await expect(image).toBeVisible();
+        await expect(image).toHaveAttribute('src', secondPreviewUrl);
+        await expect(dialog.locator('[data-viewer-loading]')).toBeHidden();
+        await expect(dialog.locator('[data-viewer-missing]')).toBeHidden();
+        await expect(dialog.getByRole('button', { name: 'Zoom in' })).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+        await verifyErrors();
+    } finally {
+        releaseFirst();
+    }
+});
+
 test('Artwork detail sequence wraps when enabled and hides arrows when navigation is off', async ({ page }) => {
     const gallery = galleryFixture();
     const [first, second] = gallery.artworks;

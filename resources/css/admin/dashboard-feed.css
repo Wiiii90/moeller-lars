@@ -1,7 +1,6 @@
 /* Dashboard feed composition only. Shared table/dialog primitives own chrome. */
 
 .admin-dashboard .admin-data-row { cursor: default; }
-.admin-dashboard__feed-table { overflow-x: hidden; }
 .admin-dashboard__feed-table {
     --admin-dashboard-feed-actions-width: 18.5rem;
     --admin-row-actions-width: var(--admin-dashboard-feed-actions-width);
@@ -45,11 +44,17 @@
     white-space: nowrap;
 }
 
-/* Expanded notifications use the same table columns and ordinary row actions. */
+:root {
+    --admin-group-chevron-size: .85rem;
+    --admin-group-chevron-gap: .4rem;
+}
+
+/* Dashboard, Activity, and Constants share one text baseline on group rows.
+ * The chevron remains visually centered without shifting either text run. */
 .admin-dashboard__group-toggle {
     display: flex;
-    align-items: center;
-    gap: .4rem;
+    align-items: baseline;
+    gap: var(--admin-group-chevron-gap);
     width: 100%;
     min-width: 0;
     padding: 0;
@@ -66,9 +71,10 @@
 }
 .admin-dashboard__group-toggle .admin-dashboard__feed-title { flex: 1 1 auto; }
 .admin-dashboard__group-chevron {
-    width: .85rem;
-    height: .85rem;
+    width: var(--admin-group-chevron-size);
+    height: var(--admin-group-chevron-size);
     flex: 0 0 auto;
+    align-self: center;
     color: var(--admin-muted);
     transition: transform 140ms ease;
 }
@@ -120,6 +126,22 @@
 
 .admin-dashboard__pin-action.is-active { color: color-mix(in srgb, #9a6800 82%, var(--admin-text)); }
 
+.admin-dashboard__feed-table col.admin-dashboard__col-ordering {
+    width: var(--admin-table-half-unit);
+}
+
+.admin-dashboard__ordering {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1.75rem;
+    min-width: 0;
+    align-items: center;
+    justify-items: center;
+}
+
+.admin-dashboard__ordering > .admin-position {
+    justify-self: start;
+}
+
 /* Wide keeps the six-cell ruler while sizing support data to real content.
  * Type owns three quarter-cells, Title seven and Actions + Selection the final
  * six; the smaller Date/Time/Sender rails keep whole values readable. */
@@ -154,8 +176,7 @@
  * content rails first; only Burger switches the stable four-action rail to
  * icons. This uses available desktop width instead of collapsing prematurely. */
 @container admin-table (max-width: 72rem) {
-    .admin-dashboard__feed-table .admin-dashboard__col-position { width: 3rem !important; }
-    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 2rem !important; }
+    .admin-dashboard__feed-table .admin-dashboard__col-ordering { width: 5rem !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-type { width: 7rem !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-date { width: 6rem !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-time { width: 4.5rem !important; }
@@ -194,7 +215,6 @@
         display: none !important;
     }
 
-    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 1.75rem !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-title { width: auto !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-actions { width: var(--admin-dashboard-feed-actions-width) !important; }
 
@@ -238,8 +258,6 @@
         display: none !important;
     }
 
-    .admin-dashboard__feed-table .admin-dashboard__col-position { width: 3rem !important; }
-    .admin-dashboard__feed-table .admin-dashboard__col-drag { width: 1.75rem !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-title { width: auto !important; }
     .admin-dashboard__feed-table col.admin-dashboard__col-actions { width: var(--admin-dashboard-feed-actions-width) !important; }
 
@@ -417,3 +435,45 @@
     white-space: pre-wrap;
 }
 .admin-dashboard__change-rest { margin: .4rem 0 0; color: var(--admin-muted); }
+
+.admin-dashboard__ordering-heading-short {
+    display: none;
+}
+
+/* Position and the actual pin-sort handle share one semantic column.
+ * At phone widths use its vertical axis, not another fixed column. */
+@container admin-table (max-width: 30rem) {
+    .admin-dashboard__feed-table col.admin-dashboard__col-ordering { width: 2.75rem !important; }
+    .admin-dashboard__feed-table :is(.admin-table__ordering-heading, .admin-table__position) {
+        padding-inline-end: 0;
+    }
+    .admin-dashboard__ordering-heading-full { display: none; }
+    .admin-dashboard__ordering-heading-short { display: inline; }
+
+    .admin-dashboard__ordering {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+    }
+
+    .admin-dashboard__ordering > .admin-position {
+        justify-self: center;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__group-toggle {
+        display: grid;
+        grid-template-columns: var(--admin-group-chevron-size) minmax(0, 1fr);
+        column-gap: .25rem;
+        row-gap: .1rem;
+    }
+
+    .admin-dashboard__feed-table .admin-dashboard__group-count {
+        grid-column: 2;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .admin-dashboard__feed-row--group-member .admin-dashboard__feed-title {
+        padding-inline-start: .35rem;
+    }
+}

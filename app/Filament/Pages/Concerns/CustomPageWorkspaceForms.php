@@ -3,10 +3,9 @@
 namespace App\Filament\Pages\Concerns;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\LayoutColumnWidths;
-use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\SitePageHeading;
-use App\Domain\Content\SocialLinks;
 use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminRichText;
@@ -14,12 +13,10 @@ use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Filament\Support\MediaAssetSelect;
 use App\Models\CustomPageSetting;
-use App\Models\PublicContentSetting;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
@@ -161,26 +158,46 @@ trait CustomPageWorkspaceForms
     /** @return list<mixed> */
     private function componentEditorSchema(?Closure $onTypeChange = null, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false, bool $selected = false): array
     {
+        $creating = ! $selected && $onTypeChange === null;
         $typeField = Select::make('type')
             ->label('Component')
-            ->options(array_map('__', self::COMPONENT_LABELS))
+            ->options(function (Get $get) use ($creating): array {
+                $options = array_map('__', self::COMPONENT_LABELS);
+                if ($creating) {
+                    $result = [];
+                    $referenceTypes = app(CustomPageComponentPageService::class)->referenceTypes();
+                    foreach ($options as $type => $label) {
+                        $result[$type] = $label;
+                        if (in_array($type, $referenceTypes, true)) {
+                            $result['reference:'.$type] = $label.'*';
+                        }
+                    }
+
+                    return $result;
+                }
+                if (filled($get('reference_page_id')) && isset($options[$get('type')])) {
+                    $options[$get('type')] .= '*';
+                }
+
+                return $options;
+            })
             ->required()
             ->disabled($selected)
             ->dehydrated(! $selected)
             ->live()
             ->afterStateUpdated(
-                $onTypeChange ?? fn (Select $component) => $component
-                    ->getContainer()
-                    ->getComponent('dynamicComponentFields')
-                    ->getChildSchema()
-                    ->fill()
+                $onTypeChange ?? function (Select $component, Set $set): void {
+                    $set('reference_page_id', null);
+                    $set('copy_from_page_id', null);
+                    $component->getContainer()->getComponent('dynamicComponentFields')->getChildSchema()->fill();
+                }
             );
 
         // Name is the single editorial and public heading identity.
         // Publication is controlled by the existing row/modal Action.
         $nameField = AdminControl::text('name', 'Name')
             ->maxLength(160)
-            ->placeholder(fn (Get $get): string => self::COMPONENT_LABELS[(string) ($get('type') ?? '')] ?? 'Component');
+            ->placeholder(fn (Get $get): string => self::COMPONENT_LABELS[str_replace('reference:', '', (string) ($get('type') ?? ''))] ?? 'Component');
         if ($stage) {
             $nameField->live(debounce: 300);
         }
@@ -188,7 +205,7 @@ trait CustomPageWorkspaceForms
         $dynamicFields = Grid::make()
             ->columns(['default' => 1, 'sm' => 2])
             ->schema(fn (Get $get): array => [
-                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange, $stage, $selected || $onTypeChange !== null),
+                ...$this->componentTypeFields((string) $get('type'), $onImageChange, $onContactChange, $stage, ! $creating, filled($get('reference_page_id'))),
             ])
             ->key('dynamicComponentFields')
             ->columnSpanFull();
@@ -198,8 +215,6 @@ trait CustomPageWorkspaceForms
                 ->columns(['default' => 1, 'sm' => 2])
                 ->schema(fn (Get $get): array => [
                     $nameField,
-                    $typeField,
-                    ...($get('type') === 'empty_space' ? [$dynamicFields] : []),
                     Select::make('layout_area_id')
                         ->label('Placement')
                         ->options(fn (): array => $this->componentPlacementOptions())
@@ -209,6 +224,7 @@ trait CustomPageWorkspaceForms
                         ->visible(fn (Get $get): bool => $get('type') !== 'layout')
                         ->live(condition: $stage)
                         ->nullable(),
+                    $typeField,
                     Select::make('layout_divider_before')
                         ->label('Separator above')
                         ->options(['none' => 'None', ...self::DIVIDER_LABELS])
@@ -224,14 +240,25 @@ trait CustomPageWorkspaceForms
                                 $set('rows', 1);
                             }
                         }),
-                    ...($get('type') !== 'empty_space' ? [$dynamicFields] : []),
+                    $dynamicFields,
                 ]),
         ];
     }
 
     /** @return list<mixed> */
-    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false, bool $editHeading = false): array
+    private function componentTypeFields(string $type, ?Closure $onImageChange = null, ?Closure $onContactChange = null, bool $stage = false, bool $editHeading = false, bool $existingReference = false): array
     {
+        $reference = str_starts_with($type, 'reference:') || $existingReference;
+        $type = str_replace('reference:', '', $type);
+        if ($reference && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+            return [
+                AdminControl::select('reference_page_id', 'Page')
+                    ->options(fn (): array => app(CustomPageComponentPageService::class)->sourceOptions($type))
+                    ->placeholder('Choose Page')->required()->live(condition: $stage)->columnSpanFull(),
+                ...($editHeading ? [$this->componentHeadingPanel()] : []),
+            ];
+        }
+
         return match ($type) {
             'image', 'video' => [
                 $this->mediaSelectField($onImageChange, $type, $stage),
@@ -252,6 +279,7 @@ trait CustomPageWorkspaceForms
                     ->required(),
                 ...($type === 'video' ? [
                     Toggle::make('video_controls_enabled')->label('Show video playback controls')->default(true),
+                    \App\Filament\Support\VideoPlaybackFields::overrides(),
                 ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
@@ -292,9 +320,14 @@ trait CustomPageWorkspaceForms
                     ->columnSpanFull(),
             ],
             'gallery', 'hero_artworks', 'exhibitions', 'blog' => [
-                // The complete template owns a real child Page. Its full
-                // Gallery/Hero/Journal editor is reached through the sidebar
-                // or the Name link, not a table-local module editor.
+                // The copy choice is a creation instruction, not a saved
+                // component setting or a permanent connection to the source.
+                ...(! $editHeading ? [
+                    AdminControl::select('copy_from_page_id', 'Copy from Existing Page')
+                        ->options(fn (): array => app(CustomPageComponentPageService::class)->sourceOptions($type))
+                        ->visible(fn (): bool => app(CustomPageComponentPageService::class)->sourceOptions($type) !== [])
+                        ->placeholder('None')->selectablePlaceholder(true)->nullable()->columnSpanFull(),
+                ] : []),
                 ...($editHeading ? [$this->componentHeadingPanel()] : []),
             ],
             'text' => [
@@ -312,45 +345,16 @@ trait CustomPageWorkspaceForms
                     ),
                     collapsible: true,
                     bodyColumns: ['default' => 1],
-                    dense: $stage,
                     defaultEnabled: true,
                 ),
             ],
             'contact' => [
                 ...($editHeading ? [$this->componentHeadingPanel($onContactChange)] : []),
                 $this->contactEditorField(
-                    Toggle::make('contact_email_enabled')->label('Public Email')->default(true)->live(),
-                    'contact_email_enabled', $onContactChange,
-                ),
-                $this->contactEditorField(
-                    Toggle::make('contact_social_enabled')->label('Social Media Links')->default(true)->live(),
-                    'contact_social_enabled', $onContactChange,
-                ),
-                // Every profile reuses the same Toggle control as the rest
-                // of Contact. The old native multi-select rendered chips and
-                // obscured which configured platforms were actually enabled.
-                Grid::make()
-                    ->columns(['md' => 2])
-                    ->schema(collect($this->availableSocialPlatforms)
-                        ->map(fn (string $label, string $platform): Toggle => $this->contactEditorField(
-                            Toggle::make('contact_social_selected.'.$platform)
-                                ->label($label)->default(true),
-                            'contact_social_selected.'.$platform, $onContactChange,
-                        )
-                        )->values()->all())
-                    ->visible(fn (Get $get): bool => (bool) $get('contact_social_enabled'))
-                    ->columnSpanFull(),
-                $this->contactEditorField(
                     Toggle::make('contact_form_enabled')->label('Contact Form')
                         ->default(true)->live(),
                     'contact_form_enabled', $onContactChange,
                 ),
-            ],
-            'legal_disclaimer' => [
-                TextEntry::make('legal_disclaimer_note')
-                    ->label('Legal Disclaimer from General')
-                    ->state(fn (): string => PublicLegalContent::editorSummary(PublicContentSetting::general()))
-                    ->columnSpanFull(),
             ],
             default => [],
         };
@@ -386,7 +390,6 @@ trait CustomPageWorkspaceForms
             $onContactChange === null ? null : fn (mixed $state) => $onContactChange('heading_enabled', (bool) $state),
             collapsible: true,
             bodyColumns: ['default' => 1],
-            dense: true,
         );
     }
 
@@ -548,17 +551,8 @@ trait CustomPageWorkspaceForms
         }
         if (($block['type'] ?? null) === 'contact') {
             $children = collect((new CustomPageSetting)->contactChildren($block))->keyBy('type');
-            $email = $children->get('public_email');
-            $social = $children->get('social_links');
             $form = $children->get('contact_form');
-            $data['contact_email_enabled'] = is_array($email) && CustomPageSetting::contactChildPublished($email);
-            $data['contact_social_enabled'] = is_array($social) && CustomPageSetting::contactChildPublished($social);
             $data['contact_form_enabled'] = is_array($form) && CustomPageSetting::contactChildPublished($form);
-            $data['contact_social_platforms'] = is_array($social) ? ($social['social_platforms'] ?? []) : [];
-            $data['contact_social_selected'] = collect($this->availableSocialPlatforms)
-                ->mapWithKeys(fn (string $label, string $platform): array => [
-                    $platform => in_array($platform, $data['contact_social_platforms'], true),
-                ])->all();
         }
 
         return $data;
@@ -567,7 +561,10 @@ trait CustomPageWorkspaceForms
     /** @return array<string,mixed> */
     private function componentPayload(array $data, ?array $existing = null): array
     {
-        $type = $data['type'] ?? null;
+        $choice = $data['type'] ?? null;
+        $reference = (is_string($choice) && str_starts_with($choice, 'reference:'))
+            || ($existing !== null && CustomPageComponentPageService::isReference($existing));
+        $type = is_string($choice) ? str_replace('reference:', '', $choice) : null;
         if (! is_string($type) || ! array_key_exists($type, self::COMPONENT_LABELS)) {
             throw ValidationException::withMessages(['type' => 'Choose a supported component type.']);
         }
@@ -583,7 +580,10 @@ trait CustomPageWorkspaceForms
                 'media_asset_id' => is_numeric($data['media_asset_id'] ?? null) ? (int) $data['media_asset_id'] : null,
                 'image_decorative' => (bool) ($data['image_decorative'] ?? ($existing['image_decorative'] ?? false)),
                 ...$this->imageAlignmentPayload($data, $existing),
-                ...($type === 'video' ? $this->videoControlsPayload($data, $existing) : []),
+                ...($type === 'video' ? [
+                    ...$this->videoControlsPayload($data, $existing),
+                    ...array_filter(\App\Domain\Content\VideoPlaybackPolicy::input([...($existing ?? []), ...$data], nullable: true), static fn ($value) => $value !== null),
+                ] : []),
                 ...$this->imageScalePayload($data, $existing),
             ],
             'layout' => CustomPageSetting::layoutBlock(
@@ -622,10 +622,18 @@ trait CustomPageWorkspaceForms
                 ]),
             ],
             'contact' => $this->contactComponentPayload($data, $published, $existing),
-            'legal_disclaimer' => ['type' => 'legal_disclaimer', 'published' => $published],
         };
 
-        if (! in_array($type, ['layout', 'legal_disclaimer', 'empty_space'], true)) {
+        if ($reference && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+            $id = filter_var($data['reference_page_id'] ?? ($existing['reference_page_id'] ?? null), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false) {
+                throw ValidationException::withMessages(['reference_page_id' => 'Choose an existing Page.']);
+            }
+            unset($payload['page_id']);
+            $payload['reference_page_id'] = $id;
+        }
+
+        if (! in_array($type, ['layout', 'empty_space'], true)) {
             $headingOverride = $this->componentHeadingOverride($data, $existing);
             if ($headingOverride !== null) {
                 $payload['heading_enabled'] = $headingOverride;
@@ -717,17 +725,6 @@ trait CustomPageWorkspaceForms
      */
     private function contactComponentPayload(array $data, bool $published, ?array $existing): array
     {
-        // A disabled toggle may hide its dependent fields. Preserve authored
-        // options until they are explicitly edited, not when they are hidden.
-        $children = $existing !== null ? (new CustomPageSetting)->contactChildren($existing) : [];
-        $social = collect($children)->firstWhere('type', 'social_links');
-        $previousPlatforms = is_array($social) ? ($social['social_platforms'] ?? []) : [];
-        $selection = $data['contact_social_selected'] ?? null;
-        $platforms = is_array($selection)
-            ? array_keys(array_filter($selection, static fn (mixed $selected): bool => $selected === true))
-            : ($data['contact_social_platforms'] ?? ($existing !== null
-                ? $previousPlatforms : array_keys($this->availableSocialPlatforms)));
-
         return [
             'type' => 'contact',
             'published' => $published,
@@ -737,45 +734,14 @@ trait CustomPageWorkspaceForms
             ...((trim((string) ($data['name'] ?? ($existing['name'] ?? ''))) !== '')
                 ? ['name' => trim((string) ($data['name'] ?? ($existing['name'] ?? '')))] : []),
             'children' => [
-                ['type' => 'public_email', 'published' => (bool) ($data['contact_email_enabled'] ?? true)],
-                [
-                    'type' => 'social_links',
-                    'published' => (bool) ($data['contact_social_enabled'] ?? true),
-                    'social_platforms' => $this->validatedSocialPlatforms($platforms),
-                ],
                 [
                     'type' => 'contact_form',
-                    'published' => (bool) ($data['contact_form_enabled'] ?? true),
+                    'published' => (bool) ($data['contact_form_enabled'] ?? ($existing === null || array_any(
+                        $this->settings()->contactChildren($existing), CustomPageSetting::contactChildPublished(...),
+                    ))),
                 ],
             ],
         ];
-    }
-
-    /**
-     * Validate against currently configured General profiles, not the
-     * editor's potentially stale list of available platforms.
-     *
-     * @return list<string>
-     */
-    private function validatedSocialPlatforms(mixed $platforms): array
-    {
-        if (! is_array($platforms)) {
-            return [];
-        }
-
-        $configured = array_column(
-            SocialLinks::configured(PublicContentSetting::general()->getAttribute('social_links')),
-            'platform',
-        );
-        $selected = [];
-        foreach ($platforms as $platform) {
-            if (! is_string($platform) || ! in_array($platform, $configured, true)) {
-                throw ValidationException::withMessages(['social_platforms' => 'Choose only social links still configured in General.']);
-            }
-            $selected[] = $platform;
-        }
-
-        return array_values(array_unique($selected));
     }
 
     /** The visual canvas projects the same layout document as the Public renderer. */

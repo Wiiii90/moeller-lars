@@ -1,26 +1,111 @@
-/* Tiptap defaults to 1.5 on paragraphs and headings. A page's own
-   typography must not replace an unmarked Rich Text line-spacing value. */
+/* Shared editorial typography. At equal usable content widths the editor
+ * and public text use the same body metrics and paragraph geometry. */
+.admin-rich-text--visual .tiptap,
+.rich-text {
+    font-family: var(--public-typeface, "Helvetica Neue", Helvetica, Arial, sans-serif);
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+}
+
+.admin-rich-text--visual .tiptap {
+    width: 100%;
+    max-inline-size: var(--admin-rich-text-reading-width, 100%);
+    margin-inline: auto;
+}
+
+.admin-rich-text--visual .tiptap p,
+.rich-text p {
+    margin: .35rem 0;
+}
+
+.admin-rich-text--visual .tiptap p:first-child,
+.rich-text p:first-child { margin-top: 0; }
+
+.admin-rich-text--visual .tiptap p:last-child,
+.rich-text p:last-child { margin-bottom: 0; }
+
+.admin-rich-text--visual .tiptap :is(ul, ol),
+.rich-text :is(ul, ol) {
+    margin: .45rem 0;
+    padding-inline-start: 1.25rem;
+}
+
+.admin-rich-text--visual .tiptap ul, .rich-text ul { list-style-type: disc; }
+.admin-rich-text--visual .tiptap ol, .rich-text ol { list-style-type: decimal; }
+
+.admin-rich-text--visual .tiptap :is(h1, h2, h3, h4, h5, h6),
+.rich-text :is(h1, h2, h3, h4, h5, h6) {
+    margin: .9rem 0 .35rem;
+    color: inherit;
+    font-weight: 600;
+}
+
+.admin-rich-text--visual .tiptap :is(h1, h2),
+.rich-text :is(h1, h2) { font-size: 1.05rem; }
+.admin-rich-text--visual .tiptap :is(h3, h4),
+.rich-text :is(h3, h4) { font-size: .95rem; }
+.admin-rich-text--visual .tiptap :is(h5, h6),
+.rich-text :is(h5, h6) { font-size: .85rem; }
+
+.admin-rich-text--visual .tiptap blockquote,
+.rich-text blockquote {
+    margin: .65rem 0;
+    padding-inline-start: .85rem;
+    border-inline-start: 2px solid var(--public-divider, var(--admin-line-strong, currentColor));
+}
+
+/* Unmarked persisted HTML still means 1.5. Newly created editor blocks
+   explicitly render their 1.15 schema default as a data attribute. */
 .admin-rich-text--visual .tiptap :is(p, h1, h2, h3, h4, h5, h6),
 .rich-text :is(p, h1, h2, h3, h4, h5, h6) {
-    line-height: 1.5;
+    --rich-text-leading: 1.5;
+    line-height: var(--rich-text-leading);
+    /* An authored empty paragraph is a real line, not a collapsed margin. */
+    min-block-size: 1lh;
+}
+
+/* The same authored spaces and explicit breaks remain visible in both
+ * representations; the content width still governs natural line wrapping. */
+.admin-rich-text--visual .tiptap :is(p, h1, h2, h3, h4, h5, h6, li, th, td),
+.rich-text :is(p, h1, h2, h3, h4, h5, h6, li, th, td) {
+    white-space: pre-wrap;
 }
 
 .admin-rich-text--visual .tiptap [data-artist-line-spacing="1.0"],
 .rich-text [data-artist-line-spacing="1.0"] {
-    line-height: 1;
+    --rich-text-leading: 1;
+    line-height: var(--rich-text-leading);
 }
 
 .admin-rich-text--visual .tiptap [data-artist-line-spacing="1.15"],
 .rich-text [data-artist-line-spacing="1.15"] {
-    line-height: 1.15;
+    --rich-text-leading: 1.15;
+    line-height: var(--rich-text-leading);
 }
 
 .admin-rich-text--visual .tiptap [data-artist-line-spacing="1.5"],
 .rich-text [data-artist-line-spacing="1.5"] {
-    line-height: 1.5;
+    --rich-text-leading: 1.5;
+    line-height: var(--rich-text-leading);
 }
 
 .admin-rich-text--visual .tiptap [data-artist-line-spacing="2.0"],
 .rich-text [data-artist-line-spacing="2.0"] {
-    line-height: 2;
+    --rich-text-leading: 2;
+    line-height: var(--rich-text-leading);
+}
+
+.admin-rich-text--visual .tiptap [data-artist-line-spacing="3.0"],
+.rich-text [data-artist-line-spacing="3.0"] {
+    --rich-text-leading: 3;
+    line-height: var(--rich-text-leading);
+}
+
+/* The final authored hard break must leave an actual visible empty line.
+   This generated inline content is not another stored paragraph or break. */
+.rich-text .rich-text__trailing-break::after {
+    content: "\\200b";
 }

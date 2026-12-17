@@ -59,24 +59,25 @@ final class MediaAssetSelect
         ?array $allowedMimeTypes = null,
         ?Closure $modifyQueryUsing = null,
         bool $visual = true,
+        bool $includeDimensions = true,
     ): Select {
         $select = self::configure(
             MediaAssetPicker::make($name),
             $label,
             $imagesOnly,
-            true,
+            $includeDimensions,
             $allowedMimeTypes,
             $modifyQueryUsing,
             $visual,
         )
-            ->getOptionLabelUsing(function (mixed $value) use ($imagesOnly, $allowedMimeTypes, $modifyQueryUsing, $visual): ?string {
+            ->getOptionLabelUsing(function (mixed $value) use ($imagesOnly, $allowedMimeTypes, $modifyQueryUsing, $visual, $includeDimensions): ?string {
                 $id = filter_var($value, FILTER_VALIDATE_INT);
                 if ($id === false) {
                     return null;
                 }
 
                 if ($allowedMimeTypes === null && $modifyQueryUsing === null) {
-                    $cached = self::cachedOptionLabel((int) $id, true, $visual);
+                    $cached = self::cachedOptionLabel((int) $id, $includeDimensions, $visual);
                     if ($cached !== null) {
                         return $cached;
                     }
@@ -90,8 +91,8 @@ final class MediaAssetSelect
                     return null;
                 }
 
-                $label = self::optionLabel($asset, true, $visual);
-                self::cacheOptionLabel((int) $asset->getKey(), true, $visual, $label);
+                $label = self::optionLabel($asset, $includeDimensions, $visual);
+                self::cacheOptionLabel((int) $asset->getKey(), $includeDimensions, $visual, $label);
 
                 return $label;
             });

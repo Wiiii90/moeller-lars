@@ -50,17 +50,101 @@ Only publicly eligible content appears in public rendering/navigation/sitemap/vi
 
 A canonical media **reference** does not automatically mean the asset is publicly deliverable.
 
+## Site header and footer
+
+General → Settings → **Formats** controls public dates, numbers,
+clock format and time zone. The compact inline controls remain visible without an enable switch or disclosure. The defaults are US dates and numbers, a 12-hour
+clock and UTC. Existing selections are not changed when the defaults change.
+Public pages use the committed selections.
+
+General → Appearance groups artist title and navigation in **Header**. Each
+has its own enable switch. Disabling navigation only removes the menu, not
+pages, links shared elsewhere or the artist title. Header, Page and Footer each offer Content width or Full width for their
+painted surface. Links, title positions, Page content and Footer text
+stay on their same centered rails at either setting. The two joins offer
+the same no-divider, content-width divider, full-width divider, gap and
+gap-plus-divider modes. The Below title stays between the navigation
+and the transition into Page. Divider color is shared; Footer defaults
+to the existing gap. Full-width surfaces and dividers fill the available
+page width up to the native scrollbar, with no second gutter on the opposite
+side. The reading rails stay on the viewport's center line when the native
+track appears, using the existing right gutter before shrinking. The scrollbar
+follows actual document overflow independent of Footer visibility, with no
+reserved track on a short Page. Forced colors keep the system indicator.
+
+The **Footer** is optional. Its site title, existing Copyright Notice,
+external links, Legal links and contact form can each be shown independently.
+The title and copyright are on the left. Email and configured external links
+wrap on the right, followed by the optional contact action. The form opens
+beneath that row and the Legal links follow it. With Contact form display set
+to Collapsible (popover), the same form instead opens near its action with a
+pointer to the trigger. The compact panel aligns with the right edge of the
+inset Footer content and stays attached to the trigger while the document
+scrolls, including on narrow screens. It does not move the Legal links or
+discard typed text when closed. Long link lists wrap independently without
+stretching either composer. Message spans the full row, with three visible
+lines inline and six in the popover; longer drafts scroll inside the field.
+Both forms use the same compact centered Send button. Email and a non-blank
+message are required; the name is optional. Send becomes available when the
+required inputs are valid. Preview mirrors that state without submitting.
+The popover has a circular Close control. Inline expansion scrolls
+the form into view as needed. Neither option focuses a field when opening.
+External links retain their General order. Optional icons align with their
+labels, use a Storage image thumbnail or a social profile symbol, and social
+symbols can inherit the text color or use brand colors. Rich Text insertion
+copies the linked name and configured social symbol into editable content.
+Each selected Legal section, including External Links Notice, has its own
+Footer link to its direct anchor in the configured Legal order. Public Footer Legal links appear only when
+the published Legal page is available. When Legal is enabled in Working,
+the Footer setting can be changed even during editing; authenticated Preview
+links only to selected draft sections that actually render.
+
+The form can be always visible or collapsible. In the collapsible mode,
+**Write a message!** is a text-styled disclosure with a message icon, placed
+after the last external link without a button frame. Its label and icon
+are editable in the fixed Contact constant. Opening keeps keyboard focus
+on the disclosure; the next Tab enters Name. On wide rails, the form follows
+the wider contact or Legal link row within a usable minimum and maximum
+width. It uses the available rail on narrow screens. Name and Email share
+a row, Message spans the next row, and a compact Send control sits at the
+right edge. Reopening retains typed text; validation errors reopen it and
+the form remains available without scripting. Neither mode submits from Admin Preview.
+The form retains its selected display mode while hidden. The fixed Public email constant can display or hide a standard envelope icon without changing its address.
+
+General → Settings → **Legal page** controls whether the public
+`/legal` route is available and which of the four sections it contains.
+Enabling the page or changing its visible sections opens the authenticated live preview. The editor
+below Appearance remains the sole source of legal copy, with separate
+English, German, French, and Spanish editions. Enabling the page requires
+all four English texts to be complete and free of starter placeholders.
+The section selection controls what is displayed, not which texts are
+required. Another language appears only when all four of its texts are
+complete; an English-only page has no language switcher. A direct URL for
+an incomplete language uses the English edition without mixing texts. The
+protected Preview lists editions independently when all four draft bodies
+are present, including English starter copy; an unfinished English draft
+does not hide a complete German draft there. Publication readiness stays
+in Admin, not in the Preview or public document. The ordinary sticky menu
+and configured Footer carry across to the Legal page without changing language. The Legal
+page uses one reading column that grows to about 62 percent of a wide
+content rail. It uses the available width on narrow rails. On a wide rail, the language
+switcher sticks to the right of the copy, without a divider; on narrow rails
+it aligns right above the copy and below the menu. Both placements preserve section
+fragments. The Legal page, Blog and Custom Pages use the same stored Rich
+Text spacing and the same default for unmarked paragraphs as the editor. The General public email is rendered in
+Imprint (or Privacy when Imprint is not selected) without re-entry.
+The memo, form recipient, and copy remain independent settings.
+
 ## Rights and privacy
 
 Public HTML/media responses declare a TDM rights reservation with the
 `tdm-reservation: 1` header and `/.well-known/tdmrep.json`. The public
 `robots.txt` excludes documented model-training/data collectors while
 preserving search indexing and the sitemap. These signals do not block
-human access to high-quality Artwork Viewer originals. No additional
-footer, menu entry, visual copyright overlay or quality downgrade is part
-of this contract. Artist-authored texts may live on the About/Contact
-Custom Page; Matomo consent is owned by the website, not the artist's
-editable content. See `docs/public/rights-privacy.md`.
+human access to high-quality Artwork Viewer originals. No automatic visual
+copyright overlay or quality downgrade is part of this contract. Artist-authored
+legal copy can appear in the About/Contact Custom Page or the dedicated Legal page; the Footer links to it. Matomo consent is owned by the website, not the
+artist's editable content. See `docs/public/rights-privacy.md`.
 
 ## SEO and metadata
 
@@ -95,7 +179,9 @@ this deliberately does not change the Admin/Filament Livewire bundle or
 globally enable CSP-safe Alpine evaluation. Only eligible same-origin public links
 are opted in, including dynamically rendered content links through the
 document-level Livewire.navigate() delegate; downloads, cross-origin links, anchors and admin/system paths
-retain native browser navigation. The canonical server routes remain the
+retain native browser navigation on the public site and in a standalone Preview.
+The embedded Admin Live Preview permits only same-origin protected Preview document destinations and native fragment scrolling; ordinary external links, published-site routes, downloads and new-window link activations cannot leave the embedded Preview. Existing Viewer activations remain interactive. The shared iframe observes completed Livewire document swaps and fragment changes to keep its viewed address and document observers current. The explicit Open Preview toolbar action remains outside this restriction.
+The canonical server routes remain the
 source of content/publication/preview authority. JavaScript page initializers
 must dispose global listeners/observers on each document swap; Matomo records
 one page view per visit and does not inject a second tracker script. The
@@ -157,18 +243,17 @@ gradients and colors remain in persistence to use again if the artist switches
 back.
 
 
-**Menu to page** supports five validated storage keys and the
-existing independent Divider color:
-- `fine`: **No divider** — no drawn line; when geometrically compatible,
-  Menu/Content use a single structural paper frame.
-- `menu`: **Menu divider** — one line across the Menu's white paper
-  width (never the whole viewport), followed by a sticky-owned gap.
-- `full`: **Full-width divider** — one line across the viewport
-  followed by a sticky-owned gap.
-- `separate`: **Separate surfaces** — individual Menu/Page backing
-  and a sticky-owned gap, without additional divider.
-- `full_gap`: **Full-width divider and separate surfaces** — a
-  viewport-width line centered between independent surfaces.
+**Transition to Page** and **Transition from Page** use the same five
+validated modes and shared Divider color:
+- `fine`: **No divider** — surfaces meet without an added line or gap.
+- `menu`: **Content-width divider** — one line along the centered sheet
+  rail, even when either surrounding paint extends full width.
+- `full`: **Full-width divider** — one line across the frame without
+  extra space on either side at either join. Normal title and content
+  padding stays inside its respective surface.
+- `separate`: **Separate surfaces** — one gap, without a line.
+- `full_gap`: **Full-width divider and separate surfaces** — one
+  full-width line with a gap on each side.
 
 Global **Frame style** now has only **Plain** (default) and **Backing**. `PublicAppearance::frameStyle(value, fromStorage:true)` maps retired `layered`/`continuous` to Backing and `contours` to Plain only when reading historical saved values or immutable checkpoints. New editor writes reject those retired choices. The existing Public stylesheet owns the two exterior presentations without adding a separate frame renderer, and SPA metadata carries the selected style across document navigation.
 
@@ -207,9 +292,9 @@ Responsive behavior is content-driven across **Wide**, **Compact**, **Narrow** a
 - keep artwork media and authored metadata legible without horizontal page overflow;
 - prefer progressive composition changes over shrinking typography or reproducing legacy breakpoint mechanics;
 - feature-specific Journal, Custom Page, Contact and Exhibition content follows the same responsive system while preserving its own semantics;
-- Public pages use native document scrolling and a `position: sticky` header. Current `resources/css/app.css` (`dev@76121aae`) reserves **one** real root scrollbar through `overflow-y: scroll` and `scrollbar-gutter: stable`; the painted `.public-paper-frame` balances the occupied width on the opposite side using `padding-inline-start: max(0px, calc(100vw - 100%))`. Overlay scrollbars contribute zero. The former `stable both-edges` approach is retired because native reserved gutters need not paint the authored gradient. The standard thin gray scrollbar uses a neutral gray track/backing; where WebKit scrollbar selectors are supported outside forced-colors mode, the native 8px track uses the authored `--public-page` paint at full viewport size and right-top alignment, with a quiet rounded gray thumb. Forced-colors mode retains system scrollbar styling. Artwork Viewer and native exhibition map lock only root overflow while open; the stable native gutter remains. There is no independently scrolling `.site-scroll-region`, scripted width compensation or change to the separate Admin scrollbar. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` sets equal, positive margins above and below the content at every viewport width. **Browser acceptance remains open:** verify solid/gradient track continuity, both edges, classic/overlay scrollbars, short/long navigation and modal locks. The source change is not proof that the reported white strips have disappeared in every browser.
+- Public pages use native document scrolling and a `position: sticky` header. The root uses `overflow-y: auto` with no permanent gutter. Classic scrollbars take their actual track width only when shown; overlay scrollbars take no layout width. The public frame uses the available width directly, without opposite-side padding. General → Appearance → Page → **Scrollbar** controls native document scrollbar appearance. It defaults to enabled, Thin, Arrows on, Custom, dark-gray thumb and transparent track. The five independent width choices are Extra thin, Thin, Normal, Medium wide and Wide; Arrows is a separate switch. On hover-capable fine-pointer devices, standard `scrollbar-width` and `scrollbar-color` supply the fallback. Extra thin, Medium wide and Wide request 4, 20 and 24 CSS pixels using the legacy scrollbar pseudo-elements where supported; Thin and Normal retain system widths with Arrows on or request 8 and 16 CSS pixels without arrows. Other engines fall back to native thin or normal width and native buttons. Enhanced variants can turn overlay scrollbars into classic ones; custom geometry is never applied to touch-first devices. System default uses native colors for the standard path and GrayText/Canvas system-palette colors for enhanced geometry. Custom uses an opaque thumb color and a track color with opacity, both via shared hexadecimal pickers. Gradients, independent hover paint and decorative geometry are not exposed. Disabling hides scrollbar chrome where supported without disabling document scrolling. Forced-colors mode retains the system scrollbar regardless of the authored appearance. Nested scrollports and Admin styling are unaffected. The same validated appearance values enter the nonce-authorized root stylesheet and its existing navigation metadata replay; Preview reads Working and Live reads Committed. Artwork Viewer and native exhibition map lock only root overflow while open and restore the document scroll position on close. There is no independently scrolling region, scripted width compensation or change to the Admin scrollbar. The same derived `--public-content-inset` defines navigation and content interior widths, while `--public-shell-gap` defines the spacing in each selected transition.
 - Artwork metadata and its adjacent category/detail navigation remain on one horizontal footer row at Narrow and Minimal widths; text may reflow within a control, but the controls themselves do not stack simply because of a viewport breakpoint.
-- The configured Public artwork maximum and shell width jointly determine a single fluid `--public-content-inset`: it never falls below the mobile minimum or exceeds the authored padding, and reduces continuously as the shell approaches the artwork width. Navigation rails and content padding consume that same value. Narrowing the viewport must not make an existing rail or artwork area wider, increase the number of visible pages through a geometry reset, or remove necessary overflow arrows. The 46rem threshold belongs only to feature content whose actual composition changes there; it must not independently resize the shared navigation controls, header title or shell padding.
+- The normalized General Page width and Content padding define one unitless padding ratio. The shared fluid `--public-content-inset` retains authored padding at the configured shell width and scales proportionally when the available shell is narrower, independently of viewport height. It is bounded by the authored padding, the mobile minimum and a 320px reading measure wherever possible. All title positions, navigation and Page content use that same inset; the adjacent Artwork caption ends at the right reading edge. The ratio is derived, not persisted as a separate setting, and is replayed with the canonical layout metadata on document swaps. Narrowing the viewport must not make an existing reading area wider. No height-specific or device-specific horizontal padding override is introduced.
 - The Public shell and its responsive navigation rail continue to derive horizontal geometry from General's `Page width` and `Content padding` settings. This cleanup does not silently change those saved values, add responsive controls, or introduce another breakpoint-specific geometry owner.
 - Populated Public sheets size intrinsically to actual content rather than forcing a viewport-dependent or `15rem` minimum on every route. Only a genuinely empty Gallery, Exhibitions, Blog or Custom section **without an enabled page heading** expands its white content surface to the bottom of the viewport, leaving `--public-shell-gap` above and below without an unnecessary scrollbar on adequately tall viewports. This is detected from existing rendered child elements; no controller-side duplicate empty-state flags or separate render path are introduced. Longer content retains natural document scrolling. Its vertical inset (`2rem`) and the equal external page margins (`.75rem`) do not vary with viewport width. Header title area (`4.7rem`) and type (`1.75rem`) retain a stable vertical footprint; only the established left-to-center title composition switch remains.
 - Gallery and Artwork spacing is a single `3.55rem` token, without the old Minimal breakpoint collapse. CV-specific presentation rules live exclusively in `custom-pages.css`; generic Rich Text semantics stay in `public-content.css`. Feature-specific responsive composition remains local to its component stylesheet.
@@ -235,9 +320,11 @@ If Home instead uses the native Custom Page type, it renders the same current [L
 
 The first two images in **page one** use eager loading, and only the first receives high priority. Other image elements already have their **canonical `src`** and normal browser-native lazy-loading behavior; do **not** revive the old `data-gallery-src` speculative prefetch queue. [`public-gallery-loading.js`](../../resources/js/public-gallery-loading.js) currently manages the common decode/error and first-paint state (so incomplete/invalid ALT text is not flashed as layout content) and Artwork/Hero fitted-media sizing. Newly appended card images join that same lifecycle via `gallery:items-appended`; a real load error exposes meaningful ALT/failure feedback rather than a fake successful thumbnail.
 
-When more cards exist, the server emits a **real `Load more artworks` link** to `?gallery_page=N`, which also provides a no-JavaScript page navigation. [`public-gallery-batches.js`](../../resources/js/public-gallery-batches.js) enhances it with a bounded `IntersectionObserver` lookahead and an explicit click fallback. It fetches the **same existing Gallery public route** with `X-Gallery-Chunk: 1` and `Accept: application/json`; the response contains the canonical HTML, accompanying ratio CSS and `nextPage`, with `private, no-store` caching. CSS is attached only with the current document's **nonce**, avoiding duplicate aspect rules. The client appends the server-rendered fragment, not invented JSON Artwork cards. On failure it exposes an explicit **Retry** link without an endless auto-retry loop. SPA cleanup aborts pending requests and detaches the observer.
+When more cards exist, the server emits a **real `Load more artworks` link** to `?gallery_page=N`, which also provides a no-JavaScript page navigation. [`public-gallery-batches.js`](../../resources/js/public-gallery-batches.js) enhances it with a bounded `IntersectionObserver` lookahead and an explicit click fallback. It fetches the **same existing Gallery public route** with `X-Gallery-Chunk: 1` and `Accept: application/json`; the response contains the canonical HTML, accompanying ratio CSS and `nextPage`, with `private, no-store` caching. CSS is attached only with the current document's **nonce**, avoiding duplicate aspect rules. The client appends the server-rendered fragment, not invented JSON Artwork cards. While an enhanced Gallery (standalone or inside a Custom Page) still has batches to load, its pagination link marks that the reading flow has not ended and the site Footer is held back. The final batch removes the link and restores the normal Footer in document flow. On failure it exposes an explicit **Retry** link without an endless auto-retry loop and leaves the Footer accessible. Without enhancement the native link and Footer remain available. Exhibitions do not batch their entries; lazy media alone never holds the Footer back. SPA cleanup aborts pending requests and resets the marker.
 
 The full Gallery Viewer sequence has a **separate demand boundary**: [`artwork-viewer.js`](../../resources/js/artwork-viewer.js) requests the same route with `?gallery_viewer=1` and `X-Gallery-Viewer: 1` **only when needed**, receiving a published, ordered JSON Viewer manifest with `private, no-store` response metadata. This is not a second media store or a new Viewer ordering service; it avoids loading all Viewer item/media relationships on first paint. Gallery navigation still uses the canonical `GalleryPresentation` order, and newly appended cards preserve the same viewer context. No independent client-side sorting or arbitrary nonpublished IDs are allowed.
+
+On open and during Gallery Viewer navigation, a loaded thumbnail from that same Artwork card is shown at the original's fitted size while the original decodes. Only then does the full-resolution image replace it and enable zoom. A failed original retains an available thumbnail without zoom; an item without a loaded card thumbnail keeps the normal loading and unavailable states. The Viewer never fetches a thumbnail for a manifest-only item and never uses the preceding Artwork as a placeholder.
 
 Required image preview is selected through the canonical [`MediaPreviewVariant`](../../app/Domain/Media/MediaPreviewVariant.php) reader. Current image ingestion creates the libvips `public-v2` WebP thumbnail (maximum edge **960px**) and video poster uses the immutable `video-poster-v1` path. The current reader accepts exactly one available expected-kind variant with existing bytes of the recorded size; if a required preview is missing or corrupt it **does not regenerate it on public GET**. The previously documented `EnsureMediaVariantFile` middleware and synchronous deleted-variant rebuild route are retired. Publication, Content eligibility, original/variant rights revision identity, X-Sendfile and actual HTTP cache behavior remain independent guards. Slow/failed public media responses require direct HTTP and filesystem evidence, not a bypassing placeholder or duplicate regenerating route.
 
@@ -271,7 +358,7 @@ Canonical originals remain authoritative; missing/corrupt/unavailable required m
 
 Informative public images require canonical ALT; explicit Artwork usage override takes precedence only where that consumer supports it.
 
-Gallery Artwork primary media may be a canonical image or supported video. Inline Gallery/Home/Artwork videos use a single page-scoped playback owner (`public-media-playback.js`): muted looping video plays only while intersecting, the document and slide are visible, and reduced-motion policy permits it. Browser autoplay rejection is handled without a retry timer. An artist-enabled sound toggle is scoped by the Gallery/Home sound policy; the separate Artwork Viewer owns its own full-size player and navigation. Video uses the canonical immutable `video-poster-v1` WebP poster and its recorded intrinsic dimensions rather than an inline sizing workaround.
+Gallery Artwork primary media may be a canonical image or supported video. Gallery, Artwork, Hero, Journal, Custom Page and rich-text videos share the page-scoped playback controller (`public-media-playback.js`), including full-size Viewer playback. Autoplay and sound on start default to enabled; each native Page's Video settings control them independently. Journal entries and Custom Page video components may inherit or override their Page's defaults. Playback starts automatically only with positive viewport intersection, a visible document and active slide/disclosure, and without reduced-motion restrictions. A modal suspends background players. The browser's play promise handles buffering; browser autoplay rejection does not trigger a retry timer or silent muted fallback. Explicit manual pauses survive visibility changes. Native controls are retained as a fallback for blocked/disabled autoplay and to make audible playback stoppable. Hero's sound-control visibility remains independent of the initial sound preference. Video uses the canonical immutable `video-poster-v1` WebP poster and its recorded intrinsic dimensions rather than an inline sizing workaround.
 
 Artwork cards, Home Hero Artworks and Artwork detail pages use the shared unboxed `artwork-caption.blade.php`. The first line contains **Title, Year** (if present); the second contains **Dimensions, Material** (whichever is authored). Dimensions preserve saved cm/mm/in, while strict numeric legacy dimensions without unit use the existing editorial cm default and free-form text remains unmodified. Long lines wrap within the available artwork width without clipping or inventing missing fields. Optional MediaAsset file-rights attribution remains **separate from** authored Artwork information. The standard Gallery and individual Artwork caption use the fixed `ArtworkInformation::defaultArrangement()` (credits/copyright left, Artwork information right); only Hero explicitly supplies the independent rights-side arrangement. The caption component appends commas to the preceding field, with no trailing template whitespace before punctuation. Artwork descriptions stay separate on the detail page. **Source reviewed through `dev@50998968`:** the saved `Artwork.description_enabled` switch is independent of the description's authored Rich Text, defaults **on** for existing content, and is edited in the shared collapsible Artwork Edit Description panel. On a Public Artwork detail, disabled descriptions are omitted from both the narrative and the page's description-derived meta tag; an empty/whitespace-only enabled description also renders no narrative. The public narrative no longer has a hardcoded top border or divider, even when enabled. Hiding a description never deletes its saved text; the change follows the normal Working/Committed publication boundary. This is source inspection, not browser acceptance. On Gallery/Home Artwork cards the caption remains a detail link regardless of media viewer activation.
 
@@ -346,16 +433,22 @@ cover, persisted excerpt (or escaped text-only extract), and an explicit
 original image/media credits, sanitized body, ordered Gallery and a preview-safe
 return link. The Blog index is a reading sequence with fixed serif typography,
 compact original-ratio covers, bounded excerpts and explicit article links.
-Illustrated entries alternate image side by illustrated-entry order; prose
-flows beside and beneath an uncropped work. Text-only entries create no empty
-cover slots. A content-fit threshold stacks the layout without changing fonts.
+Each Blog entry owns one cover alignment (Left by default, Center, Right,
+Float left or Float right) and one whole-percent size from 25 to 200 (100 is
+the normal context size). The same controls govern index and detail; the
+index retains its compact base size while detail retains its larger reading
+size. There is no automatic alternating placement. Non-floating covers sit
+on their own line; floating covers allow text to flow beside and below the
+uncropped image. Text-only entries create no empty cover slots. A content-fit
+threshold removes floats while retaining side alignment and size, without
+changing fonts. The gallery and return link clear any cover float.
 
 The common Public frame style is independent of the Journal composition.
 Only the configured **Plain** or **Backing** treatment of the shared Menu and
 Page surfaces belongs to the outer shell in `public-presentation.css`.
 Blog index and detail covers are unframed; the experimental double-line mounts,
 shadows, corner strokes and additional decorative rules around entries,
-headings, galleries and return links are removed. Alternating illustrated
+headings, galleries and return links are removed. Authored illustrated
 entries, text-only entries, natural spacing, typography, and the article
 reading layout remain intact. Existing semantic link styling and keyboard focus
 outlines are not decorative frames. Gallery artwork images and labels remain
@@ -382,8 +475,8 @@ continues to suppress only inherited General notices, retaining explicit
 copyright overrides and credits beside its works.
 The previously removed Exhibition index footer stays absent; Exhibition gallery
 presentation is otherwise unchanged. Rich Text keeps its existing authored
-content and embedded media rules. The long-term site-wide copyright/footer
-policy remains open for a separate explicit design pass.
+content and embedded media rules. The optional site footer is separate from
+Journal entries and never adds individual Artwork copyright notices.
 
 Blog gallery presentation is an authored per-post setting with five options:
 `sequence` (the existing uncropped, vertical image sequence, preserved as the
@@ -404,7 +497,10 @@ Journal typography has one fixed scale independent of the administrator's
 chosen content width: Exhibition date 0.8rem, Exhibition title 1.34rem;
 Blog dates 0.8rem, index titles 1.58rem and full-article titles 1.88rem.
 Do not use content-width or viewport-relative title/date font sizing. Layout
-may stack at content-fit boundaries, but the text does not change size.
+may stack at content-fit boundaries, but the text does not change size. The
+Public document explicitly uses 100% text-size adjustment to avoid automatic
+mobile orientation inflation; the viewport still allows user zoom. Short
+reading areas reduce excess vertical whitespace rather than type size.
 
 ### Structured Exhibition addresses
 
@@ -433,10 +529,10 @@ The closed entry presents the authored date, exhibition title and venue/place
 as an open **exhibition catalogue**, not a timeline or a set of rectangular
 cards. Dates and titles share the measured reading area with generous whitespace
 and no fabricated image substitutes, vertical date spine or connection nodes.
-Only opened entries may expose the restrained shared-boundary separator. The artist's manual exhibition order and
+One restrained separator exists between adjacent Exhibition entries, visible only when at least one of the neighbours is open. It is an independent flow unit rather than a disclosure border, so its width follows the available space at the boundary itself, including when a neighbouring Layout area ends within the preceding entry. No outer rule or duplicate stroke is rendered. The artist's manual exhibition order and
 the fixed typography remain authoritative.
 
-Exhibition Cover media now anchors the **left catalogue column**, followed by the authored **date and title/organizer** in a stable Media → Date → Title grid (source `dev@6007c0b2`), rather than an absolutely positioned picture at the far right or an image between date and title. The cover/date/title grid tracks are explicitly positioned and remain stable when opening or closing an entry: the title should not jump vertically or horizontally. At narrow container widths the cover stays left, while date and title stack in **two rows beside it**; the hidden preview remains in its grid track when expanded to prevent a heading shift. The expanded Cover begins at the **same left media edge** and uses a brief transform-only reveal rather than animating page height, with reduced-motion respect. A Cover can be an **image or video**. The single `JournalMediaRenderer::renderPreview()` supplies an existing canonical thumbnail/poster; a historical video without a poster uses an **inert, muted, non-playing metadata-only video preview**, never a second player or Viewer. The catalogue preview is decorative (`aria-hidden`, no click interception, no caption or duplicate credits), and the expanded original Cover retains its normal media, rights, Viewer/playback and narrative behavior. Empty Covers leave no fake image placeholder; summary titles, dates and native keyboard disclosure remain functional. The opened body supplies the extra space, not new top padding on the summary; cover reveal motion respects reduced-motion preference. **The responsive proportions, image/video cases, title stability and real drag/open interactions still require browser acceptance; they are implemented source, not a completed design sign-off.**
+Exhibition Cover media now anchors the **left catalogue column**, followed by the authored **date and title/organizer** in a stable Media → Date → Title grid (source `dev@6007c0b2`), rather than an absolutely positioned picture at the far right or an image between date and title. The cover/date/title grid tracks are explicitly positioned and remain stable when opening or closing an entry: the title should not jump vertically or horizontally. At narrow container widths the cover stays left, while date and title stack in **two rows beside it**; the hidden preview remains in its grid track when expanded to prevent a heading shift. The expanded Cover begins at the **same left media edge** and uses a 260 ms transform-only reveal rather than animating page height or fading from transparent. The existing native disclosure opens immediately; its preview remains visible until the expanded image has decoded or a video poster/frame is available. Only the opened image is promoted from lazy loading. A failed image decode releases the ordinary error presentation without animation; a video retains its native controls while waiting. Reduced-motion preferences suppress the transform. The page-local Journal lifecycle invalidates asynchronous handoffs on close or navigation. A Cover can be an **image or video**. The single `JournalMediaRenderer::renderPreview()` supplies an existing canonical thumbnail/poster; a historical video without a poster uses an **inert, muted, non-playing metadata-only video preview**, never a second player or Viewer. The catalogue preview is decorative (`aria-hidden`, no click interception, no caption or duplicate credits), and the expanded original Cover retains its normal media, rights, Viewer/playback and narrative behavior. Empty Covers leave no fake image placeholder; summary titles, dates and native keyboard disclosure remain functional. The opened body supplies the extra space, not new top padding on the summary. **The responsive proportions, image/video cases, title stability and real drag/open interactions still require browser acceptance; they are implemented source, not a completed design sign-off.**
 
 Optional material is exposed through independent native `details` disclosures
 with the plain **Open / Close** control. Entries without additional material
@@ -459,8 +555,11 @@ content rather than alternate images by row parity:
   on a sufficiently wide content surface and continues underneath it. The
   float is limited to a readable 41%-wide image rather than forcing text
   into a very narrow parallel column. At narrow content widths the complete
-  feature stacks. In other cases description text retains a full-width
-  reading measure. The optional Map action stays with visit information
+  feature stacks. Facts and media-rich descriptions retain their own
+  formatting context. The feature clears its cover in normal flow; the following
+  gallery follows the same text axis as Venue and Address while the cover is
+  arranged beside the text. Without a cover or at stacked widths it uses the
+  full body width. The optional Map action stays with visit information
   and opens the established on-demand dialog; only external destinations
   carry the external-link icon.
 - Grid preserves the authored row-wise order. Mosaic uses stored source
@@ -479,9 +578,17 @@ content rather than alternate images by row parity:
 
 **Source reviewed at `dev@f19ebc7f`:** `JournalMediaRenderer::render()` emits the canonical thumbnail or video poster dimensions. For a visible nonempty caption and positive dimensions it adds a numeric `data-journal-media-size` key and a deduplicated, nonce-authorized rule to the existing `public-component-styles` stack. Without valid dimensions or a style nonce it omits that sizing rule. Sequence, Grid and Mosaic use the constrained media width (intrinsic dimensions, available width and height cap); captions use inline-size containment and wrapping, not intrinsic sizing of the figure. No new asset, rights record or unconditional caption is created.
 
-Slideshow and Carousel share `journal-presentation.js` but not their outer geometry. Both have a fixed-height stage (`min(32rem, 67dvh)`) and centered contained media. Slideshow reserves external arrow rails and a counter above the stage (no counter/header for a single slide); at narrow container widths arrows join the counter above the media. Its stable width is calculated from the widest aspect ratio of the **whole set**, the stage height, reserved caption space and rails, bounded by the 42rem maximum and available space. Unknown legacy dimensions retain the safe CSS fallback. Switching slides does not derive a new stage width from the active item. Carousel instead keeps its distinct center and side tracks, with three positions for three/four items and near/far neighbors for five or more. Fewer than three items render as Slideshow; authored choice and editor/media-service reconciliation remain separate.
+Slideshow and Carousel share `journal-presentation.js` but not their outer geometry. Both keep a stable stage across slide changes and center contained media, with an ordinary 67% viewport-height stage capped at 32rem. Short stages can
+use up to 20rem when space below the measured header and gallery controls
+allows it; the reading viewport bounds this allocation. Carousel retains this stage height; Slideshow reduces it to the tallest media that can actually fit its available slot width (including caption allowance), capped by the same height limit. Slideshow reserves external arrow rails and a counter above the stage (no counter/header for a single slide); at narrow container widths arrows join the counter above the media. Its stable width is calculated from the widest aspect ratio of the **whole set**, the independent CSS height limit, reserved caption space and rails, bounded by the 42rem maximum and available space. The resulting slot width determines its stable fitted height from the canonical media dimensions. Unknown legacy dimensions retain the safe CSS fallback until dimensions become available. Neither axis is derived from the active item. Carousel retains its distinct center and side tracks only where the actual content lane can fit them. Below 34rem it renders the existing full-width Slideshow with arrows and counter above; from 34rem it renders three positions, and from 48rem it can render five when at least five media exist. Fewer than three items always render as Slideshow. The thresholds reserve complete center, arrow and preview tracks; neither a viewport category nor a second persisted setting selects the presentation. One navigation index, controls and media sequence survive a layout change. Manual navigation supports the arrows, keyboard arrow keys and horizontal touch swipes on the active Slideshow image without taking over vertical page scrolling or native video controls; no automatic slide advance is added.
 
-The shared navigation observes only active captioned media for caption fitting, coalesces updates with `requestAnimationFrame`, and computes painted width from its box and actual aspect ratio (including letterboxing). Slideshow also observes its parent width. The left-aligned caption wraps within that width; exceptionally long text may scroll within its 40% stage-height cap. Only active slides are interactive; hidden/peeked videos pause. Neighbor image preparation is bounded to current/adjacent positions (two on either side for five-position Carousel), not an unconditional eager preload of every item. The disposer removes listeners/observers, cancels pending frame work and clears temporary sizing properties. Browser checks remain open for initial hidden Exhibition disclosures, legacy video dimensions, long rights text, viewport changes, 3/5 positions, keyboard navigation, and lifecycle cleanup on page swaps. No browser timing or layout acceptance is asserted.
+The shared navigation observes only active captioned media for caption fitting, coalesces updates with `requestAnimationFrame`, and computes painted width from its box and actual aspect ratio (including letterboxing). The moving gallery also observes its parent width so the same layout decision is reconciled when a closed disclosure opens or its content lane changes. The left-aligned caption normally wraps within that width; exceptionally long
+text may scroll within its 40% stage-height cap. In shallow viewports, a readable
+adjacent caption can use spare horizontal room instead, bottom-aligned with
+the complete image. The whole-set slideshow fit reserves this room before
+choosing its stable stage; a carousel retains its fixed center track. An
+adjacent caption may scroll within the full stage height. The existing grid
+minimum is bounded by the actual container width, including embedded columns. Only active slides are interactive; hidden/peeked videos pause. Neighbor image preparation is bounded to current/adjacent positions (two on either side for five-position Carousel), not an unconditional eager preload of every item. The disposer removes listeners/observers, cancels pending frame work and clears temporary sizing properties. Browser checks remain open for initial hidden Exhibition disclosures, legacy video dimensions, long rights text, viewport changes, 3/5 positions, keyboard navigation, and lifecycle cleanup on page swaps. No browser timing or layout acceptance is asserted.
 
 No new Administration customization, Exhibition detail route or duplicate
 media source of truth is introduced.
@@ -503,7 +610,7 @@ available viewport, and gives access to OpenStreetMap/Directions.
 The map dialog has equal inset margins and a bounded inner three-row layout
 (header, map, footer) on phone and desktop, with no nested scrollbar. The public
 document is scroll-locked only while that modal is open, retaining the shared
-single stable native gutter and painted-frame balancing rule; unchanged geometry remains a browser acceptance check. The map sizes its canvas from the
+single stable native gutter; unchanged geometry remains a browser acceptance check. The map sizes its canvas from the
 real available viewport, with
 touch-sized zoom controls and container resizing handled through
 `ResizeObserver` (no timers or polling); device rotation must not leave tiles
@@ -514,9 +621,16 @@ map dialog**, and it shows the required visible linked
 **© OpenStreetMap contributors** attribution. OSM iframe extras (donations,
 reporting, API terms) are not part of the new map UI; its tile attribution
 is never hidden. The source files and BSD-2-Clause license live in
-`public/vendor/leaflet/`. The public Content Security Policy permits exactly
+`public/assets/leaflet/`, served as same-origin static assets. The platform
+continues to block `/vendor/`. The public Content Security Policy permits exactly
 the OSM raster-tile image origin, not third-party scripts. There is no new
 gallery/map setting, geocoding workflow, map-scroll owner, timer or polling.
+A runtime, stylesheet or all-tile failure leaves the existing modal, explicit
+location link and opener intact with an unavailable status. The failed map
+instance is removed; closing and deliberately reopening retries the same
+map. Both successful and failed modal lifecycles return focus to the actual
+opener without requesting document scrolling. Asset loading and its failure
+cleanup keep one shared promise for the script and stylesheet together.
 The obsolete `map_shape` selector, shape-dependent public classes and shape
 validation have been removed. The historic database column stays inert only
 until Publication schema compatibility allows its coordinated removal.
@@ -531,19 +645,44 @@ Embedded Storage images resolve through canonical `MediaAsset` IDs in both histo
 
 ## Custom Pages, CV and Contact
 
-Custom Pages render the **current** `CustomPageSetting.blocks` document through the native Layout projection and [one structured-component model](../architecture/structured-components.md). A CV/Vita is ordinary Custom Page content, **not** a separate CV widget or an old six-type Image/List/Divider editor. The current supported components are Image, Video, Text, Layout, **Empty Space**, Gallery, Hero Artworks, Blog, Exhibitions, Contact and Legal Disclaimer. Every block has its own stable identity and saved `published` choice, while real Page eligibility and the ordinary Working-to-committed publication boundary remain independent.
+The public Legal page at `/legal` serves the published General texts as distinct
+sections, with direct anchors such as `#legal-imprint` and `#legal-privacy`. It
+uses the shared Page heading defaults and Custom Page typography, retains
+the ordinary sticky menu, and gives fragments room below the menu and language bar.
+An enabled page with complete English copy remains directly reachable during
+the public site gate. Only complete language editions are selectable; the selector
+is omitted when just one qualifies. Normal Footer scrolling does not gate Legal links
+behind a separate gesture. General's **Legal page** control opens the independently
+authored Working edition in the existing protected live preview. Contact and
+attribution settings are separate from that editor. Nothing copies or rewrites
+the authored documents into a second page record.
+
+Custom Pages render the **current** `CustomPageSetting.blocks` document through the native Layout projection and [one structured-component model](../architecture/structured-components.md). A CV/Vita is ordinary Custom Page content, **not** a separate CV widget or an old six-type Image/List/Divider editor. The current supported components are Image, Video, Text, Layout, **Empty Space**, Gallery, Hero Artworks, Blog, Exhibitions and Contact. Every block has its own stable identity and saved `published` choice, while real Page eligibility and the ordinary Working-to-committed publication boundary remain independent.
 
 A **Layout** contains one to four columns and one to twelve rows of named stable areas, with adjustable gaps, proportions/widths, and optional area-border divider styling. Component placements use `layout_area_id`; the public renderer projects children into those existing areas, preserving document order and content flow, instead of storing a second live nested array or manufacturing row-specific margins. Newly authored Layouts remain top-level; previously stored historical nesting is preserved only through the dedicated historical compatibility/restore rules. A standalone Image or Video has its own canonical media asset, alignment Left/Center/Right, 25–200% bounded size and decorative/ALT policy. It **does not own `image.children[]`**; historical Image+Text float groups were converted to Layout media/text areas at the migration boundary. Old Divider components are represented by Layout area borders, not inserted as a second public component type. **Empty Space** is a regular ordered Custom Page component with a configurable blank vertical height: whole numbers of `px` (1–2000) or `vh` (1–100), initially 80 px. It may be placed within an existing Layout area. It renders no content or heading, and its space is blank in Public and ordinary Preview; only the actively selected Stage draft may show a dashed editing outline. Height is based on the saved CSS unit, not an inferred device breakpoint.
 
-A complete Gallery, Hero Artworks, Blog or Exhibitions embedded component references its **own template-matched child Page** through `page_id`. `CustomPageEmbeddedContent` resolves that Page's real native Gallery/Journal/Hero presentation and eligibility; it does not copy an unrelated Gallery or keep parallel configuration under the Custom Page component. The child has its own full Admin editor, listed below the Custom Page in the actual sidebar with dashed connector strokes and reached through the **Name cell only**. This remains true when the owning Custom Page is nested below an ordinary parent: embedded editor children are exempt from the one-level ordinary public Pages hierarchy, but they do **not** become extra public menu/submenu entries. The Pages management table and its ordinary drag controls do not independently manage these embedded editor children. Changes to the parent component's placement/Name are not authorization to overwrite separately edited child content. The public visitor sees the nested presentation only when both the component and the linked content are eligible; Preview's focused draft visibility does not change ordinary published state.
+An owned Gallery, Hero Artworks, Blog or Exhibitions embedded component references its **own template-matched child Page** through `page_id`. An asterisk component instead persists `reference_page_id` of an existing template-matched Page. `CustomPageEmbeddedContent` resolves either Page's real native Gallery/Journal/Hero presentation and eligibility; no parallel configuration is stored under the component. A reference never creates a child, modifies source publication or exposes unpublished source content. A one-time copy during owned Page creation creates independent content and retains canonical Storage asset references. The child has its own full Admin editor, listed below the Custom Page in the actual sidebar with dashed connector strokes and reached through the **Name cell only**. This remains true when the owning Custom Page is nested below an ordinary parent: embedded editor children are exempt from the one-level ordinary public Pages hierarchy, but they do **not** become extra public menu/submenu entries. The Pages management table and its ordinary drag controls do not independently manage these embedded editor children. Changes to the parent component's placement/Name are not authorization to overwrite separately edited child content. The public visitor sees the nested presentation only when both the component and the linked content are eligible; Preview's focused draft visibility does not change ordinary published state.
 
-Contact remains one Custom Page component with `public_email`, `social_links` and `contact_form` option children (not separately rendered table rows or Pages). Those options depend on the canonical General social/email configuration; the public form retains its independent security, persistence and delivery rules below. The Legal Disclaimer displays the one General-owned legal text; it cannot be independently authored or repeated through multiple current components. Text uses the canonical safe Rich Text renderer, not a local copy. Layout spacing, responsive stacking and preview/public agreement must be checked in a real browser, including media orientation, 1–4 column widths, embedded page types, publication and native navigation. **Source review is not browser sign-off.**
+Contact is a single Custom Page component containing the contact form only. The form retains its independent security, persistence and delivery rules below. Author any additional links in a Text component. The retired Legal Disclaimer is shown as an invalid, delete-only component in Admin. Existing published instances keep rendering their General-owned text until explicitly removed and the change is committed. Use Rich Text with inserted Legal constants for new placements, or link to the standalone Legal page. Text uses the canonical safe Rich Text renderer, not a local copy. Layout spacing, responsive stacking and preview/public agreement must be checked in a real browser, including media orientation, 1–4 column widths, embedded page types, publication and native navigation. **Source review is not browser sign-off.**
 
-Public Contact workflow uses English fixed UI labels and plain-text notification labels, CSRF middleware, a single named limiter with 5/minute/IP, 6/hour per HMAC-hashed sender address and 60/hour across the site (shared cache required), server-side validation (name 160, email RFC/320, message 5000 characters), and a hidden company honeypot. It accepts submissions only while an eligible published Contact Form is enabled, stores each received message, attempts delivery to the private recipient from the configured sender with the visitor's email as Reply-To, and returns a safe acknowledgement even if delivery fails. **180-day retention for database ContactMessage rows is implemented in source** using `ContactMessageRetentionService`, `contact:purge` (preview unless `--apply`) and a daily Laravel Scheduler registration. It deletes by submission creation time in bounded batches, including read, unread and mail-failed records. Mailbox copies, backup archives and their separately defined retention remain untouched. **Running scheduler/production execution and local tests are not verified**; activation requires checking the standard `schedule:run` operator, without deploying/altering server configuration in this workstream. The distributed-source quota limits total throughput, not bot identity, and can temporarily lock out legitimate messages; proxy trust, shared cache and production mail protection still require deployment review.
+Public Contact workflow uses English fixed UI labels and plain-text notification labels, CSRF middleware, a single named limiter with 5/minute/IP, 6/hour per HMAC-hashed sender address and 60/hour across the site (shared cache required), server-side validation (optional name up to 160 characters, required valid email up to 320 and a non-blank message up to 5000), and a hidden company honeypot. It accepts submissions only while an eligible published Contact Form is enabled, stores each received message, attempts delivery to the private recipient from the configured sender with the visitor's email as Reply-To, and returns a safe acknowledgement even if delivery fails. **180-day retention for database ContactMessage rows is implemented in source** using `ContactMessageRetentionService`, `contact:purge` (preview unless `--apply`) and the server platform's persistent daily maintenance trigger. It deletes by submission creation time in bounded batches, including read, unread and mail-failed records. Mailbox copies, backup archives and their separately defined retention remain untouched. Production execution of the previous schedule was observed; the replacement persistent direct-command service still requires coordinated deployment and runtime acceptance. The distributed-source quota limits total throughput, not bot identity, and can temporarily lock out legitimate messages; proxy trust, shared cache and production mail protection still require deployment review.
 
-**Integrated Contact preflight (`dev@56b4afb8`):** [PublicContactController](../../app/Http/Controllers/PublicContactController.php) reads published native Custom Page owners in Committed state, including Custom Page Home. `CustomPageSetting::visibleComponents()` walks the existing Layout projection, pruning unpublished ancestor Layouts and hidden components. A visible Contact must contain a published `contact_form` child; at least one such form anywhere on LIVE authorizes the global POST endpoint. No eligible form returns 404 before persistence or mail. Working-only hide/restore does not affect the endpoint until Commit. [ContactWorkflowTest](../../tests/Feature/Public/Contact/ContactWorkflowTest.php) covers ancestor hide/restore, another eligible form, native Home, committed recipient/disable boundary, validation, limiter and malformed SMTP/tracking failure isolation. SMTP readiness checks configuration only (valid host, port and scheme, or structurally valid SMTP URL); it is not remote delivery proof. A structurally unconfigured transport is marked unavailable without sending, preserving the received message.
+The public Contact acknowledgement is a single non-modal, fixed notification in the shared public layout, not inline form content. It confirms stored receipt (not guaranteed mail delivery), retains the status announcement and existing Matomo success event, dismisses after six seconds unless hovered or keyboard-focused, and supports manual dismissal. Its page-local lifecycle clears the notification and timeout on navigation. Custom Page heading separators render only for an explicitly selected `thin`, `subtle`, `strong` or `dotted` variant; missing attributes and `none` do not enable a line. Authored layout and heading dividers remain independent. These hotfix changes are source-reviewed through `90d98571`; visual and real mail-delivery verification remain open.
 
-General owns public email/visibility, social links, favicon, private Contact recipient and truly global legal/public text. SMTP/DKIM/TLS remain runtime/platform secrets.
+[PublicContactController](../../app/Http/Controllers/PublicContactController.php)
+allows the shared submission endpoint only if the Committed site has an eligible
+Footer form or Custom Page form. The Footer uses its committed visibility and
+form settings. For native Custom Pages (including Home),
+`CustomPageSetting::visibleComponents()` prunes hidden components and unpublished
+ancestor Layouts; the form needs a visible published Contact component. When
+neither path provides an eligible form, direct submissions cannot be used to
+bypass publication. Working-only changes affect the protected preview and do
+not authorize submission. [ContactWorkflowTest](../../tests/Feature/Public/Contact/ContactWorkflowTest.php)
+covers the Custom Page boundary, committed recipient, validation and limiter.
+Mail readiness checks local configuration, not remote delivery. A failed
+delivery does not erase the stored message or promise delivery to the visitor.
+
+General owns the public email and its optional icon, favicon, private Contact recipient and shared Legal copy. SMTP/DKIM/TLS remain runtime/platform secrets.
 
 ## Public media delivery
 

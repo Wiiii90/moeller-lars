@@ -11,14 +11,6 @@ final class MatomoConfiguration
         return (bool) config('analytics.matomo.tracking_enabled');
     }
 
-    public function trackingAllowed(): bool
-    {
-        // No consent UI has been accepted. An operator must explicitly
-        // confirm that this deployment may track without prior consent.
-        return $this->trackingRequested()
-            && config('analytics.matomo.tracking_without_consent_approved') === true;
-    }
-
     public function reportingEnabled(): bool
     {
         return (bool) config('analytics.matomo.reporting_enabled');
@@ -27,20 +19,22 @@ final class MatomoConfiguration
     /** @return array{base_url:string,site_id:int,origin:string}|null */
     public function browserTracking(): ?array
     {
-        if (! $this->trackingAllowed()) {
+        if (! $this->trackingRequested()) {
             return null;
         }
 
         try {
-            $baseUrl = $this->baseUrl();
+            $baseUrl = $this->trackingBaseUrl();
             $parts = parse_url($baseUrl);
-            if (! is_array($parts) || ($parts['scheme'] ?? null) !== 'https' || ! is_string($parts['host'] ?? null)) {
+            if (! is_array($parts) || ! is_string($parts['host'] ?? null)) {
                 return null;
             }
 
+            $eventSiteId = $this->trackingEventSiteId();
+
             return [
                 'base_url' => $baseUrl,
-                'site_id' => $this->siteId(),
+                'site_id' => $eventSiteId,
                 'origin' => 'https://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : ''),
             ];
         } catch (LogicException) {
@@ -48,6 +42,22 @@ final class MatomoConfiguration
             // response after an editorial/contact side effect.
             return null;
         }
+    }
+
+    public function trackingBaseUrl(): string
+    {
+        $url = $this->baseUrl();
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https') {
+            throw new LogicException('Browser tracking requires HTTPS.');
+        }
+
+        return $url;
+    }
+
+    public function trackingEventSiteId(): int
+    {
+        return $this->eventSiteId()
+            ?? throw new LogicException('MATOMO_EVENT_SITE_ID must be a positive integer distinct from MATOMO_SITE_ID.');
     }
 
     public function reportingIdentity(): string
@@ -60,7 +70,7 @@ final class MatomoConfiguration
         $this->reportCacheSeconds();
         $this->reportStaleSeconds();
 
-        return hash_hmac('sha256', json_encode([$baseUrl, $siteId, $token], JSON_THROW_ON_ERROR), (string) config('app.key'));
+        return hash_hmac('sha256', json_encode([$baseUrl, $siteId, $this->eventSiteId(), $this->reportTimezone(), $token], JSON_THROW_ON_ERROR), (string) config('app.key'));
     }
 
     public function baseUrl(): string
@@ -99,6 +109,19 @@ final class MatomoConfiguration
         return (int) $value;
     }
 
+    // Browser events create Matomo visits even without trackPageView.
+    // Never mix them into the server-log visitor reporting identity.
+    public function eventSiteId(): ?int
+    {
+        $value = config('analytics.matomo.event_site_id');
+        if ((! is_int($value) && ! is_string($value)) || filter_var($value, FILTER_VALIDATE_INT) === false
+            || (int) $value < 1 || (int) $value === $this->siteId()) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
     public function apiToken(): string
     {
         $value = config('analytics.matomo.api_token');
@@ -107,6 +130,16 @@ final class MatomoConfiguration
         }
 
         return trim($value);
+    }
+
+    public function reportTimezone(): string
+    {
+        $value = config('analytics.matomo.report_timezone');
+        if (! is_string($value) || ! in_array($value, \DateTimeZone::listIdentifiers(), true)) {
+            throw new LogicException('MATOMO_REPORT_TIMEZONE must be a valid named timezone.');
+        }
+
+        return $value;
     }
 
     public function timeoutSeconds(): int

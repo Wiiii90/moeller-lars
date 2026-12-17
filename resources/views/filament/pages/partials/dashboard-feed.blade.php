@@ -9,7 +9,7 @@
     @endphp
 
     <x-admin.controls
-        class="admin-dashboard__feed-controls"
+        class="admin-dashboard__feed-controls admin-data-controls--dashboard-responsive"
         aria-label="Dashboard feed filters"
         metric-grid
         :filter-count="1"
@@ -41,15 +41,17 @@
         <x-slot:actions>
             <div class="admin-data-control-group">
                 <span class="admin-data-control-label">{{ __('Dashboard') }}</span>
-                <button class="admin-action admin-action--with-icon admin-dashboard__settings-trigger" type="button" wire:click="mountAction('dashboardSettings')" aria-label="Dashboard settings">
-                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Settings->mini()" class="admin-action__icon" />
-                    <span class="admin-action__label">{{ __('Settings') }}</span>
-                </button>
+                <div class="admin-toolbar admin-editorial-actions">
+                    <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('dashboardSettings')" aria-label="Dashboard settings">
+                        <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Settings->mini()" class="admin-action__icon" />
+                        <span class="admin-action__label">{{ __('Settings') }}</span>
+                    </button>
+                </div>
             </div>
         </x-slot:actions>
 
         <x-slot:selection>
-            <div class="admin-data-control-group admin-selection admin-dashboard__selection" x-data="{ open: false }">
+            <div class="admin-data-control-group admin-selection admin-dashboard__selection" x-data="{ open: false }" x-on:keydown.escape.window="open = false">
                 <div class="admin-selection__anchor">
                     <button
                         class="admin-action admin-selection__trigger"
@@ -82,8 +84,7 @@
     <x-admin.table class="admin-data-table admin-table--ranked admin-dashboard__feed-table">
         <table class="admin-table--six-grid">
             <colgroup>
-                <col class="admin-table__col-quarter-unit admin-dashboard__col-position">
-                <col class="admin-table__col-quarter-unit admin-dashboard__col-drag">
+                <col class="admin-dashboard__col-ordering">
                 <col class="admin-dashboard__col-type">
                 <col class="admin-dashboard__col-date">
                 <col class="admin-dashboard__col-time">
@@ -94,7 +95,10 @@
             </colgroup>
             <thead>
                 <tr>
-                    <th scope="colgroup" colspan="2" class="admin-table__ordering-heading">{{ __('Position') }}</th>
+                    <th scope="col" class="admin-table__ordering-heading" aria-label="{{ __('Position') }}">
+                        <span class="admin-dashboard__ordering-heading-full">{{ __('Position') }}</span>
+                        <span class="admin-dashboard__ordering-heading-short" aria-hidden="true">{{ __('Pos.') }}</span>
+                    </th>
                     <th scope="col" class="admin-dashboard__col-type">{{ __('Type') }}</th>
                     <th scope="col" class="admin-dashboard__col-date">{{ __('Date') }}</th>
                     <th scope="col" class="admin-dashboard__col-time">{{ __('Time') }}</th>
@@ -151,8 +155,9 @@
                             'admin-data-row', 'admin-dashboard__feed-row', 'admin-dashboard__feed-row--group',
                             'is-unread' => $groupUnread, 'is-selected' => $groupSelected,
                         ])>
-                            <td class="admin-table__position"><span class="admin-position">{{ $first['feed_position'] }}</span></td>
-                            <td class="admin-table__drag"></td>
+                            <td class="admin-table__position">
+                                <div class="admin-dashboard__ordering"><span class="admin-position">{{ $first['feed_position'] }}</span></div>
+                            </td>
                             <td class="admin-data-nowrap admin-dashboard__col-type">{{ $first['type_label'] }}</td>
                             <td class="admin-data-nowrap admin-dashboard__col-date"><time datetime="{{ $first['date'] }}">{{ $first['date_display'] }}</time></td>
                             <td class="admin-data-nowrap admin-dashboard__col-time">{{ $first['time_display'] }}</td>

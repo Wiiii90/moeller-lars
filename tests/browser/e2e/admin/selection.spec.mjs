@@ -7,6 +7,20 @@ test.beforeEach(async ({ page }) => {
     await signIn(page);
 });
 
+async function expectSelectionMenuDismissesOnEscape(page, selection) {
+    const trigger = selection.locator('.admin-selection__trigger');
+    const menu = selection.getByRole('menu');
+    const count = selection.locator('.admin-selection__count');
+    const selected = await count.textContent();
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(count).toHaveText(selected.trim());
+}
+
 async function expectSelection(header, rows, countBadge, selected, total) {
     await expect.poll(async () => rows.evaluateAll((inputs) => inputs.filter((input) => input.checked).length))
         .toBe(selected);
@@ -32,6 +46,7 @@ test('Pages select-all stays synchronized after mixed selection and repeated cli
     await expectSelection(header, rows, countBadge, 0, total);
     await header.click();
     await expectSelection(header, rows, countBadge, total, total);
+    await expectSelectionMenuDismissesOnEscape(page, page.locator('.admin-pages__selection'));
 
     await rows.first().uncheck();
     await expectSelection(header, rows, countBadge, total - 1, total);
@@ -84,6 +99,7 @@ test('Dashboard select-all follows the same native three-state selection contrac
     await verify(0);
     await header.click();
     await verify(total);
+    await expectSelectionMenuDismissesOnEscape(page, page.locator('.admin-dashboard__selection'));
     await rows.first().uncheck();
     await verify(total - 1);
     await header.click();

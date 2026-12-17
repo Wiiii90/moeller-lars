@@ -1,5 +1,5 @@
 const DISPLAY_DURATION_MS = 8000
-const EXIT_DURATION_MS = 700
+const EXIT_DURATION_MS = 300
 const QUEUE_LIMIT = 8
 const SEEN_LIMIT = 48
 
@@ -105,8 +105,11 @@ if (shell) {
         }
 
         const remainingMs = Math.max(0, expiresAt - Date.now())
-        secondsRemaining = Math.ceil(remainingMs / 1000)
-        render()
+        const nextSeconds = Math.ceil(remainingMs / 1000)
+        if (nextSeconds !== secondsRemaining) {
+            secondsRemaining = nextSeconds
+            timer.textContent = `${secondsRemaining}s`
+        }
 
         if (remainingMs <= 0) return
 
@@ -140,13 +143,9 @@ if (shell) {
         phase = 'leaving'
         render()
 
-        const exitDelay = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? 0
-            : EXIT_DURATION_MS
-
         lifecycleTimer = window.setTimeout(
             () => finishCurrent(expectedId),
-            exitDelay,
+            EXIT_DURATION_MS,
         )
     }
 

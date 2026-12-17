@@ -34,6 +34,9 @@ return [
 
     'lifetime' => (int) env('SESSION_LIFETIME', 120),
 
+    // Fixed age of an authenticated admin session; activity does not renew it.
+    'admin_absolute_lifetime' => max(1, (int) env('ADMIN_SESSION_MAX_MINUTES', 720)),
+
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
     /*

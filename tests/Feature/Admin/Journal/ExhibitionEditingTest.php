@@ -385,6 +385,7 @@ it('filters Exhibition timing using the exact same partial-date certainty as the
 });
 
 it('previews unsaved new Exhibition details without creating entries or directory records and submits only the current draft', function (): void {
+    app(\App\Domain\Admin\AdminAutoPublishPreferences::class)->update('journal', true);
     PublicContentSetting::general()->update(['time_format' => '24']);
     $section = app(SiteSectionEditorialService::class)->createJournal(
         'Stage opening journal', 'stage-opening-journal', JournalTemplate::Exhibitions->value,

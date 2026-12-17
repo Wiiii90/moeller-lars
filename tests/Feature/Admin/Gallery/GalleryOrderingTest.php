@@ -169,3 +169,25 @@ it('protects an already mounted Gallery sort after admin access is revoked', fun
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe(0);
 });
+
+it('does not convert automatic ordering to Manual when Selected changes only an Artwork date', function (): void {
+    $gallery = galleryFixtureCategory();
+    $gallery->update(['sort_mode' => GalleryPresentation::SORT_NEWEST]);
+    $first = galleryFixtureArtwork($gallery, ['position' => 0, 'year' => 2020]);
+    $second = galleryFixtureArtwork($gallery, ['position' => 1, 'year' => 2025]);
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
+    galleryFixtureUnavailableAnalytics();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->call('toggleArtworkSelection', $first->id)
+        ->set('selectedStageArtworkData.artwork_date', '2026')
+        ->call('rememberSelectedGalleryArtworkChanges')
+        ->call('submitSelectedGalleryArtworkChanges')
+        ->assertHasNoErrors();
+
+    expect($gallery->fresh()->sort_mode)->toBe(GalleryPresentation::SORT_NEWEST)
+        ->and((int) $first->fresh()->year)->toBe(2026)
+        ->and((int) $first->fresh()->position)->toBe(0);
+    $editor->assertSet('artworkDataset.0.id', (int) $first->id);
+});

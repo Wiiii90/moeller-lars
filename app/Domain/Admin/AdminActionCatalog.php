@@ -82,6 +82,7 @@ final class AdminActionCatalog
         'journal_setting.updated' => ['label' => 'Edited Journal settings', 'area' => 'Journal', 'family' => 'settings'],
         'public_content_setting.updated' => ['label' => 'Edited website settings', 'area' => 'Website', 'family' => 'settings'],
         'public_content_setting.favicon_removed' => ['label' => 'Removed deleted favicon', 'area' => 'Website', 'family' => 'media'],
+        'public_content_setting.media_constant_removed' => ['label' => 'Removed deleted media constant', 'area' => 'Website', 'family' => 'media'],
         'publication.stage_reset' => ['label' => 'Reset staged changes', 'area' => 'Publication', 'family' => 'publish'],
         'publication.version_restored' => ['label' => 'Restored version to working state', 'area' => 'Publication', 'family' => 'publish'],
         'publication.commit_revert_staged' => ['label' => 'Staged commit revert', 'area' => 'Publication', 'family' => 'publish'],

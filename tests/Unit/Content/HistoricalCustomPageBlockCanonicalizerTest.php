@@ -107,3 +107,34 @@ it('keeps persistent Custom Page component identities when their order changes',
         $canonical[0], [...$canonical[1], 'id' => $ids[0]],
     ], 42))->toThrow(RuntimeException::class, 'Invalid or duplicate component identity');
 });
+
+it('retains the Contact identity, surviving option order and authored text when retiring profile options', function (): void {
+    $email = ['type' => 'public_email', 'published' => false];
+    $form = ['type' => 'contact_form', 'published' => true];
+    $contact = [
+        'id' => 'contact-test-01',
+        'type' => 'contact',
+        'layout_area_id' => 'unchanged-area',
+        'social_platforms' => ['instagram'],
+        'children' => [$form, ['type' => 'social_links', 'published' => true, 'social_platforms' => ['instagram']], $email],
+    ];
+    $text = ['id' => 'rich-text-test-01', 'type' => 'text', 'body' => '<p><a href="https://instagram.com/example/">Instagram</a></p>'];
+
+    $expected = $contact;
+    unset($expected['social_platforms']);
+    $expected['children'] = [$form, $email];
+    expect(array_map(HistoricalCustomPageBlockCanonicalizer::withoutRetiredContactProfiles(...), [$contact, $text]))->toBe([$expected, $text])
+        ->and(HistoricalCustomPageBlockCanonicalizer::withoutRetiredContactProfiles($expected))->toBe($expected);
+});
+
+it('projects historical Contact children without enabling a previously hidden or absent form', function (): void {
+    $email = ['type' => 'public_email', 'published' => true];
+    $profile = ['type' => 'social_links', 'published' => true];
+    $form = ['type' => 'contact_form', 'published' => false];
+    $history = ['type' => 'contact', 'id' => 'contact-test', 'name' => 'Contact', 'children' => [$email, $profile, $form]];
+
+    expect(HistoricalCustomPageBlockCanonicalizer::withoutRetiredContactChildren($history))
+        ->toBe([...$history, 'children' => [$form]])
+        ->and(HistoricalCustomPageBlockCanonicalizer::withoutRetiredContactChildren([...$history, 'children' => [$email]]))
+        ->toBe([...$history, 'children' => []]);
+});

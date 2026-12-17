@@ -5,17 +5,14 @@ namespace App\Filament\Pages\Concerns;
 use App\Domain\Analytics\ArtistReportingService;
 use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\GalleryHeroConfigurationService;
-use App\Domain\Content\PublicLegalContent;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SitePreviewContext;
-use App\Domain\Content\SocialLinks;
 use App\Filament\Support\SiteNodePresentation;
 use App\Models\BlogPost;
 use App\Models\CustomPageSetting;
 use App\Models\Exhibition;
 use App\Models\GalleryHeroSetting;
 use App\Models\MediaAsset;
-use App\Models\PublicContentSetting;
 use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Filament\Forms\Components\RichEditor;
@@ -23,14 +20,6 @@ use Illuminate\Validation\ValidationException;
 
 trait CustomPageWorkspaceProjectionState
 {
-    private function loadAvailableSocialPlatforms(): void
-    {
-        $general = PublicContentSetting::general();
-        $this->availableSocialPlatforms = collect(SocialLinks::configured($general->getAttribute('social_links')))
-            ->mapWithKeys(static fn (array $link): array => [$link['platform'] => SocialLinks::label($link['platform'])])
-            ->all();
-    }
-
     private function loadAnalyticsSnapshot(SiteSection $section): void
     {
         $path = app(SiteNodeRoute::class)->path($section);
@@ -72,8 +61,8 @@ trait CustomPageWorkspaceProjectionState
     /** The New and Selected editor preview the unsaved current component. */
     public function customStagePreviewUrl(): ?string
     {
-        if ($this->customStagePanel === 'create'
-            || ($this->customStagePanel === 'selected' && $this->selectedCustomComponentId !== null)) {
+        $snapshot = session()->get('custom-page.stage.preview.'.$this->getId());
+        if (is_array($snapshot)) {
             $url = route('preview.custom-page.staged-component', [
                 'section' => $this->sectionId, 'token' => $this->getId(),
             ]);
@@ -81,11 +70,7 @@ trait CustomPageWorkspaceProjectionState
                 return $url;
             }
 
-            $settings = $this->settings();
-            $index = $this->selectedCustomComponentId !== null ? $settings->componentIndex($this->selectedCustomComponentId) : null;
-            $target = $this->customStagePanel === 'create'
-                ? count($settings->components()).':'.(string) ($this->customStageNewData['type'] ?? 'text')
-                : ($index !== null ? $index.':'.$settings->components()[$index]['type'] : null);
+            $target = ($snapshot['index'] ?? '').':'.str_replace('reference:', '', (string) ($snapshot['type'] ?? ''));
             if (is_string($target) && preg_match('/^(\\d+):([a-z_]+)$/', $target, $matches)) {
                 $anchor = in_array($matches[2], CustomPageSetting::MEDIA_COMPONENT_TYPES, true)
                     ? 'custom-page-image-'.$matches[1]
@@ -118,12 +103,42 @@ trait CustomPageWorkspaceProjectionState
      * Only the existing Custom Page component payload and Public renderer own
      * interpretation; never persist or publish an unfinished editor draft.
      */
-    private function updateCustomStagePreviewSnapshot(): bool
+    private function updateCustomStagePreviewSnapshot(bool $focus): bool
     {
         $key = 'custom-page.stage.preview.'.$this->getId();
+        $previous = session()->get($key);
         $next = null;
         $mode = $this->customStagePanel;
         $id = $mode === 'selected' ? $this->selectedCustomComponentId : null;
+
+        // A shared Stage address must not silently switch to another draft
+        // during a background mutation or while Auto-focus is disabled.
+        if (! $focus) {
+            if (! is_array($previous)) {
+                return false;
+            }
+            $blocks = $this->settings()->components();
+            $previousId = $previous['component_id'] ?? null;
+            if (($previous['mode'] ?? null) === 'selected') {
+                $index = is_string($previousId) ? $this->settings()->componentIndex($previousId) : null;
+                if ($index === null || ($blocks[$index]['type'] ?? null) !== ($previous['type'] ?? null)) {
+                    session()->forget($key);
+
+                    return true;
+                }
+                $previous['index'] = $index;
+            } elseif (($previous['mode'] ?? null) === 'create') {
+                $previous['index'] = count($blocks);
+            }
+            if (($previous['mode'] ?? null) !== $mode || $previousId !== $id) {
+                $changed = session()->get($key) !== $previous;
+                if ($changed) {
+                    session()->put($key, $previous);
+                }
+
+                return $changed;
+            }
+        }
 
         if ($mode === 'create' || ($mode === 'selected' && $id !== null)) {
             $schema = $mode === 'create' ? $this->customStageNewForm : $this->customStageSelectedForm;
@@ -149,7 +164,7 @@ trait CustomPageWorkspaceProjectionState
             $block = null;
             if (is_array($raw) && is_string($type)
                 && ($mode === 'create' || $existing !== null)
-                && array_key_exists($type, self::COMPONENT_LABELS)) {
+                && array_key_exists(str_replace('reference:', '', $type), self::COMPONENT_LABELS)) {
                 $raw['type'] = $type;
                 if ($type === 'text') {
                     // RichEditor holds a TipTap document in Livewire. Its own
@@ -170,10 +185,10 @@ trait CustomPageWorkspaceProjectionState
                 'section_id' => $this->sectionId,
                 'mode' => $mode,
                 'index' => $index,
-                'type' => $type,
+                'type' => $block['type'] ?? $type,
                 'block' => $block,
                 'placement' => $block !== null ? $this->componentPlacement($raw) : null,
-                'component_id' => $existing['id'] ?? null,
+                'component_id' => $id,
             ];
         }
 
@@ -208,7 +223,7 @@ trait CustomPageWorkspaceProjectionState
         }
     }
 
-    private function syncCustomPreviewFocus(bool $forceRefresh = false): void
+    private function syncCustomPreviewFocus(bool $forceRefresh = false, bool $focus = true): void
     {
         $validTargets = [];
         $activeTarget = null;
@@ -231,26 +246,24 @@ trait CustomPageWorkspaceProjectionState
         ));
         $changed = $next !== $this->customPreviewFocusedTarget;
         $this->customPreviewFocusedTarget = $next;
-        $previewChanged = $this->updateCustomStagePreviewSnapshot();
-
-        if (($this->customPreviewAutoFocus && $changed) || $forceRefresh || $previewChanged) {
-            $url = $this->customStagePreviewUrl();
-            if ($this->customPreviewAutoFocus && $url !== null) {
-                $this->dispatch('admin-live-preview-updated', url: $url,
-                    focusOnly: ! $previewChanged && ! $forceRefresh);
-            } elseif ($forceRefresh) {
-                $this->dispatch('admin-live-preview-updated');
-            } elseif ($previewChanged) {
-                $draftUrl = route('preview.custom-page.staged-component', [
-                    'section' => $this->sectionId, 'token' => $this->getId(),
-                ]);
-                if ($this->customStagePanel === 'settings') {
-                    $this->dispatch('admin-live-preview-updated', onlyIfViewing: $draftUrl,
-                        url: $this->previewUrl ?? route('preview.home'));
-                } else {
-                    $this->dispatch('admin-live-preview-updated', onlyIfViewing: $draftUrl);
-                }
-            }
+        // Settings does not replace the editor snapshot or navigate the frame.
+        $key = 'custom-page.stage.preview.'.$this->getId();
+        $hadSnapshot = session()->has($key);
+        $canFocus = $focus && $this->customPreviewAutoFocus && $this->customStagePanel !== 'settings';
+        $previewChanged = $this->updateCustomStagePreviewSnapshot($canFocus);
+        $draftUrl = route('preview.custom-page.staged-component', [
+            'section' => $this->sectionId, 'token' => $this->getId(),
+        ]);
+        if ($canFocus && ($changed || $forceRefresh || $previewChanged)) {
+            $this->dispatch('admin-live-preview-updated', url: $this->customStagePreviewUrl(),
+                focusOnly: ! $previewChanged && ! $forceRefresh);
+        } elseif ($hadSnapshot && ! session()->has($key)) {
+            $this->dispatch('admin-live-preview-updated',
+                invalidatedUrls: [$draftUrl], replacementUrl: $this->previewUrl ?? route('preview.home'));
+        } elseif ($forceRefresh) {
+            $this->dispatch('admin-live-preview-updated');
+        } elseif ($previewChanged) {
+            $this->dispatch('admin-live-preview-updated', onlyIfViewing: $draftUrl);
         }
     }
 
@@ -402,10 +415,9 @@ trait CustomPageWorkspaceProjectionState
             ->mapWithKeys(static fn (mixed $name, mixed $id): array => [(int) $id => (string) $name])
             ->all();
 
-        $pageIds = $settings->componentPageIds();
+        $pageIds = array_values(array_unique([...$settings->componentPageIds(), ...collect($blocks)->pluck('reference_page_id')->filter()->map(fn ($id): int => (int) $id)->all()]));
         $childPages = $pageIds === [] ? collect() : SiteSection::query()
             ->whereIn('id', $pageIds)
-            ->where('parent_id', $settings->getAttribute('site_section_id'))
             ->with(['artworkCategory' => static fn ($query) => $query->withCount('artworks')])
             ->get()->keyBy('id');
         $blogCounts = $pageIds === [] ? collect() : BlogPost::query()->whereIn('site_section_id', $pageIds)
@@ -430,11 +442,14 @@ trait CustomPageWorkspaceProjectionState
                 continue;
             }
 
+            $retired = $type === CustomPageSetting::RETIRED_LEGAL_COMPONENT;
             $published = CustomPageSetting::componentPublished($block);
             $mediaId = is_numeric($block['media_asset_id'] ?? null) ? (int) $block['media_asset_id'] : null;
             $imageName = $mediaId !== null ? ($imageNames[$mediaId] ?? null) : null;
-            $page = $childPages->get((int) ($block['page_id'] ?? 0));
+            $reference = CustomPageComponentPageService::isReference($block);
+            $page = $childPages->get((int) ($reference ? $block['reference_page_id'] : ($block['page_id'] ?? 0)));
             $validChildPage = $page instanceof SiteSection
+                && ($reference || (int) $page->getAttribute('parent_id') === (int) $settings->getAttribute('site_section_id'))
                 && in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
                 && [$page->getAttribute('type'), $page->getAttribute('template')]
                     === CustomPageComponentPageService::template($type);
@@ -449,6 +464,9 @@ trait CustomPageWorkspaceProjectionState
             $content = $this->componentContent($settings, $block, $imageName);
             if ($validChildPage) {
                 $id = (int) $page->getKey();
+                if ($reference) {
+                    $content['secondary'] = $sourceTitle.' ('.((string) $page->getAttribute('state') === 'published' ? 'Published' : 'Unpublished').')';
+                }
                 $content['primary'] = match ($type) {
                     'gallery' => $this->componentCountLabel((int) $page->artworkCategory?->artworks_count, 'Artwork', 'Artworks'),
                     'blog' => $this->componentCountLabel((int) $blogCounts->get($id, 0), 'Post', 'Posts'),
@@ -472,9 +490,10 @@ trait CustomPageWorkspaceProjectionState
                 'type' => $type,
                 'layout_area_id' => is_string($areaId) ? $areaId : null,
                 'layout_id' => $type === 'layout' ? ($block['id'] ?? null) : null,
-                'type_label' => self::COMPONENT_LABELS[$type] ?? 'Component',
+                'type_label' => $retired ? __('Invalid component') : (self::COMPONENT_LABELS[$type] ?? 'Component').($reference ? '*' : ''),
                 'name' => trim((string) ($block['name'] ?? '')) ?: match ($type) {
                     'layout' => CustomPageSetting::layoutLabel($block, $blocks),
+                    CustomPageSetting::RETIRED_LEGAL_COMPONENT => $settings->componentHeadingText($block),
                     'text', 'contact' => trim((string) ($block['title'] ?? '')) ?: self::COMPONENT_LABELS[$type],
                     default => self::COMPONENT_LABELS[$type] ?? 'Component',
                 },
@@ -482,7 +501,8 @@ trait CustomPageWorkspaceProjectionState
                 'status' => $published ? 'Published' : 'Unpublished',
                 'published' => $published,
                 'target' => $index.':'.$type,
-                'editable' => true,
+                'editable' => ! $retired,
+                'retired' => $retired,
                 'can_delete' => CustomPageSetting::canDeleteComponent($block, $blocks),
             ];
         }
@@ -515,13 +535,22 @@ trait CustomPageWorkspaceProjectionState
             ],
             $visibleComponents,
         );
-        $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool => in_array($row['component_id'], $selectedIds, true)), 'target');
+        $this->selectedComponentTargets = array_column(array_filter($this->components, static fn (array $row): bool => ! $row['retired'] && in_array($row['component_id'], $selectedIds, true)), 'target');
         // Search/pagination may have removed the current member of Selected.
         if ($this->selectedCustomComponentId !== null
             && ! in_array($this->selectedCustomComponentId, $this->customStageSelectedIds(), true)) {
             $this->onCustomStageSelectionChanged(activateSelected: false, refreshPreview: false);
         }
-        $this->syncCustomPreviewFocus(forceRefresh: $contentChanged);
+        if ($contentChanged) {
+            $id = $this->selectedCustomComponentId;
+            if ($id !== null) {
+                $this->rememberCustomSelectedEdit(false);
+                if (! $this->customSelectedDraftIsDirty($id)) {
+                    $this->loadCustomSelectedComponent($id);
+                }
+            }
+        }
+        $this->syncCustomPreviewFocus(forceRefresh: $contentChanged, focus: false);
 
         $this->metrics = [
             ['label' => 'Components', 'value' => RegionalFormats::adminNumber(count($blocks)), 'description' => 'Page sequence'],
@@ -584,14 +613,14 @@ trait CustomPageWorkspaceProjectionState
 
             return [
                 'primary' => $title !== '' ? $title : 'Contact',
-                'secondary' => $enabled === [] ? 'No contact items enabled' : implode(', ', $enabled),
+                'secondary' => $enabled === [] ? 'Contact form disabled' : implode(', ', $enabled),
                 'meta' => '',
             ];
         }
-        if ($type === 'legal_disclaimer') {
+        if ($type === CustomPageSetting::RETIRED_LEGAL_COMPONENT) {
             return [
-                'primary' => 'Legal Disclaimer from General',
-                'secondary' => PublicLegalContent::editorSummary(PublicContentSetting::general()),
+                'primary' => __('Legacy component'),
+                'secondary' => __('Replace with Rich Text or remove it'),
                 'meta' => '',
             ];
         }
@@ -640,8 +669,9 @@ trait CustomPageWorkspaceProjectionState
                 static fn (array $child): string => self::CONTACT_CHILD_LABELS[(string) ($child['type'] ?? '')] ?? '',
                 $settings->contactChildren($block),
             ));
-        } elseif ($type === 'legal_disclaimer') {
-            $parts[] = PublicLegalContent::editorSummary(PublicContentSetting::general());
+        } elseif ($type === CustomPageSetting::RETIRED_LEGAL_COMPONENT) {
+            $parts[] = $settings->componentHeadingText($block);
+            $parts[] = __('Invalid component');
         }
 
         return implode(' ', array_filter($parts, static fn (mixed $part): bool => is_string($part) && trim($part) !== ''));

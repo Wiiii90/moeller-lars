@@ -36,3 +36,14 @@ it('scales marker prominence by visits while keeping geographical ordering', fun
         ->and($points['Japan']['x'])->toBeGreaterThan($points['Germany']['x'])
         ->and($points['Germany']['x'])->toBeGreaterThan($points['United States']['x']);
 });
+
+it('does not scale against unmappable countries and gives the largest mapped country the full radius', function (): void {
+    $points = app(AnalyticsWorldMap::class)->points([
+        ['label' => 'Germany', 'nb_visits' => 1],
+        ['label' => 'Japan', 'nb_visits' => 100],
+        ['label' => 'Unknownland', 'nb_visits' => 10000],
+    ]);
+    expect(array_column($points, 'label'))->toBe(['Japan', 'Germany'])
+        ->and($points[0]['radius'])->toBe(28.0)
+        ->and($points[1]['radius'])->toBeLessThan(6.0);
+});

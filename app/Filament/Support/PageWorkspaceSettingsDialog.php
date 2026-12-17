@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Domain\Admin\AdminAutoPublishPreferences;
+use App\Domain\Admin\GalleryDeletionPreferences;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Controls\AdminPanelControl;
 use App\Models\User;
@@ -14,35 +15,41 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Shared two-option dialog contract for Pages and one Custom Page workspace.
+ * Shared personal convenience panel for Pages and their editorial workspaces.
  * Each scope retains independent, per-administrator preferences.
  */
 final class PageWorkspaceSettingsDialog
 {
     public function __construct(private readonly string $scope = AdminAutoPublishPreferences::PAGES)
     {
-        if (! in_array($scope, [AdminAutoPublishPreferences::PAGES, AdminAutoPublishPreferences::CUSTOM_PAGE], true)) {
+        if (! in_array($scope, [AdminAutoPublishPreferences::PAGES, AdminAutoPublishPreferences::CUSTOM_PAGE, AdminAutoPublishPreferences::GALLERY, AdminAutoPublishPreferences::JOURNAL], true)) {
             throw new InvalidArgumentException('Unsupported Page workspace settings scope.');
         }
     }
 
     private function deleteField(): string
     {
-        return $this->scope === AdminAutoPublishPreferences::PAGES
-            ? 'pages_delete_without_confirmation' : 'custom_page_delete_without_confirmation';
+        return $this->scope.'_delete_without_confirmation';
     }
 
     private function publishField(): string
     {
-        return $this->scope === AdminAutoPublishPreferences::PAGES
-            ? 'pages_auto_publish' : 'auto_publish_new_components';
+        return $this->scope === AdminAutoPublishPreferences::CUSTOM_PAGE
+            ? 'auto_publish_new_components' : $this->scope.'_auto_publish';
+    }
+
+    public function deleteWithoutConfirmation(): bool
+    {
+        return $this->scope === AdminAutoPublishPreferences::GALLERY
+            ? app(GalleryDeletionPreferences::class)->enabled()
+            : (bool) (Filament::auth()->user()?->getAttribute($this->deleteField()) ?? false);
     }
 
     /** @return array<string,bool> */
     public function fill(): array
     {
         return [
-            $this->deleteField() => (bool) (Filament::auth()->user()?->getAttribute($this->deleteField()) ?? false),
+            $this->deleteField() => $this->deleteWithoutConfirmation(),
             $this->publishField() => app(AdminAutoPublishPreferences::class)->enabled($this->scope),
         ];
     }
@@ -60,12 +67,35 @@ final class PageWorkspaceSettingsDialog
                 ]);
             };
 
-        $delete = AdminControl::checkbox($deleteField, 'Delete without confirmation')->live();
-        $publish = AdminControl::checkbox(
-            $publishField,
-            $this->scope === AdminAutoPublishPreferences::PAGES
-                ? 'Auto-publish new pages' : 'Auto-publish new components',
-        )->live();
+        [$deleteHelp, $publishLabel, $publishHelp] = match ($this->scope) {
+            AdminAutoPublishPreferences::PAGES => [
+                'Skips confirmation for independent pages. Deleting a page with dependent pages still requires review.',
+                'Auto-publish new pages',
+                'Publish newly created eligible pages to Working automatically. The separate Publication Commit is unchanged.',
+            ],
+            AdminAutoPublishPreferences::CUSTOM_PAGE => [
+                'Skips confirmation for independent components. Dependent content still requires review.',
+                'Auto-publish new components',
+                'Publish newly created eligible components to Working automatically. The separate Publication Commit is unchanged.',
+            ],
+            AdminAutoPublishPreferences::GALLERY => [
+                'Skips the dialog when deleting one Artwork. The original Storage file is kept. Bulk deletion and file removal still require review.',
+                'Auto-publish submitted Artworks',
+                'When Submit is clicked, publish each Artwork that meets publication requirements. Unfinished Artworks remain drafts. Uploading files alone never publishes them.',
+            ],
+            AdminAutoPublishPreferences::JOURNAL => [
+                'Skips confirmation for selected Journal entries. Only the entries and their own media links are removed; original files and other content remain. Deletion affecting independent content still requires review.',
+                'Auto-publish new entries',
+                'Publish new Blog posts and Exhibitions to Working on creation when publication requirements are met. Unfinished entries remain drafts. Explicit Blog schedules take precedence. The separate Publication Commit is unchanged.',
+            ],
+        };
+
+        $delete = AdminControl::checkbox($deleteField)
+            ->label(AdminHelp::label('Delete without confirmation', 'Deletion convenience', $deleteHelp))
+            ->live();
+        $publish = AdminControl::checkbox($publishField)
+            ->label(AdminHelp::label($publishLabel, 'Automatic publication', $publishHelp))
+            ->live();
 
         if ($onUpdated !== null) {
             $delete->afterStateUpdated($onUpdated);
@@ -82,7 +112,7 @@ final class PageWorkspaceSettingsDialog
     {
         return DB::transaction(function () use ($data): bool {
             $user = Filament::auth()->user();
-            if (! $user instanceof User) {
+            if (! $user instanceof User || ! (bool) $user->getAttribute('is_admin')) {
                 throw new RuntimeException('An authenticated administrator is required.');
             }
 
@@ -90,10 +120,14 @@ final class PageWorkspaceSettingsDialog
             /** @var User $persistedUser */
             $persistedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             $enabled = (bool) ($data[$deleteField] ?? $persistedUser->getAttribute($deleteField));
-            $deleteChanged = (bool) $persistedUser->getAttribute($deleteField) !== $enabled;
-            if ($deleteChanged) {
-                $persistedUser->forceFill([$deleteField => $enabled])->save();
-                $user->setAttribute($deleteField, $enabled);
+            if ($this->scope === AdminAutoPublishPreferences::GALLERY) {
+                $deleteChanged = app(GalleryDeletionPreferences::class)->update($enabled);
+            } else {
+                $deleteChanged = (bool) $persistedUser->getAttribute($deleteField) !== $enabled;
+                if ($deleteChanged) {
+                    $persistedUser->forceFill([$deleteField => $enabled])->save();
+                    $user->setAttribute($deleteField, $enabled);
+                }
             }
 
             $publishField = $this->publishField();

@@ -2,6 +2,7 @@
 
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminAuditService;
+use App\Domain\Content\CustomPageEditorialService;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionOrderService;
@@ -201,3 +202,23 @@ it('rejects direct hierarchy sorting after admin authorization is lost', functio
         ->and(AuditEvent::query()->count())->toBe($auditCount)
         ->and(AdminNotification::query()->count())->toBe(0);
 })->with(['guest' => true, 'revoked admin' => false]);
+
+it('deletes a nested Custom Page tree without deleting external reference sources', function (): void {
+    $this->actingAs(pagesTestAdmin(), 'web');
+    $sections = app(SiteSectionEditorialService::class);
+    $root = $sections->createCustomPage('Cascade root', 'cascade-root');
+    $child = $sections->createCustomPage('Cascade child', 'cascade-child');
+    app(SiteSectionOrderService::class)->moveTo($child, (int) $root->getKey(), 0);
+    $source = $sections->createJournal('External source', 'cascade-external-source', JournalTemplate::Exhibitions->value);
+    $settings = $child->customPageSetting()->firstOrFail();
+    $editor = app(CustomPageEditorialService::class);
+    $editor->addBlock($settings, ['type' => 'exhibitions', 'published' => false]);
+    $ownedId = $settings->fresh()->componentPageIds()[0];
+    $editor->addBlock($settings, ['type' => 'exhibitions', 'published' => true, 'reference_page_id' => (int) $ownedId]);
+    $editor->addBlock($settings, ['type' => 'exhibitions', 'published' => true, 'reference_page_id' => (int) $source->getKey()]);
+
+    Livewire::test(SitePages::class)->mountAction('deletePage', ['section' => $root->getKey()])
+        ->callMountedAction();
+    expect(SiteSection::query()->whereKey([$root->getKey(), $child->getKey(), $ownedId])->count())->toBe(0)
+        ->and($source->fresh()->getAttribute('title'))->toBe('External source');
+});

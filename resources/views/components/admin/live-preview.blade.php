@@ -129,6 +129,7 @@
                     <iframe x-ref="frame" wire:ignore class="admin-live-preview__frame"
                         src="{{ \Illuminate\Support\Str::before((string) $url, '#') }}" title="{{ $frameTitle }}"
                         loading="eager" tabindex="0" allowfullscreen
+                        sandbox="allow-scripts allow-same-origin"
                         x-on:load="$nextTick(() => onFrameLoad())"></iframe>
                 @else
                     <div x-ref="frame" wire:ignore.self class="admin-live-preview__frame admin-live-preview__frame--content">

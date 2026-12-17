@@ -10,9 +10,12 @@ use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
 use App\Domain\Content\SiteSectionCreationDefaults;
 use App\Domain\Content\SiteSectionEditorialService;
+use App\Domain\Content\SiteSectionTemplateContentService;
 use App\Domain\Content\SiteSectionType;
+use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
+use App\Filament\Support\HierarchyParentField;
 use App\Filament\Support\PageHeadingFields;
 use App\Models\SiteSection;
 use Filament\Actions\Action;
@@ -46,6 +49,7 @@ trait ManagesSitePageCreateDialog
                             ->native()
                             ->live()
                             ->afterStateUpdated(function (?string $state, Set $set): void {
+                                $set('copy_from_page_id', null);
                                 $set('template', match ($state) {
                                     SiteSectionType::Gallery->value => GalleryTemplate::Standard->value,
                                     SiteSectionType::Journal->value => JournalTemplate::Blog->value,
@@ -59,8 +63,10 @@ trait ManagesSitePageCreateDialog
                                 SiteSectionType::Journal->value => array_map('__', JournalTemplate::options()),
                                 default => [],
                             })
-                            ->native()
+                            ->native()->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('copy_from_page_id', null))
                             ->visible(fn (Get $get): bool => in_array($get('type'), [SiteSectionType::Gallery->value, SiteSectionType::Journal->value], true)),
+                        $this->pageTemplateCopyField(),
                         TextInput::make('slug')
                             ->label('Public slug')
                             ->placeholder('Generated automatically')
@@ -68,13 +74,8 @@ trait ManagesSitePageCreateDialog
                             ->maxLength(80)
                             ->regex('/^[a-z0-9]+(?:-[a-z0-9]+)*$/')
                             ->visible(fn (callable $get): bool => SiteSectionType::tryFrom((string) $get('type'))?->requiresSlug() ?? false),
-                        Select::make('parent_id')
-                            ->label('Parent page')
-                            ->options(fn (): array => $this->parentOptions)
-                            ->placeholder(__('Top level'))
-                            ->native()
-                            ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value)
-                            ->nullable(),
+                        HierarchyParentField::make('parent_id', fn (): array => $this->parentOptions, 'Parent page', 'No parent')
+                            ->visible(fn (Get $get): bool => $get('type') !== SiteSectionType::NavigationNode->value),
                         TextInput::make('position')
                             ->label('Position')
                             ->numeric()
@@ -102,6 +103,18 @@ trait ManagesSitePageCreateDialog
             });
 
         return AdminDialog::create($action, 'Create page', AdminDialogSize::Large);
+    }
+
+    /** Shared New Stage and Add Page dialog control. */
+    private function pageTemplateCopyField(): Select
+    {
+        $options = fn (Get $get): array => app(SiteSectionTemplateContentService::class)
+            ->sourceOptions($get('type'), $get('template'));
+
+        return AdminControl::select('copy_from_page_id', 'Copy from Existing Page')
+            ->options($options)
+            ->visible(fn (Get $get): bool => $options($get) !== [])
+            ->placeholder('None')->selectablePlaceholder(true)->nullable()->columnSpanFull();
     }
 
     /** @param array<string, mixed> $data */
@@ -159,6 +172,8 @@ trait ManagesSitePageCreateDialog
                 'content_heading_divider' => $data['content_heading_divider'] ?? 'none',
             ]));
         }
+
+        app(SiteSectionTemplateContentService::class)->copyFromSelection($fresh, $data['copy_from_page_id'] ?? null);
 
         return $this->publishNewPageIfConfigured($fresh);
     }

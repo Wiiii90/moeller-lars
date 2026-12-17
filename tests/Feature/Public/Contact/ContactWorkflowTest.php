@@ -19,14 +19,12 @@ function commitContactWorkingState(): void
     app(PublicationService::class)->commit(User::factory()->admin()->create());
 }
 
-function contactComponentBlocks(bool $formPublished = true, bool $emailPublished = true): array
+function contactComponentBlocks(bool $formPublished = true): array
 {
     return [[
         'type' => 'contact',
         'published' => true,
         'children' => [
-            ['type' => 'public_email', 'published' => $emailPublished],
-            ['type' => 'social_links', 'published' => true, 'social_platforms' => []],
             ['type' => 'contact_form', 'published' => $formPublished],
         ],
     ]];
@@ -139,6 +137,34 @@ it('delivers to the private General recipient with the configured sender and vis
         ->and($message->getAttribute('mail_delivered_at'))->not->toBeNull();
 });
 
+it('stores and delivers a message without a name on a committed Custom Page', function (): void {
+    config([
+        'mail.default' => 'smtp',
+        'mail.from.address' => 'website@example.test',
+        'mail.mailers.smtp.host' => 'smtp.example.test',
+        'mail.mailers.smtp.port' => 587,
+    ]);
+    Mail::fake();
+    enablePublishedContactForm();
+    $settings = PublicContentSetting::general();
+    $settings->update(['contact_recipient_email' => 'recipient@example.test']);
+    commitContactWorkingState();
+
+    $this->get('/contact-test-page')->assertOk()->assertSee('data-contact-composer', false);
+    $this->from('/contact-test-page')->post('/contact', [
+        'email' => 'visitor@example.test',
+        'message' => 'May I visit the exhibition?',
+    ])->assertRedirect('/contact-test-page')->assertSessionHas('contact_success');
+
+    expect(ContactMessage::query()->sole()->sender_name)->toBe('');
+    Mail::assertSent(WebsiteContactMessage::class, function (WebsiteContactMessage $mail): bool {
+        $reply = $mail->envelope()->replyTo[0];
+
+        return $mail->hasTo('recipient@example.test') && $reply->address === 'visitor@example.test'
+            && $mail->visitorName === '' && ! str_contains($mail->render(), 'Name:');
+    });
+});
+
 it('falls back to the runtime recipient when General has no private recipient', function (): void {
     config([
         'contact.recipient' => 'fallback@example.test',
@@ -217,8 +243,8 @@ it('validates required fields and rejects the honeypot without persisting', func
     $this->post('/contact', contactPayload([
         'name' => '',
         'email' => 'not-an-email',
-        'message' => '',
-    ]))->assertSessionHasErrors(['name', 'email', 'message']);
+        'message' => '   ',
+    ]))->assertSessionHasErrors(['email', 'message'])->assertSessionDoesntHaveErrors('name');
 
     $this->post('/contact', contactPayload(['company' => 'spam']))
         ->assertSessionHasErrors('company');
@@ -384,14 +410,14 @@ it('requires an enabled Contact component on a published Custom Page', function 
     ]);
     $settings = new CustomPageSetting;
     $settings->setAttribute('site_section_id', $section->id);
-    $settings->setAttribute('blocks', contactComponentBlocks(formPublished: true, emailPublished: false));
+    $settings->setAttribute('blocks', contactComponentBlocks(formPublished: true));
     $settings->save();
     commitContactWorkingState();
 
     $this->post('/contact', contactPayload())->assertNotFound();
 
     $section->update(['state' => 'published']);
-    $settings->update(['blocks' => contactComponentBlocks(formPublished: false, emailPublished: false)]);
+    $settings->update(['blocks' => contactComponentBlocks(formPublished: false)]);
     commitContactWorkingState();
 
     $this->post('/contact', contactPayload())->assertNotFound();
@@ -459,9 +485,9 @@ it('does not turn a successfully persisted Contact submission into an error when
         'mail.default' => 'smtp',
         'mail.from.address' => 'website@moeller-lars.de',
         'analytics.matomo.tracking_enabled' => true,
-        'analytics.matomo.tracking_without_consent_approved' => true,
         'analytics.matomo.base_url' => null,
         'analytics.matomo.site_id' => 1,
+        'analytics.matomo.event_site_id' => 3,
     ]);
     Mail::fake();
     enablePublishedContactForm();
@@ -521,4 +547,20 @@ it('accepts a Contact form on the native Custom Page Home', function (): void {
         ->assertRedirect()->assertSessionHas('contact_success', 'Your message was received.');
     Mail::assertSent(WebsiteContactMessage::class, 1);
     expect(ContactMessage::query()->sole()->mail_delivery_status)->toBe(ContactMessage::DELIVERY_DELIVERED);
+});
+
+
+it('retires the Custom Page email child without enabling a previously absent form', function (): void {
+    PublicContentSetting::general()->update(['public_email' => 'artist@example.test']);
+    $settings = enablePublishedContactForm([[
+        'type' => 'contact',
+        'published' => true,
+        'children' => [['type' => 'public_email', 'published' => true]],
+    ]], 'retired-contact-email');
+
+    expect($settings->fresh()->contactChildren($settings->fresh()->components()[0]))->toBe([]);
+    $this->get('/retired-contact-email')->assertOk()
+        ->assertDontSee('mailto:artist@example.test', false)
+        ->assertDontSee('action="'.route('contact.submit').'"', false);
+    $this->post('/contact', contactPayload())->assertNotFound();
 });

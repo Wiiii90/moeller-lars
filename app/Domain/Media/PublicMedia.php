@@ -2,9 +2,11 @@
 
 namespace App\Domain\Media;
 
+use App\Domain\Content\ExternalLinks;
 use App\Domain\Content\GalleryHeroCandidate;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
+use App\Domain\Content\PublicSiteChrome;
 use App\Domain\Content\RichTextMediaReference;
 use App\Domain\Content\SitePreviewContext;
 use App\Domain\Content\SiteSectionType;
@@ -68,12 +70,20 @@ class PublicMedia
         return JournalEntryMedia::query()
             ->where('media_asset_id', $asset->getKey())
             ->where(function ($usage): void {
-                $usage->whereHas('blogPost', function (Builder $posts): void {
-                    (new BlogPost)->scopePubliclyVisible($posts)
-                        ->whereHas('siteSection', fn ($section) => $section
-                            ->where('type', SiteSectionType::Journal->value)
-                            ->where('template', JournalTemplate::Blog->value)
-                            ->where('state', 'published'));
+                $usage->where(function ($blogUsage): void {
+                    $blogUsage->whereHas('blogPost', function (Builder $posts): void {
+                        (new BlogPost)->scopePubliclyVisible($posts)
+                            ->whereHas('siteSection', fn ($section) => $section
+                                ->where('type', SiteSectionType::Journal->value)
+                                ->where('template', JournalTemplate::Blog->value)
+                                ->where('state', 'published'));
+                    })->where(function ($role): void {
+                        $role->where('role', JournalEntryMedia::ROLE_COVER)
+                            ->orWhere(function ($gallery): void {
+                                $gallery->where('role', JournalEntryMedia::ROLE_GALLERY)
+                                    ->whereHas('blogPost', fn ($posts) => $posts->where('gallery_enabled', true));
+                            });
+                    });
                 })
                     ->orWhere(function ($exhibitionUsage): void {
                         $exhibitionUsage
@@ -103,7 +113,28 @@ class PublicMedia
 
         $asset = $variant->getRelationValue('mediaAsset');
 
-        return $asset instanceof MediaAsset && $this->isPublicAsset($asset);
+        if (! $asset instanceof MediaAsset) {
+            return false;
+        }
+
+        // An icon authorizes its canonical thumbnail, not its original or other variants.
+        return $this->isPublicAsset($asset)
+            || (MediaPreviewVariant::isImageThumbnail($variant)
+                && $this->isFooterIconAsset($asset)
+                && MediaPreviewVariant::imageThumbnail($asset)?->is($variant));
+    }
+
+    public function isFooterIconAsset(MediaAsset $asset): bool
+    {
+        if ($asset->getAttribute('state') !== 'available' || ! MediaTypePolicy::isImage((string) $asset->getAttribute('mime_type'))) {
+            return false;
+        }
+        $settings = PublicContentSetting::general();
+
+        return PublicSiteChrome::footerHasExternalLinks($settings) && array_any(
+            $settings->external_links ?? [],
+            static fn (array $row): bool => ExternalLinks::storageIconId($row) === (int) $asset->getKey(),
+        );
     }
 
     public function primaryMedia(Artwork $artwork): ArtworkMedia
@@ -300,6 +331,7 @@ class PublicMedia
     {
         $blogBodies = BlogPost::query()
             ->publiclyVisible()
+            ->where('text_enabled', true)
             ->whereNotNull('body')
             ->whereHas('siteSection', fn ($section) => $section
                 ->where('type', SiteSectionType::Journal->value)

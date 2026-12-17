@@ -1,7 +1,10 @@
 // One app-owned tracking path. Only an eligible public document has the
 // server-owned body marker; old SPA head nodes cannot enable tracking.
 function trackingConfiguration() {
-    return document.querySelector?.('body[data-matomo-tracking]') ?? null;
+    const allowed = String(document.cookie ?? '').split(';').some(
+        value => value.trim() === 'ml_analytics_consent=v1-allow',
+    );
+    return allowed ? document.querySelector?.('body[data-matomo-tracking]') ?? null : null;
 }
 
 let trackingIdentity = null;
@@ -86,59 +89,119 @@ export function trackMatomoEvent(category, action, name = null, value = null) {
 }
 
 function initializeDeclarativeEvents(root = document) {
+    const send = (target, action) => trackMatomoEvent(
+        target.dataset.matomoEventCategory || 'Interaction',
+        action,
+        target.dataset.matomoEventName || null,
+    );
     const onClick = (event) => {
         trackPublicLink(event);
         const target = event.target.closest?.('[data-matomo-event-action]');
-        if (!target) return;
-
-        trackMatomoEvent(
-            target.dataset.matomoEventCategory || 'Interaction',
-            target.dataset.matomoEventAction,
-            target.dataset.matomoEventName || null,
-            null,
-        );
+        if (target) send(target, target.dataset.matomoEventAction);
+    };
+    const onToggle = (event) => {
+        const target = event.target;
+        if (target.open && target.dataset?.matomoEventOpen) send(target, target.dataset.matomoEventOpen);
     };
     root.addEventListener?.('click', onClick);
+    root.addEventListener?.('toggle', onToggle, true);
+    root.querySelectorAll?.('[data-matomo-event-on-load]').forEach((target) => send(target, target.dataset.matomoEventOnLoad));
 
-    root.querySelectorAll?.('[data-matomo-event-on-load]').forEach((target) => {
-        trackMatomoEvent(
-            target.dataset.matomoEventCategory || 'Interaction',
-            target.dataset.matomoEventOnLoad,
-            target.dataset.matomoEventName || null,
-            null,
-        );
-    });
-
-    const viewTargets = Array.from(root.querySelectorAll?.('[data-matomo-event-view]') ?? []);
-    if (viewTargets.length === 0 || typeof IntersectionObserver !== 'function') {
-        return () => root.removeEventListener?.('click', onClick);
-    }
-
-    const observer = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-            if (!entry.isIntersecting || entry.intersectionRatio < 0.25) continue;
-            const target = entry.target;
-            trackMatomoEvent(
-                target.dataset.matomoEventCategory || 'Interaction',
-                target.dataset.matomoEventView,
-                target.dataset.matomoEventName || null,
-                null,
-            );
-            observer.unobserve(target);
+    // One observer for all public content. Artwork exposure is time in the
+    // visible viewport after media readiness, not proof of human attention.
+    const media = new Map();
+    const seen = new WeakSet();
+    const now = () => window.performance?.now?.() ?? Date.now();
+    const viewer = root.querySelector?.('[data-artwork-viewer]');
+    const eligible = () => Boolean(trackingConfiguration()) && document.visibilityState !== 'hidden' && !viewer?.open;
+    const ready = (target) => target.tagName === 'IMG' ? target.complete && target.naturalWidth > 0
+        : target.tagName === 'VIDEO' && target.readyState >= 2;
+    const sync = (target, entry, time = now()) => {
+        if (entry.visible && eligible() && ready(target)) {
+            if (!seen.has(target)) {
+                if (trackMatomoEvent('Artwork', 'artwork_impression', target.dataset.matomoArtworkVisibility)) seen.add(target);
+            }
+            if (entry.started === null) entry.started = time;
+        } else if (entry.started !== null) {
+            entry.elapsed += Math.max(0, time - entry.started);
+            entry.started = null;
         }
-    }, { threshold: [0.25] });
+    };
+    const flush = (target, entry) => {
+        if (entry.started !== null) {
+            entry.elapsed += Math.max(0, now() - entry.started);
+            entry.started = null;
+        }
+        if (entry.elapsed >= 3000) {
+            trackMatomoEvent('Artwork', 'artwork_visible_time', target.dataset.matomoArtworkVisibility, Math.round(entry.elapsed / 1000));
+            entry.elapsed = 0;
+        }
+    };
+    const syncAll = () => {
+        const time = now();
+        for (const [target, entry] of media) sync(target, entry, time);
+    };
+    const flushAll = () => { for (const [target, entry] of media) flush(target, entry); };
+    const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            const target = entry.target;
+            const visible = entry.isIntersecting && entry.intersectionRatio >= 0.25;
+            if (target.dataset.matomoArtworkVisibility) {
+                const state = media.get(target) ?? { visible: false, started: null, elapsed: 0 };
+                state.visible = visible;
+                sync(target, state);
+                if (visible) media.set(target, state);
+                else {
+                    flush(target, state);
+                    media.delete(target);
+                }
+            } else if (visible && document.visibilityState !== 'hidden' && send(target, target.dataset.matomoEventView)) {
+                observer.unobserve(target);
+            }
+        }
+    }, { threshold: [0.25] }) : null;
+    const selector = '[data-matomo-event-view], [data-matomo-artwork-visibility]';
+    const observe = (target) => observer?.observe(target);
+    root.querySelectorAll?.(selector).forEach(observe);
+    const onAppended = (event) => {
+        for (const target of event.detail?.elements ?? []) {
+            if (target.matches?.(selector)) observe(target);
+            target.querySelectorAll?.(selector).forEach(observe);
+        }
+    };
+    const onMediaReady = (event) => {
+        const entry = media.get(event.target);
+        if (entry) sync(event.target, entry);
+    };
+    root.addEventListener?.('gallery:items-appended', onAppended);
+    root.addEventListener?.('load', onMediaReady, true);
+    root.addEventListener?.('loadeddata', onMediaReady, true);
+    document.addEventListener?.('visibilitychange', syncAll);
+    viewer?.addEventListener('toggle', syncAll);
+    viewer?.addEventListener('close', syncAll);
+    window.addEventListener?.('pagehide', flushAll);
+    window.addEventListener?.('pageshow', syncAll);
 
-    viewTargets.forEach((target) => observer.observe(target));
     return () => {
+        flushAll();
+        observer?.disconnect();
+        media.clear();
         root.removeEventListener?.('click', onClick);
-        observer.disconnect();
+        root.removeEventListener?.('toggle', onToggle, true);
+        root.removeEventListener?.('gallery:items-appended', onAppended);
+        root.removeEventListener?.('load', onMediaReady, true);
+        root.removeEventListener?.('loadeddata', onMediaReady, true);
+        document.removeEventListener?.('visibilitychange', syncAll);
+        viewer?.removeEventListener('toggle', syncAll);
+        viewer?.removeEventListener('close', syncAll);
+        window.removeEventListener?.('pagehide', flushAll);
+        window.removeEventListener?.('pageshow', syncAll);
     };
 }
 
 function stopTracking() {
     disposeEvents?.();
     disposeEvents = null;
-    if (active) push(window._paq, ['disableHeartBeatTimer']);
     active = false;
 }
 
@@ -179,8 +242,8 @@ export function initializeMatomoTracking(root = document) {
         queue.push(['setCustomUrl', pageUrl]);
         queue.push(['setReferrerUrl', previousPageUrl ?? publicTrackingUrl(document.referrer, window.location.origin, true) ?? '']);
         queue.push(['setDocumentTitle', document.title]);
-        queue.push(['trackPageView']);
-        queue.push(['enableHeartBeatTimer', 15]);
+        // Page traffic is imported from access logs into another site.
+        // This tracker submits semantic events and explicit link actions only.
         active = true;
         previousPageUrl = pageUrl;
         if (first) {

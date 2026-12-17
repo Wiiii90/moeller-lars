@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\Content\CustomPageComponentPageService;
 use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\SitePageHeading;
@@ -74,6 +75,9 @@ final class SiteSection extends Model
     protected static function booted(): void
     {
         self::saving(function (self $section): void {
+            if ($section->exists && $section->isDirty(['type', 'template'])) {
+                app(CustomPageComponentPageService::class)->assertNotReferenced($section);
+            }
             $nodeType = SiteSectionType::tryFrom((string) $section->getAttribute('type'));
             if ($nodeType === null) {
                 throw ValidationException::withMessages(['type' => 'The site node type is invalid.']);
@@ -201,6 +205,7 @@ final class SiteSection extends Model
             if ($section->isHome()) {
                 throw ValidationException::withMessages(['section' => 'Home cannot be deleted.']);
             }
+            app(CustomPageComponentPageService::class)->assertNotReferenced($section);
         });
     }
 

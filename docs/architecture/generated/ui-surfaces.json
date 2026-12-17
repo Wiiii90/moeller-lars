@@ -6,7 +6,7 @@
         "concerns": 23,
         "livewire": 3,
         "trait_uses": 23,
-        "literal_actions": 68
+        "literal_actions": 67
     },
     "units": [
         {
@@ -940,85 +940,77 @@
                 },
                 {
                     "name": "journalSettingsAction",
-                    "line": 515
+                    "line": 520
                 },
                 {
                     "name": "journalStageSettingsForm",
-                    "line": 587
+                    "line": 597
                 },
                 {
                     "name": "addPostAction",
-                    "line": 617
+                    "line": 662
                 },
                 {
                     "name": "editPostAction",
-                    "line": 644
-                },
-                {
-                    "name": "schedulePostAction",
-                    "line": 682
+                    "line": 693
                 },
                 {
                     "name": "addExhibitionAction",
-                    "line": 709
+                    "line": 731
                 },
                 {
                     "name": "editExhibitionAction",
-                    "line": 742
+                    "line": 764
                 },
                 {
                     "name": "deletePostAction",
-                    "line": 896
+                    "line": 908
                 },
                 {
                     "name": "deleteExhibitionAction",
-                    "line": 901
+                    "line": 913
                 },
                 {
                     "name": "deleteSelectedPostsAction",
-                    "line": 944
+                    "line": 967
                 },
                 {
                     "name": "deleteSelectedExhibitionsAction",
-                    "line": 965
+                    "line": 989
                 },
                 {
                     "name": "selectedEntryCapabilities",
-                    "line": 1389
+                    "line": 1397
                 }
             ],
             "literal_actions": [
                 {
                     "name": "journalSettings",
-                    "line": 517
+                    "line": 523
                 },
                 {
                     "name": "addPost",
-                    "line": 619
+                    "line": 664
                 },
                 {
                     "name": "editPost",
-                    "line": 646
-                },
-                {
-                    "name": "schedulePost",
-                    "line": 684
+                    "line": 695
                 },
                 {
                     "name": "addExhibition",
-                    "line": 711
+                    "line": 733
                 },
                 {
                     "name": "editExhibition",
-                    "line": 744
+                    "line": 766
                 },
                 {
                     "name": "deleteSelectedPosts",
-                    "line": 946
+                    "line": 969
                 },
                 {
                     "name": "deleteSelectedExhibitions",
-                    "line": 967
+                    "line": 991
                 }
             ]
         },
@@ -1966,49 +1958,49 @@
                 },
                 {
                     "name": "galleryStageSettingsForm",
-                    "line": 363
+                    "line": 334
                 },
                 {
                     "name": "changeGallerySortAction",
-                    "line": 377
+                    "line": 348
                 },
                 {
                     "name": "updateGalleryStageSetting",
-                    "line": 447
+                    "line": 418
                 },
                 {
                     "name": "changeGalleryStageSort",
-                    "line": 489
+                    "line": 460
                 },
                 {
                     "name": "materialPresetsAction",
-                    "line": 511
+                    "line": 482
                 },
                 {
                     "name": "addMaterialPreset",
-                    "line": 524
+                    "line": 495
                 },
                 {
                     "name": "renameMaterialPreset",
-                    "line": 532
+                    "line": 503
                 },
                 {
                     "name": "deleteMaterialPreset",
-                    "line": 540
+                    "line": 511
                 }
             ],
             "literal_actions": [
                 {
                     "name": "gallerySettings",
-                    "line": 32
+                    "line": 33
                 },
                 {
                     "name": "changeGallerySort",
-                    "line": 390
+                    "line": 361
                 },
                 {
                     "name": "materialPresets",
-                    "line": 513
+                    "line": 484
                 }
             ]
         },
@@ -2078,59 +2070,59 @@
                 },
                 {
                     "name": "updatedNewJournalFormData",
-                    "line": 94
+                    "line": 98
                 },
                 {
                     "name": "updatedSelectedJournalFormData",
-                    "line": 101
+                    "line": 105
                 },
                 {
                     "name": "rememberNewJournalEntry",
-                    "line": 108
+                    "line": 112
                 },
                 {
                     "name": "journalStageSelectedIds",
-                    "line": 125
+                    "line": 129
                 },
                 {
                     "name": "journalStageSelectedPosition",
-                    "line": 138
+                    "line": 142
                 },
                 {
                     "name": "showJournalStagePanel",
-                    "line": 219
+                    "line": 224
                 },
                 {
                     "name": "navigateSelectedJournalEntry",
-                    "line": 253
+                    "line": 258
                 },
                 {
                     "name": "rememberSelectedJournalEdit",
-                    "line": 269
+                    "line": 274
                 },
                 {
                     "name": "discardNewJournalEntry",
-                    "line": 370
+                    "line": 376
                 },
                 {
                     "name": "submitNewJournalEntry",
-                    "line": 377
+                    "line": 383
                 },
                 {
                     "name": "discardSelectedJournalEdit",
-                    "line": 407
+                    "line": 403
                 },
                 {
                     "name": "discardAllSelectedJournalEdits",
-                    "line": 418
+                    "line": 414
                 },
                 {
                     "name": "submitSelectedJournalEdit",
-                    "line": 430
+                    "line": 426
                 },
                 {
                     "name": "submitAllSelectedJournalEdits",
-                    "line": 435
+                    "line": 431
                 }
             ],
             "literal_actions": []

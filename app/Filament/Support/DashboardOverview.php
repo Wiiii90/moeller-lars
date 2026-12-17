@@ -36,7 +36,7 @@ final class DashboardOverview
 
         $metrics = [
             ['label' => 'Visits', 'value' => $analytics['visits_display'], 'detail' => 'Last 30 days'],
-            ['label' => 'Unique visitors', 'value' => $analytics['visitors_display'], 'detail' => 'Last 30 days'],
+            ['label' => 'Estimated visitors', 'value' => $analytics['visitors_display'], 'detail' => 'Last 30 days'],
             ['label' => 'Published artworks', 'value' => RegionalFormats::adminNumber($publishedArtworks), 'detail' => 'Public now'],
             ['label' => 'Published pages', 'value' => RegionalFormats::adminNumber($publishedPages), 'detail' => 'Navigation groups excluded'],
             ['label' => 'Storage used', 'value' => $storage['percent'] === null ? '—' : $storage['percent'].'%', 'detail' => $storage['metric_detail']],

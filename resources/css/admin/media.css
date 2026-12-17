@@ -649,6 +649,89 @@
     white-space: nowrap;
 }
 
+/* Compact view selection delegates the popup and checkmark to the shared
+ * native Admin select in layouts.css, just like the Preview device picker. */
+.media-workspace__view-picker {
+    display: none;
+    position: relative;
+    width: var(--admin-toolbar-icon-width, var(--admin-control-height));
+    height: var(--admin-control-height);
+}
+
+html.fi .admin-workspace .media-workspace__view-picker > select.media-workspace__view-select:not([multiple]):not([size]) {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0 !important;
+    border: 0;
+    border-bottom: 1px solid var(--admin-control-border);
+    border-radius: 0;
+    background: transparent;
+    color: transparent;
+    font-size: var(--admin-control-value-size);
+    --admin-select-picker-inline-size: 9.5rem;
+    cursor: pointer;
+}
+
+/* Classic native pickers must not inherit the transparent trigger ink. */
+.media-workspace__view-select option {
+    color: var(--admin-text);
+}
+
+.media-workspace__view-select:is(:hover, :focus-visible) {
+    border-bottom-color: var(--admin-control-border-focus) !important;
+}
+
+.media-workspace__view-glyph {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--admin-muted);
+    pointer-events: none;
+}
+
+/* Read the actual checked native option. No separate icon state and no
+ * Alpine visibility directives on Filament's rendered SVG elements. */
+.media-workspace__view-glyph > [data-view-icon] {
+    display: none;
+}
+
+.media-workspace__view-picker:has(.media-workspace__view-select option[value="list"]:checked) [data-view-icon="list"],
+.media-workspace__view-picker:has(.media-workspace__view-select option[value="grid"]:checked) [data-view-icon="grid"],
+.media-workspace__view-picker:has(.media-workspace__view-select option[value="dense"]:checked) [data-view-icon="dense"] {
+    display: grid;
+    place-items: center;
+}
+
+.media-workspace__view-glyph svg {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+}
+
+.media-workspace__view-picker:is(:hover, :focus-within) .media-workspace__view-glyph {
+    color: var(--admin-text);
+}
+
+@supports (appearance: base-select) {
+    html.fi .admin-workspace .media-workspace__view-select::picker-icon {
+        display: none;
+    }
+}
+
+@container admin-workspace (max-width: 38rem) {
+    .admin-data-controls--dashboard-responsive .media-workspace__view-options > .media-workspace__view-option {
+        display: none !important;
+    }
+
+    .admin-data-controls--dashboard-responsive .media-workspace__view-picker {
+        display: block;
+    }
+}
+
 .media-workspace .media-workspace__filename-button {
     display: block;
     width: 100%;
@@ -888,6 +971,13 @@
     align-items: center;
     color: inherit;
     text-align: left;
+}
+
+/* Placing the canonical Storage picker in a narrow table value keeps a
+ * compact trigger; the top-layer choices retain their normal grid. */
+.admin-media-picker-field--inline .admin-media-picker__trigger {
+    gap: .25rem;
+    padding-block: 0;
 }
 
 .admin-media-picker__value {
@@ -1140,10 +1230,4 @@
     font: inherit;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .media-workspace__upload-progress-fill {
-        transition: none;
-    }
 }

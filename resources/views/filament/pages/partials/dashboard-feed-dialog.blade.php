@@ -58,7 +58,9 @@
             <div>
                 <dt>{{ __('Sender') }}</dt>
                 <dd class="admin-detail-dialog__sender">
-                    <strong>{{ $entry['sender_name'] }}</strong>
+                    @if ($entry['sender_name'] !== '')
+                        <strong>{{ $entry['sender_name'] }}</strong>
+                    @endif
                     <a href="mailto:{{ $entry['sender_email'] }}">{{ $entry['sender_email'] }}</a>
                 </dd>
             </div>

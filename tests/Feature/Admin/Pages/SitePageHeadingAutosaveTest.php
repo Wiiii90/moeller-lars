@@ -226,3 +226,14 @@ it('rejects stale Home identity edits without overwriting another editor or noti
         ->and(AuditEvent::query()->count())->toBe($audits)
         ->and(AdminNotification::query()->count())->toBe($notifications);
 });
+
+it('updates shared Pages heading settings without navigating the selected preview', function (): void {
+    $service = app(SiteSectionEditorialService::class);
+    $section = $service->createCustomPage('Preview page', 'preview-page');
+    $service->updatePlacement($section, 'published', null);
+    $editor = Livewire::test(SitePages::class)->set('selectedSectionIds', [(int) $section->id]);
+    $editor->call('showPagesStagePanel', 'settings')->assertNotDispatched('admin-live-preview-updated');
+    $current = (bool) \App\Models\PublicContentSetting::general()->getAttribute('page_heading_enabled');
+    $editor->call('updatePagesStageHeadingDefault', 'page_heading_enabled', ! $current)
+        ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
+});

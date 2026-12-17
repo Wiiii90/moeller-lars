@@ -193,3 +193,91 @@ test('Gallery search, status and readiness block handles until Clear restores na
     const after = await changed(page, before, 0, [last.id, first.id, middle.id]);
     await reloadGrid(page, after);
 });
+
+test('Gallery phone toolbar and List/Dense tables retain usable identity and actions', async ({ page }) => {
+    const controls = page.getByLabel('Gallery controls');
+    const surface = page.locator('.gallery-workspace__result-surface');
+    const table = surface.locator('.gallery-workspace__table');
+    for (const width of [320, 390, 430]) {
+        await page.setViewportSize({ width, height: 850 });
+        for (const action of ['Gallery settings', 'Add artwork', 'Materials']) {
+            await expect(controls.getByRole('button', { name: action, exact: true })).toBeVisible();
+        }
+        const picker = controls.getByRole('combobox', { name: 'Artwork view', exact: true });
+        for (const mode of ['list', 'grid', 'dense']) {
+            await picker.selectOption(mode);
+            const glyph = controls.locator('.media-workspace__view-glyph [data-view-icon]:visible');
+            await expect(glyph).toHaveCount(1);
+            await expect(glyph).toHaveAttribute('data-view-icon', mode);
+        }
+        for (const mode of ['List', 'Dense']) {
+            await picker.selectOption(mode.toLowerCase());
+            await expect(picker).toHaveValue(mode.toLowerCase());
+            await expect(surface).toHaveAttribute('data-admin-view-mode', mode.toLowerCase());
+            await expect(table).toBeVisible();
+            const preview = table.locator('tbody tr').first().locator('.gallery-workspace__media-cell');
+            if (mode === 'List') {
+                await expect(preview).toBeVisible();
+                const image = await preview.boundingBox();
+                const title = await table.locator('tbody tr').first().locator('.admin-table__identity').boundingBox();
+                expect(image.x + image.width).toBeLessThanOrEqual(title.x + 1);
+            } else {
+                await expect(preview).toBeHidden();
+            }
+            const geometry = await table.evaluate(el => {
+                const row = el.tBodies[0].rows[0];
+                const bounds = node => node.getBoundingClientRect();
+                const frame = bounds(el.parentElement);
+                const identity = bounds(row.querySelector('.admin-table__identity'));
+                const actions = bounds(row.querySelector('.admin-row-actions'));
+                const selection = bounds(row.querySelector('td.admin-table__selection'));
+                const toolbar = el.closest('.admin-view-switcher').querySelector('.admin-data-controls');
+                const search = bounds(toolbar.querySelector('input[type="search"]'));
+                const utility = bounds(toolbar.querySelector('.admin-data-controls__utility'));
+                const tools = bounds(toolbar);
+                return { identity: identity.width, search: search.width, actionsFit: actions.right <= frame.right + 1,
+                    selectionFit: selection.right <= frame.right + 1, tableFit: bounds(el).right <= frame.right + 1,
+                    toolbarFit: utility.right <= tools.right + 1 };
+            });
+            expect(geometry.identity).toBeGreaterThan(64);
+            expect(geometry.search).toBeGreaterThan(24);
+            expect(geometry).toMatchObject({ actionsFit: true, selectionFit: true, tableFit: true, toolbarFit: true });
+        }
+    }
+});
+
+test('Gallery Stage and Settings dialog use identical compact panel controls', async ({ page }) => {
+    await page.getByRole('group', { name: 'Gallery editor mode and Artwork navigation' })
+        .getByRole('button', { name: 'Settings', exact: true }).click();
+    const stage = page.locator('.gallery-stage__settings');
+    await expect(stage).toBeVisible();
+
+    async function inspect(surface) {
+        const panels = surface.locator('.admin-option-panel');
+        const details = panels.filter({ has: surface.getByRole('switch', { name: 'Show Artwork Details', exact: true }) });
+        await expect(details).toBeVisible();
+        const body = details.locator('.admin-option-panel__body');
+        if (!await body.isVisible()) await details.getByRole('button', { name: 'Expand options', exact: true }).click();
+        const checkbox = body.getByRole('checkbox', { name: 'Media credits', exact: true });
+        await expect(checkbox).toBeVisible();
+        const geometry = await surface.locator('.admin-option-panel__body .fi-checkbox-input:visible').evaluateAll(inputs =>
+            inputs.map(input => {
+                const bounds = input.getBoundingClientRect();
+                const row = input.closest('.fi-fo-field-label, .fi-fo-checkbox-list-option');
+                const label = row.querySelector('.fi-fo-field-label-content, .fi-fo-checkbox-list-option-label');
+                return { width: bounds.width, height: bounds.height, row: row.getBoundingClientRect().height,
+                    line: getComputedStyle(label).whiteSpace };
+            }));
+        expect(geometry.length).toBeGreaterThanOrEqual(6);
+        for (const entry of geometry) expect(entry).toEqual(geometry[0]);
+        for (const label of await surface.locator('.admin-option-panel__switch .fi-fo-field-label-content:visible, .admin-option-panel__heading:visible').all()) {
+            await expect(label).toHaveCSS('white-space', 'nowrap');
+        }
+        return geometry[0];
+    }
+    const stageGeometry = await inspect(stage);
+    await page.getByRole('button', { name: 'Gallery settings', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Gallery settings', exact: true });
+    await expect(dialog).toBeVisible();
+    expect(await inspect(dialog)).toEqual(stageGeometry);
+});

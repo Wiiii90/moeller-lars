@@ -6,6 +6,7 @@ use App\Filament\Support\AdminIcon;
 use App\Filament\Support\AdminRowAction;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Schemas\Components\Wizard;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\Width;
@@ -20,6 +21,7 @@ final class AdminDialog
         AdminDialogSize $size = AdminDialogSize::Small,
         ?Closure $onClear = null,
         array $readinessFields = [],
+        ?Closure $clearState = null,
     ): Action {
         // Every new-object editor uses one visual contract: a Plus opener
         // and a plain Check inside the shared circular header button.
@@ -32,6 +34,7 @@ final class AdminDialog
             AdminIcon::DialogSubmit,
             $onClear,
             $readinessFields,
+            clearState: $clearState,
         );
     }
 
@@ -53,7 +56,6 @@ final class AdminDialog
     ): Action {
         $action = self::base($action, AdminDialogType::Edit, $size)
             ->modalSubmitAction(false)
-            ->modalCancelAction(false)
             // Domain actions own change notifications; Filament owns validation and
             // transactions. Halt only to keep the autosaving Edit modal mounted.
             ->after(static function (Action $action): void {
@@ -104,8 +106,40 @@ final class AdminDialog
         Action $action,
         string|Closure $submitLabel,
         AdminDialogSize $size = AdminDialogSize::Small,
+        bool $danger = false,
+        bool $trackDraft = true,
     ): Action {
-        return self::committedTask($action, AdminDialogType::Command, $submitLabel, $size);
+        return self::committedTask(
+            $action, AdminDialogType::Command, $submitLabel, $size,
+            danger: $danger, trackDraft: $trackDraft,
+        );
+    }
+
+    /**
+     * Native Wizard keeps its step validation and navigation. Only its
+     * existing action rail is presented in the common dialog header.
+     */
+    public static function wizard(
+        Action $action,
+        string|Closure $submitLabel,
+        AdminDialogSize $size = AdminDialogSize::Default,
+        ?Closure $configure = null,
+    ): Action {
+        return self::command($action, $submitLabel, $size, trackDraft: false)
+            ->extraModalWindowAttributes(['class' => 'admin-dialog--wizard'], merge: true)
+            ->modifyWizardUsing(function (Wizard $wizard) use ($configure): Wizard {
+                $configure?->__invoke($wizard);
+
+                return $wizard
+                    ->hiddenHeader()
+                    // Filament injects the existing navigation Action by name.
+                    ->nextAction(fn (Action $action): Action => self::submitControl($action, $action->getLabel()))
+                    ->previousAction(fn (Action $action): Action => $action
+                        ->icon(AdminIcon::Back->value)
+                        ->iconButton()
+                        ->color('gray')
+                        ->extraAttributes(['class' => 'admin-dialog__header-action']));
+            });
     }
 
     public static function viewer(
@@ -113,8 +147,7 @@ final class AdminDialog
         AdminDialogSize $size = AdminDialogSize::Default,
     ): Action {
         return self::base($action, AdminDialogType::Viewer, $size)
-            ->modalSubmitAction(false)
-            ->modalCancelAction(false);
+            ->modalSubmitAction(false);
     }
 
     /**
@@ -144,8 +177,7 @@ final class AdminDialog
                 ->icon(AdminIcon::DialogSubmit->value)
                 ->iconButton()
                 ->color($danger ? 'danger' : 'success')
-                ->extraAttributes(['class' => $submitClass]))
-            ->modalCancelAction(false);
+                ->extraAttributes(['class' => $submitClass]));
 
         if ($description !== null || $content !== null) {
             $dialog->modalContent(fn (Action $action): View => view('filament.partials.admin-confirmation-content', [
@@ -165,15 +197,14 @@ final class AdminDialog
         ?AdminIcon $submitIcon = null,
         ?Closure $onClear = null,
         array $readinessFields = [],
+        bool $danger = false,
+        bool $trackDraft = true,
+        ?Closure $clearState = null,
     ): Action {
-        $dialog = self::base($action, $type, $size, $readinessFields)
-            ->modalSubmitAction(fn (Action $action): Action => $action
-                ->label($submitLabel)
-                ->icon(($submitIcon ?? AdminIcon::DialogSubmit)->value)
-                ->iconButton()
-                ->color('success')
-                ->extraAttributes(['class' => 'admin-dialog__header-action is-success']))
-            ->modalCancelAction(false);
+        $dialog = self::base($action, $type, $size, $readinessFields, $trackDraft)
+            ->modalSubmitAction(fn (Action $action): Action => self::submitControl(
+                $action, $submitLabel, $submitIcon ?? AdminIcon::DialogSubmit, $danger,
+            ));
 
         if ($type === AdminDialogType::Create) {
             $dialog->extraModalFooterActions([
@@ -183,10 +214,13 @@ final class AdminDialog
                     ->iconButton()
                     ->color('gray')
                     ->extraAttributes(['class' => 'admin-dialog__header-action'])
-                    ->action(function (Action $parentAction, $livewire) use ($onClear): void {
+                    ->action(function (Action $parentAction, $livewire) use ($onClear, $clearState): void {
                         // The nested Clear action cannot call Filament's protected
                         // getMountedActionSchema(); resolve its parent's public schema.
-                        $livewire->getSchema('mountedActionSchema'.$parentAction->getNestingIndex())?->fill([]);
+                        $schema = $livewire->getSchema('mountedActionSchema'.$parentAction->getNestingIndex());
+                        if ($schema !== null) {
+                            $schema->fill($clearState === null ? [] : $clearState($schema->getRawState()));
+                        }
                         $onClear?->__invoke($livewire);
                         $livewire->forceRender();
                     })
@@ -201,8 +235,43 @@ final class AdminDialog
         return $dialog;
     }
 
+    /** Only actual, dismissible child dialogs offer navigation to a parent. */
+    private static function hasParentDialog(Action $dialog): bool
+    {
+        return ($dialog->getNestingIndex() ?? 0) > 0
+            && $dialog->hasModalCloseButton()
+            && ! $dialog->isModalClickThrough();
+    }
+
+    private static function backControl(Action $action): Action
+    {
+        return $action
+            ->label(__('Back'))
+            ->icon(AdminIcon::Back->value)
+            ->iconButton()
+            ->color('gray')
+            ->extraAttributes(['class' => 'admin-dialog__header-action', 'data-admin-dialog-back' => ''])
+            ->close(false)
+            ->livewireClickHandlerEnabled(false)
+            ->alpineClickHandler('$wire.unmountAction(false)');
+    }
+
+    private static function submitControl(
+        Action $action,
+        string|Htmlable|Closure $label,
+        AdminIcon $icon = AdminIcon::DialogSubmit,
+        bool $danger = false,
+    ): Action {
+        return $action
+            ->label($label)
+            ->icon($icon->value)
+            ->iconButton()
+            ->color($danger ? 'danger' : 'success')
+            ->extraAttributes(['class' => 'admin-dialog__header-action '.($danger ? 'is-danger' : 'is-success')]);
+    }
+
     /** @param list<string> $readinessFields */
-    private static function base(Action $action, AdminDialogType $type, AdminDialogSize $size, array $readinessFields = []): Action
+    private static function base(Action $action, AdminDialogType $type, AdminDialogSize $size, array $readinessFields = [], bool $trackDraft = true): Action
     {
         $classes = [
             'admin-task-dialog',
@@ -227,7 +296,7 @@ final class AdminDialog
             $windowAttributes['data-admin-dialog-readiness-fields'] = implode(',', $readinessFields);
         }
 
-        if (in_array($type, [AdminDialogType::Create, AdminDialogType::Command], true)) {
+        if ($trackDraft && in_array($type, [AdminDialogType::Create, AdminDialogType::Command], true)) {
             // Only an unsaved change to this mounted task can make the native
             // close action destructive. Initial form defaults do not count.
             $windowAttributes += [
@@ -251,6 +320,14 @@ final class AdminDialog
             ->modalWidth(Width::Large)
             ->modalAlignment(Alignment::Start)
             ->modalFooterActionsAlignment(Alignment::Start)
+            // The close event and explicit Back have different meanings.
+            // Native close cancels the stack; Back unmounts only the child.
+            // Filament injects the cancel control by name and the owning
+            // dialog by type. Root/mandatory acknowledgment dialogs have no Back.
+            ->cancelParentActionsOnClose(fn (Action $dialog): bool => self::hasParentDialog($dialog))
+            ->modalCancelAction(fn (Action $action, Action $dialog): Action|false => self::hasParentDialog($dialog)
+                ? self::backControl($action)
+                : false)
             ->extraModalWindowAttributes($windowAttributes);
     }
 }

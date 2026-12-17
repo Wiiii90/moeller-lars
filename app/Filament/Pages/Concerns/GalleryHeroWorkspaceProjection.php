@@ -50,7 +50,7 @@ trait GalleryHeroWorkspaceProjection
         $this->loadArtworkWorkspace($settings);
         $this->refreshMetrics();
         if ($refreshPreview) {
-            $this->dispatch('admin-live-preview-updated', url: $this->previewUrl);
+            $this->dispatch('admin-live-preview-updated');
         }
     }
 

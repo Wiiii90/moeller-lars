@@ -299,3 +299,56 @@ it('serves an image only while its complete reference is visible on the committe
     'disabled direct Hero media member' => ['hero-member'],
     'shared page and Hero image until the last active source is removed' => ['shared-hero'],
 ]);
+
+it('publishes a native rich-text video snapshot but never exposes an unused reusable constant', function (): void {
+    Storage::fake('public-rich-video-test');
+    config(['media.disk' => 'public-rich-video-test']);
+
+    $key = 'originals/reusable-clip.mp4';
+    Storage::disk(config('media.disk'))->put($key, 'synthetic-video');
+    $asset = MediaAsset::query()->create([
+        'storage_key' => $key,
+        'original_filename' => 'reusable-clip.mp4',
+        'mime_type' => 'video/mp4',
+        'byte_size' => strlen('synthetic-video'),
+        'sha256' => hash('sha256', 'synthetic-video'),
+        'state' => 'available',
+        'alt_text' => 'A studio clip',
+    ]);
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $general = app(AdminSettingsService::class);
+    $general->updatePublicContent(PublicContentSetting::general(), ['text_constants' => [[
+        'id' => (string) \Illuminate\Support\Str::uuid(),
+        'type' => 'video',
+        'name' => 'Studio clip',
+        'value' => (string) $asset->getKey(),
+    ]]]);
+    $reference = app(MediaReferenceQuery::class);
+    expect($reference->isReferenced($asset))->toBeTrue();
+    $publication = app(PublicationService::class);
+    $original = route('media.original', ['mediaAsset' => $asset]);
+    expect($publication->commit($actor))->not->toBeNull();
+    $this->get($original)->assertNotFound();
+
+    $editor = app(SiteSectionEditorialService::class);
+    $page = $editor->createCustomPage('Clip', 'rich-text-clip');
+    $settings = $page->customPageSetting()->firstOrFail();
+    $settings->update(['blocks' => [[
+        'type' => 'text',
+        'published' => true,
+        'body' => '<div data-artist-video-id="'.$asset->getKey().'"></div>',
+    ]]]);
+    $editor->updatePlacement($page, 'published', null);
+    $general->updatePublicContent(PublicContentSetting::general(), ['text_constants' => []]);
+    $reference->forgetContentReferences();
+    expect($reference->isReferenced($asset))->toBeTrue();
+    $this->get($original)->assertNotFound();
+
+    expect($publication->commit($actor))->not->toBeNull();
+    $this->get($original)->assertOk()->assertHeader('Content-Type', 'video/mp4');
+    $this->get('/rich-text-clip')->assertOk()
+        ->assertSee('<video', escape: false)
+        ->assertSee(e($original), escape: false)
+        ->assertSee('aria-label="A studio clip"', escape: false);
+});

@@ -3,6 +3,7 @@
 namespace App\Domain\Content;
 
 use App\Domain\Admin\AdminAuditService;
+use App\Models\BlogPost;
 use App\Models\JournalSetting;
 use App\Models\SiteSection;
 use Illuminate\Support\Facades\DB;
@@ -75,7 +76,7 @@ final class JournalSettingsService
         return $this->valuesFor(JournalSetting::forSection($section));
     }
 
-    /** @return array<string, bool|string> */
+    /** @return array<string, bool|string|int> */
     public function editorDefaults(SiteSection $section): array
     {
         $values = $this->displayValues($section);
@@ -84,11 +85,18 @@ final class JournalSettingsService
         // consulted to decide the type of an individual Blog/Exhibition Gallery.
         $defaults = [
             'gallery_presentation' => $section->journalTemplate() === JournalTemplate::Blog ? 'sequence' : 'grid',
-            'image_viewer_enabled' => $values['default_settings_enabled']
-                ? $values['default_image_viewer_enabled'] : false,
         ];
         if ($section->journalTemplate() === JournalTemplate::Exhibitions) {
+            $defaults['image_viewer_enabled'] = $values['default_settings_enabled']
+                ? $values['default_image_viewer_enabled'] : false;
             $defaults['gallery_enabled'] = false;
+        } else {
+            $defaults['excerpt_enabled'] = false;
+            $defaults['text_enabled'] = true;
+            $defaults['gallery_enabled'] = false;
+            $defaults['schedule_enabled'] = false;
+            $defaults['cover_alignment'] = 'left';
+            $defaults['cover_scale_percent'] = BlogPost::DEFAULT_COVER_SCALE_PERCENT;
         }
 
         return $defaults;
@@ -108,6 +116,8 @@ final class JournalSettingsService
                 'default_settings_enabled' => ['required', 'boolean'],
                 'default_image_viewer_enabled' => ['required', 'boolean'],
                 'default_video_controls_enabled' => ['required', 'boolean'],
+                'video_autoplay_enabled' => ['required', 'boolean'],
+                'video_sound_on_start' => ['required', 'boolean'],
             ])->validate();
 
             $setting->fill($values);
@@ -126,6 +136,7 @@ final class JournalSettingsService
     private function valuesFor(JournalSetting $setting): array
     {
         return [
+            ...VideoPlaybackPolicy::values($setting),
             'default_settings_enabled' => (bool) $setting->getAttribute('default_settings_enabled'),
             'default_image_viewer_enabled' => (bool) $setting->getAttribute('default_image_viewer_enabled'),
             'default_video_controls_enabled' => (bool) ($setting->getAttribute('default_video_controls_enabled') ?? true),

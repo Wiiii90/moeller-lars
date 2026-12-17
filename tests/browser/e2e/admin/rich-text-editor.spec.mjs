@@ -579,3 +579,68 @@ test('two Rich Text component editors keep independent Storage image selections 
     await expect(editable).toContainText('Studio rich text');
     await expect(editable.locator('img[data-id]')).toHaveCount(1);
 });
+
+test('Social Media Icon inserts immediately and uses the ordinary Link tool if requested', async ({ page }) => {
+    const { modal, shell, editable } = await openFreshEditor(page);
+    await editable.focus();
+    await editable.press('Control+End');
+    await editable.press('Enter');
+    const tool = shell.getByRole('button', { name: 'Social Media Icon', exact: true });
+    const picker = panel(modal, 'Social Media Icon');
+    const icon = editable.locator('[data-artist-social-icon="instagram"]');
+
+    await tool.click();
+    await expect(picker.getByRole('button', { name: 'Insert', exact: true })).toHaveCount(0);
+    await expect(picker.getByRole('combobox', { name: 'Platform' })).toHaveCSS('font-weight', '400');
+    await expect(picker.getByRole('textbox')).toHaveCount(0);
+    const colors = picker.getByRole('checkbox', { name: 'Use brand colors' });
+    await expect(colors).not.toBeChecked();
+    await picker.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(icon).toHaveCount(0);
+
+    await tool.click();
+    const platform = picker.getByRole('combobox', { name: 'Platform' });
+    await platform.selectOption('linkedin');
+    await expect(editable.locator('[data-artist-social-icon="linkedin"]')).toHaveCount(1);
+    await platform.selectOption('instagram');
+    await expect(icon).toHaveAttribute('aria-label', 'Instagram');
+    await expect(icon).not.toHaveAttribute('data-artist-icon-color', 'brand');
+    await colors.check();
+    await expect(icon).toHaveAttribute('data-artist-icon-color', 'brand');
+    await expect(editable.locator('[data-artist-social-icon]')).toHaveCount(1);
+    await picker.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(picker).toBeHidden();
+    await expect(editable.locator('a [data-artist-social-icon]')).toHaveCount(0);
+
+    await icon.click();
+    await expect(icon).toHaveClass(/artist-social-icon--selected/);
+    await editable.press('ArrowRight');
+    await editable.press('Shift+ArrowLeft');
+    await expect(icon).toHaveClass(/artist-social-icon--selected/);
+    await shell.getByRole('button', { name: 'Link', exact: true }).click();
+    const link = panel(modal, 'Link');
+    const url = link.getByRole('textbox', { name: 'Link URL' });
+    await url.fill('https://example.test/artist');
+    await url.press('Enter');
+    await expect(editable.locator('a[href="https://example.test/artist"] [data-artist-social-icon="instagram"]')).toHaveCount(1);
+    await link.getByRole('button', { name: 'Close', exact: true }).click();
+    await icon.click();
+    await tool.click();
+    await expect(colors).toBeChecked();
+    await colors.uncheck();
+    await expect(icon).not.toHaveAttribute('data-artist-icon-color', 'brand');
+    await expect(editable.locator('a[href="https://example.test/artist"] [data-artist-social-icon="instagram"]')).toHaveCount(1);
+    await colors.check();
+    await picker.getByRole('button', { name: 'Done', exact: true }).click();
+
+    await shell.getByRole('button', { name: 'Link', exact: true }).click();
+    await link.getByRole('button', { name: 'Remove link', exact: true }).click();
+    await expect(editable.locator('a [data-artist-social-icon]')).toHaveCount(0);
+    await expect(icon).toHaveCount(1);
+    await finishEditorFocus(page, modal, editable);
+    await modal.getByRole('button', { name: 'Close', exact: true }).first().click();
+
+    const reopened = await openExistingEditor(page);
+    await expect(reopened.editable.locator('[data-artist-social-icon="instagram"]')).toHaveAttribute('data-artist-icon-color', 'brand');
+});

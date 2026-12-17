@@ -40,18 +40,52 @@ final class BlogEditorialService
             ? $this->journalSectionId($data['site_section_id'] ?? null) : null;
 
         return DB::transaction(function () use ($data, $sectionId, $moduleId, $actor): BlogPost {
-            $payload = $data;
+            $payload = $this->editorSchedulePayload($data);
             $payload['site_section_id'] = $sectionId;
             $payload['custom_page_module_id'] = $moduleId;
             $payload['state'] = 'draft';
+            if ($moduleId !== null) {
+                CustomPageModule::query()->whereKey($moduleId)->lockForUpdate()->firstOrFail();
+            }
             $payload['position'] = $moduleId === null
                 ? $this->order->nextPosition(new BlogPost, $sectionId)
                 : ((int) BlogPost::query()->where('custom_page_module_id', $moduleId)->max('position')) + 1;
             $payload['published_at'] = null;
             $payload['scheduled_at'] = null;
+            if (! array_key_exists('title', $payload) || (is_string($payload['title']) && trim($payload['title']) === '') || $payload['title'] === null) {
+                // The owner lock also serializes allocation of default titles.
+                $payload['title'] = $this->allocateTitle($sectionId, $moduleId);
+            }
+            if ((bool) ($payload['schedule_enabled'] ?? false) && blank($payload['publication_schedule'] ?? null)) {
+                throw ValidationException::withMessages(['publication_schedule' => 'Choose a publication date and time.']);
+            }
 
-            return $this->createValidated($this->validate($payload), $payload, $actor);
+            $post = $this->createValidated($this->validate($payload), $payload, $actor);
+
+            return filled($payload['publication_schedule'] ?? null)
+                ? $this->applyEditorSchedule($post, $payload['publication_schedule'])
+                : $post;
         });
+    }
+
+    /** Allocate the first available default title within the owning Journal. */
+    private function allocateTitle(?int $sectionId, ?int $moduleId): string
+    {
+        $titles = BlogPost::query()
+            ->when($moduleId !== null, fn ($query) => $query->where('custom_page_module_id', $moduleId),
+                fn ($query) => $query->where('site_section_id', $sectionId))
+            ->whereRaw('LOWER(title) LIKE ?', ['blog %'])
+            ->pluck('title')
+            ->map(static fn (string $title): string => mb_strtolower($title))
+            ->flip();
+        for ($number = 1; $number <= 10000; $number++) {
+            $candidate = 'Blog '.$number;
+            if (! $titles->has(mb_strtolower($candidate))) {
+                return $candidate;
+            }
+        }
+
+        throw ValidationException::withMessages(['title' => 'A default Blog title could not be allocated.']);
     }
 
     public function update(BlogPost $post, array $data): BlogPost
@@ -59,8 +93,45 @@ final class BlogEditorialService
         $actor = $this->audit->requireActor();
         $data['site_section_id'] = $post->getAttribute('site_section_id');
         $data['custom_page_module_id'] = $post->getAttribute('custom_page_module_id');
+        $data['cover_alignment'] ??= $post->coverAlignment();
+        $data['cover_scale_percent'] ??= $post->coverScalePercent();
         $data['gallery_presentation'] ??= $post->galleryPresentation();
-        $data['image_viewer_enabled'] ??= (bool) $post->getAttribute('image_viewer_enabled');
+        $data = $this->editorSchedulePayload($data);
+        // Disabled panel bodies may be omitted by Filament. Never clear
+        // retained content merely because its visibility switch is off.
+        foreach (['excerpt_enabled', 'text_enabled', 'gallery_enabled', 'excerpt', 'body'] as $field) {
+            if (! array_key_exists($field, $data)) {
+                $data[$field] = $post->getAttribute($field);
+            }
+        }
+        // Missing means unchanged; explicit null means inherit.
+        foreach (['image_viewer_enabled', 'video_controls_enabled', ...VideoPlaybackPolicy::FIELDS] as $field) {
+            if (! array_key_exists($field, $data)) {
+                $data[$field] = $post->getAttribute($field);
+            }
+        }
+        if (array_key_exists('override_defaults_enabled', $data)) {
+            $overrideDefaults = $data['override_defaults_enabled'];
+            if (! is_bool($overrideDefaults) && ! in_array($overrideDefaults, [0, 1, '0', '1'], true)) {
+                throw ValidationException::withMessages(['override_defaults_enabled' => 'Choose whether to override Journal defaults.']);
+            }
+            if (! (bool) $overrideDefaults) {
+                $data['image_viewer_enabled'] = null;
+                $data['video_controls_enabled'] = null;
+            } elseif ($post->overridesDefaults()) {
+                // Older posts explicitly selected the Viewer but inherited
+                // video playback. An unrelated Edit must not freeze that
+                // inherited value. A changed checkbox becomes explicit.
+                foreach ([
+                    'image_viewer_enabled' => $post->shouldEnableImageViewer(),
+                    'video_controls_enabled' => $post->shouldShowVideoPlaybackControls(),
+                ] as $field => $effective) {
+                    if ($post->getAttribute($field) === null && (bool) $data[$field] === $effective) {
+                        $data[$field] = null;
+                    }
+                }
+            }
+        }
         $validated = $this->validate($data, (int) $post->getKey());
 
         return DB::transaction(function () use ($post, $data, $validated, $actor): BlogPost {
@@ -85,8 +156,53 @@ final class BlogEditorialService
                 $this->audit->record($actor, 'blog_post.updated', 'blog_post', $fresh->getKey());
             }
 
-            return $fresh->fresh(['mediaUsages.mediaAsset']);
+            $fresh = $fresh->fresh(['mediaUsages.mediaAsset']);
+
+            return array_key_exists('publication_schedule', $data)
+                ? $this->applyEditorSchedule($fresh, $data['publication_schedule'])
+                : $fresh;
         });
+    }
+
+    /** The editor switch is derived from the existing schedule, never persisted. */
+    private function editorSchedulePayload(array $data): array
+    {
+        if (array_key_exists('schedule_enabled', $data) && ! (bool) $data['schedule_enabled']) {
+            $data['publication_schedule'] = null;
+        }
+
+        return $data;
+    }
+
+    /** The optional editor field reuses the existing lifecycle transitions. */
+    private function applyEditorSchedule(BlogPost $post, mixed $value): BlogPost
+    {
+        $date = $this->dateTime($value, 'publication_schedule');
+        $state = (string) $post->getAttribute('state');
+        if ($date === null) {
+            return $state === 'scheduled' ? $this->restoreDraft($post) : $post;
+        }
+
+        $current = $post->getAttribute('scheduled_at');
+        if ($state === 'scheduled' && $current instanceof CarbonInterface && $date->equalTo($current)) {
+            return $post;
+        }
+
+        try {
+            return $this->schedule($post, $date);
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            if (isset($errors['scheduled_at'])) {
+                $errors['publication_schedule'] = $errors['scheduled_at'];
+                unset($errors['scheduled_at']);
+            }
+            if (isset($errors['state'])) {
+                $errors['publication_schedule'] = $errors['state'];
+                unset($errors['state']);
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     public function publish(BlogPost $post): BlogPost
@@ -102,6 +218,9 @@ final class BlogEditorialService
             if (! in_array($state, ['draft', 'scheduled', 'unpublished'], true)) {
                 throw ValidationException::withMessages(['state' => 'Restore this post to draft before publishing it again.']);
             }
+            if ($state === 'scheduled') {
+                $fresh->setAttribute('published_at', $fresh->effectiveState() === 'published' ? $fresh->publicationDate() : now());
+            }
             $fresh->setAttribute('state', 'published');
             $fresh->setAttribute('scheduled_at', null);
             $this->prepareLifecycle($fresh);
@@ -116,14 +235,17 @@ final class BlogEditorialService
     {
         $actor = $this->audit->requireActor();
         $date = $this->dateTime($scheduledAt, 'scheduled_at');
-        if (! $date instanceof CarbonImmutable || ! $date->isFuture()) {
-            throw ValidationException::withMessages(['scheduled_at' => 'Scheduled publication must be in the future.']);
-        }
-
         return DB::transaction(function () use ($post, $date, $actor): BlogPost {
             $fresh = $this->locked($post);
             $state = (string) $fresh->getAttribute('state');
-            if (! in_array($state, ['draft', 'scheduled', 'unpublished'], true)) {
+            $current = $fresh->getAttribute('scheduled_at');
+            if ($state === 'scheduled' && $date instanceof CarbonImmutable && $current instanceof CarbonInterface && $date->equalTo($current)) {
+                return $fresh;
+            }
+            if (! $date instanceof CarbonImmutable || ! $date->isFuture()) {
+                throw ValidationException::withMessages(['scheduled_at' => 'Scheduled publication must be in the future.']);
+            }
+            if (! in_array($fresh->effectiveState(), ['draft', 'scheduled', 'unpublished'], true)) {
                 throw ValidationException::withMessages(['state' => 'Only draft, scheduled or unpublished posts can be scheduled.']);
             }
             $fresh->setAttribute('state', 'scheduled');
@@ -218,10 +340,14 @@ final class BlogEditorialService
 
         return DB::transaction(function () use ($post, $state, $action, $onlyFrom, $actor): BlogPost {
             $fresh = $this->locked($post);
-            $current = (string) $fresh->getAttribute('state');
+            $current = $fresh->effectiveState();
             $allowed = $onlyFrom === null ? null : (array) $onlyFrom;
             if ($current === $state || ($allowed !== null && ! in_array($current, $allowed, true))) {
                 return $fresh;
+            }
+            if ($fresh->getAttribute('state') === 'scheduled' && $current === 'published') {
+                // Preserve the actual publication date of an elapsed schedule.
+                $fresh->setAttribute('published_at', $fresh->publicationDate());
             }
             $fresh->setAttribute('state', $state);
             if ($state !== 'scheduled') {
@@ -257,7 +383,7 @@ final class BlogEditorialService
             if ($validateMedia) {
                 $this->media->assertPublicReady($post);
             } elseif (is_string($body) && trim($body) !== '') {
-                $this->richText->assertValid($body, allowEmbeddedMedia: true, requirePublicMedia: true);
+                $this->richText->assertValid($body, allowEmbeddedMedia: true, requirePublicMedia: (bool) $post->getAttribute('text_enabled'));
             }
         } elseif (is_string($body) && trim($body) !== '') {
             $this->richText->assertValid($body, allowEmbeddedMedia: true);
@@ -296,13 +422,38 @@ final class BlogEditorialService
         if ($body !== null && ! is_string($body)) {
             throw ValidationException::withMessages(['body' => 'The blog content must be text.']);
         }
+        $alignment = $data['cover_alignment'] ?? 'left';
+        if (! is_string($alignment) || ! array_key_exists($alignment, BlogPost::COVER_ALIGNMENTS)) {
+            throw ValidationException::withMessages(['cover_alignment' => 'Choose a supported cover alignment.']);
+        }
+        $scale = filter_var($data['cover_scale_percent'] ?? BlogPost::DEFAULT_COVER_SCALE_PERCENT, FILTER_VALIDATE_INT, [
+            'options' => [
+                'min_range' => BlogPost::MIN_COVER_SCALE_PERCENT,
+                'max_range' => BlogPost::MAX_COVER_SCALE_PERCENT,
+            ],
+        ]);
+        if ($scale === false) {
+            throw ValidationException::withMessages(['cover_scale_percent' => 'Cover size must be a whole percentage between 25 and 200.']);
+        }
         $presentation = $data['gallery_presentation'] ?? null;
         if ($presentation !== null && (! is_string($presentation) || ! in_array($presentation, ['sequence', 'grid', 'mosaic', 'slideshow', 'carousel'], true))) {
             throw ValidationException::withMessages(['gallery_presentation' => 'Choose a supported Gallery presentation.']);
         }
-        $viewer = $data['image_viewer_enabled'] ?? false;
-        if (! is_bool($viewer) && ! in_array($viewer, [0, 1, '0', '1'], true)) {
-            throw ValidationException::withMessages(['image_viewer_enabled' => 'Choose whether Journal images can be enlarged.']);
+        $visibility = [];
+        foreach (['excerpt_enabled', 'text_enabled', 'gallery_enabled'] as $field) {
+            $value = $data[$field] ?? true;
+            if (! is_bool($value) && ! in_array($value, [0, 1, '0', '1'], true)) {
+                throw ValidationException::withMessages([$field => 'Choose whether this Blog section is visible.']);
+            }
+            $visibility[$field] = (bool) $value;
+        }
+        $preferences = VideoPlaybackPolicy::input($data, nullable: true);
+        foreach (['image_viewer_enabled', 'video_controls_enabled'] as $field) {
+            $value = $data[$field] ?? null;
+            if ($value !== null && ! is_bool($value) && ! in_array($value, [0, 1, '0', '1'], true)) {
+                throw ValidationException::withMessages([$field => 'Choose a supported Journal media preference.']);
+            }
+            $preferences[$field] = $value === null ? null : (bool) $value;
         }
         $excerpt = $data['excerpt'] ?? null;
         if ($excerpt !== null && ! is_string($excerpt)) {
@@ -320,8 +471,11 @@ final class BlogEditorialService
             'state' => $state,
             'position' => (int) $position,
             'excerpt' => is_string($excerpt) && trim($excerpt) !== '' ? trim($excerpt) : null,
+            'cover_alignment' => $alignment,
+            'cover_scale_percent' => $scale,
             'gallery_presentation' => $presentation ?? 'sequence',
-            'image_viewer_enabled' => (bool) $viewer,
+            ...$visibility,
+            ...$preferences,
             'published_at' => $this->dateTime($data['published_at'] ?? null, 'published_at'),
             'scheduled_at' => $this->dateTime($data['scheduled_at'] ?? null, 'scheduled_at'),
         ];

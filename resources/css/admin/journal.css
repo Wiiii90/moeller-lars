@@ -23,12 +23,8 @@
     width: auto;
 }
 
-.journal-table--blog col.journal-col--publication-date {
-    width: 7rem;
-}
-
 .journal-table--blog col.journal-col--status {
-    width: 6rem;
+    width: 11rem;
 }
 
 .journal-table col.journal-table__actions--blog {
@@ -57,9 +53,6 @@
         width: 12.5rem;
     }
 
-    .journal-table--blog col.journal-col--publication-date {
-        width: 11rem;
-    }
 }
 
 @container admin-table (max-width: 38rem) {
@@ -107,7 +100,7 @@
     font-size: .65rem;
 }
 
-.journal-publication,
+.journal-col--status,
 .journal-date {
     vertical-align: middle;
 }
@@ -142,13 +135,12 @@
 }
 
 .journal-date__vernissage,
-.journal-date__timing,
-.journal-publication__state {
+.journal-date__timing {
     margin-top: .17rem;
 }
 
-.journal-publication-date .journal-publication__date {
-    margin-top: 0;
+.journal-col--status .journal-publication__date {
+    margin-top: .17rem;
 }
 
 .journal-state,

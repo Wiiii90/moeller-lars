@@ -4,18 +4,25 @@ use App\Http\Controllers\AdminMediaController;
 use App\Http\Controllers\AdminResumableMediaUploadController;
 use App\Http\Controllers\PublicArtworkController;
 use App\Http\Controllers\PublicContactController;
+use App\Http\Controllers\PublicAnalyticsPreferenceController;
 use App\Http\Controllers\PublicHomeController;
+use App\Http\Controllers\PublicLegalController;
 use App\Http\Controllers\PublicMediaController;
 use App\Http\Controllers\PublicSeoController;
 use App\Http\Controllers\PublicSiteSectionController;
 use App\Http\Controllers\StagedArtworkPreviewController;
 use App\Http\Controllers\StagedJournalPreviewController;
+use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\EnforcePublicSiteGate;
 use App\Http\Middleware\ProtectArtistPreview;
 use Illuminate\Support\Facades\Route;
 use Livewire\Mechanisms\FrontendAssets\FrontendAssets;
 
 Route::get('/', [PublicHomeController::class, 'show'])->name('home');
+Route::get('/legal', PublicLegalController::class)->name('legal');
+Route::post('/analytics-preference', PublicAnalyticsPreferenceController::class)
+    ->middleware('throttle:30,1')
+    ->name('analytics.preference');
 Route::post('/contact', [PublicContactController::class, 'submit'])
     ->middleware([EnforcePublicSiteGate::class, 'throttle:public-contact'])
     ->name('contact.submit');
@@ -40,11 +47,12 @@ Route::get('/site-assets/livewire-csp.js', static function () {
     }
 })->name('public.livewire.csp');
 
-Route::middleware(ProtectArtistPreview::class)
+Route::middleware([AuthenticateAdminSession::class, ProtectArtistPreview::class])
     ->prefix('preview')
     ->name('preview.')
     ->group(function (): void {
         Route::get('/', [PublicHomeController::class, 'show'])->name('home');
+        Route::get('/legal', PublicLegalController::class)->name('legal');
         Route::get('/media/original/{mediaAsset}/{revision?}', [AdminMediaController::class, 'original'])->where('revision', '[a-f0-9]{64}')->name('media.original');
         Route::get('/media/variant/{mediaVariant}/{revision?}', [AdminMediaController::class, 'variant'])->where('revision', '[a-f0-9]{64}')
             ->name('media.variant');
@@ -69,7 +77,7 @@ Route::middleware(ProtectArtistPreview::class)
 // Authenticated, CSRF-protected private staging. Each request contains at most
 // one 16 MiB chunk. Durable identity, offset and quota checks live in the service.
 Route::prefix('admin/media-upload')
-    ->middleware('auth')
+    ->middleware(['auth', AuthenticateAdminSession::class])
     ->name('admin.media-upload.')
     ->group(function (): void {
         Route::post('/start', [AdminResumableMediaUploadController::class, 'start'])->name('start');
@@ -85,14 +93,16 @@ Route::prefix('admin/media-upload')
             ->whereUuid('id')->name('cancel');
     });
 
-Route::get('/admin/media-preview/original/{mediaAsset}', [AdminMediaController::class, 'original'])
-    ->name('admin.media.original');
-Route::get('/admin/media-preview/variant/{mediaVariant}', [AdminMediaController::class, 'variant'])
-    ->name('admin.media.variant');
-Route::get('/admin/media-download/original/{mediaAsset}', [AdminMediaController::class, 'download'])
-    ->name('admin.media.download');
-Route::get('/admin/media-download/selected', [AdminMediaController::class, 'downloadSelected'])
-    ->name('admin.media.download-selected');
+Route::middleware(AuthenticateAdminSession::class)->group(function (): void {
+    Route::get('/admin/media-preview/original/{mediaAsset}', [AdminMediaController::class, 'original'])
+        ->name('admin.media.original');
+    Route::get('/admin/media-preview/variant/{mediaVariant}', [AdminMediaController::class, 'variant'])
+        ->name('admin.media.variant');
+    Route::get('/admin/media-download/original/{mediaAsset}', [AdminMediaController::class, 'download'])
+        ->name('admin.media.download');
+    Route::get('/admin/media-download/selected', [AdminMediaController::class, 'downloadSelected'])
+        ->name('admin.media.download-selected');
+});
 
 Route::get('/media/original/{mediaAsset}/{revision?}', [PublicMediaController::class, 'original'])->where('revision', '[a-f0-9]{64}')->name('media.original');
 Route::get('/media/variant/{mediaVariant}/{revision?}', [PublicMediaController::class, 'variant'])->where('revision', '[a-f0-9]{64}')

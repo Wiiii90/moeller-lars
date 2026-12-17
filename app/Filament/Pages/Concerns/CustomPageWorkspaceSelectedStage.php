@@ -31,7 +31,7 @@ trait CustomPageWorkspaceSelectedStage
         $ids = [];
         foreach ($this->componentHierarchyItems() as $item) {
             foreach ([$item['row'], ...$item['children']] as $row) {
-                if (isset($selected[$row['target']])) {
+                if ($row['editable'] && isset($selected[$row['target']])) {
                     $ids[] = $row['component_id'];
                 }
             }
@@ -221,7 +221,6 @@ trait CustomPageWorkspaceSelectedStage
             if ($failedId !== null) {
                 $this->customStageSelectedForm->fill($this->customStageSelectedDrafts[$failedId]['form']);
             }
-            $this->syncCustomPreviewFocus();
             $this->stageValidationFailure(
                 $all ? 'Selected components unchanged' : 'Component unchanged',
                 $exception,
@@ -238,7 +237,6 @@ trait CustomPageWorkspaceSelectedStage
             $this->loadCustomSelectedComponent($active);
         }
         $this->reloadWorkspace(navigationChanged: $changed > 0);
-        $this->syncCustomPreviewFocus(forceRefresh: $changed > 0);
         if ($changed > 0) {
             app(AdminNotifier::class)->notification(
                 title: $changed === 1 ? 'Component updated' : $changed.' components updated',

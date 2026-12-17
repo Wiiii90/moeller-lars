@@ -156,11 +156,12 @@ final class PublicSiteSectionController extends Controller
         $savedBlocks = $blocks;
         $editorDraftIndex = null;
         if ($mode === 'create' && $index === count($blocks) && is_array($block)
-            && in_array($block['type'] ?? null, CustomPageSetting::COMPONENT_TYPES, true)) {
+            && CustomPageSetting::isEditorComponentType($block['type'] ?? null)) {
             $blocks[] = $block;
             $editorDraftIndex = $index;
         } elseif ($mode === 'selected' && is_int($index) && $index >= 0
             && isset($blocks[$index]) && is_array($block)
+            && CustomPageSetting::isEditorComponentType($block['type'] ?? null)
             && ($blocks[$index]['type'] ?? null) === ($block['type'] ?? null)
             && ($snapshot['type'] ?? null) === ($block['type'] ?? null)
             && ($snapshot['component_id'] ?? null) === ($blocks[$index]['id'] ?? null)) {

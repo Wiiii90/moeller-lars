@@ -13,24 +13,23 @@ use App\Domain\Migration\LegacyArtworkManifestImporter;
 use App\Domain\Publication\PublicationMediaCleanupService;
 use App\Models\MediaAsset;
 use App\Models\User;
+use App\Support\AccountEmail;
 use App\Support\PulseReport;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
 // Expired unfinished private transfers are reclaimed without touching the
-// canonical media registry or completed files. The scheduler must be enabled
-// independently by the operator at deployment.
+// canonical media registry or completed files. The platform owns the single
+// daily maintenance trigger; this command is safe to invoke after a missed run.
 Artisan::command('media:uploads:prune', function (ResumableMediaUploadService $uploads): int {
     $removed = $uploads->pruneExpired();
     $this->info($removed.' expired upload sessions reclaimed.');
 
     return 0;
 })->purpose('Prune private resumable media staging older than 48 hours');
-Schedule::command('media:uploads:prune')->daily()->withoutOverlapping()->onOneServer();
 
 // Contact messages are retained in this database for 180 days. The command
 // is preview-only unless --apply is explicit. Existing mailboxes and backup
@@ -51,10 +50,6 @@ Artisan::command('contact:purge {--apply : Delete contact messages older than 18
 
     return 0;
 })->purpose('Preview or purge database contact messages after 180 days');
-
-// Activated only where an operator runs Laravel's standard schedule:run.
-// That runtime scheduler has not been verified on the server.
-Schedule::command('contact:purge --apply')->daily()->withoutOverlapping()->onOneServer();
 
 // Legacy Exhibition addresses are normalised only by explicit local action:
 // the preview is the default; ambiguous strings and edited structured fields
@@ -353,7 +348,7 @@ Artisan::command('media:measure-capacity {--require-ready : Require a configured
 
 Artisan::command('admin:provision {--name=} {--email=}', function () {
     $name = trim((string) ($this->option('name') ?: $this->ask('Name')));
-    $email = strtolower(trim((string) ($this->option('email') ?: $this->ask('Email'))));
+    $email = AccountEmail::normalize((string) ($this->option('email') ?: $this->ask('Email')));
     $password = (string) $this->secret('Password');
     $confirmation = (string) $this->secret('Confirm password');
 
@@ -366,7 +361,7 @@ Artisan::command('admin:provision {--name=} {--email=}', function () {
     if ($password !== $confirmation) {
         throw new RuntimeException('Admin password confirmation does not match.');
     }
-    if (User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+    if (User::query()->where('email', $email)->exists()) {
         throw new RuntimeException('A user with this email already exists.');
     }
 

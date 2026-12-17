@@ -46,7 +46,7 @@
             />
         </label>
         <label class="admin-rich-text-popover__checkbox">
-            <input x-model="linkNewTab" type="checkbox" x-on:change.stop="applyLink()" />
+            <input x-model="linkNewTab" type="checkbox" x-on:change.stop="applyLink()" x-on:blur="applyLinkOnExit($event)" />
             <span>{{ __('Open in new tab') }}</span>
         </label>
     </div>

@@ -77,8 +77,7 @@ runtime_env=(
     --env MEDIA_DISK=local --env FILESYSTEM_DISK=local --env MEDIA_STORAGE_QUOTA_BYTES=1000000000
     --env MAIL_MAILER=array --env QUEUE_CONNECTION=sync --env PULSE_ENABLED=false
     --env MOELLER_LARS_DISPOSABLE_TEST_DATABASE=0 --env MOELLER_LARS_PERSISTENT_PREVIEW=0
-    --env MATOMO_ENABLED=false --env MATOMO_TRACKING_ENABLED=false
-    --env MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED=false --env MATOMO_REPORTING_ENABLED=false
+    --env MATOMO_ENABLED=false --env MATOMO_TRACKING_ENABLED=false --env MATOMO_REPORTING_ENABLED=false
 )
 
 assert_app_isolated() {
@@ -141,13 +140,14 @@ docker start -a "$probe"
 docker rm -v "$probe" >/dev/null
 probe=
 
-expect_boot_failure 78 --env MATOMO_TRACKING_ENABLED=true --env MATOMO_TRACKING_WITHOUT_CONSENT_APPROVED=true --env MATOMO_BASE_URL= --env MATOMO_SITE_ID=0
+expect_boot_failure 78 --env MATOMO_TRACKING_ENABLED=true --env MATOMO_BASE_URL= --env MATOMO_SITE_ID=1 --env MATOMO_EVENT_SITE_ID=3
+expect_boot_failure 78 --env MATOMO_TRACKING_ENABLED=true --env MATOMO_BASE_URL=https://analytics.example.test --env MATOMO_SITE_ID=1 --env MATOMO_EVENT_SITE_ID=1
 expect_boot_failure 78 --env MATOMO_REPORTING_ENABLED=true --env MATOMO_BASE_URL=https://analytics.example.test --env MATOMO_SITE_ID=1 --env MATOMO_API_TOKEN=
 
-# Requested but unapproved browser tracking remains disabled; no remote
-# analytics/mail services exist on this internal network.
+# Tracking and reporting are disabled by default; unused invalid settings
+# must not block boot, and no remote services exist on this internal network.
 app=$(docker create --network "$network_id" "${runtime_env[@]}" \
-    --env MATOMO_TRACKING_ENABLED=true --env MATOMO_BASE_URL= --env MATOMO_SITE_ID=0 "$image_id")
+    --env MATOMO_BASE_URL= --env MATOMO_SITE_ID=0 "$image_id")
 assert_app_isolated "$app"
 docker start "$app" >/dev/null
 ready=false

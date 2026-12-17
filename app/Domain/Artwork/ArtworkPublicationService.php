@@ -12,6 +12,7 @@ use App\Models\CustomPageModule;
 use App\Models\MediaAsset;
 use App\Models\MediaVariant;
 use App\Models\SiteSection;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,15 +24,20 @@ final class ArtworkPublicationService
     public function publish(Artwork $artwork): Artwork
     {
         $actor = $this->audit->requireActor();
-        /** @var Artwork $fresh */
-        $fresh = Artwork::query()
-            ->with(['category.siteSection', 'artworkMedia.mediaAsset.variants'])
-            ->findOrFail($artwork->getKey());
+        $fresh = $this->loadForPublication($artwork);
         if (! $this->isPublishable($fresh)) {
             throw ValidationException::withMessages(['state' => 'This artwork is not ready to publish.']);
         }
 
+        return $this->persistPublished($fresh, $actor);
+    }
+
+    private function persistPublished(Artwork $fresh, User $actor): Artwork
+    {
         $wasPublished = $fresh->getAttribute('state') === 'published';
+        if ($wasPublished && $fresh->getAttribute('published_at') !== null) {
+            return $fresh;
+        }
         DB::transaction(function () use ($fresh, $actor, $wasPublished): void {
             $fresh->forceFill([
                 'state' => 'published',
@@ -53,11 +59,15 @@ final class ArtworkPublicationService
      */
     public function publishSubmittedIfReady(Artwork $artwork, bool $autoPublish): bool
     {
-        if (! $autoPublish || ! $this->canPublish($artwork)) {
+        if (! $autoPublish) {
+            return false;
+        }
+        $fresh = $this->loadForPublication($artwork);
+        if (! $this->isPublishable($fresh)) {
             return false;
         }
 
-        $this->publish($artwork);
+        $this->persistPublished($fresh, $this->audit->requireActor());
 
         return true;
     }
@@ -65,12 +75,14 @@ final class ArtworkPublicationService
     /** Auto-publish is opportunistic. An unfinished Artwork remains a draft. */
     public function canPublish(Artwork $artwork): bool
     {
-        /** @var Artwork $fresh */
-        $fresh = Artwork::query()
+        return $this->isPublishable($this->loadForPublication($artwork));
+    }
+
+    private function loadForPublication(Artwork $artwork): Artwork
+    {
+        return Artwork::query()
             ->with(['category.siteSection', 'artworkMedia.mediaAsset.variants'])
             ->findOrFail($artwork->getKey());
-
-        return $this->isPublishable($fresh);
     }
 
     private function isPublishable(Artwork $artwork): bool

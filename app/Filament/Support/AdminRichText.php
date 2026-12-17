@@ -2,8 +2,11 @@
 
 namespace App\Filament\Support;
 
+use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\RichTextDocument;
+use App\Livewire\Admin\RichTextConstantPicker;
 use App\Livewire\Admin\RichTextMediaPicker;
+use App\Models\PublicContentSetting;
 use Filament\Forms\Components\RichEditor;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Livewire as LivewireComponent;
@@ -23,9 +26,12 @@ final class AdminRichText
         bool $stageCompact = false,
         bool $panelEmbedded = false,
         bool $previewLive = false,
+        ?string $fixedHeight = null,
+        bool $allowConstants = true,
+        ?string $constantLocale = null,
     ): array {
         $toolbar = [
-            ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link'],
+            ['bold', 'italic', 'underline', 'strike', 'subscript', 'superscript', 'link', 'socialIcon', ...($allowConstants ? ['insertConstant'] : [])],
             ['paragraph', 'h1', 'h2', 'h3', 'h4'],
             ['alignStart', 'alignCenter', 'alignEnd', 'alignJustify'],
             ['blockquote', 'bulletList', 'orderedList', 'horizontalRule'],
@@ -63,8 +69,14 @@ final class AdminRichText
             ->columnSpanFull()
             // The frame and visual styles belong to the editor's actual root.
             // Parent field wrappers own form layout, not component appearance.
-            ->extraAttributes(['class' => ($panelEmbedded ? 'admin-rich-text-editor--panel' : 'admin-rich-text-editor-frame')
-                .' admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : '')]);
+            ->extraAttributes(static fn (): array => [
+                'class' => ($panelEmbedded ? 'admin-rich-text-editor--panel' : 'admin-rich-text-editor-frame')
+                    .' admin-rich-text--visual'.($stageCompact ? ' admin-rich-text--stage' : ''),
+                // Match the configured full-width public reading track when
+                // space permits; narrower stages and responsive columns still
+                // wrap naturally at their actual available width.
+                'style' => '--admin-rich-text-reading-width: '.PublicAppearance::layoutCss(PublicContentSetting::general())['art'],
+            ]);
 
         if ($hideLabel) {
             $editor->hiddenLabel();
@@ -73,9 +85,17 @@ final class AdminRichText
             // Stage draft preview is never persisted. A debounced Livewire
             // update projects the editor's cast text into the private Preview.
             $editor->live(debounce: 400);
-        } elseif ($stageCompact || $pageAutosave) {
-            // Other consumers synchronize on blur before their mutation.
+        } elseif ($pageAutosave) {
+            // The shared commit event already sends the deferred document.
+            // A second native blur request would rerender the page before
+            // that same event or a tab selection can finish.
+            $editor->skipRenderAfterStateUpdated();
+        } elseif ($stageCompact) {
             $editor->live(onBlur: true);
+        }
+
+        if ($fixedHeight !== null) {
+            $editor->minHeight($fixedHeight)->maxHeight($fixedHeight);
         }
 
         if ($allowEmbeddedMedia) {
@@ -98,17 +118,19 @@ final class AdminRichText
             ->key($editorKey.'-popovers')
             ->statePath('__rich_opening_'.$name)
             ->dehydrated(false)
-            ->viewData(['allowEmbeddedMedia' => $allowEmbeddedMedia])
+            ->viewData(['allowEmbeddedMedia' => $allowEmbeddedMedia, 'allowConstants' => $allowConstants])
             ->liberatedFromContainerGrid();
 
-        if ($allowEmbeddedMedia) {
-            $popovers->schema(fn (RichTextPopover $component): array => [
-                LivewireComponent::make(RichTextMediaPicker::class, [
-                    'ownerId' => $component->getLivewire()->getId(),
-                    'editorKey' => $component->getKey(),
-                ])->key('media-picker'),
-            ]);
-        }
+        $popovers->schema(fn (RichTextPopover $component): array => [
+            ...($allowConstants ? [LivewireComponent::make(RichTextConstantPicker::class, [
+                'allowEmbeddedMedia' => $allowEmbeddedMedia,
+                'legalLocale' => $constantLocale,
+            ])->key('constant-picker')] : []),
+            ...($allowEmbeddedMedia ? [LivewireComponent::make(RichTextMediaPicker::class, [
+                'ownerId' => $component->getLivewire()->getId(),
+                'editorKey' => $component->getKey(),
+            ])->key('media-picker')] : []),
+        ]);
 
         return [
             Grid::make()
@@ -127,6 +149,8 @@ final class AdminRichText
                             linkSelection: null,
                             linkUrl: '',
                             linkText: '',
+                            socialInsertedPosition: null,
+                            socialPosition: null,
                             linkIsExisting: false,
                             linkNewTab: false,
                             linkInvalid: false,
@@ -242,6 +266,98 @@ final class AdminRichText
                                 this.commitEditorChange()
                                 return true
                             },
+                            constantOpeningId: null,
+                            constantSelection: null,
+                            openConstantPicker(event) {
+                                const editor = event.detail?.editor
+                                if (!editor || editor.isDestroyed) return
+                                if (this.activeRichPanel === 'constant') {
+                                    this.closeRichPanel('constant')
+                                    return
+                                }
+                                const shell = this.richShell()
+                                const panel = this.richElement('richConstantPanel')
+                                const child = panel?.querySelector('[data-rich-text-constant-picker]')?.closest('[wire\\:id]')
+                                if (!shell || !child) return
+                                const { from, to } = editor.state.selection
+                                shell.__artistRichEditor = editor
+                                shell.__artistConstantDoc = editor.state.doc
+                                this.constantSelection = { from, to }
+                                this.constantOpeningId = crypto.randomUUID()
+                                window.Livewire.find(child.getAttribute('wire:id')).$set('openingId', this.constantOpeningId, false)
+                                this.openRichPanel('constant', event.detail?.anchor)
+                            },
+                            insertSelectedConstant(event) {
+                                const shell = this.richShell()
+                                if (this.activeRichPanel !== 'constant' || !shell?.isConnected
+                                    || event.target.closest('.admin-rich-text-editor-shell') !== shell
+                                    || event.detail?.opening !== this.constantOpeningId || !this.constantSelection) return
+                                const editor = shell.__artistRichEditor
+                                if (!editor || editor.isDestroyed || editor.state.doc !== shell.__artistConstantDoc) {
+                                    this.closeRichPanel('constant')
+                                    return
+                                }
+                                const content = event.detail.content
+                                if (content && editor.chain().insertContentAt(this.constantSelection, content.html ?? content.nodes).run()) {
+                                    this.closeRichPanel('constant')
+                                    this.commitEditorChange()
+                                    editor.commands.focus()
+                                }
+                            },
+                            openSocialIconEditor(event) {
+                                const editor = event.detail?.editor
+                                if (!editor || editor.isDestroyed) return
+                                this.richShell().__artistRichEditor = editor
+                                if (this.activeRichPanel === 'social') {
+                                    this.closeRichPanel('social')
+                                    return
+                                }
+                                const picker = this.richElement('richSocialPlatform')
+                                const color = this.richElement('richSocialBrandColors')
+                                if (!picker || !color) return
+                                const { from, to } = editor.state.selection
+                                const selected = editor.state.doc.nodeAt(from)
+                                const existing = selected?.type.name === 'artistSocialIcon'
+                                    && to - from === selected.nodeSize ? selected : null
+                                picker.value = existing?.attrs.platform ?? ''
+                                color.checked = existing?.attrs.brandColors === true
+                                this.socialPosition = to
+                                this.openRichPanel('social', event.detail?.anchor)
+                                if (existing) this.socialInsertedPosition = from
+                            },
+                            applySocialIcon() {
+                                if (this.activeRichPanel !== 'social' || this.socialPosition === null) return
+                                const editor = this.richShell().__artistRichEditor
+                                const picker = this.richElement('richSocialPlatform')
+                                const platform = picker?.value
+                                const brandColors = this.richElement('richSocialBrandColors')?.checked === true
+                                if (!editor || editor.isDestroyed || !platform
+                                    || !Array.from(picker.options).some(option => option.value === platform)) return
+
+                                const from = this.socialInsertedPosition ?? this.socialPosition
+                                const existing = this.socialInsertedPosition !== null ? editor.state.doc.nodeAt(from) : null
+                                if (this.socialInsertedPosition !== null && existing?.type.name !== 'artistSocialIcon') return
+                                if (existing?.attrs.platform === platform && existing.attrs.brandColors === brandColors) return
+                                const changed = editor.chain().insertContentAt({
+                                    from,
+                                    to: from + (existing?.nodeSize ?? 0),
+                                }, {
+                                    type: 'artistSocialIcon',
+                                    attrs: { ...existing?.attrs, platform, brandColors },
+                                    marks: existing?.marks.map(mark => mark.toJSON()) ?? [],
+                                }).setNodeSelection(from).run()
+                                if (!changed) return
+
+                                // Further choices in this opening replace the same icon.
+                                // The header check dismisses the picker, not a second save.
+                                this.socialInsertedPosition = from
+                                this.commitEditorChange()
+                            },
+                            finishSocialIconEditor() {
+                                const editor = this.richShell().__artistRichEditor
+                                this.closeRichPanel('social')
+                                if (editor && !editor.isDestroyed) editor.view.focus()
+                            },
                             removeLink() {
                                 const editor = this.richShell().__artistRichEditor
                                 if (!editor || editor.isDestroyed || !this.linkSelection) return
@@ -307,7 +423,7 @@ final class AdminRichText
                             colorSelection: null,
                             colorValue: '#333333',
                             colorAppliedValue: null,
-                            spacingValue: '1.5',
+                            spacingValue: '1.15',
                             spacingNodeType: 'paragraph',
                             spacingSelection: null,
                             // All Rich Text tools share the browser's native
@@ -315,6 +431,8 @@ final class AdminRichText
                             richPanelRefs() {
                                 return {
                                     link: 'richLinkPanel',
+                                    social: 'richSocialPanel',
+                                    constant: 'richConstantPanel',
                                     color: 'richColorPanel',
                                     spacing: 'richSpacingPanel',
                                     caption: 'richCaptionPanel',
@@ -480,7 +598,11 @@ final class AdminRichText
                                         return
                                     }
                                     this.watchRichPanelGeometry(panel, this.richPanelAnchor)
-                                    if (kind === 'link') this.richElement('richLinkUrl')?.focus({ preventScroll: true })
+                                    if (kind === 'link') {
+                                        this.richElement('richLinkUrl')?.focus({ preventScroll: true })
+                                    }
+                                    if (kind === 'social') this.richElement('richSocialPlatform')?.focus({ preventScroll: true })
+                                    if (kind === 'constant') panel.querySelector('.fi-select-input-btn')?.click()
                                     if (kind === 'caption') this.richElement('richCaptionInput')?.focus({ preventScroll: true })
                                     if (kind === 'color' || kind === 'spacing') panel.focus({ preventScroll: true })
                                     if (kind === 'image') {
@@ -509,6 +631,17 @@ final class AdminRichText
                                     const input = panel?.querySelector('.fi-select-input')
                                     const select = input ? window.Alpine?.$data(input)?.select : null
                                     if (select?.isOpen) select.closeDropdown()
+                                }
+                                if (this.activeRichPanel === 'constant') {
+                                    this.constantOpeningId = null
+                                    this.constantSelection = null
+                                    const input = panel?.querySelector('.fi-select-input')
+                                    const select = input ? window.Alpine?.$data(input)?.select : null
+                                    if (select?.isOpen) select.closeDropdown()
+                                }
+                                if (this.activeRichPanel === 'social') {
+                                    this.socialPosition = null
+                                    this.socialInsertedPosition = null
                                 }
                                 if (this.activeRichPanel === 'caption') this.captionImagePosition = null
                                 if (panel?.matches(':popover-open')) panel.hidePopover()
@@ -555,7 +688,7 @@ final class AdminRichText
                                     from: editor.state.selection.from,
                                     to: editor.state.selection.to,
                                 }
-                                this.spacingValue = editor.getAttributes(this.spacingNodeType).artistSpacing ?? '1.5'
+                                this.spacingValue = editor.getAttributes(this.spacingNodeType).artistSpacing ?? '1.15'
                                 this.openRichPanel('spacing', event.detail?.anchor)
                             },
                             applySpacing() {
@@ -628,6 +761,9 @@ final class AdminRichText
                     // a timer, but only when the editor genuinely loses focus.
                     'x-on:focusout' => 'onRichEditorFocusOut($event)',
                     'x-on:artist-rich-link-toggle' => 'openLinkEditor($event)',
+                    'x-on:artist-rich-social-toggle' => 'openSocialIconEditor($event)',
+                    'x-on:artist-rich-constant-toggle' => 'openConstantPicker($event)',
+                    'x-on:artist-rich-constant-selected' => 'insertSelectedConstant($event)',
                     'x-on:artist-rich-color-toggle' => 'openColorEditor($event)',
                     'x-on:artist-rich-spacing-toggle' => 'openSpacingEditor($event)',
                     'x-on:artist-rich-image-changed' => 'commitEditorChange()',

@@ -19,7 +19,7 @@ trait GalleryWorkspaceSelectedStage
     public function selectedGalleryArtworkIds(): array
     {
         return array_values(array_intersect(
-            array_map('intval', array_column($this->artworks, 'id')),
+            array_map('intval', array_column($this->visibleArtworks(), 'id')),
             array_keys($this->selectedArtworkIdSet()),
         ));
     }
@@ -51,10 +51,10 @@ trait GalleryWorkspaceSelectedStage
 
     private function loadSelectedGalleryArtwork(int $id): void
     {
-        $artwork = $this->galleryStageArtwork($id);
         $this->selectedStageArtworkId = $id;
         if (! isset($this->selectedGalleryArtworkEdits[$id])
             || ! $this->selectedGalleryArtworkEdits[$id]['dirty']) {
+            $artwork = $this->galleryStageArtwork($id);
             // The canonical unfiltered Gallery order was already projected
             // when the workspace loaded. Do not query the entire ordered
             // Artwork list again for each quick-editor navigation.
@@ -65,17 +65,20 @@ trait GalleryWorkspaceSelectedStage
                     'position' => $index === false ? null : $index + 1,
                 ],
                 'original' => $artwork->getAttributes(),
+                'initial' => [],
                 'dirty' => false,
             ];
         }
         $this->selectedGalleryArtworkForm->fill($this->selectedGalleryArtworkEdits[$id]['form']);
         if (! $this->selectedGalleryArtworkEdits[$id]['dirty']) {
-            $this->selectedGalleryArtworkEdits[$id]['form'] = $this->selectedGalleryArtworkForm->getRawState();
+            $form = $this->selectedGalleryArtworkForm->getRawState();
+            $this->selectedGalleryArtworkEdits[$id]['form'] = $form;
+            $this->selectedGalleryArtworkEdits[$id]['initial'] = $form;
         }
     }
 
     /** Explicit selection enters Selected, preserving the upload batch as-is. */
-    private function onGalleryStageSelectionChanged(bool $activateSelected = true): void
+    private function onGalleryStageSelectionChanged(bool $activateSelected = true, bool $focusPreview = true, bool $dispatchRefresh = true): void
     {
         $ids = $this->selectedGalleryArtworkIds();
         $active = $this->selectedStageArtworkId;
@@ -97,7 +100,7 @@ trait GalleryWorkspaceSelectedStage
             }
         }
         $this->galleryStagePanel = $nextPanel;
-        $this->syncGalleryPreviewFocus();
+        $this->syncGalleryPreviewFocus(focus: $focusPreview, dispatchRefresh: $dispatchRefresh);
     }
 
     public function showGalleryStagePanel(string $panel): void
@@ -115,7 +118,7 @@ trait GalleryWorkspaceSelectedStage
         }
         $this->galleryStagePanel = $panel;
         if ($panel !== 'settings') {
-            $this->syncGalleryPreviewFocus();
+            $this->syncGalleryPreviewFocus(forceRefresh: true);
         }
         // Upload, Selected and Settings panes are already present in the
         // browser. A pure tab change only needs its preview/session effects,
@@ -152,7 +155,7 @@ trait GalleryWorkspaceSelectedStage
         $state = $this->selectedStageArtworkData;
         if ($state !== $this->selectedGalleryArtworkEdits[$id]['form']) {
             $this->selectedGalleryArtworkEdits[$id]['form'] = $state;
-            $this->selectedGalleryArtworkEdits[$id]['dirty'] = true;
+            $this->selectedGalleryArtworkEdits[$id]['dirty'] = $state !== $this->selectedGalleryArtworkEdits[$id]['initial'];
         }
         if ($refreshPreview && $this->galleryStagePanel === 'selected') {
             $this->syncGalleryPreviewFocus();
@@ -225,17 +228,32 @@ trait GalleryWorkspaceSelectedStage
                 // Validate and save all metadata before reordering any row;
                 // otherwise Save All would change another row's original
                 // position before its concurrency check.
-                foreach ($edits as $selectedId => $edit) {
-                    $failedId = $selectedId;
-                    if (filled($edit['form']['position'] ?? null)) {
-                        $this->moveArtworkToPosition((int) $selectedId, $edit['form']['position']);
+                $positions = array_filter($edits, static fn (array $edit): bool =>
+                    filled($edit['form']['position'] ?? null)
+                    && (int) $edit['form']['position'] !== (int) ($edit['initial']['position'] ?? 0));
+                if ($positions !== []) {
+                    $originalOrder = $this->orderedArtworkIds();
+                    $order = $originalOrder;
+                    foreach ($positions as $selectedId => $edit) {
+                        $failedId = $selectedId;
+                        $rank = filter_var($edit['form']['position'], FILTER_VALIDATE_INT);
+                        $from = array_search((int) $selectedId, $order, true);
+                        if ($rank === false || $rank < 1 || $rank > count($order) || $from === false) {
+                            throw ValidationException::withMessages([
+                                'position' => 'Choose a position within the Gallery.',
+                            ]);
+                        }
+                        array_splice($order, $from, 1);
+                        array_splice($order, $rank - 1, 0, [(int) $selectedId]);
+                    }
+                    if ($order !== $originalOrder) {
+                        $this->saveArtworkOrder($order);
                     }
                 }
             });
         } catch (ValidationException $exception) {
             $this->selectedStageArtworkId = $failedId;
             $this->selectedGalleryArtworkForm->fill($this->selectedGalleryArtworkEdits[$failedId]['form']);
-            $this->syncGalleryPreviewFocus(forceRefresh: true);
             $this->notifyValidationFailure('Selected Artwork changes were not saved', $exception);
 
             return;
@@ -245,11 +263,9 @@ trait GalleryWorkspaceSelectedStage
             unset($this->selectedGalleryArtworkEdits[$savedId]);
         }
         $this->selectedStageArtworkId = $id;
-        $this->refreshWorkspaceAfterMutation();
-        if (in_array($id, $this->selectedGalleryArtworkIds(), true)) {
-            $this->loadSelectedGalleryArtwork($id);
-            $this->syncGalleryPreviewFocus(forceRefresh: true);
-        }
+        // The active draft was just saved. Reload it through the mutation
+        // reconciliation before refreshing the currently viewed document.
+        $this->refreshWorkspaceAfterMutation(reloadActiveEditor: true);
         app(AdminNotifier::class)->notification(
             title: count($edits) === 1 ? 'Artwork changes saved' : count($edits).' Artwork edits saved',
             status: 'success',

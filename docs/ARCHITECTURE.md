@@ -12,6 +12,27 @@ The application is one Laravel 13 modular monolith (PHP 8.3+, Filament 5/Livewir
 
 The public site is server-rendered; Livewire may replace page documents and trigger page-scoped JavaScript initialization/disposal. It is not a separate browser-only application or separately deployed frontend.
 
+### Interface motion
+
+Project-owned interface animations and transitions use the same authored
+behavior in Admin, Sign in, the embedded Preview and Public. Do not silently
+disable them based on the browser's reduced-motion preference or replace
+them with static effects. Keep motion restrained and bound it to the actual
+interaction or loading lifecycle. This is not a change to content-video
+autoplay or system contrast colors. Filament's pinned theme otherwise
+clamps animation and transition durations across the whole Admin document,
+including the custom Sign in overlay. The reviewed
+[Filament motion patch](../scripts/patch-filament-motion.php) removes that
+override and Filament's other interface-motion gates from its original
+assets before Composer publishes them. Local Preview and release images
+both serve those published assets.
+
+When a motion regression is reported, check the exact built view with the
+browser's reduced-motion preference enabled as well as the default. Exercise
+the real trigger and verify that the rendered result changes across frames.
+A running animation in developer tools or a passing test in an isolated
+fixture is not evidence that the effect is visible in the affected view.
+
 ### System context (C4 level 1)
 
 The system boundary is the artist website and its administration. People and separately operated services remain outside this boundary.

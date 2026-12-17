@@ -9,9 +9,9 @@ use App\Domain\Content\CustomPageEditorialService;
 use App\Filament\Support\AdminRowAction;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
+use App\Filament\Support\Dialogs\PageDeletionImpact;
 use App\Models\CustomPageSetting;
 use Filament\Actions\Action;
-use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -192,7 +192,9 @@ trait CustomPageWorkspaceComponentActions
         } elseif ($needsSelectedMount) {
             $this->loadCustomSelectedComponent($this->customStageSelectedIds()[0]);
         }
-        $this->syncCustomPreviewFocus();
+        if ($panel !== 'settings') {
+            $this->syncCustomPreviewFocus(forceRefresh: true);
+        }
 
         // Only a missing Selected editor or freshly reloaded Settings data
         // needs a full Filament/Workspace morph. The pane already switched.
@@ -235,6 +237,7 @@ trait CustomPageWorkspaceComponentActions
                 $this->settings(),
                 $this->componentPayload($data),
                 $this->componentPlacement($data),
+                $data['copy_from_page_id'] ?? null,
             );
             if (! $changed) {
                 return;
@@ -339,6 +342,7 @@ trait CustomPageWorkspaceComponentActions
                 try {
                     app(CustomPageEditorialService::class)->addBlock(
                         $this->settings(), $this->componentPayload($data), $this->componentPlacement($data),
+                        $data['copy_from_page_id'] ?? null,
                     );
                 } catch (ValidationException $exception) {
                     $this->throwComponentDialogValidation('Component was not created', $exception);
@@ -361,6 +365,9 @@ trait CustomPageWorkspaceComponentActions
             ->label('Edit')
             ->fillForm(function (array $arguments): array {
                 $block = $this->actionComponent($arguments);
+                if (! CustomPageSetting::isEditorComponentType($block['type'] ?? null)) {
+                    throw ValidationException::withMessages(['component' => 'This legacy component can only be deleted.']);
+                }
                 $this->editingComponentOriginal = $block;
 
                 return $this->componentEditorData($block);
@@ -410,8 +417,7 @@ trait CustomPageWorkspaceComponentActions
                         return;
                     }
 
-                    $this->clearSelections();
-                    $this->loadComponentProjection();
+                    $this->loadComponentProjection(contentChanged: true);
                     $this->forceRender();
                     app(AdminNotifier::class)->notification(
                         title: 'Component saved',
@@ -439,7 +445,6 @@ trait CustomPageWorkspaceComponentActions
                 }
                 $this->editingComponentOriginal = $this->settings()->components()[$index];
 
-                $this->clearSelections();
                 $this->reloadWorkspace(navigationChanged: $changed);
                 if ($changed) {
                     $this->forceRender();
@@ -462,15 +467,8 @@ trait CustomPageWorkspaceComponentActions
     {
         $existing = $this->componentAt($index, 'contact');
         $data = $this->componentEditorData($existing);
-        if (str_starts_with($key, 'contact_social_selected.')) {
-            $platform = substr($key, strlen('contact_social_selected.'));
-            if (! array_key_exists($platform, $this->availableSocialPlatforms)) {
-                return;
-            }
-            $data['contact_social_selected'][$platform] = (bool) $value;
-        } elseif (in_array($key, [
-            'heading_enabled', 'heading_alignment', 'heading_divider', 'contact_email_enabled',
-            'contact_social_enabled', 'contact_form_enabled',
+        if (in_array($key, [
+            'heading_enabled', 'heading_alignment', 'heading_divider', 'contact_form_enabled',
         ], true)) {
             $data[$key] = $value;
         } else {
@@ -568,9 +566,12 @@ trait CustomPageWorkspaceComponentActions
             [, $oldType] = $this->actionComponentTarget($arguments);
             $targetType = $this->actionTargetComponentType($arguments);
 
-            return 'Changing '.(self::COMPONENT_LABELS[$oldType] ?? $oldType)
-                .' to '.(self::COMPONENT_LABELS[$targetType] ?? $targetType)
-                .' can remove component-specific content that cannot be carried over.';
+            return PageDeletionImpact::describe(
+                'Changing '.(self::COMPONENT_LABELS[$oldType] ?? $oldType)
+                    .' to '.(self::COMPONENT_LABELS[$targetType] ?? $targetType)
+                    .' can remove component-specific content that cannot be carried over.',
+                $oldType === $targetType ? [] : $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]),
+            );
         };
 
         $action = Action::make('changeComponentType')
@@ -598,9 +599,6 @@ trait CustomPageWorkspaceComponentActions
             condition: fn (array $arguments): bool => $this->componentTypeChangeLosesContent($arguments)
                 || ($this->actionComponentTarget($arguments)[1] !== $this->actionTargetComponentType($arguments)
                     && $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== []),
-            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
-                $this->componentDeleteTarget($arguments),
-            ]),
         );
     }
 
@@ -632,14 +630,17 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete component?',
-            'The component will be removed from Working.',
+            fn (array $arguments): string => PageDeletionImpact::describe(
+                ($arguments['componentType'] ?? null) === CustomPageSetting::RETIRED_LEGAL_COMPONENT
+                    ? 'This legacy Legal Disclaimer will be removed from Working. If it is on the published site, it remains there until you commit the change.'
+                    : 'The component will be removed from Working.',
+                $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]),
+            ),
             submitLabel: 'Delete',
             danger: true,
-            condition: fn (array $arguments): bool => ! $this->customPageDeleteWithoutConfirmation()
+            condition: fn (array $arguments): bool => ($arguments['componentType'] ?? null) === CustomPageSetting::RETIRED_LEGAL_COMPONENT
+                || ! $this->customPageDeleteWithoutConfirmation()
                 || $this->componentDeleteImpactGroups([$this->componentDeleteTarget($arguments)]) !== [],
-            content: fn (array $arguments): ?View => $this->componentDeleteImpactView([
-                $this->componentDeleteTarget($arguments),
-            ]),
         );
     }
 
@@ -676,12 +677,14 @@ trait CustomPageWorkspaceComponentActions
         return AdminDialog::confirm(
             $action,
             'Delete items?',
-            'The selected components will be removed from Working.',
+            fn (): string => PageDeletionImpact::describe(
+                'The selected components will be removed from Working.',
+                $this->componentDeleteImpactGroups($this->selectedComponentTargetData()),
+            ),
             submitLabel: 'Delete',
             danger: true,
             condition: fn (): bool => ! $this->customPageDeleteWithoutConfirmation()
                 || $this->componentDeleteImpactGroups($this->selectedComponentTargetData()) !== [],
-            content: fn (): ?View => $this->componentDeleteImpactView($this->selectedComponentTargetData()),
         );
     }
 
@@ -708,6 +711,9 @@ trait CustomPageWorkspaceComponentActions
             }
 
             $block = $this->componentAt($target['index'], $target['type'], $settings);
+            if (CustomPageComponentPageService::isReference($block)) {
+                continue;
+            }
             $page = $service->resolve($settings, $block, required: false);
             if ($page === null) {
                 continue;
@@ -729,14 +735,6 @@ trait CustomPageWorkspaceComponentActions
             'parent' => trim((string) ($parent->getAttribute('navigation_label') ?: $parent->getAttribute('title'))),
             'children' => array_values($children),
         ]];
-    }
-
-    /** @param list<array{index:int,type:string}> $targets */
-    private function componentDeleteImpactView(array $targets): ?View
-    {
-        $groups = $this->componentDeleteImpactGroups($targets);
-
-        return $groups === [] ? null : view('filament.pages.partials.delete-children-dialog', ['groups' => $groups]);
     }
 
     /** @return list<array{index:int,type:string}> */
@@ -764,7 +762,7 @@ trait CustomPageWorkspaceComponentActions
     {
         $index = $arguments['componentIndex'] ?? null;
         $type = $arguments['componentType'] ?? null;
-        if (! is_numeric($index) || ! is_string($type) || ! array_key_exists($type, self::COMPONENT_LABELS)) {
+        if (! is_numeric($index) || ! is_string($type) || ! in_array($type, CustomPageSetting::COMPONENT_TYPES, true)) {
             throw ValidationException::withMessages(['component' => 'The selected component is invalid.']);
         }
 

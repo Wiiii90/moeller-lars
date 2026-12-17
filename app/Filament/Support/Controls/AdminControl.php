@@ -5,7 +5,11 @@ namespace App\Filament\Support\Controls;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\SafeLinkPolicy;
 use App\Filament\Support\AdminHelp;
+use App\Filament\Support\AdminIcon;
+use App\Support\AccountEmail;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -16,8 +20,13 @@ use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TextInput\Actions\HidePasswordAction;
+use Filament\Forms\Components\TextInput\Actions\ShowPasswordAction;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ViewField;
+use Filament\Schemas\Components\Component;
+use Filament\Support\Enums\IconSize;
+use Illuminate\Support\HtmlString;
 
 final class AdminControl
 {
@@ -28,9 +37,16 @@ final class AdminControl
     public static function register(): void
     {
         TextInput::configureUsing(fn (TextInput $field) => self::decorate($field));
+        ShowPasswordAction::configureUsing(static fn (ShowPasswordAction $action): ShowPasswordAction => $action
+            ->icon(AdminIcon::RevealPassword->value)
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
+        HidePasswordAction::configureUsing(static fn (HidePasswordAction $action): HidePasswordAction => $action
+            ->icon(AdminIcon::HidePassword->value)
+            ->extraAttributes(['class' => 'admin-icon-action'], merge: true));
         Textarea::configureUsing(fn (Textarea $field) => self::decorate($field));
         Select::configureUsing(fn (Select $field) => self::decorate($field));
         Checkbox::configureUsing(fn (Checkbox $field) => self::decorate($field));
+        CheckboxList::configureUsing(fn (CheckboxList $field) => self::decorate($field));
         Toggle::configureUsing(fn (Toggle $field) => self::decorateToggle($field));
         DatePicker::configureUsing(fn (DatePicker $field) => self::decorate($field)
             ->displayFormat(fn (): string => RegionalFormats::pickerDateFormat()));
@@ -47,6 +63,25 @@ final class AdminControl
         RichEditor::configureUsing(fn (RichEditor $field) => self::decorate($field));
         OneTimeCodeInput::configureUsing(fn (OneTimeCodeInput $field) => self::decorate($field));
         ColorPicker::configureUsing(fn (ColorPicker $field) => self::decorate($field));
+    }
+
+    /**
+     * Native Filament action on the shared padded icon-and-label surface.
+     * Rendering changes only; preserve the caller's action and validation.
+     */
+    public static function labeledAction(Action $action, AdminIcon $icon, string $label, bool $responsive = false): Action
+    {
+        return $action
+            ->icon($icon->value)
+            ->iconSize(IconSize::Small)
+            ->button()
+            ->color('gray')
+            ->label(new HtmlString('<span class="admin-action__label">'.e($label).'</span>'))
+            ->tooltip($label)
+            ->extraAttributes([
+                'class' => 'admin-action admin-action--with-icon'.($responsive ? ' admin-action--responsive' : ''),
+                'aria-label' => e($label),
+            ], merge: true);
     }
 
     public static function text(string $name, ?string $label = null): TextInput
@@ -77,6 +112,21 @@ final class AdminControl
                     'placeholder' => 'Enter or choose '.strtolower($label),
                 ];
             });
+    }
+
+    /**
+     * Normalize account identity before validation (including uniqueness) and
+     * submission. Ordinary contact addresses retain their own field contract.
+     *
+     * @template T of Component
+     * @param T $field
+     * @return T
+     */
+    public static function accountEmail(Component $field): Component
+    {
+        return $field
+            ->mutateStateForValidationUsing(AccountEmail::normalizeInput(...))
+            ->mutateDehydratedStateUsing(AccountEmail::normalizeInput(...));
     }
 
     public static function email(string $name, ?string $label = null): TextInput
@@ -127,9 +177,29 @@ final class AdminControl
         return self::label(self::decorate(Select::make($name)), $label);
     }
 
+    public static function timeZone(string $name): Select
+    {
+        return self::select($name)
+            ->options(static fn (Select $component): array => RegionalFormats::suggestedTimeZoneOptions($component->getState()))
+            ->searchable()
+            ->searchDebounce(self::SEARCH_DEBOUNCE_MS)
+            ->getSearchResultsUsing(static fn (string $search): array => RegionalFormats::searchTimeZoneOptions($search))
+            ->getOptionLabelUsing(static fn (mixed $value): ?string => is_string($value)
+                ? (RegionalFormats::timeZoneOptions()[$value] ?? null)
+                : null)
+            ->optionsLimit(count(RegionalFormats::timeZoneOptions()))
+            ->in(array_keys(RegionalFormats::timeZoneOptions()));
+    }
+
     public static function checkbox(string $name, ?string $label = null): Checkbox
     {
         return self::label(self::decorate(Checkbox::make($name)), $label);
+    }
+
+    public static function checkboxList(string $name, ?string $label = null): CheckboxList
+    {
+        return self::label(self::decorate(CheckboxList::make($name)), $label)
+            ->gridDirection('row');
     }
 
     public static function toggle(string $name, ?string $label = null): Toggle
@@ -183,7 +253,8 @@ final class AdminControl
         if ($field instanceof Select) {
             // Admin selects never invent a "Select an option" entry. A real
             // selected value (or a blank optional state) is authoritative.
-            // Only an explicit field-level placeholder() call may opt in.
+            // An explicit semantic null choice must opt in with both a label
+            // and selectablePlaceholder(true) (see HierarchyParentField).
             $field->placeholder('')->selectablePlaceholder(false);
             self::bridgeEditStateChange($field);
         } elseif ($field instanceof DateTimePicker && ! $field->isNative()) {

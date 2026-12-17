@@ -20,16 +20,20 @@ beforeEach(function (): void {
 it('persists and removes the site icon once per real change', function (): void {
     $image = generalStatusFavicon();
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)->set('data.favicon_media_asset_id', $image->id)
+    $component = Livewire::test(General::class)
+        ->assertSee('data-constant-id="favicon_media_asset_id"', false)
+        ->assertDontSee('general-site-icon-control', false)
+        ->mountAction('editFavicon')
+        ->set('mountedActions.0.data.value', (string) $image->id)
         ->assertDispatched('general-appearance-updated')->assertDispatched('admin-header-notification');
     expect((int) PublicContentSetting::general()->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before + 1)
         ->and(AdminNotification::query()->count())->toBe(1);
-    $component->set('data.favicon_media_asset_id', null)->assertDispatched('general-appearance-updated');
+    $component->set('mountedActions.0.data.value', null)->assertDispatched('general-appearance-updated');
     expect(PublicContentSetting::general()->favicon_media_asset_id)->toBeNull()
         ->and($image->fresh())->not->toBeNull()->and(generalSettingsAuditCount())->toBe($before + 2)
         ->and(AdminNotification::query()->count())->toBe(2);
-    $component->set('data.favicon_media_asset_id', null)->assertNotDispatched('admin-header-notification');
+    $component->set('mountedActions.0.data.value', null)->assertNotDispatched('admin-header-notification');
     expect(AdminNotification::query()->count())->toBe(2);
 });
 
@@ -43,7 +47,10 @@ it('preserves the selected icon when a replacement is unavailable or not an imag
         'sha256' => hash('sha256', 'rejected-icon'), 'state' => $kind === 'unavailable' ? 'quarantined' : 'available',
     ])->id;
     $before = generalSettingsAuditCount();
-    $component = Livewire::test(General::class)->set('data.favicon_media_asset_id', $id);
+    $component = Livewire::test(General::class)
+        ->mountAction('editFavicon')
+        ->assertSet('mountedActions.0.data.value', $image->id)
+        ->set('mountedActions.0.data.value', (string) $id);
     expect((int) PublicContentSetting::query()->findOrFail(1)->favicon_media_asset_id)->toBe($image->id)
         ->and(generalSettingsAuditCount())->toBe($before)
         ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(0)

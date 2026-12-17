@@ -11,8 +11,8 @@
     ];
 @endphp
 
-<div {{ $attributes->class(['media-workspace__view-options', 'admin-editorial-actions']) }}
-     role="group" aria-label="{{ __($label) }}">
+<div {{ $attributes->class(['admin-toolbar', 'media-workspace__view-options', 'admin-editorial-actions']) }}
+    role="group" aria-label="{{ __($label) }}">
 
     @foreach ($modes as $mode)
         <button
@@ -29,4 +29,20 @@
             <span class="admin-action__label">{{ __($mode['label']) }}</span>
         </button>
     @endforeach
+    {{-- The compact trigger is the native Admin Select, not a second menu.
+         Both presentations read and write the same entangled viewMode. --}}
+    <div class="media-workspace__view-picker">
+        <select class="media-workspace__view-select" x-model="viewMode" aria-label="{{ __($label) }}">
+            @foreach ($modes as $mode)
+                <option value="{{ $mode['value'] }}" @selected($viewMode === $mode['value'])>{{ __($mode['label']) }}</option>
+            @endforeach
+        </select>
+        <span class="media-workspace__view-glyph" aria-hidden="true">
+            @foreach ($modes as $mode)
+                <span data-view-icon="{{ $mode['value'] }}">
+                    <x-filament::icon :icon="$mode['icon']->mini()" />
+                </span>
+            @endforeach
+        </span>
+    </div>
 </div>

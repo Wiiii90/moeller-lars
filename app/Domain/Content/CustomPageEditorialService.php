@@ -14,24 +14,31 @@ final class CustomPageEditorialService
     public function __construct(private readonly AdminAuditService $audit) {}
 
     /** @param array<string, mixed> $block */
-    public function addBlock(CustomPageSetting $settings, array $block, ?string $placement = null): bool
+    public function addBlock(CustomPageSetting $settings, array $block, ?string $placement = null, mixed $copyFromPageId = null): bool
     {
-        return DB::transaction(function () use ($settings, $block, $placement): bool {
+        return DB::transaction(function () use ($settings, $block, $placement, $copyFromPageId): bool {
             $fresh = $this->locked($settings);
             $blocks = $fresh->components();
             $type = $block['type'] ?? null;
-            $this->assertComponentType(is_string($type) ? $type : '');
-            if ($type === 'legal_disclaimer' && $this->containsType($blocks, 'legal_disclaimer')) {
-                throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
+            $this->assertWritableType(is_string($type) ? $type : '');
+            if ($copyFromPageId !== null && $copyFromPageId !== ''
+                && (! in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)
+                    || CustomPageComponentPageService::isReference($block))) {
+                throw ValidationException::withMessages(['copy_from_page_id' => 'Only a newly created native template can receive copied content.']);
             }
             if (in_array($type, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
-                if (isset($block['page_id']) || isset($block['module_id'])) {
-                    throw ValidationException::withMessages(['page_id' => 'A new component creates its own child Page.']);
+                if (CustomPageComponentPageService::isReference($block)) {
+                    app(CustomPageComponentPageService::class)->lockReference($fresh, $block);
+                } else {
+                    if (isset($block['page_id']) || isset($block['module_id'])) {
+                        throw ValidationException::withMessages(['page_id' => 'A new component creates its own child Page.']);
+                    }
+                    $page = app(CustomPageComponentPageService::class)->create(
+                        $fresh, $type, (string) ($block['name'] ?? ''),
+                    );
+                    app(SiteSectionTemplateContentService::class)->copyFromSelection($page, $copyFromPageId);
+                    $block['page_id'] = (int) $page->getKey();
                 }
-                $page = app(CustomPageComponentPageService::class)->create(
-                    $fresh, $type, (string) ($block['name'] ?? ''),
-                );
-                $block['page_id'] = (int) $page->getKey();
             }
             $blocks[] = $block;
             if ($placement !== null) {
@@ -57,6 +64,7 @@ final class CustomPageEditorialService
             if ($index === null) {
                 throw ValidationException::withMessages(['component' => 'This component no longer exists.']);
             }
+            $this->assertWritableType($expectedType);
             $this->assertTarget($blocks, $index, $expectedType);
             $this->assertUnchangedBlock($blocks[$index], $expectedBlock);
 
@@ -71,6 +79,13 @@ final class CustomPageEditorialService
                 $blocks = $this->reshapeLayout($blocks, $index, $block);
             } else {
                 if (in_array($expectedType, CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true)) {
+                    $reference = CustomPageComponentPageService::isReference($blocks[$index]);
+                    if ($reference !== CustomPageComponentPageService::isReference($block)) {
+                        throw ValidationException::withMessages(['component' => 'Create a new component to change Page ownership.']);
+                    }
+                    if ($reference && ($blocks[$index]['reference_page_id'] ?? null) !== ($block['reference_page_id'] ?? null)) {
+                        app(CustomPageComponentPageService::class)->lockReference($fresh, $block);
+                    }
                     if (($blocks[$index]['page_id'] ?? null) !== ($block['page_id'] ?? null)) {
                         throw ValidationException::withMessages(['page_id' => 'A component cannot be reassigned to another Page.']);
                     }
@@ -273,6 +288,7 @@ final class CustomPageEditorialService
             }
             $blocks = $fresh->components();
             $component = $blocks[$index];
+            $this->assertWritableType((string) ($component['type'] ?? ''));
             $relative = preg_match('/^(before|after):[a-z0-9-]{8,64}$/i', $destination) === 1;
             if ($relative) {
                 $before = AdminOrderingState::fingerprints($blocks);
@@ -400,7 +416,8 @@ final class CustomPageEditorialService
 
     public function convertBlock(CustomPageSetting $settings, int $index, string $expectedType, string $targetType): bool
     {
-        $this->assertComponentType($targetType);
+        $this->assertWritableType($targetType);
+        $this->assertWritableType($expectedType);
 
         return DB::transaction(function () use ($settings, $index, $expectedType, $targetType): bool {
             $fresh = $this->locked($settings);
@@ -408,9 +425,6 @@ final class CustomPageEditorialService
             $this->assertTarget($blocks, $index, $expectedType);
             if ($expectedType === $targetType) {
                 return false;
-            }
-            if ($targetType === 'legal_disclaimer' && $this->containsType($blocks, 'legal_disclaimer', exceptIndex: $index)) {
-                throw ValidationException::withMessages(['component' => 'This page already contains a Legal Disclaimer component.']);
             }
             $previous = $blocks[$index];
             $originalId = $previous['id'];
@@ -446,6 +460,7 @@ final class CustomPageEditorialService
     public function moveBlock(CustomPageSetting $settings, int $index, string $expectedType, string $direction): bool
     {
         $this->assertDirection($direction);
+        $this->assertWritableType($expectedType);
 
         return DB::transaction(function () use ($settings, $index, $expectedType, $direction): bool {
             $fresh = $this->locked($settings);
@@ -475,6 +490,21 @@ final class CustomPageEditorialService
                 'before' => $beforeOrder,
                 'after' => AdminOrderingState::fingerprints($blocks),
             ]);
+        });
+    }
+
+    /** Only the already-authorized whole Page deletion may discard its outgoing links. */
+    public function discardReferencesForPageDeletion(CustomPageSetting $settings): void
+    {
+        DB::transaction(function () use ($settings): void {
+            $fresh = $this->locked($settings);
+            $blocks = $fresh->components();
+            $remaining = array_values(array_filter($blocks,
+                static fn (array $block): bool => ! CustomPageComponentPageService::isReference($block),
+            ));
+            if ($remaining !== $blocks) {
+                $this->persist($fresh, $remaining);
+            }
         });
     }
 
@@ -524,6 +554,10 @@ final class CustomPageEditorialService
             $indices = $this->validatedIndices($blocks, $targets);
             if ($indices === []) {
                 return false;
+            }
+
+            foreach ($indices as $index) {
+                $this->assertWritableType((string) ($blocks[$index]['type'] ?? ''));
             }
 
             $selected = array_fill_keys($indices, true);
@@ -613,6 +647,25 @@ final class CustomPageEditorialService
         });
     }
 
+    public function updateVideoPlaybackSetting(CustomPageSetting $settings, string $field, bool $value): bool
+    {
+        if (! in_array($field, VideoPlaybackPolicy::FIELDS, true)) {
+            throw new InvalidArgumentException('Unsupported video playback setting.');
+        }
+
+        return DB::transaction(function () use ($settings, $field, $value): bool {
+            $fresh = $this->locked($settings);
+            if (VideoPlaybackPolicy::values($fresh)[$field] === $value) {
+                return false;
+            }
+            $actor = $this->audit->requireActor();
+            $fresh->fill([$field => $value])->save();
+            $this->audit->record($actor, 'site_section.updated', 'site_section', (int) $fresh->getAttribute('site_section_id'));
+
+            return true;
+        });
+    }
+
     private function locked(CustomPageSetting $settings): CustomPageSetting
     {
         /** @var CustomPageSetting $fresh */
@@ -654,19 +707,15 @@ final class CustomPageEditorialService
         }
     }
 
-    /** @param list<array<string,mixed>> $blocks */
-    private function containsType(array $blocks, string $type, ?int $exceptIndex = null): bool
+    private function assertWritableType(string $type): void
     {
-        foreach ($blocks as $index => $block) {
-            if ($exceptIndex !== null && $index === $exceptIndex) {
-                continue;
-            }
-            if (($block['type'] ?? null) === $type) {
-                return true;
-            }
+        if (! CustomPageSetting::isEditorComponentType($type)) {
+            throw ValidationException::withMessages([
+                'component' => $type === CustomPageSetting::RETIRED_LEGAL_COMPONENT
+                    ? 'This legacy Legal Disclaimer can only be deleted.'
+                    : 'Choose a supported component type.',
+            ]);
         }
-
-        return false;
     }
 
     private function assertComponentType(string $type): void

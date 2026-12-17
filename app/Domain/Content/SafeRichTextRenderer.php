@@ -3,6 +3,7 @@
 namespace App\Domain\Content;
 
 use App\Domain\Media\PublicMedia;
+use App\Domain\Media\MediaTypePolicy;
 use App\Filament\Support\RichTextEditorPlugin;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\MediaAsset;
@@ -23,14 +24,20 @@ use League\CommonMark\Node\Block\Document;
 use League\CommonMark\Node\Block\Paragraph;
 use League\CommonMark\Node\Inline\Newline;
 use League\CommonMark\Node\Inline\Text;
+use League\CommonMark\Node\Node;
 use League\CommonMark\Parser\MarkdownParser;
+use League\CommonMark\Renderer\ChildNodeRendererInterface;
 use League\CommonMark\Renderer\HtmlRenderer;
+use League\CommonMark\Renderer\NodeRendererInterface;
 use LogicException;
 use Throwable;
 
 final class SafeRichTextRenderer
 {
     private readonly Environment $environment;
+
+    /** @var array<string,true> */
+    private array $activeConstants = [];
 
     public function __construct(
         private readonly SafeLinkPolicy $safeLinkPolicy,
@@ -42,10 +49,23 @@ final class SafeRichTextRenderer
             'max_nesting_level' => 10,
             'max_delimiters_per_line' => 1000,
             'renderer' => [
-                'soft_break' => "<br>\n",
+                'block_separator' => '',
+                'inner_separator' => '',
             ],
         ]);
         $this->environment->addExtension(new CommonMarkCoreExtension);
+        // Legacy Markdown's hard and soft breaks both represent a visible
+        // line break. Do not emit pretty-print newlines that would become a
+        // second visible break under the shared whitespace-preserving style.
+        $this->environment->addRenderer(Newline::class, new class implements NodeRendererInterface
+        {
+            public function render(Node $node, ChildNodeRendererInterface $childRenderer): string
+            {
+                Newline::assertInstanceOf($node);
+
+                return '<br>';
+            }
+        }, 100);
         $this->environment->addRenderer(
             Image::class,
             new CanonicalMediaImageRenderer($this->publicMedia, $this->safeLinkPolicy),
@@ -60,6 +80,7 @@ final class SafeRichTextRenderer
     ): void {
         if (RichTextDocument::isVisual($source)) {
             $this->validateVisual($source, $allowEmbeddedMedia, $requirePublicMedia);
+            $this->visualVideoAssets($source, $allowEmbeddedMedia, $requirePublicMedia);
 
             return;
         }
@@ -70,12 +91,49 @@ final class SafeRichTextRenderer
     {
         if (RichTextDocument::isVisual($source)) {
             $imageMetadata = $this->validateVisual($source, allowEmbeddedMedia: true, requirePublicMedia: true);
+            $videoAssets = $this->visualVideoAssets($source, allowEmbeddedMedia: true, requirePublicMedia: true);
             $imageIndex = 0;
 
             $html = RichContentRenderer::make($source)
-                ->plugins([RichTextEditorPlugin::make()])
+                ->plugins([RichTextEditorPlugin::make(publicRendering: true)])
                 ->linkProtocols(['http', 'https', 'mailto'])
                 ->processNodesUsing(static function (object &$node) use ($imageMetadata, &$imageIndex): void {
+                    // TipTap inserts a view-only trailing break so that the
+                    // last authored hardBreak has a visible line after it.
+                    // Ordinary HTML omits that final line box. Derive a
+                    // display-only marker from the same structured document.
+                    if (in_array($node->type ?? null, ['paragraph', 'heading'], true)) {
+                        $children = $node->content ?? [];
+                        $last = is_array($children) && $children !== [] ? $children[array_key_last($children)] : null;
+                        if (($last->type ?? null) === 'hardBreak') {
+                            $node->attrs ??= (object) [];
+                            $node->attrs->artistTrailingBreak = true;
+                        }
+                    }
+
+                    if (in_array($node->type ?? null, [ArtistInlineConstant::$name, ArtistBlockConstant::$name], true)) {
+                        unset($node->content);
+                        // A token may itself resolve to a link; don't nest it in another link.
+                        if (is_array($node->marks ?? null)) {
+                            $node->marks = array_values(array_filter(
+                                $node->marks,
+                                static fn (object $mark): bool => ($mark->type ?? null) !== 'link',
+                            ));
+                        }
+
+                        return;
+                    }
+
+                    if (in_array($node->type ?? null, [ArtistSocialIcon::$name, ArtistVideo::$name], true)) {
+                        // Editor atoms are not containers.
+                        unset($node->content);
+                        if (($node->type ?? null) === ArtistVideo::$name) {
+                            unset($node->marks);
+                        }
+
+                        return;
+                    }
+
                     if (($node->type ?? null) !== 'image') {
                         return;
                     }
@@ -92,7 +150,11 @@ final class SafeRichTextRenderer
                 })
                 ->toHtml();
 
-            return $this->withPublicTextColors(ArtistImageLayout::decorateHtml($html, $source, $imageMetadata));
+            $html = ArtistImageLayout::decorateHtml($html, $source, $imageMetadata);
+            $html = $this->resolveVideos($html, $videoAssets);
+            $html = $this->resolveConstants($html);
+
+            return $this->withPublicTextColors($this->withPublicTextAlignment($html));
         }
 
         $document = $this->parse($source);
@@ -108,6 +170,126 @@ final class SafeRichTextRenderer
         }
 
         return new HtmlString((new HtmlRenderer($this->environment))->renderDocument($document));
+    }
+
+    /** @param Collection<int, MediaAsset> $assets */
+    private function resolveVideos(string $html, Collection $assets): string
+    {
+        if ($assets->isEmpty()) {
+            return $html;
+        }
+
+        return preg_replace_callback(
+            RichTextMediaReference::VIDEO_NODE_PATTERN,
+            function (array $match) use ($assets): string {
+                $id = RichTextMediaReference::videoIdFromAttributes($match['attributes']);
+                if ($id === null) {
+                    return $match[0];
+                }
+
+                $asset = $assets->get($id);
+                if (! $asset instanceof MediaAsset) {
+                    throw UnsafeRichTextException::unsupportedSyntax();
+                }
+
+                return view('components.rich-text-video', [
+                    'url' => $this->publicMedia->originalUrlForAsset($asset),
+                    'poster' => $this->publicMedia->posterUrlForAsset($asset),
+                    'label' => $this->publicMedia->altTextForAsset($asset),
+                ])->render();
+            },
+            $html,
+        ) ?? $html;
+    }
+
+    /** @return Collection<int, MediaAsset> */
+    private function visualVideoAssets(string $source, bool $allowEmbeddedMedia, bool $requirePublicMedia): Collection
+    {
+        $ids = RichTextMediaReference::videoIds($source);
+        $authored = preg_match_all('~<[^<>]*\sdata-artist-video-id\s*=~i', $source);
+        if ($authored !== count($ids) || (! $allowEmbeddedMedia && $ids !== [])) {
+            throw UnsafeRichTextException::unsupportedSyntax();
+        }
+
+        if ($ids === []) {
+            return collect();
+        }
+
+        $ids = array_values(array_unique($ids));
+        $assets = MediaAsset::query()->whereIn('id', $ids)
+            ->where('state', 'available')
+            ->whereIn('mime_type', MediaTypePolicy::VIDEO_MIME_TYPES)
+            ->with('variants')
+            ->get()->keyBy(static fn (MediaAsset $asset): int => (int) $asset->getKey());
+        if ($assets->count() !== count($ids)) {
+            throw UnsafeRichTextException::unsupportedSyntax();
+        }
+
+        if ($requirePublicMedia) {
+            foreach ($assets as $asset) {
+                try {
+                    $this->publicMedia->altTextForAsset($asset);
+                } catch (LogicException) {
+                    throw UnsafeRichTextException::unsupportedSyntax();
+                }
+            }
+        }
+
+        return $assets;
+    }
+
+    private function resolveConstants(string $html): string
+    {
+        if (! str_contains($html, 'data-artist-constant=')) {
+            return $html;
+        }
+
+        $entries = array_replace(...array_values(PublicConstantReferences::groups()));
+
+        return preg_replace_callback(
+            '~<(span|div)\\b[^>]*\\sdata-artist-constant="([a-z0-9_-]{1,60})"[^>]*>[^<]*</\\1>~',
+            function (array $match) use ($entries): string {
+                $id = $match[2];
+                $entry = $entries[$id] ?? null;
+                if ($entry === null || isset($this->activeConstants[$id]) || count($this->activeConstants) >= 4
+                    || ($entry['format'] === 'rich-text') !== ($match[1] === 'div')) {
+                    return '';
+                }
+
+                $value = $entry['value'];
+                if ($entry['format'] === 'rich-text') {
+                    $this->activeConstants[$id] = true;
+                    try {
+                        return $this->render($value)->toHtml();
+                    } finally {
+                        unset($this->activeConstants[$id]);
+                    }
+                }
+                if ($entry['format'] === 'link' && $this->safeLinkPolicy->isAllowed($value)) {
+                    return '<a href="'.e($value).'">'.e($entry['label']).'</a>';
+                }
+                if ($entry['format'] === 'email' && $value !== '' && $this->safeLinkPolicy->isAllowed('mailto:'.$value)) {
+                    return '<a href="'.e('mailto:'.$value).'">'.e($value).'</a>';
+                }
+
+                return e($value);
+            },
+            $html,
+        ) ?? $html;
+    }
+
+    /** Project only the native block alignment onto a fixed, CSP-safe attribute. */
+    private function withPublicTextAlignment(string $html): string
+    {
+        return preg_replace_callback('/<(?:p|h[1-6])\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>/i', static function (array $match): string {
+            $tag = $match[0];
+            if (preg_match('/\sstyle="([^"]*)"/i', $tag, $style) !== 1
+                || preg_match('/(?:^|;)\s*text-align\s*:\s*(start|left|center|end|right|justify)\s*(?:;|$)/i', html_entity_decode($style[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), $alignment) !== 1) {
+                return $tag;
+            }
+
+            return preg_replace('/\sstyle="[^"]*"/i', ' data-artist-text-align="'.strtolower($alignment[1]).'"', $tag, 1) ?? $tag;
+        }, $html) ?? $html;
     }
 
     /**
@@ -284,7 +466,7 @@ final class SafeRichTextRenderer
         // Reject active and remote-embed payloads before TipTap's normal HTML
         // normalization. All public rendering additionally goes through its
         // server-side sanitized renderer, never raw stored HTML.
-        if (preg_match('/<\\s*(?:script|iframe|object|embed|svg|form|style|meta|link)\\b/i', $source)) {
+        if (preg_match('/<\\s*(?:script|iframe|object|embed|svg|form|style|meta|link|video|audio|source|track)\\b/i', $source)) {
             throw UnsafeRichTextException::unsupportedSyntax();
         }
         if (preg_match('/\\son[a-z]+\\s*=/i', $source)) {
@@ -292,7 +474,7 @@ final class SafeRichTextRenderer
         }
 
         preg_match_all('/<img\\b[^>]*>/i', $source, $visualImageTags);
-        $images = RichTextMediaReference::ids($source);
+        $images = RichTextMediaReference::imageIds($source);
         if (! $allowEmbeddedMedia && $visualImageTags[0] !== []) {
             throw UnsafeRichTextException::unsupportedSyntax();
         }

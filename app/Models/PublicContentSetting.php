@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use App\Domain\Content\ExternalLinks;
+use App\Domain\Content\LegalPageSettings;
 use App\Domain\Content\PublicAppearance;
 use App\Domain\Content\PublicLegalContent;
+use App\Domain\Content\PublicSiteChrome;
 use App\Domain\Content\RegionalFormats;
 use App\Domain\Content\RichTextDocument;
-use App\Domain\Content\SafeLinkPolicy;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Domain\Content\SitePageHeading;
-use App\Domain\Content\SocialLinks;
+use App\Domain\Content\TextConstants;
 use App\Domain\Content\UnsafeRichTextException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
@@ -37,6 +39,19 @@ use LogicException;
  * @property bool|null $header_name_auto_scale
  * @property int|null $public_page_width
  * @property int|null $public_content_padding
+ * @property array $external_links
+ * @property bool $footer_show_external_links
+ * @property bool $footer_show_site_title
+ * @property bool $footer_show_copyright
+ * @property bool $footer_show_contact_form
+ * @property bool $footer_show_legal_links
+ * @property bool $public_email_show_icon
+ * @property string|null $footer_contact_action_text
+ * @property bool $footer_contact_action_show_icon
+ * @property string $footer_contact_mode
+ * @property bool $legal_page_enabled
+ * @property list<string>|null $legal_page_order
+ * @property list<string> $legal_page_sections
  */
 #[Fillable([
     'regional_format',
@@ -45,19 +60,46 @@ use LogicException;
     'time_zone',
     'contact_recipient_email',
     'public_email',
+    'public_email_show_icon',
+    'footer_contact_action_text',
+    'footer_contact_action_show_icon',
     'show_public_email',
-    'instagram_handle',
-    'show_instagram',
-    'social_links',
     'legal_disclaimer',
     'legal_imprint',
     'legal_privacy',
     'legal_usage_rights',
+    'legal_translations',
+    'legal_page_enabled',
+    'legal_page_sections',
+    'legal_page_order',
     'favicon_media_asset_id',
     'default_media_copyright_notice',
     'frame_style',
+    'scrollbar_enabled',
+    'scrollbar_width',
+    'scrollbar_color_mode',
+    'scrollbar_thumb_color',
+    'scrollbar_track_color',
+    'scrollbar_show_arrows',
     'menu_type',
     'menu_alignment',
+    'navigation_visible',
+    'navigation_width',
+    'footer_enabled',
+    'footer_presentation',
+    'footer_width',
+    'footer_contact_mode',
+    'footer_show_external_links',
+    'footer_show_site_title',
+    'footer_show_copyright',
+    'footer_show_contact_form',
+    'footer_show_legal_links',
+    'external_links',
+    'text_constants',
+    'page_width',
+    'footer_divider_mode',
+    'footer_legal_open_mode',
+    'footer_column_dividers',
     'background_mode',
     'background_color',
     'background_gradient_start',
@@ -146,8 +188,14 @@ class PublicContentSetting extends Model
     {
         return [
             'show_public_email' => 'boolean',
-            'show_instagram' => 'boolean',
-            'social_links' => 'array',
+            'public_email_show_icon' => 'boolean',
+            'footer_contact_action_show_icon' => 'boolean',
+            'legal_translations' => 'array',
+            'external_links' => 'array',
+            'text_constants' => 'array',
+            'legal_page_enabled' => 'boolean',
+            'legal_page_sections' => 'array',
+            'legal_page_order' => 'array',
             'background_gradient_angle' => 'integer',
             'menu_background_gradient_angle' => 'integer',
             'page_background_gradient_angle' => 'integer',
@@ -179,6 +227,16 @@ class PublicContentSetting extends Model
             'page_background_gradient_center_x' => 'integer',
             'page_background_gradient_center_y' => 'integer',
             'header_name_visible' => 'boolean',
+            'scrollbar_enabled' => 'boolean',
+            'scrollbar_show_arrows' => 'boolean',
+            'navigation_visible' => 'boolean',
+            'footer_enabled' => 'boolean',
+            'footer_show_external_links' => 'boolean',
+            'footer_show_site_title' => 'boolean',
+            'footer_show_copyright' => 'boolean',
+            'footer_show_contact_form' => 'boolean',
+            'footer_show_legal_links' => 'boolean',
+            'footer_column_dividers' => 'boolean',
             'header_name_size' => 'integer',
             'header_name_min_size' => 'integer',
             'header_name_auto_scale' => 'boolean',
@@ -213,6 +271,19 @@ class PublicContentSetting extends Model
         self::cacheGeneralForRequest($setting);
 
         return $setting;
+    }
+
+    /** A single-line attribution, including notices restored from older snapshots. */
+    public static function normalizeDefaultCopyrightNotice(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $text = RichTextDocument::plainText($value);
+        $text = trim(preg_replace('/\s*\R\s*/u', ' ', $text) ?? $text);
+
+        return $text === '' ? null : $text;
     }
 
     /** @return BelongsTo<MediaAsset, $this> */
@@ -268,6 +339,21 @@ class PublicContentSetting extends Model
             throw ValidationException::withMessages(['time_zone' => 'Choose a supported time zone.']);
         }
 
+        if (array_intersect_key($setting->getAttributes(), PublicSiteChrome::DEFAULTS) !== []) {
+            // Validate current records without imposing new columns on migrations
+            // that run against the preceding physical schema.
+            foreach (PublicSiteChrome::normalize(array_intersect_key($setting->getAttributes(), PublicSiteChrome::DEFAULTS)) as $field => $value) {
+                $setting->setAttribute($field, $value);
+            }
+        }
+
+        // Earlier migrations can still save models against the pre-scrollbar schema.
+        foreach (PublicAppearance::SCROLLBAR_DEFAULTS as $field => $default) {
+            if (array_key_exists($field, $setting->getAttributes())) {
+                $setting->setAttribute($field, PublicAppearance::normalizeScrollbarField($field, $setting->getAttribute($field)));
+            }
+        }
+
         foreach (PublicAppearance::SURFACE_PREFIXES as $surface) {
             $mode = $surface.'_mode';
             $setting->setAttribute($mode, PublicAppearance::normalizeMode($setting->getAttribute($mode), $mode));
@@ -316,6 +402,23 @@ class PublicContentSetting extends Model
             throw ValidationException::withMessages(['page_heading_divider' => 'Choose a supported default heading divider.']);
         }
 
+        if ($setting->isDirty('text_constants')) {
+            $setting->setAttribute('text_constants', TextConstants::normalize($setting->getAttribute('text_constants')));
+        }
+        if ($setting->isDirty('external_links')) {
+            $setting->setAttribute('external_links', ExternalLinks::normalize($setting->getAttribute('external_links')));
+        }
+
+        if ($setting->isDirty('footer_contact_action_text')) {
+            $label = $setting->getAttribute('footer_contact_action_text');
+            if ($label !== null && ! is_string($label)) {
+                throw ValidationException::withMessages([
+                    'footer_contact_action_text' => 'The contact form button label must be text.',
+                ]);
+            }
+            $setting->setAttribute('footer_contact_action_text', filled($label) ? trim($label) : null);
+        }
+
         $publicEmail = $setting->getAttribute('public_email');
         if ($publicEmail !== null && (! is_string($publicEmail) || filter_var($publicEmail, FILTER_VALIDATE_EMAIL) === false)) {
             throw ValidationException::withMessages([
@@ -338,55 +441,11 @@ class PublicContentSetting extends Model
                 ]);
             }
 
-            self::validateChangedRichText($setting, 'default_media_copyright_notice', $defaultCopyright);
-            $setting->setAttribute('default_media_copyright_notice',
-                RichTextDocument::plainText($defaultCopyright) === '' ? null : trim($defaultCopyright));
-        }
-
-        $socialLinks = $setting->getAttribute('social_links');
-        $legacyInstagram = $setting->getAttribute('instagram_handle');
-        // Only absent migrated data may inherit legacy Instagram. An explicit
-        // empty list means that the admin deleted every General profile.
-        if ($socialLinks === null && is_string($legacyInstagram) && trim($legacyInstagram) !== '') {
-            $socialLinks = [[
-                'platform' => 'instagram',
-                'url' => 'https://www.instagram.com/'.trim($legacyInstagram).'/',
-            ]];
-            $setting->setAttribute('social_links', $socialLinks);
-        }
-
-        if ($socialLinks !== null) {
-            if (! is_array($socialLinks)) {
-                throw ValidationException::withMessages(['social_links' => 'Social links must be a list.']);
+            // Unrelated General edits must not rewrite a historical notice.
+            // Every newly saved notice is plain, single-line text.
+            if ($setting->isDirty('default_media_copyright_notice')) {
+                $setting->setAttribute('default_media_copyright_notice', self::normalizeDefaultCopyrightNotice($defaultCopyright));
             }
-
-            $platforms = [];
-            $linkPolicy = app(SafeLinkPolicy::class);
-            foreach ($socialLinks as $index => $link) {
-                if (! is_array($link)) {
-                    throw ValidationException::withMessages(["social_links.$index" => 'Each social link must be structured content.']);
-                }
-
-                $platform = $link['platform'] ?? null;
-                $url = $link['url'] ?? null;
-                if (! is_string($platform) || ! SocialLinks::supports($platform)) {
-                    throw ValidationException::withMessages(["social_links.$index.platform" => 'Choose a supported social platform.']);
-                }
-                if (isset($platforms[$platform])) {
-                    throw ValidationException::withMessages(["social_links.$index.platform" => 'Each social platform can only be configured once.']);
-                }
-                $platforms[$platform] = true;
-
-                $normalizedUrl = is_string($url) ? $linkPolicy->normalizeHttpUrl($url) : null;
-                if ($normalizedUrl === null) {
-                    throw ValidationException::withMessages(["social_links.$index.url" => 'Enter a website address such as www.example.de.']);
-                }
-                $socialLinks[$index] = [
-                    'platform' => $platform,
-                    'url' => $normalizedUrl,
-                ];
-            }
-            $setting->setAttribute('social_links', $socialLinks);
         }
 
         $faviconId = $setting->getAttribute('favicon_media_asset_id');
@@ -398,6 +457,29 @@ class PublicContentSetting extends Model
                     'favicon_media_asset_id' => 'The favicon must be an available image from Media.',
                 ]);
             }
+        }
+
+        if ($setting->isDirty('legal_page_order')) {
+            $order = LegalPageSettings::normalizeOrder($setting->getAttribute('legal_page_order'));
+            $setting->setAttribute('legal_page_order', $order === LegalPageSettings::defaultSections() ? null : $order);
+        }
+        if ($setting->isDirty('legal_page_sections')) {
+            $setting->setAttribute('legal_page_sections', LegalPageSettings::normalizeSections($setting->getAttribute('legal_page_sections')));
+        }
+
+        if ($setting->isDirty('legal_translations')) {
+            $setting->setAttribute('legal_translations', PublicLegalContent::normalizeTranslations(
+                $setting->getAttribute('legal_translations'),
+                $setting->getOriginal('legal_translations'),
+            ));
+        }
+
+        if ($setting->exists && $setting->isDirty('footer_show_legal_links')
+            && $setting->footer_show_legal_links && $setting->getOriginal('footer_show_legal_links') === false
+            && ! $setting->legal_page_enabled) {
+            throw ValidationException::withMessages([
+                'footer_show_legal_links' => 'Enable the Legal page before showing its links.',
+            ]);
         }
 
         foreach (PublicLegalContent::EDITORIAL_FIELDS as $field => $label) {
@@ -417,6 +499,13 @@ class PublicContentSetting extends Model
             self::validateChangedRichText($setting, $field, $value);
             $normalized = trim($value);
             $setting->setAttribute($field, RichTextDocument::plainText($normalized) === '' ? null : $normalized);
+        }
+
+        if ($setting->isDirty('legal_page_enabled') && $setting->legal_page_enabled
+            && ! PublicLegalContent::hasCompleteEnglish($setting)) {
+            throw ValidationException::withMessages([
+                'legal_page_enabled' => __('Complete all four English Legal texts before enabling the Legal page.'),
+            ]);
         }
     }
 

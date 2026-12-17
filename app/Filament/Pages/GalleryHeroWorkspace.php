@@ -235,6 +235,7 @@ final class GalleryHeroWorkspace extends Page
         if (! in_array($field, [
             'show_details', 'show_gallery_link', 'show_navigation', 'enable_viewer',
             'video_sound_enabled', 'show_media_credits', 'show_media_copyright',
+            ...\App\Domain\Content\VideoPlaybackPolicy::FIELDS,
         ], true)) {
             throw new \InvalidArgumentException('Unsupported Hero display setting.');
         }

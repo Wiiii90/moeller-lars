@@ -2,10 +2,12 @@
 
 namespace App\Domain\Artwork;
 
+use App\Models\Artwork;
 use App\Models\ArtworkCategory;
 use App\Models\MediaAsset;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** Shared stable Artwork and primary-Media-added sorting for Gallery and Home. */
@@ -47,13 +49,20 @@ final class ArtworkSort
             return 1;
         }
 
+        $existing = self::apply($gallery->artworks()->getQuery(), $mode)
+            ->get(['artworks.id', 'artworks.year', 'artworks.month', 'artworks.day', 'artworks.created_at']);
+
+        return self::insertionRank($existing, $mode, $date, $mediaAssetId);
+    }
+
+    /** @param Collection<int, Artwork> $existing Already ordered, excluding the candidate. */
+    private static function insertionRank(Collection $existing, string $mode, ?string $date, ?int $mediaAssetId, ?Artwork $candidate = null): int
+    {
         $rule = self::canonicalRule($mode);
         $oldest = in_array($rule, [self::OLDEST_ARTWORK, self::OLDEST_MEDIA_ADDED, self::OLDEST_CREATED], true);
         $mediaOrder = in_array($rule, [self::NEWEST_MEDIA_ADDED, self::OLDEST_MEDIA_ADDED], true);
-        $existing = self::apply($gallery->artworks()->getQuery(), $rule)
-            ->get(['artworks.id', 'artworks.year', 'artworks.month', 'artworks.day', 'artworks.created_at']);
-
-        $createdAt = self::timestamp(CarbonImmutable::now('UTC'));
+        $createdAt = self::timestamp($candidate?->getAttribute('created_at') ?? CarbonImmutable::now('UTC'));
+        $candidateId = $candidate !== null && $candidate->exists ? (int) $candidate->getKey() : PHP_INT_MAX;
         $candidateDate = ArtworkDate::normalize($date);
         $mediaTime = null;
         $mediaByArtwork = [];
@@ -80,7 +89,7 @@ final class ArtworkSort
             if ($mediaOrder) {
                 $comparison = self::compare($mediaTime, $mediaByArtwork[$artwork->getKey()] ?? null, $oldest);
                 if ($comparison === 0) {
-                    $comparison = self::compare(PHP_INT_MAX, (int) $artwork->getKey(), $oldest);
+                    $comparison = self::compare($candidateId, (int) $artwork->getKey(), $oldest);
                 }
             } else {
                 $comparison = 0;
@@ -96,7 +105,7 @@ final class ArtworkSort
                     $comparison = self::compare($createdAt, self::timestamp($artwork->getAttribute('created_at')), $oldest);
                 }
                 if ($comparison === 0) {
-                    $comparison = self::compare(PHP_INT_MAX, (int) $artwork->getKey(), $oldest);
+                    $comparison = self::compare($candidateId, (int) $artwork->getKey(), $oldest);
                 }
             }
 
@@ -106,6 +115,66 @@ final class ArtworkSort
         }
 
         return $existing->count() + 1;
+    }
+
+    /**
+     * Plan insertion before persistence. A zero placeholder identifies a new
+     * Artwork without reserving a database identity or writing a draft.
+     *
+     * @return list<int>
+     */
+    public static function additionOrder(ArtworkCategory $gallery, Artwork $candidate, ?int $mediaAssetId, ?int $requestedPosition = null): array
+    {
+        $placement = $requestedPosition !== null ? GalleryPresentation::ADD_FOLLOW : GalleryPresentation::addPlacement($gallery);
+        $mode = GalleryPresentation::sortMode($gallery);
+        $rule = in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST, GalleryPresentation::ADD_FOLLOW], true)
+            ? $mode : $placement;
+        $query = $gallery->artworks()->getQuery();
+        $query = $rule === GalleryPresentation::SORT_MANUAL
+            ? GalleryPresentation::orderArtworks($query, $gallery) : self::apply($query, $rule);
+        $ranked = $requestedPosition === null
+            && $rule !== GalleryPresentation::SORT_MANUAL
+            && ! in_array($placement, [GalleryPresentation::ADD_FIRST, GalleryPresentation::ADD_LAST], true);
+        $existing = $query->get($ranked
+            ? ['artworks.id', 'artworks.year', 'artworks.month', 'artworks.day', 'artworks.created_at']
+            : ['artworks.id']);
+        $ids = array_map('intval', $existing->modelKeys());
+        if ($requestedPosition !== null && ($requestedPosition < 1 || $requestedPosition > count($ids) + 1)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['position' => 'Choose a position within the Gallery.']);
+        }
+
+        $rank = $requestedPosition ?? match (true) {
+            $placement === GalleryPresentation::ADD_LAST => count($ids) + 1,
+            $ranked => self::insertionRank($existing, $rule, ArtworkDate::fromArtwork($candidate), $mediaAssetId),
+            default => 1,
+        };
+        array_splice($ids, $rank - 1, 0, [0]);
+
+        return $ids;
+    }
+
+    /** @return list<int> */
+    public static function editedOrder(ArtworkCategory $gallery, Artwork $candidate, ?int $mediaAssetId, ?int $requestedPosition): array
+    {
+        $mode = GalleryPresentation::sortMode($gallery);
+        $id = (int) $candidate->getKey();
+        $query = GalleryPresentation::orderArtworks($gallery->artworks()->getQuery(), $gallery);
+        if ($requestedPosition === null && $mode !== GalleryPresentation::SORT_MANUAL) {
+            $existing = $query->whereKeyNot($id)->get(['artworks.id', 'artworks.year', 'artworks.month', 'artworks.day', 'artworks.created_at']);
+            $ids = array_map('intval', $existing->modelKeys());
+            $rank = self::insertionRank($existing, $mode, ArtworkDate::fromArtwork($candidate), $mediaAssetId, $candidate);
+        } else {
+            $ids = array_map('intval', $query->pluck('id')->all());
+            $index = array_search($id, $ids, true);
+            if ($index === false) {
+                return $ids;
+            }
+            array_splice($ids, $index, 1);
+            $rank = $requestedPosition ?? $index + 1;
+        }
+        array_splice($ids, min(count($ids), max(0, $rank - 1)), 0, [$id]);
+
+        return $ids;
     }
 
     /** A non-authoritative Position suggestion matching Gallery creation policy. */

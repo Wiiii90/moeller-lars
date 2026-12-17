@@ -5,14 +5,24 @@ html.fi {
      * Keep the lighting system central, but render each role appropriately.
      * Small selected SVGs can carry contour depth; typography stays untouched.
      */
-    --admin-optical-accent: rgba(176, 142, 91, .18);
+    /* Decorative spectrum, separate from semantic status and text colors. */
+    --admin-lighting-primary: #b83170;
+    --admin-lighting-secondary: #e48934;
+    --admin-lighting-accent: #e9c34e;
+    --admin-lighting-cool: #8bcbea;
+    --admin-auth-background: #fff;
+    --admin-lighting-strength: .75;
+    --admin-interaction-focus: color-mix(in srgb, var(--admin-lighting-primary) 78%, var(--admin-text));
+    --admin-interaction-hover-line: color-mix(in srgb, var(--admin-lighting-primary) 25%, var(--admin-line-strong));
+    --admin-interaction-hover-surface: color-mix(in srgb, var(--admin-lighting-secondary) 5%, var(--admin-subtle));
+    --admin-optical-accent: color-mix(in srgb, var(--admin-lighting-primary) 18%, transparent);
     --admin-optical-depth: rgba(20, 20, 20, .34);
     --admin-icon-light-effect:
         drop-shadow(.55px .8px 0 rgba(20, 20, 20, .42))
-        drop-shadow(0 1.2px 1.4px rgba(70, 49, 26, .18));
+        drop-shadow(0 1.2px 1.4px var(--admin-optical-accent));
 
     --admin-user-badge-edge: rgba(24, 24, 24, .22);
-    --admin-user-badge-aura: rgba(176, 142, 91, .10);
+    --admin-user-badge-aura: color-mix(in srgb, var(--admin-lighting-secondary) 20%, transparent);
     --admin-user-badge-inner: rgba(255, 255, 255, .82);
     --admin-user-badge-depth: rgba(24, 24, 24, .18);
 
@@ -25,7 +35,16 @@ html.fi {
 }
 
 html.fi.dark {
-    --admin-optical-accent: rgba(240, 182, 95, .14);
+    --admin-lighting-primary: var(--admin-accent-strong);
+    --admin-lighting-secondary: var(--admin-accent);
+    --admin-lighting-accent: #a4ff62;
+    --admin-lighting-cool: #69dce9;
+    --admin-auth-background: #151515;
+    --admin-lighting-strength: .95;
+    --admin-interaction-focus: var(--admin-accent-strong);
+    --admin-interaction-hover-line: color-mix(in srgb, var(--admin-lighting-accent) 24%, var(--admin-line-strong));
+    --admin-interaction-hover-surface: color-mix(in srgb, var(--admin-lighting-secondary) 7%, var(--admin-subtle));
+    --admin-optical-accent: color-mix(in srgb, var(--admin-lighting-secondary) 24%, transparent);
     --admin-optical-depth: rgba(0, 0, 0, .76);
 
     /* General in dark mode is the accepted selected-icon reference. */
@@ -35,7 +54,7 @@ html.fi.dark {
         drop-shadow(0 0 1.55px var(--admin-optical-accent));
 
     --admin-user-badge-edge: rgba(240, 182, 95, .34);
-    --admin-user-badge-aura: rgba(240, 182, 95, .10);
+    --admin-user-badge-aura: color-mix(in srgb, var(--admin-lighting-accent) 12%, transparent);
     --admin-user-badge-inner: rgba(255, 255, 255, .10);
     --admin-user-badge-depth: rgba(0, 0, 0, .82);
 
@@ -59,7 +78,8 @@ html.fi .fi-topbar .fi-user-menu-trigger .fi-user-avatar {
 }
 
 html.fi .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi .admin-sidebar-close-button {
+html.fi .admin-sidebar-close-button,
+html.fi .admin-scroll-to-top {
     border-radius: 9999px;
     box-shadow:
         0 0 0 1px var(--admin-user-badge-edge),
@@ -68,7 +88,8 @@ html.fi .admin-sidebar-close-button {
 }
 
 html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi:not(.dark) .admin-sidebar-close-button {
+html.fi:not(.dark) .admin-sidebar-close-button,
+html.fi:not(.dark) .admin-scroll-to-top {
     background: #080808;
     color: #fff !important;
 }
@@ -76,13 +97,16 @@ html.fi:not(.dark) .admin-sidebar-close-button {
 html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn:hover,
 html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn:focus-visible,
 html.fi:not(.dark) .admin-sidebar-close-button:hover,
-html.fi:not(.dark) .admin-sidebar-close-button:focus-visible {
+html.fi:not(.dark) .admin-sidebar-close-button:focus-visible,
+html.fi:not(.dark) .admin-scroll-to-top:hover,
+html.fi:not(.dark) .admin-scroll-to-top:focus-visible {
     background: #181818;
     color: #fff !important;
 }
 
 html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi.dark .admin-sidebar-close-button {
+html.fi.dark .admin-sidebar-close-button,
+html.fi.dark .admin-scroll-to-top {
     background: var(--admin-surface);
     color: var(--admin-text) !important;
 }
@@ -99,11 +123,22 @@ html.fi .fi-topbar .fi-user-menu-trigger:focus-visible .fi-user-avatar {
 html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn:hover,
 html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn:focus-visible,
 html.fi.dark .admin-sidebar-close-button:hover,
-html.fi.dark .admin-sidebar-close-button:focus-visible {
+html.fi.dark .admin-sidebar-close-button:focus-visible,
+html.fi.dark .admin-scroll-to-top:hover,
+html.fi.dark .admin-scroll-to-top:focus-visible {
     background: var(--admin-subtle);
     box-shadow:
         0 0 0 1px color-mix(in srgb, var(--admin-user-badge-edge) 82%, var(--admin-text)),
         0 0 0 2px color-mix(in srgb, var(--admin-user-badge-aura) 72%, var(--admin-user-badge-edge));
+}
+
+/* A floating control needs an opaque surface over scrolling content. */
+html.fi.dark .admin-scroll-to-top {
+    background: var(--admin-control-popup-surface);
+}
+
+html.fi.dark .admin-scroll-to-top:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--admin-control-popup-surface) 92%, var(--admin-text));
 }
 
 /*
@@ -182,8 +217,11 @@ html.fi .admin-workspace-status.is-neutral::before { animation: none; }
 
 /* At the two-column responsive metrics breakpoint, follow its last column too. */
 
-@media (prefers-reduced-motion: reduce) {
-    html.fi .admin-workspace-status::before {
-        animation: none;
-    }
+/* Atomic color-mode change only. Preserve ordinary hover, dialog and
+ * startup animations outside this short, actual theme-change transaction. */
+html.fi[data-admin-theme-switching],
+html.fi[data-admin-theme-switching] *,
+html.fi[data-admin-theme-switching] *::before,
+html.fi[data-admin-theme-switching] *::after {
+    transition: none !important;
 }

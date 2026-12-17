@@ -1,0 +1,37 @@
+[data-artist-social-icon="instagram"] { --artist-social-icon: url('../social-icons/instagram.svg'); }
+[data-artist-social-icon="facebook"] { --artist-social-icon: url('../social-icons/facebook.svg'); }
+[data-artist-social-icon="youtube"] { --artist-social-icon: url('../social-icons/youtube.svg'); }
+[data-artist-social-icon="linkedin"] { --artist-social-icon: url('../social-icons/linkedin.svg'); }
+[data-artist-social-icon="pinterest"] { --artist-social-icon: url('../social-icons/pinterest.svg'); }
+[data-artist-social-icon="mastodon"] { --artist-social-icon: url('../social-icons/mastodon.svg'); }
+
+[data-artist-social-icon] {
+    display: inline-block;
+    position: relative;
+    inline-size: 1em;
+    block-size: 1em;
+    /* Keep a one-em glyph on the same baseline as adjacent text. */
+    vertical-align: -.125em;
+}
+
+[data-artist-social-icon]::before {
+    content: "";
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    background: var(--artist-social-paint, currentColor);
+    mask: var(--artist-social-icon) center / contain no-repeat;
+    forced-color-adjust: none;
+    pointer-events: none;
+}
+
+@media (forced-colors: none) {
+    [data-artist-icon-color="brand"][data-artist-social-icon="instagram"] {
+        --artist-social-paint: radial-gradient(circle at 30% 105%, #ffdc80 0%, #f77737 29%, #e1306c 54%, #833ab4 81%, #405de6);
+    }
+    [data-artist-icon-color="brand"][data-artist-social-icon="facebook"] { --artist-social-paint: #0866ff; }
+    [data-artist-icon-color="brand"][data-artist-social-icon="youtube"] { --artist-social-paint: #ff0033; }
+    [data-artist-icon-color="brand"][data-artist-social-icon="linkedin"] { --artist-social-paint: #0a66c2; }
+    [data-artist-icon-color="brand"][data-artist-social-icon="pinterest"] { --artist-social-paint: #bd081c; }
+    [data-artist-icon-color="brand"][data-artist-social-icon="mastodon"] { --artist-social-paint: #6364ff; }
+}

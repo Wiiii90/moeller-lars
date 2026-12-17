@@ -30,7 +30,7 @@
             $canPublishSelected = $selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === false);
             $canUnpublishSelected = $selectedParents->contains(static fn (array $component): bool => ($component['published'] ?? false) === true);
             $canDeleteSelected = $this->canDeleteSelectedComponents();
-            $visibleSelectableCount = count($components);
+            $visibleSelectableCount = count(array_filter($components, static fn (array $row): bool => $row['editable']));
             $resultStart = $total === 0 ? 0 : (($page - 1) * $pageSize) + 1;
             $resultEnd = $total === 0 ? 0 : min($total, $page * $pageSize);
         @endphp

@@ -46,8 +46,6 @@ final class CustomPageWorkspace extends Page
 
     /** @var array<string, string> */
     private const CONTACT_CHILD_LABELS = [
-        'public_email' => 'Public Email',
-        'social_links' => 'Social Media Links',
         'contact_form' => 'Contact Form',
     ];
 
@@ -90,9 +88,6 @@ final class CustomPageWorkspace extends Page
 
     /** @var array<string, string> */
     public array $componentTypeOptions = self::COMPONENT_LABELS;
-
-    /** @var array<string, string> */
-    public array $availableSocialPlatforms = [];
 
     /** @var list<array{label:string,value:string,description:string}> */
     public array $metrics = [];

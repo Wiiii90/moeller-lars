@@ -17,12 +17,13 @@ use App\Filament\Support\AccountMenuAction;
 use App\Filament\Support\AdminIcon;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\SiteNavigation;
+use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\DeferMatomoReporting;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetAdminLocale;
 use BladeUI\Icons\Factory as BladeIconFactory;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\Authenticate;
-use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationBuilder;
@@ -57,6 +58,7 @@ class AdminPanelProvider extends PanelProvider
     {
         $appAuthentication = AdminAppAuthentication::make()
             ->recoverable()
+            ->codeWindow(1)
             ->brandName('Lars Möller Administration');
 
         return $panel
@@ -70,6 +72,7 @@ class AdminPanelProvider extends PanelProvider
                 '*/'.trim((string) config('pulse.path', 'pulse'), '/').'/*',
             ])
             ->login(Login::class)
+            ->defaultThemeMode(\Filament\Enums\ThemeMode::System)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication([
                 $appAuthentication,
@@ -80,7 +83,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authGuard('web')
             ->authPasswordBroker('users')
-            ->revealablePasswords(false)
+            ->revealablePasswords(true)
             ->brandName('Admin Area')
             ->brandLogo(new HtmlString('Lars Möller'))
             ->favicon(fn (): string => $this->adminFaviconUrl())
@@ -99,20 +102,21 @@ class AdminPanelProvider extends PanelProvider
                 fn (): string => view('filament.partials.admin-header-notification')->render(),
             )
             ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => view('filament.partials.admin-scroll-to-top')->render(),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIMPLE_PAGE_START,
+                fn (): string => view('filament.partials.admin-auth-light', ['prefix' => 'admin-auth-light'])->render(),
+                scopes: [Login::class, RequestPasswordReset::class, ResetPassword::class],
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_START,
+                fn (): string => view('filament.partials.admin-auth-boot')->render(),
+            )
+            ->renderHook(
                 PanelsRenderHook::SIDEBAR_START,
                 fn (): string => view('filament.partials.admin-sidebar-close')->render(),
-            )
-            ->renderHook(
-                PanelsRenderHook::AUTH_LOGIN_FORM_AFTER,
-                fn (): string => view('filament.partials.admin-auth-back')->render(),
-            )
-            ->renderHook(
-                PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER,
-                fn (): string => view('filament.partials.admin-auth-back')->render(),
-            )
-            ->renderHook(
-                PanelsRenderHook::AUTH_PASSWORD_RESET_RESET_FORM_AFTER,
-                fn (): string => view('filament.partials.admin-auth-back')->render(),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
@@ -130,12 +134,15 @@ class AdminPanelProvider extends PanelProvider
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
-                AuthenticateSession::class,
+            ])
+            ->middleware([AuthenticateAdminSession::class], isPersistent: true)
+            ->middleware([
                 ShareErrorsFromSession::class,
                 PreventRequestForgery::class,
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                SecurityHeaders::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
@@ -173,17 +180,13 @@ class AdminPanelProvider extends PanelProvider
         $commitItem = NavigationItem::make(__('Commit'))
             ->group(null)
             ->icon(AdminIcon::Commit)
-            ->url('#')
             ->extraAttributes([
-                'aria-disabled' => $hasPendingChanges ? 'false' : 'true',
                 'data-publication-commit' => $hasPendingChanges ? 'enabled' : 'disabled',
                 'style' => $hasPendingChanges ? '' : 'opacity: .5;',
                 'x-data' => '{ publicationPending: '.($hasPendingChanges ? 'true' : 'false').' }',
                 'x-on:publication-state-changed.window' => 'publicationPending = Boolean($event.detail.pending)',
-                'x-bind:aria-disabled' => '(! publicationPending).toString()',
                 'x-bind:data-publication-commit' => "publicationPending ? 'enabled' : 'disabled'",
                 'x-bind:style' => "publicationPending ? '' : 'opacity: .5;'",
-                'x-on:click.prevent' => "if (publicationPending) { \$dispatch('publication-commit') }",
             ]);
         $publicItem = NavigationItem::make(__('View Site'))
             ->group(null)

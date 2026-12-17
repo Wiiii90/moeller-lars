@@ -1,11 +1,15 @@
 <?php
 
+use App\Domain\Content\BlogEditorialService;
 use App\Domain\Content\JournalMediaRenderer;
+use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SafeRichTextRenderer;
 use App\Http\Middleware\SecurityHeaders;
 use App\Models\JournalEntryMedia;
+use App\Models\JournalSetting;
 use App\Models\MediaAsset;
 use App\Models\PublicContentSetting;
+use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 
 function journalImageUsage(): array
@@ -179,4 +183,40 @@ it('reserves the validated media dimensions before decoding without introducing 
         request()->attributes->remove(SecurityHeaders::STYLE_NONCE_ATTRIBUTE);
         view()->flushState();
     }
+});
+
+it('resolves Blog video controls from media override, post override, then Journal default', function (): void {
+    $this->actingAs(User::factory()->admin()->create(), 'web');
+    $section = app(SiteSectionEditorialService::class)->createJournal('Playback Journal', 'playback-journal', 'blog');
+    JournalSetting::forSection($section)->update([
+        'default_settings_enabled' => true,
+        'default_video_controls_enabled' => false,
+    ]);
+    $service = app(BlogEditorialService::class);
+    $inherited = $service->createDraft(['site_section_id' => $section->id, 'title' => 'Inherited playback']);
+    $explicit = $service->createDraft([
+        'site_section_id' => $section->id, 'title' => 'Explicit playback', 'video_controls_enabled' => true,
+    ]);
+    $asset = MediaAsset::query()->create([
+        'storage_key' => 'originals/blog-playback.mp4',
+        'original_filename' => 'blog-playback.mp4',
+        'mime_type' => 'video/mp4',
+        'byte_size' => 16,
+        'sha256' => hash('sha256', 'blog-playback'),
+        'state' => 'available',
+        'alt_text' => 'Playback motion',
+    ]);
+    $renderer = app(JournalMediaRenderer::class);
+    $usage = new JournalEntryMedia;
+    $usage->setRelation('mediaAsset', $asset);
+    $usage->setAttribute('blog_post_id', $inherited->id);
+    $usage->setAttribute('video_controls_enabled', null);
+    expect($renderer->render($usage)->toHtml())->not->toContain(' controls');
+    $usage->setAttribute('blog_post_id', $explicit->id);
+    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    $usage->setAttribute('video_controls_enabled', false);
+    expect($renderer->render($usage)->toHtml())->not->toContain(' controls');
+    $usage->setAttribute('blog_post_id', $inherited->id);
+    $usage->setAttribute('video_controls_enabled', true);
+    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
 });

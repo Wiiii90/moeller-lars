@@ -124,60 +124,6 @@
     justify-content: flex-start !important;
 }
 
-.admin-favicon-preview {
-    display: grid;
-    grid-template-columns: 5rem minmax(0, 1fr);
-    gap: 1rem;
-    max-width: 30rem;
-    align-items: center;
-}
-
-.admin-favicon-preview__visual {
-    display: grid;
-    width: 5rem;
-    aspect-ratio: 1;
-    place-items: center;
-    overflow: hidden;
-    border: 1px solid var(--admin-line);
-    background: var(--admin-subtle);
-}
-
-.admin-favicon-preview__visual img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-
-.admin-favicon-preview__visual span {
-    color: var(--admin-faint);
-}
-
-.admin-favicon-preview__copy {
-    display: grid;
-    min-width: 0;
-    gap: .3rem;
-    align-content: center;
-}
-
-.admin-favicon-preview__copy strong {
-    color: var(--admin-text);
-    font-size: .78rem;
-    font-weight: 600;
-}
-
-.admin-favicon-preview__copy > span {
-    overflow: hidden;
-    color: var(--admin-muted);
-    font-size: .72rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.admin-favicon-preview__copy .admin-toolbar {
-    margin-top: .2rem;
-}
-
 .general-form-controls {
     margin-top: var(--admin-section-gap);
 }
@@ -222,6 +168,7 @@
     padding-inline: 0 !important;
     flex: 1 1 auto;
     font-variant-numeric: tabular-nums;
+    font-weight: 400;
     letter-spacing: .02em;
 }
 
@@ -244,11 +191,19 @@
 }
 
 .admin-color-control.fi-fo-color-picker .fi-fo-color-picker-panel {
-    order: 3;
-    overflow: hidden;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-width: calc(100dvw - 1rem);
+    overflow: auto;
+    visibility: hidden;
     border: 1px solid var(--admin-line-strong);
     background: var(--admin-surface);
     box-shadow: 0 .4rem 1.2rem rgb(0 0 0 / .12);
+}
+
+.admin-color-control.fi-fo-color-picker .fi-fo-color-picker-panel:popover-open[data-positioned] {
+    visibility: visible;
 }
 
 /* Native admin form controls. Filament's input wrapper chrome is owned by
@@ -260,13 +215,16 @@
     border: 0 !important;
     border-bottom: 1px solid var(--admin-line) !important;
     border-radius: 0 !important;
-    background: transparent !important;
+    background-color: transparent !important;
     color: var(--admin-text);
     box-shadow: none !important;
     --tw-ring-shadow: 0 0 #0000 !important;
     padding: .45rem var(--admin-control-text-inset, .25rem);
     font: inherit;
     font-size: .78rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
     outline: none;
 }
 
@@ -315,7 +273,7 @@
 .admin-form-controls .fi-select-input {
     min-height: calc(var(--admin-control-height) - 1px);
     border-radius: 0 !important;
-    background: transparent !important;
+    background-color: transparent !important;
     color: var(--admin-text) !important;
     font-size: .78rem !important;
 }
@@ -336,7 +294,7 @@
     min-height: calc(var(--admin-control-height) - 1px);
     border: 0 !important;
     border-radius: 0 !important;
-    background: transparent !important;
+    background-color: transparent !important;
     box-shadow: none !important;
 }
 
@@ -382,16 +340,35 @@
     background: transparent;
     color: var(--admin-muted);
     line-height: 1;
-    cursor: pointer;
+    cursor: default;
 }
 
-.admin-help__trigger svg {
-    /* A fixed-size glyph can exceed a short line box. Center independently
-     * of intrinsic grid/flex sizing and do not crop the halo. */
+.admin-help--passive .admin-help__trigger {
+    cursor: inherit;
+}
+
+/* The toolbar/label slot is not the hover hit area. Only the small region
+ * around the actual bulb responds to the pointer, without changing layout. */
+.admin-help__anchor {
     position: absolute;
     top: calc(50% + var(--admin-help-optical-offset));
     left: 50%;
     transform: translate(-50%, -50%);
+    width: .72rem;
+    height: .85rem;
+    cursor: help;
+}
+
+.admin-help--passive .admin-help__anchor {
+    cursor: inherit;
+}
+
+.admin-help__trigger svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
     display: block;
     width: var(--admin-help-icon-size);
     height: var(--admin-help-icon-size);
@@ -404,22 +381,13 @@
     stroke-linejoin: round;
     stroke-width: 1.6;
     color: inherit;
-    /* Keep identical blur radii and an independent accent color at both
-     * endpoints so the halo fades continuously, without geometry changes. */
-    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 0%, transparent))
-        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 0%, transparent));
-    transition: color 420ms ease-out, filter 560ms ease-out;
+    transition: color 160ms ease-in-out;
 }
 
-.admin-help__trigger:is(:hover, :focus-visible, [aria-expanded="true"]) svg {
+.admin-help__anchor:hover svg,
+.admin-help__trigger:focus-visible svg,
+.admin-help[data-open="true"] .admin-help__trigger svg {
     color: var(--admin-accent);
-    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--admin-accent) 70%, transparent))
-        drop-shadow(0 0 5px color-mix(in srgb, var(--admin-accent) 35%, transparent));
-    transition: color 300ms ease-in-out, filter 380ms ease-in-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .admin-help__trigger svg { transition: none; }
 }
 
 .admin-help__trigger:focus-visible {
@@ -433,7 +401,7 @@
     position: fixed;
     inset: auto;
     margin: 0;
-    z-index: 100000;
+    visibility: hidden;
     box-sizing: border-box;
     width: min(18rem, calc(100dvw - 24px));
     max-height: calc(100dvh - 24px);
@@ -452,6 +420,10 @@
     letter-spacing: 0;
     line-height: 1.45;
     text-transform: none;
+}
+
+.admin-help__popover:popover-open[data-positioned] {
+    visibility: visible;
 }
 
 .admin-form-error {
@@ -486,6 +458,8 @@
 .admin-rich-text--visual .fi-fo-rich-editor-toolbar {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
     background: transparent;
     border-bottom: 1px solid var(--admin-line);
     padding: .25rem var(--admin-control-text-inset, .25rem);
@@ -495,6 +469,8 @@
 .admin-rich-text--visual .fi-fo-rich-editor-toolbar-group {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: .125rem;
 }
 
@@ -558,6 +534,15 @@
     display: inline-block;
     max-width: 100%;
     height: auto;
+}
+
+.admin-rich-text--visual .tiptap [data-resize-container][data-node="image"],
+.admin-rich-text--visual .tiptap [data-resize-container][data-node="image"] [data-resize-wrapper] {
+    max-width: 100%;
+}
+
+.admin-rich-text--visual .tiptap [data-resize-container][data-node="image"] img {
+    height: auto !important;
 }
 
 .admin-rich-text--visual .tiptap :not([data-resize-wrapper]) > img[data-artist-placement="left"] { display: block; margin-inline: 0 auto; }
@@ -632,6 +617,16 @@
     font-size: .8125rem;
     font-weight: 600;
 }
+.admin-rich-text-popover__title {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+}
+.admin-rich-text-popover__title .admin-rich-text-popover__title-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+}
 .admin-rich-text-popover__header-actions {
     display: inline-flex;
     gap: var(--admin-dialog-header-action-gap);
@@ -679,6 +674,15 @@
 .admin-rich-text-color-picker__swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .admin-rich-text-color-picker__swatch::-moz-color-swatch { border: 0; border-radius: 50%; }
 .admin-rich-text-color-picker__value { flex: 1; min-width: 0; }
+.admin-rich-text--visual .tiptap [data-artist-social-icon] {
+    cursor: text;
+}
+.admin-rich-text--visual .tiptap [data-artist-social-icon].artist-social-icon--selected {
+    background-color: Highlight;
+    color: HighlightText;
+    outline: 1px solid Highlight;
+}
+
 .admin-rich-text--visual .tiptap table {
     width: 100%;
     margin-block: .75rem;
@@ -728,4 +732,17 @@
 .admin-rich-text--stage .tiptap {
     min-height: 5rem;
     padding: .55rem .25rem;
+}
+
+.admin-rich-text-editor-shell .tiptap [data-artist-video-id] {
+    padding: .5rem .65rem;
+    border: 1px solid var(--admin-line);
+}
+
+.admin-rich-text-editor-shell .tiptap [data-artist-video-id]::before {
+    content: 'Video';
+}
+
+.admin-rich-text-editor-shell .tiptap [data-artist-video-id].ProseMirror-selectednode {
+    border-color: var(--admin-accent);
 }

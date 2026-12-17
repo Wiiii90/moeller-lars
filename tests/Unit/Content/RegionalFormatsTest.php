@@ -20,3 +20,14 @@ it('formats dates, intervals and numbers by regional convention', function (): v
         ->and(RegionalFormats::numberRegion('en-GB'))->toBe(RegionalFormats::DEFAULT)
         ->and(RegionalFormats::pickerDateFormat())->toBe('d.m.Y');
 });
+
+it('reduces initial timezone suggestions without removing precise IANA locations', function (): void {
+    $all = RegionalFormats::timeZoneOptions();
+    $suggested = RegionalFormats::suggestedTimeZoneOptions();
+
+    expect(count($suggested))->toBeLessThan(count($all))
+        ->and($suggested)->toHaveKeys(['UTC', 'Europe/Berlin', 'America/New_York', 'America/Denver', 'America/Phoenix'])
+        ->and(RegionalFormats::suggestedTimeZoneOptions('Europe/Paris'))->toHaveKey('Europe/Paris')
+        ->and(RegionalFormats::searchTimeZoneOptions('Paris'))->toHaveKey('Europe/Paris')
+        ->and(RegionalFormats::timeZone('Europe/Paris'))->toBe('Europe/Paris');
+});

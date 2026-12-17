@@ -1,10 +1,12 @@
     @php
         $isEmbedded = (bool) ($isEmbedded ?? false);
+        $componentPreview = app(\App\Domain\Content\SitePreviewContext::class)->active();
         $imageBlockPrefix = $imageBlockPrefix ?? 'page';
         $homeImageViewerEnabled = (bool) (($isHome ?? false) && ($enableImageViewer ?? false));
         $editorDraftIndex = is_int($editorDraftBlockIndex ?? null) ? $editorDraftBlockIndex : null;
     @endphp
     <div class="custom-page{{ $isHome ? ' home-components' : '' }}{{ $isEmbedded ? ' custom-page--embedded' : '' }}"
+        {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::values($componentSettings)) !!}
         @unless($isEmbedded)aria-label="{{ $label }}"@endunless @if ($homeImageViewerEnabled && ! $isEmbedded) data-artwork-viewer-sequence @endif>
         @foreach (\App\Models\CustomPageSetting::layoutProjection($blocks) as $blockIndex => $block)
             @php
@@ -14,9 +16,10 @@
                 $headingDivider = is_array($block) ? $componentSettings->componentHeadingDividerFor($block) : 'none';
             @endphp
             @continue(! \App\Models\CustomPageSetting::componentVisibleInPresentation($block, $editorDraftIndex))
+            @continue(in_array($type, \App\Models\CustomPageSetting::EMBEDDED_COMPONENT_TYPES, true) && ! isset($embedded[$blockIndex]))
 
             @if (($block['layout_divider_before'] ?? 'none') !== 'none')
-                <div class="custom-page__divider custom-page__divider--{{ $block['layout_divider_before'] }}" aria-hidden="true"></div>
+                <div class="custom-page__divider custom-page__divider--{{ $block['layout_divider_before'] }}" data-layout-flow="unit" aria-hidden="true"></div>
             @endif
 
             @if ($type === 'empty_space')
@@ -31,7 +34,7 @@
                 @endpush
                 <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__space {{ $spaceClass }}{{ $editorDraftIndex === $blockIndex ? ' custom-page__space--editing' : '' }}"
-                    aria-hidden="true"></div>
+                    data-layout-flow="unit" aria-hidden="true"></div>
             @endif
 
             @if ($type === 'layout')
@@ -47,7 +50,7 @@
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__layout custom-page__layout--mode-{{ $block['layout_mode'] ?? 'rows' }} custom-page__layout--columns-{{ $block['columns'] }} custom-page__layout--layout-{{ $block['column_layout'] ?? 'equal' }} custom-page__layout--gap-{{ $block['gap'] }}"
                     aria-label="Layout">
-                    @foreach ($block['areas'] as $areaIndex => $area)
+                    @foreach ($block['areas'] as $area)
                         <div class="custom-page__layout-area custom-page__layout-area--border-{{ $area['border'] }}"
                             data-layout-area="{{ $area['id'] }}">
                             @if (($area['blocks'] ?? []) !== [])
@@ -95,34 +98,37 @@
                             </style>
                         @endpush
                     @endif
-                    <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}" data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
-                        @if ($componentSettings->componentHeadingVisible($block))
-                            @php($mediaHeading = $componentSettings->componentHeadingText($block))
-                            @if ($isHome)<h2>{{ $mediaHeading }}</h2>@else<h3>{{ $mediaHeading }}</h3>@endif
-                        @endif
-                        @if ($isVideo)
-                            <video src="{{ $media->originalUrlForAsset($asset) }}"
-                                @if ($posterUrl) poster="{{ $posterUrl }}" @endif
-                                @if ($posterVariant)
-                                    width="{{ $posterVariant->getAttribute('width') }}"
-                                    height="{{ $posterVariant->getAttribute('height') }}"
-                                @endif
-                                @if ($decorative) aria-hidden="true" @else aria-label="{{ $imageAlt }}" @if (\App\Models\CustomPageSetting::videoControls($block)) controls @endif @endif
-                                muted loop playsinline preload="metadata" data-public-loop-video></video>
-                        @else
-                            <img src="{{ $media->variantUrl($variant) }}" alt="{{ $imageAlt }}" loading="{{ $loading }}" decoding="async" @if ($homeImageViewerEnabled && ! $decorative) {!! $imageViewer->attributes('home-image-'.$imageBlockPrefix.'-'.$blockIndex, $media->originalUrlForAsset($asset), $imageAlt) !!} @endif>
-                        @endif
-                    </figure>
+                    <div data-layout-flow="unit">
+                        <figure id="custom-page-image-{{ $blockIndex }}" class="custom-page__component custom-page__media custom-page__image custom-page__image--scale-{{ $imageScalePercent }} custom-page__image--align-{{ $imageAlignment }}" data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
+                            @if ($componentSettings->componentHeadingVisible($block))
+                                @php($mediaHeading = $componentSettings->componentHeadingText($block))
+                                @if ($isHome)<h2>{{ $mediaHeading }}</h2>@else<h3>{{ $mediaHeading }}</h3>@endif
+                            @endif
+                            @if ($isVideo)
+                                <video src="{{ $media->originalUrlForAsset($asset) }}"
+                                    {!! \App\Domain\Content\VideoPlaybackPolicy::attributes(\App\Domain\Content\VideoPlaybackPolicy::values($block, \App\Domain\Content\VideoPlaybackPolicy::values($componentSettings))) !!}
+                                    @if ($posterUrl) poster="{{ $posterUrl }}" @endif
+                                    @if ($posterVariant)
+                                        width="{{ $posterVariant->getAttribute('width') }}"
+                                        height="{{ $posterVariant->getAttribute('height') }}"
+                                    @endif
+                                    @if ($decorative) aria-hidden="true" @else aria-label="{{ $imageAlt }}" @if (\App\Models\CustomPageSetting::videoControls($block)) controls @endif @endif
+                                    muted loop playsinline preload="metadata" data-public-loop-video></video>
+                            @else
+                                <img src="{{ $media->variantUrl($variant) }}" alt="{{ $imageAlt }}" loading="{{ $loading }}" decoding="async" @if ($homeImageViewerEnabled && ! $decorative) {!! $imageViewer->attributes('home-image-'.$imageBlockPrefix.'-'.$blockIndex, $media->originalUrlForAsset($asset), $imageAlt) !!} @endif>
+                            @endif
+                        </figure>
+                    </div>
                 @endif
             @endif
 
             @if ($type === 'text')
-                <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component"
+                <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component" data-layout-flow="stream"
                     data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
-                    <div class="custom-page__copy">
+                    <div class="custom-page__copy" data-layout-flow="stream">
                         @php($textHeading = $componentSettings->componentHeadingText($block))
                         @if ($componentSettings->componentHeadingVisible($block) && filled($textHeading))
-                            @if ($isHome)<h2>{{ $textHeading }}</h2>@else<h3>{{ $textHeading }}</h3>@endif
+                            @if ($isHome)<h2 data-layout-flow="unit">{{ $textHeading }}</h2>@else<h3 data-layout-flow="unit">{{ $textHeading }}</h3>@endif
                         @endif
                         @if (filled($block['body'] ?? null))
                             <div class="rich-text">{!! $homeImageViewerEnabled ? $imageViewer->renderRichText((string) $block['body'], 'home-rich-'.$imageBlockPrefix.'-'.$blockIndex) : $richText->render((string) $block['body']) !!}</div>
@@ -135,11 +141,12 @@
                 @php($template = $embedded[$blockIndex])
                 <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}"
                     class="custom-page__component custom-page__embedded custom-page__embedded--{{ $type }}"
+                    data-layout-flow="{{ $type === 'hero_artworks' ? 'unit' : 'stream' }}"
                     data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}"
                     aria-label="{{ ucwords(str_replace('_', ' ', $type)) }}">
                     @if ($componentSettings->componentHeadingVisible($block))
                         @php($embeddedHeading = $componentSettings->componentHeadingText($block))
-                        @if ($isHome)<h2>{{ $embeddedHeading }}</h2>@else<h3>{{ $embeddedHeading }}</h3>@endif
+                        @if ($isHome)<h2 data-layout-flow="unit">{{ $embeddedHeading }}</h2>@else<h3 data-layout-flow="unit">{{ $embeddedHeading }}</h3>@endif
                     @endif
                     @if ($type === 'gallery')
                         @include('pages.artworks.partials.list', $template)
@@ -162,26 +169,21 @@
                 </section>
             @endif
 
-            @if ($type === 'contact')
-                <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact"
+            @if ($type === 'contact' && array_any($componentSettings->contactChildren($block), \App\Models\CustomPageSetting::contactChildPublished(...)))
+                <div id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="custom-page__component custom-page__contact" data-layout-flow="unit"
                     data-component-heading-alignment="{{ $headingAlignment }}" data-component-heading-divider="{{ $headingDivider }}">
-                    <x-contact :general-settings="$generalSettings" :children="$componentSettings->contactChildren($block)" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" :editor-draft="$editorDraftIndex !== null && $blockIndex === $editorDraftIndex" />
+                    <x-contact :submittable="! $componentPreview" :title="$componentSettings->componentHeadingText($block)" :show-heading="$componentSettings->componentHeadingVisible($block)" :heading-id="'contact-heading-'.$imageBlockPrefix.'-'.$blockIndex" :field-prefix="'contact-'.$imageBlockPrefix.'-'.$blockIndex" />
                 </div>
             @endif
 
             @if ($type === 'legal_disclaimer')
-                @php($legalSections = \App\Domain\Content\PublicLegalContent::sections($generalSettings))
+                @php($legalSections = \App\Domain\Content\PublicLegalContent::embeddedSections(
+                    $generalSettings, $componentPreview
+                ))
                 @if ($legalSections !== [])
-                    <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="legal-disclaimer custom-page__component custom-page__legal" aria-labelledby="legal-heading-{{ $imageBlockPrefix }}-{{ $blockIndex }}">
-                        <h2 id="legal-heading-{{ $imageBlockPrefix }}-{{ $blockIndex }}">Legal Disclaimer</h2>
-                        <div class="custom-page__legal-sections">
-                            @foreach ($legalSections as $legalSection)
-                                <details id="legal-{{ $legalSection['slug'] }}" class="custom-page__legal-section">
-                                    <summary>{{ $legalSection['label'] }}</summary>
-                                    <div class="custom-page__legal-text rich-text">{!! $richText->render($legalSection['text']) !!}</div>
-                                </details>
-                            @endforeach
-                        </div>
+                    <section id="custom-page-component-{{ $imageBlockPrefix }}-{{ $blockIndex }}" class="legal-disclaimer custom-page__component custom-page__legal" data-layout-flow="stream" aria-labelledby="legal-heading-{{ $imageBlockPrefix }}-{{ $blockIndex }}">
+                        <h2 id="legal-heading-{{ $imageBlockPrefix }}-{{ $blockIndex }}" data-layout-flow="unit">Legal Disclaimer</h2>
+                        <x-public.legal-sections :sections="$legalSections" />
                     </section>
                 @endif
             @endif

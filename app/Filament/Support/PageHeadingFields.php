@@ -40,7 +40,6 @@ final class PageHeadingFields
             },
                 collapsible: true,
                 bodyColumns: ['default' => 1],
-                dense: true,
                 defaultEnabled: false,
             ),
         ])->columns(1)->columnSpanFull();

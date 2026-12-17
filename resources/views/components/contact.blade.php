@@ -1,113 +1,77 @@
 @props([
-    'generalSettings',
-    'children' => [],
     'title' => 'Contact',
     'headingId' => 'contact-heading',
+    'headingClass' => 'category-heading',
     'showHeading' => true,
-    'editorDraft' => false,
+    'submittable' => true,
+    'footerComposer' => false,
+    'fieldPrefix' => 'contact',
+    'submissionSource' => null,
+    'locale' => \App\Domain\Content\PublicLegalContent::DEFAULT_LOCALE,
 ])
 
 @php
-    $children = is_array($children) ? $children : [];
+    $label = static fn (string $key): string => \App\Domain\Content\PublicLegalContent::label($key, $locale);
 @endphp
 
 <section class="contact-section" @if ($showHeading) aria-labelledby="{{ $headingId }}" @endif>
     @if ($showHeading)
-        <h2 id="{{ $headingId }}" class="category-heading">{{ filled($title) ? $title : 'Contact' }}</h2>
+        <h2 id="{{ $headingId }}" class="{{ $headingClass }}">{{ filled($title) ? $title : $label('contact') }}</h2>
     @endif
 
-    @foreach ($children as $childIndex => $child)
-        @continue(! is_array($child))
-        @php
-            $childType = $child['type'] ?? null;
-            $published = \App\Models\CustomPageSetting::contactChildPublished($child);
-        @endphp
-        @continue(! $published && ! $editorDraft)
+    @if ($errors->has('contact'))
+        <p class="contact-message" role="alert">{{ $errors->first('contact') }}</p>
+    @endif
 
-        @if ($childType === 'public_email')
-            @if (filled($generalSettings->public_email))
-                <div class="contact-details custom-page__contact-child" aria-label="Public email">
-                    <div class="contact-details__row">
-                        <span class="contact-details__label">Email</span>
-                        <a
-                            href="mailto:{{ $generalSettings->public_email }}"
-                            data-matomo-event-category="Contact"
-                            data-matomo-event-action="email_click"
-                            data-matomo-event-name="Public email"
-                        >{{ $generalSettings->public_email }}</a>
-                    </div>
-                </div>
+    @if ($submittable)
+        <form class="contact-form contact-form--composer" data-contact-composer method="post" action="{{ route('contact.submit') }}">
+            @csrf
+            @if ($submissionSource !== null)
+                <input type="hidden" name="contact_source" value="{{ $submissionSource }}">
             @endif
-        @elseif ($childType === 'social_links')
-            @php
-                $allowedPlatforms = is_array($child['social_platforms'] ?? null) ? $child['social_platforms'] : [];
-                $socialLinks = collect(\App\Domain\Content\SocialLinks::configured($generalSettings->social_links))
-                    ->filter(fn (array $link): bool => in_array($link['platform'], $allowedPlatforms, true))
-                    ->values()
-                    ->all();
-            @endphp
-            @if ($socialLinks !== [])
-                <div class="contact-details custom-page__contact-child" aria-label="Social media links">
-                    @foreach ($socialLinks as $socialLink)
-                        <div class="contact-details__row">
-                            <span class="contact-details__label">{{ \App\Domain\Content\SocialLinks::label($socialLink['platform']) }}</span>
-                            <a
-                                href="{{ $socialLink['url'] }}"
-                                rel="noopener noreferrer"
-                                data-matomo-event-category="Outbound"
-                                data-matomo-event-action="social_click"
-                                data-matomo-event-name="{{ $socialLink['platform'] }}"
-                            >{{ \App\Domain\Content\SocialLinks::displayValue($socialLink['url']) }}</a>
-                        </div>
-                    @endforeach
-                </div>
+            @if ($locale !== \App\Domain\Content\PublicLegalContent::DEFAULT_LOCALE)
+                <input type="hidden" name="footer_locale" value="{{ $locale }}">
             @endif
-        @elseif ($childType === 'contact_form')
-            <div class="custom-page__contact-child">
-                    @if (session('contact_success'))
-                        <p
-                            class="contact-message"
-                            role="status"
-                            data-matomo-event-category="Contact"
-                            data-matomo-event-on-load="contact_submit_success"
-                            data-matomo-event-name="Contact form"
-                        >{{ session('contact_success') }}</p>
-                    @endif
+    @else
+        <div class="contact-form contact-form--composer" data-contact-composer role="group" aria-label="{{ $label('preview') }}">
+    @endif
 
-                    @if ($errors->has('contact'))
-                        <p class="contact-message" role="alert">{{ $errors->first('contact') }}</p>
-                    @endif
+        <div class="contact-form__surface">
+            <div class="contact-form__field contact-form__field--name">
+                <label for="{{ $fieldPrefix }}-name">{{ $label('name') }}</label>
+                <input id="{{ $fieldPrefix }}-name" name="name" type="text" autocomplete="name" placeholder="{{ $label('name') }}" maxlength="160" value="{{ old('name') }}">
+                @error('name')<p class="contact-form__error">{{ $message }}</p>@enderror
+            </div>
 
-                    <form class="contact-form" method="post" action="{{ route('contact.submit') }}">
-                        @csrf
+            <div class="contact-form__field contact-form__field--email">
+                <label for="{{ $fieldPrefix }}-email">{{ $label('email') }}</label>
+                <input id="{{ $fieldPrefix }}-email" name="email" type="email" autocomplete="email" placeholder="{{ $label('email') }}" maxlength="320" required value="{{ old('email') }}">
+                @error('email')<p class="contact-form__error">{{ $message }}</p>@enderror
+            </div>
 
-                        <div class="contact-form__field contact-form__field--name">
-                            <label for="contact-name">Name</label>
-                            <input id="contact-name" name="name" type="text" maxlength="160" required value="{{ old('name') }}">
-                            @error('name')<p class="contact-form__error">{{ $message }}</p>@enderror
-                        </div>
+            <div class="contact-form__field contact-form__field--message">
+                <label for="{{ $fieldPrefix }}-message">{{ $label('message') }}</label>
+                <textarea id="{{ $fieldPrefix }}-message" name="message" placeholder="{{ $label('message') }}" maxlength="5000" rows="3" required>{{ old('message') }}</textarea>
+                @error('message')<p class="contact-form__error">{{ $message }}</p>@enderror
+            </div>
 
-                        <div class="contact-form__field contact-form__field--email">
-                            <label for="contact-email">Email</label>
-                            <input id="contact-email" name="email" type="email" maxlength="320" required value="{{ old('email') }}">
-                            @error('email')<p class="contact-form__error">{{ $message }}</p>@enderror
-                        </div>
+            <button class="contact-form__send" @if ($submittable) type="submit" @else type="button" disabled @endif>
+                @if ($footerComposer)
+                    <x-public-icon name="paper-plane" />
+                    <span>{{ $label('send') }}!</span>
+                @else
+                    {{ $label('send') }}
+                @endif
+            </button>
+        </div>
 
-                        <div class="contact-form__field contact-form__field--message">
-                            <label for="contact-message">Message</label>
-                            <textarea id="contact-message" name="message" maxlength="5000" rows="6" required>{{ old('message') }}</textarea>
-                            @error('message')<p class="contact-form__error">{{ $message }}</p>@enderror
-                        </div>
-
-                        <div class="contact-form__honeypot" aria-hidden="true">
-                            <label for="contact-company">Company</label>
-                            <input id="contact-company" name="company" type="text" tabindex="-1" autocomplete="off">
-                        </div>
-
-                        <button type="submit">Send message</button>
-                    </form>
+        @if ($submittable)
+            <div class="contact-form__honeypot" aria-hidden="true">
+                <label for="{{ $fieldPrefix }}-company">{{ $label('company') }}</label>
+                <input id="{{ $fieldPrefix }}-company" name="company" type="text" tabindex="-1" autocomplete="off">
+            </div>
+            </form>
+        @else
             </div>
         @endif
-
-    @endforeach
 </section>

@@ -240,3 +240,41 @@ it('retains the Gallery Artwork editor after a confirmed Unpublish launched from
         ->callMountedAction()
         ->assertSet('mountedActions', []);
 });
+
+it('pins the Gallery draft identity with Auto-focus disabled and refreshes publication in place', function (): void {
+    $gallery = galleryFixtureCategory();
+    $first = galleryFixtureArtwork($gallery, ['position' => 0]);
+    $second = galleryFixtureArtwork($gallery, ['position' => 1]);
+    galleryFixturePrimary($first, galleryFixtureReadyVideo());
+    galleryFixturePrimary($second, galleryFixtureReadyVideo());
+    app(ArtworkPublicationService::class)->publish($second);
+    galleryFixtureUnavailableAnalytics();
+
+    $editor = Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->call('toggleArtworkSelection', $first->id);
+    $key = 'gallery.stage.preview.'.$editor->instance()->getId();
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+    $editor->call('toggleGalleryPreviewAutoFocus')
+        ->call('toggleArtworkSelection', $second->id)
+        ->call('navigateSelectedGalleryArtwork', 1)
+        ->assertSet('selectedStageArtworkId', (int) $second->id);
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+    $editor->mountAction('unpublishArtwork', ['artwork' => $second->id])->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertDispatched('admin-live-preview-updated', fn (string $event, array $params): bool => ! isset($params['url']));
+    expect((int) session()->get($key)['artwork_id'])->toBe((int) $first->id);
+});
+
+it('does not refresh the Gallery preview for an unchanged publication action', function (): void {
+    $gallery = galleryFixtureCategory();
+    $artwork = galleryFixtureArtwork($gallery);
+    galleryFixturePrimary($artwork, galleryFixtureReadyVideo());
+    app(ArtworkPublicationService::class)->publish($artwork);
+    galleryFixtureUnavailableAnalytics();
+
+    Livewire::test(GalleryWorkspace::class, ['gallery' => $gallery->id])
+        ->mountAction('publishArtwork', ['artwork' => $artwork->id])
+        ->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertNotDispatched('admin-live-preview-updated');
+});

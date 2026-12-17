@@ -3,13 +3,16 @@
 use App\Domain\Admin\AdminActivityNotificationContext;
 use App\Domain\Admin\AdminSettingsService;
 use App\Domain\Content\PublicAppearance;
+use App\Domain\Content\RegionalFormats;
 use App\Domain\Publication\PublicationService;
 use App\Filament\Pages\General;
 use App\Models\AdminNotification;
+use App\Models\ContactMessage;
 use App\Models\PublicContentSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -48,7 +51,7 @@ it('restricts title alignment inside the frame and preserves center outside it',
         ->and(PublicContentSetting::general()->getAttribute('header_name_alignment'))->toBe('left');
 });
 
-it('reopens the native title selects with their saved off values and suppresses no-op feedback', function (): void {
+it('reopens the title controls with their saved off values and suppresses no-op feedback', function (): void {
     app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
         'header_name_visible' => true,
         'header_name_auto_scale' => true,
@@ -57,18 +60,18 @@ it('reopens the native title selects with their saved off values and suppresses 
     $before = generalSettingsAuditCount();
 
     $general = Livewire::test(General::class);
-    foreach (['header_name_auto_scale', 'header_name_visible'] as $field) {
-        $general->assertSet("data.{$field}", '1')
-            ->set("data.{$field}", '0')
+    foreach (['header_name_auto_scale' => ['1', '0'], 'header_name_visible' => [true, false]] as $field => [$on, $off]) {
+        $general->assertSet("data.{$field}", $on)
+            ->set("data.{$field}", $off)
             ->assertDispatched('general-appearance-updated')
             ->assertDispatched('admin-header-notification', static fn (string $event, array $params): bool => ($params['notification']['status'] ?? null) === 'success');
         expect(PublicContentSetting::general()->fresh()->getAttribute($field))->toBeFalse();
     }
 
     $reopened = Livewire::test(General::class)
-        ->assertSet('data.header_name_visible', '0')
+        ->assertSet('data.header_name_visible', false)
         ->assertSet('data.header_name_auto_scale', '0');
-    $reopened->set('data.header_name_visible', '0')->assertNotDispatched('admin-header-notification');
+    $reopened->set('data.header_name_visible', false)->assertNotDispatched('admin-header-notification');
     expect(generalSettingsAuditCount())->toBe($before + 2)
         ->and(AdminNotification::query()->where('status', 'success')->count())->toBe(2);
 });
@@ -847,3 +850,298 @@ it('disables and restores an authored paint without erasing its settings or chan
         ->and(PublicAppearance::stops(PublicContentSetting::general(), $surface))->toBe($stops)
         ->and(generalSettingsAuditCount())->toBe($before + 2);
 })->with(PublicAppearance::SURFACE_PREFIXES);
+
+it('persists shared chrome and Legal page settings in Working without changing LIVE until Commit', function (): void {
+    $actor = auth('web')->user();
+    $home = route('home');
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'legal_imprint' => 'The authored imprint appears on the Legal page.',
+        'legal_privacy' => 'The authored Privacy Policy remains separate.',
+        'legal_usage_rights' => 'An unselected copyright section.',
+        'legal_disclaimer' => 'An unselected external links notice.',
+    ]);
+
+    Livewire::test(General::class)
+        ->assertSet('data.footer_enabled', false)
+        ->set('data.navigation_width', 'full')
+        ->set('data.footer_enabled', true)
+        ->set('data.footer_show_contact_form', true)
+        ->set('data.footer_width', 'full')
+        ->set('data.page_width', 'full')
+        ->set('data.footer_divider_mode', 'full_gap')
+        ->mountAction('constantsSettings')
+        ->set('mountedActions.0.data.legal_page_enabled', true)
+        ->set('mountedActions.0.data.time_format', (int) PublicContentSetting::general()->time_format)
+        ->set('mountedActions.0.data.legal_page_sections', ['legal_imprint', 'legal_privacy'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertDontSee('Published sections')
+        ->assertDontSee('Preview Legal page');
+
+    $this->get($home)->assertOk()->assertDontSee('id="site-footer"', false);
+    $this->get(route('legal'))->assertNotFound();
+
+    $preview = (string) $this->get('/preview')->assertOk()->getContent();
+    expect($preview)->toContain('site-header--navigation-full')
+        ->toContain('class="site-footer site-footer--full"')
+        ->toContain('public-page-surface--full')
+        ->toContain('data-sheet-edge="full_gap"')
+        ->toContain(route('preview.legal').'#legal-imprint')
+        ->toContain('role="group" aria-label="Contact form preview"')
+        ->toContain('id="footer-contact-email"')
+        ->not->toContain('The authored imprint appears on the Legal page.')
+        ->not->toContain('data-site-footer-mode');
+
+    $this->get(route('preview.legal'))->assertOk()
+        ->assertSee('The authored imprint appears on the Legal page.')
+        ->assertDontSee('An unselected copyright section.');
+
+    app(PublicationService::class)->commit($actor, 'Publish compact Footer and Legal page');
+    $this->get($home)->assertOk()
+        ->assertSee(route('legal').'#legal-imprint')
+        ->assertSee('id="footer-contact-email"', false)
+        ->assertDontSee('The authored imprint appears on the Legal page.')
+        ->assertDontSee('data-site-footer-mode', false);
+    $this->get(route('legal'))->assertOk()->assertSee('The authored Privacy Policy remains separate.');
+
+    Mail::fake();
+    $messages = ContactMessage::query()->count();
+    $this->from($home)->post(route('contact.submit'), [
+        'name' => 'Footer visitor',
+        'email' => 'footer@example.com',
+        'message' => 'Sent using the shared public footer form.',
+    ])->assertRedirect($home)->assertSessionHas('contact_success');
+    expect(ContactMessage::query()->count())->toBe($messages + 1);
+});
+
+it('edits saved public formats without changing admin format defaults', function (): void {
+    $choices = [
+        'regional_format' => 'de-DE',
+        'number_format' => 'de-DE',
+        'time_format' => '24',
+        'time_zone' => 'Europe/Berlin',
+    ];
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), $choices);
+    Livewire::test(General::class)
+        ->mountAction('constantsSettings')
+        ->assertSet('mountedActions.0.data.regional_format', 'de-DE')
+        ->set('mountedActions.0.data.regional_format', 'en-US')
+        ->set('mountedActions.0.data.number_format', 'en-US')
+        ->set('mountedActions.0.data.time_format', '12')
+        ->callMountedAction()
+        ->assertHasNoErrors();
+
+    expect(RegionalFormats::publicRegion())->toBe('en-US')
+        ->and(RegionalFormats::publicNumberRegion())->toBe('en-US')
+        ->and(RegionalFormats::publicTimeFormat())->toBe('12')
+        ->and(RegionalFormats::publicTimeZone())->toBe('Europe/Berlin')
+        ->and(RegionalFormats::adminRegion())->toBe('de-DE')
+        ->and(RegionalFormats::adminTimeFormat())->toBe('24');
+});
+
+it('includes the authored Legal text color in the nonce-authorized head in Preview and Public', function (): void {
+    $actor = auth('web')->user();
+    app(AdminSettingsService::class)->updatePublicContent(PublicContentSetting::general(), [
+        'footer_enabled' => true,
+        'footer_show_contact_form' => false,
+        'legal_page_enabled' => true,
+        'legal_page_sections' => ['legal_imprint'],
+        'legal_imprint' => '<p>Hamburg, <span class="color" data-color="#ffffff">Deutschland</span></p>',
+        'legal_privacy' => 'Privacy.',
+        'legal_usage_rights' => 'Copyright.',
+        'legal_disclaimer' => 'External links.',
+    ]);
+
+    $assertColor = static function ($response): void {
+        $html = (string) $response->assertOk()->getContent();
+        $head = strstr($html, '</head>', true);
+        $nonce = $response->baseResponse->headers->get('Content-Security-Policy');
+        expect(preg_match("/'nonce-([^']+)'/", $nonce, $matches))->toBe(1);
+        expect($head)->toContain('<style nonce="'.$matches[1].'">.rich-text .color[data-color="#ffffff" i]{color:#ffffff;}</style>');
+        expect($html)->toMatch('/<span\b[^>]*data-color="#ffffff"[^>]*>Deutschland<\/span>/');
+    };
+
+    $assertColor($this->get('/preview/legal'));
+    app(PublicationService::class)->commit($actor, 'Publish Footer text color');
+    auth('web')->logout();
+    $assertColor($this->get('/legal'));
+});
+
+it('offers only all-four complete legal editions despite displaying fewer sections', function (): void {
+    $actor = auth('web')->user();
+    $settings = PublicContentSetting::general();
+    $service = app(AdminSettingsService::class);
+    $service->updatePublicContent($settings, [
+        'footer_enabled' => true,
+        'footer_show_contact_form' => true,
+        'legal_page_enabled' => true,
+        'legal_page_sections' => ['legal_imprint', 'legal_privacy'],
+        'legal_imprint' => '<p>English imprint specimen.</p>',
+        'legal_privacy' => '<p>English privacy specimen.</p>',
+        'legal_usage_rights' => '<p>English copyright specimen.</p>',
+        'legal_disclaimer' => '<p>English external links specimen.</p>',
+        'legal_translations' => [
+            'de' => ['legal_imprint' => '<p>Deutsches Impressum.</p>'],
+            'fr' => [
+                'legal_imprint' => '<p>Mentions françaises.</p>',
+                'legal_privacy' => '<p>Confidentialité française.</p>',
+                'legal_usage_rights' => '<p>Droits d’auteur.</p>',
+                'legal_disclaimer' => '<p>Liens externes.</p>',
+            ],
+            'es' => ['legal_privacy' => '<p>Privacidad en español.</p>'],
+        ],
+    ]);
+
+    $this->get('/preview/legal?lang=de')->assertOk()
+        ->assertSee('English privacy specimen.')
+        ->assertDontSee('Deutsches Impressum.');
+    app(PublicationService::class)->commit($actor, 'Publish English and French legal editions');
+    $this->get('/legal?lang=de')->assertOk()
+        ->assertSee('English privacy specimen.')
+        ->assertDontSee('Deutsches Impressum.')
+        ->assertDontSee('hreflang="de"', false)
+        ->assertDontSee('hreflang="es"', false);
+    $this->get('/legal?lang=fr')->assertOk()
+        ->assertSee('Confidentialité française.')
+        ->assertSee('Send message')
+        ->assertDontSee('Envoyer le message')
+        ->assertDontSee('English privacy specimen.');
+});
+
+it('persists native document scrollbar appearance without losing disabled or system-mode colors', function (): void {
+    $general = Livewire::test(General::class);
+    $general->assertSet('data.scrollbar_enabled', true)
+        ->assertSet('data.scrollbar_width', 'thin')
+        ->assertSet('data.scrollbar_show_arrows', true)
+        ->assertSet('data.scrollbar_color_mode', 'custom')
+        ->set('data.scrollbar_width', 'auto')
+        ->set('data.scrollbar_thumb_color', '#123456')
+        ->set('data.scrollbar_track_hex', '#14283C')
+        ->set('data.scrollbar_track_opacity', '50')
+        ->set('data.scrollbar_color_mode', 'system')
+        ->assertDispatched('general-appearance-updated')
+        ->assertHasNoErrors();
+
+    $settings = PublicContentSetting::general()->fresh();
+    expect(PublicAppearance::scrollbarCss($settings))->toBe([
+        'width' => 'auto', 'color' => 'auto', 'variant' => 'normal', 'thumb' => 'GrayText', 'track' => 'Canvas', 'arrows' => true,
+    ])
+        ->and($settings->getAttribute('scrollbar_thumb_color'))->toBe('#123456')
+        ->and($settings->getAttribute('scrollbar_track_color'))->toBe('rgba(20, 40, 60, 0.5)');
+
+    Livewire::test(General::class)
+        ->assertSet('data.scrollbar_color_mode', 'system')
+        ->assertSet('data.scrollbar_track_hex', '#14283C')
+        ->set('data.scrollbar_color_mode', 'custom')
+        ->set('data.scrollbar_enabled', false)
+        ->assertDispatched('general-appearance-updated');
+    $settings = PublicContentSetting::general()->fresh();
+    expect(PublicAppearance::scrollbarCss($settings))->toBe([
+        'width' => 'none', 'color' => '#123456 rgba(20, 40, 60, 0.5)',
+        'variant' => 'native', 'thumb' => '#123456', 'track' => 'rgba(20, 40, 60, 0.5)', 'arrows' => false,
+    ]);
+
+    $this->get(route('home'))->assertOk()
+        ->assertSee('--public-scrollbar-width: thin;', false)
+        ->assertSee('--public-scrollbar-color: #686868 rgba(0, 0, 0, 0);', false);
+    $this->get(route('preview.home'))->assertOk()
+        ->assertSee('--public-scrollbar-width: none;', false)
+        ->assertSee('--public-scrollbar-color: #123456 rgba(20, 40, 60, 0.5);', false);
+    app(PublicationService::class)->commit(auth()->user(), 'Publish scrollbar appearance');
+    $this->get(route('home'))->assertOk()
+        ->assertSee('--public-scrollbar-width: none;', false)
+        ->assertSee('--public-scrollbar-color: #123456 rgba(20, 40, 60, 0.5);', false);
+
+    Livewire::test(General::class)
+        ->assertSet('data.scrollbar_enabled', false)
+        ->set('data.scrollbar_enabled', true);
+    expect(PublicAppearance::scrollbarCss(PublicContentSetting::general()->fresh()))->toBe([
+        'width' => 'auto', 'color' => '#123456 rgba(20, 40, 60, 0.5)',
+        'variant' => 'normal', 'thumb' => '#123456', 'track' => 'rgba(20, 40, 60, 0.5)', 'arrows' => true,
+    ]);
+});
+
+it('rejects invalid scrollbar dimensions, modes and unsafe color declarations', function (string $field, mixed $value): void {
+    expect(fn () => app(AdminSettingsService::class)->updatePublicContent(
+        PublicContentSetting::general(), [$field => $value],
+    ))->toThrow(ValidationException::class);
+})->with([
+    ['scrollbar_width', '12px'],
+    ['scrollbar_width', 'plain'],
+    ['scrollbar_show_arrows', 'invalid'],
+    ['scrollbar_color_mode', 'arbitrary'],
+    ['scrollbar_thumb_color', '#FFFFFF; display:none'],
+    ['scrollbar_track_color', 'rgba(256, 0, 0, 1)'],
+    ['scrollbar_track_color', 'rgba(0, 0, 0, 1.5)'],
+    ['scrollbar_track_color', 'rgba(0, 0, 0, 0); display:none'],
+]);
+
+it('round trips the existing scrollbar track paint through a hex picker and separate opacity value', function (): void {
+    foreach ([
+        'rgba(0, 0, 0, 0)' => ['#000000', '0'],
+        'rgba(20, 40, 60, 0.5)' => ['#14283C', '50'],
+        'rgba(255, 255, 255, 1)' => ['#FFFFFF', '100'],
+        'rgba(20, 40, 60, 0.1234567890123456)' => ['#14283C', '12.34567890123456'],
+        'rgba(0, 1, 2, 0.0000000000000001)' => ['#000102', '0.00000000000001'],
+    ] as $rgba => [$hex, $opacity]) {
+        expect(PublicAppearance::scrollbarTrackEditor($rgba))->toBe(['hex' => $hex, 'opacity' => $opacity])
+            ->and(PublicAppearance::scrollbarTrackColorFromEditor($hex, $opacity))->toBe($rgba);
+    }
+
+    expect(PublicAppearance::scrollbarTrackColorFromEditor('#FFFFFF', 25))->toBe('rgba(255, 255, 255, 0.25)')
+        ->and(fn () => PublicAppearance::scrollbarTrackColorFromEditor('#FFFFFF', 101))->toThrow(ValidationException::class)
+        ->and(fn () => PublicAppearance::scrollbarTrackColorFromEditor('#FFFFFF', -1))->toThrow(ValidationException::class)
+        ->and(fn () => PublicAppearance::scrollbarTrackColorFromEditor('#FFFFFF', '100.1'))->toThrow(ValidationException::class);
+});
+
+it('independently persists all five widths and both arrow states and projects the public appearance', function (): void {
+    $general = Livewire::test(General::class);
+    foreach ([
+        'xthin' => ['extra-thin', 'thin'],
+        'thin' => ['thin', 'thin'],
+        'auto' => ['normal', 'auto'],
+        'medium' => ['medium-wide', 'auto'],
+        'wide' => ['wide', 'auto'],
+    ] as $width => [$variant, $fallback]) {
+        $general->set('data.scrollbar_width', $width)->assertHasNoErrors();
+
+        foreach ([false, true] as $arrows) {
+            $general->set('data.scrollbar_show_arrows', $arrows)
+                ->assertDispatched('general-appearance-updated')
+                ->assertHasNoErrors();
+
+            $settings = PublicContentSetting::general()->fresh();
+            expect($settings->getAttribute('scrollbar_width'))->toBe($width)
+                ->and($settings->getAttribute('scrollbar_show_arrows'))->toBe($arrows)
+                ->and(PublicAppearance::scrollbarCss($settings))->toBe([
+                    'width' => $fallback,
+                    'color' => '#686868 rgba(0, 0, 0, 0)',
+                    'variant' => $variant,
+                    'thumb' => '#686868',
+                    'track' => 'rgba(0, 0, 0, 0)',
+                    'arrows' => $arrows,
+                ]);
+            $this->get(route('preview.home'))->assertOk()
+                ->assertSee('public-site--scrollbar-'.$variant, false)
+                ->assertSee('data-public-layout-scrollbar-arrows="'.($arrows ? '1' : '0').'"', false);
+        }
+    }
+
+    $general->set('data.scrollbar_color_mode', 'system');
+    expect(PublicAppearance::scrollbarCss(PublicContentSetting::general()->fresh()))->toBe([
+        'width' => 'auto', 'color' => 'auto', 'variant' => 'wide',
+        'thumb' => 'GrayText', 'track' => 'Canvas', 'arrows' => true,
+    ]);
+
+    $general->set('data.scrollbar_enabled', false);
+    $settings = PublicContentSetting::general()->fresh();
+    expect($settings->getAttribute('scrollbar_width'))->toBe('wide')
+        ->and($settings->getAttribute('scrollbar_show_arrows'))->toBeTrue()
+        ->and(PublicAppearance::scrollbarCss($settings))->toBe([
+            'width' => 'none', 'color' => 'auto', 'variant' => 'native',
+            'thumb' => 'GrayText', 'track' => 'Canvas', 'arrows' => false,
+        ]);
+    $this->get(route('preview.home'))->assertOk()
+        ->assertSee('public-site--scrollbar-native', false)
+        ->assertDontSee('public-site--scrollbar-wide', false);
+});

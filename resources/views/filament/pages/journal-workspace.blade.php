@@ -49,7 +49,7 @@
                 selectPanel(next) {
                     if (!['new', 'selected', 'settings'].includes(next)
                         || (next === 'selected' && this.$refs.selectedStageTab?.disabled)
-                        || this.panel === next) return
+                        || (this.panel === next && next !== 'new')) return
                     this.panel = next
                     $wire.showJournalStagePanel(next)
                 },
@@ -162,10 +162,9 @@
                         <select wire:model.live="statusFilter">
                             <option value="any">{{ __('Any') }}</option>
                             @if ($isBlog)
-                                <option value="draft">{{ __('Draft') }}</option>
+                                <option value="unscheduled">{{ __('Not scheduled') }}</option>
                                 <option value="scheduled">{{ __('Scheduled') }}</option>
-                                <option value="published">{{ __('Published') }}</option>
-                                <option value="unpublished">{{ __('Unpublished') }}</option>
+                                <option value="published">{{ __('Last published') }}</option>
                             @else
                                 <option value="published">{{ __('Published') }}</option>
                                 <option value="unpublished">{{ __('Unpublished') }}</option>
@@ -251,15 +250,14 @@
             </x-admin.controls>
 
             <x-admin.table class="admin-table--data {{ $isBlog ? 'admin-table--ranked' : '' }}">
-                <table class="admin-table--six-grid journal-table {{ $isBlog ? 'journal-table--blog admin-table--fold-dense' : 'journal-table--exhibitions admin-table--fold-at-compact' }}">
+                <table class="admin-table--six-grid journal-table {{ $isBlog ? 'journal-table--blog' : 'journal-table--exhibitions admin-table--fold-at-compact' }}">
                     <colgroup>
                         @if ($isBlog)
                             <col class="admin-table__col-position admin-table__yield--small">
                             <col class="admin-table__col-drag admin-table__yield--small">
                             <col class="admin-table__col-half-unit journal-col--visual admin-table__yield--tiny">
                             <col class="admin-table__col-one-unit journal-col--identity">
-                            <col class="journal-col--publication-date admin-table__yield--narrow">
-                            <col class="journal-col--status admin-table__split-only">
+                            <col class="journal-col--status admin-table__yield--narrow">
                             <col class="journal-table__actions--blog">
                         @else
                             <col class="admin-table__col-half-unit journal-col--visual">
@@ -278,8 +276,7 @@
                             <th scope="col" class="journal-visual journal-col--visual {{ $isBlog ? 'admin-table__yield--tiny' : '' }}">{{ __('Image') }}</th>
                             <th scope="col" class="journal-col--identity">{{ $isBlog ? 'Post' : 'Exhibition' }}</th>
                             @if ($isBlog)
-                                <th scope="col" class="journal-col--publication-date admin-table__yield--narrow">{{ __('Date') }}</th>
-                                <th scope="col" class="journal-col--status admin-table__split-only">{{ __('Status') }}</th>
+                                <th scope="col" class="journal-col--status admin-table__yield--narrow">{{ __('Status') }}</th>
                             @else
                                 <th scope="col" class="journal-col--date admin-table__yield--narrow">
                                     <span class="admin-table__split-label">{{ __('Date') }}</span>
@@ -334,7 +331,7 @@
                                 <td class="admin-table__identity admin-table__identity--ellipsis-meta journal-col--identity">
                                     <strong>{{ $entry['title'] }}</strong>
                                     @if ($isBlog)
-                                        <small class="admin-responsive-meta">{{ ucfirst($entry['state']) }}@if ($entry['publication']) · {{ $entry['publication'] }}@endif</small>
+                                        <small class="admin-responsive-meta">@include('filament.pages.partials.journal-blog-status', ['entry' => $entry])</small>
                                     @else
                                         <small class="admin-responsive-meta">@if ($entry['date_range'] !== ''){{ $entry['date_range'] }} · @endif{{ ucfirst($entry['timing']) }}</small>
                                         @if ($entry['vernissage'])<small class="admin-responsive-meta">Vernissage: {{ $entry['vernissage'] }}</small>@endif
@@ -346,14 +343,8 @@
                                     @endif
                                 </td>
                                 @if ($isBlog)
-                                    <td class="journal-publication-date journal-col--publication-date admin-table__yield--narrow">
-                                        @if ($entry['publication'])<span class="journal-publication__date">{{ $entry['publication'] }}</span>@else<span aria-label="No publication date">—</span>@endif
-                                        <div class="journal-publication__state admin-table__folded-only">
-                                            <span class="journal-state is-{{ $entry['state'] }}">{{ ucfirst($entry['state']) }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="journal-col--status admin-table__split-only">
-                                        <span class="journal-state is-{{ $entry['state'] }}">{{ ucfirst($entry['state']) }}</span>
+                                    <td class="journal-col--status admin-table__yield--narrow">
+                                        @include('filament.pages.partials.journal-blog-status', ['entry' => $entry])
                                     </td>
                                 @else
                                     <td class="journal-date journal-col--date admin-table__yield--narrow">
@@ -370,7 +361,7 @@
                                     </td>
                                 @endif
                                 <td class="admin-table__actions">
-                                    <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable journal-row-actions {{ $isBlog ? 'admin-row-actions--journal-blog journal-row-actions--blog' : 'admin-row-actions--edit-state-delete journal-row-actions--exhibitions' }}">
+                                    <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable journal-row-actions {{ $isBlog ? 'admin-row-actions--move-state-delete' : 'admin-row-actions--edit-state-delete journal-row-actions--exhibitions' }}">
                                         @if ($isBlog)
                                             <x-admin.row-action
                                                 :action="\App\Filament\Support\AdminRowAction::MoveUp"
@@ -412,15 +403,6 @@
                                                     :action="\App\Filament\Support\AdminRowAction::Publish"
                                                     wire:click="publishPost({{ $entry['id'] }})"
                                                 />
-                                            @endif
-
-                                            @if (in_array($entry['state'], ['draft', 'unpublished'], true))
-                                                <x-admin.row-action
-                                                    :action="\App\Filament\Support\AdminRowAction::Schedule"
-                                                    wire:click="mountAction('schedulePost', { post: {{ $entry['id'] }} })"
-                                                />
-                                            @else
-                                                <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Schedule" disabled />
                                             @endif
 
                                             <x-admin.row-action
@@ -476,7 +458,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td class="admin-table__empty-cell" colspan="8">
+                                <td class="admin-table__empty-cell" colspan="{{ $isBlog ? 7 : 6 }}">
                                     @if ($unfilteredEntryCount > 0)
                                         <x-admin.empty-state :title="'No matches'" minimal>
                                             <x-slot:actions><x-admin.clear-filters label="Clear filters" wire:click="resetFilters" /></x-slot:actions>

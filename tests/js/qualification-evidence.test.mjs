@@ -66,7 +66,7 @@ test('qualification source accepts only exact vendor-generated changes, not unre
 }));
 
 test('Vite evidence verifies canonical entries, referenced files, containment and generated map', () => fixture((root, write) => {
-    const keys = ['resources/css/admin.css', 'resources/js/app.js', 'resources/js/admin-viz.js', 'resources/js/admin-password-tools.js', 'resources/js/artist-rich-image.js', 'resources/js/artist-rich-spacing.js'];
+    const keys = ['resources/css/admin.css', 'resources/js/app.js', 'resources/js/admin-viz.js', 'resources/js/admin-password-tools.js', 'resources/js/artist-rich-image.js', 'resources/js/artist-rich-spacing.js', 'resources/js/artist-rich-social-icon.js', 'resources/js/artist-rich-video.js'];
     const manifest = Object.fromEntries(keys.map((key, index) => {
         const file = 'assets/entry-' + index + (index === 0 ? '.css' : '.js');
         write('public/build/' + file, 'content ' + index);
@@ -78,7 +78,7 @@ test('Vite evidence verifies canonical entries, referenced files, containment an
     const check = () => { write(manifestPath, JSON.stringify(manifest)); return run(root, manifestCheck, '--json'); };
     const valid = check();
     assert.equal(valid.status, 0, valid.stderr);
-    assert.equal(Object.keys(JSON.parse(valid.stdout).outputs).length, 6);
+    assert.equal(Object.keys(JSON.parse(valid.stdout).outputs).length, keys.length);
     const admin = manifest[keys[0]];
     delete manifest[keys[0]];
     assert.notEqual(check().status, 0);

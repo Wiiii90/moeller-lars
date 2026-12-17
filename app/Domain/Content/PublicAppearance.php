@@ -7,6 +7,139 @@ use Illuminate\Validation\ValidationException;
 
 final class PublicAppearance
 {
+    public const SCROLLBAR_WIDTHS = [
+        'xthin' => 'Extra thin',
+        'thin' => 'Thin',
+        'auto' => 'Normal',
+        'medium' => 'Medium wide',
+        'wide' => 'Wide',
+    ];
+
+    public const SCROLLBAR_COLOR_MODES = ['system' => 'System default', 'custom' => 'Custom'];
+
+    public const SCROLLBAR_DEFAULTS = [
+        'scrollbar_enabled' => true,
+        'scrollbar_width' => 'thin',
+        'scrollbar_color_mode' => 'custom',
+        'scrollbar_thumb_color' => '#686868',
+        'scrollbar_track_color' => 'rgba(0, 0, 0, 0)',
+        'scrollbar_show_arrows' => true,
+    ];
+
+    public static function normalizeScrollbarField(string $field, mixed $value): bool|string
+    {
+        $value ??= self::SCROLLBAR_DEFAULTS[$field];
+
+        return match ($field) {
+            'scrollbar_enabled', 'scrollbar_show_arrows' => filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
+                ?? throw ValidationException::withMessages([$field => 'Choose On or Off.']),
+            'scrollbar_width' => self::scrollbarChoice($field, $value, self::SCROLLBAR_WIDTHS),
+            'scrollbar_color_mode' => self::scrollbarChoice($field, $value, self::SCROLLBAR_COLOR_MODES),
+            'scrollbar_thumb_color' => self::normalizeColor($value, $field) ?? self::SCROLLBAR_DEFAULTS[$field],
+            'scrollbar_track_color' => self::normalizeScrollbarTrackColor($value),
+        };
+    }
+
+    private static function scrollbarChoice(string $field, mixed $value, array $choices): string
+    {
+        if (! is_string($value) || ! array_key_exists($value, $choices)) {
+            throw ValidationException::withMessages([$field => 'Choose a supported scrollbar option.']);
+        }
+
+        return $value;
+    }
+
+    private static function normalizeScrollbarTrackColor(mixed $value): string
+    {
+        // The stored RGBA value is a single paint. Restrict every channel
+        // before the value enters the nonce-authorized stylesheet.
+        if (! is_string($value) || preg_match('/^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0(?:\.\d{1,16})?|1(?:\.0{1,16})?|\.\d{1,16})\s*\)$/iD', trim($value), $parts) !== 1
+            || max((int) $parts[1], (int) $parts[2], (int) $parts[3]) > 255) {
+            throw ValidationException::withMessages(['scrollbar_track_color' => 'Choose a valid track color and opacity.']);
+        }
+
+        $alpha = str_starts_with($parts[4], '.') ? '0'.$parts[4] : $parts[4];
+        if (str_contains($alpha, '.')) {
+            $alpha = rtrim(rtrim($alpha, '0'), '.');
+        }
+
+        return sprintf('rgba(%d, %d, %d, %s)', $parts[1], $parts[2], $parts[3], $alpha);
+    }
+
+    /** @return array{hex: string, opacity: string} */
+    public static function scrollbarTrackEditor(mixed $value): array
+    {
+        $rgba = self::normalizeScrollbarField('scrollbar_track_color', $value);
+        [$red, $green, $blue, $alpha] = explode(', ', substr($rgba, 5, -1));
+        [$whole, $fraction] = array_pad(explode('.', $alpha, 2), 2, '');
+        $fraction = str_pad($fraction, 2, '0');
+        $opacity = (string) ((int) $whole * 100 + (int) substr($fraction, 0, 2));
+        $remainder = rtrim(substr($fraction, 2), '0');
+
+        return [
+            'hex' => sprintf('#%02X%02X%02X', $red, $green, $blue),
+            'opacity' => $opacity.($remainder === '' ? '' : '.'.$remainder),
+        ];
+    }
+
+    /** Recombine the ordinary Hex picker and opacity field into one stored paint. */
+    public static function scrollbarTrackColorFromEditor(mixed $hex, mixed $opacity): string
+    {
+        $color = self::normalizeColor($hex, 'scrollbar_track_color');
+        if ($color === null) {
+            throw ValidationException::withMessages(['scrollbar_track_color' => 'Choose a track color.']);
+        }
+
+        // Decimal shifting preserves the existing alpha exactly; no rounding
+        // when only the color is edited. The field displays percent, not RGBA.
+        $percent = is_string($opacity) || is_int($opacity) || is_float($opacity) ? trim((string) $opacity) : '';
+        if (preg_match('/^(\d{1,3})(?:\.(\d{1,14}))?$/D', $percent, $parts) !== 1
+            || (int) $parts[1] > 100
+            || ((int) $parts[1] === 100 && trim($parts[2] ?? '', '0') !== '')) {
+            throw ValidationException::withMessages(['scrollbar_track_opacity' => 'Opacity must be between 0 and 100 percent.']);
+        }
+
+        $alpha = (int) $parts[1] === 100
+            ? '1'
+            : '0.'.str_pad((string) (int) $parts[1], 2, '0', STR_PAD_LEFT).($parts[2] ?? '');
+
+        return self::normalizeScrollbarTrackColor(sprintf(
+            'rgba(%d, %d, %d, %s)',
+            hexdec(substr($color, 1, 2)),
+            hexdec(substr($color, 3, 2)),
+            hexdec(substr($color, 5, 2)),
+            $alpha,
+        ));
+    }
+
+    /** @return array{width: string, color: string, variant: string, thumb: string, track: string, arrows: bool} */
+    public static function scrollbarCss(PublicContentSetting $settings): array
+    {
+        $values = [];
+        foreach (self::SCROLLBAR_DEFAULTS as $field => $default) {
+            $values[$field] = self::normalizeScrollbarField($field, $settings->getAttribute($field));
+        }
+
+        $enabled = $values['scrollbar_enabled'];
+        $variant = $enabled ? match ($values['scrollbar_width']) {
+            'xthin' => 'extra-thin',
+            'thin' => 'thin',
+            'auto' => 'normal',
+            'medium' => 'medium-wide',
+            'wide' => 'wide',
+        } : 'native';
+        $custom = $values['scrollbar_color_mode'] === 'custom';
+
+        return [
+            'width' => ! $enabled ? 'none' : (in_array($values['scrollbar_width'], ['xthin', 'thin'], true) ? 'thin' : 'auto'),
+            'color' => $custom ? $values['scrollbar_thumb_color'].' '.$values['scrollbar_track_color'] : 'auto',
+            'variant' => $variant,
+            'thumb' => $custom ? $values['scrollbar_thumb_color'] : 'GrayText',
+            'track' => $custom ? $values['scrollbar_track_color'] : 'Canvas',
+            'arrows' => $enabled && $values['scrollbar_show_arrows'],
+        ];
+    }
+
     public const MODE_DEFAULT = 'default';
 
     public const MODE_SOLID = 'solid';
@@ -79,10 +212,12 @@ final class PublicAppearance
 
     public const DEFAULT_HEADER_TEXT = 'Lars Möller';
 
+    public const HEADER_TEXT_MAX_LENGTH = 100;
+
     public static function headerText(mixed $value): string
     {
         $value ??= self::DEFAULT_HEADER_TEXT;
-        if (! is_string($value) || trim($value) === '' || mb_strlen(trim($value)) > 100) {
+        if (! is_string($value) || trim($value) === '' || mb_strlen(trim($value)) > self::HEADER_TEXT_MAX_LENGTH) {
             throw ValidationException::withMessages(['header_name_text' => 'Enter a title of up to 100 characters.']);
         }
 
@@ -142,7 +277,7 @@ final class PublicAppearance
 
     public const HEADER_DIVIDERS = [
         'fine' => 'No divider',
-        'menu' => 'Menu divider',
+        'menu' => 'Content-width divider',
         'full' => 'Full-width divider',
         'separate' => 'Separate surfaces',
         'full_gap' => 'Full-width divider and separate surfaces',
@@ -577,7 +712,7 @@ final class PublicAppearance
         return $surface === 'background' ? $css.' fixed' : $css;
     }
 
-    /** @return array{shell:string,art:string,padding:string} */
+    /** @return array{shell:string,art:string,padding:string,paddingRatio:string} */
     public static function layoutCss(PublicContentSetting $settings): array
     {
         $width = self::normalizePageWidth($settings->getAttribute('public_page_width'));
@@ -588,6 +723,8 @@ final class PublicAppearance
             'shell' => $width.'px',
             'art' => $artWidth.'px',
             'padding' => $padding.'px',
+            // Unitless, locale-independent ratio of the normalized geometry.
+            'paddingRatio' => sprintf('%.8F', $padding / $width),
         ];
     }
 

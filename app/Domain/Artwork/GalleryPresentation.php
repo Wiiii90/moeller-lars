@@ -208,7 +208,7 @@ final class GalleryPresentation
     /** @return array<string, mixed> */
     public static function validateSettings(array $data): array
     {
-        $values = [];
+        $values = \App\Domain\Content\VideoPlaybackPolicy::input($data);
         foreach (['show_artwork_information', 'show_media_credits', 'show_media_copyright'] as $field) {
             if (! array_key_exists($field, $data)) {
                 continue;

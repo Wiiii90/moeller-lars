@@ -66,14 +66,12 @@ Edits operate on an existing record or settings object.
 Use `AdminDialog::edit()`.
 
 **Custom Page Contact is a single parent editor.** Optional Heading
-(default display `Contact`), Public Email, Social Media Links and
-Contact Form are edited with the existing native-change Edit autosave;
-all three toggles default on for Create. Dependent social-platform,
-form-mode and status fields must preserve previously authored values
-when hidden by a disabled toggle. Contact and Legal Disclaimer each
-project a heading plus **one ellipsized content summary**; there are no
-standalone Contact child rows, separate child Actions or child Selection
-on Custom Page. Home uses its native Gallery, Journal or Custom Page template,
+(default display `Contact`) and a Contact Form toggle are edited with the existing native-change Edit autosave;
+the form defaults on for Create. The Contact row projects a heading and
+one summary; there are no standalone Contact child rows, child actions or
+child selection. Retired Legal Disclaimer blocks appear as invalid,
+delete-only rows; use the standalone Legal page or a Text component
+instead. Home uses its native Gallery, Journal or Custom Page template,
 not a retained Home List or Under Construction editor. The [canonical
 Custom Page Table owner](tables.md#component-sequences) describes the current
 component and Layout row structure; legacy List/Divider content belongs only
@@ -109,7 +107,7 @@ Confirmation dialogs guard a concrete action without editable form state.
 
 - all confirmations use the shared `Small` width; feature code does not override confirmation width;
 - confirmation is an application-level semantic over a normal Filament Action modal; `requiresConfirmation()` is not used;
-- the header contains only the heading and actions; concise consequence text belongs in the **body below the shared header divider**, followed by any relevant impact/review content. The shared `AdminDialog::confirm()` clears Filament's `modalDescription` and renders the evaluated description and optional content in `filament.partials.admin-confirmation-content`. A null description is appropriate only when an always-visible explanatory body or schema already conveys the consequence. Do not mount a heading-only confirmation, duplicate the heading as a description or introduce consumer-local spacing rules;
+- the header contains only the heading and actions; concise consequence text belongs in the **body below the shared header divider**, followed by any relevant impact/review content. The shared `AdminDialog::confirm()` clears Filament's `modalDescription` and renders the evaluated description and optional content in `filament.partials.admin-confirmation-content`. Confirmation content supplied as a server-owned Blade View is rendered as markup at this shared boundary; ordinary text remains escaped, and trusted Htmlable values retain their contract. Dynamic record labels must remain escaped inside the content view. A null description is appropriate only when an always-visible explanatory body or schema already conveys the consequence. Do not mount a heading-only confirmation, duplicate the heading as a description or introduce consumer-local spacing rules;
 - the optional dialog condition controls whether the modal opens; when false, Filament executes the Action directly instead of opening a modal;
 - the header confirmation icon executes the action;
 - destructive confirmations use the danger treatment on the shared `AdminIcon::DialogSubmit` check icon (the trash icon identifies the originating Delete action, not the current confirmation submit);
@@ -118,7 +116,7 @@ Confirmation dialogs guard a concrete action without editable form state.
 
 Use `AdminDialog::confirm()`.
 
-**Pages and Custom Page deletion impact (source checked through `dev@b900ee55`):** The confirmation body describes removal from Working; it does not imply immediate removal from the committed public site. When actual additional child Pages are involved, the shared `filament.pages.partials.delete-children-dialog` lists their display names and types under their owning parent's name. Do not substitute generic wording such as "any editor page" for the actual affected records.
+**Pages and Custom Page deletion impact (source checked through `dev@b900ee55`):** The confirmation body describes removal from Working; it does not imply immediate removal from the committed public site. When actual additional child Pages are involved, the shared `PageDeletionImpact::describe()` builds plain-text consequence lines listing display names and types under their owning parent's name. These lines are passed as the escaped confirmation description, not as a nested View or rendered HTML string. The shared description style preserves line breaks. Do not substitute generic wording such as "any editor page" for the actual affected records.
 
 - [Pages](../../app/Filament/Pages/SitePages.php) queries the **direct** children of the selected parent IDs, orders them by parent/position/ID and groups them under eligible parent labels. The per-user Delete without confirmation preference cannot bypass a parent-child cascade: a child-existence check forces the dialog for single and bulk deletion. The list is an impact preview, not a guarantee of deletability.
 - The [Custom Page component actions](../../app/Filament/Pages/Concerns/CustomPageWorkspaceComponentActions.php) resolve embedded component Pages against the actual owner, parent, type and template through `CustomPageComponentPageService`. Only successfully resolved pages enter the impact list, deduplicated by Page ID. A real linked editor Page forces confirmation despite the bypass preference; conversion to another type also requires confirmation if content would be lost or an actual editor Page would be removed. Missing or mismatched references are not invented as additional deletion targets.
@@ -183,7 +181,7 @@ Compact summary/fact cells are optional inside dialogs. They are a layout device
 
 ## Chrome and actions
 
-The native Filament close control is always the final top-right control. Filament continues to own modal state, focus trapping and Escape behavior.
+The native Filament close control is always the final top-right control. The shared title row reserves the action rail; an exceptional description on its own row uses the full content width beneath it. All dismissible nested actions created by the common `AdminDialog` factory expose the shared Back icon through Filament's native cancel-action slot. Back unmounts only the child and restores the previous dialog; native X, Escape and backdrop cancellation dismiss the full action stack without executing the child or parent submission. Root dialogs have no Back. Mandatory acknowledgment dialogs without a close button and non-blocking click-through surfaces are exempt; their own explicit completion requirements remain intact. Within a native wizard, Previous on later steps returns to the preceding step, while Back on the first step returns to the parent dialog. The centered informational-group style is opt-in and does not change ordinary field alignment. Filament continues to own modal state, focus trapping and Escape behavior.
 
 Contextual actions are native Filament Actions lifted into the shared header rail. The shared adapter explicitly keeps modal and footer-action alignment at `Start`. Confirmation dialogs deliberately remain normal Filament modals so Filament cannot introduce a second confirmation-specific width, alignment, warning-icon, alert-role or footer-layout branch underneath the shared adapter.
 
@@ -233,26 +231,28 @@ success Notification. Test both form-level and field-level callbacks. See
 
 Undo must extend the existing Activity/Audit receipt architecture. Do not create an independent dialog snapshot/rollback system. An Undo action may only be shown for mutations that have safe current receipts; applying Undo creates inverse editorial actions through the canonical `AdminUndoService` path.
 
-## Pages and General Social Media dialog identities
+## Pages dialog identities
 
 These examples apply the existing shared Create/Edit Action lifecycle; they do not introduce a page-specific persistence engine.
 
-- **General · Add profile:** `General::addSocialLinkAction()` uses a `Small` `AdminDialog::create()` with required Platform, Profile URL and Position. It creates only on the default checkmark commit; the Create form retains required markers.
-- **General · Edit profile:** `General::editSocialLinkAction()` uses a `Small` `AdminDialog::edit()` for those fields, without a Save/Commit footer or red required markers. Each valid semantic change follows the shared autosave path; an invalid change must leave the last persisted profile intact. **The mounted editor is identified by the unique persisted platform**, not by its mutable row index. After platform change the owner updates this identity; Move up/down remounts the action against its newly located record. The Social table's `wire:key` also uses the stable platform value. Never substitute a positional row identity or create a second social editor.
 - **Pages · Settings:** The retired `ManagesSitePagesSettings::pagesSettingsAction()`, `PagesSettingsDialog` and Home-routing helper modal are not current actions. The native `SitePages` **Settings Stage** now owns site-wide Page Heading defaults in `pagesHeadingSettingsPanel()` and persists changes through the existing `AdminSettingsService::updatePublicContent()` path, with the shared Stage/Preview contract. Do not revive a second modal-only settings store. [Pages Stage implementation](../../app/Filament/Pages/SitePages.php).
 - **Pages · Add page:** `ManagesSitePageCreateDialog::addPageAction()` is a full Create dialog; its submit uses the canonical `AdminIcon::Pages` instead of the generic checkmark. Other Create tasks retain their normal shared confirmation icon.
 - **Pages · Edit page:** `ManagesSitePageEditDialog::editPageAction()` uses `AdminDialog::edit()` with the **actual persisted Site Section title** as `name`, never the navigation display label. Its mutation uses a row lock and compares the latest stored state with the expected modal baseline; `updateDialogIdentity()` preserves an independently authored `navigation_label` (and lets only labels following the old title follow a genuine rename). The former documented presentation-label-to-title collision is an **older source defect**, not the current `dev@50998968` behavior. Browser concurrency/no-op acceptance remains separately unverified.
 
-**Source:** [General actions](../../app/Filament/Pages/General.php), [Social Blade stable keys](../../resources/views/filament/schemas/components/general-social-links.blade.php), [Pages Create](../../app/Filament/Pages/Concerns/ManagesSitePageCreateDialog.php) and [Pages Edit](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php). Actual browser interaction was not re-executed for this documentation change.
+**Source:** [Pages Create](../../app/Filament/Pages/Concerns/ManagesSitePageCreateDialog.php) and [Pages Edit](../../app/Filament/Pages/Concerns/ManagesSitePageEditDialog.php). Actual browser interaction was not re-executed for this documentation change.
 
 ## Journal Blog/Exhibitions edit actions
 
+Blog New, Selected and Edit use the Exhibition editorial text and Gallery panel builders, with real independent visibility switches and the same media picker/table composition. The ordinary Title/Cover row is followed by a plain two-field Alignment/Size row visible only while a cover is selected; it is not a separate disclosure panel. Schedule publication follows in a central switched panel with the date/time control inline. No persistent field-help prose or duplicate Rich Text headings are rendered. Override Defaults remains Edit-only.
+
 [`JournalWorkspace::editPostAction()`](../../app/Filament/Pages/JournalWorkspace.php) and `editExhibitionAction()` reuse the native `journalEditHeaderActions()` projection. Each action carries the **persisted entry ID**, not a mutable row position. Move up/down remounts the current Edit Action for that ID while native journal domain commands retain their existing audit and publication guards:
 
-- **Blog:** Move up/down, state-dependent Publish/Unpublish/Cancel schedule, Schedule, Archive/Restore and Delete. Published or scheduled items block Delete; archived items block Publication; scheduled items block Archive. Scheduling uses the existing Schedule Action instead of another persistence path.
+- **Blog:** Move up/down, state-dependent Publish/Unpublish/Cancel schedule/Restore and Delete. Published or scheduled items block Delete; archived items block Publication. Schedule is not a header or row action. The shared Schedule publication panel in New, Selected and Edit (including the standalone Edit resource) uses the central date/time control and the existing domain scheduling transition. A cleared date cancels a schedule; an unchanged date is a no-op.
 - **Exhibitions:** Move up/down, Publish/Unpublish and Delete. Published Exhibitions block Delete. Domain actions remain on `JournalWorkspace`; field autosave belongs to the mounted native Edit Action.
 
-Blog and Exhibition Create Actions remain `Large` tasks with one explicit Create commit. Schedule and Delete use their existing Command/Confirm dialogs, not a second implicit write path inside the mounted Edit form.
+Blog and Exhibition Create Actions remain `Large` tasks with one explicit Create commit. Stage New and Add use the same personal Journal auto-publish preference; eligible submissions become Published in Working when enabled, otherwise Draft. Explicit Blog schedules take precedence. Schedule changes are atomic with the editor save and never bypass the separate Publication Commit.
+
+The shared [Convenience Settings panel](../../app/Filament/Support/PageWorkspaceSettingsDialog.php) serves Pages, Custom Pages, Gallery and Journal Settings dialogs only, with the canonical Help bulbs. Journal uses one personal scope for both templates. Its deletion preference bypasses confirmation for single and explicitly selected entries; only entry-owned media usages disappear, not independent Storage assets or other content. Pages and Custom Pages retain mandatory independent-dependent-content review, and Gallery retains its original-file and bulk review rules. When a Journal Delete confirmation is required from Edit, the native nested action retains the parent editor. Back leaves the same saved Edit mounted. X, Escape and backdrop dismiss both dialogs without deleting. A successful deletion still closes both actions through the existing domain completion path. Published/scheduled protections are unchanged.
 
 **Current Exhibition form source (reviewed through `dev@50998968`):** [`JournalEntryEditorSchema`](../../app/Filament/Support/JournalEntryEditorSchema.php) owns the shared New/Selected/Create/Edit fields. Its Exhibition-specific **Override Exhibition Details**, Description and Gallery PanelControls share the native stage and dialog control grammar, while the separate Organizer/Venue directory row and Vernissage/Starts/Ends row remain ordinary fields. The details toggle/Hide checkbox projection and directory fallback are owned solely by [Exhibition Editorial](../content/exhibitions.md); do not introduce a parallel modal editor or stale section wrappers. Source inspection is not live browser acceptance.
 
@@ -285,9 +285,15 @@ Admin dialog motion is shared rather than page-local. Standard task dialogs open
 - enter: 220ms, from scale(.985) with a slight up/right offset into the resting position;
 - leave: 200ms, back toward that same top-right point;
 - overlay: 260ms, so the dialog clears before the dimming fully disappears;
-- reduced-motion preferences collapse the transform animation to an effectively immediate transition.
 
 Do not add page-specific modal transforms, animation timings or alternate close trajectories.
+
+On a wide viewport the shared header can move a dialog by dragging with the
+mouse or by pressing Alt plus an arrow key while the header is focused.
+A touch-first device can still use an attached mouse or keyboard. Touch
+gestures retain their native behavior, header controls remain interactive,
+and moves are bounded to the existing dialog work area.
+
 ## Scrolling and responsive behavior
 
 Width modifiers are desktop maxima, not fixed mobile widths. On narrow viewports the shared contract reduces the viewport gutter and lets the dialog fit the available screen. Long content scrolls inside the native modal behavior; page-local horizontal compensation is forbidden.

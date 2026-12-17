@@ -17,6 +17,8 @@
     --admin-table-edge-inset: .5rem;
     --admin-table-leading-square: 1.65rem;
     --admin-table-selection-width: 2.5rem;
+    --admin-table-text-row-padding-block: .25rem;
+    --admin-table-text-row-height: calc(var(--admin-control-height) + 2 * var(--admin-table-text-row-padding-block) + 1px);
 
     /* Stable row-action rail geometry. Shared semantic slots are sized for
      * their longest legitimate label; consumers never squeeze the button text
@@ -29,7 +31,6 @@
     --admin-row-action-slot-edit-width: 3.75rem;
     --admin-row-action-slot-delete-width: 4.75rem;
     --admin-row-action-slot-state-width: 6rem; /* Unpublish / Show Home */
-    --admin-row-action-slot-schedule-width: 5.75rem;
 
     /* Four fixed Storage labels: one shared recipe for rail, column and header. */
     --admin-row-action-slot-details-width: 4.75rem;
@@ -50,6 +51,7 @@
     );
     --admin-row-actions-six-static-compact-width: calc(6 * 1.35rem + 5 * .3rem);
     --admin-row-actions-two-static-width: 9.5rem;
+    --admin-row-actions-two-static-compact-width: calc(2 * 1.35rem + .45rem);
     --admin-row-actions-three-static-width: 15.5rem;
     --admin-row-actions-edit-state-delete-width: calc(
         var(--admin-row-action-slot-edit-width) + var(--admin-row-action-slot-state-width)
@@ -57,11 +59,6 @@
     );
     --admin-row-actions-edit-state-delete-compact-width: calc(3 * 1.35rem + 2 * .45rem);
     --admin-row-actions-state-open-width: 14.5rem;
-    --admin-row-actions-move-edit-delete-width: calc(
-        var(--admin-row-action-slot-move-up-width) + var(--admin-row-action-slot-move-down-width)
-        + var(--admin-row-action-slot-edit-width) + var(--admin-row-action-slot-delete-width) + .75rem
-    );
-    --admin-row-actions-move-edit-delete-compact-width: 6.75rem;
     --admin-row-actions-move-delete-width: calc(
         var(--admin-row-action-slot-move-up-width) + var(--admin-row-action-slot-move-down-width)
         + var(--admin-row-action-slot-delete-width) + .5rem
@@ -78,13 +75,6 @@
         + var(--admin-row-action-slot-state-width) + var(--admin-row-action-slot-delete-width) + .75rem
     );
     --admin-row-actions-move-state-remove-compact-width: 7rem;
-    --admin-row-actions-journal-blog-width: calc(
-        var(--admin-row-action-slot-move-up-width) + var(--admin-row-action-slot-move-down-width)
-        + var(--admin-row-action-slot-edit-width) + var(--admin-row-action-slot-state-width)
-        + var(--admin-row-action-slot-schedule-width) + var(--admin-row-action-slot-delete-width)
-        + .9rem
-    );
-    --admin-row-actions-journal-blog-compact-width: calc(6 * 1.35rem + 5 * .45rem);
     /* Hero source actions are context-specific semantic slots. The same
      * tracks size header, column and rows across regular/Dummy sources. */
     --admin-row-action-slot-hero-edit-width: 3.75rem;
@@ -247,6 +237,42 @@
 .admin-table__col-two-units { width: var(--admin-table-two-units); }
 .admin-table__col-two-units-minus-selection { width: calc(var(--admin-table-two-units) - var(--admin-table-selection-width)); }
 .admin-table__col-one-unit-minus-selection { width: calc(var(--admin-table-one-unit) - var(--admin-table-selection-width)); }
+.admin-table__inline-edit-trigger {
+    display: flex;
+    align-items: baseline;
+    gap: .45rem;
+    max-inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+}
+
+.admin-table__inline-edit-trigger > :is([data-artist-social-icon], .admin-table__inline-link-icon) {
+    align-self: center;
+    flex: none;
+}
+
+.admin-table__inline-link-icon {
+    inline-size: 1em;
+    block-size: 1em;
+    object-fit: contain;
+}
+
+.admin-table__inline-edit-trigger > :last-child {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.admin-table__inline-edit-trigger:hover {
+    text-decoration: underline;
+}
+
 .admin-table__selection-col { width: var(--admin-table-selection-width); }
 
 /* Shared ordering rails. Pages may use feature-specific hierarchy geometry,
@@ -255,21 +281,9 @@
 /* A three-action Move Up / Move Down / Delete rail is a true table column,
    not a generic two-unit data cell. Keep its heading and body on one axis. */
 .admin-table__col-drag { width: 2rem; }
+.admin-table__col-actions-two-static { width: var(--admin-row-actions-two-static-width); }
 .admin-table__col-actions-move-delete { width: var(--admin-row-actions-move-delete-width); }
 .admin-table__col-actions-move-state-remove { width: var(--admin-row-actions-move-state-remove-width); }
-
-.admin-action--with-icon {
-    gap: .3rem;
-}
-
-/* Match Filament's IconSize::Small (size-4 = 1rem). The component
- * explicitly owns icon size, so switching a row action's semantic Heroicon
- * can never grow the action button or its table row. */
-.admin-action__icon {
-    width: 1rem;
-    height: 1rem;
-    flex: 0 0 1rem;
-}
 
 .admin-order-action--labeled {
     width: auto;
@@ -346,15 +360,6 @@
     justify-self: center;
 }
 
-.admin-row-actions--move-edit-delete {
-    --admin-row-actions-width: var(--admin-row-actions-move-edit-delete-width);
-    --admin-row-actions-columns:
-        minmax(var(--admin-row-action-slot-move-up-width), max-content)
-        minmax(var(--admin-row-action-slot-move-down-width), max-content)
-        minmax(var(--admin-row-action-slot-edit-width), max-content)
-        minmax(var(--admin-row-action-slot-delete-width), max-content);
-}
-
 .admin-row-actions--move-state-remove {
     --admin-row-actions-width: var(--admin-row-actions-move-state-remove-width);
     --admin-row-actions-columns:
@@ -381,29 +386,22 @@
     --admin-row-actions-columns: minmax(7rem, max-content) minmax(7.25rem, max-content);
 }
 
-/* Blog retains six stable slots across states (Move Up/Down, Edit,
- * Publish/Unpublish/Cancel/Restore, Schedule, Delete). The retired Archive
- * action does not reserve a phantom seventh slot. */
+/* Blog uses the same five semantic slots as Pages. */
 .journal-table--blog {
-    --admin-row-actions-width: var(--admin-row-actions-journal-blog-width);
-}
-
-.admin-row-actions--journal-blog {
-    --admin-row-actions-width: var(--admin-row-actions-journal-blog-width);
-    --admin-row-actions-columns:
-        minmax(var(--admin-row-action-slot-move-up-width), max-content)
-        minmax(var(--admin-row-action-slot-move-down-width), max-content)
-        minmax(var(--admin-row-action-slot-edit-width), max-content)
-        minmax(var(--admin-row-action-slot-state-width), max-content)
-        minmax(var(--admin-row-action-slot-schedule-width), max-content)
-        minmax(var(--admin-row-action-slot-delete-width), max-content);
-    --admin-row-actions-gap: .18rem;
+    --admin-row-actions-width: var(--admin-row-actions-move-state-delete-width);
 }
 
 .admin-row-actions--two-static {
     --admin-row-actions-width: var(--admin-row-actions-two-static-width);
     --admin-row-actions-columns: var(--admin-row-actions-two-static-columns, max-content max-content);
 }
+
+/* Keep Edit on the first axis even when its optional Delete is absent. */
+.admin-row-actions--edit-secondary {
+    --admin-row-actions-two-static-columns: var(--admin-row-action-slot-edit-width) minmax(0, 1fr);
+}
+.admin-row-actions--edit-secondary > [data-admin-row-action="edit"] { grid-column: 1; }
+.admin-row-actions--edit-secondary > [data-admin-row-action="delete"] { grid-column: 2; }
 
 .admin-row-actions--three-static {
     --admin-row-actions-width: var(--admin-row-actions-three-static-width);
@@ -536,9 +534,7 @@
 
 /* Stable action buttons share the base style; semantic slots set axes. */
 
-/* Blog tables fold Status and their labeled action rail together.
- * Full width retains Date, Status and all action labels; compact removes the
- * secondary data and label costs in a single container-driven transition. */
+/* Fold Blog Status before the shared five-action rail reaches Compact. */
 @container admin-table (max-width: 72rem) {
     .admin-table--fold-dense .admin-table__split-only,
     .admin-table--fold-dense .admin-table__split-label {
@@ -549,27 +545,7 @@
         display: block !important;
     }
 
-    .journal-table--blog {
-        --admin-row-actions-width: var(--admin-row-actions-journal-blog-compact-width);
-    }
 
-    .admin-row-actions--journal-blog {
-        --admin-row-actions-width: var(--admin-row-actions-journal-blog-compact-width);
-        --admin-row-actions-columns: repeat(6, 1.35rem);
-        --admin-row-actions-gap: .45rem;
-    }
-
-    .admin-row-actions--journal-blog .admin-action {
-        width: 1.35rem !important;
-        min-width: 1.35rem !important;
-        gap: 0 !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-row-actions--journal-blog .admin-action__label {
-        display: none !important;
-    }
 }
 
 @container admin-table (max-width: 34rem) {
@@ -591,28 +567,6 @@
     }
 
     .admin-row-actions--move-delete .admin-action__label {
-        display: none !important;
-    }
-}
-
-/* Shared four-action movement rail, including General and Home: icon density
- * begins before the complete labeled rail could overrun its six-cell track. */
-@container admin-table (max-width: 70rem) {
-    .admin-row-actions--move-edit-delete {
-        --admin-row-actions-width: var(--admin-row-actions-move-edit-delete-compact-width);
-        --admin-row-actions-columns: repeat(4, 1.35rem);
-        --admin-row-actions-gap: .45rem;
-    }
-
-    .admin-row-actions--move-edit-delete .admin-action {
-        width: 1.35rem !important;
-        min-width: 1.35rem !important;
-        gap: 0 !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-row-actions--move-edit-delete .admin-action__label {
         display: none !important;
     }
 }
@@ -645,6 +599,10 @@
 }
 
 @container admin-table (max-width: 64rem) {
+    .journal-table--blog {
+        --admin-row-actions-width: var(--admin-row-actions-move-state-delete-compact-width);
+    }
+
     .admin-row-actions--move-state-delete {
         --admin-row-actions-width: var(--admin-row-actions-move-state-delete-compact-width);
         --admin-row-actions-columns: repeat(5, 1.35rem);
@@ -705,6 +663,8 @@
 }
 
 @container admin-table (max-width: 38rem) {
+    .admin-table__col-actions-two-static { width: var(--admin-row-actions-two-static-compact-width); }
+
     :is(
         .admin-row-actions--state-open,
         .admin-row-actions--two-static,
@@ -874,7 +834,6 @@
 
 .admin-pages__row {
     position: relative;
-    min-height: 3rem;
 }
 
 .admin-pages__primary-grid {

@@ -12,9 +12,7 @@ use App\Models\SiteSection;
 use App\Routing\SiteNodeRoute;
 use Illuminate\Validation\ValidationException;
 
-/** Embedded complete templates render the canonical child Page's native
- * content. No source selector, copied configuration or table-local editor.
- */
+/** Embedded templates render the native content of an owned or referenced Page. */
 final class CustomPageEmbeddedContent
 {
     public function __construct(
@@ -38,7 +36,8 @@ final class CustomPageEmbeddedContent
         // never as publicly visible content or a new broken component.
         $required = $public || ! $owner->canRetainUnavailableComponent($block);
         $page = app(CustomPageComponentPageService::class)->resolve($owner, $block, required: $required);
-        if ($public && ($page === null || (string) $page->getAttribute('state') !== 'published')) {
+        if ($public && ! CustomPageComponentPageService::isReference($block)
+            && ($page === null || (string) $page->getAttribute('state') !== 'published')) {
             throw ValidationException::withMessages([
                 'page_id' => 'Publish the component and its child Page before making this content public.',
             ]);
@@ -58,9 +57,8 @@ final class CustomPageEmbeddedContent
             // Unpublished or unfinished components have no Public rendering.
             return null;
         }
-        // Public validation requires an existing published child. Reuse
-        // that resolved record rather than querying the same identity again.
-        if ($page === null) {
+        // A hidden referenced source never renders, even when its host is published.
+        if ($page === null || (string) $page->getAttribute('state') !== 'published') {
             return null;
         }
         $type = (string) ($block['type'] ?? '');

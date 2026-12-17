@@ -116,15 +116,15 @@ const paths = collection.features.map((feature) => {
     }
 
     const properties = feature.properties ?? {};
-    const iso = typeof properties.ISO_A2 === 'string' && /^[A-Z]{2}$/.test(properties.ISO_A2)
-        ? properties.ISO_A2.toLowerCase()
-        : `ne-${properties.NE_ID ?? 'unknown'}`;
+    const isoCode = [properties.ISO_A2, properties.ISO_A2_EH, properties.WB_A2]
+        .find(value => typeof value === 'string' && /^[A-Z]{2}$/.test(value));
+    const iso = isoCode ? isoCode.toLowerCase() : `ne-${properties.NE_ID ?? 'unknown'}`;
     const name = properties.NAME_LONG ?? properties.ADMIN ?? properties.NAME ?? iso;
 
-    return `    <path id="map-${escapeAttribute(iso)}" class="analytics-world__country" data-country="${escapeAttribute(name)}" d="${path}" />`;
+    return `    <path id="map-${escapeAttribute(iso)}" class="analytics-world__country analytics-world__country--level-{{ $countryLevels['${escapeAttribute(iso)}'] ?? 0 }}" data-map-country="${escapeAttribute(iso)}" data-country="${escapeAttribute(name)}" d="${path}" />`;
 }).filter(Boolean);
 
-const blade = `{{-- Generated at build time from Natural Earth public-domain data.\n     Source commit: ${sourceCommit}\n     Source Git blob: ${sourceBlob}\n     Do not edit this generated file manually. --}}\n<svg class="analytics-world__svg" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid meet">\n${paths.join('\n')}\n</svg>\n`;
+const blade = `{{-- Generated at build time from Natural Earth public-domain data.\n     Source commit: ${sourceCommit}\n     Source Git blob: ${sourceBlob}\n     Do not edit this generated file manually. --}}\n<svg class="analytics-world__svg" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid meet" x-on:click="selectMapCountry($event)">\n${paths.join('\n')}\n</svg>\n`;
 
 await mkdir(dirname(output), { recursive: true });
 await writeFile(output, blade, 'utf8');

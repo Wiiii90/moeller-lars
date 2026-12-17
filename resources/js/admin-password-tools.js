@@ -32,7 +32,8 @@ export function generateSecureSecret(length = GENERATED_SECRET_LENGTH, cryptoPro
 }
 
 function findScopedInput(scope, attribute, trigger) {
-    const root = trigger?.closest?.('.fi-modal-window, form') ?? document;
+    const root = trigger?.closest?.('.fi-modal-window') ?? trigger?.closest?.('form');
+    if (! root) return null;
     const inputs = root.querySelectorAll(`[${attribute}]`);
 
     for (const input of inputs) {
@@ -56,26 +57,46 @@ export function generateForScope(scope, trigger) {
     const primaryInput = findScopedInput(scope, 'data-admin-password-input', trigger);
     const confirmationInput = findScopedInput(scope, 'data-admin-password-confirmation', trigger);
 
-    if (! primaryInput || ! confirmationInput) return;
+    if (! primaryInput || ! confirmationInput) {
+        report('Password fields unavailable', 'danger');
+        return;
+    }
 
-    const generatedValue = generateSecureSecret();
-    setInputValue(primaryInput, generatedValue);
-    setInputValue(confirmationInput, generatedValue);
-    primaryInput.focus();
+    try {
+        const generatedValue = generateSecureSecret();
+        setInputValue(primaryInput, generatedValue);
+        setInputValue(confirmationInput, generatedValue);
+        primaryInput.focus();
+        report('Password generated', 'success');
+    } catch {
+        report('Password could not be generated', 'danger');
+    }
 }
 
 export async function copyForScope(scope, trigger) {
     const primaryInput = findScopedInput(scope, 'data-admin-password-input', trigger);
 
-    if (! primaryInput?.value) return;
-
-    if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(primaryInput.value);
+    if (! primaryInput?.value) {
+        report('No password to copy', 'warning');
         return;
     }
 
-    primaryInput.focus();
-    primaryInput.select();
+    try {
+        if (! navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(primaryInput.value);
+        report('Password copied', 'success');
+    } catch {
+        primaryInput.focus();
+        primaryInput.select();
+        report('Copy unavailable', 'warning', 'Copy the selected password manually.');
+    }
+}
+
+function report(title, status, body = null) {
+    // Transient client feedback only: never include the secret or persist it.
+    window.dispatchEvent(new CustomEvent('admin-header-notification', {
+        detail: { notification: { id: globalThis.crypto?.randomUUID?.() ?? String(Date.now()), title, status, body } },
+    }));
 }
 
 if (typeof window !== 'undefined') {
