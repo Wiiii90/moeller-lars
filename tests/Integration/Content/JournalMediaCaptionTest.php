@@ -98,6 +98,17 @@ it('enables the Journal image viewer for opted-in media and Rich Text', function
         ->toContain('data-viewer-alt="Detail view"');
 });
 
+function journalVideoElement(string $markup): DOMElement
+{
+    $document = new DOMDocument;
+    $document->loadHTML($markup, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $video = $document->getElementsByTagName('video')->item(0);
+
+    expect($video)->toBeInstanceOf(DOMElement::class);
+
+    return $video;
+}
+
 it('respects per-media video playback controls while keeping the existing default', function (): void {
     $asset = MediaAsset::query()->create([
         'storage_key' => 'originals/journal-video.mp4',
@@ -113,20 +124,22 @@ it('respects per-media video playback controls while keeping the existing defaul
     $renderer = app(JournalMediaRenderer::class);
 
     $default = $renderer->render($usage, enableViewer: true)->toHtml();
+    $video = journalVideoElement($default);
     expect($usage->videoControlsEnabled())->toBeTrue()
-        ->and($default)->toContain('<video ')
-        ->toContain(' controls muted loop playsinline')
-        ->not->toContain('data-artwork-viewer-trigger');
+        ->and($video->hasAttribute('controls'))->toBeTrue()
+        ->and($video->hasAttribute('loop'))->toBeTrue()
+        ->and($video->hasAttribute('playsinline'))->toBeTrue()
+        ->and($video->hasAttribute('data-public-loop-video'))->toBeTrue()
+        ->and($video->hasAttribute('muted'))->toBeFalse()
+        ->and($default)->not->toContain('data-artwork-viewer-trigger');
 
     $usage->setAttribute('video_controls_enabled', false);
     $disabled = $renderer->render($usage, enableViewer: true)->toHtml();
     expect($usage->videoControlsEnabled())->toBeFalse()
-        ->and($disabled)->toContain('<video ')
-        ->toContain(' muted loop playsinline')
-        ->not->toContain(' controls');
+        ->and(journalVideoElement($disabled)->hasAttribute('controls'))->toBeFalse();
 
     $usage->setAttribute('video_controls_enabled', true);
-    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
     $address = e(route('media.original', ['mediaAsset' => $asset]));
     $html = $renderer->render($usage, showCaption: false, enableViewer: true)->toHtml();
     expect($html)->toContain('src="'.$address.'"', 'data-viewer-src="'.$address.'"', 'aria-label="Studio motion"')
@@ -211,12 +224,12 @@ it('resolves Blog video controls from media override, post override, then Journa
     $usage->setRelation('mediaAsset', $asset);
     $usage->setAttribute('blog_post_id', $inherited->id);
     $usage->setAttribute('video_controls_enabled', null);
-    expect($renderer->render($usage)->toHtml())->not->toContain(' controls');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeFalse();
     $usage->setAttribute('blog_post_id', $explicit->id);
-    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
     $usage->setAttribute('video_controls_enabled', false);
-    expect($renderer->render($usage)->toHtml())->not->toContain(' controls');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeFalse();
     $usage->setAttribute('blog_post_id', $inherited->id);
     $usage->setAttribute('video_controls_enabled', true);
-    expect($renderer->render($usage)->toHtml())->toContain(' controls muted loop playsinline');
+    expect(journalVideoElement($renderer->render($usage)->toHtml())->hasAttribute('controls'))->toBeTrue();
 });
