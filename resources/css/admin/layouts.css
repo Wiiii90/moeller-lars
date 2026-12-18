@@ -458,11 +458,6 @@ html.fi:has(.fi-modal.fi-modal-open:not(.fi-modal-click-through)) .admin-scroll-
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    html.fi .admin-scroll-to-top {
-        transition: none;
-    }
-}
 
 /*
  * Mobile navigation is a true foreground drawer. Geometry and optical styling

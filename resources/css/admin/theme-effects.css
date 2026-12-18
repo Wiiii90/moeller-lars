@@ -64,64 +64,74 @@ html.fi.dark {
     --admin-sidebar-selected-ink: #f4f4f2;
 }
 
-/* One optical treatment for circular shell controls. Only the avatar keeps
- * inset relief; the navigation controls should not inherit that highlight. */
+/* The interactive button owns the shell ring in every location. The User
+ * badge's image is content, not a second hover target. */
 html.fi {
     --admin-circle-surface: #080808;
-    --admin-circle-hover-surface: #181818;
     --admin-circle-ink: #fff;
-    --admin-circle-hover-edge: color-mix(in srgb, var(--admin-user-badge-edge) 82%, var(--admin-text));
-    --admin-circle-hover-aura: color-mix(in srgb, var(--admin-user-badge-aura) 72%, var(--admin-user-badge-edge));
+    /* Opaque hover colors keep the ring independent of what scrolls behind it. */
+    --admin-circle-hover-edge: color-mix(in srgb, var(--admin-text) 36%, var(--color-white, #fff));
+    --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 20%, var(--color-white, #fff));
+    --admin-circle-hover-wash: rgb(255 255 255 / .06);
 }
 
 html.fi.dark {
     --admin-circle-surface: var(--admin-control-popup-surface);
-    --admin-circle-hover-surface: color-mix(in srgb, var(--admin-circle-surface) 92%, var(--admin-text));
     --admin-circle-ink: var(--admin-text);
+    --admin-circle-hover-edge: color-mix(in srgb, var(--admin-accent-strong) 46%, var(--gray-900, #151515));
+    --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 18%, var(--gray-900, #151515));
+    --admin-circle-hover-wash: color-mix(in srgb, var(--admin-text) 8%, transparent);
+}
+
+html.fi .fi-topbar .fi-user-menu-trigger {
+    position: relative;
 }
 
 html.fi :is(
-    .fi-topbar .fi-user-menu-trigger .fi-user-avatar,
+    .fi-topbar .fi-user-menu-trigger,
     .fi-topbar .fi-topbar-open-sidebar-btn,
     .admin-sidebar-close-button,
     .admin-scroll-to-top
 ) {
-    border-radius: 9999px;
-    box-shadow:
-        0 0 0 1px var(--admin-circle-edge, var(--admin-user-badge-edge)),
-        0 0 0 2px var(--admin-circle-aura, var(--admin-user-badge-aura))
-        var(--admin-circle-relief, );
-    transition: box-shadow .18s ease, background-color .18s ease;
-}
-
-html.fi .fi-topbar .fi-user-menu-trigger .fi-user-avatar {
-    --admin-circle-relief: , inset 1px 1px 0 var(--admin-user-badge-inner), inset -1px -1px 0 var(--admin-user-badge-depth);
-}
-
-html.fi :is(.fi-topbar .fi-topbar-open-sidebar-btn, .admin-sidebar-close-button, .admin-scroll-to-top) {
     border: 0;
+    border-radius: 9999px;
     background-color: var(--admin-circle-surface);
     color: var(--admin-circle-ink) !important;
-}
+    box-shadow:
+        0 0 0 1px var(--admin-user-badge-edge),
+        0 0 0 2px var(--admin-user-badge-aura);
+    transition: box-shadow .18s ease;
 
-html.fi :is(
-    .fi-topbar .fi-user-menu-trigger:is(:hover, :focus-visible) .fi-user-avatar,
-    :is(.fi-topbar .fi-topbar-open-sidebar-btn, .admin-sidebar-close-button, .admin-scroll-to-top):is(:hover, :focus-visible)
-) {
-    --admin-circle-edge: var(--admin-circle-hover-edge);
-    --admin-circle-aura: var(--admin-circle-hover-aura);
-    background-color: var(--admin-circle-hover-surface);
-    color: var(--admin-circle-ink);
-}
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background-color: transparent;
+        transition: background-color .18s ease;
+    }
 
-/* Keep keyboard focus distinct from hover without borrowing a card-action
- * border. The same outer ring is used on the painted circular surface. */
-html.fi :is(
-    .fi-topbar .fi-user-menu-trigger:focus-visible .fi-user-avatar,
-    :is(.fi-topbar .fi-topbar-open-sidebar-btn, .admin-sidebar-close-button, .admin-scroll-to-top):focus-visible
-) {
-    outline: 2px solid var(--admin-interaction-focus, var(--admin-accent));
-    outline-offset: 2px;
+    &:is(:hover, :focus-visible) {
+        box-shadow:
+            0 0 0 1px var(--admin-circle-hover-edge),
+            0 0 0 2px var(--admin-circle-hover-aura);
+
+        &::after {
+            background-color: var(--admin-circle-hover-wash);
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--admin-interaction-focus, var(--admin-accent));
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &, &::after {
+            transition: none;
+        }
+    }
 }
 
 /*
