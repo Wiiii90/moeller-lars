@@ -8,13 +8,20 @@ test('Constants remember explicit groups without retaining filter reveals', asyn
     const expanded = (key, value) => expect(group(key)).toHaveAttribute('aria-expanded', String(value));
     const filter = page.getByRole('combobox', { name: 'Constant type' });
 
-    await filter.selectOption('all');
+    const filters = page.getByRole('button', { name: 'Filters', exact: true });
+    const selectType = async type => {
+        if (await filters.getAttribute('aria-expanded') !== 'true') await filters.click();
+        await filter.selectOption(type);
+        await page.keyboard.press('Escape');
+    };
+
+    await selectType('all');
     await expanded('contact', false);
     await group('legal').click();
     await expanded('legal', true);
-    await filter.selectOption('contact');
+    await selectType('contact');
     await expanded('contact', true);
-    await filter.selectOption('all');
+    await selectType('all');
     await expanded('contact', false);
     await expanded('legal', true);
 

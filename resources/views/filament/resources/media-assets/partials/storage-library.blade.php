@@ -21,7 +21,7 @@
             ->exists();
     @endphp
 
-    <x-admin.controls class="media-workspace__controls admin-data-controls--dashboard-responsive" aria-label="File search and filters" metric-grid :filter-count="4" :search-span="2">
+    <x-admin.controls class="media-workspace__controls admin-data-controls--dashboard-responsive" aria-label="File search and filters">
         <x-slot:search>
             <label class="admin-data-field">
                 <span>{{ __('Search') }}</span>
@@ -32,7 +32,7 @@
         <x-slot:filters>
             <label class="admin-data-field">
                 <span>{{ __('Type') }}</span>
-                <select wire:model.live="type">
+                <x-admin.inline-select wire:model.live="type">
                     <option value="all">{{ __('All types') }}</option>
                     <option value="image">{{ __('All images') }}</option>
                     <option value="video">{{ __('All video') }}</option>
@@ -46,23 +46,23 @@
                     <option value="audio/mp4">M4A / AAC</option>
                     <option value="audio/ogg">Ogg audio</option>
                     <option value="audio/wav">WAV</option>
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Size') }}</span>
-                <select wire:model.live="size">
+                <x-admin.inline-select wire:model.live="size">
                     <option value="all">{{ __('Any size') }}</option>
                     <option value="under-1-mb">{{ __('Under 1 MB') }}</option>
                     <option value="1-5-mb">1–5 MB</option>
                     <option value="5-20-mb">5–20 MB</option>
                     <option value="20-mb-plus">20 MB+</option>
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Usage') }}</span>
-                <select wire:model.live="usage">
+                <x-admin.inline-select wire:model.live="usage">
                     <option value="all">{{ __('Any') }}</option>
                     <option value="in-use">{{ __('In use') }}</option>
                     <option value="unreferenced">{{ __('Unreferenced') }}</option>
@@ -73,17 +73,17 @@
                             @endforeach
                         </optgroup>
                     @endforeach
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Status') }}</span>
-                <select wire:model.live="state">
+                <x-admin.inline-select wire:model.live="state">
                     <option value="available">{{ __('Available') }}</option>
                     <option value="all">{{ __('All states') }}</option>
                     <option value="quarantined">{{ __('Quarantined') }}</option>
                     <option value="deleted">{{ __('Deleted') }}</option>
-                </select>
+                </x-admin.inline-select>
             </label>
         </x-slot:filters>
 
@@ -183,7 +183,7 @@
                             ><strong>{{ $displayFilename }}</strong></button>
                             <span>{{ $asset['type_label'] }} · {{ $asset['size'] }}</span>
                             @if ($asset['references'] !== [])
-                                <small>{{ $asset['references'][0]['type'] }} — {{ $asset['references'][0]['label'] }}@if ($asset['reference_overflow'] > 0) · +{{ $asset['reference_overflow'] }} more @endif</small>
+                                <small>{{ $asset['first_reference_label'] }}@if ($asset['reference_overflow'] > 0), +{{ $asset['reference_overflow'] }} more @endif</small>
                             @else
                                 <small>{{ __('Unreferenced') }}</small>
                             @endif
@@ -315,19 +315,14 @@
                                     @if ($asset['dimensions'])<small>{{ $asset['dimensions'] }}</small>@endif
                                 </td>
                                 <td class="media-workspace__size media-workspace__size-cell admin-table__yield--narrow">{{ $asset['size'] }}</td>
-                                <td class="media-workspace__usage-cell admin-table__yield--compact">
+                                <td class="media-workspace__usage-cell admin-table__yield--compact" title="{{ $asset['reference_title'] }}">
                                     @if ($asset['references'] === [])
                                         <span class="media-workspace__unreferenced">{{ __('Unreferenced') }}</span>
                                     @else
                                         <div class="media-workspace__references">
-                                            @foreach ($asset['references'] as $reference)
-                                                <span>
-                                                    <strong>{{ $reference['type'] }}</strong>
-                                                    <small>{{ $reference['label'] }}</small>
-                                                </span>
-                                            @endforeach
-                                            @if ($asset['reference_overflow'] > 0)
-                                                <em>+{{ $asset['reference_overflow'] }} more</em>
+                                            <strong>{{ $asset['first_reference_label'] }}</strong>
+                                            @if ($asset['usage'] > 1)
+                                                <span>{{ __('+:count more', ['count' => $asset['usage'] - 1]) }}</span>
                                             @endif
                                         </div>
                                     @endif

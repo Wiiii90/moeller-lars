@@ -18,6 +18,7 @@
     --admin-danger: #b42318;
     --admin-success: #39734d;
     --admin-control-height: 2.5rem;
+    --admin-table-heading-rail: 2.35rem;
     --admin-section-gap: 1rem;
     --admin-section-space: 2rem;
     --admin-shell-content-inset: 1.5rem;
@@ -99,6 +100,19 @@
     font-weight: 620;
     letter-spacing: -.035em;
     line-height: 1.05;
+}
+
+/* Keep page titles on one line; truncate only after using the actual track. */
+.admin-workspace__title,
+.fi-header > div > .fi-header-heading {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Filament's native heading wrapper must shrink next to real actions. */
+.fi-header > div:has(> .fi-header-heading) {
+    min-inline-size: 0;
 }
 
 .admin-workspace__summary,
@@ -238,7 +252,7 @@
 .admin-action:focus-visible {
     border-color: var(--admin-interaction-hover-line, var(--admin-line-strong));
     background: var(--admin-interaction-hover-surface, var(--admin-subtle));
-    color: var(--admin-text);
+    color: var(--admin-interaction-hover-text, var(--admin-text));
 }
 
 .admin-action:disabled,
@@ -784,3 +798,19 @@
     }
 }
 
+
+/* Single-line text shared by fixed table headings and compact fields. */
+:is(
+    .admin-table--data th > [data-admin-inline-text],
+    .admin-partial-date__trigger > [data-admin-inline-text],
+    :is(.admin-visual-stage__field-scroll, .admin-option-panel) .admin-form-label-with-help__text,
+    .admin-visual-stage__field-scroll .fi-fo-field-label-content:not(:has(> .admin-form-label-with-help))
+) {
+    display: block;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+}

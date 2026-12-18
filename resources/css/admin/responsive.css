@@ -71,14 +71,8 @@
     white-space: nowrap;
 }
 
-.admin-data-controls__filters{
-    display: contents;
-}
-
-/* Wide/Compact: non-six-cell flex toolbars remain one row. Six-cell
- * toolbars are owned exclusively by six-cell-contract.css. */
+/* Shared task toolbars are owned by toolbar-contract.css. */
 @container admin-workspace (min-width: 54.01rem){
-    .admin-data-controls:not(.admin-data-controls--six-cell),
     .admin-control-bar{
         flex-wrap: nowrap !important;
     }
@@ -214,44 +208,6 @@
 /* Minimal: feature-specific metric reduction, more aggressive table
  * prioritization, and the same mandatory one-row toolbar. */
 @container admin-workspace (max-width: 38rem){
-    .admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive){
-        gap: .45rem !important;
-    }
-
-    /* At Minimal, task-action labels may collapse to icons, but the toolbar
-     * itself remains one row. */
-    .admin-data-controls__utility .admin-control-group__actions > .admin-action .admin-action__label,
-.admin-data-controls__utility .admin-task-control-actions > .admin-action .admin-action__label{
-        display: none;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-actions
-    > :is(:first-child, :nth-child(2)){
-        width: auto !important;
-        min-width: var(--admin-control-height) !important;
-        flex: 0 0 auto !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-actions
-    :is(.admin-control-group__actions, .admin-task-control-actions)
-    > .admin-action{
-        width: var(--admin-control-height) !important;
-        min-width: var(--admin-control-height) !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-selection
-    > :last-child{
-        width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        min-width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        flex: 0 0 calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        margin-left: 0 !important;
-    }
-
     .gallery-hero-workspace__skip-row{
         grid-template-columns: minmax(0, 1fr);
     }
@@ -326,34 +282,6 @@
         grid-template-columns: minmax(0, 1fr);
         gap: .2rem;
     }
-}
-
-/* The editor-preview pair becomes editor-only at narrow workspace widths. */
-
-@container admin-workspace (max-width: 64rem){
-    /* One editor-only Narrow/Minimal state for direct Gallery and Journal
-     * Stage pairs. The toolbar still owns every editorial action. */
-    .admin-visual-stage--editor-preview{
-        grid-template-columns: minmax(0, 1fr) !important;
-        grid-template-rows: minmax(0, 1fr) !important;
-    }
-    .admin-visual-stage--editor-preview::after{
-        display: none !important;
-        content: none !important;
-    }
-    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane{
-        grid-column: 1 !important;
-        grid-row: 1 !important;
-        width: 100% !important;
-        height: 100% !important;
-        padding-inline: 0 !important;
-    }
-    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
-        display: none !important;
-    }
-
-    /* Expanded Global keeps the same stable stage height and one field
-     * scroller when the parallel Live Preview is intentionally hidden. */
 }
 
 /* Gallery / Custom Page / Journal choose semantic members for the same
@@ -499,29 +427,7 @@
     }
 }
 
-@container admin-table (max-width: 38rem){
-    .admin-hierarchy--pages .admin-pages__header,
-    .admin-hierarchy--pages .admin-pages__row{
-        grid-template-columns:
-            minmax(0, 1fr)
-            7.5rem
-            calc(var(--admin-row-actions-move-state-delete-compact-width) + var(--admin-table-selection-width)) !important;
-    }
-
-    .admin-pages__primary-grid{
-        grid-template-columns: 2.75rem 1.5rem minmax(0, 1fr) !important;
-        gap: .25rem !important;
-    }
-
-    .admin-hierarchy--pages .admin-pages__type{
-        padding-inline: .35rem;
-    }
-}
-
-/* ---------- Custom Page hierarchy ---------- */
-/* Component type is an editorial control, not a supportive identity label.
- * Keep Component / Kind and Content in distinct columns at every width.
- * Compact may shrink the column and the shared action rail, never hide type. */
+/* Keep the shared direct action rail and let identity tracks give up width. */
 @container admin-table (max-width: 64rem){
     .custom-page-component-sequence{
         --admin-hierarchy-position-column: 3rem;
@@ -543,12 +449,139 @@
 }
 
 @container admin-table (max-width: 38rem){
-    .custom-page-component-sequence{
-        --admin-hierarchy-position-column: 3rem;
-        --admin-hierarchy-drag-column: 1.75rem;
-        --admin-hierarchy-layout-column: 5.5rem;
-        --admin-hierarchy-name-column: minmax(0, 4.5rem);
-        --admin-hierarchy-component-column: 5.5rem;
+    :is(.admin-hierarchy--pages, .custom-page-component-sequence) {
+        --admin-hierarchy-type-width: clamp(5.5rem, 27%, 8rem);
+    }
+
+    .admin-hierarchy--pages .admin-pages__header,
+    .admin-hierarchy--pages .admin-pages__row {
+        grid-template-columns:
+            minmax(0, 1fr)
+            var(--admin-hierarchy-type-width)
+            calc(var(--admin-row-actions-move-state-delete-compact-width) + var(--admin-table-selection-width)) !important;
+    }
+
+    .admin-pages__primary-grid {
+        grid-template-columns: 2.75rem 1.5rem minmax(0, 1fr) !important;
+        gap: .25rem !important;
+    }
+
+    .admin-hierarchy--pages .admin-pages__type {
+        padding-inline: .35rem;
+    }
+
+    .admin-pages__utility-grid {
+        grid-template-columns: var(--admin-row-actions-move-state-delete-compact-width) var(--admin-table-selection-width) !important;
+    }
+
+    .custom-page-component-sequence {
+        --admin-hierarchy-position-column: 2.75rem;
+        --admin-hierarchy-drag-column: 1.5rem;
+        --admin-hierarchy-columns:
+            calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column))
+            minmax(0, 1fr)
+            var(--admin-hierarchy-type-width)
+            var(--admin-row-actions-move-state-delete-compact-width)
+            var(--admin-table-selection-width);
+    }
+
+    .custom-page-component__header .admin-hierarchy__position-cell { grid-column: 1; justify-self: start; }
+    .custom-page-component__header .custom-page-component__drag { grid-column: 1; justify-self: end; }
+    .custom-page-component__header .custom-page-component__identity { display: grid; min-width: 0; grid-column: 2; }
+    .custom-page-component__header .custom-page-component__type { grid-area: 1 / 3; padding-inline: .35rem; }
+    .custom-page-component__header .admin-hierarchy__action-cell { grid-area: 1 / 4; }
+    .custom-page-component__header > .admin-hierarchy__selection { grid-area: 1 / 5; }
+
+    .custom-page-component__identity > :is(.custom-page-component__name, .custom-page-component__content) {
+        grid-area: auto;
+        padding-left: .25rem;
+    }
+
+    .custom-page-component-sequence__header .admin-hierarchy__ordering-heading { grid-column: 1; }
+    .custom-page-component-sequence__header .custom-page-component-sequence__actions-heading { padding-left: 0; }
+
+    /* Placement remains in Edit. The inline select yields only when it can
+     * no longer fit beside a useful identity and an editable Component. */
+    .custom-page-component__header .custom-page-component__layout,
+    .custom-page-component-sequence__layout-heading,
+    .custom-page-component-sequence__content-heading {
+        display: none;
+    }
+}
+
+@container admin-table (max-width: 30rem) {
+    .admin-hierarchy--pages {
+        --admin-hierarchy-type-width: minmax(0, 1fr);
+    }
+
+    .admin-pages__primary-grid {
+        grid-template-columns: 2.75rem minmax(0, 1fr) !important;
+    }
+
+    .admin-hierarchy--pages .admin-hierarchy__ordering-heading {
+        grid-column: 1;
+        overflow: hidden;
+        padding-left: 0;
+        text-overflow: ellipsis;
+    }
+
+    .admin-pages__drag-cell {
+        display: none;
+    }
+}
+
+@container admin-table (max-width: 24rem) {
+    /* Keep Custom Page ordering and direct actions. Only the duplicate
+     * inline Component selector yields; Edit still owns that choice. */
+    .custom-page-component-sequence {
+        --admin-hierarchy-columns:
+            calc(var(--admin-hierarchy-position-column) + var(--admin-hierarchy-drag-column))
+            minmax(0, 1fr)
+            var(--admin-row-actions-move-state-delete-compact-width)
+            var(--admin-table-selection-width);
+    }
+
+    .custom-page-component__header .custom-page-component__type,
+    .custom-page-component-sequence__component-heading {
+        display: none;
+    }
+
+    .custom-page-component__header .admin-hierarchy__action-cell { grid-column: 3; }
+    .custom-page-component__header > .admin-hierarchy__selection { grid-column: 4; }
+
+    /* Gallery keeps rank and grip as separate columns. Reclaim excess
+     * padding and icon gaps only at the smallest table widths. */
+    .gallery-workspace__table {
+        --gallery-compact-action-slot: 1.15rem;
+        --gallery-compact-action-gap: .12rem;
+        --admin-row-actions-six-static-compact-width: calc(6 * var(--gallery-compact-action-slot) + 5 * var(--gallery-compact-action-gap));
+    }
+
+    .admin-view-switcher .admin-row-actions--six-static--gallery {
+        --gallery-row-actions-columns: repeat(6, var(--gallery-compact-action-slot));
+        --gallery-row-actions-gap: var(--gallery-compact-action-gap);
+        --gallery-row-action-width: var(--gallery-compact-action-slot);
+    }
+
+    .gallery-workspace__table col.gallery-workspace__col-ordering { width: 2.75rem; }
+    .gallery-workspace__table :is(.admin-table__ordering-heading, .admin-table__position) {
+        padding-inline-end: 0;
+    }
+    .gallery-workspace__table .admin-table__ordering-heading {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .gallery-workspace__ordering {
+        flex-direction: column;
+        align-items: start;
+    }
+    .gallery-workspace__ordering .admin-drag-handle {
+        width: var(--admin-table-leading-square);
+        height: 1.25rem;
+    }
+
+    .gallery-workspace__table td.admin-table__identity {
+        padding-inline: .25rem;
     }
 }
 
@@ -691,12 +724,12 @@
 /* List and Dense differ by the actual preview column, even on phones.
  * Gallery and Storage share its narrow sizing; never remove it from List. */
 @container admin-table (max-width: 38rem) {
-    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .admin-table__col-media-preview) {
         width: 4rem !important;
     }
 }
 @container admin-table (max-width: 30rem) {
-    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .admin-table__col-media-preview) {
         width: 3rem !important;
     }
 
@@ -704,7 +737,7 @@
         padding-inline: .2rem !important;
     }
 
-    .media-workspace__table .media-workspace__thumb button {
+    .media-workspace__table .media-workspace__thumb :is(button, .admin-table__static-thumbnail) {
         width: 100%;
         max-width: 2.6rem;
         height: 2.5rem;
@@ -961,11 +994,6 @@
         display: none !important;
     }
 
-    .admin-storage__capacity-actions .admin-action__label,
-    .activity-publication__actions .admin-action__label{
-        display: none !important;
-    }
-
     .activity-calendar{
         --activity-calendar-cell-size: .56rem;
     }
@@ -981,13 +1009,8 @@
     }
 }
 
-@media (max-width: 63.99rem){
-    @container admin-workspace (max-width: 38rem){
-        .admin-storage__capacity-actions .admin-action__label,
-        .activity-publication__actions .admin-action__label{
-            display: inline !important;
-        }
-    }
+:is(.admin-storage__capacity-actions, .activity-publication__actions) .admin-action__label {
+    display: var(--admin-toolbar-action-label-display, none) !important;
 }
 
 /* Canonical metric leading-edge invariant.

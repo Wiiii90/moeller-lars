@@ -96,364 +96,362 @@
             @endforeach
         </x-admin.metrics>
 
-        <section class="activity-atlas" aria-label="Activity timeline">
-            <div class="activity-atlas__grid admin-visual-stage admin-focus-stage" aria-label="Activity timeline">
-                <x-admin.stage-switcher
-                    storage-key="admin-stage.activity"
-                    default-pane="clock"
-                    :panes="['calendar' => 'Calendar', 'clock' => 'Clock', 'publication' => 'Publication']"
-                    aria-label="Activity stage"
-                />
+        <section class="activity-atlas__grid admin-visual-stage admin-focus-stage" aria-label="Activity timeline">
+            <x-admin.stage-switcher
+                storage-key="admin-stage.activity"
+                default-pane="clock"
+                :panes="['calendar' => 'Calendar', 'clock' => 'Clock', 'publication' => 'Publication']"
+                aria-label="Activity stage"
+            />
 
-                <div class="activity-atlas__visual admin-visual-stage__pane">
-                    <div class="activity-atlas__view activity-calendar" data-admin-stage-pane="calendar" data-admin-stage-slot="1">
-                        <div class="activity-calendar__header">
-                            <div class="activity-calendar__year-nav" aria-label="Calendar year">
-                                @if ($calendarPreviousYear !== null)
-                                    <a
-                                        class="admin-icon-action"
-                                        href="{{ $calendarYearUrl($calendarPreviousYear) }}"
-                                        wire:navigate
-                                        aria-label="Previous year"
-                                        title="Previous year"
-                                    ><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" /></a>
-                                @else
-                                    <span class="admin-icon-action is-disabled" aria-hidden="true"><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" /></span>
-                                @endif
+            <div class="activity-atlas__visual admin-visual-stage__pane">
+                <div class="activity-atlas__view activity-calendar" data-admin-stage-pane="calendar" data-admin-stage-slot="1">
+                    <div class="activity-calendar__header">
+                        <div class="activity-calendar__year-nav" aria-label="Calendar year">
+                            @if ($calendarPreviousYear !== null)
+                                <a
+                                    class="admin-icon-action"
+                                    href="{{ $calendarYearUrl($calendarPreviousYear) }}"
+                                    wire:navigate
+                                    aria-label="Previous year"
+                                    title="Previous year"
+                                ><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" /></a>
+                            @else
+                                <span class="admin-icon-action is-disabled" aria-hidden="true"><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Previous->mini()" /></span>
+                            @endif
 
-                                <strong>{{ $calendarYear }}</strong>
+                            <strong>{{ $calendarYear }}</strong>
 
-                                @if ($calendarNextYear !== null)
-                                    <a
-                                        class="admin-icon-action"
-                                        href="{{ $calendarYearUrl($calendarNextYear) }}"
-                                        wire:navigate
-                                        aria-label="Next year"
-                                        title="Next year"
-                                    ><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" /></a>
-                                @else
-                                    <span class="admin-icon-action is-disabled" aria-hidden="true"><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" /></span>
-                                @endif
-                            </div>
+                            @if ($calendarNextYear !== null)
+                                <a
+                                    class="admin-icon-action"
+                                    href="{{ $calendarYearUrl($calendarNextYear) }}"
+                                    wire:navigate
+                                    aria-label="Next year"
+                                    title="Next year"
+                                ><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" /></a>
+                            @else
+                                <span class="admin-icon-action is-disabled" aria-hidden="true"><x-filament::icon :icon="\App\Filament\Support\AdminIcon::Next->mini()" /></span>
+                            @endif
                         </div>
+                    </div>
 
-                        <div class="activity-calendar__bands" role="grid" aria-label="Daily {{ $timelineItemLabel }} density for {{ $calendarYear }}">
-                            @foreach ($calendarBands as $band)
-                                @php
-                                    $bandDays = array_merge([], ...$band);
-                                    $monthMarkers = [];
-                                    foreach ($band as $weekIndex => $week) {
-                                        foreach ($week as $day) {
-                                            if ($day === null || substr($day['date'], -2) !== '01') {
-                                                continue;
-                                            }
-                                            $monthMarkers[] = [
-                                                'week' => $weekIndex + 1,
-                                                'label' => \Carbon\CarbonImmutable::parse($day['date'])->format('M'),
-                                            ];
+                    <div class="activity-calendar__bands" role="grid" aria-label="Daily {{ $timelineItemLabel }} density for {{ $calendarYear }}">
+                        @foreach ($calendarBands as $band)
+                            @php
+                                $bandDays = array_merge([], ...$band);
+                                $monthMarkers = [];
+                                foreach ($band as $weekIndex => $week) {
+                                    foreach ($week as $day) {
+                                        if ($day === null || substr($day['date'], -2) !== '01') {
+                                            continue;
                                         }
+                                        $monthMarkers[] = [
+                                            'week' => $weekIndex + 1,
+                                            'label' => \Carbon\CarbonImmutable::parse($day['date'])->format('M'),
+                                        ];
                                     }
-                                @endphp
-                                <div class="activity-calendar__band" style="--activity-calendar-weeks: {{ count($band) }};">
-                                    <span class="activity-calendar__month-spacer" aria-hidden="true"></span>
-                                    <div class="activity-calendar__months" aria-hidden="true">
-                                        @foreach ($monthMarkers as $month)
-                                            <span style="grid-column: {{ $month['week'] }};">{{ $month['label'] }}</span>
-                                        @endforeach
-                                    </div>
-                                    <div class="activity-calendar__weekdays" aria-hidden="true">
-                                        @foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday)
-                                            <span>{{ $weekday }}</span>
-                                        @endforeach
-                                    </div>
-                                    <div class="activity-calendar__cells">
-                                        @foreach ($bandDays as $day)
-                                            @if ($day === null)
-                                                <span class="activity-calendar__day is-outside" aria-hidden="true"></span>
-                                            @elseif ($day['future'])
-                                                <span
-                                                    class="activity-calendar__day is-level-0 is-future"
-                                                    aria-label="{{ $day['label'] }}"
-                                                    title="{{ $day['label'] }}"
-                                                ></span>
-                                            @else
-                                                <a
-                                                    class="activity-calendar__day is-level-{{ $day['level'] }} {{ $day['selected'] ? 'is-selected' : '' }} {{ $day['filtered'] ? 'is-filtered' : '' }} {{ $day['today'] ? 'is-today' : '' }}"
-                                                    href="{{ $calendarDateUrl($day['date']) }}"
-                                                    wire:navigate
-                                                    role="gridcell"
-                                                    aria-current="{{ $day['filtered'] ? 'date' : 'false' }}"
-                                                    aria-label="Filter {{ $day['label'] }}: {{ $day['count'] }} {{ $timelineItemLabel }}"
-                                                    title="{{ $day['label'] }} · {{ $day['count'] }} {{ $timelineItemLabel }}"
-                                                ></a>
-                                            @endif
-                                        @endforeach
-                                    </div>
+                                }
+                            @endphp
+                            <div class="activity-calendar__band" style="--activity-calendar-weeks: {{ count($band) }};">
+                                <span class="activity-calendar__month-spacer" aria-hidden="true"></span>
+                                <div class="activity-calendar__months" aria-hidden="true">
+                                    @foreach ($monthMarkers as $month)
+                                        <span style="grid-column: {{ $month['week'] }};">{{ $month['label'] }}</span>
+                                    @endforeach
                                 </div>
-                            @endforeach
-                        </div>
-
-                        <div class="activity-calendar__legend" aria-hidden="true">
-                            <span>{{ __('Less') }}</span>
-                            @foreach (range(0, 4) as $level)
-                                <i class="activity-calendar__day is-level-{{ $level }}"></i>
-                            @endforeach
-                            <span>{{ __('More') }}</span>
-                        </div>
-                    </div>
-
-                    <x-admin.activity-clock-visual
-                        class="activity-atlas__view"
-                        :activity="$clockActivity"
-                        :peak-count="$clockPeakCount"
-                        :peak-hour="$clockPeakHour"
-                        :selected-hour="$activeHour"
-                        :hour-urls="$hourUrls"
-                        :caption-label="$selectedCalendarLabel"
-                        :aria-context="$timelineItemLabel.' distribution for '.$selectedCalendarLabel"
-                        data-admin-stage-pane="clock" data-admin-stage-slot="2"
-                    />
-                </div>
-
-                <aside class="activity-publication admin-visual-stage__pane" data-admin-stage-pane="publication" data-admin-stage-slot="3" aria-label="Next publication">
-                    <header class="activity-publication__header">
-                        <strong>{{ __('Next publication') }}</strong>
-                    </header>
-
-                    <div class="activity-publication__staged">
-                        <span>{{ __('Pending changes') }}</span>
-                        <strong>{{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['staged']) }}</strong>
-                        <small>
-                            Working state compared with the current live snapshot
-                            @if ($publicationContext['current_activities'] > 0)
-                                · {{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['current_activities']) }} current activities
-                            @endif
-                        </small>
-                    </div>
-
-                    @if ($visiblePublicationGroups !== [])
-                        <div class="activity-publication__recent activity-publication__groups">
-                            <span>{{ __('What will publish') }}</span>
-                            @foreach ($visiblePublicationGroups as $group)
-                                <article>
-                                    <div>
-                                        <strong>{{ $group['area'] }}</strong>
-                                        <span>{{ \App\Domain\Content\RegionalFormats::adminNumber($group['count']) }}</span>
-                                    </div>
-                                    <small>{{ $group['entity'] }}</small>
-                                </article>
-                            @endforeach
-                            @if ($hiddenPublicationGroups > 0)
-                                <small>+ {{ \App\Domain\Content\RegionalFormats::adminNumber($hiddenPublicationGroups) }} more group{{ $hiddenPublicationGroups === 1 ? '' : 's' }}</small>
-                            @endif
-                        </div>
-                    @endif
-
-                    <div class="activity-publication__readiness is-{{ $publicationContext['preflight']['status'] }}">
-                        <span>{{ __('Preflight') }}</span>
-                        <strong>{{ $publicationContext['preflight']['label'] }}</strong>
-                        @foreach (array_slice($publicationContext['preflight']['blockers'], 0, 2) as $blocker)
-                            <small>{{ $blocker }}</small>
+                                <div class="activity-calendar__weekdays" aria-hidden="true">
+                                    @foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $weekday)
+                                        <span>{{ $weekday }}</span>
+                                    @endforeach
+                                </div>
+                                <div class="activity-calendar__cells">
+                                    @foreach ($bandDays as $day)
+                                        @if ($day === null)
+                                            <span class="activity-calendar__day is-outside" aria-hidden="true"></span>
+                                        @elseif ($day['future'])
+                                            <span
+                                                class="activity-calendar__day is-level-0 is-future"
+                                                aria-label="{{ $day['label'] }}"
+                                                title="{{ $day['label'] }}"
+                                            ></span>
+                                        @else
+                                            <a
+                                                class="activity-calendar__day is-level-{{ $day['level'] }} {{ $day['selected'] ? 'is-selected' : '' }} {{ $day['filtered'] ? 'is-filtered' : '' }} {{ $day['today'] ? 'is-today' : '' }}"
+                                                href="{{ $calendarDateUrl($day['date']) }}"
+                                                wire:navigate
+                                                role="gridcell"
+                                                aria-current="{{ $day['filtered'] ? 'date' : 'false' }}"
+                                                aria-label="Filter {{ $day['label'] }}: {{ $day['count'] }} {{ $timelineItemLabel }}"
+                                                title="{{ $day['label'] }} · {{ $day['count'] }} {{ $timelineItemLabel }}"
+                                            ></a>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            </div>
                         @endforeach
                     </div>
 
-                    @if ($liveCommit)
-                        <div class="activity-publication__latest">
-                            <span>{{ __('Current live version') }}</span>
-                            <strong>{{ $liveCommit['short_hash'] ?? '#'.$liveCommit['id'] }} · {{ $liveCommit['when'] }}</strong>
-                            <small>{{ \App\Domain\Content\RegionalFormats::adminNumber($liveCommit['change_count']) }} changes · {{ $liveCommit['timestamp'] }}</small>
-                            <p title="{{ $liveCommit['message'] ?? 'No commit message' }}">{{ $liveCommit['message'] ?? 'No commit message' }}</p>
-                        </div>
-                    @else
-                        <div class="activity-publication__latest is-empty">
-                            <span>{{ __('Current live version') }}</span>
-                            <strong>{{ __('No commits yet') }}</strong>
-                        </div>
-                    @endif
+                    <div class="activity-calendar__legend" aria-hidden="true">
+                        <span>{{ __('Less') }}</span>
+                        @foreach (range(0, 4) as $level)
+                            <i class="activity-calendar__day is-level-{{ $level }}"></i>
+                        @endforeach
+                        <span>{{ __('More') }}</span>
+                    </div>
+                </div>
 
-                    <div class="activity-publication__actions">
-                        <x-admin.toolbar>
-                            @if ($publicationContext['staged'] > 0)
-                                <button class="admin-action admin-action--with-icon" type="button" wire:click="openPublicationReview">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Details->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Review changes') }}</span>
-                                </button>
-                                <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('resetStagedChanges')">
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Undo->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Reset') }}</span>
-                                </button>
-                            @endif
+                <x-admin.activity-clock-visual
+                    class="activity-atlas__view"
+                    :activity="$clockActivity"
+                    :peak-count="$clockPeakCount"
+                    :peak-hour="$clockPeakHour"
+                    :selected-hour="$activeHour"
+                    :hour-urls="$hourUrls"
+                    :caption-label="$selectedCalendarLabel"
+                    :aria-context="$timelineItemLabel.' distribution for '.$selectedCalendarLabel"
+                    data-admin-stage-pane="clock" data-admin-stage-slot="2"
+                />
+            </div>
+
+            <aside class="activity-publication admin-visual-stage__pane" data-admin-stage-pane="publication" data-admin-stage-slot="3" aria-label="Next publication">
+                <header class="activity-publication__header">
+                    <strong>{{ __('Next publication') }}</strong>
+                </header>
+
+                <div class="activity-publication__staged">
+                    <span>{{ __('Pending changes') }}</span>
+                    <strong>{{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['staged']) }}</strong>
+                    <small>
+                        Working state compared with the current live snapshot
+                        @if ($publicationContext['current_activities'] > 0)
+                            · {{ \App\Domain\Content\RegionalFormats::adminNumber($publicationContext['current_activities']) }} current activities
+                        @endif
+                    </small>
+                </div>
+
+                @if ($visiblePublicationGroups !== [])
+                    <div class="activity-publication__recent activity-publication__groups">
+                        <span>{{ __('What will publish') }}</span>
+                        @foreach ($visiblePublicationGroups as $group)
+                            <article>
+                                <div>
+                                    <strong>{{ $group['area'] }}</strong>
+                                    <span>{{ \App\Domain\Content\RegionalFormats::adminNumber($group['count']) }}</span>
+                                </div>
+                                <small>{{ $group['entity'] }}</small>
+                            </article>
+                        @endforeach
+                        @if ($hiddenPublicationGroups > 0)
+                            <small>+ {{ \App\Domain\Content\RegionalFormats::adminNumber($hiddenPublicationGroups) }} more group{{ $hiddenPublicationGroups === 1 ? '' : 's' }}</small>
+                        @endif
+                    </div>
+                @endif
+
+                <div class="activity-publication__readiness is-{{ $publicationContext['preflight']['status'] }}">
+                    <span>{{ __('Preflight') }}</span>
+                    <strong>{{ $publicationContext['preflight']['label'] }}</strong>
+                    @foreach (array_slice($publicationContext['preflight']['blockers'], 0, 2) as $blocker)
+                        <small>{{ $blocker }}</small>
+                    @endforeach
+                </div>
+
+                @if ($liveCommit)
+                    <div class="activity-publication__latest">
+                        <span>{{ __('Current live version') }}</span>
+                        <strong>{{ $liveCommit['short_hash'] ?? '#'.$liveCommit['id'] }} · {{ $liveCommit['when'] }}</strong>
+                        <small>{{ \App\Domain\Content\RegionalFormats::adminNumber($liveCommit['change_count']) }} changes · {{ $liveCommit['timestamp'] }}</small>
+                        <p title="{{ $liveCommit['message'] ?? 'No commit message' }}">{{ $liveCommit['message'] ?? 'No commit message' }}</p>
+                    </div>
+                @else
+                    <div class="activity-publication__latest is-empty">
+                        <span>{{ __('Current live version') }}</span>
+                        <strong>{{ __('No commits yet') }}</strong>
+                    </div>
+                @endif
+
+                <div class="activity-publication__actions">
+                    <x-admin.toolbar>
+                        @if ($publicationContext['staged'] > 0)
+                            <button class="admin-action admin-action--with-icon" type="button" wire:click="openPublicationReview">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Details->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Review changes') }}</span>
+                            </button>
+                            <button class="admin-action admin-action--with-icon" type="button" wire:click="mountAction('resetStagedChanges')">
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Undo->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Reset') }}</span>
+                            </button>
+                        @endif
+                        <button
+                            class="admin-action admin-action--with-icon"
+                            type="button"
+                            x-data
+                            x-on:click="$dispatch('publication-commit')"
+                            @disabled($publicationContext['staged'] < 1 || $publicationContext['preflight']['status'] !== 'ready')
+                        >
+                            <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Commit->mini()" class="admin-action__icon" />
+                            <span class="admin-action__label">{{ __('Commit') }}</span>
+                        </button>
+                    </x-admin.toolbar>
+                </div>
+            </aside>
+        </section>
+
+        <section class="admin-visual-stage-followup" aria-label="{{ __('Activity and Commits') }}">
+            <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls">
+                <x-slot:search>
+                    <label class="admin-data-field activity-control--search">
+                        <span>{{ __('Search') }}</span>
+                        <x-admin.search-input
+                            model="search"
+                            name="search"
+                            placeholder="Change, actor, hash or message"
+                        />
+                    </label>
+                </x-slot:search>
+
+                <x-slot:filters>
+                    <label class="admin-data-field activity-control--area">
+                        <span>{{ __('Area') }}</span>
+                        <x-admin.inline-select wire:model.live="areaFilter">
+                            <option value="">{{ __('All areas') }}</option>
+                            @foreach ($areaOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($area === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-admin.inline-select>
+                    </label>
+                    <label class="admin-data-field activity-control--type">
+                        <span>{{ __('Type') }}</span>
+                        <x-admin.inline-select wire:model.live="familyFilter">
+                            <option value="">{{ __('All changes') }}</option>
+                            @foreach ($familyOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($family === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-admin.inline-select>
+                    </label>
+                    <label class="admin-data-field activity-control--date">
+                        <span>{{ __('Date') }}</span>
+                        <input
+                            type="date"
+                            wire:model.live="dateFilter"
+                            min="2000-01-01"
+                            max="{{ $todayDate }}"
+                        >
+                    </label>
+                    <label class="admin-data-field activity-control--time">
+                        <span>{{ __('Time') }}</span>
+                        <x-admin.inline-select wire:model.live="hourFilter">
+                            <option value="">{{ __('All times') }}</option>
+                            @foreach (range(0, 23) as $hour)
+                                <option value="{{ $hour }}" @selected($activeHour === $hour)>{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}:00–{{ str_pad((string) (($hour + 1) % 24), 2, '0', STR_PAD_LEFT) }}:00</option>
+                            @endforeach
+                        </x-admin.inline-select>
+                    </label>
+                </x-slot:filters>
+
+                <x-slot:reset>
+                    <div class="admin-data-control-group activity-control--reset">
+                        <span class="admin-data-control-label">{{ __('Filter') }}</span>
+                        <x-admin.clear-filters
+                            :href="$resetUrl"
+                            wire:navigate
+                            aria-label="Clear activity filters"
+                            :disabled="trim($search) === '' && $areaFilter === '' && $familyFilter === '' && $dateFilter === '' && $hourFilter === ''"
+                        />
+                    </div>
+                </x-slot:reset>
+
+                <x-slot:actions>
+                    <div class="admin-data-control-group activity-control--view">
+                        <span class="admin-data-control-label">{{ __('View') }}</span>
+                        <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view">
                             <button
-                                class="admin-action admin-action--with-icon"
+                                class="admin-action admin-action--with-icon {{ $viewMode === 'activity' ? 'is-primary' : '' }}"
                                 type="button"
-                                x-data
-                                x-on:click="$dispatch('publication-commit')"
-                                @disabled($publicationContext['staged'] < 1 || $publicationContext['preflight']['status'] !== 'ready')
+                                wire:click="setViewMode('activity')"
+                                wire:loading.attr="disabled"
+                                wire:target="setViewMode"
+                                aria-label="Activity events"
+                                aria-pressed="{{ $viewMode === 'activity' ? 'true' : 'false' }}"
+                            >
+                                <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Activity->mini()" class="admin-action__icon" />
+                                <span class="admin-action__label">{{ __('Activity') }}</span>
+                            </button>
+                            <button
+                                class="admin-action admin-action--with-icon {{ $viewMode === 'commits' ? 'is-primary' : '' }}"
+                                type="button"
+                                wire:click="setViewMode('commits')"
+                                wire:loading.attr="disabled"
+                                wire:target="setViewMode"
+                                aria-label="Commits"
+                                aria-pressed="{{ $viewMode === 'commits' ? 'true' : 'false' }}"
                             >
                                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Commit->mini()" class="admin-action__icon" />
-                                <span class="admin-action__label">{{ __('Commit') }}</span>
+                                <span class="admin-action__label">{{ __('Commits') }}</span>
                             </button>
-                        </x-admin.toolbar>
+                        </div>
                     </div>
-                </aside>
-            </div>
+                </x-slot:actions>
 
-            <div class="admin-visual-stage-followup">
-                <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls" metric-grid :filter-count="4" :search-span="2">
-                    <x-slot:search>
-                        <label class="admin-data-field activity-control--search">
-                            <span>{{ __('Search') }}</span>
-                            <x-admin.search-input
-                                model="search"
-                                name="search"
-                                placeholder="Change, actor, hash or message"
-                            />
-                        </label>
-                    </x-slot:search>
-
-                    <x-slot:filters>
-                        <label class="admin-data-field activity-control--area">
-                            <span>{{ __('Area') }}</span>
-                            <select wire:model.live="areaFilter">
-                                <option value="">{{ __('All areas') }}</option>
-                                @foreach ($areaOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected($area === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="admin-data-field activity-control--type">
-                            <span>{{ __('Type') }}</span>
-                            <select wire:model.live="familyFilter">
-                                <option value="">{{ __('All changes') }}</option>
-                                @foreach ($familyOptions as $value => $label)
-                                    <option value="{{ $value }}" @selected($family === $value)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="admin-data-field activity-control--date">
-                            <span>{{ __('Date') }}</span>
-                            <input
-                                type="date"
-                                wire:model.live="dateFilter"
-                                min="2000-01-01"
-                                max="{{ $todayDate }}"
+                <x-slot:selection>
+                    <div
+                        class="admin-data-control-group admin-selection activity-control--selection"
+                        x-data="{ open: false }"
+                        x-on:click.outside="open = false"
+                        x-on:keydown.escape.window="open = false"
+                    >
+                        <span class="admin-data-control-label">{{ __('Selection') }}</span>
+                        <div class="admin-selection__anchor">
+                            <button
+                                class="admin-action admin-selection__trigger"
+                                type="button"
+                                x-on:click="open = ! open"
+                                x-bind:aria-expanded="open.toString()"
+                                aria-haspopup="menu"
+                                aria-label="Selected {{ $viewMode === 'commits' ? 'commits' : 'activity events' }}: {{ $selectedCount }}"
+                                @disabled($selectedCount === 0)
                             >
-                        </label>
-                        <label class="admin-data-field activity-control--time">
-                            <span>{{ __('Time') }}</span>
-                            <select wire:model.live="hourFilter">
-                                <option value="">{{ __('All times') }}</option>
-                                @foreach (range(0, 23) as $hour)
-                                    <option value="{{ $hour }}" @selected($activeHour === $hour)>{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}:00–{{ str_pad((string) (($hour + 1) % 24), 2, '0', STR_PAD_LEFT) }}:00</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    </x-slot:filters>
+                                <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
+                            </button>
 
-                    <x-slot:reset>
-                        <div class="admin-data-control-group activity-control--reset">
-                            <span class="admin-data-control-label">{{ __('Filter') }}</span>
-                            <x-admin.clear-filters
-                                :href="$resetUrl"
-                                wire:navigate
-                                aria-label="Clear activity filters"
-                                :disabled="trim($search) === '' && $areaFilter === '' && $familyFilter === '' && $dateFilter === '' && $hourFilter === ''"
-                            />
-                        </div>
-                    </x-slot:reset>
+                            <div class="admin-selection__menu" role="menu" x-show="open" x-cloak>
+                                <button class="admin-action" type="button" role="menuitem" wire:click="openSelectedDetails" x-on:click="open = false" @disabled($selectedCount !== 1)>{{ __('Details selected') }}</button>
 
-                    <x-slot:actions>
-                        <div class="admin-data-control-group activity-control--view">
-                            <span class="admin-data-control-label">{{ __('View') }}</span>
-                            <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view">
-                                <button
-                                    class="admin-action admin-action--with-icon {{ $viewMode === 'activity' ? 'is-primary' : '' }}"
-                                    type="button"
-                                    wire:click="setViewMode('activity')"
-                                    wire:loading.attr="disabled"
-                                    wire:target="setViewMode"
-                                    aria-label="Activity events"
-                                    aria-pressed="{{ $viewMode === 'activity' ? 'true' : 'false' }}"
-                                >
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Activity->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Activity') }}</span>
-                                </button>
-                                <button
-                                    class="admin-action admin-action--with-icon {{ $viewMode === 'commits' ? 'is-primary' : '' }}"
-                                    type="button"
-                                    wire:click="setViewMode('commits')"
-                                    wire:loading.attr="disabled"
-                                    wire:target="setViewMode"
-                                    aria-label="Commits"
-                                    aria-pressed="{{ $viewMode === 'commits' ? 'true' : 'false' }}"
-                                >
-                                    <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Commit->mini()" class="admin-action__icon" />
-                                    <span class="admin-action__label">{{ __('Commits') }}</span>
-                                </button>
+                                @if ($viewMode === 'activity')
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('undoSelectedActivity')"
+                                        x-on:click="open = false"
+                                        @disabled($selectedActivityUndoCount === 0)
+                                    >{{ __('Undo selected') }}</button>
+                                @else
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('restoreSelectedCommit')"
+                                        x-on:click="open = false"
+                                        @disabled(! $selectedCommitCanRestore)
+                                    >{{ __('Restore selected') }}</button>
+                                    <button
+                                        class="admin-action"
+                                        type="button"
+                                        role="menuitem"
+                                        wire:click="mountAction('revertSelectedCommit')"
+                                        x-on:click="open = false"
+                                        @disabled(! $selectedCommitCanRevert)
+                                    >{{ __('Revert selected') }}</button>
+                                @endif
+
+                                <button class="admin-action" type="button" role="menuitem" wire:click="clearSelection" x-on:click="open = false" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
                             </div>
                         </div>
-                    </x-slot:actions>
-
-                    <x-slot:selection>
-                        <div
-                            class="admin-data-control-group admin-selection activity-control--selection"
-                            x-data="{ open: false }"
-                            x-on:click.outside="open = false"
-                            x-on:keydown.escape.window="open = false"
-                        >
-                            <span class="admin-data-control-label">{{ __('Selection') }}</span>
-                            <div class="admin-selection__anchor">
-                                <button
-                                    class="admin-action admin-selection__trigger"
-                                    type="button"
-                                    x-on:click="open = ! open"
-                                    x-bind:aria-expanded="open.toString()"
-                                    aria-haspopup="menu"
-                                    aria-label="Selected {{ $viewMode === 'commits' ? 'commits' : 'activity events' }}: {{ $selectedCount }}"
-                                    @disabled($selectedCount === 0)
-                                >
-                                    <x-admin.selection-trigger-label>{{ __('Selected') }}</x-admin.selection-trigger-label>
-                                </button>
-
-                                <div class="admin-selection__menu" role="menu" x-show="open" x-cloak>
-                                    <button class="admin-action" type="button" role="menuitem" wire:click="openSelectedDetails" x-on:click="open = false" @disabled($selectedCount !== 1)>{{ __('Details selected') }}</button>
-
-                                    @if ($viewMode === 'activity')
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('undoSelectedActivity')"
-                                            x-on:click="open = false"
-                                            @disabled($selectedActivityUndoCount === 0)
-                                        >{{ __('Undo selected') }}</button>
-                                    @else
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('restoreSelectedCommit')"
-                                            x-on:click="open = false"
-                                            @disabled(! $selectedCommitCanRestore)
-                                        >{{ __('Restore selected') }}</button>
-                                        <button
-                                            class="admin-action"
-                                            type="button"
-                                            role="menuitem"
-                                            wire:click="mountAction('revertSelectedCommit')"
-                                            x-on:click="open = false"
-                                            @disabled(! $selectedCommitCanRevert)
-                                        >{{ __('Revert selected') }}</button>
-                                    @endif
-
-                                    <button class="admin-action" type="button" role="menuitem" wire:click="clearSelection" x-on:click="open = false" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
-                                </div>
-                            </div>
-                            <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
-                        </div>
-                    </x-slot:selection>
-                </x-admin.controls>
-            </div>
+                        <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
+                    </div>
+                </x-slot:selection>
+            </x-admin.controls>
         </section>
 
         @if ($viewMode === 'activity')

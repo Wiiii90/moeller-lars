@@ -4,6 +4,13 @@
 return [
     'items' => [
         [
+            'id' => 'changelog-v0.4.2',
+            'type' => 'changelog',
+            'date' => '2026-12-18',
+            'title' => 'v0.4.2 — Editorial workspace and sign-in fixes',
+            'body_file' => 'versions/v0.4.2.md',
+        ],
+        [
             'id' => 'announcement-v0.4.1',
             'type' => 'announcement',
             'date' => '2026-12-16',

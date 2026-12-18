@@ -222,7 +222,7 @@ final class MediaReferenceCatalog
                 'target_label' => $gallery !== '' ? $gallery : 'Gallery',
                 'usage_filter' => $node instanceof SiteSection ? 'node:'.$node->getKey() : null,
                 'type' => 'Gallery: '.$gallery,
-                'label' => (string) $artwork->getAttribute('title').' — '.($role === 'primary' ? 'Primary ' : 'Additional ').$noun,
+                'label' => (string) $artwork->getAttribute('title').', '.($role === 'primary' ? 'Primary ' : 'Additional ').$noun,
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
                 // Only primary Artwork references own an optional Artwork
                 // deletion checkbox in the Storage confirmation.
@@ -252,7 +252,7 @@ final class MediaReferenceCatalog
             $row = [
                 ...$this->journalReferenceTarget($entry, $mediaRole),
                 'type' => 'Journal: '.$template,
-                'label' => (string) $entry->getAttribute('title').' — '.$role,
+                'label' => (string) $entry->getAttribute('title').', '.$role,
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
             ];
 
@@ -510,7 +510,7 @@ final class MediaReferenceCatalog
             $row = [
                 ...$this->journalReferenceTarget($entry, 'rich-text'),
                 'type' => $blog ? 'Journal: Blog' : 'Journal: Exhibitions',
-                'label' => (string) $entry->getAttribute('title').' — Rich Text image',
+                'label' => (string) $entry->getAttribute('title').', Rich Text image',
                 'url' => $node instanceof SiteSection ? $this->presentation->workspaceUrl($node) : null,
             ];
             foreach ($reference['media_ids'] as $mediaId) {
@@ -531,7 +531,7 @@ final class MediaReferenceCatalog
                 $label = match ($component['type']) {
                     'video' => 'Video component',
                     'image' => 'Image component',
-                    'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text · '.$title,
+                    'text' => $title === 'Rich Text' ? 'Rich Text component' : 'Rich Text: '.$title,
                     default => throw new \LogicException('Unexpected media component type.'),
                 };
                 $row = [
@@ -561,7 +561,7 @@ final class MediaReferenceCatalog
                 'reference_key' => 'hero:'.$reference['setting_id'],
                 'area' => $node->isHome() ? 'home' : 'galleries',
                 'target_key' => 'hero:'.$reference['setting_id'],
-                'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
+                'target_label' => $node->isHome() ? 'Home: Hero Artworks' : $this->nodeLabel($node),
                 'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
                 'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
                 'label' => 'Selected Storage Hero candidate',
@@ -599,7 +599,7 @@ final class MediaReferenceCatalog
             'reference_key' => $key.':'.$role,
             'area' => 'journal',
             'target_key' => $key,
-            'target_label' => ($blog ? 'Blog post' : 'Exhibition').' · '.trim((string) $entry->getAttribute('title')),
+            'target_label' => ($blog ? 'Blog post' : 'Exhibition').': '.trim((string) $entry->getAttribute('title')),
             // Usage filters address whole Journal Pages, not individual entries.
             'usage_filter' => null,
         ];

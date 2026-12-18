@@ -83,12 +83,9 @@ trait ManagesSitePageEditDialog
                             ->required()
                             ->live()
                             ->afterStateUpdated(function (?string $state, Set $set) use ($arguments): void {
-                                $set('template', match ($state) {
-                                    SiteSectionType::Gallery->value => $this->dialogSection($arguments)->isHome()
-                                        ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value,
-                                    SiteSectionType::Journal->value => JournalTemplate::Blog->value,
-                                    default => null,
-                                });
+                                $section = $this->dialogSection($arguments);
+                                $target = SiteSectionType::tryFrom($state ?? '');
+                                $set('template', $section->preferredTemplate($target));
                             }),
                         Select::make('template')
                             ->label('Template')

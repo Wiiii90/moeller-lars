@@ -46,6 +46,10 @@
         },
     }"
 >
+    @isset($header)
+        {{ $header }}
+    @endisset
+
     <div class="activity-clock__figure">
         <svg
             class="activity-clock__dial"

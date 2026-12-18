@@ -53,10 +53,11 @@ it('treats a capitalization-only Account edit as a no-op without requiring a pas
     expect($user->fresh()->getRawOriginal())->toBe($before);
 });
 
-it('preserves current password verification for a genuine email change', function (): void {
+it('preserves current password verification for a genuine email change without 2FA', function (): void {
     Filament::setCurrentPanel('admin');
     $password = 'synthetic-current-password-2026';
-    $user = User::factory()->admin()->create([
+    $user = User::factory()->create([
+        'is_admin' => true,
         'email' => 'identity@example.com',
         'password' => Hash::make($password),
     ]);

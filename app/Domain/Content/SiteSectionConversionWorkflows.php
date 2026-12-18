@@ -39,6 +39,13 @@ trait SiteSectionConversionWorkflows
                 return $fresh;
             }
 
+            if ($fresh->isHome()) {
+                $this->switchHomeContentType($fresh, $source, $target);
+                $this->audit->record($actor, 'site_section.type_converted', 'site_section', (int) $fresh->getKey());
+
+                return $fresh->fresh();
+            }
+
             $sourceGallery = $this->assertSourceConfigurationIsDiscardable($fresh, $source);
             [$slug, $template, $artworkCategoryId] = $this->prepareTargetConfiguration($fresh, $target);
 
@@ -47,9 +54,7 @@ trait SiteSectionConversionWorkflows
                 'template' => $template,
                 'slug' => $slug,
                 'artwork_category_id' => $artworkCategoryId,
-                'public_site_gate' => $fresh->isHome() && $target === SiteSectionType::CustomPage
-                    ? (bool) $fresh->getAttribute('public_site_gate')
-                    : false,
+                'public_site_gate' => false,
             ]);
             $fresh->save();
 
@@ -69,6 +74,78 @@ trait SiteSectionConversionWorkflows
 
             return $converted;
         });
+    }
+
+    /** Home keeps its ordinary content records. Persist only the inactive
+     * type's presentation choices and owned component publication state. */
+    private function switchHomeContentType(SiteSection $home, SiteSectionType $source, SiteSectionType $target): void
+    {
+        $presets = $home->getAttribute('home_content_presets') ?? [];
+        $template = $home->preferredTemplate($target);
+        $categoryId = null;
+
+        if ($source === SiteSectionType::Gallery) {
+            $presets[$source->value] = [
+                'template' => $home->getAttribute('template'),
+                'artwork_category_id' => $home->getAttribute('artwork_category_id'),
+            ];
+        } elseif ($source === SiteSectionType::Journal) {
+            $presets[$source->value] = ['template' => $home->getAttribute('template')];
+        } elseif ($source === SiteSectionType::CustomPage) {
+            $children = $this->homeOwnedComponentPages($home);
+            $published = $children->where('state', 'published')->modelKeys();
+            $presets[$source->value] = ['published_component_pages' => $published];
+            SiteSection::query()->whereKey($published)->update(['state' => 'hidden']);
+        }
+
+        if ($target === SiteSectionType::Gallery) {
+            $categoryId = $presets[$target->value]['artwork_category_id'] ?? null;
+            if ($categoryId !== null && ! ArtworkCategory::query()->whereKey($categoryId)->lockForUpdate()->first()) {
+                throw ValidationException::withMessages([
+                    'type' => 'The saved Home Gallery collection could not be found. Home was not changed.',
+                ]);
+            }
+            if ($template === GalleryTemplate::HeroArtworks->value) {
+                $this->ensureGalleryHeroSetting($home);
+            }
+        } elseif ($target === SiteSectionType::Journal) {
+            $this->ensureJournalSetting($home);
+        } elseif ($target === SiteSectionType::CustomPage) {
+            $this->ensureCustomPageSetting($home);
+            $children = $this->homeOwnedComponentPages($home);
+            $restore = array_values(array_intersect(
+                $children->where('state', 'hidden')->modelKeys(),
+                $presets[$target->value]['published_component_pages'] ?? [],
+            ));
+            // Restore owned pages before Home validates its active component tree.
+            SiteSection::query()->whereKey($restore)->update(['state' => 'published']);
+        }
+
+        unset($presets[$target->value]);
+        $home->setAttribute('home_content_presets', $presets === [] ? null : $presets);
+        $home->fill([
+            'type' => $target->value,
+            'template' => $template,
+            'artwork_category_id' => $categoryId,
+            // A type switch must not silently turn maintenance mode back on.
+            'public_site_gate' => false,
+        ])->save();
+    }
+
+    /** @return Collection<int, SiteSection> */
+    private function homeOwnedComponentPages(SiteSection $home): Collection
+    {
+        // Published embedded children have direct native routes and media
+        // access. Suspend only pages actually owned by this Home document,
+        // never independently published pages used by reference.
+        $settings = CustomPageSetting::query()->where('site_section_id', $home->getKey())->lockForUpdate()->first();
+
+        return SiteSection::query()
+            ->where('parent_id', $home->getKey())
+            ->whereKey($settings?->componentPageIds() ?? [])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     public function updateGalleryTemplate(SiteSection $section, string $template): SiteSection
@@ -169,7 +246,7 @@ trait SiteSectionConversionWorkflows
         if ($source === SiteSectionType::CustomPage) {
             /** @var CustomPageSetting|null $settings */
             $settings = CustomPageSetting::query()->where('site_section_id', $section->getKey())->lockForUpdate()->first();
-            if (! $section->isHome() && $settings instanceof CustomPageSetting && $settings->getAttribute('blocks') !== []) {
+            if ($settings instanceof CustomPageSetting && $settings->getAttribute('blocks') !== []) {
                 throw ValidationException::withMessages([
                     'type' => 'This Custom Page contains components. Remove or move that content before changing its page type.',
                 ]);
@@ -209,8 +286,8 @@ trait SiteSectionConversionWorkflows
         if ($source === SiteSectionType::Gallery) {
             // Gallery configuration is artist data even when no Artwork is
             // attached. Never discard a normal Gallery record as a side effect
-            // of changing a page type. Home alone may reset its old content.
-            if (! $section->isHome() && $section->getAttribute('artwork_category_id') !== null) {
+            // of changing a page type.
+            if ($section->getAttribute('artwork_category_id') !== null) {
                 throw ValidationException::withMessages([
                     'type' => 'This Gallery owns a collection. Remove it explicitly in Gallery management before changing the page type.',
                 ]);
@@ -218,7 +295,7 @@ trait SiteSectionConversionWorkflows
             /** @var GalleryHeroSetting|null $heroSetting */
             $heroSetting = GalleryHeroSetting::query()
                 ->where('site_section_id', $section->getKey())->lockForUpdate()->first();
-            if (! $section->isHome() && $heroSetting instanceof GalleryHeroSetting
+            if ($heroSetting instanceof GalleryHeroSetting
                 && $heroSetting->configuration() !== []) {
                 throw ValidationException::withMessages([
                     'type' => 'This Hero Artworks page contains saved settings. Clear them before changing the page type.',
@@ -242,7 +319,7 @@ trait SiteSectionConversionWorkflows
             $slugMatches = trim((string) $gallery->getAttribute('slug')) === trim((string) $section->getAttribute('slug'));
             if (
                 $gallery->artworks()->exists()
-                || (! $section->isHome() && (! $nameMatches || ! $slugMatches))
+                || ! $nameMatches || ! $slugMatches
             ) {
                 throw ValidationException::withMessages([
                     'type' => 'This Gallery contains artwork or Gallery-specific content. Clear it before changing its page type.',
@@ -262,7 +339,7 @@ trait SiteSectionConversionWorkflows
             return [null, null, null];
         }
 
-        $slug = $section->isHome() ? null : $this->conversionSlug($section, $target === SiteSectionType::Gallery);
+        $slug = $this->conversionSlug($section, $target === SiteSectionType::Gallery);
 
         if ($target === SiteSectionType::CustomPage) {
             $this->ensureCustomPageSetting($section);
@@ -274,12 +351,6 @@ trait SiteSectionConversionWorkflows
             $this->ensureJournalSetting($section);
 
             return [$slug, JournalTemplate::Blog->value, null];
-        }
-
-        if ($section->isHome()) {
-            // The protected start page is a Hero presentation, not an
-            // empty Artwork collection. Keep it independent of Galleries.
-            return [null, GalleryTemplate::HeroArtworks->value, null];
         }
 
         $gallerySlug = $slug;

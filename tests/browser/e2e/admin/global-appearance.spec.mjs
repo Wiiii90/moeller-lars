@@ -5,7 +5,7 @@ test.setTimeout(90_000);
 
 test('Global keeps the same Preview frame through autosaves, tab switches and shared device controls', async ({ page }) => {
   await signIn(page);
-  // The canonical Narrow workspace (<=64rem), not viewport width,
+  // The canonical narrow workspace (<=38rem), not viewport width,
   // intentionally hides the parallel Preview. Exercise the wide stage.
   await page.setViewportSize({ width: 2200, height: 1000 });
   const dashboardReference = await page.locator('.admin-dashboard .admin-metric:visible').first().boundingBox();
@@ -26,7 +26,7 @@ test('Global keeps the same Preview frame through autosaves, tab switches and sh
   await expect.poll(() => stage.evaluate(node => {
     const workspace = node.closest('.admin-workspace');
     return workspace.clientWidth / parseFloat(getComputedStyle(document.documentElement).fontSize);
-  }), { message: 'Global fixture must exceed the 64rem workspace preview breakpoint' }).toBeGreaterThan(64);
+  }), { message: 'Global fixture must exceed the 38rem workspace preview breakpoint' }).toBeGreaterThan(38);
   await expect(frame).toBeVisible();
   await frame.evaluate(node => { window.generalFrameIdentity = node; });
   const retained = () => frame.evaluate(node => node === window.generalFrameIdentity && node.isConnected && node.clientWidth > 0);
@@ -277,24 +277,24 @@ test('Global keeps Formats and Legal page controls in Settings', async ({ page }
   await expect.poll(() => table.evaluate(element => element.scrollWidth - element.parentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('Constants retains its type filter when the toolbar collapses and expands', async ({ page }) => {
+test('Constants retains its type filter in the same popover across viewport changes', async ({ page }) => {
   await page.setViewportSize({ width: 1700, height: 950 });
   await signIn(page);
   await page.goto('/admin/global');
-  const controls = page.getByLabel('Constants controls');
+  const controls = page.getByLabel('Global controls');
   const type = controls.getByLabel('Constant type', { exact: true });
   const trigger = controls.getByRole('button', { name: 'Filters', exact: true });
   const table = page.getByRole('table', { name: 'Constants' });
-  await expect(type).toBeVisible();
-  await expect(trigger).toBeHidden();
+  await expect(type).toBeHidden();
+  await expect(trigger).toBeVisible();
+  await trigger.click();
   await type.selectOption('legal');
   await expect(table.locator('tr[data-constant-id]')).toHaveCount(4);
 
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(trigger).toBeVisible();
-  await expect(trigger.locator('.admin-action__label')).toBeHidden();
-  await expect(type).toBeHidden();
-  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(type).toBeVisible();
   await expect(type).toHaveValue('legal');
   await type.selectOption('contact');
   await expect(table.locator('tr[data-constant-id]')).toHaveCount(3);
@@ -302,9 +302,11 @@ test('Constants retains its type filter when the toolbar collapses and expands',
   await expect.poll(() => table.evaluate(element => element.scrollWidth - element.parentElement.clientWidth)).toBeLessThanOrEqual(1);
 
   await page.setViewportSize({ width: 1700, height: 950 });
-  await expect(trigger).toBeHidden();
+  await expect(trigger).toBeVisible();
   await expect(type).toBeVisible();
   await expect(type).toHaveValue('contact');
+  await page.keyboard.press('Escape');
+  await expect(type).toBeHidden();
 });
 
 test('Scrollbar uses the shared inline hex controls and a paired opacity field', async ({ page }) => {

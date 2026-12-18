@@ -11,8 +11,6 @@
     <x-admin.controls
         class="admin-dashboard__feed-controls admin-data-controls--dashboard-responsive"
         aria-label="Dashboard feed filters"
-        metric-grid
-        :filter-count="1"
     >
         <x-slot:search>
             <label class="admin-data-field">
@@ -24,11 +22,11 @@
         <x-slot:filters>
             <label class="admin-data-field">
                 <span>{{ __('Type') }}</span>
-                <select wire:model.live="feedType">
+                <x-admin.inline-select wire:model.live="feedType">
                     @foreach ($feedTypes as $value => $label)
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
-                </select>
+                </x-admin.inline-select>
             </label>
         </x-slot:filters>
 

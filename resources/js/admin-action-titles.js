@@ -114,28 +114,27 @@ function refreshSelectTitle(event) {
     }
 }
 
-// Compact panels truncate only the text track. Help's own trigger and
+// Compact fields truncate only the text track. Help's own trigger and
 // tooltip remain independent; title text must not contain Help descriptions.
-const panelTextSelector = '.admin-option-panel__heading, .admin-option-panel .fi-fo-field-label-content, .admin-option-panel .fi-fo-checkbox-list-option-label';
+const compactTextSelector = '[data-admin-inline-text], .admin-option-panel__heading, .admin-option-panel .fi-fo-field-label-content, .admin-option-panel .fi-fo-checkbox-list-option-label, .admin-visual-stage__field-scroll .fi-fo-field-label-content';
 
-function refreshPanelTitle(event) {
+function refreshCompactTextTitle(event) {
     if (!(event.target instanceof Element) || event.target.closest('.admin-help')) return;
-    const label = event.target.closest(panelTextSelector)
-        ?? event.target.closest('.admin-option-panel .fi-fo-field-label, .admin-option-panel .fi-fo-checkbox-list-option')?.querySelector(panelTextSelector);
+    const label = event.target.closest(compactTextSelector)
+        ?? event.target.closest('th, .admin-partial-date__trigger, .fi-fo-field-label, .admin-option-panel .fi-fo-checkbox-list-option')?.querySelector(compactTextSelector);
     if (!label) return;
 
     const help = label.querySelector('[data-admin-full-label]');
     if (help) {
-        for (const part of help.querySelectorAll('.admin-form-label-with-help__prefix, .admin-form-label-with-help__text')) {
-            setControlTitle(part, part.scrollWidth > part.clientWidth + 1 ? help.dataset.adminFullLabel : '');
-        }
+        const text = help.querySelector('.admin-form-label-with-help__text');
+        if (text) setControlTitle(text, text.scrollWidth > text.clientWidth ? help.dataset.adminFullLabel : '');
         return;
     }
 
-    setControlTitle(label, label.scrollWidth > label.clientWidth + 1 ? label.textContent : '');
+    setControlTitle(label, label.scrollWidth > label.clientWidth ? label.textContent : '');
 }
 
 for (const event of ['pointerover', 'focusin', 'change']) {
     document.addEventListener(event, refreshSelectTitle, true);
-    document.addEventListener(event, refreshPanelTitle, true);
+    document.addEventListener(event, refreshCompactTextTitle, true);
 }

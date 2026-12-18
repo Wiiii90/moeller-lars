@@ -93,7 +93,7 @@
                                                 </div>
                                             @endif
                                             <x-contact
-                                                :locale="$locale" :show-heading="false" :footer-composer="true" submission-source="footer"
+                                                :locale="$locale" :show-heading="false" submission-source="footer"
                                                 field-prefix="footer-contact" :submittable="! $preview" />
                                         </div>
                                     </div>

@@ -84,19 +84,20 @@
             </article>
 
             <article class="admin-dashboard__overview-column admin-dashboard__overview-column--activity">
-                <header class="admin-dashboard__overview-head">
-                    <span class="admin-section__kicker">{{ __('Activity') }}</span>
-                    <a class="admin-action" href="{{ $activity['url'] }}" wire:navigate>{{ __('Open') }}</a>
-                </header>
-
                 <x-admin.activity-clock-visual
-                    class="admin-dashboard__activity-visual"
                     :activity="$activity['clock_activity']"
                     :peak-count="$activity['clock_peak_count']"
                     :peak-hour="$activity['clock_peak_hour']"
                     :caption-label="\App\Domain\Content\RegionalFormats::adminDate(now())"
                     aria-context="activity distribution for the last 30 days"
-                />
+                >
+                    <x-slot:header>
+                        <header class="admin-dashboard__overview-head">
+                            <span class="admin-section__kicker">{{ __('Activity') }}</span>
+                            <a class="admin-action" href="{{ $activity['url'] }}" wire:navigate>{{ __('Open') }}</a>
+                        </header>
+                    </x-slot:header>
+                </x-admin.activity-clock-visual>
             </article>
 
             <article class="admin-dashboard__overview-column admin-dashboard__overview-column--analytics">

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('dev', 'hotfix/v0.4.2')]
+    [ValidateSet('dev', 'hotfix/v0.4.3')]
     [string] $PreviewBranch = 'dev'
 )
 

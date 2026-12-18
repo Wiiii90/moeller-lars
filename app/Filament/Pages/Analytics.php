@@ -271,9 +271,9 @@ final class Analytics extends Page
             ],
             default => [
                 'columns' => [
-                    ['index' => 0, 'span' => 4, 'numeric' => false],
-                    ['index' => 3, 'span' => 2, 'numeric' => true],
-                    ['index' => 4, 'span' => 2, 'numeric' => true],
+                    ['index' => 0, 'span' => 2, 'numeric' => false],
+                    ['index' => 3, 'span' => 3, 'numeric' => true],
+                    ['index' => 4, 'span' => 3, 'numeric' => true],
                     ['index' => 1, 'span' => 2, 'numeric' => true],
                     ['index' => 2, 'span' => 2, 'numeric' => true],
                 ],
@@ -912,7 +912,7 @@ final class Analytics extends Page
                     'label' => $label,
                     'value' => '—',
                     'comparison' => $key === 'nb_uniq_visitors'
-                        ? 'Not processed for this rolling range'
+                        ? 'Range not processed'
                         : 'Metric unavailable',
                     'delta' => null,
                 ];
@@ -926,8 +926,8 @@ final class Analytics extends Page
                 'label' => $label,
                 'value' => $this->formatMetric($key, $value),
                 'comparison' => $delta === null
-                    ? 'No comparable previous period'
-                    : sprintf('%+.1f%% vs previous period', (float) $delta),
+                    ? 'No prior comparison'
+                    : sprintf('%+.1f%% vs prior period', (float) $delta),
                 'delta' => $delta,
             ];
         }

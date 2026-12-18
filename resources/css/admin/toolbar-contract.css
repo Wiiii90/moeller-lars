@@ -1,0 +1,204 @@
+/* Shared task toolbar: elastic Search, one optional Filters button,
+ * intrinsic actions, terminal Selection. Filter count never affects layout. */
+.admin-data-controls--dashboard-responsive {
+    display: grid !important;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-rows: auto;
+    column-gap: .65rem;
+    align-items: end;
+}
+
+.admin-data-controls--dashboard-responsive:has(> .admin-filter-overflow) {
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+}
+
+.admin-data-controls--dashboard-responsive.admin-data-controls--has-search > :first-child {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility {
+    display: grid !important;
+    width: max-content;
+    min-width: 0;
+    grid-column: -2 / -1 !important;
+    grid-row: 1 !important;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    column-gap: .15rem;
+    align-items: end;
+    justify-self: end;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility > * {
+    width: max-content !important;
+    min-width: 0 !important;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child {
+    margin-right: .35rem;
+}
+
+.admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child :is(.admin-data-control-label, .admin-control-group__label),
+.admin-data-controls--dashboard-responsive .admin-selection > :is(.admin-data-control-label, .admin-control-group__label) {
+    display: none !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions {
+    display: grid !important;
+    width: max-content;
+    min-width: 0;
+    grid-auto-flow: column;
+    grid-auto-columns: var(--admin-toolbar-action-track, var(--admin-toolbar-icon-width, var(--admin-control-height)));
+    gap: 0 !important;
+    align-items: center;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
+    box-sizing: border-box;
+    width: var(--admin-toolbar-action-width, var(--admin-toolbar-icon-width, var(--admin-control-height))) !important;
+    min-width: 0;
+    padding-inline: var(--admin-toolbar-action-padding, 0) !important;
+    justify-content: var(--admin-toolbar-action-align, center) !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection {
+    display: grid !important;
+    width: max-content !important;
+    min-width: 0 !important;
+    grid-template-columns: max-content var(--admin-table-selection-width);
+    column-gap: 0;
+    align-items: end;
+    padding-right: 0 !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection__anchor {
+    width: auto;
+    min-width: 0;
+    grid-column: 1;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection__trigger {
+    display: inline-flex !important;
+    width: var(--admin-toolbar-action-width, var(--admin-toolbar-icon-width, var(--admin-control-height))) !important;
+    min-width: 0 !important;
+    grid-template-columns: none !important;
+    padding-inline: var(--admin-toolbar-action-padding, 0) !important;
+    justify-content: var(--admin-toolbar-action-align, center) !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions .admin-action__label,
+.admin-data-controls--dashboard-responsive .admin-selection__trigger-text {
+    display: var(--admin-toolbar-action-label-display, none) !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection > .admin-selection__count {
+    box-sizing: border-box;
+    width: 1.35rem;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    margin-left: 0;
+    grid-column: 2;
+    align-self: center;
+    justify-self: center;
+}
+
+/* Contact sheets have no trailing table checkbox rail. */
+.admin-data-controls--dashboard-responsive .admin-selection--free-count {
+    grid-template-columns: max-content max-content;
+    column-gap: .15rem;
+}
+
+.admin-data-controls--dashboard-responsive .admin-selection--free-count > .admin-selection__count {
+    justify-self: start;
+}
+
+/* Available desktop workspace and the shell both gate the labeled rail.
+ * When Sidebar gives way to Burger the recovered width must not relabel it. */
+@media (width >= 64rem) {
+    @container admin-workspace (width > 54rem) {
+        .admin-data-controls--dashboard-responsive,
+        .admin-storage__capacity-actions,
+        .activity-publication__actions {
+            --admin-toolbar-action-width: auto;
+            --admin-toolbar-action-track: max-content;
+            --admin-toolbar-action-padding: .35rem;
+            --admin-toolbar-action-align: flex-start;
+            --admin-toolbar-action-label-display: inline;
+        }
+    }
+}
+
+@container admin-workspace (max-width: 54rem) {
+    .admin-data-controls--dashboard-responsive { column-gap: .35rem; }
+}
+
+@container admin-workspace (max-width: 38rem) {
+    .admin-data-controls--dashboard-responsive { column-gap: .2rem; }
+
+    .admin-data-controls--dashboard-responsive > .admin-data-controls__utility--has-reset > :first-child {
+        margin-right: .15rem;
+    }
+}
+
+@container admin-workspace (max-width: 24rem) {
+    .admin-data-controls--dashboard-responsive { --admin-toolbar-icon-width: 2rem; }
+}
+
+/* The same fields, actions and positioning owner are used at every width. */
+.admin-filter-overflow {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.admin-filter-overflow__trigger {
+    box-sizing: border-box;
+    width: var(--admin-toolbar-icon-width, var(--admin-control-height));
+    min-height: var(--admin-control-height);
+    padding-inline: 0;
+    justify-content: center;
+}
+
+.admin-data-controls__filters {
+    display: none;
+    position: fixed;
+    z-index: 120;
+    box-sizing: border-box;
+    width: min(320px, calc(100vw - 1rem));
+    max-width: calc(100vw - 1rem);
+    padding: .8rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+    gap: .7rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--admin-line-strong);
+    border-radius: .2rem;
+    background: var(--admin-control-popover-surface);
+    color: var(--admin-text);
+    box-shadow: 0 .7rem 2rem rgba(0, 0, 0, .12);
+}
+
+.admin-filter-overflow[data-open="true"] > .admin-data-controls__filters {
+    display: grid;
+}
+
+.admin-filter-overflow__reset {
+    padding-top: .15rem;
+}
+
+.admin-filter-overflow__reset :is(.admin-data-control-label, .admin-control-group__label) {
+    display: none;
+}
+
+.admin-filter-overflow__reset .admin-action {
+    width: max-content;
+}

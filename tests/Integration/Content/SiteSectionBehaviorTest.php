@@ -1,11 +1,15 @@
 <?php
 
+use App\Domain\Content\CustomPageEditorialService;
+use App\Domain\Content\GalleryTemplate;
 use App\Domain\Content\JournalTemplate;
 use App\Domain\Content\PublicNavigationService;
 use App\Domain\Content\SiteSectionEditorialService;
 use App\Domain\Content\SiteSectionType;
 use App\Domain\Publication\PublicationService;
+use App\Models\Artwork;
 use App\Models\AuditEvent;
+use App\Models\BlogPost;
 use App\Models\SiteSection;
 use App\Models\User;
 use App\Routing\SiteNodeRoute;
@@ -184,6 +188,72 @@ it('keeps the protected root page identity independent of its reusable content t
     expect($home->isHome())->toBeTrue()
         ->and($home->galleryTemplate()->value)->toBe('hero_artworks')
         ->and($home->public_site_gate)->toBeFalse()
-        ->and($home->customPageSetting()->exists())->toBeFalse()
+        ->and($home->customPageSetting()->exists())->toBeTrue()
+        ->and(app(SiteNodeRoute::class)->path($home))->toBe('/');
+});
+
+it('switches Home between native content types without replacing their saved records', function (): void {
+    $actor = User::factory()->admin()->create();
+    $this->actingAs($actor, 'web');
+    $service = app(SiteSectionEditorialService::class);
+    $home = SiteSection::query()->where('is_home', true)->firstOrFail();
+    $homeId = $home->getKey();
+
+    $home = $service->convertType($home, SiteSectionType::Gallery->value);
+    $home = $service->updateGalleryTemplate($home, GalleryTemplate::Standard->value);
+    $category = $home->artworkCategory()->firstOrFail();
+    $artwork = Artwork::query()->create([
+        'artwork_category_id' => $category->getKey(),
+        'slug' => 'saved-home-artwork',
+        'title' => 'Saved Home artwork',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+
+    $home = $service->convertType($home, SiteSectionType::CustomPage->value);
+    expect($home->artwork_category_id)->toBeNull()
+        ->and($home->preferredTemplate(SiteSectionType::Gallery))->toBe(GalleryTemplate::Standard->value);
+    $custom = $home->customPageSetting()->firstOrFail();
+    $editor = app(CustomPageEditorialService::class);
+    $editor->addBlock($custom, ['type' => 'text', 'published' => false, 'body' => 'Saved Home draft']);
+    $editor->addBlock($custom, ['type' => 'exhibitions', 'published' => true, 'name' => 'Saved Home exhibition list']);
+    $editor->addBlock($custom, ['type' => 'gallery', 'published' => false, 'name' => 'Saved hidden Home gallery']);
+    $blocks = $custom->fresh()->components();
+    [$visibleId, $hiddenId] = $custom->fresh()->componentPageIds();
+    $visibleChild = SiteSection::query()->findOrFail($visibleId);
+    expect($visibleChild->state)->toBe('published');
+
+    $home = $service->convertType($home, SiteSectionType::Gallery->value);
+    expect($home->getKey())->toBe($homeId)
+        ->and($home->galleryTemplate())->toBe(GalleryTemplate::Standard)
+        ->and($home->artwork_category_id)->toBe($category->getKey())
+        ->and($artwork->fresh()->artwork_category_id)->toBe($category->getKey())
+        ->and($visibleChild->fresh()->state)->toBe('hidden')
+        ->and($custom->fresh()->components())->toBe($blocks);
+
+    $home = $service->convertType($home, SiteSectionType::Journal->value);
+    $journal = $home->journalSetting()->firstOrFail();
+    $post = BlogPost::query()->create([
+        'site_section_id' => $homeId,
+        'title' => 'Saved Blog entry',
+        'slug' => 'saved-home-blog-entry',
+        'body' => 'Saved text',
+        'state' => 'draft',
+        'position' => 0,
+    ]);
+    $home = $service->updateJournalTemplate($home, JournalTemplate::Exhibitions->value);
+    $home = $service->convertType($home, SiteSectionType::CustomPage->value);
+
+    expect($home->customPageSetting()->firstOrFail()->getKey())->toBe($custom->getKey())
+        ->and($custom->fresh()->components())->toBe($blocks)
+        ->and($visibleChild->fresh()->state)->toBe('published')
+        ->and(SiteSection::query()->findOrFail($hiddenId)->state)->toBe('hidden');
+
+    $home = $service->convertType($home, SiteSectionType::Journal->value);
+    expect($home->journalTemplate())->toBe(JournalTemplate::Exhibitions)
+        ->and($home->journalSetting()->firstOrFail()->getKey())->toBe($journal->getKey())
+        ->and($post->fresh()->body)->toBe('Saved text')
+        ->and($visibleChild->fresh()->state)->toBe('hidden')
+        ->and($home->getKey())->toBe($homeId)
         ->and(app(SiteNodeRoute::class)->path($home))->toBe('/');
 });
