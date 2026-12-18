@@ -72,7 +72,6 @@ html.fi {
     /* Opaque hover colors keep the ring independent of what scrolls behind it. */
     --admin-circle-hover-edge: color-mix(in srgb, var(--admin-text) 36%, var(--color-white, #fff));
     --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 20%, var(--color-white, #fff));
-    --admin-circle-hover-wash: rgb(255 255 255 / .06);
 }
 
 html.fi.dark {
@@ -80,11 +79,6 @@ html.fi.dark {
     --admin-circle-ink: var(--admin-text);
     --admin-circle-hover-edge: color-mix(in srgb, var(--admin-accent-strong) 46%, var(--gray-900, #151515));
     --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 18%, var(--gray-900, #151515));
-    --admin-circle-hover-wash: color-mix(in srgb, var(--admin-text) 8%, transparent);
-}
-
-html.fi .fi-topbar .fi-user-menu-trigger {
-    position: relative;
 }
 
 html.fi :is(
@@ -102,24 +96,10 @@ html.fi :is(
         0 0 0 2px var(--admin-user-badge-aura);
     transition: box-shadow .18s ease;
 
-    &::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: inherit;
-        pointer-events: none;
-        background-color: transparent;
-        transition: background-color .18s ease;
-    }
-
     &:is(:hover, :focus-visible) {
         box-shadow:
             0 0 0 1px var(--admin-circle-hover-edge),
             0 0 0 2px var(--admin-circle-hover-aura);
-
-        &::after {
-            background-color: var(--admin-circle-hover-wash);
-        }
     }
 
     &:focus-visible {
@@ -128,9 +108,7 @@ html.fi :is(
     }
 
     @media (prefers-reduced-motion: reduce) {
-        &, &::after {
-            transition: none;
-        }
+        transition: none;
     }
 }
 
