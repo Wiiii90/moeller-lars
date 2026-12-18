@@ -76,10 +76,6 @@
 
 .gallery-hero-rail {
     container: hero-stage-rail / inline-size;
-    --hero-candidate-thumbnail: 3.7rem;
-    --hero-candidate-action-size: 1.85rem;
-    --hero-candidate-action-gap: .12rem;
-    --hero-candidate-actions: calc(2 * var(--hero-candidate-action-size) + var(--hero-candidate-action-gap));
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -169,10 +165,6 @@
     .gallery-hero-stage-candidates {
         grid-template-columns: minmax(0, 1fr) 2.5rem;
     }
-
-    .gallery-hero-candidate {
-        --hero-candidate-thumbnail: 2.75rem;
-    }
 }
 
 .gallery-hero-rail__rows {
@@ -190,13 +182,6 @@
     height: 0;
 }
 
-/* The scrolling candidates own separators between entries, not a bottom
- * border that competes with the scroll-edge fade. */
-.gallery-hero-rail__rows > .gallery-hero-candidate:last-child,
-.gallery-hero-rail__exclusions > .gallery-hero-candidate:last-child {
-    border-bottom: 0;
-}
-
 .gallery-hero-rail__empty {
     display: grid;
     min-height: 0;
@@ -204,107 +189,29 @@
     place-items: center;
 }
 
-.gallery-hero-candidate {
-    display: grid;
-    grid-template-columns: max-content var(--hero-candidate-thumbnail) minmax(0, 1fr) var(--hero-candidate-actions);
-    gap: .3rem;
-    min-width: 0;
-    padding: .42rem .4rem;
-    align-items: center;
-    border-bottom: 1px solid var(--admin-line);
+/* Stage spacings and optional chance data are local. The table owns
+ * the rank, thumbnail, identity, separators and action geometry. */
+.gallery-hero-rail__rows {
+    --admin-row-actions-trailing-inset: var(--admin-table-edge-inset);
 }
 
-.gallery-hero-rail[data-hero-strategy="random"] .gallery-hero-candidate {
-    grid-template-columns: max-content var(--hero-candidate-thumbnail) minmax(0, 1fr) 4rem var(--hero-candidate-actions);
+.gallery-hero-rail__chance-column {
+    width: 4rem;
 }
 
-.gallery-hero-candidate__position {
-    min-width: 0;
-}
-
-.gallery-hero-candidate__position .admin-position {
-    min-width: 1.6rem;
-    min-height: 1.6rem;
-    padding-inline: .2rem;
-}
-
-.gallery-hero-candidate.is-current {
+.gallery-hero-rail__rows tr.is-current {
     background: var(--admin-subtle);
 }
 
-.gallery-hero-candidate.is-unavailable {
+.gallery-hero-rail__rows tr.is-unavailable {
     opacity: .58;
-}
-
-.gallery-hero-candidate__visual {
-    display: grid;
-    width: 100%;
-    min-width: 0;
-    height: 3rem;
-    padding: 0;
-    place-items: center;
-    overflow: hidden;
-    border: 0;
-    background: var(--admin-subtle);
-    color: inherit;
-}
-
-button.gallery-hero-candidate__visual {
-    cursor: pointer;
-}
-
-button.gallery-hero-candidate__visual:focus-visible {
-    outline: 2px solid var(--admin-accent);
-    outline-offset: -2px;
-}
-
-.gallery-hero-candidate__visual img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-}
-
-.gallery-hero-candidate__visual span {
-    color: var(--admin-faint);
-    font-size: .62rem;
-}
-
-.gallery-hero-candidate__meta {
-    display: grid;
-    min-width: 0;
-    gap: .08rem;
-}
-
-.gallery-hero-candidate__meta strong,
-.gallery-hero-candidate__meta span,
-.gallery-hero-candidate__meta small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.gallery-hero-candidate__meta strong {
-    color: var(--admin-text);
-    font-size: .71rem;
-    font-weight: 600;
-}
-
-.gallery-hero-candidate__meta span,
-.gallery-hero-candidate__meta small {
-    color: var(--admin-muted);
-    font-size: .62rem;
 }
 
 .gallery-hero-weight {
     display: flex;
-    grid-column: 4;
-    min-width: 0;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     gap: .12rem;
-    color: var(--admin-muted);
 }
 
 .gallery-hero-weight__next {
@@ -317,25 +224,6 @@ button.gallery-hero-candidate__visual:focus-visible {
 .gallery-hero-weight__inactive {
     display: block;
     text-align: center;
-}
-
-.gallery-hero-candidate__actions {
-    /* One stable axis for Disable/Enable and one for Remove. Single-action
-     * automatic candidates must never slide into the Remove slot. */
-    display: grid;
-    grid-column: -2 / -1;
-    grid-template-columns: repeat(2, var(--hero-candidate-action-size));
-    justify-content: end;
-    align-items: center;
-    gap: var(--hero-candidate-action-gap);
-    min-width: 0;
-}
-
-.gallery-hero-rail__exclusions-title {
-    padding: .6rem .5rem .3rem;
-    color: var(--admin-muted);
-    font-size: .62rem;
-    font-weight: 700;
 }
 
 .gallery-hero-surface__issue {

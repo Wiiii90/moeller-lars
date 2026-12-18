@@ -94,7 +94,7 @@
     width: 5rem;
 }
 
-.media-workspace__thumb a {
+.media-workspace__thumb :is(a, .admin-table__static-thumbnail) {
     display: grid;
     width: 3.6rem;
     height: 3rem;

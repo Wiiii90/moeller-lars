@@ -44,7 +44,7 @@
                     sampledAt: @js($simulationAt->toIso8601String()),
                 })"
             >
-                <div class="gallery-hero-rail admin-visual-stage__pane admin-visual-stage__editor-pane" data-hero-strategy="{{ $heroDisplayStrategy }}" aria-label="Hero group">
+                <div class="gallery-hero-rail admin-visual-stage__pane admin-visual-stage__editor-pane" aria-label="Hero group">
                     <header class="gallery-hero-rail__summary">
                         <div class="gallery-hero-rail__heading-row">
                             <h2 class="admin-section__kicker admin-visual-stage__heading gallery-hero-rail__title">{{ __('Hero Artwork') }}</h2>
@@ -105,99 +105,130 @@
                     </header>
 
                     @if ($heroRailRows !== [] || $excludedHeroRows !== [])
-                        <div class="gallery-hero-rail__rows admin-visual-stage__field-scroll">
-                            @foreach ($heroRailRows as $index => $row)
-                                @php $isManual = $row['is_manual'] ?? false; @endphp
-                                <article
-                                    class="gallery-hero-candidate {{ !($row['eligible'] ?? true) ? 'is-unavailable' : '' }}"
-                                    x-bind:class="{ 'is-current': activeId === $el.dataset.candidateKey }"
-                                    data-candidate-key="{{ $row['id'] }}"
-                                    wire:key="gallery-hero-row-{{ $row['id'] }}"
-
-                                >
-                                    <span class="gallery-hero-candidate__position"><span class="admin-position">{{ $index + 1 }}</span></span>
-
-                                    <button type="button" class="gallery-hero-candidate__visual"
-                                        x-on:click="selectCandidate(@js($row['id']))"
-                                        x-bind:aria-pressed="(activeId === @js($row['id'])).toString()"
-                                        aria-label="Show {{ $row['title'] }} in live preview">
-                                        @if ($row['thumbnail_url'])
-                                            <img src="{{ $row['thumbnail_url'] }}" alt="" loading="lazy" decoding="async" draggable="false">
-                                        @else
-                                            <span>—</span>
-                                        @endif
-                                    </button>
-
-                                    <div class="gallery-hero-candidate__meta">
-                                        <strong title="{{ $row['title'] }}">{{ $row['title'] }}</strong>
-                                        <span title="{{ implode(', ', array_filter([$row['gallery'], $row['date']])) }}">{{ implode(', ', array_filter([$row['gallery'], $row['date']])) ?: '—' }}</span>
-                                        {{-- The two-line candidate contract keeps status in the action state and accessible title. --}}
-                                    </div>
-
+                        <x-admin.table class="gallery-hero-rail__rows admin-visual-stage__field-scroll admin-table--data admin-table--ranked admin-table--artwork-rows media-workspace__table-wrap">
+                            <table class="admin-table--six-grid media-workspace__table" aria-label="{{ __('Hero candidates') }}">
+                                <colgroup>
+                                    <col class="admin-table__col-position">
+                                    <col class="admin-table__col-media-preview">
+                                    <col>
                                     @if ($heroDisplayStrategy === 'random')
-                                        <div class="gallery-hero-weight">
-                                            @if ($row['eligible'] ?? false)
-                                                <x-admin.inline-percentage
-                                                    :value="$row['percentage']"
-                                                    :label="'Base random chance for '.$row['title']"
-                                                    wire:change="setHeroPercentage('{{ $row['id'] }}', $event.target.value)"
-                                                />
-                                                <span class="gallery-hero-weight__next"
-                                                    x-text="'Next ' + nextChance($el.closest('[data-candidate-key]').dataset.candidateKey)">
-                                                    {{ __('Next') }} {{ $row['next_percentage'] }}%
-                                                </span>
-                                            @else
-                                                <span class="gallery-hero-weight__inactive">—</span>
-                                            @endif
-                                        </div>
+                                        <col class="gallery-hero-rail__chance-column">
                                     @endif
-
-                                    <div class="gallery-hero-candidate__actions">
-                                        @if ($isManual)
-
-                                            <x-admin.row-action
-                                                :action="\App\Filament\Support\AdminRowAction::Unpublish" label="Disable" :icon-only="true"
-                                                wire:click="toggleDummyMember({{ $row['dummy_gallery_id'] }}, '{{ $row['id'] }}')" />
-                                            <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Delete" label="Remove" :icon-only="true"
-                                                wire:click="removeDummyMember({{ $row['dummy_gallery_id'] }}, '{{ $row['id'] }}')" />
-                                        @elseif ($row['is_automatic'] ?? false)
-
-                                            <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Unpublish" label="Disable" :icon-only="true"
-                                                wire:click="setAutomaticHeroCandidateEnabled({{ (int) substr($row['id'], 8) }}, false)" />
+                                    <col class="admin-table__col-actions-compact-pair">
+                                </colgroup>
+                                <thead class="sr-only">
+                                    <tr>
+                                        <th scope="col">{{ __('Position') }}</th>
+                                        <th scope="col">{{ __('Media') }}</th>
+                                        <th scope="col">{{ __('Artwork') }}</th>
+                                        @if ($heroDisplayStrategy === 'random')
+                                            <th scope="col">{{ __('Chance') }}</th>
                                         @endif
-                                    </div>
-                                </article>
-                            @endforeach
+                                        <th scope="col">{{ __('Actions') }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($heroRailRows as $index => $row)
+                                        @php $isManual = $row['is_manual'] ?? false; @endphp
+                                        <tr
+                                            @class(['is-unavailable' => ! ($row['eligible'] ?? true)])
+                                            x-bind:class="{ 'is-current': activeId === $el.dataset.candidateKey }"
+                                            data-candidate-key="{{ $row['id'] }}"
+                                            wire:key="gallery-hero-row-{{ $row['id'] }}"
+                                        >
+                                            <td class="admin-table__position"><span class="admin-position">{{ $index + 1 }}</span></td>
 
-                            @if ($excludedHeroRows !== [])
-                                <div class="gallery-hero-rail__exclusions">
-                                    <div class="gallery-hero-rail__exclusions-title">{{ __('Excluded automatic candidates') }}</div>
-                                    @foreach ($excludedHeroRows as $excluded)
-                                        <article class="gallery-hero-candidate is-unavailable" wire:key="gallery-hero-excluded-{{ $excluded['id'] }}">
-                                            <span class="gallery-hero-candidate__position"><span class="admin-position">—</span></span>
-                                            <div class="gallery-hero-candidate__visual">
-                                                @if ($excluded['thumbnail_url'])
-                                                    <img src="{{ $excluded['thumbnail_url'] }}" alt="" loading="lazy" decoding="async" draggable="false">
-                                                @else
-                                                    <span>—</span>
-                                                @endif
-                                            </div>
-                                            <div class="gallery-hero-candidate__meta">
-                                                <strong title="{{ $excluded['title'] }}">{{ $excluded['title'] }}</strong>
-                                                <small>{{ __('Excluded') }}</small>
-                                            </div>
+                                            <td class="media-workspace__thumb">
+                                                <button type="button"
+                                                    x-on:click="selectCandidate(@js($row['id']))"
+                                                    x-bind:aria-pressed="(activeId === @js($row['id'])).toString()"
+                                                    aria-label="Show {{ $row['title'] }} in live preview">
+                                                    @if ($row['thumbnail_url'])
+                                                        <img src="{{ $row['thumbnail_url'] }}" alt="" loading="lazy" decoding="async" draggable="false">
+                                                    @else
+                                                        <span>—</span>
+                                                    @endif
+                                                </button>
+                                            </td>
+
+                                            <td class="admin-table__identity admin-table__identity--ellipsis-meta">
+                                                <strong title="{{ $row['title'] }}">{{ $row['title'] }}</strong>
+                                                <small title="{{ implode(', ', array_filter([$row['gallery'], $row['date']])) }}">{{ implode(', ', array_filter([$row['gallery'], $row['date']])) ?: '—' }}</small>
+                                            </td>
+
                                             @if ($heroDisplayStrategy === 'random')
-                                                <div class="gallery-hero-weight"></div>
+                                                <td>
+                                                    <div class="gallery-hero-weight">
+                                                        @if ($row['eligible'] ?? false)
+                                                            <x-admin.inline-percentage
+                                                                :value="$row['percentage']"
+                                                                :label="'Base random chance for '.$row['title']"
+                                                                wire:change="setHeroPercentage('{{ $row['id'] }}', $event.target.value)"
+                                                            />
+                                                            <span class="gallery-hero-weight__next"
+                                                                x-text="'Next ' + nextChance($el.closest('[data-candidate-key]').dataset.candidateKey)">
+                                                                {{ __('Next') }} {{ $row['next_percentage'] }}%
+                                                            </span>
+                                                        @else
+                                                            <span class="gallery-hero-weight__inactive">—</span>
+                                                        @endif
+                                                    </div>
+                                                </td>
                                             @endif
-                                            <div class="gallery-hero-candidate__actions">
-                                                <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Publish" label="Enable" :icon-only="true"
-                                                    wire:click="setAutomaticHeroCandidateEnabled({{ (int) substr($excluded['id'], 8) }}, true)" />
-                                            </div>
-                                        </article>
+
+                                            <td class="admin-table__actions">
+                                                <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--compact-pair">
+                                                    @if ($isManual)
+                                                        <x-admin.row-action
+                                                            :action="\App\Filament\Support\AdminRowAction::Unpublish" label="Disable" :icon-only="true"
+                                                            wire:click="toggleDummyMember({{ $row['dummy_gallery_id'] }}, '{{ $row['id'] }}')" />
+                                                        <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Delete" label="Remove" :icon-only="true"
+                                                            wire:click="removeDummyMember({{ $row['dummy_gallery_id'] }}, '{{ $row['id'] }}')" />
+                                                    @elseif ($row['is_automatic'] ?? false)
+                                                        <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Unpublish" label="Disable" :icon-only="true"
+                                                            wire:click="setAutomaticHeroCandidateEnabled({{ (int) substr($row['id'], 8) }}, false)" />
+                                                    @endif
+                                                </x-admin.toolbar>
+                                            </td>
+                                        </tr>
                                     @endforeach
-                                </div>
-                            @endif
-                        </div>
+                                </tbody>
+                                @if ($excludedHeroRows !== [])
+                                    <tbody>
+                                        <tr>
+                                            <th scope="rowgroup" colspan="{{ $heroDisplayStrategy === 'random' ? 5 : 4 }}">{{ __('Excluded automatic candidates') }}</th>
+                                        </tr>
+                                        @foreach ($excludedHeroRows as $excluded)
+                                            <tr class="is-unavailable" wire:key="gallery-hero-excluded-{{ $excluded['id'] }}">
+                                                <td class="admin-table__position"><span class="admin-position">—</span></td>
+                                                <td class="media-workspace__thumb">
+                                                    <div class="admin-table__static-thumbnail">
+                                                        @if ($excluded['thumbnail_url'])
+                                                            <img src="{{ $excluded['thumbnail_url'] }}" alt="" loading="lazy" decoding="async" draggable="false">
+                                                        @else
+                                                            <span>—</span>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                                <td class="admin-table__identity admin-table__identity--ellipsis-meta">
+                                                    <strong title="{{ $excluded['title'] }}">{{ $excluded['title'] }}</strong>
+                                                    <small>{{ __('Excluded') }}</small>
+                                                </td>
+                                                @if ($heroDisplayStrategy === 'random')
+                                                    <td></td>
+                                                @endif
+                                                <td class="admin-table__actions">
+                                                    <x-admin.toolbar class="admin-row-actions admin-row-actions--canonical admin-row-actions--stable admin-row-actions--compact-pair">
+                                                        <x-admin.row-action :action="\App\Filament\Support\AdminRowAction::Publish" label="Enable" :icon-only="true"
+                                                            wire:click="setAutomaticHeroCandidateEnabled({{ (int) substr($excluded['id'], 8) }}, true)" />
+                                                    </x-admin.toolbar>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                @endif
+                            </table>
+                        </x-admin.table>
                     @else
                         <div class="gallery-hero-rail__empty">{{ __('No eligible Hero candidates') }}</div>
                     @endif

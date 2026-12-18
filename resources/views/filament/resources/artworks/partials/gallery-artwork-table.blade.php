@@ -1,12 +1,12 @@
 {{-- Canonical ranked Admin table: Position, Drag, optional Media, Artwork,
      List details or Dense date/data, Actions and terminal Selection. --}}
-<x-admin.table class="admin-table--data admin-table--ranked media-workspace__table-wrap gallery-workspace__table-wrap"
+<x-admin.table class="admin-table--data admin-table--ranked admin-table--artwork-rows media-workspace__table-wrap gallery-workspace__table-wrap"
     data-admin-view-panel="table" x-bind:class="{ 'is-dense': viewMode === 'dense' }">
     <table class="admin-table--six-grid media-workspace__table gallery-workspace__table">
         <colgroup>
             <col class="admin-table__col-quarter-unit admin-table__col-position admin-table__yield--small">
             <col class="admin-table__col-quarter-unit admin-table__col-drag admin-table__yield--small">
-            <col class="admin-table__col-half-unit gallery-workspace__col-media admin-view-list-only">
+            <col class="admin-table__col-media-preview admin-view-list-only">
             <col class="gallery-workspace__col-artwork">
             <col class="gallery-workspace__col-details admin-table__yield--compact admin-view-list-only">
             <col class="gallery-workspace__col-date admin-table__yield--minimal admin-view-dense-only">

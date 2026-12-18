@@ -69,6 +69,8 @@ When content does not fit, solve geometry first: redistribute grid tracks, remov
 
 If a genuinely new semantic text size is needed across the admin, add or change the shared theme/token intentionally and apply it by role. Do not introduce an unexplained literal in one table or toolbar.
 
+The embedded Hero candidate table and Gallery List share the artwork-row insets, thumbnail column and compact media sizing. Hero keeps its rank, media, identity, optional Chance and direct Actions; it has no drag or selection column. The compact action pair holds state (Enable/Disable) first and Remove second, independently of missing actions.
+
 ## Row presentation and status-marker alignment
 
 Ordinary tables use **one canonical header row**, with identical column axes through every body row. Child rows in a single editorial hierarchy share those axes; a nested child table must not introduce a redundant independent header or floating columns. Action cells have one consistent right edge and share their slots with the table heading. If a row has fewer applicable actions, do not remove its leading action slot and shift all following icons.

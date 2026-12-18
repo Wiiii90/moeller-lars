@@ -616,12 +616,12 @@
 /* List and Dense differ by the actual preview column, even on phones.
  * Gallery and Storage share its narrow sizing; never remove it from List. */
 @container admin-table (max-width: 38rem) {
-    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .admin-table__col-media-preview) {
         width: 4rem !important;
     }
 }
 @container admin-table (max-width: 30rem) {
-    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .gallery-workspace__col-media) {
+    .admin-workspace .media-workspace__table-wrap:not(.is-dense) :is(.media-workspace__col-preview, .admin-table__col-media-preview) {
         width: 3rem !important;
     }
 
@@ -629,7 +629,7 @@
         padding-inline: .2rem !important;
     }
 
-    .media-workspace__table .media-workspace__thumb button {
+    .media-workspace__table .media-workspace__thumb :is(button, .admin-table__static-thumbnail) {
         width: 100%;
         max-width: 2.6rem;
         height: 2.5rem;
