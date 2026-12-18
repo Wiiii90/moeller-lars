@@ -298,7 +298,7 @@
         </section>
 
         <section class="admin-visual-stage-followup" aria-label="{{ __('Activity and Commits') }}">
-            <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls" metric-grid :filter-count="4" :search-span="2">
+            <x-admin.controls class="activity-workspace__controls admin-data-controls--dashboard-responsive" aria-label="Activity controls">
                 <x-slot:search>
                     <label class="admin-data-field activity-control--search">
                         <span>{{ __('Search') }}</span>

@@ -218,7 +218,7 @@
                 $sourceHasRecords = $sourceRows->total() > 0 || $sourceFiltersActive;
             @endphp
 
-            <x-admin.controls class="gallery-hero-artwork-source-controls admin-data-controls--dashboard-responsive" :metric-grid="true" :search-span="3" aria-label="Gallery source controls">
+            <x-admin.controls class="gallery-hero-artwork-source-controls admin-data-controls--dashboard-responsive" aria-label="Gallery source controls">
                 <x-slot:search>
                     <label class="admin-data-field">
                         <span>{{ __('Search') }}</span>

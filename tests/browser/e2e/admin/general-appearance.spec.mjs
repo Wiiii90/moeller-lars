@@ -277,24 +277,24 @@ test('General keeps Formats and Legal page controls in Settings', async ({ page 
   await expect.poll(() => table.evaluate(element => element.scrollWidth - element.parentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('Constants retains its type filter when the toolbar collapses and expands', async ({ page }) => {
+test('Constants retains its type filter in the same popover across viewport changes', async ({ page }) => {
   await page.setViewportSize({ width: 1700, height: 950 });
   await signIn(page);
   await page.goto('/admin/general');
-  const controls = page.getByLabel('Constants controls');
+  const controls = page.getByLabel('General controls');
   const type = controls.getByLabel('Constant type', { exact: true });
   const trigger = controls.getByRole('button', { name: 'Filters', exact: true });
   const table = page.getByRole('table', { name: 'Constants' });
-  await expect(type).toBeVisible();
-  await expect(trigger).toBeHidden();
+  await expect(type).toBeHidden();
+  await expect(trigger).toBeVisible();
+  await trigger.click();
   await type.selectOption('legal');
   await expect(table.locator('tr[data-constant-id]')).toHaveCount(4);
 
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(trigger).toBeVisible();
-  await expect(trigger.locator('.admin-action__label')).toBeHidden();
-  await expect(type).toBeHidden();
-  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(type).toBeVisible();
   await expect(type).toHaveValue('legal');
   await type.selectOption('contact');
   await expect(table.locator('tr[data-constant-id]')).toHaveCount(3);
@@ -302,9 +302,11 @@ test('Constants retains its type filter when the toolbar collapses and expands',
   await expect.poll(() => table.evaluate(element => element.scrollWidth - element.parentElement.clientWidth)).toBeLessThanOrEqual(1);
 
   await page.setViewportSize({ width: 1700, height: 950 });
-  await expect(trigger).toBeHidden();
+  await expect(trigger).toBeVisible();
   await expect(type).toBeVisible();
   await expect(type).toHaveValue('contact');
+  await page.keyboard.press('Escape');
+  await expect(type).toBeHidden();
 });
 
 test('Scrollbar uses the shared inline hex controls and a paired opacity field', async ({ page }) => {

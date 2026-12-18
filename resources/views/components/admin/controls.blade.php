@@ -1,27 +1,14 @@
-@props([
-    'ariaLabel' => null,
-    'metricGrid' => false,
-    'filterCount' => null,
-    'searchSpan' => null,
-])
+@props(['ariaLabel' => null])
 
 @php
-    $detectedFilterCount = isset($filters) ? substr_count($filters->toHtml(), '<label') : 0;
-    $normalizedFilterCount = min(max((int) ($filterCount ?? $detectedFilterCount), 0), 4);
-    $normalizedSearchSpan = $searchSpan === null
-        ? null
-        : min(max((int) $searchSpan, 1), 6);
-    $hasUtility = isset($reset) || isset($actions) || isset($selection);
+    $hasInlineReset = isset($reset) && ! isset($filters);
+    $hasUtility = $hasInlineReset || isset($actions) || isset($selection);
 @endphp
 
 <div
     {{ $attributes->class([
         'admin-data-controls',
         'admin-data-controls--has-search' => isset($search),
-        'admin-data-controls--filters-'.$normalizedFilterCount,
-        'admin-data-controls--six-cell' => $metricGrid,
-        'admin-data-controls--six-cell-filters-'.$normalizedFilterCount => $metricGrid,
-        'admin-data-controls--six-cell-search-'.$normalizedSearchSpan => $metricGrid && $normalizedSearchSpan !== null,
     ]) }}
     @if ($ariaLabel) aria-label="{{ __($ariaLabel) }}" @endif
 >
@@ -90,22 +77,15 @@
                         this.panelStyle = `left:${left}px;top:auto;bottom:${viewportHeight - rect.top + panelGap}px;width:${panelWidth}px;max-height:${availableHeight}px;visibility:visible;`
                     }
                 },
-                syncPanelToLayout() {
+                dismissWithEscape() {
                     if (! this.open) return
-                    // The CSS container, not JS width thresholds, determines
-                    // whether Filters is a popover. Close on return to inline.
-                    if (getComputedStyle(this.$refs.trigger).display === 'none') {
-                        this.closePanel()
-                        return
-                    }
-                    this.$nextTick(() => {
-                        if (this.open) this.positionPanel()
-                    })
+                    this.closePanel()
+                    this.$refs.trigger.focus({ preventScroll: true })
                 },
             }"
             x-bind:data-open="open ? 'true' : 'false'"
-            x-on:keydown.escape.window="closePanel()"
-            x-on:resize.window="syncPanelToLayout()"
+            x-on:keydown.escape.window="dismissWithEscape()"
+            x-on:resize.window="positionPanel()"
             x-on:scroll.window="closePanel()"
             x-on:click.outside="closePanel()"
         >
@@ -119,7 +99,6 @@
                 aria-label="{{ __('Filters') }}"
             >
                 <x-filament::icon :icon="\App\Filament\Support\AdminIcon::Filter->mini()" class="admin-action__icon" />
-                <span class="admin-action__label">{{ __('Filters') }}</span>
             </button>
 
             <div
@@ -143,13 +122,13 @@
     @if ($hasUtility)
         <div @class([
             'admin-data-controls__utility',
-            'admin-data-controls__utility--has-reset' => isset($reset),
+            'admin-data-controls__utility--has-reset' => $hasInlineReset,
             'admin-data-controls__utility--has-actions' => isset($actions),
             'admin-data-controls__utility--has-selection' => isset($selection),
         ])>
-            @isset($reset)
+            @if ($hasInlineReset)
                 {{ $reset }}
-            @endisset
+            @endif
 
             @isset($actions)
                 {{ $actions }}

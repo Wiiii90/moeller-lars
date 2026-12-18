@@ -11,8 +11,6 @@
     <x-admin.controls
         class="admin-dashboard__feed-controls admin-data-controls--dashboard-responsive"
         aria-label="Dashboard feed filters"
-        metric-grid
-        :filter-count="1"
     >
         <x-slot:search>
             <label class="admin-data-field">

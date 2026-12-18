@@ -252,7 +252,7 @@
             data-admin-view-mode="{{ $viewMode }}"
             x-data="{ viewMode: $wire.entangle('viewMode').live }"
             x-bind:data-admin-view-mode="viewMode">
-            <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact gallery-workspace__controls" aria-label="Gallery controls" metric-grid :filter-count="2" :search-span="2">
+            <x-admin.controls class="admin-data-controls--dashboard-responsive gallery-workspace__controls" aria-label="Gallery controls">
                 <x-slot:search>
                     <label class="admin-data-field">
                         <span>{{ __('Search') }}</span>

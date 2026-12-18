@@ -1,4 +1,4 @@
-        <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact custom-page-workspace__controls" aria-label="Component table tools" metric-grid :filter-count="1" :search-span="3">
+        <x-admin.controls class="admin-data-controls--dashboard-responsive custom-page-workspace__controls" aria-label="Component table tools">
             <x-slot:search>
                 <label class="admin-data-field custom-page-workspace__search">
                     <span>{{ __('Search') }}</span>

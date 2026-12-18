@@ -40,8 +40,8 @@
             groups.forEach(group => this.temporaryGroups[group] = true)
         },
     }">
-    <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact"
-        aria-label="General controls" metric-grid :filter-count="1">
+    <x-admin.controls class="admin-data-controls--dashboard-responsive"
+        aria-label="General controls">
         <x-slot:search>
             <label class="admin-data-field">
                 <span>{{ __('Search') }}</span>

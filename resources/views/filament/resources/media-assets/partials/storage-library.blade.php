@@ -21,7 +21,7 @@
             ->exists();
     @endphp
 
-    <x-admin.controls class="media-workspace__controls admin-data-controls--dashboard-responsive" aria-label="File search and filters" metric-grid :filter-count="4" :search-span="2">
+    <x-admin.controls class="media-workspace__controls admin-data-controls--dashboard-responsive" aria-label="File search and filters">
         <x-slot:search>
             <label class="admin-data-field">
                 <span>{{ __('Search') }}</span>

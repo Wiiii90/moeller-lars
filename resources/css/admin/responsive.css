@@ -71,14 +71,8 @@
     white-space: nowrap;
 }
 
-.admin-data-controls__filters{
-    display: contents;
-}
-
-/* Wide/Compact: non-six-cell flex toolbars remain one row. Six-cell
- * toolbars are owned exclusively by six-cell-contract.css. */
+/* Shared task toolbars are owned by toolbar-contract.css. */
 @container admin-workspace (min-width: 54.01rem){
-    .admin-data-controls:not(.admin-data-controls--six-cell),
     .admin-control-bar{
         flex-wrap: nowrap !important;
     }
@@ -96,62 +90,6 @@
 /* Narrow workspace: toolbar remains exactly one row. Metrics and feature
  * stages may recompose here, but control bars never wrap into another row. */
 @container admin-workspace (max-width: 54rem){
-    /* Toolbar is always exactly one row. Query/filter controls shrink first,
-     * action labels may disappear, and Selection remains the terminal fixed
-     * rail. Wrapping into a second toolbar row is not a supported state. */
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)){
-        display: flex !important;
-        min-width: 0;
-        gap: .35rem !important;
-        align-items: end !important;
-        flex-wrap: nowrap !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > :first-child{
-        width: auto !important;
-        min-width: 0 !important;
-        padding-right: 0 !important;
-        flex: 1 1 12rem !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__filters,
-:is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility{
-        display: contents !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__filters > *{
-        width: auto !important;
-        min-width: 4.5rem !important;
-        padding-right: 0 !important;
-        flex: 0 1 7rem !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-reset > :first-child{
-        width: auto !important;
-        min-width: 3.5rem !important;
-        flex: 0 1 4.5rem !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-actions.admin-data-controls__utility--has-reset > :nth-child(2),
-:is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-actions:not(.admin-data-controls__utility--has-reset) > :first-child{
-        width: auto !important;
-        min-width: 3.5rem !important;
-        flex: 0 1 7rem !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive)) > .admin-data-controls__utility--has-selection > :last-child{
-        width: 8.5rem !important;
-        min-width: 8.5rem !important;
-        flex: 0 0 8.5rem !important;
-        margin-left: auto;
-    }
-
-    .admin-data-controls__utility .admin-control-group__actions,
-.admin-data-controls__utility .admin-task-control-actions,
-.admin-data-controls__utility .admin-toolbar{
-        flex-wrap: nowrap !important;
-    }
-
     .general-live-preview__preset{
         display: none;
     }
@@ -214,44 +152,6 @@
 /* Minimal: feature-specific metric reduction, more aggressive table
  * prioritization, and the same mandatory one-row toolbar. */
 @container admin-workspace (max-width: 38rem){
-    .admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive){
-        gap: .45rem !important;
-    }
-
-    /* At Minimal, task-action labels may collapse to icons, but the toolbar
-     * itself remains one row. */
-    .admin-data-controls__utility .admin-control-group__actions > .admin-action .admin-action__label,
-.admin-data-controls__utility .admin-task-control-actions > .admin-action .admin-action__label{
-        display: none;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-actions
-    > :is(:first-child, :nth-child(2)){
-        width: auto !important;
-        min-width: var(--admin-control-height) !important;
-        flex: 0 0 auto !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-actions
-    :is(.admin-control-group__actions, .admin-task-control-actions)
-    > .admin-action{
-        width: var(--admin-control-height) !important;
-        min-width: var(--admin-control-height) !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    :is(.admin-data-controls:not(.admin-data-controls--six-cell):not(.admin-data-controls--dashboard-responsive))
-    > .admin-data-controls__utility--has-selection
-    > :last-child{
-        width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        min-width: calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        flex: 0 0 calc(var(--admin-control-height) + var(--admin-table-selection-width)) !important;
-        margin-left: 0 !important;
-    }
-
     .gallery-hero-workspace__skip-row{
         grid-template-columns: minmax(0, 1fr);
     }

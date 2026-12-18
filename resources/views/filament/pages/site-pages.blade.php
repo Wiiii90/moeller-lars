@@ -137,9 +137,6 @@
             <x-admin.controls
                 class="admin-task-controls admin-task-controls--pages admin-data-controls--dashboard-responsive"
                 aria-label="Page controls"
-                metric-grid
-                :filter-count="2"
-                :search-span="2"
             >
                 <x-slot:search>
                     <label class="admin-task-field">

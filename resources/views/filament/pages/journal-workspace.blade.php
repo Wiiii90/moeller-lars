@@ -145,7 +145,7 @@
         </section>
 
         <x-admin.section class="journal-workspace__entries admin-visual-stage-followup" aria-label="{{ $isBlog ? 'Blog entries' : 'Exhibition entries' }}">
-            <x-admin.controls class="admin-data-controls--dashboard-responsive" aria-label="{{ $isBlog ? 'Blog controls' : 'Exhibition controls' }}" metric-grid :filter-count="$isBlog ? 1 : 2" :search-span="$isBlog ? 3 : 2">
+            <x-admin.controls class="admin-data-controls--dashboard-responsive" aria-label="{{ $isBlog ? 'Blog controls' : 'Exhibition controls' }}">
                 <x-slot:search>
                     <label class="admin-data-field">
                         <span>{{ __('Search') }}</span>
