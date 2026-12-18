@@ -195,13 +195,14 @@ final class Analytics extends Page
             ],
             'geography' => [
                 'columns' => [
-                    ['index' => 0, 'span' => 4, 'numeric' => false],
-                    ['index' => 3, 'span' => 2, 'numeric' => true],
+                    ['index' => 0, 'span' => 3, 'numeric' => false],
+                    ['index' => 3, 'span' => 1, 'numeric' => true],
                     ['index' => 4, 'span' => 2, 'numeric' => true],
                     ['index' => 2, 'span' => 2, 'numeric' => true],
                     ['index' => 1, 'span' => 2, 'numeric' => true],
+                    ['index' => 5, 'span' => 2, 'numeric' => true],
                 ],
-                'meta_index' => null,
+                'meta_index' => 6,
             ],
             'acquisition' => [
                 'columns' => [
@@ -414,7 +415,7 @@ final class Analytics extends Page
     {
         return match ($report) {
             'traffic' => ['Request type', 'Recorded since', 'Share', 'Requests'],
-            'geography' => ['Country', 'Visits', 'Share', 'Rank', 'Tracked actions'],
+            'geography' => ['Country', 'Visits', 'Share', 'Rank', 'Tracked actions', 'Average time', 'Visits comparison', 'Visits comparison detail'],
             'acquisition' => ['Type', 'Source', 'Visits', 'Estimated visitors', 'Tracked actions'],
             'behavior' => ['Dimension', 'Behavior', 'Visits', 'Estimated visitors', 'Share'],
             'interactions' => ['Event', 'Events', 'Visits', 'Estimated visitors'],
@@ -514,6 +515,15 @@ final class Analytics extends Page
         $totalVisits = is_numeric($this->matomo['metrics']['nb_visits'] ?? null)
             ? (float) $this->matomo['metrics']['nb_visits']
             : null;
+        $previousByCode = [];
+        if ($availability->isAvailable('previous_countries')) {
+            foreach ($this->matomo['previous_countries'] ?? [] as $previousRow) {
+                if (is_string($previousRow['code'] ?? null) && is_numeric($previousRow['nb_visits'] ?? null)) {
+                    $previousByCode[strtolower($previousRow['code'])] = (float) $previousRow['nb_visits'];
+                }
+            }
+        }
+
         $rank = 0;
         $rows = [];
         foreach ($countryRows as $row) {
@@ -529,12 +539,27 @@ final class Analytics extends Page
                 $share = $totalVisits > 0 ? ($visits / $totalVisits) * 100 : 0.0;
             }
 
+            $code = is_string($row['code'] ?? null) ? strtolower($row['code']) : null;
+            $previous = $code === null ? null : ($previousByCode[$code] ?? null);
+            $change = $previous !== null && $visits !== null ? (int) round($visits - $previous) : null;
+
+            $previousLabel = $this->formatNullableInteger($previous);
+            $changeLabel = $change === null ? null : ($change > 0 ? '+' : '').RegionalFormats::adminNumber($change);
+            $comparison = $previous === null ? '' : $previousLabel.($changeLabel === null ? '' : ' ('.$changeLabel.')');
+            $comparisonDetail = $previous === null ? '' : __('Previous period visits: :visits', ['visits' => $previousLabel]);
+            if ($changeLabel !== null) {
+                $comparisonDetail .= ', '.__('Visit change: :change', ['change' => $changeLabel]);
+            }
+
             $rows[] = [
                 (string) $row['label'],
                 $this->formatNullableInteger($visits),
                 $this->formatNullablePercentage($share),
                 $rankLabel,
                 $this->formatNullableInteger($row['nb_actions'] ?? null),
+                $this->formatNullableDuration($row['avg_time_on_site'] ?? null),
+                $comparison,
+                $comparisonDetail,
             ];
         }
 

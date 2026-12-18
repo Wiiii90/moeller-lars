@@ -20,8 +20,9 @@ export function adjacentCaptionFit(width, height, aspect, rem) {
    Home's currently visible Hero slide use the same measured width/height
    budget, so captions and bottom padding cannot diverge between templates. */
 function fitMedia(page, owner, availableWidth, sourceWidth, sourceHeight, footer, controls, fitStyle) {
-    const viewport = window.visualViewport;
-    const viewportHeight = viewport?.height ?? window.innerHeight;
+    const reveal = page.querySelector(':scope > .public-content-reveal');
+    const viewportHeight = (reveal && Number.parseFloat(getComputedStyle(reveal, '::before').height))
+        || document.documentElement.clientHeight;
     const pageStyle = getComputedStyle(page);
     const outerHeight = (element) => {
         if (!element) return 0;
@@ -33,7 +34,7 @@ function fitMedia(page, owner, availableWidth, sourceWidth, sourceHeight, footer
     };
     // The media group may overflow during its initial fit and move its own
     // rectangle. The Page top plus visible heading/folio heights is stable.
-    const heading = page.querySelector(':scope > .public-content-reveal > .public-page-heading');
+    const heading = reveal?.querySelector(':scope > .public-page-heading');
     const folio = owner.querySelector('.artwork-folio');
     const frame = page.closest('.public-paper-frame');
     // Measure against the first Page frame, not the current scroll position.

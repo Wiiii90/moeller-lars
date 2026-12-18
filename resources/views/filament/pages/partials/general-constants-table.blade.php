@@ -13,7 +13,7 @@
     $selectableGroups = $pagination['selectableIds'];
 @endphp
 
-<div class="admin-visual-stage-followup" data-constant-selection-workspace aria-label="{{ __('Constants') }}"
+<div class="admin-visual-stage-followup" data-admin-table-selection-workspace aria-label="{{ __('Constants') }}"
     x-data="{
         openGroups: {},
         temporaryGroups: {},

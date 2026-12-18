@@ -10,7 +10,7 @@ Apply this contract to ordinary admin tables and table-like editorial hierarchie
 
 Do not force it onto task-specific visual surfaces such as Gallery contact sheets, media grids, maps, charts or other visual stages merely for uniformity.
 
-A table only renders roles that actually exist for its task. A storage table without ordering does not gain fake Position or Drag columns.
+A table only renders roles that actually exist for its task. A storage table without ordering does not gain fake Position or Drag columns. Where Position and Drag coexist, keep them visible on the same row at every width; supporting columns yield first.
 
 ## Canonical role order
 

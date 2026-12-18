@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <x-admin.workspace title="Activity" class="activity-workspace">
+    <x-admin.workspace title="Activity" class="activity-workspace" data-admin-table-selection-workspace>
         @php
             $activityBaseUrl = \App\Filament\Pages\Activity::getUrl();
             $currentQuery = [
@@ -364,11 +364,11 @@
                 <x-slot:actions>
                     <div class="admin-data-control-group activity-control--view">
                         <span class="admin-data-control-label">{{ __('View') }}</span>
-                        <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view">
+                        <div class="admin-toolbar admin-editorial-actions" role="group" aria-label="Activity table view" x-data>
                             <button
                                 class="admin-action admin-action--with-icon {{ $viewMode === 'activity' ? 'is-primary' : '' }}"
                                 type="button"
-                                wire:click="setViewMode('activity')"
+                                x-on:click="window.queueTableSelection($el, $wire, 'setViewMode', ['activity'])"
                                 wire:loading.attr="disabled"
                                 wire:target="setViewMode"
                                 aria-label="Activity events"
@@ -380,7 +380,7 @@
                             <button
                                 class="admin-action admin-action--with-icon {{ $viewMode === 'commits' ? 'is-primary' : '' }}"
                                 type="button"
-                                wire:click="setViewMode('commits')"
+                                x-on:click="window.queueTableSelection($el, $wire, 'setViewMode', ['commits'])"
                                 wire:loading.attr="disabled"
                                 wire:target="setViewMode"
                                 aria-label="Commits"
@@ -445,7 +445,7 @@
                                     >{{ __('Revert selected') }}</button>
                                 @endif
 
-                                <button class="admin-action" type="button" role="menuitem" wire:click="clearSelection" x-on:click="open = false" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
+                                <button class="admin-action" type="button" role="menuitem" x-on:click="open = false; window.queueTableSelection($el, $wire, 'clearSelection', [])" @disabled($selectedCount === 0)>{{ __('Clear selection') }}</button>
                             </div>
                         </div>
                         <span class="admin-selection__count" aria-label="{{ $selectedCount }} selected">{{ $selectedCount }}</span>
@@ -479,21 +479,13 @@
                             <th scope="col" class="activity-col--publication admin-table__yield--compact">{{ __('Publication') }}</th>
                             <th scope="col" class="admin-table__actions"><span class="admin-row-actions-heading">{{ __('Actions') }}</span></th>
                             <th scope="col" class="admin-table__selection admin-table__selection--trailing">
-                                <input
-                                    type="checkbox"
-                                    x-data="{}"
-                                    wire:click.prevent='toggleVisibleActivitySelection(@json($visibleActivityIds))'
-                                    x-effect="
-                                        const visibleIds = @js($visibleActivityIds);
-                                        const selectedIds = $wire.selectedActivityIds.map(Number);
-                                        const selectedVisible = visibleIds.filter((id) => selectedIds.includes(id)).length;
-                                        $el.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
-                                        $el.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
-                                        $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
-                                    "
-                                    @disabled($visibleActivityIds === [])
+                                <x-admin.table-selection-checkbox
+                                    selection-property="selectedActivityIds"
+                                    :selection-ids="$visibleActivityIds"
+                                    selection-action="toggleVisibleActivitySelection"
+                                    :selection-arguments="[$visibleActivityIds]"
                                     aria-label="Toggle selection for visible activity events"
-                                >
+                                />
                             </th>
                         </tr>
                     </thead>
@@ -545,18 +537,13 @@
                                         </x-admin.toolbar>
                                     </td>
                                     <td class="admin-table__selection admin-table__selection--trailing">
-                                        <input type="checkbox"
+                                        <x-admin.table-selection-checkbox
+                                            selection-property="selectedActivityIds"
+                                            :selection-ids="$memberIds"
+                                            selection-action="toggleVisibleActivitySelection"
+                                            :selection-arguments="[$memberIds]"
                                             aria-label="Toggle selection for {{ count($members) }} grouped activity events"
-                                            x-data="{}"
-                                            wire:click.prevent='toggleVisibleActivitySelection(@json($memberIds))'
-                                            x-effect="
-                                                const ids = @js($memberIds);
-                                                const selected = $wire.selectedActivityIds.map(Number);
-                                                const count = ids.filter((id) => selected.includes(id)).length;
-                                                $el.checked = count === ids.length;
-                                                $el.indeterminate = count > 0 && count < ids.length;
-                                                $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
-                                            ">
+                                        />
                                     </td>
                                 </tr>
                             @endif
@@ -615,12 +602,13 @@
                                     </x-admin.toolbar>
                                 </td>
                                 <td class="admin-table__selection admin-table__selection--trailing">
-                                    <input
-                                        type="checkbox"
-                                        wire:click="toggleActivitySelection({{ $event['id'] }})"
-                                        x-bind:checked="$wire.selectedActivityIds.map(Number).includes({{ (int) $event['id'] }})"
+                                    <x-admin.table-selection-checkbox
+                                        selection-property="selectedActivityIds"
+                                        :selection-ids="[(int) $event['id']]"
+                                        selection-action="toggleActivitySelection"
+                                        :selection-arguments="[(int) $event['id']]"
                                         aria-label="Toggle selection for activity event {{ $event['id'] }}"
-                                    >
+                                    />
                                 </td>
                             </tr>
                             @endforeach
@@ -679,21 +667,13 @@
                             <th scope="col" class="activity-commit-col--publication admin-table__yield--compact">{{ __('Publication') }}</th>
                             <th scope="col" class="admin-table__actions"><span class="admin-row-actions-heading">{{ __('Actions') }}</span></th>
                             <th scope="col" class="admin-table__selection admin-table__selection--trailing">
-                                <input
-                                    type="checkbox"
-                                    x-data="{}"
-                                    wire:click.prevent='toggleVisibleCommitSelection(@json($visibleCommitIds))'
-                                    x-effect="
-                                        const visibleIds = @js($visibleCommitIds);
-                                        const selectedIds = $wire.selectedCommitIds.map(Number);
-                                        const selectedVisible = visibleIds.filter((id) => selectedIds.includes(id)).length;
-                                        $el.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
-                                        $el.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
-                                        $el.setAttribute('aria-checked', $el.indeterminate ? 'mixed' : ($el.checked ? 'true' : 'false'));
-                                    "
-                                    @disabled($visibleCommitIds === [])
+                                <x-admin.table-selection-checkbox
+                                    selection-property="selectedCommitIds"
+                                    :selection-ids="$visibleCommitIds"
+                                    selection-action="toggleVisibleCommitSelection"
+                                    :selection-arguments="[$visibleCommitIds]"
                                     aria-label="Toggle selection for visible commits"
-                                >
+                                />
                             </th>
                         </tr>
                     </thead>
@@ -767,12 +747,13 @@
                                     </x-admin.toolbar>
                                 </td>
                                 <td class="admin-table__selection admin-table__selection--trailing">
-                                    <input
-                                        type="checkbox"
-                                        wire:click="toggleCommitSelection({{ $commit['id'] }})"
-                                        x-bind:checked="$wire.selectedCommitIds.map(Number).includes({{ (int) $commit['id'] }})"
+                                    <x-admin.table-selection-checkbox
+                                        selection-property="selectedCommitIds"
+                                        :selection-ids="[(int) $commit['id']]"
+                                        selection-action="toggleCommitSelection"
+                                        :selection-arguments="[(int) $commit['id']]"
                                         aria-label="Toggle selection for commit {{ $commit['short_hash'] }}"
-                                    >
+                                    />
                                 </td>
                             </tr>
                         @empty

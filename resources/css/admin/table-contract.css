@@ -16,6 +16,7 @@
     --admin-table-two-units: 33.333333%;
     --admin-table-edge-inset: .5rem;
     --admin-table-leading-square: 1.65rem;
+    --admin-table-compact-ordering-width: 4.5rem;
     --admin-table-selection-width: 2.5rem;
     --admin-table-text-row-padding-block: .25rem;
     --admin-table-text-row-height: calc(var(--admin-control-height) + 2 * var(--admin-table-text-row-padding-block) + 1px);
@@ -205,9 +206,8 @@
     }
 }
 
-/* At very narrow table widths, redundant ordering and then supportive
- * thumbnails yield after the primary metadata columns have folded. Ordering
- * remains available through the existing Move Up/Down row actions. */
+/* At very narrow table widths, supportive columns may fold. Position and
+ * Drag are not supportive columns and stay on one row at every width. */
 @container admin-table (max-width: 30rem) {
     .admin-table__yield--small {
         display: none !important;

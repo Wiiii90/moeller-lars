@@ -429,8 +429,8 @@
             var(--admin-table-selection-width);
     }
 
-    .custom-page-component__header .admin-hierarchy__position-cell { grid-column: 1; justify-self: start; }
-    .custom-page-component__header .custom-page-component__drag { grid-column: 1; justify-self: end; }
+    .custom-page-component__header .admin-hierarchy__position-cell { grid-area: 1 / 1; justify-self: start; }
+    .custom-page-component__header .custom-page-component__drag { grid-area: 1 / 1; justify-self: end; }
     .custom-page-component__header .custom-page-component__identity { display: grid; min-width: 0; grid-column: 2; }
     .custom-page-component__header .custom-page-component__type { grid-area: 1 / 3; padding-inline: .35rem; }
     .custom-page-component__header .admin-hierarchy__action-cell { grid-area: 1 / 4; }
@@ -458,19 +458,11 @@
         --admin-hierarchy-type-width: minmax(0, 1fr);
     }
 
-    .admin-pages__primary-grid {
-        grid-template-columns: 2.75rem minmax(0, 1fr) !important;
-    }
-
     .admin-hierarchy--pages .admin-hierarchy__ordering-heading {
         grid-column: 1;
         overflow: hidden;
         padding-left: 0;
         text-overflow: ellipsis;
-    }
-
-    .admin-pages__drag-cell {
-        display: none;
     }
 }
 
@@ -493,8 +485,7 @@
     .custom-page-component__header .admin-hierarchy__action-cell { grid-column: 3; }
     .custom-page-component__header > .admin-hierarchy__selection { grid-column: 4; }
 
-    /* Gallery keeps rank and grip as separate columns. Reclaim excess
-     * padding and icon gaps only at the smallest table widths. */
+    /* Keep rank and grip together while tightening the action gaps. */
     .gallery-workspace__table {
         --gallery-compact-action-slot: 1.15rem;
         --gallery-compact-action-gap: .12rem;
@@ -507,21 +498,13 @@
         --gallery-row-action-width: var(--gallery-compact-action-slot);
     }
 
-    .gallery-workspace__table col.gallery-workspace__col-ordering { width: 2.75rem; }
+    .gallery-workspace__table col.gallery-workspace__col-ordering { width: var(--admin-table-compact-ordering-width); }
     .gallery-workspace__table :is(.admin-table__ordering-heading, .admin-table__position) {
         padding-inline-end: 0;
     }
     .gallery-workspace__table .admin-table__ordering-heading {
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-    .gallery-workspace__ordering {
-        flex-direction: column;
-        align-items: start;
-    }
-    .gallery-workspace__ordering .admin-drag-handle {
-        width: var(--admin-table-leading-square);
-        height: 1.25rem;
     }
 
     .gallery-workspace__table td.admin-table__identity {

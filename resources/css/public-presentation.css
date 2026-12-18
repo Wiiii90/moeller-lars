@@ -594,6 +594,19 @@ html.public-preview--embedded {
     flex: 1 1 auto;
     flex-direction: column;
 }
+/* Measure the stable reading height without letting the mobile browser's
+ * moving toolbar change the fitted image or rewrap its caption on scroll. */
+#content:is(.site-content--fitted-artwork, .site-content--gallery-hero-fitted) > .public-content-reveal::before {
+    content: "";
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 0;
+    height: 100vh;
+    height: 100svh;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* The fitted image and information remain a group, centered within the
    Page. This internal white space is independent of the external gap. */
 .site-content--fitted-media > .public-content-reveal,

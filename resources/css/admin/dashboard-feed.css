@@ -440,24 +440,14 @@
     display: none;
 }
 
-/* Position and the actual pin-sort handle share one semantic column.
- * At phone widths use its vertical axis, not another fixed column. */
+/* Position and the actual pin-sort handle stay on the same row. */
 @container admin-table (max-width: 30rem) {
-    .admin-dashboard__feed-table col.admin-dashboard__col-ordering { width: 2.75rem !important; }
+    .admin-dashboard__feed-table col.admin-dashboard__col-ordering { width: var(--admin-table-compact-ordering-width) !important; }
     .admin-dashboard__feed-table :is(.admin-table__ordering-heading, .admin-table__position) {
         padding-inline-end: 0;
     }
     .admin-dashboard__ordering-heading-full { display: none; }
     .admin-dashboard__ordering-heading-short { display: inline; }
-
-    .admin-dashboard__ordering {
-        grid-template-columns: minmax(0, 1fr);
-        justify-items: center;
-    }
-
-    .admin-dashboard__ordering > .admin-position {
-        justify-self: center;
-    }
 
     .admin-dashboard__feed-table .admin-dashboard__group-toggle {
         display: grid;

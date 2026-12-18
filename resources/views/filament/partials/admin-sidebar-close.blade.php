@@ -1,7 +1,7 @@
 <div
     class="admin-sidebar-close-shell"
     x-cloak
-    x-data="{}"
+    x-data="adminSidebarRecovery()"
     x-show="$store.sidebar.isOpen"
 >
     <x-filament::icon-button

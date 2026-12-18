@@ -27,16 +27,7 @@
         $countryPresentation = [];
         $countryLevels = [];
         $countryLabels = [];
-        $previousByCode = [];
-        if ($reportAvailability->isAvailable('previous_countries')) {
-            foreach ($matomo['previous_countries'] ?? [] as $previousRow) {
-                if (is_string($previousRow['code'] ?? null) && is_numeric($previousRow['nb_visits'] ?? null)) {
-                    $previousByCode[$previousRow['code']] = (float) $previousRow['nb_visits'];
-                }
-            }
-        }
         $maxCountryVisits = max(1.0, ...array_map(static fn (array $row): float => is_numeric($row['nb_visits'] ?? null) ? (float) $row['nb_visits'] : 0.0, $countryRows ?: [[]]));
-        $rank = 0;
 
         foreach ($countryRows as $row) {
             $label = trim((string) ($row['label'] ?? ''));
@@ -55,54 +46,16 @@
                 $countryLevels[$code] = max(1, min(4, (int) ceil(4 * sqrt($visits / $maxCountryVisits))));
                 $countryLabels[$code] = $label;
             }
-            $previous = $code !== null ? ($previousByCode[$code] ?? null) : null;
-            $change = $previous !== null && $visits !== null ? (int) round($visits - $previous) : null;
-
-            $rankLabel = '—';
-            if ($visits !== null) {
-                $rank++;
-                $rankLabel = \App\Domain\Content\RegionalFormats::adminNumber($rank);
-            }
-
             $countryPresentation[$label] = [
                 'visits' => $visits === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber((int) round($visits)),
                 'share' => $share === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber($share, 1).'%',
-                'rank' => $rankLabel,
                 'flag_url' => $flagUrl,
                 'code' => $code,
-                'previous_visits' => $previous === null ? '—' : \App\Domain\Content\RegionalFormats::adminNumber((int) round($previous)),
-                'visit_change' => $change === null ? '—' : ($change > 0 ? '+' : '').\App\Domain\Content\RegionalFormats::adminNumber($change),
-                'actions' => is_numeric($row['nb_actions'] ?? null) ? \App\Domain\Content\RegionalFormats::adminNumber((int) round($row['nb_actions'])) : '—',
-                'average_visit' => is_numeric($row['avg_time_on_site'] ?? null) ? \App\Domain\Content\RegionalFormats::adminNumber((int) round($row['avg_time_on_site'])).' s' : '—',
             ];
         }
 
         $rankedCountries = $countryRows;
         $initialCountry = $rankedCountries[0]['label'] ?? null;
-        $leadingVisits = is_numeric($rankedCountries[0]['nb_visits'] ?? null)
-            ? (float) $rankedCountries[0]['nb_visits']
-            : null;
-        $leadingShare = $leadingVisits !== null && $totalVisits !== null
-            ? ($totalVisits > 0 ? ($leadingVisits / $totalVisits) * 100 : 0.0)
-            : null;
-        $outsideLeaderVisits = $leadingVisits !== null && $totalVisits !== null
-            ? max(0.0, $totalVisits - $leadingVisits)
-            : null;
-        $outsideLeaderShare = $leadingShare !== null ? max(0.0, 100.0 - $leadingShare) : null;
-        $geographyContext = [
-            [
-                'label' => 'Leading country',
-                'value' => $initialCountry === null
-                    ? '—'
-                    : $initialCountry.($leadingShare === null ? '' : ' ('.\App\Domain\Content\RegionalFormats::adminNumber($leadingShare, 1).'%)'),
-            ],
-            [
-                'label' => 'Visits outside leader',
-                'value' => $outsideLeaderVisits === null
-                    ? '—'
-                    : \App\Domain\Content\RegionalFormats::adminNumber((int) round($outsideLeaderVisits)).($outsideLeaderShare === null ? '' : ' ('.\App\Domain\Content\RegionalFormats::adminNumber($outsideLeaderShare, 1).'%)'),
-            ],
-        ];
         $stageMessage = match (true) {
             $status === 'loading' => $reportRefreshAttempts < 5 ? 'Loading report' : 'Reporting data is currently unavailable.',
             $status === 'disabled' => 'No reporting data for this environment.',
@@ -242,28 +195,6 @@
                             <span>{{ __('Share') }}</span>
                             <strong x-text="selectedMetric('share')"></strong>
                         </div>
-                        <div class="analytics-stage-context__row">
-                            <span>{{ __('Previous period visits') }}</span>
-                            <strong x-text="selectedMetric('previous_visits')"></strong>
-                        </div>
-                        <div class="analytics-stage-context__row">
-                            <span>{{ __('Visit change') }}</span>
-                            <strong x-text="selectedMetric('visit_change')"></strong>
-                        </div>
-                        <div class="analytics-stage-context__row">
-                            <span>{{ __('Tracked actions') }}</span>
-                            <strong x-text="selectedMetric('actions')"></strong>
-                        </div>
-                        <div class="analytics-stage-context__row">
-                            <span>{{ __('Average visit') }}</span>
-                            <strong x-text="selectedMetric('average_visit')"></strong>
-                        </div>
-                        @foreach ($geographyContext as $context)
-                            <div class="analytics-stage-context__row">
-                                <span>{{ $context['label'] }}</span>
-                                <strong>{{ $context['value'] }}</strong>
-                            </div>
-                        @endforeach
                     </div>
                 @endif
             </aside>
@@ -340,12 +271,13 @@
                                             $columnIndex = $column['index'];
                                             $cellValue = (string) ($row[$columnIndex] ?? '—');
                                             $isIdentity = $loop->first;
+                                            $isGeographyVisits = $detailReport === 'geography' && $columnIndex === 1;
                                             $metaIndex = $detailLayout['meta_index'];
                                             $metaValue = $metaIndex === null ? null : (string) ($row[$metaIndex] ?? '');
                                         @endphp
                                         <td
                                             colspan="{{ $column['span'] }}"
-                                            class="{{ $isIdentity ? 'admin-table__identity ' : '' }}{{ $column['numeric'] ? 'analytics-detail-table__numeric' : '' }}"
+                                            class="{{ $isIdentity || $isGeographyVisits ? 'admin-table__identity ' : '' }}{{ $isGeographyVisits ? 'admin-table__identity--ellipsis-meta ' : '' }}{{ $column['numeric'] ? 'analytics-detail-table__numeric' : '' }}"
                                         >
                                             @if ($detailReport === 'geography' && $isIdentity)
                                                 @php
@@ -371,6 +303,14 @@
                                                 <strong title="{{ $cellValue }}">{{ $cellValue }}</strong>
                                                 @if ($metaValue !== null && trim($metaValue) !== '')
                                                     <small title="{{ $metaValue }}">{{ $metaValue }}</small>
+                                                @endif
+                                            @elseif ($isGeographyVisits)
+                                                {{ $cellValue }}
+                                                @if (filled($metaValue))
+                                                    <small title="{{ $row[7] }}">
+                                                        <span class="sr-only">{{ $row[7] }}</span>
+                                                        <span aria-hidden="true">{{ $metaValue }}</span>
+                                                    </small>
                                                 @endif
                                             @else
                                                 {{ $cellValue }}

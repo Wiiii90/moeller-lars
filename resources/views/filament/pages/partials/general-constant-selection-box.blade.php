@@ -9,7 +9,7 @@
     x-data="{ visible: @js($selectionGroups) }"
     x-on:click.prevent="
         @if ($revealSelectionGroups ?? false) revealGroups(Object.keys(visible)); @endif
-        window.queueConstantSelection($el, $wire, @js($selectionAction), @js($selectionArguments ?? []))
+        window.queueTableSelection($el, $wire, @js($selectionAction), @js($selectionArguments ?? []))
     "
     x-effect="
         const selected = $wire.selectedConstantRows

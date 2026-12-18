@@ -5,14 +5,16 @@ and displayed in the Dashboard. This index does not duplicate their content.
 
 ## Current maintenance candidate
 
-- [v0.4.2 — Editorial workspace and sign-in fixes](resources/release-notes/versions/v0.4.2.md) — candidate prepared **2026-12-18**
+- [v0.4.3 — Mobile browsing and editing fixes](resources/release-notes/versions/v0.4.3.md) — candidate prepared **2026-12-18**
 
-## Previous maintenance release
+## Previous maintenance releases
+
+- [v0.4.2 — Editorial workspace and sign-in fixes](resources/release-notes/versions/v0.4.2.md)
 
 - [v0.4.1 — Website controls and editorial improvements](resources/release-notes/versions/v0.4.1.md) — candidate prepared **2026-12-16**
 - [Artist-facing announcement](resources/release-notes/announcements/v0-4-1.md)
 
-The v0.4.2 notes cover changes since v0.4.1. Candidate preparation does not establish a release tag, production deployment or final qualification.
+The v0.4.3 notes cover changes since v0.4.2. Candidate preparation does not establish a release tag, production deployment or final qualification.
 
 ## Previous milestone
 

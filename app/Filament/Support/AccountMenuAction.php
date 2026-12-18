@@ -101,7 +101,6 @@ final class AccountMenuAction
                         OneTimeCodeInput::make('authenticatorCode')
                             ->label(__('Authenticator code'))
                             ->rule('nullable')
-                            ->helperText(__('Required when changing your email address or password.'))
                             ->visible(fn (): bool => $appAuthentication->isEnabled(self::user()))
                             ->required(fn (Get $get): bool => self::requiresCurrentPassword($get))
                             ->columnSpanFull(),

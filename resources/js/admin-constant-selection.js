@@ -2,8 +2,8 @@ const pendingByWorkspace = new WeakMap()
 
 // Livewire coalesces identical calls sent together. A repeated toggle is a
 // separate intent, so let each one settle before sending the next.
-export function queueConstantSelection(input, wire, method, args) {
-    const workspace = input.closest('[data-constant-selection-workspace]')
+export function queueTableSelection(input, wire, method, args) {
+    const workspace = input.closest('[data-admin-table-selection-workspace]')
     if (!workspace) return
     const previous = pendingByWorkspace.get(workspace) ?? Promise.resolve()
     const pending = previous.then(() => {

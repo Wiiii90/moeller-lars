@@ -1,5 +1,5 @@
-import { queueConstantSelection } from './admin-constant-selection.js';
-window.queueConstantSelection = queueConstantSelection;
+import { queueTableSelection } from './admin-constant-selection.js';
+window.queueTableSelection = queueTableSelection;
 import './admin-notifications.js';
 import { installBootPresentation } from './admin-auth-boot.js';
 import { adminMediaUploader, adminMediaUploadField } from './admin-media-upload.js';
@@ -9,7 +9,9 @@ import { adminRememberedPresentation } from './admin-remembered-presentation.js'
 window.adminRememberedPresentation = adminRememberedPresentation;
 import './admin-action-titles.js';
 import { adminScrollToTop } from './admin-scroll-to-top.js';
+import { adminSidebarRecovery } from './admin-sidebar-recovery.js';
 window.adminScrollToTop = adminScrollToTop;
+window.adminSidebarRecovery = adminSidebarRecovery;
 import './admin-dialog-geometry.js';
 import { adminDialogDraft } from './admin-dialog-draft.js';
 window.adminDialogDraft = adminDialogDraft;
