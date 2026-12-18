@@ -37,7 +37,6 @@ enum AdminIcon: string
     case Account = 'heroicon-o-user-circle';
     case Language = 'heroicon-o-language';
     case GeneratePassword = 'heroicon-o-sparkles';
-    case PasswordReset = 'heroicon-o-key';
     case AuthenticatorEnable = 'heroicon-o-lock-closed';
     case AuthenticatorDisable = 'heroicon-o-lock-open';
     case Copy = 'heroicon-o-clipboard-document';

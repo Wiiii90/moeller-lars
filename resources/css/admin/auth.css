@@ -395,18 +395,62 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 }
 
 .admin-auth-link {
+    display: flex;
+    min-height: var(--admin-control-height);
+    align-items: center;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
     margin-inline-start: auto;
+    font-size: var(--admin-control-value-size);
+    text-align: end;
 }
 
-/* Auth uses the shared icon action size and hover. The layout only places
- * those native controls at opposite sides of the action row. */
+/* Align the visible content, not the action's outer hit area. Keep
+ * the shared symmetric padding and let the button extend into the gutter. */
+.admin-auth-link.admin-action {
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
+}
+
+/* The footer rail uses the same content edges in labeled and compact mode. */
+.fi-simple-page .fi-sc-actions {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+}
+
 .fi-simple-page .fi-sc-actions .fi-ac {
-    display: flex;
-    justify-content: space-between;
+    container: admin-action-rail / inline-size;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
+    gap: .5rem;
+    min-width: 0;
     width: 100%;
     margin: 0;
     padding: 0;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive {
+    box-sizing: border-box;
+    max-width: calc(100% + var(--admin-action-content-inset));
+    margin: 0;
+    min-height: var(--admin-header-control-size);
+    align-self: center;
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:first-child {
+    grid-column: 1;
+    justify-self: start;
+    margin-inline-start: calc(-1 * var(--admin-action-content-inset));
+}
+
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:last-child {
+    grid-column: 2;
+    justify-self: end;
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
 }
 
 /* Recovery's password pair stacks below the schema's md breakpoint.

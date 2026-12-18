@@ -55,15 +55,12 @@ for (const colorScheme of ['light', 'dark']) {
         await expect(page.locator('[data-admin-auth-boot]')).toBeHidden();
         for (const viewport of [{ width: 2048, height: 1037 }, { width: 390, height: 667 }]) {
             await page.setViewportSize(viewport);
-            await expect(main.getByRole('button', { name: 'Sign in' })).toHaveClass(/\badmin-icon-action\b/);
             const login = await main.boundingBox();
             const forgotPassword = main.getByRole('link', { name: /forgot password/i });
-            await expect(forgotPassword).toHaveClass(/\badmin-icon-action\b/);
             await forgotPassword.click();
             await expect(backdrop).toBeVisible();
             await expect(page.locator('[data-admin-auth-boot]')).toHaveCount(0);
-            const back = main.getByRole('link', { name: 'Back to Login' });
-            await expect(back).toHaveClass(/\badmin-icon-action\b/);
+            const back = main.getByRole('link', { name: /back to login/i });
             expect(await main.boundingBox()).toEqual(login);
             await back.click();
             await expect(forgotPassword).toBeVisible();
