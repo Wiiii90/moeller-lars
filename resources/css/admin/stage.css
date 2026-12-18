@@ -574,7 +574,7 @@
             content: none !important;
         }
     
-        .admin-stage-tabs:not(.admin-stage-tabs--inline) {
+        :is(.admin-stage-switcher, .admin-dashboard__overview-switcher):not(.admin-stage-tabs--inline) {
             position: relative;
             z-index: 12;
             display: grid !important;

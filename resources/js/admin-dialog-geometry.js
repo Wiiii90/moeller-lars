@@ -31,16 +31,16 @@ function dragBounds(modal) {
     const main = activeMain(modal);
     if (!main) return null;
 
-    // Center in Main's padded frame, but allow dragging across the whole
-    // post-sidebar scrollport, including Main's content gutters.
+    // Center in Main's padded frame, but inset dragging from the edges
+    // of the post-sidebar scrollport, not Main's content gutters.
     const rect = (main.closest('.fi-main-ctn') ?? main).getBoundingClientRect();
     const topbar = document.querySelector('.fi-topbar');
     const topbarBottom = topbar
         ? Math.max(0, topbar.getBoundingClientRect().bottom)
         : numericPx(window.getComputedStyle(document.documentElement).getPropertyValue('--admin-topbar-height'));
     const edge = 16;
-    const left = Math.max(0, rect.left);
-    const right = Math.min(document.documentElement.clientWidth, rect.right);
+    const left = Math.max(0, rect.left) + edge;
+    const right = Math.min(document.documentElement.clientWidth, rect.right) - edge;
     const bottom = window.innerHeight - edge;
 
     return {

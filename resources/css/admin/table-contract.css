@@ -872,10 +872,6 @@
     padding-left: 0;
 }
 
-/* The hierarchy keeps the five desktop action slots. At Minimal pressure
- * Edit remains direct and the same remaining commands move into Filament's
- * viewport-positioned dropdown. */
-.admin-hierarchy__compact-actions { display: none; }
 .admin-hierarchy__action-placeholder {
     display: block;
     min-width: 0;

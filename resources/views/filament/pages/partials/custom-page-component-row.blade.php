@@ -85,7 +85,7 @@
         @endif
     </div>
     <x-admin.hierarchy-actions class="custom-page-component__actions"
-        :label="__('More actions for :name', ['name' => $label])" :commands="$commands" />
+        :commands="$commands" />
     <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" aria-label="Select {{ $label }}">
         <input type="checkbox" value="{{ $row['target'] }}" wire:model.live="selectedComponentTargets" @disabled($retired)>
     </label>

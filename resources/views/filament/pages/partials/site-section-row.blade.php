@@ -116,7 +116,7 @@
     </div>
 
     <div class="admin-pages__utility-grid" role="presentation">
-        <x-admin.hierarchy-actions :label="__('More actions for :name', ['name' => $label])" :commands="$commands"
+        <x-admin.hierarchy-actions :commands="$commands"
             class="admin-pages__row-actions" role="cell" data-cell="actions" aria-label="Actions for {{ $label }}" />
 
         <label class="admin-hierarchy__selection admin-hierarchy__selection--trailing" role="cell" data-cell="selection">
