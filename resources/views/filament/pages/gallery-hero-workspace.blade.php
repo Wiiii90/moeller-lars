@@ -116,17 +116,6 @@
                                     @endif
                                     <col class="admin-table__col-actions-compact-pair">
                                 </colgroup>
-                                <thead class="sr-only">
-                                    <tr>
-                                        <th scope="col">{{ __('Position') }}</th>
-                                        <th scope="col">{{ __('Media') }}</th>
-                                        <th scope="col">{{ __('Artwork') }}</th>
-                                        @if ($heroDisplayStrategy === 'random')
-                                            <th scope="col">{{ __('Chance') }}</th>
-                                        @endif
-                                        <th scope="col">{{ __('Actions') }}</th>
-                                    </tr>
-                                </thead>
                                 <tbody>
                                     @foreach ($heroRailRows as $index => $row)
                                         @php $isManual = $row['is_manual'] ?? false; @endphp
