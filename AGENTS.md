@@ -4,7 +4,7 @@ This file is the default working contract for coding agents, review/orchestratio
 
 Two companion files are part of this contract:
 
-- [`ui-skills.md`](ui-skills.md) — canonical artist-admin UI grammar and browser-review conventions;
+- [Responsive Admin contracts](docs/admin/responsive.md) — canonical Stage, toolbar and table behavior and links to the related UI contracts;
 - [`followup-skill.md`](followup-skill.md) — how to create a lossless continuation prompt when a long orchestration chat is handed to a fresh chat.
 
 ## Source of truth

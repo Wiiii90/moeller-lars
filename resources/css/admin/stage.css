@@ -56,25 +56,21 @@
     grid-column: 2;
     padding-left: var(--admin-stage-pane-space);
 }
-/* On narrow stages keep both panes and the same outer height. Stacking keeps
- * the editor and Preview controls usable instead of squeezing two columns. */
-@container admin-workspace (max-width: 30rem) {
+/* Use the shell's sidebar-to-burger breakpoint for all editor previews.
+ * Only the visible panes change; the shared Stage height does not. */
+@media (width < 64rem) {
     .admin-visual-stage--editor-preview,
     .admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]) {
-        --admin-stage-divider-axis: 50%;
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: repeat(2, minmax(0, 1fr));
     }
 
     .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane {
-        grid-area: 1 / 1;
         padding-inline: 0;
     }
 
-    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane {
-        grid-area: 2 / 1;
-        padding-inline: 0;
-        padding-block-start: var(--admin-stage-header-gap);
+    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane,
+    .admin-visual-stage--editor-preview::after {
+        display: none;
     }
 }
 
@@ -215,14 +211,6 @@
 
 .admin-visual-stage--split::after {
     left: var(--admin-stage-divider-axis, 50%);
-}
-
-@container admin-workspace (max-width: 30rem) {
-    .admin-visual-stage--editor-preview::after {
-        inset: var(--admin-stage-divider-axis) var(--admin-stage-divider-inset) auto;
-        width: auto;
-        height: 1px;
-    }
 }
 
 /* Activity keeps the Calendar/Clock boundary as an invisible alignment axis. */

@@ -4,27 +4,44 @@ import { signIn } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
-test('equivalent admin stages retain one height across viewport transitions', async ({ page }) => {
+test('Stages keep one height and change editor preview only at the Burger breakpoint', async ({ page }) => {
     await signIn(page);
     let commonHeight;
-    for (const path of ['/admin/dashboard', '/admin/pages', '/admin/activity', '/admin/storage']) {
+    for (const [path, hasEditorPreview] of [
+        ['/admin/dashboard', false],
+        ['/admin/pages', true],
+        ['/admin/general', true],
+        ['/admin/activity', false],
+        ['/admin/storage', false],
+    ]) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(path);
         const stage = page.locator('.admin-visual-stage').first();
-        await expect(stage).toBeVisible();
-        const desktopHeight = await stage.evaluate(el => el.getBoundingClientRect().height);
-        commonHeight ??= desktopHeight;
-        expect(Math.abs(desktopHeight - commonHeight), path + ' desktop stage height').toBeLessThan(1);
+        const editor = stage.locator('.admin-visual-stage__editor-pane');
         const preview = stage.locator('.admin-visual-stage__preview-pane');
-        if (await preview.count()) {
-            await page.setViewportSize({ width: 1323, height: 900 });
-            await expect(preview).toBeVisible();
-            expect(Math.abs(await stage.evaluate(el => el.getBoundingClientRect().height) - commonHeight)).toBeLessThan(1);
+        await expect(stage).toBeVisible();
+        commonHeight ??= (await stage.boundingBox()).height;
+        if (hasEditorPreview) await expect(preview).toHaveCount(1);
+
+        for (const width of [1440, 1323, 1024, 1023, 768, 390, 320, 1024]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect.poll(async () => Math.abs((await stage.boundingBox()).height - commonHeight),
+                { message: path + ' stage height at ' + width }).toBeLessThan(1);
+            if (!hasEditorPreview) continue;
+
+            await expect(editor).toBeVisible();
+            if (width >= 1024) {
+                await expect(preview).toBeVisible();
+                const editorBox = await editor.boundingBox();
+                const previewBox = await preview.boundingBox();
+                expect(Math.abs(editorBox.y - previewBox.y)).toBeLessThan(1);
+                expect(previewBox.x).toBeGreaterThanOrEqual(editorBox.x + editorBox.width - 1);
+            } else {
+                await expect(preview).toBeHidden();
+                const editorBox = await editor.boundingBox();
+                expect(Math.abs(editorBox.width - (await stage.boundingBox()).width)).toBeLessThan(1);
+            }
         }
-        await page.setViewportSize({ width: 390, height: 850 });
-        if (await preview.count()) await expect(preview).toBeVisible();
-        await expect.poll(async () => Math.abs(await stage.evaluate(el => el.getBoundingClientRect().height) - commonHeight),
-            { message: path + ' mobile stage height' }).toBeLessThan(1);
     }
 });
 
