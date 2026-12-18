@@ -5,7 +5,7 @@
 <div {{ $attributes->class(['admin-workspace']) }}>
     <header class="admin-workspace__header">
         <div class="admin-workspace__heading">
-            <h1 class="admin-workspace__title">{{ $title }}</h1>
+            <h1 class="admin-workspace__title" title="{{ $title }}">{{ $title }}</h1>
         </div>
 
         @isset($summary)

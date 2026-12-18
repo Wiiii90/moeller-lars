@@ -18,12 +18,12 @@
     <div class="admin-rich-text-popover__form">
         <label class="admin-rich-text-popover__label">
             {{ __('Platform') }}
-            <select x-ref="richSocialPlatform" class="admin-form-control">
+            <x-admin.inline-select x-ref="richSocialPlatform" class="admin-form-control">
                 <option value="" selected disabled>{{ __('Choose an icon') }}</option>
                 @foreach (\App\Domain\Content\ArtistSocialIcon::catalogue() as $key => $name)
                     <option value="{{ $key }}">{{ $name }}</option>
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         </label>
         <label class="admin-rich-text-popover__checkbox">
             <input x-ref="richSocialBrandColors" type="checkbox" />

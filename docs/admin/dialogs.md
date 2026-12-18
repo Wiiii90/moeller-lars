@@ -288,11 +288,12 @@ Admin dialog motion is shared rather than page-local. Standard task dialogs open
 
 Do not add page-specific modal transforms, animation timings or alternate close trajectories.
 
-On a wide viewport the shared header can move a dialog by dragging with the
-mouse or by pressing Alt plus an arrow key while the header is focused.
-A touch-first device can still use an attached mouse or keyboard. Touch
-gestures retain their native behavior, header controls remain interactive,
-and moves are bounded to the existing dialog work area.
+The frame uses one restrained corner radius. On a wide viewport with a
+fine primary pointer, the shared header can move a dialog by dragging or
+by pressing Alt plus an arrow key while the header is focused. On touch-first
+devices, including landscape phones, and in narrow viewports dialogs stay
+in their original position. Touch gestures and header controls retain
+their native behavior, and desktop moves stay within the dialog work area.
 
 ## Scrolling and responsive behavior
 

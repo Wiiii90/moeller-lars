@@ -163,6 +163,14 @@ final class JournalEntryEditorSchema
     {
         $blocked = static fn (Get $get): bool => in_array($get('state'), ['published', 'archived'], true);
 
+        // A disabled input cannot reliably host a native tooltip itself.
+        // Put the reason on its hoverable wrapper without changing the state.
+        $disabledHint = static fn (Get $get): array => match ($get('state')) {
+            'published' => ['title' => __('Published posts cannot be scheduled.')],
+            'archived' => ['title' => __('Archived posts cannot be scheduled.')],
+            default => [],
+        };
+
         return AdminPanelControl::make(
             'Schedule publication',
             'schedule_enabled',
@@ -171,7 +179,8 @@ final class JournalEntryEditorSchema
                     ->seconds(false)
                     ->nullable()
                     ->disabled($blocked)
-                    ->extraFieldWrapperAttributes(['class' => 'admin-panel-inline-field'], merge: true),
+                    ->extraFieldWrapperAttributes(['class' => 'admin-panel-inline-field'], merge: true)
+                    ->extraFieldWrapperAttributes($disabledHint, merge: true),
             ],
             onUpdated: static function (mixed $state, Set $set): void {
                 if (! (bool) $state) {
@@ -180,7 +189,10 @@ final class JournalEntryEditorSchema
             },
             bodyColumns: ['default' => 1],
             defaultEnabled: false,
-            toggleControl: AdminControl::toggle('schedule_enabled', 'Schedule publication')->disabled($blocked)->live(),
+            toggleControl: AdminControl::toggle('schedule_enabled', 'Schedule publication')
+                ->disabled($blocked)
+                ->extraFieldWrapperAttributes($disabledHint, merge: true)
+                ->live(),
         );
     }
 

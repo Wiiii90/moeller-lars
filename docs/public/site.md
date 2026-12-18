@@ -67,8 +67,9 @@ gap-plus-divider modes. The Below title stays between the navigation
 and the transition into Page. Divider color is shared; Footer defaults
 to the existing gap. Full-width surfaces and dividers fill the available
 page width up to the native scrollbar, with no second gutter on the opposite
-side. The reading rails stay on the viewport's center line when the native
-track appears, using the existing right gutter before shrinking. The scrollbar
+side. Reading rails keep the viewport's center line while both minimum paper
+gutters fit. At narrower widths the paper fits between equal gutters inside
+the real scrollport instead of consuming its right edge. The scrollbar
 follows actual document overflow independent of Footer visibility, with no
 reserved track on a short Page. Forced colors keep the system indicator.
 
@@ -305,6 +306,8 @@ Reliability/accessibility/responsive improvements must not replace the artist-sp
 ## Home presentation
 
 **Home is one real Page, not a separate Home-content store (source `dev@e1218132`).** `PublicHomeController::show()` resolves the single `SiteSection` with `is_home=true` at `/` and passes it to **the same `PublicSiteSectionController::renderSection()`** that serves other Pages. The `SiteSection` model keeps Home published, top-level and slugless; its stable Home identity cannot be toggled. It must have a real content type, never a navigation-only Group Node. Home can now be an ordinary **Gallery (Standard or Hero Artworks), Custom Page or Journal (Blog/Exhibitions)**; choosing a template changes that Page's native presentation and editor rather than activating a second `HomePresentationSetting` workflow. The former three-way HomeTemplate/Under Construction/Custom component arrays and Skip Home redirect settings are retired live concepts. Historical data migration and recovery are separate from regular runtime editing.
+
+Changing Home's type retains the native records in place. Returning to Gallery restores its last Standard or Hero Artworks template and collection; Journal restores its last Blog or Exhibitions template and entries; Custom Page restores its component document. Only the active type renders at `/`. Switching is a Working change and does not go live without Commit. Leaving Custom Page turns off the public-site gate and never silently re-enables it. Pages owned by inactive Home components retain their content but are not published again until that Custom Page is active.
 
 The Home Page's `show_in_navigation` flag determines its own optional menu entry without removing the canonical `/` artist-title destination or changing its publication state. Ordinary Pages still follow their typed Site Section and public eligibility rules; one Page cannot silently be given a synthetic slug or converted to a Group Node while serving as Home. Page Heading settings belong to the same `SitePageHeading` owner as other Pages. A Home Journal uses the established Blog/Exhibitions presentation and its nested entry route, not a second independently stored post collection.
 

@@ -61,7 +61,12 @@ final class AdminControl
         FileUpload::configureUsing(fn (FileUpload $field) => self::decorate($field));
         MarkdownEditor::configureUsing(fn (MarkdownEditor $field) => self::decorate($field));
         RichEditor::configureUsing(fn (RichEditor $field) => self::decorate($field));
-        OneTimeCodeInput::configureUsing(fn (OneTimeCodeInput $field) => self::decorate($field));
+        OneTimeCodeInput::configureUsing(fn (OneTimeCodeInput $field) => self::decorate($field)
+            ->extraInputAttributes([
+                'data-1p-ignore' => 'true',
+                'data-bwignore' => 'true',
+                'data-lpignore' => 'true',
+            ], merge: true));
         ColorPicker::configureUsing(fn (ColorPicker $field) => self::decorate($field));
     }
 

@@ -85,9 +85,7 @@
     flex: 0 0 auto;
 }
 
-.admin-task-controls,
-.custom-page-workspace__controls,
-.gallery-workspace__controls {
+.admin-task-controls {
     padding: .85rem 0;
 }
 
@@ -249,7 +247,7 @@
 
 .admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) thead tr,
 .admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) th {
-    height: 2.25rem;
+    height: var(--admin-data-header-height, 2.25rem);
 }
 
 .admin-table:is(.admin-data-table, .admin-table--data, .media-workspace__table-wrap) th {

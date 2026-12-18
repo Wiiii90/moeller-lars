@@ -52,12 +52,9 @@ trait ManagesSitePagesSelectedStage
                         ))
                         ->required()->native()->live()
                         ->afterStateUpdated(function (?string $state, Set $set): void {
-                            $set('template', match ($state) {
-                                SiteSectionType::Gallery->value => $this->pagesSelectedIsHome()
-                                    ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value,
-                                SiteSectionType::Journal->value => JournalTemplate::Blog->value,
-                                default => null,
-                            });
+                            $section = SiteSection::query()->find($this->pagesStageSelectedSectionId);
+                            $target = SiteSectionType::tryFrom($state ?? '');
+                            $set('template', $section?->preferredTemplate($target));
                         }),
                     AdminControl::select('template', 'Template')
                         ->options(fn (Get $get): array => match ($get('type')) {

@@ -243,7 +243,7 @@ it('keeps Journal titles and entry identities intact across structured and Rich 
     expect($targets)->toHaveCount(2);
     foreach ($entries as $post) {
         $target = $targets->get('blog:'.$post->id);
-        expect($target['label'])->toBe('Blog post · Studio — Notes')
+        expect($target['label'])->toBe('Blog post: Studio — Notes')
             ->and($target['bytes'])->toBe(180)
             ->and($target['files'])->toBe(1)
             ->and($target['usage_filter'])->toBeNull();

@@ -6,7 +6,7 @@ const css = ['surface-tokens', 'app', 'public-content', 'public-presentation', '
     .map(name => source('css/'+name+'.css')).join('\n');
 
 const exhibitions = count => '<section data-layout-flow="stream" class="custom-page__component custom-page__embedded custom-page__embedded--exhibitions"><section class="exhibitions-page" data-layout-flow="stream">'+
-    Array.from({ length: count }, (_, index) => '<article class="exhibition-entry" data-layout-flow="unit"><details class="exhibition-entry__disclosure"><summary class="exhibition-entry__summary"><span class="exhibition-entry__schedule">2026</span><span class="exhibition-entry__heading">Exhibition '+index+'</span></summary><div class="exhibition-entry__body">Details</div></details></article>').join('<div class="exhibition-entry-boundary" data-layout-flow="unit" aria-hidden="true"></div>')+'</section></section>';
+    Array.from({ length: count }, (_, index) => '<article class="exhibition-entry" data-layout-flow="unit"><details class="exhibition-entry__disclosure"><summary class="exhibition-entry__summary"><span class="exhibition-entry__schedule">2026</span><span class="exhibition-entry__heading"><span class="exhibition-entry__title">Exhibition '+index+'</span></span></summary><div class="exhibition-entry__body">Details</div></details></article>').join('<div class="exhibition-entry-boundary" data-layout-flow="unit" aria-hidden="true"></div>')+'</section></section>';
 const gallery = count => '<section data-layout-flow="stream" class="custom-page__component custom-page__embedded custom-page__embedded--gallery"><div class="artwork-list" data-layout-flow="stream">'+
     Array.from({ length: count }, (_, index) => '<article class="artwork-card artwork-card--gallery-index" data-layout-flow="unit"><div class="artwork-card__composition">Artwork '+index+'</div></article>').join('')+'</div></section>';
 const photo = height => '<div data-layout-flow="unit"><figure class="custom-page__media"><div class="photo" style="height:'+height+'px"></div></figure></div>';
@@ -92,6 +92,26 @@ test('Exhibition expands at its original position beside a tall neighbouring are
     await entry.locator('summary').click();
     await expect(entry.locator('details')).not.toHaveAttribute('open', '');
     expect((await box(entry)).y).toBeCloseTo(before.y, 0);
+});
+
+test('opening and closing an Exhibition below the fold keeps it in view', async ({ page }) => {
+    await load(page, [photo(340), exhibitions(36)], 'columns', [40, 60]);
+    const entry = page.locator('.exhibition-entry').nth(24);
+    const title = entry.locator('.exhibition-entry__title');
+    const disclosure = entry.locator('details');
+    await title.evaluate(node => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 240));
+    const start = await page.evaluate(() => window.scrollY);
+    expect(start).toBeGreaterThan(900);
+
+    for (const open of [true, false]) {
+        await title.click();
+        await expect.poll(() => disclosure.evaluate(node => node.open)).toBe(open);
+        // Let the column layout's scheduled measurement run before sampling.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(Math.abs(await page.evaluate(() => window.scrollY) - start)).toBeLessThan(3);
+        expect((await box(title)).y).toBeGreaterThan(200);
+        expect((await box(title)).y).toBeLessThan(280);
+    }
 });
 
 test('plain text wraps line by line beside the exclusion and beneath it', async ({ page }) => {
@@ -248,3 +268,40 @@ test('Exhibition gallery keeps the Venue axis after the outer column is reclaime
     await expect.poll(async () => Math.abs((await box(lane)).x - (await box(venue)).x)).toBeLessThan(1);
     expect(await lane.evaluate(node => getComputedStyle(node).marginInlineStart)).toBe('0px');
 });
+
+for (const photoOnLeft of [false, true]) {
+    test('open Exhibition gallery reclaims released space on the '+(photoOnLeft ? 'left' : 'right'), async ({ page }) => {
+        const entries = exhibitions(10).replace('>Details</div>',
+            '><div class="exhibition-entry__feature" style="height:260px"></div>'+
+            '<div class="exhibition-entry__gallery-lane"><div class="journal-entry-gallery journal-entry-gallery--grid" style="height:100px"></div></div></div>');
+        await load(page, photoOnLeft ? [photo(230), entries] : [entries, photo(230)]);
+        const entry = page.locator('.exhibition-entry').first();
+        const lane = entry.locator('.exhibition-entry__gallery-lane');
+        const image = page.locator('.photo');
+        const layout = page.locator('.custom-page__layout');
+        await entry.locator('.exhibition-entry__title').click();
+
+        const edges = () => Promise.all([box(entry), box(lane), box(image), box(layout)]).then(([entry, lane, photo, grid]) => {
+            const inset = Math.min(lane.x - entry.x, entry.x + entry.width - lane.x - lane.width);
+            return {
+                titleIsNarrow: photoOnLeft ? entry.x >= photo.x + photo.width - 1 : entry.x + entry.width <= photo.x + 1,
+                summaryStillBesidePhoto: entry.y < photo.y + photo.height,
+                laneBelowPhoto: lane.y > photo.y + photo.height,
+                left: lane.x - grid.x,
+                right: grid.x + grid.width - lane.x - lane.width,
+                inset,
+            };
+        });
+        await expect.poll(async () => { const { left, right } = await edges(); return Math.max(left, right); }).toBeLessThan(20);
+        const reclaimed = await edges();
+        expect(reclaimed).toMatchObject({ titleIsNarrow: true, summaryStillBesidePhoto: true, laneBelowPhoto: true });
+        expect(reclaimed.right).toBeCloseTo(reclaimed.left, 0);
+        expect(reclaimed.left).toBeGreaterThan(0);
+
+        await image.evaluate(node => { node.style.height = '650px'; });
+        await expect.poll(async () => { const { left, right } = await edges(); return photoOnLeft ? left : right; }).toBeGreaterThan(300);
+        const narrow = await edges();
+        expect(narrow.laneBelowPhoto).toBe(false);
+        expect(narrow.inset).toBeGreaterThan(0);
+    });
+}

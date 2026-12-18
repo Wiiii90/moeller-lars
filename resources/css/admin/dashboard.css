@@ -121,19 +121,9 @@
     text-overflow: clip;
 }
 
-.admin-dashboard__activity-visual {
-    position: relative;
-    z-index: 1;
-    inset: auto;
-    width: 100%;
-    height: 100% !important;
-    min-width: 0;
-    min-height: 0;
-    grid-row: 2;
-    grid-template-rows: minmax(0, 1fr) auto !important;
-    gap: var(--admin-stage-orbit-gap);
-    place-items: center;
-    overflow: hidden;
+.admin-dashboard__overview-column--activity {
+    grid-template-rows: minmax(0, 1fr) !important;
+    padding: 0 !important;
 }
 
 .admin-dashboard__analytics-visual {
@@ -231,15 +221,6 @@
     color: var(--admin-text);
     font-weight: 620;
     font-variant-numeric: tabular-nums;
-}
-
-.admin-dashboard__activity-visual .activity-clock__caption,
-.admin-dashboard__activity-visual .activity-clock__caption strong,
-.admin-dashboard__activity-visual .activity-clock__caption span {
-    min-width: 0;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: nowrap;
 }
 
 .admin-dashboard__storage-stage > .admin-dashboard__facts {
@@ -384,10 +365,14 @@
             height: 100%;
             grid-column: 1 / -1 !important;
             grid-row: 2 !important;
-            grid-template-rows: auto minmax(0, 1fr) auto !important;
-            padding: .75rem 0 0 !important;
+
             border: 0 !important;
             box-shadow: none !important;
+        }
+
+        .admin-dashboard__overview-column:not(.admin-dashboard__overview-column--activity) {
+            grid-template-rows: auto minmax(0, 1fr) auto !important;
+            padding: .75rem 0 0 !important;
         }
 
         #dashboard-overview-storage:checked ~ .admin-dashboard__overview-column--storage,

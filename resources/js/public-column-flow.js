@@ -4,11 +4,18 @@
 const areaSelector = ':scope > .custom-page__layout-area';
 const streamSelector = ':scope > .custom-page';
 const exclusionSelector = ':scope > .custom-page__flow-exclusion';
+const exhibitionGallerySelector = ':scope > .custom-page__embedded--exhibitions > .exhibitions-page > .exhibition-entry > .exhibition-entry__disclosure > .exhibition-entry__body > .exhibition-entry__gallery-lane';
 const geometry = node => node.getBoundingClientRect();
 
 function reset(layout, areas) {
     delete layout.dataset.flowActive;
     for (const area of areas) {
+        if ('flowExpanded' in area.dataset) {
+            for (const lane of area.querySelector(streamSelector)?.querySelectorAll(exhibitionGallerySelector) ?? []) {
+                lane.style.removeProperty('--exhibition-gallery-reclaim-start');
+                lane.style.removeProperty('--exhibition-gallery-reclaim-end');
+            }
+        }
         delete area.dataset.flowExpanded;
         area.style.removeProperty('--custom-page-flow-start');
         area.style.removeProperty('--custom-page-flow-end');
@@ -32,6 +39,37 @@ function addExclusion(area, side, width, height) {
     exclusion.style.width = width+'px';
     exclusion.style.height = height+'px';
     area.insertBefore(exclusion, area.querySelector(streamSelector));
+}
+
+// The Exhibition entry is a query container: its title and editorial body
+// stay on the track where the entry starts. Give only the gallery the free
+// width at its own vertical position, from the same exclusions as the list.
+function fitExhibitionGalleries(area, stream) {
+    const lanes = [...stream.querySelectorAll(exhibitionGallerySelector)]
+        .filter(lane => lane.parentElement.parentElement.open);
+    if (!lanes.length) return;
+
+    const frame = geometry(stream);
+    const exclusions = [...area.querySelectorAll(exclusionSelector)].map(node => ({
+        rect: geometry(node),
+        side: node.dataset.flowSide,
+    }));
+    const rtl = getComputedStyle(stream).direction === 'rtl';
+    for (const lane of lanes) {
+        const { top } = geometry(lane);
+        const entry = geometry(lane.closest('.exhibition-entry'));
+        let leftEdge = frame.left;
+        let rightEdge = frame.right;
+        for (const { rect, side } of exclusions) {
+            if (rect.bottom <= top) continue;
+            if (side === 'left') leftEdge = Math.max(leftEdge, rect.right);
+            else rightEdge = Math.min(rightEdge, rect.left);
+        }
+        const left = Math.max(0, entry.left - leftEdge);
+        const right = Math.max(0, rightEdge - entry.right);
+        if (left > 0) lane.style.setProperty(rtl ? '--exhibition-gallery-reclaim-end' : '--exhibition-gallery-reclaim-start', left+'px');
+        if (right > 0) lane.style.setProperty(rtl ? '--exhibition-gallery-reclaim-start' : '--exhibition-gallery-reclaim-end', right+'px');
+    }
 }
 
 function flowRow(row, rowNumber, gap) {
@@ -62,6 +100,7 @@ function flowRow(row, rowNumber, gap) {
             }
         }
         const stream = area.querySelector(streamSelector);
+        if (stream && left !== right) fitExhibitionGalleries(area, stream);
         const height = stream && left !== right
             ? Math.max(0, geometry(stream).bottom - geometry(area).top)
             : geometry(area).height;
@@ -116,18 +155,31 @@ export function initializeIndependentColumns(root = document) {
         const refresh = () => {
             frame = 0;
             if (signature(layout, areas) === last) return;
-            apply(layout, areas);
+            // Measuring the original tracks temporarily tears down the flowed
+            // grid. Keep its block size through that layout pass so WebKit
+            // cannot clamp the viewport scroll to the collapsed geometry.
+            const minHeight = layout.style.minHeight;
+            layout.style.minHeight = geometry(layout).height + 'px';
+            try {
+                apply(layout, areas);
+            } finally {
+                layout.style.minHeight = minHeight;
+            }
             last = signature(layout, areas);
         };
         const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
+        const onToggle = (event) => {
+            if (event.target.matches('.exhibition-entry__disclosure')) last = '';
+            schedule();
+        };
         const observer = new ResizeObserver(schedule);
         for (const node of [layout, ...areas, ...areas.map(area => area.querySelector(streamSelector)).filter(Boolean)]) observer.observe(node);
-        layout.addEventListener('toggle', schedule, true);
+        layout.addEventListener('toggle', onToggle, true);
         refresh();
         return () => {
             observer.disconnect();
             cancelAnimationFrame(frame);
-            layout.removeEventListener('toggle', schedule, true);
+            layout.removeEventListener('toggle', onToggle, true);
             reset(layout, areas);
         };
     });

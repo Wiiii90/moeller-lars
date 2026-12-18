@@ -126,7 +126,7 @@ Its hover, focus, open and selected treatment is scoped to
 `.admin-data-controls` in `resources/css/admin/controls.css`; it must never
 change ordinary table row Actions, Selection popup actions or dialog buttons.
 
-- Search and inline filter input/select controls have one neutral baseline.
+- Search and the input/select fields in the Filters popover share the neutral control baseline.
   Hover emphasizes that baseline, while focus (including an opened native
   dropdown) uses `--admin-control-border-focus`.
 - Toolbar actions (Settings, Add, Preview, Clear, View and the shared Filters
@@ -138,6 +138,7 @@ change ordinary table row Actions, Selection popup actions or dialog buttons.
   the final table-selection padding/rail, using exactly one 1px pseudo-element.
   Its button must not draw another underline; the open/focus state changes
   color, never thickness.
+- For a disabled control, explain the actual reason on its hoverable wrapper if the native disabled element cannot receive hover. Do not offer a second action or rely on color alone to explain a restriction.
 - Disabled task actions do not gain a hover underline. The active/expanded
   underline is presentation-only; state remains with the existing Livewire or
   Alpine owner. No new click or persistence mechanism is allowed.
@@ -199,7 +200,7 @@ Rules:
 
 ## Toolbar geometry contract
 
-Standard search/filter/action/selection rows use `x-admin.controls`. Metric-backed toolbars use its shared six-unit ruler through `metric-grid`; feature CSS must not recreate that geometry with page-local `grid-template-columns`, arbitrary span profiles or a second Selection layout.
+Standard search/filter/action/selection rows use `x-admin.controls`. Search takes the flexible track, and every toolbar with filter fields renders exactly one icon-only Filters trigger plus the existing fields and Clear in its popover. Search-only toolbars may keep a direct Clear action.
 
 Toolbar sizing is always **content minimum + shared ruler**:
 
@@ -210,9 +211,9 @@ Toolbar sizing is always **content minimum + shared ruler**:
 5. keep Selection terminal at the far right. Its selected-count circle reserves `--admin-table-selection-width` and stays on the exact same horizontal axis as the table select-all and row checkboxes;
 6. preserve full dropdown values and action labels whenever their calculated minimum fits. Ellipsis is an emergency fallback, not normal sizing;
 7. when full utility labels no longer fit, use the shared complete-label → icon-only/overflow transition before clipping, adding a second toolbar row or introducing horizontal scrolling;
-8. toolbar group headings are structural anchors. Query/Filter headings remain visible through Minimal. Task/Selection headings may yield at Narrow together with their action/value labels when doing so creates one stable icon cluster instead of a later collision state;
-9. Clear belongs to Query/Filter, not Task actions. Its full label is retained through Minimal when the calculated Query/Filter region can still fit it;
-10. overlapping controls or headings are never a supported responsive state. Metric-grid toolbars use the six-cell ruler with 24 quarter-cell subtracks when needed; Search donates subdivisions only at named state boundaries, filters gain space before their legitimate values become unreadable, and intentional empty ruler tracks may separate Query/Filter from a compact task/Selection icon cluster.
+8. toolbar group headings are structural anchors. The Search heading remains visible through Minimal. Task/Selection headings may yield at Narrow together with their action/value labels when doing so creates one stable icon cluster instead of a later collision state;
+9. Where filter fields exist, Clear lives once inside the Filters popover; a search-only toolbar may keep its direct Clear;
+10. overlapping controls or headings are never supported. The shared toolbar gives available space to Search and leaves the Filters, action and Selection tracks intrinsic.
 
 Responsive metric presentation does not replace the underlying ruler. A visible three- or two-metric state still uses a refinable ruler from which six-/three-/two-column alignment can be reconstructed.
 

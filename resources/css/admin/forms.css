@@ -237,27 +237,29 @@
     gap: .28rem;
 }
 
-/* Let the label wrap like ordinary text, not like a pair of columns.
- * Only the last word and its independently operable Help share a line. */
+/* Text and Help are independent tracks: the icon never shrinks and the
+ * visible text can use an ellipsis without clipping the Help trigger. */
 .admin-form-label-with-help {
-    display: inline;
+    display: inline-flex;
+    align-items: baseline;
+    gap: .2em;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     line-height: inherit;
 }
 
-.admin-form-label-with-help__tail {
-    display: inline-flex;
-    gap: .2rem;
-    align-items: flex-start;
-    line-height: inherit;
-    vertical-align: baseline;
-    min-width: 0;
-    max-width: 100%;
+:is(.admin-visual-stage__field-scroll, .admin-option-panel) .admin-form-label-with-help {
+    display: flex;
+    align-items: center;
 }
 
 .admin-form-label-with-help__text {
-    min-width: 0;
+    min-inline-size: 0;
     overflow-wrap: anywhere;
-    line-height: inherit;
+}
+
+.admin-form-label-with-help .admin-help {
+    flex: none;
 }
 
 /* Center Help within the adjacent label line without changing the icon size

@@ -1,6 +1,33 @@
 /* Shared flat authentication surface. Filament owns theme and form state. */
+html.fi:has(body > .fi-simple-layout),
+body:has(> .fi-simple-layout) {
+    background: var(--admin-auth-page-background, var(--admin-auth-background));
+}
+
+/* Give touch browsers a solid page-edge color from the current auth palette.
+ * The layout, artwork and form keep their own existing paint. */
+@media (hover: none) and (pointer: coarse) {
+    html.fi:has(body > .fi-simple-layout) {
+        --admin-auth-page-background: color-mix(in srgb, var(--admin-auth-background), var(--admin-lighting-secondary) 18%);
+    }
+
+    html.fi.dark:has(body > .fi-simple-layout) {
+        --admin-auth-page-background: color-mix(in srgb, var(--admin-auth-background), var(--admin-lighting-cool) 18%);
+    }
+}
+
+html.fi:has(body > .fi-simple-layout) {
+    /* Content can wrap on narrow screens without the scrollbar stealing
+     * width from the centered frame and retriggering that wrap. */
+    scrollbar-gutter: stable both-edges;
+}
+
+body:has(> .fi-simple-layout) {
+    margin: 0;
+}
+
 .fi-simple-layout {
-    min-height: 100svh;
+    min-height: 100dvh;
     overflow: clip;
     background: var(--admin-auth-background);
     color: var(--admin-text);
@@ -14,22 +41,34 @@
     justify-content: center;
     box-sizing: border-box;
     width: 100%;
-    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
-    min-height: 100svh;
+    min-height: 100dvh;
     background: transparent;
+}
+
+.fi-simple-main-ctn,
+.admin-auth-boot {
+    --admin-auth-inline-gutter: max(clamp(1.25rem, 3vw, 4rem), clamp(1.5rem, 8vw, 2.75rem));
+    --admin-auth-block-gutter: clamp(1rem, 5svh, 8rem);
+    padding-block: max(var(--admin-auth-block-gutter), env(safe-area-inset-top))
+        max(var(--admin-auth-block-gutter), env(safe-area-inset-bottom));
+    padding-inline: max(var(--admin-auth-inline-gutter), env(safe-area-inset-left))
+        max(var(--admin-auth-inline-gutter), env(safe-area-inset-right));
 }
 
 .fi-simple-main,
 .admin-auth-boot__center {
     --admin-auth-frame-width: 10px;
-    --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
-    --admin-auth-content-height: 21rem;
-    width: min(100%, clamp(40rem, 44vw, 52rem));
-    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
+    --admin-auth-padding: max(
+        calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem)),
+        clamp(1.25rem, min(3.5vw, 7svh), 3rem)
+    );
+    --admin-auth-content-height: clamp(19rem, calc(16.5rem + 4vw), 21rem);
+    width: min(100%, clamp(40rem, calc(33rem + 12vw), 52rem));
     box-sizing: border-box;
 }
 
 .fi-simple-main {
+    min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
     max-width: 100% !important;
     min-width: 0;
     margin-block: 0;
@@ -48,12 +87,14 @@
     --tw-ring-shadow: 0 0 #0000 !important;
 }
 
-/* Match the stationary mask to the exact inner contour: the field's
- * center 60% by 50% is the dialog opening at every actual form size. */
 .admin-auth-light-field {
-    position: absolute;
+    position: fixed;
+    inset: 0;
     z-index: -1;
-    inset: calc(-50% + 2 * var(--admin-auth-frame-width)) calc(-33.333% + 1.667 * var(--admin-auth-frame-width));
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: clip;
     pointer-events: none;
     opacity: var(--admin-lighting-strength);
     /* Auth-only optical treatment; shared Admin and progress colors stay intact. */
@@ -67,6 +108,27 @@
     --auth-vein-peak: .88;
 }
 
+/* The login/reset artwork is a page backdrop, not a scaled form decoration.
+ * The separate inset surface keeps the form readable at any dialog size. */
+.fi-simple-layout:has(> .admin-auth-light-field) {
+    isolation: isolate;
+}
+
+.fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main {
+    outline: none;
+}
+
+.fi-simple-layout:has(> .admin-auth-light-field) .fi-simple-main::before {
+    content: "";
+    position: absolute;
+    inset: var(--admin-auth-frame-width);
+    z-index: -1;
+    background: var(--admin-auth-background);
+    border: 1px solid var(--admin-line-strong);
+    border-radius: .25rem;
+    pointer-events: none;
+}
+
 html.fi.dark .admin-auth-light-field {
     --auth-mint-color: var(--admin-lighting-accent);
     --auth-gold-color: var(--admin-lighting-primary);
@@ -76,13 +138,6 @@ html.fi.dark .admin-auth-light-field {
     --auth-wash-strength: .59;
     --auth-vein-opacity: .84;
     --auth-vein-peak: 1;
-}
-
-.admin-auth-light-field svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
 }
 
 .admin-auth-light-field .auth-light-primary { stop-color: var(--admin-lighting-primary); }
@@ -113,7 +168,6 @@ html.fi.dark .auth-electric-field { display: inline; }
     display: grid;
     place-items: center;
     box-sizing: border-box;
-    padding: clamp(1rem, 7svh, 8rem) clamp(1rem, 3vw, 4rem);
     isolation: isolate;
     overflow: clip;
     background: var(--admin-auth-background);
@@ -147,7 +201,9 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
 .admin-auth-boot__center {
     position: relative;
     isolation: isolate;
-    padding: var(--admin-auth-padding);
+    /* In short viewports, the status and rail may use a shorter center. */
+    block-size: min(100%, calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding)));
+    padding-inline: var(--admin-auth-padding);
     display: grid;
     align-content: center;
     justify-items: center;
@@ -159,16 +215,15 @@ body:has(> .admin-auth-boot[data-arrival]:not([hidden])) .fi-main-ctn {
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 18% 0;
+    inset: 24% 14%;
     pointer-events: none;
     background: radial-gradient(ellipse at center,
-        var(--admin-auth-background) 0%,
-        color-mix(in srgb, var(--admin-auth-background) 88%, transparent) 24%,
-        color-mix(in srgb, var(--admin-auth-background) 48%, transparent) 46%,
-        transparent 73%);
+        color-mix(in srgb, var(--admin-auth-background) 72%, transparent) 0%,
+        color-mix(in srgb, var(--admin-auth-background) 40%, transparent) 35%,
+        transparent 70%);
 }
 
-.admin-auth-boot .admin-auth-light-field {
+.admin-auth-boot > .admin-auth-light-field {
     transition: opacity .25s ease;
 }
 
@@ -302,6 +357,7 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 .fi-simple-page-content .fi-sc-form > .fi-sc:has(.admin-auth-fields),
 .fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .admin-auth-fields),
 .fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .admin-auth-fields),
+.fi-simple-page-content .admin-auth-challenge > .fi-sc:not(:last-child),
 .fi-simple-page-content .admin-auth-fields {
     display: flex;
     flex: 1 1 auto;
@@ -311,7 +367,7 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 
 /* The navigation row and submit footer are anchored to the bottom
  * regardless of how many fields the active form contains. */
-.fi-simple-page-content .admin-auth-fields > :has(> .fi-sc-component > .admin-auth-options),
+.fi-simple-page-content :is(.admin-auth-fields, .admin-auth-challenge > .fi-sc) > :has(> .fi-sc-component > .admin-auth-options),
 .fi-simple-page-content .fi-sc-form > .fi-sc:last-child {
     flex: 0 0 auto;
     margin-block-start: auto;
@@ -354,32 +410,54 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     row-gap: 0;
 }
 
-.admin-auth-options :is(.fi-sc, .fi-sc-grid) {
+/* Both auth forms reserve the same row for the link and optional checkbox. */
+.admin-auth-options:is(.fi-sc, .fi-sc-grid),
+.admin-auth-options > :is(.fi-sc, .fi-sc-grid) {
+    grid-auto-rows: minmax(var(--admin-control-height), auto);
     align-items: center;
     column-gap: .5rem;
     row-gap: .25rem;
 }
 
-.admin-auth-link {
-    display: flex;
-    min-height: var(--admin-control-height);
+/* Native Filament buttons and the recovery link share the labeled
+ * action's centered icon/text layout. */
+.fi-simple-page .fi-sc-actions .fi-btn.admin-action {
+    display: inline-flex;
     align-items: center;
+}
+
+.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn).admin-action {
+    --admin-interaction-hover-text: var(--admin-muted);
+}
+
+.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn) .admin-action__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    /* Center the visible letter height against the icon, not the font's leading. */
+    text-box: trim-both cap alphabetic;
+}
+
+.admin-auth-options .fi-fo-field-label:has(> .fi-checkbox-input) {
+    align-items: center;
+}
+
+.admin-auth-options .fi-fo-field-label > .fi-checkbox-input {
+    margin-block-start: 0;
+}
+
+.admin-auth-link.admin-action {
+    display: flex;
     justify-content: flex-end;
     box-sizing: border-box;
     width: fit-content;
     max-width: 100%;
     margin-inline-start: auto;
-    font-size: var(--admin-control-value-size);
+    /* Align the visible content rather than the padded action box. */
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
     text-align: end;
 }
 
-/* Align the visible content, not the action's outer hit area. Keep
- * the shared symmetric padding and let the button extend into the gutter. */
-.admin-auth-link.admin-action {
-    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
-}
-
-/* The footer rail uses the same content edges in labeled and compact mode. */
+/* Keep auth actions labeled, including when a translated label wraps. */
 .fi-simple-page .fi-sc-actions {
     box-sizing: border-box;
     min-width: 0;
@@ -387,10 +465,9 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 }
 
 .fi-simple-page .fi-sc-actions .fi-ac {
-    container: admin-action-rail / inline-size;
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, 1fr) fit-content(70%);
     align-items: center;
     gap: .5rem;
     min-width: 0;
@@ -399,31 +476,21 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     padding: 0;
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action {
     box-sizing: border-box;
     max-width: calc(100% + var(--admin-action-content-inset));
     margin: 0;
-    min-height: var(--admin-header-control-size);
     align-self: center;
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:first-child {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action:first-child {
     grid-column: 1;
     justify-self: start;
     margin-inline-start: calc(-1 * var(--admin-action-content-inset));
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:last-child {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action:last-child {
     grid-column: 2;
     justify-self: end;
     margin-inline-end: calc(-1 * var(--admin-action-content-inset));
-}
-
-/* Recovery's password pair stacks below the schema's md breakpoint.
- * Reserve the same additional row for every auth page at that width. */
-@media (max-width: 63.999rem) {
-    .fi-simple-main,
-    .admin-auth-boot__center {
-        --admin-auth-content-height: 25rem;
-    }
 }

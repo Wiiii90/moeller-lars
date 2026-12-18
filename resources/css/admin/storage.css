@@ -500,8 +500,7 @@
 .admin-storage .media-workspace__col-actions { width: calc(var(--admin-row-actions-four-static-width) + .5rem); }
 .admin-storage .media-workspace__col-selection { width: 2.5rem; }
 
-.admin-storage .media-workspace__identity,
-.admin-storage .media-workspace__references {
+.admin-storage .media-workspace__identity {
     min-width: 0;
     max-width: 100%;
 }

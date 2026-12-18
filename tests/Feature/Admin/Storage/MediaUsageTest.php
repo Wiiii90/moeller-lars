@@ -129,7 +129,7 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
         'target_label' => 'Paintings',
         'usage_filter' => 'node:'.$gallery->id,
         'type' => 'Gallery: Paintings',
-        'label' => 'The Red Painting — Primary image',
+        'label' => 'The Red Painting, Primary image',
         'url' => app(SiteNodePresentation::class)->workspaceUrl($gallery),
         'artwork_id' => $artwork->id,
         'primary_artwork_id' => $artwork->id,
@@ -140,10 +140,10 @@ it('uses one canonical Usage path for in-use unreferenced broad and specific des
         'reference_key' => 'blog:'.$post->id.':cover',
         'area' => 'journal',
         'target_key' => 'blog:'.$post->id,
-        'target_label' => 'Blog post · Studio notes',
+        'target_label' => 'Blog post: Studio notes',
         'usage_filter' => null,
         'type' => 'Journal: Blog',
-        'label' => 'Studio notes — Cover image',
+        'label' => 'Studio notes, Cover image',
         'url' => app(SiteNodePresentation::class)->workspaceUrl($journal),
     ]]);
 
@@ -264,7 +264,7 @@ it('retains Layout-assigned and Home Rich Text references in Storage regardless 
         ->and($references->isReferenced($unassigned))->toBeFalse();
     $catalog = app(MediaReferenceCatalog::class);
     $catalog->loadAssetReferences($customEmbedded);
-    expect($catalog->references($customEmbedded)[0]['label'])->toBe('Rich Text · Studio illustration');
+    expect($catalog->references($customEmbedded)[0]['label'])->toBe('Rich Text: Studio illustration');
     foreach ([
         'node:'.$page->id => [$customEmbedded->id],
         'node:'.$homeNode->id => [$homeEmbedded->id],

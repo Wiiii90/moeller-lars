@@ -230,21 +230,21 @@
             @if (($storageAttention['unreferenced_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row">
                     <span>{{ __('Unused storage') }}</span>
-                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['unreferenced_display_bytes'] }}, {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['unreferenced_files']) }} {{ ($storageAttention['unreferenced_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 
             @if (($storageAttention['uncatalogued_files'] ?? 0) > 0)
                 <div class="admin-storage__attention-row is-warning">
                     <span>{{ __('Uncatalogued storage') }}</span>
-                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }} · {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
+                    <strong>{{ $storageAttention['uncatalogued_display_bytes'] }}, {{ \App\Domain\Content\RegionalFormats::adminNumber($storageAttention['uncatalogued_files']) }} {{ ($storageAttention['uncatalogued_files'] ?? 0) === 1 ? 'file' : 'files' }}</strong>
                 </div>
             @endif
 
             @if (is_array($storageAttention['largest_file'] ?? null))
                 <div class="admin-storage__attention-row">
                     <span>{{ __('Largest file') }}</span>
-                    <strong title="{{ $storageAttention['largest_file']['filename'] }}">{{ $storageAttention['largest_file']['filename'] }} · {{ $storageAttention['largest_file']['display_bytes'] }}</strong>
+                    <strong title="{{ $storageAttention['largest_file']['filename'] }}">{{ $storageAttention['largest_file']['filename'] }}, {{ $storageAttention['largest_file']['display_bytes'] }}</strong>
                 </div>
             @endif
         </div>

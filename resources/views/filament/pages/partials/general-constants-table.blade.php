@@ -40,8 +40,8 @@
             groups.forEach(group => this.temporaryGroups[group] = true)
         },
     }">
-    <x-admin.controls class="admin-data-controls--dashboard-responsive admin-data-controls--filters-compact"
-        aria-label="General controls" metric-grid :filter-count="1">
+    <x-admin.controls class="admin-data-controls--dashboard-responsive"
+        aria-label="General controls">
         <x-slot:search>
             <label class="admin-data-field">
                 <span>{{ __('Search') }}</span>
@@ -51,13 +51,13 @@
         <x-slot:filters>
             <label class="admin-data-field">
                 <span>{{ __('Type') }}</span>
-                <select aria-label="{{ __('Constant type') }}"
+                <x-admin.inline-select aria-label="{{ __('Constant type') }}"
                     x-on:change="await $wire.selectConstantType($el.value); $el.value = $wire.constantType">
                     <option value="all" @selected($this->constantType === 'all')>{{ __('Any') }}</option>
                     @foreach ($groups as $group => $title)
                         <option value="{{ $group }}" @selected($this->constantType === $group)>{{ __($title) }}</option>
                     @endforeach
-                </select>
+                </x-admin.inline-select>
             </label>
         </x-slot:filters>
         <x-slot:reset>

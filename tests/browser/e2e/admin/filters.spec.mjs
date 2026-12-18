@@ -1,12 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { signIn, updatesLivewireField } from '../../support/admin.mjs';
 
-// The count and ordering of editorial fields are not a responsive UI contract.
-// A single Filters group must survive the transition from compact to inline.
+// Table filters stay in one popover regardless of viewport or field count.
 const workspaces = ['/admin/pages', '/admin/activity', '/admin/storage'];
 
 for (const path of workspaces) {
-  test(path + ': filter controls remain unique and usable after switching layout', async ({ page }) => {
+  test(path + ': one filter panel stays usable across resize', async ({ page }) => {
     await signIn(page);
     await page.goto(path);
     const toolbar = page.locator('.admin-data-controls--dashboard-responsive').first();
@@ -27,17 +26,8 @@ for (const path of workspaces) {
     await expect(filters.locator('.admin-filter-overflow__reset .admin-action')).toHaveCount(1);
 
     await page.setViewportSize({ width: 2200, height: 900 });
-    const layout = await toolbar.evaluate(root => ({
-      workspaceWidth: root.closest('.admin-workspace')?.getBoundingClientRect().width ?? 0,
-      triggerDisplay: getComputedStyle(root.querySelector('.admin-filter-overflow__trigger')).display,
-    }));
-    expect(layout.workspaceWidth, 'Responsive mode must follow the actual workspace container').toBeGreaterThan(0);
-    if (layout.triggerDisplay === 'none') {
-      await expect(trigger).toBeHidden();
-    } else {
-      await expect(trigger).toBeVisible();
-      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    }
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await expect(filters).toBeVisible();
     await expect(fields).toHaveCount(labels.length);
     expect(await fields.evaluateAll(nodes => nodes.map(node => node.textContent.trim()))).toEqual(labels);
@@ -52,10 +42,14 @@ for (const path of workspaces) {
       expect((await update).ok(), 'Responsive filter change must complete its Livewire update').toBe(true);
       await expect(filter).toHaveValue(value);
     }
+
+    await page.keyboard.press('Escape');
+    await expect(filters).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 }
 
-test('Pages status filter changes the results and survives compact-to-inline transition', async ({ page }) => {
+test('Pages status filter changes the results and survives phone-to-desktop resize', async ({ page }) => {
   await signIn(page);
   await page.goto('/admin/pages');
   const fixture = page.getByRole('table', { name: 'Pages' })

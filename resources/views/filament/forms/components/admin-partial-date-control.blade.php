@@ -15,7 +15,7 @@
             aria-haspopup="dialog"
             aria-label="{{ $accessibleLabel }}: {{ $timeOptions ? 'choose date and time' : 'choose year, month or exact date' }}"
         >
-            <span x-text="display"></span>
+            <span data-admin-inline-text x-text="display"></span>
             <x-filament::icon icon="heroicon-o-calendar-days" class="admin-partial-date__icon" />
         </button>
 
@@ -45,11 +45,11 @@
 
                 <div class="admin-partial-date__navigation" x-show="mode !== 'time'">
                     <button type="button" aria-label="Previous period" x-on:click="shift(-1)">‹</button>
-                    <select x-show="mode === 'day'" x-model.number="month" aria-label="Month">
+                    <x-admin.inline-select x-show="mode === 'day'" x-model.number="month" aria-label="Month">
                         <template x-for="(name, index) in monthNames" :key="index">
                             <option x-bind:value="index + 1" x-text="name"></option>
                         </template>
-                    </select>
+                    </x-admin.inline-select>
                     <input type="number" min="1000" max="9999" step="1" x-model.number="year"
                         x-on:change="normalizeYear()" aria-label="Year to browse">
                     <button type="button" aria-label="Next period" x-on:click="shift(1)">›</button>
@@ -92,10 +92,10 @@
                         <span>Minute</span>
                         <input type="number" min="0" max="59" step="1" x-model.number="minute" x-on:change="commitTime()" x-on:keydown.enter.prevent="$event.target.blur()" aria-label="Minute" />
                     </label>
-                    <select x-show="is12Hour" x-model="period" x-on:change="commitTime()" aria-label="AM or PM">
+                    <x-admin.inline-select x-show="is12Hour" x-model="period" x-on:change="commitTime()" aria-label="AM or PM">
                         <option value="AM">AM</option>
                         <option value="PM">PM</option>
-                    </select>
+                    </x-admin.inline-select>
                 </div>
                 <p class="admin-form-error" x-show="withTime && timeError" x-text="timeError" role="alert"></p>
 

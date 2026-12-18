@@ -507,22 +507,21 @@
 
 /* Gallery List and Dense consume the ranked Admin table and shared action rail.
  * The two views differ only in data density and the genuine columns they need. */
-.gallery-workspace__table-wrap {
-    --admin-data-header-padding: .65rem .5rem;
-    --admin-data-cell-padding: .58rem .5rem;
-}
 .gallery-workspace__table {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     table-layout: fixed;
-    --admin-row-actions-width: var(--admin-row-actions-six-static-width);
 }
-.gallery-workspace__table-wrap.is-dense .gallery-workspace__table {
-    --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
+.gallery-workspace__table col.gallery-workspace__col-ordering { width: 5rem; }
+
+.gallery-workspace__ordering {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
-.gallery-workspace__table col.gallery-workspace__col-media { width: 4.75rem; }
+
 .gallery-workspace__table col.gallery-workspace__col-artwork { width: auto; }
 .gallery-workspace__table col.gallery-workspace__col-details { width: 11.5rem; }
 .gallery-workspace__table col.gallery-workspace__col-date { width: 7.5rem; }
@@ -615,11 +614,6 @@
 @container admin-table (max-width: 86rem) {
     .gallery-workspace__table .gallery-workspace__analytics-column {
         display: none;
-    }
-}
-@container admin-table (max-width: 70rem) {
-    .gallery-workspace__table {
-        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
     }
 }
 @container admin-table (max-width: 64rem) {

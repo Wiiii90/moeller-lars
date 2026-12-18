@@ -10,7 +10,9 @@ use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Htmlable;
 use LogicException;
@@ -110,6 +112,16 @@ class Login extends BaseLogin
             AdminAuthLayout::viewSiteAction(),
             AdminAuthLayout::footerAction($this->getAuthenticateFormAction(), AdminIcon::SignIn, __('Sign in')),
         ];
+    }
+
+    #[Unexposed]
+    public function getMultiFactorChallengeFormContentComponent(): Component
+    {
+        $form = parent::getMultiFactorChallengeFormContentComponent();
+
+        return $form
+            ->schema([...$form->getDefaultChildComponents(), AdminAuthLayout::recoveryOptions()])
+            ->extraAttributes(['class' => 'admin-auth-challenge'], merge: true);
     }
 
     protected function getMultiFactorChallengeFormActions(): array

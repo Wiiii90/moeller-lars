@@ -15,11 +15,11 @@
         'closeAction' => "closeRichPanel('spacing')",
     ])
     <div class="admin-rich-text-popover__form">
-        <select x-model="spacingValue" class="admin-form-control"
+        <x-admin.inline-select x-model="spacingValue" class="admin-form-control"
             aria-label="{{ __('Line spacing') }}" x-on:change="applySpacing()">
             @foreach (\App\Domain\Content\ArtistTextSpacing::OPTIONS as $spacing)
                 <option value="{{ $spacing }}">{{ str_replace('.', ',', $spacing) }}</option>
             @endforeach
-        </select>
+        </x-admin.inline-select>
     </div>
 </div>

@@ -90,6 +90,10 @@ test('Blog: native drag, filter and pagination guards preserve canonical Working
 
     const search = page.getByPlaceholder('Title or excerpt');
     const clear = page.getByRole('button', { name: 'Clear', exact: true });
+    const filtersTrigger = page.getByRole('button', { name: 'Filters', exact: true });
+    const openFilters = async () => {
+        if (await filtersTrigger.getAttribute('aria-expanded') !== 'true') await filtersTrigger.click();
+    };
     await search.fill(`Browser ${template} entry`);
     for (const control of await page.getByRole('button', { name: /^Drag Browser/ }).all()) await expect(control).toBeDisabled();
     // Explicit moves remain canonical and usable while Drag is unavailable.
@@ -97,11 +101,15 @@ test('Blog: native drag, filter and pagination guards preserve canonical Working
     const expected = state.working.map(e => e.id);
     [expected[0], expected[1]] = [expected[1], expected[0]];
     state = await changed(page, template, state, 0, expected);
+    await openFilters();
     await clear.click();
     await expect(handle(page, third)).toBeEnabled();
     const feedbackCount = await events(page);
 
-    const filters = [() => page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published')];
+    const filters = [async () => {
+        await openFilters();
+        await page.getByRole('combobox', { name: 'Status', exact: true }).selectOption('published');
+    }];
     for (const apply of filters) {
         await apply();
         await projection(page, state.working);
@@ -110,10 +118,12 @@ test('Blog: native drag, filter and pagination guards preserve canonical Working
         for (const control of await handles.all()) await expect(control).toBeDisabled();
         expect(snapshot(template)).toEqual(state);
         expect(await events(page)).toBe(feedbackCount);
+        await openFilters();
         await clear.click();
         await expect(handle(page, third)).toBeEnabled();
     }
 
+    await page.keyboard.press('Escape');
     const size = page.getByRole('button', { name: 'Blog posts per page', exact: true });
     await size.click();
     await page.getByRole('option', { name: '25', exact: true }).click();
@@ -170,6 +180,10 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
 
     const search = page.getByPlaceholder('Title, venue, place or date');
     const clear = page.getByRole('button', { name: 'Clear', exact: true });
+    const filtersTrigger = page.getByRole('button', { name: 'Filters', exact: true });
+    const openFilters = async () => {
+        if (await filtersTrigger.getAttribute('aria-expanded') !== 'true') await filtersTrigger.click();
+    };
     const timing = page.getByRole('combobox', { name: 'Timing', exact: true });
     const update = async (label, action, matches) => {
         await test.step(label, async () => {
@@ -181,6 +195,7 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
         });
     };
     const reset = async () => {
+        await openFilters();
         await update('Clear actual Journal filters', () => clear.click(),
             request => callsLivewireMethod(request, 'resetFilters'));
         await expect(search).toHaveValue('');
@@ -195,12 +210,14 @@ test('Exhibitions: chronological rows remain stable across filtering and paginat
 
     // All 26 fixture events are past. The rows alone would also match before
     // the filter request finished, so explicitly prove the changed filter.
+    await openFilters();
     await update('Apply Past timing filter', () => timing.selectOption('past'),
         request => updatesLivewireField(request, 'timingFilter'));
     await expect(timing).toHaveValue('past');
     await expect(clear).toBeEnabled();
     await expect(identity).toHaveText(titles);
     await reset();
+    await page.keyboard.press('Escape');
     await setSize(25);
     await expect(identity).toHaveText(titles.slice(0, 25));
     await update('Navigate to second Exhibition page',
