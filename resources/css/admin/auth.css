@@ -357,6 +357,7 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 .fi-simple-page-content .fi-sc-form > .fi-sc:has(.admin-auth-fields),
 .fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden):has(> .fi-sc-component > .admin-auth-fields),
 .fi-simple-page-content .fi-sc-form > .fi-sc > :not(.fi-hidden) > .fi-sc-component:has(> .admin-auth-fields),
+.fi-simple-page-content .admin-auth-challenge > .fi-sc:not(:last-child),
 .fi-simple-page-content .admin-auth-fields {
     display: flex;
     flex: 1 1 auto;
@@ -366,7 +367,7 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 
 /* The navigation row and submit footer are anchored to the bottom
  * regardless of how many fields the active form contains. */
-.fi-simple-page-content .admin-auth-fields > :has(> .fi-sc-component > .admin-auth-options),
+.fi-simple-page-content :is(.admin-auth-fields, .admin-auth-challenge > .fi-sc) > :has(> .fi-sc-component > .admin-auth-options),
 .fi-simple-page-content .fi-sc-form > .fi-sc:last-child {
     flex: 0 0 auto;
     margin-block-start: auto;

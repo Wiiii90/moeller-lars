@@ -9,12 +9,14 @@ use App\Domain\Content\LegalStarterInstallation;
 use App\Domain\Content\PublicSiteContext;
 use App\Domain\Media\MediaCapacityService;
 use App\Domain\Publication\PublicationReadContext;
+use App\Filament\Support\AdminNotificationMailbox;
 use App\Models\User;
 use App\Support\AdminPasswordPolicy;
 use App\Support\AdminSession;
 use App\Support\LocalPreviewDatabaseGuard;
 use Filament\Actions\Action as FilamentAction;
 use Filament\Forms\Components\Field;
+use Filament\Notifications\NotificationMailbox;
 use Filament\Tables\Columns\Column as FilamentColumn;
 use Illuminate\Auth\Events\Login as LoginEvent;
 use Illuminate\Auth\SessionGuard;
@@ -40,6 +42,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->scoped(NotificationMailbox::class, AdminNotificationMailbox::class);
+
         $this->app->scoped(
             PublicationReadContext::class,
             static fn (): PublicationReadContext => new PublicationReadContext,

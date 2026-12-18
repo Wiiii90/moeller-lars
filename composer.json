@@ -74,6 +74,7 @@
             "@php scripts/patch-filament-modal-close.php",
             "@php scripts/patch-filament-motion.php",
             "@php scripts/patch-filament-select-value.php",
+            "@php scripts/patch-filament-otp-input-attributes.php",
             "@php artisan filament:upgrade"
         ],
         "post-update-cmd": [

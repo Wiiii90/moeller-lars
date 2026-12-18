@@ -5,6 +5,7 @@ namespace App\Filament\Auth;
 use App\Domain\Admin\AdminNotifier;
 use App\Filament\Support\AdminHelp;
 use App\Filament\Support\AdminIcon;
+use App\Filament\Support\AdminNotificationMailbox;
 use App\Filament\Support\Controls\AdminControl;
 use App\Filament\Support\Dialogs\AdminDialog;
 use App\Filament\Support\Dialogs\AdminDialogSize;
@@ -17,26 +18,24 @@ use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\OneTimeCodeInput;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Image;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Auth\Authenticatable;
 use LogicException;
 use SensitiveParameter;
 
 final class AdminAppAuthentication extends AppAuthentication
 {
-    private const FILAMENT_NOTIFICATION_SESSION_KEY = 'filament.notifications';
-
-    private const NOTIFICATION_BASELINE_ATTRIBUTE = 'admin.mfa.notification_baseline';
-
-    private const PREVIOUS_VERSION_ATTRIBUTE = 'admin.mfa.previous_version';
-
     /**
      * Keep Filament as the security/workflow authority. Decorate its actual
      * management actions instead of constructing a second MFA workflow.
@@ -126,6 +125,33 @@ final class AdminAppAuthentication extends AppAuthentication
         });
     }
 
+    public function getChallengeFormComponents(Authenticatable $user): array
+    {
+        $components = parent::getChallengeFormComponents($user);
+        $recoverable = $this->isRecoverable();
+        $useRecovery = static fn (Get $get): bool => $recoverable && filled($get('recoveryCode'));
+
+        foreach ($components as $component) {
+            if ($component instanceof OneTimeCodeInput && $component->getName() === 'code') {
+                $component
+                    ->belowContent(null)
+                    ->required(fn (Get $get): bool => ! $useRecovery($get))
+                    ->dehydrated(fn (Get $get): bool => ! $useRecovery($get));
+            }
+
+            if ($component instanceof TextInput && $component->getName() === 'recoveryCode') {
+                $component
+                    ->label(__('Or, enter a recovery code'))
+                    ->visible($recoverable)
+                    ->dehydrated($useRecovery)
+                    ->validatedWhenNotDehydrated(false)
+                    ->live(condition: false);
+            }
+        }
+
+        return $components;
+    }
+
     public function getManagementSchemaComponents(): array
     {
         $components = parent::getManagementSchemaComponents();
@@ -160,6 +186,10 @@ final class AdminAppAuthentication extends AppAuthentication
 
         if ($icon !== null) {
             AdminControl::labeledAction($action, $icon, (string) $action->getLabel());
+        }
+
+        if (in_array($action->getName(), ['disableAppAuthentication', 'regenerateAppAuthenticationRecoveryCodes'], true)) {
+            $action->tooltip(null)->extraAttributes(['title' => ''], merge: true);
         }
 
         return match ($action->getName()) {
@@ -229,66 +259,37 @@ final class AdminAppAuthentication extends AppAuthentication
 
     private function routeNotification(Action $action): Action
     {
-        return $action
-            ->before(function (): void {
-                $user = Filament::auth()->user();
-                request()->attributes->set(self::PREVIOUS_VERSION_ATTRIBUTE, $user instanceof User ? $user->authenticationVersion() : null);
-                $notifications = session()->get(self::FILAMENT_NOTIFICATION_SESSION_KEY, []);
+        $native = $action->getActionFunction();
+        $translation = match ($action->getName()) {
+            'setUpAppAuthentication' => 'filament-panels::auth/multi-factor/app/actions/set-up.notifications.enabled.title',
+            'disableAppAuthentication' => 'filament-panels::auth/multi-factor/app/actions/disable.notifications.disabled.title',
+            'regenerateAppAuthenticationRecoveryCodes' => 'filament-panels::auth/multi-factor/app/actions/regenerate-recovery-codes.notifications.regenerated.title',
+            default => null,
+        };
 
-                request()->attributes->set(
-                    self::NOTIFICATION_BASELINE_ATTRIBUTE,
-                    is_array($notifications) ? count($notifications) : 0,
-                );
-            })
-            ->after(function (): void {
-                $user = Filament::auth()->user();
-                $previousVersion = request()->attributes->get(self::PREVIOUS_VERSION_ATTRIBUTE);
+        if ($native === null || $translation === null) {
+            return $action;
+        }
 
-                if ($user instanceof User && is_string($previousVersion)) {
-                    /** @var SessionGuard $guard */
-                    $guard = Filament::auth();
-                    AdminSession::retainAfterFactorChange(app('session.store'), $guard, $user, $previousVersion);
-                }
+        return $action->action(function (Action $action) use ($native, $translation): void {
+            $user = Filament::auth()->user();
+            $previousVersion = $user instanceof User ? $user->authenticationVersion() : null;
+            $title = __($translation);
 
-                $notifications = session()->get(self::FILAMENT_NOTIFICATION_SESSION_KEY, []);
-                if (! is_array($notifications)) {
-                    return;
-                }
+            /** @var AdminNotificationMailbox $mailbox */
+            $mailbox = app(NotificationMailbox::class);
+            $captured = $mailbox->captureSuccess($title, fn () => $action->evaluate($native));
 
-                $baseline = request()->attributes->get(self::NOTIFICATION_BASELINE_ATTRIBUTE, 0);
-                $baseline = is_int($baseline) ? max(0, $baseline) : 0;
-                $newNotifications = array_slice($notifications, $baseline);
+            $user = Filament::auth()->user();
+            if ($user instanceof User && $previousVersion !== null) {
+                /** @var SessionGuard $guard */
+                $guard = Filament::auth();
+                AdminSession::retainAfterFactorChange(app('session.store'), $guard, $user, $previousVersion);
+            }
 
-                if ($newNotifications === []) {
-                    return;
-                }
-
-                session()->put(
-                    self::FILAMENT_NOTIFICATION_SESSION_KEY,
-                    array_slice($notifications, 0, $baseline),
-                );
-
-                foreach ($newNotifications as $notification) {
-                    if (! is_array($notification)) {
-                        continue;
-                    }
-
-                    $title = trim(strip_tags((string) ($notification['title'] ?? '')));
-                    if ($title === '') {
-                        continue;
-                    }
-
-                    $body = trim(strip_tags((string) ($notification['body'] ?? '')));
-                    $status = (string) ($notification['status'] ?? 'info');
-
-                    app(AdminNotifier::class)->notification(
-                        title: $title,
-                        body: $body !== '' ? $body : null,
-                        status: in_array($status, ['success', 'warning', 'danger', 'info'], true)
-                            ? $status
-                            : 'info',
-                    );
-                }
-            });
+            if ($captured) {
+                app(AdminNotifier::class)->notification(title: __($translation, locale: 'en'), status: 'success');
+            }
+        });
     }
 }
