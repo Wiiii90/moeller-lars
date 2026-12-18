@@ -174,6 +174,11 @@ document.addEventListener('x-modal-opened', (event) => {
     const id = String(event.detail.id);
     const isNewSession = ! openModalIds.has(id);
     openModalIds.add(id);
+    // Filament dispatches this before painting the opening frame. Start a
+    // fresh session centered without changing the prior exit animation.
+    if (isNewSession && modal.hasAttribute('data-admin-dialog-moved')) {
+        clearMovedDialog(modal);
+    }
     syncModalGeometry(modal, { resetScroll: isNewSession });
 });
 
@@ -183,8 +188,10 @@ document.addEventListener('modal-closed', (event) => {
 
     if (activeDrag?.id === id) finishDrag();
     openModalIds.delete(id);
+    // modal-closed fires at the start of Filament's leave transition. Drop
+    // the remembered offset, but leave the rendered position in place until
+    // the next opening; clearing it now would jump to center before fading.
     movedDialogs.delete(id);
-    clearMovedDialog(document.getElementById(id));
 });
 
 function finishDrag({ flush = false } = {}) {
