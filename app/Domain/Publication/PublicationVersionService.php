@@ -551,8 +551,7 @@ SQL;
 
     private function schemaBeforeHomeContentPresets(): array
     {
-        return array_values(array_filter($this->schemaColumns(), static fn (array $column): bool =>
-            $column['table_name'] !== 'site_sections' || $column['column_name'] !== 'home_content_presets'));
+        return array_values(array_filter($this->schemaColumns(), static fn (array $column): bool => $column['table_name'] !== 'site_sections' || $column['column_name'] !== 'home_content_presets'));
     }
 
     private function schemaBeforeScrollbarArrows(): array

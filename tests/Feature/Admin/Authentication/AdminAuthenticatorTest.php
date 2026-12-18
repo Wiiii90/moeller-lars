@@ -232,8 +232,7 @@ it('sets up the authenticator through the actual Account action only after valid
     $title = __('filament-panels::auth/multi-factor/app/actions/set-up.notifications.enabled.title');
     $dialog->callMountedAction()
         ->assertHasNoFormErrors()
-        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool =>
-            ($params['notification']['title'] ?? null) === $title &&
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $title &&
             ($params['notification']['status'] ?? null) === 'success')
         ->assertNotNotified($title);
 
@@ -459,8 +458,7 @@ it('regenerates codes through Account and disables with a valid recovery code an
         ->fillForm(['code' => $provider->getCurrentCode($user), 'password' => $password])
         ->callMountedAction()
         ->assertHasNoErrors()
-        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool =>
-            ($params['notification']['title'] ?? null) === $regenerated)
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $regenerated)
         ->assertNotNotified($regenerated);
 
     $mounted = $dialog->instance()->mountedActions;
@@ -491,8 +489,7 @@ it('regenerates codes through Account and disables with a valid recovery code an
         ->fillForm(['useRecoveryCode' => true, 'recoveryCode' => $newCodes[0], 'password' => $password])
         ->callMountedAction()
         ->assertHasNoErrors()
-        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool =>
-            ($params['notification']['title'] ?? null) === $disabled)
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $disabled)
         ->assertNotNotified($disabled);
 
     $user->refresh();
