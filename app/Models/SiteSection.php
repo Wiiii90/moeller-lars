@@ -264,10 +264,10 @@ final class SiteSection extends Model
 
         return match ($target) {
             SiteSectionType::Gallery => $active
-                ?? (GalleryTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))?->value)
+                ?? (GalleryTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))->value)
                 ?? ($this->isHome() ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value),
             SiteSectionType::Journal => $active
-                ?? (JournalTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))?->value)
+                ?? (JournalTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))->value)
                 ?? JournalTemplate::Blog->value,
             default => null,
         };
