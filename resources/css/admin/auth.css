@@ -396,7 +396,6 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 
 .admin-auth-link {
     display: flex;
-    min-height: var(--admin-control-height);
     align-items: center;
     justify-content: flex-end;
     box-sizing: border-box;

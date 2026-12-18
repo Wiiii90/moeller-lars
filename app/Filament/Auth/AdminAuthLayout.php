@@ -29,7 +29,7 @@ final class AdminAuthLayout
         return self::options([
             self::link(
                 Filament::getLoginUrl(),
-                __('filament-panels::auth/pages/password-reset/request-password-reset.actions.login.label'),
+                __('Back to login'),
                 Heroicon::OutlinedXMark,
             )->columnSpanFull(),
         ]);
