@@ -117,6 +117,18 @@
     column-gap: var(--admin-stage-pane-space);
 }
 
+/* Keep ordinary field-label rails aligned as the editor pane narrows.
+ * Help stays in its own visible track; only the text can yield. */
+.admin-visual-stage__field-scroll :is(
+    .fi-fo-field-label-col,
+    .fi-fo-field-label-ctn,
+    .fi-fo-field-label,
+    .fi-fo-field-label-content
+) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+
 /* Non-editor responsive Stage panes retain hidden native scrollbar chrome. */
 .admin-visual-stage [data-admin-stage-pane] {
     scrollbar-width: none;

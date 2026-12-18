@@ -271,9 +271,9 @@ final class Analytics extends Page
             ],
             default => [
                 'columns' => [
-                    ['index' => 0, 'span' => 4, 'numeric' => false],
-                    ['index' => 3, 'span' => 2, 'numeric' => true],
-                    ['index' => 4, 'span' => 2, 'numeric' => true],
+                    ['index' => 0, 'span' => 2, 'numeric' => false],
+                    ['index' => 3, 'span' => 3, 'numeric' => true],
+                    ['index' => 4, 'span' => 3, 'numeric' => true],
                     ['index' => 1, 'span' => 2, 'numeric' => true],
                     ['index' => 2, 'span' => 2, 'numeric' => true],
                 ],

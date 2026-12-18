@@ -15,7 +15,7 @@
             aria-haspopup="dialog"
             aria-label="{{ $accessibleLabel }}: {{ $timeOptions ? 'choose date and time' : 'choose year, month or exact date' }}"
         >
-            <span x-text="display"></span>
+            <span data-admin-inline-text x-text="display"></span>
             <x-filament::icon icon="heroicon-o-calendar-days" class="admin-partial-date__icon" />
         </button>
 

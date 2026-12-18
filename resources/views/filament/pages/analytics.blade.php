@@ -319,7 +319,9 @@
                                     scope="col"
                                     colspan="{{ $column['span'] }}"
                                     class="{{ $column['numeric'] ? 'analytics-detail-table__numeric' : '' }}"
-                                >{{ $detailTable['columns'][$column['index']] }}</th>
+                                >
+                                    <span data-admin-inline-text>{{ $detailTable['columns'][$column['index']] }}</span>
+                                </th>
                             @endforeach
                         </tr>
                     </thead>

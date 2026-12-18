@@ -798,3 +798,19 @@
     }
 }
 
+
+/* Single-line text shared by fixed table headings and compact fields. */
+:is(
+    .admin-table--data th > [data-admin-inline-text],
+    .admin-partial-date__trigger > [data-admin-inline-text],
+    :is(.admin-visual-stage__field-scroll, .admin-option-panel) .admin-form-label-with-help__text,
+    .admin-visual-stage__field-scroll .fi-fo-field-label-content:not(:has(> .admin-form-label-with-help))
+) {
+    display: block;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+}

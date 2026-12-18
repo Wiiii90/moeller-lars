@@ -6,7 +6,7 @@ Admin responsiveness is driven by actual content pressure and **Wide / Compact /
 
 ## Cross-surface responsive invariants
 
-Responsive transitions are **monotone** for the actual content: when Sidebar changes to Burger, reclaimed space may **not** promote Dashboard, General, Pages, Gallery, Custom Page, Journal, Analytics, Storage or Activity to wider metric/toolbar/table/card/stage presentation after those components reached a narrower legitimate pressure state. Shell viewport and task container widths are distinct.
+Responsive transitions are **monotone** for the actual content: when Sidebar changes to Burger, reclaimed space may **not** promote Dashboard, General, Pages, Gallery, Custom Page, Journal, Analytics, Storage or Activity to wider metric/toolbar/table/card presentation after those components reached a narrower legitimate pressure state. Shell viewport and task container widths are distinct; Editorial Preview and Analytics Geography are the explicit Stage pane exception below.
 
 Use existing CSS/Alpine state for resize and presentation; do not send browser-width/resize changes to Livewire/Laravel, invent timers or polling synchronization. Preserve accepted wide/desktop composition until reviewed fitting evidence warrants change. Historical legacy-public breakpoint values are migration evidence only. A source review does not establish browser acceptance.
 
@@ -91,7 +91,7 @@ The canonical order is always **Query / Filter -> Task actions -> Selection**.
 - Gallery remains a contact sheet rather than becoming a table; it moves 3 -> 2 -> 1 cards while its control bar stays one row.
 - Storage table drops Preview + Used in first; Type + Size fold into Media only at Minimal. Status, Actions and Selection remain explicit.
 - Activity event/commit tables drop Who + Publication first. Minimal event view then folds Area + Type into Change metadata while retaining Change + When + Target + Actions + Selection; commit view retains Commit + When + Summary + Actions + Selection.
-- Analytics detail tables remain fixed-layout/no-scroll and keep their report-specific six-cell distribution; identity cells absorb text pressure before numeric columns are removed.
+- Table headings stay on one line. Give long headings sufficient track width first; if still clipped, use the shared ellipsis and full-text hover, never a second line. Analytics detail tables remain fixed-layout/no-scroll with report-specific widths; overview gives Bounce rate and Average time more room.
 - While the surface remains tabular, toolbar Selected-count, header select-all and row checkboxes share one terminal Selection rail at every responsive state.
 - Preserve table semantics where practical; do not default narrow tables to card stacks.
 - Shared table pagination is always one row: Per page left, result range centered, Previous/Next right. Narrow states may tighten gaps/padding but never stack the range above the controls.
@@ -104,17 +104,17 @@ The canonical order is always **Query / Filter -> Task actions -> Selection**.
 Shared desktop stage geometry does not imply shared narrow composition.
 
 - Never automatically stack the existing desktop panes vertically as the generic responsive solution.
+- Stage labels and closed date values stay on one line with the shared clipped-text hover. Keep Help and picker icons in independent, nonshrinking tracks.
 - Every stage defines an intentional Narrow/Minimal composition for its own task.
 - Preserve required operations and domain state; optional/redundant charts, distribution visuals and parallel previews may disappear.
 - A narrow stage may become one focused surface and may use a small local presentation-only selector when equivalent views still need to be reachable.
-- Sidebar/burger collapse is monotonic for Pages, Gallery, Custom Page and Journal too: removing the sidebar must never make metrics, columns, labels or Gallery card density jump back to a wider state.
-- Analytics/Storage/Activity burger/sidebar collapse is monotonic as well: it must not reintroduce Geography, the Storage triptych, Activity Clock, wider table columns or denser Storage cards.
+- Sidebar/burger collapse is monotonic for Pages, Gallery, Custom Page and Journal too: removing the sidebar must never make metrics, table columns, action labels or Gallery card density jump back to a wider state.
+- Analytics/Storage/Activity burger/sidebar collapse is monotonic as well: it must not reintroduce the Storage triptych, Activity Clock, wider table columns or denser Storage cards.
 - Editorial Preview and Analytics Geography yield only at 38rem of actual workspace width, independent of the sidebar. Above that width they stay alongside the editor or map; at and below it, the primary pane gains the full width and the divider disappears. Never stack the panes or change the shared Stage height. Storage and Activity keep their own Stage modes.
 - General status metrics and the Appearance Stage share the same schema-backed stage block so only the canonical stage margin separates them; Filament schema gaps must not add a second vertical offset.
 - General Appearance reuses the shared Stage switcher and fixed shared Stage height, independent of active-panel content or disabled paint fields; the Preview lifecycle and pane grammar are defined in [General Appearance Stage and Live Preview](#general-appearance-stage-and-live-preview).
 - General Site icon and Frame style share the first Global row. The compact Storage icon selector has the same field height whether empty or selected; the thumbnail must not move the following Background panel.
 - General → Appearance → Global exposes one Frame style selector, and Header → Navigation exposes the five navigation-to-page options. Their rendered paper/contour semantics are owned by [Public navigation and frame](../public/site.md#site-navigation) and [global public appearance](../public/site.md#global-public-appearance-surfaces), not by an Admin responsive breakpoint.
-- Analytics preserves its desktop Map (2 cells) + Geography (1 cell) composition through Narrow. Only Minimal removes Geography and lets Map occupy the full shared stage.
 - Storage preserves Upload + Capacity + Distribution as three equal stage cells through Narrow. Only Minimal becomes the compact full-width Upload + Used/Remaining/Allowance + Refresh/Reclaim composition; donut and Distribution disappear there.
 - Activity preserves Calendar + Clock + Next Publication as three stage cells through Narrow. Only Minimal becomes publication-first: Next Publication owns the full shared stage while Calendar + Clock yield; Pending/Preflight/current-live context and Review/Reset/Commit remain visible/reachable.
 - **Dashboard keeps Storage | Activity | Analytics as three simultaneous stage cells through Wide, Compact and Narrow. Only Minimal may switch to the local Storage / Activity / Analytics selector and show one stage cell at a time.** The one-cell Dashboard stage must not engage before the burger/sidebar shell has collapsed; shell collapse alone must not trigger it either.

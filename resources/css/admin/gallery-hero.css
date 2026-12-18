@@ -75,8 +75,11 @@
 }
 
 .gallery-hero-rail {
-    /* Rows retain fixed Chance and right-aligned Actions tracks without a retired Drag column. */
-    --gallery-hero-candidate-tracks: 1.9rem 3.7rem minmax(0, 1fr) 5.5rem 7.25rem;
+    container: hero-stage-rail / inline-size;
+    --hero-candidate-thumbnail: 3.7rem;
+    --hero-candidate-action-size: 1.85rem;
+    --hero-candidate-action-gap: .12rem;
+    --hero-candidate-actions: calc(2 * var(--hero-candidate-action-size) + var(--hero-candidate-action-gap));
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -155,44 +158,20 @@
     overflow: visible;
 }
 
-@media (max-width: 63.99rem) {
-    @container admin-workspace (max-width: 38rem) {
-        .gallery-hero-rail__heading-row {
-            flex-direction: column;
-            align-items: flex-start;
-        }
+/* The editor's own width decides when its four quick controls need two rows.
+ * The outer workspace still owns preview visibility and the Stage height. */
+@container hero-stage-rail (max-width: 27rem) {
+    .gallery-hero-stage-settings {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--admin-stage-header-gap) var(--admin-stage-field-gap);
+    }
 
-        .gallery-hero-rail__simulation {
-            flex-wrap: wrap;
-            justify-content: flex-start;
-            text-align: start;
-            white-space: normal;
-        }
+    .gallery-hero-stage-candidates {
+        grid-template-columns: minmax(0, 1fr) 2.5rem;
+    }
 
-        .gallery-hero-rail__simulation > span {
-            overflow: visible;
-        }
-
-        .gallery-hero-rail__simulation > .gallery-hero-rail__simulation-separator {
-            display: none;
-        }
-
-        .gallery-hero-stage-settings {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: var(--admin-stage-header-gap) var(--admin-stage-field-gap);
-        }
-
-        .gallery-hero-stage-candidates {
-            grid-template-columns: minmax(0, 1fr) 2.5rem;
-        }
-
-        .gallery-hero-rail {
-            --gallery-hero-candidate-tracks: 1.9rem 2.75rem minmax(0, 1fr) 4.25rem 3.52rem;
-        }
-
-        .gallery-hero-rail .gallery-hero-candidate__visual {
-            width: 100%;
-        }
+    .gallery-hero-candidate {
+        --hero-candidate-thumbnail: 2.75rem;
     }
 }
 
@@ -227,12 +206,16 @@
 
 .gallery-hero-candidate {
     display: grid;
-    grid-template-columns: var(--gallery-hero-candidate-tracks);
+    grid-template-columns: max-content var(--hero-candidate-thumbnail) minmax(0, 1fr) var(--hero-candidate-actions);
     gap: .3rem;
     min-width: 0;
     padding: .42rem .4rem;
     align-items: center;
     border-bottom: 1px solid var(--admin-line);
+}
+
+.gallery-hero-rail[data-hero-strategy="random"] .gallery-hero-candidate {
+    grid-template-columns: max-content var(--hero-candidate-thumbnail) minmax(0, 1fr) 4rem var(--hero-candidate-actions);
 }
 
 .gallery-hero-candidate__position {
@@ -255,7 +238,8 @@
 
 .gallery-hero-candidate__visual {
     display: grid;
-    width: 3.7rem;
+    width: 100%;
+    min-width: 0;
     height: 3rem;
     padding: 0;
     place-items: center;
@@ -339,27 +323,12 @@ button.gallery-hero-candidate__visual:focus-visible {
     /* One stable axis for Disable/Enable and one for Remove. Single-action
      * automatic candidates must never slide into the Remove slot. */
     display: grid;
-    grid-column: 5;
-    grid-template-columns: repeat(2, 1.7rem);
+    grid-column: -2 / -1;
+    grid-template-columns: repeat(2, var(--hero-candidate-action-size));
     justify-content: end;
     align-items: center;
-    gap: .12rem;
+    gap: var(--hero-candidate-action-gap);
     min-width: 0;
-}
-
-.gallery-hero-candidate__actions .admin-action {
-    display: inline-flex;
-    box-sizing: border-box;
-    width: 1.7rem;
-    min-width: 0;
-    height: 1.8rem;
-    padding: 0;
-    align-items: center;
-    justify-content: center;
-}
-
-.gallery-hero-candidate__actions .admin-action__label {
-    display: none;
 }
 
 .gallery-hero-rail__exclusions-title {

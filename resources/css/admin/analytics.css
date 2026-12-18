@@ -448,13 +448,10 @@
     }
 }
 
-/* The fixed report columns retain their data and order at narrow widths.
- * Let the headings use another line instead of clipping the metric name. */
+/* Keep the fixed report columns readable without growing the header rail. */
 @container admin-workspace (max-width: 46rem) {
     .admin-table--data.analytics-detail-table th {
         padding-inline: .25rem;
-        white-space: normal;
-        overflow-wrap: anywhere;
     }
 
     .admin-table--data.analytics-detail-table td.analytics-detail-table__numeric {

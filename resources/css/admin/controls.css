@@ -1066,33 +1066,6 @@ button.admin-split-toggle.fi-toggle:focus-visible {
     overflow-wrap: normal;
     word-break: normal;
 }
-.admin-option-panel .fi-fo-field-label-content:has(> .admin-form-label-with-help) {
-    overflow: visible;
-}
-.admin-option-panel .admin-form-label-with-help {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    gap: .2em;
-    max-width: 100%;
-    white-space: nowrap;
-}
-.admin-option-panel .admin-form-label-with-help__prefix,
-.admin-option-panel .admin-form-label-with-help__text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    overflow-wrap: normal;
-}
-.admin-option-panel .admin-form-label-with-help__tail {
-    flex: 0 1 auto;
-    align-items: center;
-    min-width: 0;
-}
-.admin-option-panel .admin-form-label-with-help .admin-help {
-    flex: none;
-}
 .admin-option-panel__heading {
     align-self: center;
 }
