@@ -396,13 +396,11 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 
 .admin-auth-link {
     display: flex;
-    align-items: center;
     justify-content: flex-end;
     box-sizing: border-box;
     width: fit-content;
     max-width: 100%;
     margin-inline-start: auto;
-    font-size: var(--admin-control-value-size);
     text-align: end;
 }
 
@@ -436,7 +434,6 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     box-sizing: border-box;
     max-width: calc(100% + var(--admin-action-content-inset));
     margin: 0;
-    min-height: var(--admin-header-control-size);
     align-self: center;
 }
 
