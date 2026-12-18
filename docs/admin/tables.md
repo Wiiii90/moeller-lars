@@ -55,6 +55,8 @@ These are composition tools, not mandatory filler. A table should merge or omit 
 
 ## Typography and fitting
 
+Use meaningful punctuation in generated labels and summaries, not decorative middle dots: for example `Exhibition: Labyrinthe` and `194.9 MB, 19 files`. Preserve authored titles.
+
 Ordinary table, hierarchy and adjacent control-bar typography is shared UI grammar. Feature/page CSS does not choose a smaller font merely because a local column is tight.
 
 The semantic sizes for control labels/values, table headers, table body text, table identity/meta text and compact table utilities are owned by the shared admin theme/table contract. Consumers use those shared tokens or inherit the shared primitive. In particular:

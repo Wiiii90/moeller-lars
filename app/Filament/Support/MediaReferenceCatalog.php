@@ -561,7 +561,7 @@ final class MediaReferenceCatalog
                 'reference_key' => 'hero:'.$reference['setting_id'],
                 'area' => $node->isHome() ? 'home' : 'galleries',
                 'target_key' => 'hero:'.$reference['setting_id'],
-                'target_label' => $node->isHome() ? 'Home · Hero Artworks' : $this->nodeLabel($node),
+                'target_label' => $node->isHome() ? 'Home: Hero Artworks' : $this->nodeLabel($node),
                 'usage_filter' => $node->isHome() ? 'home' : 'node:'.$node->getKey(),
                 'type' => ($node->isHome() ? 'Home' : 'Gallery').': Hero Artworks',
                 'label' => 'Selected Storage Hero candidate',
@@ -599,7 +599,7 @@ final class MediaReferenceCatalog
             'reference_key' => $key.':'.$role,
             'area' => 'journal',
             'target_key' => $key,
-            'target_label' => ($blog ? 'Blog post' : 'Exhibition').' · '.trim((string) $entry->getAttribute('title')),
+            'target_label' => ($blog ? 'Blog post' : 'Exhibition').': '.trim((string) $entry->getAttribute('title')),
             // Usage filters address whole Journal Pages, not individual entries.
             'usage_filter' => null,
         ];
