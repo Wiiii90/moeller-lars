@@ -28,6 +28,12 @@ ghcr.io/wiiii90/moeller-lars:<40-character-git-sha>
 
 Tag existence alone is not release evidence. A deployable release candidate requires exact source SHA, immutable OCI digest and successful canonical release verification for that source.
 
+## Production staging
+
+After verifying the qualified application image for the exact `main` revision, pin its immutable digest for both the application and migration services in the deployment repository. Use its existing **Stage production release** workflow on the reviewed platform revision with `action=stage`. Staging is not activation: verify the staged revision and keep production activation and migration under the approved operator procedure.
+
+If the connected GitHub tools cannot dispatch the workflow, give the operator the existing workflow and exact selections. Do not substitute a manually copied release archive, an application or platform checkout on the production host, or changes made directly to its live stack.
+
 ## Browser reconciliation versus release
 
 The branch/review workflow is defined in [AGENTS.md](../../AGENTS.md). Browser review uses an exact dev candidate and the existing lightweight local preview image.
