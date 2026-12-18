@@ -12,6 +12,8 @@ it('adds scrollbar defaults to both schemas and projects immutable predecessor c
     $migration = require database_path('migrations/2026_12_16_150000_add_public_scrollbar_settings.php');
     $arrowsMigration = require database_path('migrations/2026_12_16_235959_separate_public_scrollbar_arrows.php');
     $footerMigration = require database_path('migrations/2026_12_16_160000_add_footer_contact_action_settings.php');
+    $homeMigration = require database_path('migrations/2026_12_18_054500_add_home_content_presets.php');
+    $homeMigration->down();
     $arrowsMigration->down();
     // Reconstruct the genuine predecessor column order in this isolated test.
     foreach (['public', 'committed'] as $schema) {
@@ -31,6 +33,7 @@ it('adds scrollbar defaults to both schemas and projects immutable predecessor c
     $migration->up();
     $footerMigration->up();
     $arrowsMigration->up();
+    $homeMigration->up();
     app(PublicationSchemaGuard::class)->assertParity();
     foreach (['public', 'committed'] as $schema) {
         $row = (array) DB::table($schema.'.public_content_settings')->where('scope', 'general')->first();
@@ -49,6 +52,8 @@ it('adds scrollbar defaults to both schemas and projects immutable predecessor c
 it('migrates the former coupled width presets and restores their immutable historical payloads', function (): void {
     $this->actingAs(User::factory()->admin()->create());
     $migration = require database_path('migrations/2026_12_16_235959_separate_public_scrollbar_arrows.php');
+    $homeMigration = require database_path('migrations/2026_12_18_054500_add_home_content_presets.php');
+    $homeMigration->down();
     $migration->down();
     DB::table('public.public_content_settings')->where('scope', 'general')->update(['scrollbar_width' => 'plain']);
     $checkpoint = app(PublicationService::class)->commit(auth()->user(), 'Former arrowless width');
@@ -59,6 +64,7 @@ it('migrates the former coupled width presets and restores their immutable histo
     DB::table('public.public_content_settings')->where('scope', 'general')->update(['scrollbar_width' => 'wide']);
 
     $migration->up();
+    $homeMigration->up();
     app(PublicationSchemaGuard::class)->assertParity();
     foreach (['public' => 'wide', 'committed' => 'auto'] as $schema => $width) {
         $row = DB::table($schema.'.public_content_settings')->where('scope', 'general')->first();
