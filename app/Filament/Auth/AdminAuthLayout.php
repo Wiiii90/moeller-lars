@@ -48,7 +48,7 @@ final class AdminAuthLayout
 
     public static function footerAction(Action $action, AdminIcon $icon, string $label): Action
     {
-        return AdminControl::labeledAction($action, $icon, $label, responsive: true);
+        return AdminControl::labeledAction($action, $icon, $label)->tooltip(null);
     }
 
     /** @param list<Component> $components */

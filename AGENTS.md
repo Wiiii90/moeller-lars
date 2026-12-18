@@ -132,7 +132,7 @@ When any worker discovers another bug, UI drift, architecture issue or improveme
 - touch it only when the requested change is technically impossible without resolving that point;
 - in that exceptional case, prefer stopping and reporting the blocker rather than inventing a broader scope.
 
-A worker must not interpret instructions such as “polish this” as permission to polish adjacent surfaces. Reuse the existing responsive interaction pattern; a compacting or alignment fix does not authorize replacing an existing action, hiding its label outside the established compact mode, or adding a menu or control. Ask before changing that interaction model.
+A worker must not interpret instructions such as “polish this” as permission to polish adjacent surfaces. Reuse the existing responsive interaction pattern; a compacting or alignment fix does not authorize replacing an existing action, hiding its label outside the established compact mode, or adding a menu or control. Ask before changing that interaction model. Where a control shows an icon beside a label, align both on the same visual centerline using the shared control layout; do not compensate with per-icon offsets. Check the actual icon and label together, including on narrow layouts.
 
 ## Browser-review loop
 

@@ -55,16 +55,25 @@ for (const colorScheme of ['light', 'dark']) {
         await expect(page.locator('[data-admin-auth-boot]')).toBeHidden();
         for (const viewport of [{ width: 2048, height: 1037 }, { width: 390, height: 667 }]) {
             await page.setViewportSize(viewport);
-            const login = await main.boundingBox();
+            const geometry = async () => ({
+                frame: await main.boundingBox(),
+                heading: await main.getByRole('heading', { level: 1 }).evaluate(el => {
+                    const { x, y, height } = el.getBoundingClientRect();
+                    return { x, y, height };
+                }),
+                email: await main.locator('input[type="email"]').boundingBox(),
+            });
+            const login = await geometry();
             const forgotPassword = main.getByRole('link', { name: /forgot password/i });
             await forgotPassword.click();
             await expect(backdrop).toBeVisible();
             await expect(page.locator('[data-admin-auth-boot]')).toHaveCount(0);
             const back = main.getByRole('link', { name: /back to login/i });
-            expect(await main.boundingBox()).toEqual(login);
+            await expect(back).toBeVisible();
+            await expect.poll(geometry).toEqual(login);
             await back.click();
             await expect(forgotPassword).toBeVisible();
-            expect(await main.boundingBox()).toEqual(login);
+            await expect.poll(geometry).toEqual(login);
         }
     });
 }

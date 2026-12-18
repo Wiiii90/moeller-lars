@@ -406,23 +406,45 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     row-gap: .25rem;
 }
 
-.admin-auth-link {
+/* Native Filament buttons and the recovery link share the labeled
+ * action's centered icon/text layout, without a mouse-hover surface. */
+.fi-simple-page .fi-sc-actions .fi-btn.admin-action {
+    display: inline-flex;
+    align-items: center;
+}
+
+.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn).admin-action:hover:not(:focus-visible) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--admin-muted);
+}
+
+.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn) .admin-action__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.admin-auth-options .fi-fo-field-label:has(> .fi-checkbox-input) {
+    align-items: center;
+}
+
+.admin-auth-options .fi-fo-field-label > .fi-checkbox-input {
+    margin-block-start: 0;
+}
+
+.admin-auth-link.admin-action {
     display: flex;
     justify-content: flex-end;
     box-sizing: border-box;
     width: fit-content;
     max-width: 100%;
     margin-inline-start: auto;
+    /* Align the visible content rather than the padded action box. */
+    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
     text-align: end;
 }
 
-/* Align the visible content, not the action's outer hit area. Keep
- * the shared symmetric padding and let the button extend into the gutter. */
-.admin-auth-link.admin-action {
-    margin-inline-end: calc(-1 * var(--admin-action-content-inset));
-}
-
-/* The footer rail uses the same content edges in labeled and compact mode. */
+/* Keep auth actions labeled, including when a translated label wraps. */
 .fi-simple-page .fi-sc-actions {
     box-sizing: border-box;
     min-width: 0;
@@ -430,10 +452,9 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
 }
 
 .fi-simple-page .fi-sc-actions .fi-ac {
-    container: admin-action-rail / inline-size;
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, 1fr) fit-content(70%);
     align-items: center;
     gap: .5rem;
     min-width: 0;
@@ -442,20 +463,20 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     padding: 0;
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action {
     box-sizing: border-box;
     max-width: calc(100% + var(--admin-action-content-inset));
     margin: 0;
     align-self: center;
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:first-child {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action:first-child {
     grid-column: 1;
     justify-self: start;
     margin-inline-start: calc(-1 * var(--admin-action-content-inset));
 }
 
-.fi-simple-page .fi-sc-actions .fi-ac > .admin-action--responsive:last-child {
+.fi-simple-page .fi-sc-actions .fi-ac > .admin-action:last-child {
     grid-column: 2;
     justify-self: end;
     margin-inline-end: calc(-1 * var(--admin-action-content-inset));
