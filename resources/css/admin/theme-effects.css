@@ -81,6 +81,10 @@ html.fi.dark {
     --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 18%, var(--gray-900, #151515));
 }
 
+html.fi .fi-topbar .fi-user-menu-trigger {
+    position: relative;
+}
+
 html.fi :is(
     .fi-topbar .fi-user-menu-trigger,
     .fi-topbar .fi-topbar-open-sidebar-btn,
@@ -96,6 +100,23 @@ html.fi :is(
         0 0 0 2px var(--admin-user-badge-aura);
     transition: box-shadow .18s ease;
 
+    /* Paint on top of the avatar as well as on the plain icon buttons. */
+    &::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: color-mix(in srgb, var(--admin-interaction-hover-surface), var(--admin-circle-ink));
+        opacity: 0;
+        transition: opacity .18s ease;
+    }
+
+    &:hover::after {
+        opacity: .24;
+    }
+
     &:is(:hover, :focus-visible) {
         box-shadow:
             0 0 0 1px var(--admin-circle-hover-edge),
@@ -108,7 +129,9 @@ html.fi :is(
     }
 
     @media (prefers-reduced-motion: reduce) {
-        transition: none;
+        &, &::after {
+            transition: none;
+        }
     }
 }
 
