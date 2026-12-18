@@ -19,6 +19,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
+use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Cookie;
@@ -146,6 +147,10 @@ final class AccountMenuAction
                             $code = $data['authenticatorCode'] ?? null;
                             if (! is_string($code) || preg_match('/\A[0-9]{6}\z/', $code) !== 1
                                 || ! $appAuthentication->verifyCode($code, $appAuthentication->getSecret($locked), shouldPreventCodeReuse: true)) {
+                                if (! $livewire instanceof HasSchemas) {
+                                    throw new LogicException('The mounted Account form is required.');
+                                }
+
                                 $path = $livewire->getSchema('mountedActionSchema'.$action->getNestingIndex())?->getStatePath()
                                     ?? throw new LogicException('The mounted Account form is required.');
 
