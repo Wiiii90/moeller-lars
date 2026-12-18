@@ -510,7 +510,7 @@
 }
 
 .admin-hierarchy__header {
-    min-height: 2.35rem;
+    min-height: var(--admin-table-heading-rail);
     border-bottom: 1px solid var(--admin-line);
     color: var(--admin-muted);
     font-size: var(--admin-font-size-table-header);
@@ -577,8 +577,6 @@
     color: var(--admin-muted);
     font-size: var(--admin-font-size-table-compact);
 }
-
-.admin-hierarchy__row.is-child .admin-hierarchy__content { padding-left: 1.15rem; }
 
 .admin-hierarchy__context-note,
 .admin-task-note,

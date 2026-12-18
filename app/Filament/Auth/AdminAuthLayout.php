@@ -29,7 +29,7 @@ final class AdminAuthLayout
         return self::options([
             self::link(
                 Filament::getLoginUrl(),
-                __('filament-panels::auth/pages/password-reset/request-password-reset.actions.login.label'),
+                __('Back to login'),
                 Heroicon::OutlinedXMark,
             )->columnSpanFull(),
         ]);
@@ -48,7 +48,9 @@ final class AdminAuthLayout
 
     public static function footerAction(Action $action, AdminIcon $icon, string $label): Action
     {
-        return AdminControl::labeledAction($action, $icon, $label, responsive: true);
+        return AdminControl::labeledAction($action, $icon, $label)
+            ->tooltip(null)
+            ->extraAttributes(['title' => ''], merge: true);
     }
 
     /** @param list<Component> $components */

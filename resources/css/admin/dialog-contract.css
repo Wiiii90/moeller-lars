@@ -69,7 +69,8 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
      * along the vertical edges even after the corner contour was corrected.
      * The Admin dialog is one flat surface: neither native shadow nor ring
      * belongs on its frame. Header/content retain their internal divider. */
-    border-radius: 0 !important;
+    --admin-dialog-corner: .25rem;
+    border-radius: var(--admin-dialog-corner) !important;
     box-shadow: none !important;
 }
 
@@ -204,18 +205,16 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 
 /* The native header is the sole move handle. Header actions and inputs
  * remain independently interactive; no resize handles or alternate overlays. */
-@media (min-width: 46.01rem) and (any-pointer: fine) {
-    .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
-        cursor: grab;
-    }
+.fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header[data-admin-dialog-move-handle] {
+    cursor: grab;
+}
 
-    html.admin-dialog--dragging .fi-modal .fi-modal-window > .fi-modal-header {
-        cursor: grabbing;
-    }
+html.admin-dialog--dragging .fi-modal .fi-modal-window > .fi-modal-header {
+    cursor: grabbing;
+}
 
-    html.admin-dialog--dragging {
-        user-select: none;
-    }
+html.admin-dialog--dragging {
+    user-select: none;
 }
 
 .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header[data-admin-dialog-move-handle]:focus-visible {
@@ -277,6 +276,18 @@ html.fi.dark .fi-modal:not(.fi-modal-click-through) > .fi-modal-close-overlay {
 .fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
     background: color-mix(in srgb, var(--admin-subtle) 55%, var(--admin-surface));
     border-bottom: 1px solid var(--admin-line);
+}
+
+/* Keep separately painted chrome flush even while a native Select is
+ * allowed to extend outside the window. */
+.fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-header {
+    border-start-start-radius: var(--admin-dialog-corner);
+    border-start-end-radius: var(--admin-dialog-corner);
+}
+
+.fi-modal:not(.fi-modal-click-through) .fi-modal-window > .fi-modal-footer {
+    border-end-start-radius: var(--admin-dialog-corner);
+    border-end-end-radius: var(--admin-dialog-corner);
 }
 
 /* Common task dialog heading and action rail geometry. */

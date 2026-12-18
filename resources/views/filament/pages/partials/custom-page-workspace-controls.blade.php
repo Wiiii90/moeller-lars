@@ -1,4 +1,4 @@
-        <x-admin.controls class="admin-data-controls--dashboard-responsive custom-page-workspace__controls" aria-label="Component table tools" metric-grid :filter-count="1" :search-span="3">
+        <x-admin.controls class="admin-data-controls--dashboard-responsive custom-page-workspace__controls" aria-label="Component table tools">
             <x-slot:search>
                 <label class="admin-data-field custom-page-workspace__search">
                     <span>{{ __('Search') }}</span>
@@ -9,12 +9,12 @@
             <x-slot:filters>
                 <label class="admin-data-field">
                     <span>{{ __('Type') }}</span>
-                    <select wire:model.live="componentType">
+                    <x-admin.inline-select wire:model.live="componentType">
                         <option value="any">{{ __('All components') }}</option>
                         @foreach ($componentTypeOptions as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
                         @endforeach
-                    </select>
+                    </x-admin.inline-select>
                 </label>
             </x-slot:filters>
 

@@ -4,26 +4,54 @@ import { signIn } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
-test('equivalent admin stages retain one height across viewport transitions', async ({ page }) => {
+test('Stages keep one height and yield secondary panes only under workspace pressure', async ({ page }) => {
     await signIn(page);
     let commonHeight;
-    for (const path of ['/admin/dashboard', '/admin/pages', '/admin/activity', '/admin/storage']) {
+    for (const [path, hasEditorPreview] of [
+        ['/admin/dashboard', false],
+        ['/admin/pages', true],
+        ['/admin/general', true],
+        ['/admin/analytics', true],
+        ['/admin/activity', false],
+        ['/admin/storage', false],
+    ]) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(path);
         const stage = page.locator('.admin-visual-stage').first();
+        const editor = stage.locator('.admin-visual-stage__editor-pane, .analytics-world');
+        const preview = stage.locator('.admin-visual-stage__preview-pane, .analytics-stage-rail');
         await expect(stage).toBeVisible();
-        const desktopHeight = await stage.evaluate(el => el.getBoundingClientRect().height);
-        commonHeight ??= desktopHeight;
-        expect(Math.abs(desktopHeight - commonHeight), path + ' desktop stage height').toBeLessThan(1);
-        await page.setViewportSize({ width: 390, height: 850 });
-        await expect.poll(async () => Math.abs(await stage.evaluate(el => el.getBoundingClientRect().height) - commonHeight),
-            { message: path + ' mobile stage height' }).toBeLessThan(1);
+        commonHeight ??= (await stage.boundingBox()).height;
+        if (hasEditorPreview) await expect(preview).toHaveCount(1);
+
+        for (const width of [1440, 1323, 1024, 1023, 950, 768, 390, 320, 1024]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect.poll(async () => Math.abs((await stage.boundingBox()).height - commonHeight),
+                { message: path + ' stage height at ' + width }).toBeLessThan(1);
+            if (!hasEditorPreview) continue;
+
+            await expect(editor).toBeVisible();
+            const roomy = await stage.evaluate(el => el.closest('.admin-workspace').getBoundingClientRect().width > 38 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+            if ([1440, 1323, 1023, 950].includes(width)) expect(roomy).toBe(true);
+            if ([390, 320].includes(width)) expect(roomy).toBe(false);
+            if (roomy) {
+                await expect(preview).toBeVisible();
+                const editorBox = await editor.boundingBox();
+                const previewBox = await preview.boundingBox();
+                expect(Math.abs(editorBox.y - previewBox.y)).toBeLessThan(1);
+                expect(previewBox.x).toBeGreaterThanOrEqual(editorBox.x + editorBox.width - 1);
+            } else {
+                await expect(preview).toBeHidden();
+                const editorBox = await editor.boundingBox();
+                expect(Math.abs(editorBox.width - (await stage.boundingBox()).width)).toBeLessThan(1);
+            }
+        }
     }
 });
 
 test('Dashboard action and selection follow the same workspace density as Pages', async ({ page }) => {
     await signIn(page);
-    for (const width of [1440, 1024, 390]) {
+    for (const width of [1440, 1323, 1024, 1023, 950, 865, 864, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const [path, name] of [['/admin/dashboard', 'Dashboard settings'], ['/admin/pages', 'Page settings']]) {
             await page.goto(path);
@@ -32,7 +60,7 @@ test('Dashboard action and selection follow the same workspace density as Pages'
             const label = action.locator('.admin-action__label');
             const selectionLabel = toolbar.locator('.admin-selection__trigger-text');
             await expect(action).toBeVisible();
-            const compact = await toolbar.evaluate(el => el.closest('.admin-workspace').clientWidth <= 64 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+            const compact = await toolbar.evaluate(el => !matchMedia('(width >= 64rem)').matches || el.closest('.admin-workspace').clientWidth <= 54 * parseFloat(getComputedStyle(document.documentElement).fontSize));
             if (compact) {
                 await expect(label).toBeHidden();
                 await expect(selectionLabel).toBeHidden();
@@ -94,15 +122,15 @@ async function expectPhoneRow(row, selectors) {
     expect(identity.width, identity.selector + ' readable identity').toBeGreaterThan(64);
 }
 
-test('Pages and Custom Page phone hierarchies keep one physical grid row', async ({ page }) => {
+test('Pages and Custom Page hierarchies fit names, actions and selection on phones', async ({ page }) => {
     await signIn(page);
     const manifest = process.env.PLAYWRIGHT_PUBLIC_MEDIA_FIXTURE_FILE;
     expect(manifest, 'Supply the isolated browser fixture manifest').toBeTruthy();
     const { componentOrdering } = JSON.parse(readFileSync(manifest, 'utf8'));
     expect(componentOrdering?.id).toBeGreaterThan(0);
-    for (const [path, row, cells] of [
-        ['/admin/pages', '.admin-pages__row', ['.admin-pages__page', '.admin-pages__type', '.admin-hierarchy__position-cell', '.admin-pages__drag-cell', '.admin-pages__row-actions', '.admin-hierarchy__selection']],
-        ['/admin/pages/custom/' + componentOrdering.id, '.custom-page-component__header', ['.custom-page-component__content', '.custom-page-component__name', '.custom-page-component__type', '.custom-page-component__layout', '.admin-hierarchy__position-cell', '.custom-page-component__drag', '.custom-page-component__actions', '.admin-hierarchy__selection']],
+    for (const [path, row, identity, type] of [
+        ['/admin/pages', '.admin-pages__row', '.admin-pages__page', '.admin-pages__type'],
+        ['/admin/pages/custom/' + componentOrdering.id, '.custom-page-component__header', '.custom-page-component__name', '.custom-page-component__type'],
     ]) {
         await page.goto(path);
         for (const width of [320, 390, 430, 768]) {
@@ -110,20 +138,42 @@ test('Pages and Custom Page phone hierarchies keep one physical grid row', async
             const rows = page.locator(row).filter({ visible: true });
             await expect(rows.first()).toBeVisible();
             for (const item of await rows.all()) {
-                const layout = await item.evaluate((el, selectors) => {
-                    const rowTracks = getComputedStyle(el).gridTemplateRows.trim().split(/\s+/);
-                    const cells = selectors.map(selector => {
-                        const node = el.querySelector(selector);
-                        const box = node?.getBoundingClientRect();
-                        return box ? { center: box.top + box.height / 2, height: box.height } : null;
-                    });
-                    return { rows: rowTracks.length, cells };
-                }, cells);
-                expect(layout.rows).toBe(1);
-                for (const cell of layout.cells) expect(cell?.height).toBeGreaterThan(0);
-                const centers = layout.cells.map(cell => cell.center);
-                expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(3);
+                const layout = await item.evaluate((el, [name, type]) => {
+                    const row = el.getBoundingClientRect();
+                    const rect = selector => el.querySelector(selector).getBoundingClientRect();
+                    const identity = rect(name);
+                    const component = rect(type);
+                    const actions = rect('.admin-hierarchy__action-cell');
+                    const selection = rect('.admin-hierarchy__selection');
+                    return {
+                        rowCount: getComputedStyle(el).gridTemplateRows.trim().split(/\s+/).length,
+                        nameWidth: identity.width,
+                        typeWidth: component.width,
+                        actionWidth: actions.width,
+                        selectionWidth: selection.width,
+                        noOverlap: identity.right <= component.left + 1
+                            && component.right <= actions.left + 1
+                            && actions.right <= selection.left + 1
+                            && selection.right <= row.right + 1,
+                    };
+                }, [identity, type]);
+                expect(layout.rowCount).toBe(1);
+                expect(layout.nameWidth).toBeGreaterThan(0);
+                expect(layout.typeWidth).toBeGreaterThan(0);
+                expect(layout.actionWidth).toBeGreaterThan(40);
+                expect(layout.selectionWidth).toBeGreaterThan(32);
+                expect(layout.noOverlap).toBe(true);
             }
+            if (width <= 430) {
+                const actions = rows.first().locator('.admin-hierarchy__action-cell');
+                await expect(actions.locator('[data-admin-row-action="edit"]')).toBeVisible();
+                await expect(actions.getByRole('button', { name: /More actions for/ })).toHaveCount(0);
+            }
+        }
+        if (row === '.custom-page-component__header') {
+            await page.setViewportSize({ width: 390, height: 850 });
+            await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
+            await expect(page.getByRole('searchbox').first()).toBeVisible();
         }
     }
 });

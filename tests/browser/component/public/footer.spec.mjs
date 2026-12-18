@@ -9,13 +9,13 @@ const source = path => readFileSync(new URL('../../../../resources/'+path, impor
 const css = ['surface-tokens', 'app', 'public-content', 'rich-text-spacing', 'rich-text-social-icons', 'public-presentation', 'custom-pages']
     .map(name => source('css/'+name+'.css')).join('\n');
 
-const sendButton = (submittable, embedded = true) => source('views/components/contact.blade.php')
+const sendButton = submittable => source('views/components/contact.blade.php')
     .match(/<button class="contact-form__send" @if \(\$submittable\)[\s\S]*?<\/button>/)[0]
     .replace('@if ($submittable) type="submit" @else type="button" disabled @endif',
         submittable ? 'type="submit"' : 'type="button" disabled')
-    .replace(/@if \(\$footerComposer\)[\s\S]*?@endif/, () => embedded
-        ? `<svg class="public-icon" aria-hidden="true">${source('views/components/public-icon.blade.php').match(/@case\('paper-plane'\)\s*(<path [^>]+>)/)[1]}</svg><span>Send message!</span>`
-        : 'Send message');
+    .replace('<x-public-icon name="paper-plane" />', () =>
+        `<svg class="public-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">${source('views/components/public-icon.blade.php').match(/@case\('paper-plane'\)\s*(<path [^>]+>)/)[1]}</svg>`)
+    .replace("{{ $label('send') }}", 'Send message');
 
 const contactTrigger = (expanded, label, icon) => source('views/components/public/site-footer.blade.php')
     .match(/<button class="site-footer__contact-action"[\s\S]*?<\/button>/)[0]
@@ -503,6 +503,7 @@ test('embedded Contact and Legal share presentation without adopting the Footer 
             if (control.htmlFor) control.htmlFor = control.htmlFor.replace('footer-', 'embedded-');
         }
         scope.append(embeddedContact, embeddedLegal);
+        initializeContactReadiness(embeddedContact);
     });
 
     const content = page.locator('#content');
@@ -515,7 +516,22 @@ test('embedded Contact and Legal share presentation without adopting the Footer 
     await embed.getByRole('textbox', { name: 'Message' }).fill('Independent draft');
     await expect(embed.getByRole('textbox', { name: 'Message' })).toHaveValue('Independent draft');
     await expect(footer.getByRole('textbox', { name: 'Message' })).toHaveValue('');
-    await expect(embed.getByRole('button', { name: 'Send message' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    const embeddedSend = embed.getByRole('button', { name: 'Send message!', exact: true });
+    const footerSend = footer.getByRole('button', { name: 'Send message!', exact: true });
+    await expect(embeddedSend).toBeDisabled();
+    await expect(embeddedSend.locator('.public-icon')).toBeVisible();
+
+    const sendStyle = button => button.evaluate(el => {
+        const { borderRadius, backgroundColor, color, fontSize, fontFamily, padding, justifySelf } = getComputedStyle(el);
+
+        return { borderRadius, backgroundColor, color, fontSize, fontFamily, padding, justifySelf };
+    });
+    expect(await sendStyle(embeddedSend)).toEqual(await sendStyle(footerSend));
+
+    await embed.getByRole('textbox', { name: 'Email' }).fill('artist@example.test');
+    await expect(embeddedSend).toBeEnabled();
+    await embeddedSend.hover();
+    await expect(embeddedSend).toHaveCSS('background-color', 'rgb(242, 242, 242)');
 
     const legal = content.locator('.custom-page__legal');
     const privacy = legal.locator('#legal-privacy');

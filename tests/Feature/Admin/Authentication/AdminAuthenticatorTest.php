@@ -79,12 +79,83 @@ it('does not save a new Account password without a valid current password', func
         ->and($user->getRememberToken())->toBe($originalRememberToken);
 })->with([null, 'incorrect-current-password']);
 
+it('requires a current password and fresh authenticator code for sensitive Account changes', function (bool $changePassword): void {
+    $provider = adminAuthenticator();
+    $password = 'synthetic-current-password-2026';
+    $newPassword = 'synthetic-new-password-2026';
+    $user = User::factory()->create(['is_admin' => true, 'password' => Hash::make($password)]);
+    $provider->saveSecret($user, $provider->generateSecret());
+    $codes = $provider->generateRecoveryCodes();
+    $provider->saveRecoveryCodes($user, $codes);
+    $this->actingAs($user, 'web');
+
+    $oldEmail = $user->email;
+    $oldHash = $user->getAuthPassword();
+    $change = $changePassword
+        ? ['password' => $newPassword, 'passwordConfirmation' => $newPassword]
+        : ['email' => 'new-account@example.test'];
+    $code = $provider->getCurrentCode($user);
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm($change + ['currentPassword' => $password])
+        ->callMountedAction()->assertHasFormErrors(['authenticatorCode']);
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm($change + ['currentPassword' => $password, 'authenticatorCode' => $codes[0]])
+        ->callMountedAction()->assertHasFormErrors(['authenticatorCode']);
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm($change + ['currentPassword' => 'wrong-password', 'authenticatorCode' => $code])
+        ->callMountedAction()->assertHasFormErrors(['currentPassword']);
+
+    expect($user->fresh()->email)->toBe($oldEmail)
+        ->and($user->fresh()->getAuthPassword())->toBe($oldHash);
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm($change + ['currentPassword' => $password, 'authenticatorCode' => $code])
+        ->callMountedAction()->assertHasNoErrors();
+
+    $user->refresh();
+    expect($user->email)->toBe($changePassword ? $oldEmail : 'new-account@example.test')
+        ->and(Hash::check($changePassword ? $newPassword : $password, $user->getAuthPassword()))->toBeTrue();
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm([
+            'email' => 'different-account@example.test',
+            'currentPassword' => $changePassword ? $newPassword : $password,
+            'authenticatorCode' => $code,
+        ])
+        ->callMountedAction()->assertHasFormErrors(['authenticatorCode']);
+})->with([false, true]);
+
+it('does not require step-up for ordinary Account edits or equivalent email spelling', function (): void {
+    $provider = adminAuthenticator();
+    $user = User::factory()->create(['is_admin' => true]);
+    $provider->saveSecret($user, $provider->generateSecret());
+    $this->actingAs($user, 'web');
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->fillForm(['name' => 'Updated Name', 'email' => strtoupper($user->email)])
+        ->callMountedAction()->assertHasNoErrors();
+
+    expect($user->fresh()->name)->toBe('Updated Name')
+        ->and($user->fresh()->email)->toBe($user->email);
+});
+
 it('constructs native authenticator management actions before a Livewire schema exists', function (): void {
     $provider = adminAuthenticator();
     $this->actingAs(User::factory()->create(['is_admin' => true]), 'web');
 
-    expect(array_map(fn ($action): string => $action->getName(), $provider->getActions()))
+    $actions = $provider->getActions();
+
+    expect(array_map(fn ($action): string => $action->getName(), $actions))
         ->toBe(['setUpAppAuthentication', 'regenerateAppAuthenticationRecoveryCodes', 'disableAppAuthentication']);
+
+    foreach (array_slice($actions, 1) as $action) {
+        expect($action->getTooltip())->toBeNull()
+            ->and($action->getExtraAttributes()['title'])->toBe('')
+            ->and($action->getExtraAttributes()['aria-label'])->not->toBeEmpty();
+    }
 });
 
 it('opens and closes Account independently of authenticator enrollment', function (bool $enabled): void {
@@ -158,7 +229,12 @@ it('sets up the authenticator through the actual Account action only after valid
 
     expect($user->fresh()->getAppAuthenticationSecret())->toBeNull();
 
-    $dialog->callMountedAction()->assertHasNoFormErrors();
+    $title = __('filament-panels::auth/multi-factor/app/actions/set-up.notifications.enabled.title');
+    $dialog->callMountedAction()
+        ->assertHasNoFormErrors()
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $title &&
+            ($params['notification']['status'] ?? null) === 'success')
+        ->assertNotNotified($title);
 
     $user->refresh();
     expect($user->getAppAuthenticationSecret())->toBe($secret)
@@ -303,6 +379,33 @@ it('requires a valid authenticator code at login and rejects its replay', functi
     $this->assertGuest('web');
 });
 
+it('accepts a recovery code directly on the login challenge without toggling fields', function (): void {
+    $provider = adminAuthenticator();
+    $password = 'synthetic-current-password-2026';
+    $user = User::factory()->create(['is_admin' => true, 'password' => Hash::make($password)]);
+    $provider->saveSecret($user, $provider->generateSecret());
+    $code = $provider->generateRecoveryCodes()[0];
+    $provider->saveRecoveryCodes($user, [$code]);
+
+    $login = Livewire::test(Login::class)
+        ->set('data.email', $user->email)
+        ->set('data.password', $password)
+        ->call('authenticate')
+        ->assertNoRedirect()
+        ->assertSee('Or, enter a recovery code')
+        ->assertSee('Back to login');
+
+    $this->assertGuest('web');
+
+    $login->set('data.multiFactor.app.recoveryCode', $code)
+        ->call('authenticate')
+        ->assertHasNoErrors()
+        ->assertRedirect();
+
+    $this->assertAuthenticatedAs($user, 'web');
+    expect($user->fresh()->getAppAuthenticationRecoveryCodes())->toBe([]);
+});
+
 it('consumes recovery codes once and rejects an exhausted list without an exception', function (): void {
     $provider = adminAuthenticator();
     $user = User::factory()->create(['is_admin' => true]);
@@ -317,6 +420,26 @@ it('consumes recovery codes once and rejects an exhausted list without an except
         ->and($provider->verifyRecoveryCode($code, $user))->toBeFalse();
 });
 
+it('does not regenerate recovery codes with only the current password or a recovery code', function (bool $presentRecoveryCode): void {
+    $provider = adminAuthenticator();
+    $password = 'synthetic-current-password-2026';
+    $user = User::factory()->create(['is_admin' => true, 'password' => Hash::make($password)]);
+    $provider->saveSecret($user, $provider->generateSecret());
+    $codes = $provider->generateRecoveryCodes();
+    $provider->saveRecoveryCodes($user, $codes);
+    $this->actingAs($user, 'web');
+    $version = $user->authenticationVersion();
+    $storedCodes = $provider->getRecoveryCodes($user);
+
+    Livewire::test(Topbar::class)->mountAction('profile')
+        ->mountAction(adminAuthenticatorAction('regenerateAppAuthenticationRecoveryCodes'))
+        ->fillForm(['password' => $password, 'code' => $presentRecoveryCode ? $codes[0] : null])
+        ->callMountedAction()->assertHasFormErrors(['code']);
+
+    expect($user->fresh()->authenticationVersion())->toBe($version)
+        ->and($provider->getRecoveryCodes($user->fresh()))->toBe($storedCodes);
+})->with([false, true]);
+
 it('regenerates codes through Account and disables with a valid recovery code and current password', function (): void {
     $provider = adminAuthenticator();
     $password = 'synthetic-current-password-2026';
@@ -327,13 +450,16 @@ it('regenerates codes through Account and disables with a valid recovery code an
     Auth::guard('web')->login($user, true);
     $beforeRegeneration = $user->authenticationVersion();
     $oldRemember = $user->getRememberToken();
+    $regenerated = __('filament-panels::auth/multi-factor/app/actions/regenerate-recovery-codes.notifications.regenerated.title');
 
     $dialog = Livewire::test(Topbar::class)
         ->mountAction('profile')
         ->mountAction(adminAuthenticatorAction('regenerateAppAuthenticationRecoveryCodes'))
         ->fillForm(['code' => $provider->getCurrentCode($user), 'password' => $password])
         ->callMountedAction()
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $regenerated)
+        ->assertNotNotified($regenerated);
 
     $mounted = $dialog->instance()->mountedActions;
     $acknowledgment = end($mounted);
@@ -356,12 +482,15 @@ it('regenerates codes through Account and disables with a valid recovery code an
 
     $dialog->callMountedAction()->assertHasNoErrors()->assertActionNotMounted('profile');
 
+    $disabled = __('filament-panels::auth/multi-factor/app/actions/disable.notifications.disabled.title');
     Livewire::test(Topbar::class)
         ->mountAction('profile')
         ->mountAction(adminAuthenticatorAction('disableAppAuthentication'))
         ->fillForm(['useRecoveryCode' => true, 'recoveryCode' => $newCodes[0], 'password' => $password])
         ->callMountedAction()
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertDispatched('admin-header-notification', fn (string $event, array $params): bool => ($params['notification']['title'] ?? null) === $disabled)
+        ->assertNotNotified($disabled);
 
     $user->refresh();
     expect($user->getAppAuthenticationSecret())->toBeNull()

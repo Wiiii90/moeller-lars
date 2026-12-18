@@ -549,9 +549,14 @@ SQL;
         }, $this->withoutSiteChromeFields($columns, PublicSiteChrome::FOOTER_VISIBILITY_DEFAULTS));
     }
 
+    private function schemaBeforeHomeContentPresets(): array
+    {
+        return array_values(array_filter($this->schemaColumns(), static fn (array $column): bool => $column['table_name'] !== 'site_sections' || $column['column_name'] !== 'home_content_presets'));
+    }
+
     private function schemaBeforeScrollbarArrows(): array
     {
-        return $this->withoutSiteChromeFields($this->schemaColumns(), ['scrollbar_show_arrows' => true]);
+        return $this->withoutSiteChromeFields($this->schemaBeforeHomeContentPresets(), ['scrollbar_show_arrows' => true]);
     }
 
     private function schemaBeforeFooterContactAction(): array
@@ -593,7 +598,7 @@ SQL;
     {
         $beforeEmailIcon = $this->schemaBeforePublicEmailIcon();
         $beforeVideo = $this->schemaBeforeVideoPlayback($beforeEmailIcon);
-        foreach ([$this->schemaBeforeScrollbarArrows(), $this->schemaBeforeFooterContactAction(), $this->schemaBeforeScrollbar(), $beforeEmailIcon, $beforeVideo] as $previous) {
+        foreach ([$this->schemaBeforeHomeContentPresets(), $this->schemaBeforeScrollbarArrows(), $this->schemaBeforeFooterContactAction(), $this->schemaBeforeScrollbar(), $beforeEmailIcon, $beforeVideo] as $previous) {
             if (hash_equals($hash, $this->fingerprintSchema($previous))
                 || hash_equals($hash, $this->fingerprintSchema($previous, true))) {
                 return true;
@@ -1005,6 +1010,9 @@ SQL;
         }
 
         $payload = $this->historicalVersionPayloadExpression($checkpoint, $table);
+        if ($table === 'site_sections') {
+            return "('{\"home_content_presets\":null}'::jsonb || {$payload})";
+        }
         if ($table !== 'public_content_settings') {
             return $payload;
         }
@@ -1021,11 +1029,12 @@ SQL;
 
     private function historicalVersionPayloadExpression(PublicationCheckpoint $checkpoint, string $table): string
     {
-        $beforeArrows = $this->schemaBeforeScrollbarArrows();
         $hash = (string) $checkpoint->getAttribute('schema_hash');
-        if (hash_equals($hash, $this->fingerprintSchema($beforeArrows))
-            || hash_equals($hash, $this->fingerprintSchema($beforeArrows, true))) {
-            return 'version_row.payload';
+        foreach ([$this->schemaBeforeHomeContentPresets(), $this->schemaBeforeScrollbarArrows()] as $previous) {
+            if (hash_equals($hash, $this->fingerprintSchema($previous))
+                || hash_equals($hash, $this->fingerprintSchema($previous, true))) {
+                return 'version_row.payload';
+            }
         }
 
         $beforeContactAction = $this->schemaBeforeFooterContactAction();

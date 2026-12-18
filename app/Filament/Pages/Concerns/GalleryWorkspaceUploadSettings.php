@@ -146,11 +146,10 @@ trait GalleryWorkspaceUploadSettings
         if (! $stage) {
             $fields[] = $name->columnSpanFull();
         }
-        $fields[] = $order;
-        $fields[] = $this->gallerySettingControl(
+        $placement = $this->gallerySettingControl(
             AdminControl::select('add_placement')
                 ->label(AdminHelp::label(
-                    'New Artwork placement',
+                    'Artwork placement',
                     'Placement when creating an Artwork',
                     'Automatic follows the current Artwork order without changing its mode. Fixed placements establish a manual sequence. A manually entered Position overrides this setting.',
                 ))
@@ -161,8 +160,17 @@ trait GalleryWorkspaceUploadSettings
             'add_placement', $stage,
         );
 
-        // Both selector fields and the two panel groups occupy the same
-        // schema grid. One breakpoint controls their columns together.
+        // Keep the paired Stage selects side by side even when the PanelControls stack.
+        if ($stage) {
+            $fields[] = Grid::make(['default' => 2])
+                ->schema([$order, $placement])
+                ->columnSpanFull();
+        } else {
+            $fields[] = $order;
+            $fields[] = $placement;
+        }
+
+        // The panel groups still follow the surrounding Settings grid.
         $fields[] = Grid::make(['default' => 1])
             ->schema([
                 $this->galleryDetailPagesPanel($stage),

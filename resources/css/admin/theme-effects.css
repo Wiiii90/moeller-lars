@@ -64,81 +64,75 @@ html.fi.dark {
     --admin-sidebar-selected-ink: #f4f4f2;
 }
 
-/* User identity keeps its accepted relief. Navigation controls reuse the same
- * circular edge/aura language, but not the avatar's inset relief: inset shadows
- * on a real button surface create a visible highlight blotch at the top-left. */
-html.fi .fi-topbar .fi-user-menu-trigger .fi-user-avatar {
-    border-radius: 9999px;
-    box-shadow:
-        0 0 0 1px var(--admin-user-badge-edge),
-        0 0 0 2px var(--admin-user-badge-aura),
-        inset 1px 1px 0 var(--admin-user-badge-inner),
-        inset -1px -1px 0 var(--admin-user-badge-depth);
-    transition: box-shadow .18s ease;
+/* The interactive button owns the shell ring in every location. The User
+ * badge's image is content, not a second hover target. */
+html.fi {
+    --admin-circle-surface: #080808;
+    --admin-circle-ink: #fff;
+    /* Opaque hover colors keep the ring independent of what scrolls behind it. */
+    --admin-circle-hover-edge: color-mix(in srgb, var(--admin-text) 36%, var(--color-white, #fff));
+    --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 20%, var(--color-white, #fff));
 }
 
-html.fi .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi .admin-sidebar-close-button,
-html.fi .admin-scroll-to-top {
+html.fi.dark {
+    --admin-circle-surface: var(--admin-control-popup-surface);
+    --admin-circle-ink: var(--admin-text);
+    --admin-circle-hover-edge: color-mix(in srgb, var(--admin-accent-strong) 46%, var(--gray-900, #151515));
+    --admin-circle-hover-aura: color-mix(in srgb, var(--admin-accent) 18%, var(--gray-900, #151515));
+}
+
+html.fi .fi-topbar .fi-user-menu-trigger {
+    position: relative;
+}
+
+html.fi :is(
+    .fi-topbar .fi-user-menu-trigger,
+    .fi-topbar .fi-topbar-open-sidebar-btn,
+    .admin-sidebar-close-button,
+    .admin-scroll-to-top
+) {
+    border: 0;
     border-radius: 9999px;
+    background-color: var(--admin-circle-surface);
+    color: var(--admin-circle-ink) !important;
     box-shadow:
         0 0 0 1px var(--admin-user-badge-edge),
         0 0 0 2px var(--admin-user-badge-aura);
-    transition: box-shadow .18s ease, background-color .18s ease, color .18s ease;
-}
+    transition: box-shadow .18s ease;
 
-html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi:not(.dark) .admin-sidebar-close-button,
-html.fi:not(.dark) .admin-scroll-to-top {
-    background: #080808;
-    color: #fff !important;
-}
+    /* Paint on top of the avatar as well as on the plain icon buttons. */
+    &::after {
+        content: "";
+        position: absolute;
+        z-index: 1;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        background: color-mix(in srgb, var(--admin-interaction-hover-surface), var(--admin-circle-ink));
+        opacity: 0;
+        transition: opacity .18s ease;
+    }
 
-html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn:hover,
-html.fi:not(.dark) .fi-topbar .fi-topbar-open-sidebar-btn:focus-visible,
-html.fi:not(.dark) .admin-sidebar-close-button:hover,
-html.fi:not(.dark) .admin-sidebar-close-button:focus-visible,
-html.fi:not(.dark) .admin-scroll-to-top:hover,
-html.fi:not(.dark) .admin-scroll-to-top:focus-visible {
-    background: #181818;
-    color: #fff !important;
-}
+    &:hover::after {
+        opacity: .24;
+    }
 
-html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn,
-html.fi.dark .admin-sidebar-close-button,
-html.fi.dark .admin-scroll-to-top {
-    background: var(--admin-surface);
-    color: var(--admin-text) !important;
-}
+    &:is(:hover, :focus-visible) {
+        box-shadow:
+            0 0 0 1px var(--admin-circle-hover-edge),
+            0 0 0 2px var(--admin-circle-hover-aura);
+    }
 
-html.fi .fi-topbar .fi-user-menu-trigger:hover .fi-user-avatar,
-html.fi .fi-topbar .fi-user-menu-trigger:focus-visible .fi-user-avatar {
-    box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--admin-user-badge-edge) 82%, var(--admin-text)),
-        0 0 0 2px color-mix(in srgb, var(--admin-user-badge-aura) 72%, var(--admin-user-badge-edge)),
-        inset 1px 1px 0 var(--admin-user-badge-inner),
-        inset -1px -1px 0 var(--admin-user-badge-depth);
-}
+    &:focus-visible {
+        outline: 2px solid var(--admin-interaction-focus, var(--admin-accent));
+        outline-offset: 2px;
+    }
 
-html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn:hover,
-html.fi.dark .fi-topbar .fi-topbar-open-sidebar-btn:focus-visible,
-html.fi.dark .admin-sidebar-close-button:hover,
-html.fi.dark .admin-sidebar-close-button:focus-visible,
-html.fi.dark .admin-scroll-to-top:hover,
-html.fi.dark .admin-scroll-to-top:focus-visible {
-    background: var(--admin-subtle);
-    box-shadow:
-        0 0 0 1px color-mix(in srgb, var(--admin-user-badge-edge) 82%, var(--admin-text)),
-        0 0 0 2px color-mix(in srgb, var(--admin-user-badge-aura) 72%, var(--admin-user-badge-edge));
-}
-
-/* A floating control needs an opaque surface over scrolling content. */
-html.fi.dark .admin-scroll-to-top {
-    background: var(--admin-control-popup-surface);
-}
-
-html.fi.dark .admin-scroll-to-top:is(:hover, :focus-visible) {
-    background: color-mix(in srgb, var(--admin-control-popup-surface) 92%, var(--admin-text));
+    @media (prefers-reduced-motion: reduce) {
+        &, &::after {
+            transition: none;
+        }
+    }
 }
 
 /*
@@ -156,6 +150,11 @@ html.fi .admin-workspace__heading {
     min-width: 0;
     grid-column: 1 / 6;
     grid-row: 1;
+}
+
+/* Reserve a status track only on pages that actually render a status. */
+html.fi .admin-workspace__header:not(:has(> .admin-workspace__status)) > .admin-workspace__heading {
+    grid-column: 1 / -1;
 }
 
 html.fi .admin-workspace__status {

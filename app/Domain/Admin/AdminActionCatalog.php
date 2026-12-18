@@ -46,6 +46,7 @@ final class AdminActionCatalog
         'site_section.list_entries_reordered' => ['label' => 'Reordered list entries', 'area' => 'Website', 'family' => 'ordering'],
         'site_section.contact_items_reordered' => ['label' => 'Reordered Contact items', 'area' => 'Website', 'family' => 'ordering'],
         'site_section.type_converted' => ['label' => 'Changed website page type', 'area' => 'Website', 'family' => 'settings'],
+        'site_section.gallery_template_updated' => ['label' => 'Changed Gallery template', 'area' => 'Website', 'family' => 'settings'],
         'site_section.journal_template_updated' => ['label' => 'Changed Journal template', 'area' => 'Website', 'family' => 'settings'],
         'site_section.deleted' => ['label' => 'Deleted website page', 'area' => 'Website', 'family' => 'lifecycle'],
         'media.ingested' => ['label' => 'Uploaded media', 'area' => 'Media', 'family' => 'media'],

@@ -562,6 +562,10 @@ final class ListMediaAssets extends Page
             /** @var MediaVariant|null $thumbnail */
             $thumbnail = MediaPreviewVariant::preview($asset);
             $references = $catalog->references($asset);
+            $referenceLines = array_map(
+                static fn (array $reference): string => $reference['type'].' ('.$reference['label'].')',
+                $references,
+            );
             $mime = (string) $asset->getAttribute('mime_type');
             $createdAt = $asset->getAttribute('created_at');
             $state = (string) $asset->getAttribute('state');
@@ -580,6 +584,8 @@ final class ListMediaAssets extends Page
                 'usage' => count($references),
                 'shared' => count($references) > 1,
                 'references' => array_slice($references, 0, 2),
+                'first_reference_label' => $referenceLines[0] ?? null,
+                'reference_title' => implode("\n", $referenceLines),
                 'reference_overflow' => max(0, count($references) - 2),
                 'mime' => $mime,
                 'type_label' => MediaTypePolicy::label($mime),

@@ -412,33 +412,40 @@
 }
 
 .contact-form__send {
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    gap: .35rem;
     appearance: none;
     box-sizing: border-box;
-    inline-size: 100%;
+    inline-size: fit-content;
     min-inline-size: 0;
+    max-inline-size: 100%;
     min-block-size: 2rem;
     grid-column: 1 / -1;
-    margin-block-start: .45rem;
-    padding: .35rem 0;
-    border: 1px solid #ccc;
-    border-radius: 0;
-    background: #fff;
-    background-clip: border-box;
-    color: #000;
+    margin-block-start: .65rem;
+    padding: .23rem .65rem;
+    border: 1px solid color-mix(in srgb, currentColor 60%, var(--public-divider));
+    border-radius: 100vmax;
+    background: var(--contact-composer-paper);
+    color: var(--public-index-ink);
     text-align: center;
-    font: inherit;
-    font-size: .75rem;
-    font-weight: 500;
+    font: 400 .875rem / 1.35 var(--public-index-typeface);
+    overflow-wrap: anywhere;
     cursor: pointer;
     transition: border-color .22s ease;
 }
 
-@media (hover: hover) {
-    .contact-form__send:enabled:hover {
-        border-color: #888;
-    }
+.contact-form__send > .public-icon {
+    flex: none;
+    inline-size: .85em;
+    block-size: .85em;
+}
+
+.contact-form__send:enabled:hover {
+    border-color: currentColor;
+    background: #f2f2f2;
 }
 
 .contact-form__send:focus-visible {

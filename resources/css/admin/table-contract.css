@@ -278,6 +278,16 @@
 /* Shared ordering rails. Pages may use feature-specific hierarchy geometry,
  * while ordinary ranked tables can opt into these semantic columns. */
 .admin-table__col-position { width: 3rem; }
+.admin-table--artwork-rows {
+    --admin-data-header-height: var(--admin-table-heading-rail);
+    --admin-data-header-padding: 0 var(--admin-table-edge-inset);
+    --admin-data-cell-padding: .58rem var(--admin-table-edge-inset);
+}
+
+.admin-table__col-media-preview { width: 4.75rem; }
+.admin-table__col-actions-compact-pair {
+    width: calc(var(--admin-row-actions-two-static-compact-width) + var(--admin-row-actions-trailing-inset, 0px));
+}
 /* A three-action Move Up / Move Down / Delete rail is a true table column,
    not a generic two-unit data cell. Keep its heading and body on one axis. */
 .admin-table__col-drag { width: 2rem; }
@@ -334,6 +344,26 @@
     text-align: center;
     text-overflow: clip;
     white-space: nowrap;
+}
+
+/* Compact state + remove pair uses the same slot width and gap as other
+ * narrow Admin rails. A missing action never shifts its neighbor. */
+.admin-row-actions--compact-pair {
+    --admin-row-actions-width: var(--admin-row-actions-two-static-compact-width);
+    --admin-row-actions-columns: repeat(2, 1.35rem);
+    --admin-row-actions-gap: .45rem;
+}
+
+.admin-row-actions--compact-pair > .admin-action--icon-only {
+    width: 1.35rem;
+    min-width: 1.35rem;
+    padding-inline: 0;
+    grid-row: 1;
+    grid-column: 1;
+}
+
+.admin-row-actions--compact-pair > [data-admin-row-action="delete"] {
+    grid-column: 2;
 }
 
 .admin-row-actions--move-delete {
@@ -458,37 +488,55 @@
 
 .admin-row-actions--six-static {
     --admin-row-actions-width: var(--admin-row-actions-six-static-width);
-    --admin-row-actions-columns:
+    --admin-row-actions-six-static-columns:
         minmax(var(--admin-row-action-slot-edit-width), max-content)
         minmax(var(--admin-row-action-slot-move-up-width), max-content)
         minmax(var(--admin-row-action-slot-move-down-width), max-content)
         minmax(var(--admin-row-action-slot-state-width), max-content)
         minmax(var(--admin-row-action-slot-move-gallery-width), max-content)
         minmax(var(--admin-row-action-slot-delete-width), max-content);
+    --admin-row-actions-columns: var(--admin-row-actions-six-static-columns);
     --admin-row-actions-gap: .1875rem;
 }
 
-/* Gallery Dense reads the one canonical workspace mode, not per-row
- * Alpine classes that may survive a Livewire DOM morph after editing. */
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery {
-    --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
-    --admin-row-actions-columns: repeat(6, 1.35rem);
-    --admin-row-actions-gap: .3rem;
-}
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery .admin-action {
-    width: 1.35rem !important;
-    min-width: 1.35rem !important;
-    gap: 0 !important;
-    padding-inline: 0 !important;
-    justify-content: center !important;
-}
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery .admin-action__label {
-    display: none !important;
+/* List and Dense share the compact rail. Only a genuinely wide desktop
+ * List may expand it; the Burger shell never re-expands it on resize. */
+.admin-view-switcher .gallery-workspace__table,
+.admin-view-switcher .admin-row-actions--six-static--gallery {
+    --admin-row-actions-width: var(--gallery-row-actions-width, var(--admin-row-actions-six-static-compact-width));
 }
 
-/* Other six-action rails retain their established shared breakpoint.
- * Gallery List previously kept full action labels until 70rem and must
- * not inherit this wider 76rem cutoff when the Public action is removed. */
+.admin-view-switcher .admin-row-actions--six-static--gallery {
+    --admin-row-actions-columns: var(--gallery-row-actions-columns, repeat(6, 1.35rem));
+    --admin-row-actions-gap: var(--gallery-row-actions-gap, .3rem);
+}
+
+.admin-view-switcher .admin-row-actions--six-static--gallery .admin-action {
+    width: var(--gallery-row-action-width, 1.35rem);
+    gap: var(--gallery-row-action-gap, 0);
+    padding-inline: var(--gallery-row-action-padding, 0);
+}
+
+.admin-view-switcher .admin-row-actions--six-static--gallery .admin-action__label {
+    display: var(--gallery-row-action-label-display, none);
+}
+
+@media (width >= 64rem) {
+    @container admin-table (width > 54rem) {
+        .admin-view-switcher[data-admin-view-mode="list"] :is(.gallery-workspace__table, .admin-row-actions--six-static--gallery) {
+            --gallery-row-actions-width: var(--admin-row-actions-six-static-width);
+            --gallery-row-actions-columns: var(--admin-row-actions-six-static-columns);
+            --gallery-row-actions-gap: .1875rem;
+            --gallery-row-action-width: max-content;
+            --gallery-row-action-gap: .3rem;
+            --gallery-row-action-padding: .35rem;
+            --gallery-row-action-label-display: inline;
+        }
+    }
+}
+
+/* Other six-action rails keep their own column budget. Gallery List
+ * has already folded Details before the artwork and action rails compete. */
 @container admin-table (max-width: 76rem) {
     .admin-row-actions--six-static:not(.admin-row-actions--six-static--gallery) {
         --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
@@ -504,31 +552,6 @@
     }
     .admin-row-actions--six-static:not(.admin-row-actions--six-static--gallery) .admin-action__label {
         display: none !important;
-    }
-}
-
-@container admin-table (max-width: 70rem) {
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery {
-        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
-        --admin-row-actions-columns: repeat(6, 1.35rem);
-        --admin-row-actions-gap: .3rem;
-    }
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action {
-        width: 1.35rem !important;
-        min-width: 1.35rem !important;
-        gap: 0 !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action__label {
-        display: none !important;
-    }
-}
-
-/* Restore List labels after Livewire edits whenever the six labeled slots fit. */
-@container admin-table (min-width: 70.01rem) {
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action__label {
-        display: inline !important;
     }
 }
 
@@ -872,13 +895,7 @@
     padding-left: 0;
 }
 
-/* Pages uses the shared fixed five-slot rail. The local class only preserves
- * hierarchy-specific placeholder/redirect behavior. */
-.admin-pages__row-actions {
-    padding-left: 0;
-}
-
-.admin-pages__action-placeholder {
+.admin-hierarchy__action-placeholder {
     display: block;
     min-width: 0;
     min-height: 2rem;
@@ -908,10 +925,6 @@
 .admin-pages__page-link:hover strong,
 .admin-pages__page-link:focus-visible strong {
     color: var(--admin-accent-strong);
-}
-
-.admin-hierarchy--pages .admin-hierarchy__row.is-child .admin-hierarchy__content {
-    padding-left: 0;
 }
 
 /* Shared muted child identity; root identities keep normal contrast.

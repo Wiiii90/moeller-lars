@@ -1,5 +1,5 @@
 const openModalSelector = '.fi-modal.fi-modal-open:not(.fi-modal-click-through)';
-const dialogMoveViewport = window.matchMedia('(min-width: 46.01rem)');
+const dialogMoveViewport = window.matchMedia('(min-width: 46.01rem) and (pointer: fine)');
 const movedDialogs = new Map();
 let activeDrag = null;
 let syncScheduled = false;
@@ -31,16 +31,16 @@ function dragBounds(modal) {
     const main = activeMain(modal);
     if (!main) return null;
 
-    const rect = main.getBoundingClientRect();
-    const style = window.getComputedStyle(main);
-    const padding = Math.max(16, numericPx(style.paddingLeft), numericPx(style.paddingRight));
+    // Center in Main's padded frame, but inset dragging from the edges
+    // of the post-sidebar scrollport, not Main's content gutters.
+    const rect = (main.closest('.fi-main-ctn') ?? main).getBoundingClientRect();
     const topbar = document.querySelector('.fi-topbar');
     const topbarBottom = topbar
         ? Math.max(0, topbar.getBoundingClientRect().bottom)
         : numericPx(window.getComputedStyle(document.documentElement).getPropertyValue('--admin-topbar-height'));
     const edge = 16;
-    const left = Math.max(edge, rect.left + padding);
-    const right = Math.min(window.innerWidth - edge, rect.right - padding);
+    const left = Math.max(0, rect.left) + edge;
+    const right = Math.min(document.documentElement.clientWidth, rect.right) - edge;
     const bottom = window.innerHeight - edge;
 
     return {
@@ -144,7 +144,11 @@ function syncModalGeometry(modal, { resetScroll = false } = {}) {
 
     // Never clamp an untouched dialog at open. Filament may not have painted
     // it yet, and the original grid/CSS already centers it correctly.
-    clampMovedDialog(modal);
+    if (dialogMoveViewport.matches) {
+        clampMovedDialog(modal);
+    } else if (movedDialogs.delete(modal.id)) {
+        clearMovedDialog(modal);
+    }
 
     if (resetScroll) {
         resetModalScroll(modal);
@@ -170,6 +174,11 @@ document.addEventListener('x-modal-opened', (event) => {
     const id = String(event.detail.id);
     const isNewSession = ! openModalIds.has(id);
     openModalIds.add(id);
+    // Filament dispatches this before painting the opening frame. Start a
+    // fresh session centered without changing the prior exit animation.
+    if (isNewSession && modal.hasAttribute('data-admin-dialog-moved')) {
+        clearMovedDialog(modal);
+    }
     syncModalGeometry(modal, { resetScroll: isNewSession });
 });
 
@@ -179,13 +188,33 @@ document.addEventListener('modal-closed', (event) => {
 
     if (activeDrag?.id === id) finishDrag();
     openModalIds.delete(id);
+    // modal-closed fires at the start of Filament's leave transition. Drop
+    // the remembered offset, but leave the rendered position in place until
+    // the next opening; clearing it now would jump to center before fading.
     movedDialogs.delete(id);
-    clearMovedDialog(document.getElementById(id));
 });
 
-function finishDrag() {
+function finishDrag({ flush = false } = {}) {
+    const drag = activeDrag;
+    if (!drag) return;
     activeDrag = null;
-    document.documentElement.classList.remove('admin-dialog--dragging');
+
+    if (drag.frame !== null) window.cancelAnimationFrame(drag.frame);
+    if (flush) paintDrag(drag);
+    if (drag.started) document.documentElement.classList.remove('admin-dialog--dragging');
+}
+
+function paintDrag(drag) {
+    drag.frame = null;
+    const modal = document.getElementById(drag.id);
+    if (!modal) return finishDrag();
+
+    const offset = drag.nextOffset;
+    const painted = movedDialogs.get(drag.id);
+    if (painted?.x === offset.x && painted.y === offset.y) return;
+
+    movedDialogs.set(drag.id, offset);
+    applyMovedDialog(modal, offset);
 }
 
 function clamp(value, min, max) {
@@ -213,6 +242,9 @@ document.addEventListener('pointerdown', (event) => {
     activeDrag = {
         id: modal.id,
         pointerId: event.pointerId,
+        header,
+        frame: null,
+        nextOffset: null,
         startX: event.clientX,
         startY: event.clientY,
         rect,
@@ -231,26 +263,30 @@ window.addEventListener('pointermove', (event) => {
     const dy = event.clientY - drag.startY;
     if (!drag.started && Math.hypot(dx, dy) < 3) return;
 
-    drag.started = true;
-    const modal = document.getElementById(drag.id);
-    if (!modal) return finishDrag();
+    if (!drag.started) {
+        if (!drag.header.isConnected) return finishDrag();
 
-    const offset = {
+        // Keep the release's click on the header even when the pointer
+        // travels beyond the clamped window onto the native backdrop.
+        drag.header.setPointerCapture(event.pointerId);
+        drag.started = true;
+        document.documentElement.classList.add('admin-dialog--dragging');
+    }
+
+    drag.nextOffset = {
         x: drag.initial.x + clamp(dx, drag.bounds.left - drag.rect.left, drag.bounds.right - drag.rect.right),
         y: drag.initial.y + clamp(dy, drag.bounds.top - drag.rect.top, drag.bounds.bottom - drag.rect.bottom),
     };
-    movedDialogs.set(drag.id, offset);
-    applyMovedDialog(modal, offset);
-    document.documentElement.classList.add('admin-dialog--dragging');
+    if (drag.frame === null) drag.frame = window.requestAnimationFrame(() => paintDrag(drag));
 });
 
 window.addEventListener('pointerup', (event) => {
-    if (activeDrag?.pointerId === event.pointerId) finishDrag();
+    if (activeDrag?.pointerId === event.pointerId) finishDrag({ flush: activeDrag.started });
 });
 window.addEventListener('pointercancel', (event) => {
     if (activeDrag?.pointerId === event.pointerId) finishDrag();
 });
-window.addEventListener('blur', finishDrag);
+window.addEventListener('blur', () => finishDrag());
 
 document.addEventListener('keydown', (event) => {
     if (!dialogMoveViewport.matches || !event.altKey
@@ -305,10 +341,13 @@ function registerLivewireMorphSync() {
 
 registerLivewireMorphSync();
 document.addEventListener('livewire:init', registerLivewireMorphSync, { once: true });
-window.addEventListener('resize', () => {
+function syncAfterViewportChange() {
     finishDrag();
     syncOpenModalGeometry();
-}, { passive: true });
+}
+
+window.addEventListener('resize', syncAfterViewportChange, { passive: true });
+dialogMoveViewport.addEventListener('change', syncAfterViewportChange);
 document.addEventListener('livewire:navigated', () => {
     finishDrag();
     openModalIds.clear();

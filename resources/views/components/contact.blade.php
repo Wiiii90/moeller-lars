@@ -4,7 +4,6 @@
     'headingClass' => 'category-heading',
     'showHeading' => true,
     'submittable' => true,
-    'footerComposer' => false,
     'fieldPrefix' => 'contact',
     'submissionSource' => null,
     'locale' => \App\Domain\Content\PublicLegalContent::DEFAULT_LOCALE,
@@ -56,12 +55,8 @@
             </div>
 
             <button class="contact-form__send" @if ($submittable) type="submit" @else type="button" disabled @endif>
-                @if ($footerComposer)
-                    <x-public-icon name="paper-plane" />
-                    <span>{{ $label('send') }}!</span>
-                @else
-                    {{ $label('send') }}
-                @endif
+                <x-public-icon name="paper-plane" />
+                <span>{{ $label('send') }}!</span>
             </button>
         </div>
 

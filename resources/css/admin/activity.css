@@ -1,9 +1,5 @@
 @import './activity-commits.css';
 
-.activity-atlas {
-    min-width: 0;
-}
-
 .activity-atlas__grid {
     display: grid;
     min-width: 0;
@@ -17,25 +13,49 @@
     min-height: 0;
 }
 
+/* Dashboard and Activity use the same pane, even when the latter has no
+ * Open link. Keep a real header track rather than offsetting the SVG. */
 .activity-clock {
-    --activity-clock-caption-reserve: var(--admin-stage-orbit-caption-reserve, 2.28125rem);
+    box-sizing: border-box;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    grid-template-rows: var(--admin-stage-header-height) minmax(0, 1fr) var(--admin-stage-orbit-caption-reserve);
+    gap: var(--admin-stage-orbit-gap);
+    padding: var(--admin-stage-divider-inset) var(--admin-stage-pane-space);
+    overflow: hidden;
+}
+
+.activity-clock > .admin-dashboard__overview-head {
+    margin: 0;
 }
 
 .activity-clock__figure {
+    container-type: size;
     display: grid;
+    min-width: 0;
     min-height: 0;
-    padding: 0;
+    grid-row: 2;
     place-items: center;
 }
 
 .activity-clock__dial {
     display: block;
-    width: min(100%, var(--admin-stage-orbit-size, 17.5rem));
-    max-height: 100%;
+    /* Fit both axes before enforcing the square. A fixed width and a later
+     * height clamp can otherwise leave the dial fighting the caption track. */
+    width: min(100cqw, 100cqh, var(--admin-stage-orbit-size));
     aspect-ratio: 1;
     overflow: visible;
+}
+
+@media (max-width: 63.99rem) {
+    @container admin-workspace (max-width: 38rem) {
+        .activity-clock {
+            padding-inline: 0;
+        }
+    }
 }
 
 .activity-clock__dial a {
@@ -129,10 +149,11 @@
     display: grid;
     width: 100%;
     min-width: 0;
-    height: var(--activity-clock-caption-reserve);
-    min-height: var(--activity-clock-caption-reserve);
+    grid-row: 3;
+    min-height: 0;
     gap: .08rem;
     padding: 0 0 .2rem;
+    align-content: start;
     justify-items: center;
     text-align: center;
 }
