@@ -400,28 +400,31 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     row-gap: 0;
 }
 
-.admin-auth-options :is(.fi-sc, .fi-sc-grid) {
+/* Both auth forms reserve the same row for the link and optional checkbox. */
+.admin-auth-options:is(.fi-sc, .fi-sc-grid),
+.admin-auth-options > :is(.fi-sc, .fi-sc-grid) {
+    grid-auto-rows: minmax(var(--admin-control-height), auto);
     align-items: center;
     column-gap: .5rem;
     row-gap: .25rem;
 }
 
 /* Native Filament buttons and the recovery link share the labeled
- * action's centered icon/text layout, without a mouse-hover surface. */
+ * action's centered icon/text layout. */
 .fi-simple-page .fi-sc-actions .fi-btn.admin-action {
     display: inline-flex;
     align-items: center;
 }
 
-.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn).admin-action:hover:not(:focus-visible) {
-    background: transparent;
-    border-color: transparent;
-    color: var(--admin-muted);
+.fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn).admin-action {
+    --admin-interaction-hover-text: var(--admin-muted);
 }
 
 .fi-simple-page :is(.admin-auth-link, .fi-sc-actions .fi-btn) .admin-action__label {
     min-width: 0;
     overflow-wrap: anywhere;
+    /* Center the visible letter height against the icon, not the font's leading. */
+    text-box: trim-both cap alphabetic;
 }
 
 .admin-auth-options .fi-fo-field-label:has(> .fi-checkbox-input) {

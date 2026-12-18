@@ -251,7 +251,7 @@
 .admin-action:focus-visible {
     border-color: var(--admin-interaction-hover-line, var(--admin-line-strong));
     background: var(--admin-interaction-hover-surface, var(--admin-subtle));
-    color: var(--admin-text);
+    color: var(--admin-interaction-hover-text, var(--admin-text));
 }
 
 .admin-action:disabled,
