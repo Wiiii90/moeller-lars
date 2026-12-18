@@ -67,8 +67,9 @@ gap-plus-divider modes. The Below title stays between the navigation
 and the transition into Page. Divider color is shared; Footer defaults
 to the existing gap. Full-width surfaces and dividers fill the available
 page width up to the native scrollbar, with no second gutter on the opposite
-side. The reading rails stay on the viewport's center line when the native
-track appears, using the existing right gutter before shrinking. The scrollbar
+side. Reading rails keep the viewport's center line while both minimum paper
+gutters fit. At narrower widths the paper fits between equal gutters inside
+the real scrollport instead of consuming its right edge. The scrollbar
 follows actual document overflow independent of Footer visibility, with no
 reserved track on a short Page. Forced colors keep the system indicator.
 

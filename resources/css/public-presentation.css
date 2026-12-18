@@ -4,15 +4,15 @@
     --public-shell-max: 800px;
     --public-art-max: 650px;
     --public-gutter: clamp(.65rem, 2vw, 1.5rem);
-    /* A classic scrollbar narrows the paintable scrollport, not the
-     * document's reading axis. Use the existing right gutter before
-     * shrinking a rail, and cap it at the real scrollport edge. */
-    --public-rail-start: max(var(--public-gutter), (100dvw - var(--public-shell-max)) / 2);
-    --public-rail-width: min(
-        var(--public-shell-max),
-        100dvw - 2 * var(--public-gutter),
-        100% - var(--public-rail-start)
+    /* Keep the established viewport axis while there is space. Once a
+     * classic scrollbar consumes the right inset, fit the paper between
+     * two real gutters inside the scrollport instead of clipping one edge. */
+    --public-rail-start: clamp(
+        var(--public-gutter),
+        (100dvw - var(--public-shell-max)) / 2,
+        100% - var(--public-shell-max) - var(--public-gutter)
     );
+    --public-rail-width: min(var(--public-shell-max), 100% - 2 * var(--public-gutter));
     --public-mobile-inset: .65rem;
     --public-content-padding: 75px;
     --public-content-padding-ratio: .09375;
