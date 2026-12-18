@@ -1,7 +1,7 @@
 @if (filament()->auth()->check() && ! request()->routeIs('filament.admin.auth.*'))
     <button
         type="button"
-        class="admin-icon-action admin-scroll-to-top"
+        class="admin-scroll-to-top"
         data-admin-scroll-to-top
         aria-label="{{ __('Back to top') }}"
         title="{{ __('Back to top') }}"

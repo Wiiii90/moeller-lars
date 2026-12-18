@@ -412,11 +412,14 @@ html.fi {
 html.fi .admin-scroll-to-top {
     position: fixed;
     z-index: 20;
+    display: grid;
+    place-items: center;
     inset-inline-end: max(var(--admin-header-control-edge-gap), env(safe-area-inset-right, 0px));
     inset-block-end: var(--admin-scroll-to-top-bottom-inset);
     width: var(--admin-header-control-size);
     height: var(--admin-header-control-size);
-    border-radius: 50%;
+    padding: 0;
+    cursor: pointer;
 }
 
 html.fi .admin-scroll-to-top svg {
