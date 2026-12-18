@@ -1,7 +1,19 @@
 /* Shared flat authentication surface. Filament owns theme and form state. */
 html.fi:has(body > .fi-simple-layout),
 body:has(> .fi-simple-layout) {
-    background: var(--admin-auth-background);
+    background: var(--admin-auth-page-background, var(--admin-auth-background));
+}
+
+/* Give touch browsers a solid page-edge color from the current auth palette.
+ * The layout, artwork and form keep their own existing paint. */
+@media (hover: none) and (pointer: coarse) {
+    html.fi:has(body > .fi-simple-layout) {
+        --admin-auth-page-background: color-mix(in srgb, var(--admin-auth-background), var(--admin-lighting-secondary) 18%);
+    }
+
+    html.fi.dark:has(body > .fi-simple-layout) {
+        --admin-auth-page-background: color-mix(in srgb, var(--admin-auth-background), var(--admin-lighting-cool) 18%);
+    }
 }
 
 body:has(> .fi-simple-layout) {
