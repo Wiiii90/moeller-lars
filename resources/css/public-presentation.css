@@ -2601,8 +2601,6 @@ body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-
 }
 
 .site-footer__form {
-    --footer-contact-action-stroke: color-mix(in srgb, currentColor 60%, var(--public-divider));
-    --footer-contact-action-hover: #f2f2f2;
     min-inline-size: 0;
     inline-size: 100%;
     margin-block: .4rem;
@@ -2611,37 +2609,6 @@ body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-
 
 .site-footer__form-content > .contact-section {
     margin: 0;
-}
-
-.site-footer__form .contact-form__send {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    justify-self: center;
-    gap: .35rem;
-    inline-size: fit-content;
-    max-inline-size: 100%;
-    min-block-size: 2rem;
-    margin-block-start: .65rem;
-    padding: .23rem .65rem;
-    border-color: var(--footer-contact-action-stroke);
-    border-radius: 100vmax;
-    background: var(--contact-composer-paper);
-    color: inherit;
-    font: inherit;
-    font-size: .875rem;
-    overflow-wrap: anywhere;
-}
-
-.site-footer__form .contact-form__send > .public-icon {
-    flex: none;
-    inline-size: .85em;
-    block-size: .85em;
-}
-
-.site-footer__form :is(.contact-form__send:enabled, .site-footer__popover-close):hover {
-    border-color: currentColor;
-    background: var(--footer-contact-action-hover);
 }
 
 .site-footer__popover-heading {
@@ -2728,11 +2695,16 @@ body.public-site--frame-backing :is(.public-page-surface--full:not(.public-page-
     inline-size: 1.75rem;
     block-size: 1.75rem;
     padding: 0;
-    border: 1px solid var(--footer-contact-action-stroke);
+    border: 1px solid color-mix(in srgb, currentColor 60%, var(--public-divider));
     border-radius: 50%;
     background: transparent;
     color: inherit;
     cursor: pointer;
+}
+
+.site-footer__popover-close:hover {
+    border-color: currentColor;
+    background: #f2f2f2;
 }
 
 .site-footer__popover-close:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
