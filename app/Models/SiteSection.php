@@ -68,6 +68,7 @@ final class SiteSection extends Model
             'public_site_gate' => 'boolean',
             'parent_id' => 'integer',
             'artwork_category_id' => 'integer',
+            'home_content_presets' => 'array',
             'content_heading_enabled' => 'boolean',
         ];
     }
@@ -253,6 +254,23 @@ final class SiteSection extends Model
     public function hasOrdinaryChildPages(): bool
     {
         return $this->children()->whereNotIn('id', $this->componentPageIds())->exists();
+    }
+
+    /** Template for the type selector, including Home's last used template. */
+    public function preferredTemplate(?SiteSectionType $target): ?string
+    {
+        $presets = $this->isHome() ? ($this->getAttribute('home_content_presets') ?? []) : [];
+        $active = $this->nodeType() === $target ? $this->getAttribute('template') : null;
+
+        return match ($target) {
+            SiteSectionType::Gallery => $active
+                ?? (GalleryTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))?->value)
+                ?? ($this->isHome() ? GalleryTemplate::HeroArtworks->value : GalleryTemplate::Standard->value),
+            SiteSectionType::Journal => $active
+                ?? (JournalTemplate::tryFrom((string) ($presets[$target->value]['template'] ?? ''))?->value)
+                ?? JournalTemplate::Blog->value,
+            default => null,
+        };
     }
 
     public function journalTemplate(): ?JournalTemplate
