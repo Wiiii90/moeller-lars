@@ -617,11 +617,6 @@
         display: none;
     }
 }
-@container admin-table (max-width: 70rem) {
-    .gallery-workspace__table {
-        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
-    }
-}
 @container admin-table (max-width: 64rem) {
     .gallery-workspace__table .gallery-workspace__folded-meta:has(:is(.gallery-workspace__folded-details, .gallery-workspace__folded-material)) {
         display: block;

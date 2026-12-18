@@ -187,9 +187,27 @@ document.addEventListener('modal-closed', (event) => {
     clearMovedDialog(document.getElementById(id));
 });
 
-function finishDrag() {
+function finishDrag({ flush = false } = {}) {
+    const drag = activeDrag;
+    if (!drag) return;
     activeDrag = null;
-    document.documentElement.classList.remove('admin-dialog--dragging');
+
+    if (drag.frame !== null) window.cancelAnimationFrame(drag.frame);
+    if (flush) paintDrag(drag);
+    if (drag.started) document.documentElement.classList.remove('admin-dialog--dragging');
+}
+
+function paintDrag(drag) {
+    drag.frame = null;
+    const modal = document.getElementById(drag.id);
+    if (!modal) return finishDrag();
+
+    const offset = drag.nextOffset;
+    const painted = movedDialogs.get(drag.id);
+    if (painted?.x === offset.x && painted.y === offset.y) return;
+
+    movedDialogs.set(drag.id, offset);
+    applyMovedDialog(modal, offset);
 }
 
 function clamp(value, min, max) {
@@ -217,6 +235,9 @@ document.addEventListener('pointerdown', (event) => {
     activeDrag = {
         id: modal.id,
         pointerId: event.pointerId,
+        header,
+        frame: null,
+        nextOffset: null,
         startX: event.clientX,
         startY: event.clientY,
         rect,
@@ -235,26 +256,30 @@ window.addEventListener('pointermove', (event) => {
     const dy = event.clientY - drag.startY;
     if (!drag.started && Math.hypot(dx, dy) < 3) return;
 
-    drag.started = true;
-    const modal = document.getElementById(drag.id);
-    if (!modal) return finishDrag();
+    if (!drag.started) {
+        if (!drag.header.isConnected) return finishDrag();
 
-    const offset = {
+        // Keep the release's click on the header even when the pointer
+        // travels beyond the clamped window onto the native backdrop.
+        drag.header.setPointerCapture(event.pointerId);
+        drag.started = true;
+        document.documentElement.classList.add('admin-dialog--dragging');
+    }
+
+    drag.nextOffset = {
         x: drag.initial.x + clamp(dx, drag.bounds.left - drag.rect.left, drag.bounds.right - drag.rect.right),
         y: drag.initial.y + clamp(dy, drag.bounds.top - drag.rect.top, drag.bounds.bottom - drag.rect.bottom),
     };
-    movedDialogs.set(drag.id, offset);
-    applyMovedDialog(modal, offset);
-    document.documentElement.classList.add('admin-dialog--dragging');
+    if (drag.frame === null) drag.frame = window.requestAnimationFrame(() => paintDrag(drag));
 });
 
 window.addEventListener('pointerup', (event) => {
-    if (activeDrag?.pointerId === event.pointerId) finishDrag();
+    if (activeDrag?.pointerId === event.pointerId) finishDrag({ flush: activeDrag.started });
 });
 window.addEventListener('pointercancel', (event) => {
     if (activeDrag?.pointerId === event.pointerId) finishDrag();
 });
-window.addEventListener('blur', finishDrag);
+window.addEventListener('blur', () => finishDrag());
 
 document.addEventListener('keydown', (event) => {
     if (!dialogMoveViewport.matches || !event.altKey

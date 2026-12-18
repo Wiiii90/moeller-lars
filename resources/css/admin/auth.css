@@ -41,8 +41,8 @@ body:has(> .fi-simple-layout) {
 
 .fi-simple-main-ctn,
 .admin-auth-boot {
-    --admin-auth-inline-gutter: clamp(1.25rem, 3vw, 4rem);
-    --admin-auth-block-gutter: clamp(1rem, 7svh, 8rem);
+    --admin-auth-inline-gutter: max(clamp(1.25rem, 3vw, 4rem), clamp(1.5rem, 8vw, 2.75rem));
+    --admin-auth-block-gutter: clamp(1rem, 5svh, 8rem);
     padding-block: max(var(--admin-auth-block-gutter), env(safe-area-inset-top))
         max(var(--admin-auth-block-gutter), env(safe-area-inset-bottom));
     padding-inline: max(var(--admin-auth-inline-gutter), env(safe-area-inset-left))
@@ -51,14 +51,17 @@ body:has(> .fi-simple-layout) {
 
 .fi-simple-main,
 .admin-auth-boot__center {
-    --admin-auth-padding: clamp(1.25rem, 3.5vw, 3rem);
-    --admin-auth-content-height: 21rem;
+    --admin-auth-frame-width: 10px;
+    --admin-auth-padding: max(
+        calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem)),
+        clamp(1.25rem, min(3.5vw, 7svh), 3rem)
+    );
+    --admin-auth-content-height: clamp(19rem, min(calc(19rem + 100vw - 46rem), 40svh), 21rem);
     width: min(100%, clamp(40rem, 44vw, 52rem));
     box-sizing: border-box;
 }
 
 .fi-simple-main {
-    --admin-auth-frame-width: 10px;
     min-height: calc(var(--admin-auth-content-height) + 2 * var(--admin-auth-padding));
     max-width: 100% !important;
     min-width: 0;
@@ -483,32 +486,4 @@ html.fi:not(.dark) .admin-auth-boot .auth-light-wash--center {
     grid-column: 2;
     justify-self: end;
     margin-inline-end: calc(-1 * var(--admin-action-content-inset));
-}
-
-/* Recovery's password pair stacks below the schema's md breakpoint.
- * Reserve the same additional row for every auth page at that width. */
-@media (max-width: 63.999rem) {
-    .fi-simple-main,
-    .admin-auth-boot__center {
-        --admin-auth-content-height: 25rem;
-    }
-}
-
-/* Compact login and recovery keep the same minimum frame size. Short
- * viewports can scroll it; longer validation messages can grow the form. */
-@media (max-width: 46rem), (max-height: 30rem) {
-    .fi-simple-main-ctn,
-    .admin-auth-boot {
-        --admin-auth-inline-gutter: clamp(1.25rem, 6vw, 2rem);
-        --admin-auth-block-gutter: clamp(1rem, 4svh, 2rem);
-    }
-
-    .fi-simple-main-ctn {
-        --admin-auth-inline-gutter: clamp(1.5rem, 8vw, 2.75rem);
-    }
-
-    .fi-simple-main {
-        --admin-auth-padding: calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem));
-        --admin-auth-content-height: 19rem;
-    }
 }

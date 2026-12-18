@@ -328,11 +328,8 @@
     }
 }
 
-/* The editor-preview pair becomes editor-only at narrow workspace widths. */
-
-@container admin-workspace (max-width: 64rem){
-    /* One editor-only Narrow/Minimal state for direct Gallery and Journal
-     * Stage pairs. The toolbar still owns every editorial action. */
+/* Keep both editor panes through Narrow. Only Minimal needs editor-only. */
+@container admin-workspace (max-width: 38rem){
     .admin-visual-stage--editor-preview{
         grid-template-columns: minmax(0, 1fr) !important;
         grid-template-rows: minmax(0, 1fr) !important;
@@ -351,9 +348,6 @@
     .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
         display: none !important;
     }
-
-    /* Expanded General keeps the same stable stage height and one field
-     * scroller when the parallel Live Preview is intentionally hidden. */
 }
 
 /* Gallery / Custom Page / Journal choose semantic members for the same

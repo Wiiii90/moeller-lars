@@ -306,7 +306,9 @@
     justify-self: start;
 }
 
-@container admin-workspace (max-width: 64rem) {
+/* Keep labels through Compact; the toolbar already uses intrinsic action
+ * widths, and Narrow preserves search space with the familiar direct icons. */
+@container admin-workspace (max-width: 54rem) {
     .admin-data-controls--dashboard-responsive {
         column-gap: .35rem;
     }
@@ -338,9 +340,7 @@
         width: 100%;
         justify-content: center;
     }
-}
 
-@container admin-workspace (max-width: 54rem) {
     .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1 {
         grid-template-columns: minmax(0, 1fr) minmax(0, 5.25rem) max-content !important;
     }

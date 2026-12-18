@@ -486,9 +486,8 @@
     display: none !important;
 }
 
-/* Other six-action rails retain their established shared breakpoint.
- * Gallery List previously kept full action labels until 70rem and must
- * not inherit this wider 76rem cutoff when the Public action is removed. */
+/* Other six-action rails keep their own column budget. Gallery List
+ * has already folded Details before the artwork and action rails compete. */
 @container admin-table (max-width: 76rem) {
     .admin-row-actions--six-static:not(.admin-row-actions--six-static--gallery) {
         --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
@@ -507,9 +506,15 @@
     }
 }
 
-@container admin-table (max-width: 70rem) {
+/* Switch the Gallery List column, heading and button rail together. The
+ * labeled rail still leaves room for Artwork after Details has folded. */
+@container admin-table (max-width: 54rem) {
+    .admin-view-switcher[data-admin-view-mode="list"] .gallery-workspace__table,
     .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery {
         --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
+    }
+
+    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery {
         --admin-row-actions-columns: repeat(6, 1.35rem);
         --admin-row-actions-gap: .3rem;
     }
@@ -522,13 +527,6 @@
     }
     .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action__label {
         display: none !important;
-    }
-}
-
-/* Restore List labels after Livewire edits whenever the six labeled slots fit. */
-@container admin-table (min-width: 70.01rem) {
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action__label {
-        display: inline !important;
     }
 }
 
