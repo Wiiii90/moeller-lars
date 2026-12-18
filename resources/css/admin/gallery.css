@@ -508,7 +508,8 @@
 /* Gallery List and Dense consume the ranked Admin table and shared action rail.
  * The two views differ only in data density and the genuine columns they need. */
 .gallery-workspace__table-wrap {
-    --admin-data-header-padding: .65rem .5rem;
+    --admin-data-header-height: var(--admin-table-heading-rail);
+    --admin-data-header-padding: 0 .5rem;
     --admin-data-cell-padding: .58rem .5rem;
 }
 .gallery-workspace__table {
