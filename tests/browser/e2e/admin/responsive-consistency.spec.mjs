@@ -4,33 +4,37 @@ import { signIn } from '../../support/admin.mjs';
 
 test.setTimeout(120_000);
 
-test('Stages keep one height and change editor preview only at the Burger breakpoint', async ({ page }) => {
+test('Stages keep one height and yield secondary panes only under workspace pressure', async ({ page }) => {
     await signIn(page);
     let commonHeight;
     for (const [path, hasEditorPreview] of [
         ['/admin/dashboard', false],
         ['/admin/pages', true],
         ['/admin/general', true],
+        ['/admin/analytics', true],
         ['/admin/activity', false],
         ['/admin/storage', false],
     ]) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(path);
         const stage = page.locator('.admin-visual-stage').first();
-        const editor = stage.locator('.admin-visual-stage__editor-pane');
-        const preview = stage.locator('.admin-visual-stage__preview-pane');
+        const editor = stage.locator('.admin-visual-stage__editor-pane, .analytics-world');
+        const preview = stage.locator('.admin-visual-stage__preview-pane, .analytics-stage-rail');
         await expect(stage).toBeVisible();
         commonHeight ??= (await stage.boundingBox()).height;
         if (hasEditorPreview) await expect(preview).toHaveCount(1);
 
-        for (const width of [1440, 1323, 1024, 1023, 768, 390, 320, 1024]) {
+        for (const width of [1440, 1323, 1024, 1023, 950, 768, 390, 320, 1024]) {
             await page.setViewportSize({ width, height: 900 });
             await expect.poll(async () => Math.abs((await stage.boundingBox()).height - commonHeight),
                 { message: path + ' stage height at ' + width }).toBeLessThan(1);
             if (!hasEditorPreview) continue;
 
             await expect(editor).toBeVisible();
-            if (width >= 1024) {
+            const roomy = await stage.evaluate(el => el.closest('.admin-workspace').getBoundingClientRect().width > 38 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+            if ([1440, 1323, 1023, 950].includes(width)) expect(roomy).toBe(true);
+            if ([390, 320].includes(width)) expect(roomy).toBe(false);
+            if (roomy) {
                 await expect(preview).toBeVisible();
                 const editorBox = await editor.boundingBox();
                 const previewBox = await preview.boundingBox();

@@ -56,24 +56,6 @@
     grid-column: 2;
     padding-left: var(--admin-stage-pane-space);
 }
-/* Use the shell's sidebar-to-burger breakpoint for all editor previews.
- * Only the visible panes change; the shared Stage height does not. */
-@media (width < 64rem) {
-    .admin-visual-stage--editor-preview,
-    .admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]) {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane {
-        padding-inline: 0;
-    }
-
-    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane,
-    .admin-visual-stage--editor-preview::after {
-        display: none;
-    }
-}
-
 .admin-visual-stage__preview-pane > .admin-live-preview {
     flex: 1 1 auto;
     min-height: 0;
@@ -263,6 +245,79 @@
     box-sizing: border-box;
     width: 100% !important;
     margin: 0 !important;
+}
+
+/* Secondary panes yield only when the workspace itself can no longer fit
+ * them. Reclaiming the Sidebar space is not a reason to hide either pane.
+ * The outer Stage and its height token are independent of this composition. */
+@container admin-workspace (max-width: 38rem) {
+    .admin-visual-stage--editor-preview,
+    .admin-visual-stage--editor-preview:has(.admin-live-preview[data-preview-device="mobile"]) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane {
+        padding-inline: 0;
+    }
+
+    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane,
+    .admin-visual-stage--editor-preview::after {
+        display: none;
+    }
+
+    /* Shared single-visual Minimal state.
+     *
+     * A stage that declares this modifier keeps exactly one primary visual pane
+     * at Minimal. The stage owner removes multi-pane divider geometry and gives
+     * that primary pane the complete stage box; consumers only declare the
+     * semantic mode and never reproduce the geometry locally. */
+    .admin-visual-stage--single-minimal {
+        display: grid !important;
+        width: 100% !important;
+        height: var(--admin-visual-stage-height) !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: minmax(0, 1fr) !important;
+        overflow: hidden !important;
+    }
+
+    .admin-visual-stage--single-minimal::before,
+    .admin-visual-stage--single-minimal::after {
+        display: none !important;
+        content: none !important;
+    }
+
+    .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child {
+        position: relative !important;
+        inset: auto !important;
+        display: grid !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        grid-column: 1 / -1 !important;
+        grid-row: 1 !important;
+        margin: 0 !important;
+        padding: var(--admin-stage-divider-inset) 0 !important;
+        place-items: center !important;
+        overflow: hidden !important;
+    }
+
+    .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child > * {
+        box-sizing: border-box;
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+    }
+
+    .admin-visual-stage--single-minimal > .admin-visual-stage__pane:not(:first-child) {
+        display: none !important;
+    }
 }
 
 /* Storage is a direct three-pane Stage so every pane shares the exact same
@@ -669,60 +724,7 @@
         .admin-focus-stage .admin-storage__distribution {
             grid-template-rows: auto minmax(0, 1fr) auto !important;
         }
-    
-        /* Shared single-visual Minimal state.
-         *
-         * A stage that declares this modifier keeps exactly one primary visual pane
-         * at Minimal. The stage owner removes multi-pane divider geometry and gives
-         * that primary pane the complete stage box; consumers only declare the
-         * semantic mode and never reproduce the geometry locally. */
-        .admin-visual-stage--single-minimal {
-            display: grid !important;
-            width: 100% !important;
-            height: var(--admin-visual-stage-height) !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            grid-template-columns: minmax(0, 1fr) !important;
-            grid-template-rows: minmax(0, 1fr) !important;
-            overflow: hidden !important;
-        }
-    
-        .admin-visual-stage--single-minimal::before,
-        .admin-visual-stage--single-minimal::after {
-            display: none !important;
-            content: none !important;
-        }
-    
-        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child {
-            position: relative !important;
-            inset: auto !important;
-            display: grid !important;
-            width: 100% !important;
-            height: 100% !important;
-            max-width: none !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            grid-column: 1 / -1 !important;
-            grid-row: 1 !important;
-            margin: 0 !important;
-            padding: var(--admin-stage-divider-inset) 0 !important;
-            place-items: center !important;
-            overflow: hidden !important;
-        }
-    
-        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:first-child > * {
-            box-sizing: border-box;
-            width: 100% !important;
-            height: 100% !important;
-            max-width: none !important;
-            min-width: 0 !important;
-            min-height: 0 !important;
-            margin: 0 !important;
-        }
-    
-        .admin-visual-stage--single-minimal > .admin-visual-stage__pane:not(:first-child) {
-            display: none !important;
-        }
+
     }
 }
 
