@@ -65,6 +65,8 @@ The semantic sizes for control labels/values, table headers, table body text, ta
 - table body/identity/meta roles use the corresponding shared table typography;
 - responsive rules must not reduce any of these font sizes just to recover a few pixels.
 
+Ellipsized titles and references keep the full text available on hover. In Storage List and Dense, Used in shows one reference line and, where needed, a second line for the remaining count. The hover text lists the full references without changing row height.
+
 When content does not fit, solve geometry first: redistribute grid tracks, remove avoidable gaps/padding, allow the canonical ellipsis behavior, remove genuinely secondary columns, or switch actions to icon-only at an explicit responsive breakpoint while preserving accessible labels. Do not create page-local `font-size` overrides or media-query font shrinkage as a fitting technique.
 
 If a genuinely new semantic text size is needed across the admin, add or change the shared theme/token intentionally and apply it by role. Do not introduce an unexplained literal in one table or toolbar.

@@ -172,18 +172,14 @@
 .media-workspace__references {
     display: grid;
     min-width: 0;
-    max-width: 22rem;
-    gap: .28rem;
+    max-width: 100%;
+    color: var(--admin-muted);
+    font-size: var(--admin-font-size-table-meta);
+    line-height: 1.4;
 }
 
-.media-workspace__references > span {
-    display: grid;
+.media-workspace__references > * {
     min-width: 0;
-    gap: .05rem;
-}
-
-.media-workspace__references strong,
-.media-workspace__references small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -191,20 +187,11 @@
 
 .media-workspace__references strong {
     color: var(--admin-text);
-    font-size: .7rem;
     font-weight: 560;
 }
 
-.media-workspace__references small {
-    color: var(--admin-muted);
-    font-size: .66rem;
-}
-
-.media-workspace__references em,
 .media-workspace__unreferenced {
-    color: var(--admin-muted);
-    font-size: .66rem;
-    font-style: normal;
+    font-size: var(--admin-font-size-table-meta);
 }
 
 .media-workspace__unreferenced {
@@ -262,13 +249,8 @@
 }
 
 .media-workspace__table-wrap.is-dense .media-workspace__identity small,
-.media-workspace__table-wrap.is-dense td > small,
-.media-workspace__table-wrap.is-dense .media-workspace__references small {
+.media-workspace__table-wrap.is-dense td > small {
     display: none;
-}
-
-.media-workspace__table-wrap.is-dense .media-workspace__references {
-    gap: .12rem;
 }
 
 .media-workspace__grid {

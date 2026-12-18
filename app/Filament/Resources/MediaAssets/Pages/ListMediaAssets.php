@@ -580,6 +580,10 @@ final class ListMediaAssets extends Page
                 'usage' => count($references),
                 'shared' => count($references) > 1,
                 'references' => array_slice($references, 0, 2),
+                'reference_title' => implode("\n", array_map(
+                    static fn (array $reference): string => $reference['type'].' — '.$reference['label'],
+                    $references,
+                )),
                 'reference_overflow' => max(0, count($references) - 2),
                 'mime' => $mime,
                 'type_label' => MediaTypePolicy::label($mime),

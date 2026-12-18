@@ -315,19 +315,14 @@
                                     @if ($asset['dimensions'])<small>{{ $asset['dimensions'] }}</small>@endif
                                 </td>
                                 <td class="media-workspace__size media-workspace__size-cell admin-table__yield--narrow">{{ $asset['size'] }}</td>
-                                <td class="media-workspace__usage-cell admin-table__yield--compact">
+                                <td class="media-workspace__usage-cell admin-table__yield--compact" title="{{ $asset['reference_title'] }}">
                                     @if ($asset['references'] === [])
                                         <span class="media-workspace__unreferenced">{{ __('Unreferenced') }}</span>
                                     @else
                                         <div class="media-workspace__references">
-                                            @foreach ($asset['references'] as $reference)
-                                                <span>
-                                                    <strong>{{ $reference['type'] }}</strong>
-                                                    <small>{{ $reference['label'] }}</small>
-                                                </span>
-                                            @endforeach
-                                            @if ($asset['reference_overflow'] > 0)
-                                                <em>+{{ $asset['reference_overflow'] }} more</em>
+                                            <strong>{{ $asset['references'][0]['type'] }} — {{ $asset['references'][0]['label'] }}</strong>
+                                            @if ($asset['usage'] > 1)
+                                                <span>{{ __('+:count more', ['count' => $asset['usage'] - 1]) }}</span>
                                             @endif
                                         </div>
                                     @endif
