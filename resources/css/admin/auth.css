@@ -16,6 +16,12 @@ body:has(> .fi-simple-layout) {
     }
 }
 
+html.fi:has(body > .fi-simple-layout) {
+    /* Content can wrap on narrow screens without the scrollbar stealing
+     * width from the centered frame and retriggering that wrap. */
+    scrollbar-gutter: stable both-edges;
+}
+
 body:has(> .fi-simple-layout) {
     margin: 0;
 }
@@ -56,8 +62,8 @@ body:has(> .fi-simple-layout) {
         calc(var(--admin-auth-frame-width) + clamp(1rem, 4.25vw, 1.375rem)),
         clamp(1.25rem, min(3.5vw, 7svh), 3rem)
     );
-    --admin-auth-content-height: clamp(19rem, min(calc(19rem + 100vw - 46rem), 40svh), 21rem);
-    width: min(100%, clamp(40rem, 44vw, 52rem));
+    --admin-auth-content-height: clamp(19rem, calc(16.5rem + 4vw), 21rem);
+    width: min(100%, clamp(40rem, calc(33rem + 12vw), 52rem));
     box-sizing: border-box;
 }
 

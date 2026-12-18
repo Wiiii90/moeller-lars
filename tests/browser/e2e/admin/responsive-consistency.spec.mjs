@@ -22,7 +22,7 @@ test('equivalent admin stages retain one height across viewport transitions', as
             expect(Math.abs(await stage.evaluate(el => el.getBoundingClientRect().height) - commonHeight)).toBeLessThan(1);
         }
         await page.setViewportSize({ width: 390, height: 850 });
-        if (await preview.count()) await expect(preview).toBeHidden();
+        if (await preview.count()) await expect(preview).toBeVisible();
         await expect.poll(async () => Math.abs(await stage.evaluate(el => el.getBoundingClientRect().height) - commonHeight),
             { message: path + ' mobile stage height' }).toBeLessThan(1);
     }
@@ -30,7 +30,7 @@ test('equivalent admin stages retain one height across viewport transitions', as
 
 test('Dashboard action and selection follow the same workspace density as Pages', async ({ page }) => {
     await signIn(page);
-    for (const width of [1440, 1323, 1024, 390]) {
+    for (const width of [1440, 1323, 1024, 1023, 950, 865, 864, 390]) {
         await page.setViewportSize({ width, height: 900 });
         for (const [path, name] of [['/admin/dashboard', 'Dashboard settings'], ['/admin/pages', 'Page settings']]) {
             await page.goto(path);
@@ -39,7 +39,7 @@ test('Dashboard action and selection follow the same workspace density as Pages'
             const label = action.locator('.admin-action__label');
             const selectionLabel = toolbar.locator('.admin-selection__trigger-text');
             await expect(action).toBeVisible();
-            const compact = await toolbar.evaluate(el => el.closest('.admin-workspace').clientWidth <= 54 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+            const compact = await toolbar.evaluate(el => !matchMedia('(width >= 64rem)').matches || el.closest('.admin-workspace').clientWidth <= 54 * parseFloat(getComputedStyle(document.documentElement).fontSize));
             if (compact) {
                 await expect(label).toBeHidden();
                 await expect(selectionLabel).toBeHidden();

@@ -458,32 +458,51 @@
 
 .admin-row-actions--six-static {
     --admin-row-actions-width: var(--admin-row-actions-six-static-width);
-    --admin-row-actions-columns:
+    --admin-row-actions-six-static-columns:
         minmax(var(--admin-row-action-slot-edit-width), max-content)
         minmax(var(--admin-row-action-slot-move-up-width), max-content)
         minmax(var(--admin-row-action-slot-move-down-width), max-content)
         minmax(var(--admin-row-action-slot-state-width), max-content)
         minmax(var(--admin-row-action-slot-move-gallery-width), max-content)
         minmax(var(--admin-row-action-slot-delete-width), max-content);
+    --admin-row-actions-columns: var(--admin-row-actions-six-static-columns);
     --admin-row-actions-gap: .1875rem;
 }
 
-/* Gallery Dense reads the one canonical workspace mode, not per-row
- * Alpine classes that may survive a Livewire DOM morph after editing. */
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery {
-    --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
-    --admin-row-actions-columns: repeat(6, 1.35rem);
-    --admin-row-actions-gap: .3rem;
+/* List and Dense share the compact rail. Only a genuinely wide desktop
+ * List may expand it; the Burger shell never re-expands it on resize. */
+.admin-view-switcher .gallery-workspace__table,
+.admin-view-switcher .admin-row-actions--six-static--gallery {
+    --admin-row-actions-width: var(--gallery-row-actions-width, var(--admin-row-actions-six-static-compact-width));
 }
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery .admin-action {
-    width: 1.35rem !important;
-    min-width: 1.35rem !important;
-    gap: 0 !important;
-    padding-inline: 0 !important;
-    justify-content: center !important;
+
+.admin-view-switcher .admin-row-actions--six-static--gallery {
+    --admin-row-actions-columns: var(--gallery-row-actions-columns, repeat(6, 1.35rem));
+    --admin-row-actions-gap: var(--gallery-row-actions-gap, .3rem);
 }
-.admin-view-switcher[data-admin-view-mode="dense"] .admin-row-actions--six-static--gallery .admin-action__label {
-    display: none !important;
+
+.admin-view-switcher .admin-row-actions--six-static--gallery .admin-action {
+    width: var(--gallery-row-action-width, 1.35rem);
+    gap: var(--gallery-row-action-gap, 0);
+    padding-inline: var(--gallery-row-action-padding, 0);
+}
+
+.admin-view-switcher .admin-row-actions--six-static--gallery .admin-action__label {
+    display: var(--gallery-row-action-label-display, none);
+}
+
+@media (width >= 64rem) {
+    @container admin-table (width > 54rem) {
+        .admin-view-switcher[data-admin-view-mode="list"] :is(.gallery-workspace__table, .admin-row-actions--six-static--gallery) {
+            --gallery-row-actions-width: var(--admin-row-actions-six-static-width);
+            --gallery-row-actions-columns: var(--admin-row-actions-six-static-columns);
+            --gallery-row-actions-gap: .1875rem;
+            --gallery-row-action-width: max-content;
+            --gallery-row-action-gap: .3rem;
+            --gallery-row-action-padding: .35rem;
+            --gallery-row-action-label-display: inline;
+        }
+    }
 }
 
 /* Other six-action rails keep their own column budget. Gallery List
@@ -502,30 +521,6 @@
         justify-content: center !important;
     }
     .admin-row-actions--six-static:not(.admin-row-actions--six-static--gallery) .admin-action__label {
-        display: none !important;
-    }
-}
-
-/* Switch the Gallery List column, heading and button rail together. The
- * labeled rail still leaves room for Artwork after Details has folded. */
-@container admin-table (max-width: 54rem) {
-    .admin-view-switcher[data-admin-view-mode="list"] .gallery-workspace__table,
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery {
-        --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
-    }
-
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery {
-        --admin-row-actions-columns: repeat(6, 1.35rem);
-        --admin-row-actions-gap: .3rem;
-    }
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action {
-        width: 1.35rem !important;
-        min-width: 1.35rem !important;
-        gap: 0 !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-    .admin-view-switcher[data-admin-view-mode="list"] .admin-row-actions--six-static--gallery .admin-action__label {
         display: none !important;
     }
 }

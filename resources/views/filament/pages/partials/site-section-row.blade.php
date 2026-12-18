@@ -72,8 +72,7 @@
 
     <div class="admin-pages__type" role="cell" data-cell="page-type">
         @if ($section['can_convert'])
-            <select
-                class="admin-inline-select"
+            <x-admin.inline-select
                 aria-label="Page type for {{ $label }}"
                 x-data
                 x-on:change="$wire.convertSectionType({{ $section['id'] }}, $event.target.value).then(type => { $el.value = type })"
@@ -83,7 +82,7 @@
                         <option value="{{ $value }}" @selected($section['type'] === $value)>{{ $typeLabel }}</option>
                     @endunless
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         @else
             <span>{{ $section['type_label'] }}</span>
         @endif
@@ -91,8 +90,7 @@
 
     <div class="admin-pages__template" role="cell" data-cell="template">
         @if ($section['type'] === \App\Domain\Content\SiteSectionType::Gallery->value)
-            <select
-                class="admin-inline-select"
+            <x-admin.inline-select
                 aria-label="Gallery template for {{ $label }}"
                 x-data
                 x-on:change="$wire.changeGalleryTemplate({{ $section['id'] }}, $event.target.value).then(template => { $el.value = template })"
@@ -100,10 +98,9 @@
                 @foreach (\App\Domain\Content\GalleryTemplate::options() as $value => $templateLabel)
                     <option value="{{ $value }}" @selected($section['template'] === $value)>{{ __($templateLabel) }}</option>
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         @elseif ($section['type'] === \App\Domain\Content\SiteSectionType::Journal->value)
-            <select
-                class="admin-inline-select"
+            <x-admin.inline-select
                 aria-label="Journal template for {{ $label }}"
                 x-data
                 x-on:change="$wire.changeJournalTemplate({{ $section['id'] }}, $event.target.value).then(template => { $el.value = template })"
@@ -111,7 +108,7 @@
                 @foreach ($journalTemplateOptions as $value => $templateLabel)
                     <option value="{{ $value }}" @selected($section['template'] === $value)>{{ $templateLabel }}</option>
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         @endif
     </div>
 

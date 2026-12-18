@@ -63,25 +63,25 @@
         @if ($retired)
             <span>{{ $label }}</span>
         @else
-            <select class="admin-inline-select custom-page-component__type-select"
+            <x-admin.inline-select class="custom-page-component__type-select"
                 aria-label="Component type"
                 wire:change="mountAction('changeComponentType', { ...{{ $args }}, targetType: $event.target.value })">
                 @foreach ($componentTypeOptions as $value => $typeLabel)
                     <option value="{{ $value }}" @selected($value === $type)>{{ $typeLabel }}</option>
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         @endif
     </div>
     <div class="custom-page-component__layout">
         @if ($type !== 'layout' && ! $retired)
-            <select class="admin-inline-select custom-page-component__layout-select"
+            <x-admin.inline-select class="custom-page-component__layout-select"
                 aria-label="Placement for {{ $label }}"
                 wire:change="setTableComponentLayout({{ $index }}, '{{ $type }}', $event.target.value)"
-                @disabled(count($layoutAreaOptions) === 1)>
+                :disabled="count($layoutAreaOptions) === 1">
                 @foreach ($layoutAreaOptions as $areaId => $areaLabel)
                     <option value="{{ $areaId }}" @selected(($row['layout_area_id'] ?? 'root') === $areaId)>{{ $areaLabel }}</option>
                 @endforeach
-            </select>
+            </x-admin.inline-select>
         @endif
     </div>
     <x-admin.hierarchy-actions class="custom-page-component__actions"

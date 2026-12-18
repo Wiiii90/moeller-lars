@@ -517,10 +517,6 @@
     min-width: 0;
     max-width: 100%;
     table-layout: fixed;
-    --admin-row-actions-width: var(--admin-row-actions-six-static-width);
-}
-.gallery-workspace__table-wrap.is-dense .gallery-workspace__table {
-    --admin-row-actions-width: var(--admin-row-actions-six-static-compact-width);
 }
 .gallery-workspace__table col.gallery-workspace__col-media { width: 4.75rem; }
 .gallery-workspace__table col.gallery-workspace__col-artwork { width: auto; }

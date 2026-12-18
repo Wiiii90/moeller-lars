@@ -247,17 +247,17 @@
     width: max-content;
     min-width: 0;
     grid-auto-flow: column;
-    grid-auto-columns: max-content;
+    grid-auto-columns: var(--admin-toolbar-action-track, var(--admin-toolbar-icon-width, var(--admin-control-height)));
     gap: 0 !important;
     align-items: center;
 }
 
 .admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
     box-sizing: border-box;
-    width: auto;
+    width: var(--admin-toolbar-action-width, var(--admin-toolbar-icon-width, var(--admin-control-height))) !important;
     min-width: 0;
-    padding-inline: .35rem !important;
-    justify-content: flex-start !important;
+    padding-inline: var(--admin-toolbar-action-padding, 0) !important;
+    justify-content: var(--admin-toolbar-action-align, center) !important;
 }
 
 .admin-data-controls--dashboard-responsive .admin-selection {
@@ -278,11 +278,16 @@
 
 .admin-data-controls--dashboard-responsive .admin-selection__trigger {
     display: inline-flex !important;
-    width: auto !important;
+    width: var(--admin-toolbar-action-width, var(--admin-toolbar-icon-width, var(--admin-control-height))) !important;
     min-width: 0 !important;
     grid-template-columns: none !important;
-    padding-inline: .35rem !important;
-    justify-content: flex-start !important;
+    padding-inline: var(--admin-toolbar-action-padding, 0) !important;
+    justify-content: var(--admin-toolbar-action-align, center) !important;
+}
+
+.admin-data-controls--dashboard-responsive .admin-editorial-actions .admin-action__label,
+.admin-data-controls--dashboard-responsive .admin-selection__trigger-text {
+    display: var(--admin-toolbar-action-label-display, none) !important;
 }
 
 .admin-data-controls--dashboard-responsive .admin-selection > .admin-selection__count {
@@ -306,39 +311,25 @@
     justify-self: start;
 }
 
-/* Keep labels through Compact; the toolbar already uses intrinsic action
- * widths, and Narrow preserves search space with the familiar direct icons. */
+/* Available desktop workspace and the shell both gate the labeled rail.
+ * When Sidebar gives way to Burger the recovered width must not relabel it. */
+@media (width >= 64rem) {
+    @container admin-workspace (width > 54rem) {
+        .admin-data-controls--dashboard-responsive,
+        .admin-storage__capacity-actions,
+        .activity-publication__actions {
+            --admin-toolbar-action-width: auto;
+            --admin-toolbar-action-track: max-content;
+            --admin-toolbar-action-padding: .35rem;
+            --admin-toolbar-action-align: flex-start;
+            --admin-toolbar-action-label-display: inline;
+        }
+    }
+}
+
 @container admin-workspace (max-width: 54rem) {
     .admin-data-controls--dashboard-responsive {
         column-gap: .35rem;
-    }
-
-    .admin-data-controls--dashboard-responsive .admin-editorial-actions {
-        grid-auto-columns: var(--admin-toolbar-icon-width, var(--admin-control-height));
-    }
-
-    .admin-data-controls--dashboard-responsive .admin-editorial-actions > .admin-action {
-        width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
-        min-width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-data-controls--dashboard-responsive .admin-editorial-actions .admin-action__label,
-    .admin-data-controls--dashboard-responsive .admin-selection__trigger-text {
-        display: none !important;
-    }
-
-    .admin-data-controls--dashboard-responsive .admin-selection__trigger {
-        width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
-        min-width: var(--admin-toolbar-icon-width, var(--admin-control-height)) !important;
-        padding-inline: 0 !important;
-        justify-content: center !important;
-    }
-
-    .admin-data-controls--dashboard-responsive .admin-selection__trigger-label {
-        width: 100%;
-        justify-content: center;
     }
 
     .admin-data-controls--dashboard-responsive.admin-data-controls--filters-1 {

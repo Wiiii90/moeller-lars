@@ -328,28 +328,6 @@
     }
 }
 
-/* Keep both editor panes through Narrow. Only Minimal needs editor-only. */
-@container admin-workspace (max-width: 38rem){
-    .admin-visual-stage--editor-preview{
-        grid-template-columns: minmax(0, 1fr) !important;
-        grid-template-rows: minmax(0, 1fr) !important;
-    }
-    .admin-visual-stage--editor-preview::after{
-        display: none !important;
-        content: none !important;
-    }
-    .admin-visual-stage--editor-preview .admin-visual-stage__editor-pane{
-        grid-column: 1 !important;
-        grid-row: 1 !important;
-        width: 100% !important;
-        height: 100% !important;
-        padding-inline: 0 !important;
-    }
-    .admin-visual-stage--editor-preview .admin-visual-stage__preview-pane{
-        display: none !important;
-    }
-}
-
 /* Gallery / Custom Page / Journal choose semantic members for the same
  * Dashboard-style six-state metric geometry used by Pages and Home. */
 @container admin-workspace (max-width: 64rem){
@@ -1008,11 +986,6 @@
         display: none !important;
     }
 
-    .admin-storage__capacity-actions .admin-action__label,
-    .activity-publication__actions .admin-action__label{
-        display: none !important;
-    }
-
     .activity-calendar{
         --activity-calendar-cell-size: .56rem;
     }
@@ -1028,13 +1001,8 @@
     }
 }
 
-@media (max-width: 63.99rem){
-    @container admin-workspace (max-width: 38rem){
-        .admin-storage__capacity-actions .admin-action__label,
-        .activity-publication__actions .admin-action__label{
-            display: inline !important;
-        }
-    }
+:is(.admin-storage__capacity-actions, .activity-publication__actions) .admin-action__label {
+    display: var(--admin-toolbar-action-label-display, none) !important;
 }
 
 /* Canonical metric leading-edge invariant.
