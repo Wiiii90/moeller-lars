@@ -199,6 +199,10 @@
     width: 4rem;
 }
 
+.admin-table.gallery-hero-rail__rows td:has(> .gallery-hero-weight) {
+    padding-inline: 0;
+}
+
 .gallery-hero-rail__rows tr.is-current {
     background: var(--admin-subtle);
 }
