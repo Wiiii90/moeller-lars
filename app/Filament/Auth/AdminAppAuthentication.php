@@ -28,6 +28,7 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
+use Filament\Schemas\Schema;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -177,6 +178,10 @@ final class AdminAppAuthentication extends AppAuthentication
     {
         $action->modalIcon(null);
 
+        if ($action->getName() === 'regenerateAppAuthenticationRecoveryCodes') {
+            self::requireRegenerationCode($action);
+        }
+
         $icon = match ($action->getName()) {
             'setUpAppAuthentication' => AdminIcon::AuthenticatorEnable,
             'disableAppAuthentication' => AdminIcon::AuthenticatorDisable,
@@ -214,6 +219,23 @@ final class AdminAppAuthentication extends AppAuthentication
             ),
             default => $action,
         };
+    }
+
+    private static function requireRegenerationCode(Action $action): void
+    {
+        // Keep the native password-first validation and replay protection.
+        $fields = $action->getSchema(Schema::make())?->getComponents(withHidden: true) ?? [];
+
+        foreach ($fields as $field) {
+            if ($field instanceof OneTimeCodeInput && $field->getName() === 'code') {
+                $field->required();
+                $action->schema($fields);
+
+                return;
+            }
+        }
+
+        throw new LogicException('Recovery-code regeneration requires a native authenticator field.');
     }
 
     /** Decorate the native enrollment schema without replacing credential fields or validation. */

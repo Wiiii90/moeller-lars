@@ -109,6 +109,8 @@ The Account & Security management row uses plain Enabled/Disabled text in the sh
 
 The login challenge shows the authenticator and recovery fields together and offers the same Back to login link as password recovery. A non-blank recovery code takes the existing alternative validation path; otherwise the authenticator code is required. Recovery codes are sent only on explicit form submission. The shared OTP field passes password-manager exclusion hints to all six digits without removing native one-time-code autocomplete.
 
+Recovery-code regeneration requires both the current password and a fresh app-generated TOTP. An actual email-address change or password change in Account requires the current password and, when app authentication is enabled, a fresh TOTP. A recovery code cannot authorize these changes. Name-only edits and equivalent email spelling do not require a second factor. Account and regeneration reuse Filament's native TOTP verification and replay protection; the Account dialog does not track a draft containing credentials.
+
 TOTP secrets and recovery codes are credentials. They must not be logged, copied into Activity/notifications or exposed through application diagnostics. If a setup secret is exposed, abandon that setup and generate a new secret before enabling MFA.
 
 ## Password recovery

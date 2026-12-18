@@ -13,17 +13,20 @@ use App\Support\AccountEmail;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\OneTimeCodeInput;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use LogicException;
 use SensitiveParameter;
@@ -94,6 +97,13 @@ final class AccountMenuAction
                             )
                             ->dehydrated(false)
                             ->columnSpanFull(),
+                        OneTimeCodeInput::make('authenticatorCode')
+                            ->label(__('Authenticator code'))
+                            ->rule('nullable')
+                            ->helperText(__('Required when changing your email address or password.'))
+                            ->visible(fn (): bool => $appAuthentication->isEnabled(self::user()))
+                            ->required(fn (Get $get): bool => self::requiresCurrentPassword($get))
+                            ->columnSpanFull(),
                     ])
                         ->columns(2)
                         ->columnSpanFull(),
@@ -116,28 +126,54 @@ final class AccountMenuAction
 
                     $action->halt();
                 })
-                ->action(function (array $data): void {
+                ->action(function (#[SensitiveParameter] array $data, Action $action, Component $livewire) use ($appAuthentication): void {
                     $user = self::user();
-                    $user->fill([
-                        'name' => $data['name'],
-                        'email' => $data['email'],
-                    ]);
+                    [$updated, $passwordChanged] = $user->getConnection()->transaction(function () use ($user, $data, $action, $livewire, $appAuthentication): array {
+                        /** @var User $locked */
+                        $locked = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
 
-                    if (isset($data['password'])) {
-                        $user->setAttribute('password', Hash::make($data['password']));
-                    }
+                        // The form validated the current password against this
+                        // account snapshot. Never use that result for a changed credential.
+                        if ($locked->authenticationVersion() !== $user->authenticationVersion()
+                            || ! hash_equals($locked->getAuthPassword(), $user->getAuthPassword())
+                            || $locked->getAttribute('email') !== $user->getAttribute('email')) {
+                            throw new AuthenticationException('Unauthenticated.', [Filament::getAuthGuard()], route('filament.admin.auth.login'));
+                        }
 
-                    if (! $user->isDirty()) {
+                        $passwordChanged = isset($data['password']);
+                        $emailChanged = $data['email'] !== $locked->getAttribute('email');
+                        if (($passwordChanged || $emailChanged) && $appAuthentication->isEnabled($locked)) {
+                            $code = $data['authenticatorCode'] ?? null;
+                            if (! is_string($code) || preg_match('/\A[0-9]{6}\z/', $code) !== 1
+                                || ! $appAuthentication->verifyCode($code, $appAuthentication->getSecret($locked), shouldPreventCodeReuse: true)) {
+                                $path = $livewire->getSchema('mountedActionSchema'.$action->getNestingIndex())?->getStatePath()
+                                    ?? throw new LogicException('The mounted Account form is required.');
+
+                                throw ValidationException::withMessages([
+                                    $path.'.authenticatorCode' => __('Enter a fresh code from your authenticator app.'),
+                                ]);
+                            }
+                        }
+
+                        $locked->fill(['name' => $data['name'], 'email' => $data['email']]);
+                        if ($passwordChanged) {
+                            $locked->setAttribute('password', Hash::make($data['password']));
+                            $locked->setRememberToken(Str::random(60));
+                        }
+
+                        if (! $locked->isDirty()) {
+                            return [false, false];
+                        }
+
+                        $locked->save();
+                        $user->setRawAttributes($locked->getAttributes(), sync: true);
+
+                        return [true, $passwordChanged];
+                    });
+
+                    if (! $updated) {
                         return;
                     }
-
-                    $passwordChanged = $user->isDirty('password');
-
-                    if ($passwordChanged) {
-                        $user->setRememberToken(Str::random(60));
-                    }
-
-                    $user->save();
 
                     if ($passwordChanged && request()->hasSession()) {
                         /** @var SessionGuard $guard */
@@ -159,6 +195,7 @@ final class AccountMenuAction
                 }),
             fn (): string => __('Save account'),
             AdminDialogSize::Default,
+            trackDraft: false,
         );
     }
 
