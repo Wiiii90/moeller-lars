@@ -578,8 +578,6 @@
     font-size: var(--admin-font-size-table-compact);
 }
 
-.admin-hierarchy__row.is-child .admin-hierarchy__content { padding-left: 1.15rem; }
-
 .admin-hierarchy__context-note,
 .admin-task-note,
 .admin-hierarchy__empty {

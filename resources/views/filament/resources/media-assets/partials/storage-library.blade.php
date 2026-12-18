@@ -183,7 +183,7 @@
                             ><strong>{{ $displayFilename }}</strong></button>
                             <span>{{ $asset['type_label'] }} · {{ $asset['size'] }}</span>
                             @if ($asset['references'] !== [])
-                                <small>{{ $asset['references'][0]['type'] }} — {{ $asset['references'][0]['label'] }}@if ($asset['reference_overflow'] > 0) · +{{ $asset['reference_overflow'] }} more @endif</small>
+                                <small>{{ $asset['first_reference_label'] }}@if ($asset['reference_overflow'] > 0), +{{ $asset['reference_overflow'] }} more @endif</small>
                             @else
                                 <small>{{ __('Unreferenced') }}</small>
                             @endif
@@ -320,7 +320,7 @@
                                         <span class="media-workspace__unreferenced">{{ __('Unreferenced') }}</span>
                                     @else
                                         <div class="media-workspace__references">
-                                            <strong>{{ $asset['references'][0]['type'] }} — {{ $asset['references'][0]['label'] }}</strong>
+                                            <strong>{{ $asset['first_reference_label'] }}</strong>
                                             @if ($asset['usage'] > 1)
                                                 <span>{{ __('+:count more', ['count' => $asset['usage'] - 1]) }}</span>
                                             @endif

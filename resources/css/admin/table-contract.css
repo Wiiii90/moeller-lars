@@ -927,10 +927,6 @@
     color: var(--admin-accent-strong);
 }
 
-.admin-hierarchy--pages .admin-hierarchy__row.is-child .admin-hierarchy__content {
-    padding-left: 0;
-}
-
 /* Shared muted child identity; root identities keep normal contrast.
    Hover/focus on actual editor links still uses their accent treatment. */
 .admin-hierarchy__row.is-child :is(.admin-pages__page strong, .custom-page-component__name) {
