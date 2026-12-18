@@ -3,7 +3,7 @@
             <div class="custom-page-component-sequence__header admin-hierarchy__header">
                 <span class="admin-hierarchy__ordering-heading">Position</span>
                 <span>Name</span>
-                <span>Component</span>
+                <span class="custom-page-component-sequence__component-heading">Component</span>
                 <span class="custom-page-component-sequence__layout-heading">Placement</span>
                 <span class="custom-page-component-sequence__content-heading">Content</span>
                 <span class="custom-page-component-sequence__actions-heading admin-row-actions-heading">Actions</span>

@@ -313,21 +313,21 @@
                 <x-slot:filters>
                     <label class="admin-data-field activity-control--area">
                         <span>{{ __('Area') }}</span>
-                        <select wire:model.live="areaFilter">
+                        <x-admin.inline-select wire:model.live="areaFilter">
                             <option value="">{{ __('All areas') }}</option>
                             @foreach ($areaOptions as $value => $label)
                                 <option value="{{ $value }}" @selected($area === $value)>{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                     <label class="admin-data-field activity-control--type">
                         <span>{{ __('Type') }}</span>
-                        <select wire:model.live="familyFilter">
+                        <x-admin.inline-select wire:model.live="familyFilter">
                             <option value="">{{ __('All changes') }}</option>
                             @foreach ($familyOptions as $value => $label)
                                 <option value="{{ $value }}" @selected($family === $value)>{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                     <label class="admin-data-field activity-control--date">
                         <span>{{ __('Date') }}</span>
@@ -340,12 +340,12 @@
                     </label>
                     <label class="admin-data-field activity-control--time">
                         <span>{{ __('Time') }}</span>
-                        <select wire:model.live="hourFilter">
+                        <x-admin.inline-select wire:model.live="hourFilter">
                             <option value="">{{ __('All times') }}</option>
                             @foreach (range(0, 23) as $hour)
                                 <option value="{{ $hour }}" @selected($activeHour === $hour)>{{ str_pad((string) $hour, 2, '0', STR_PAD_LEFT) }}:00–{{ str_pad((string) (($hour + 1) % 24), 2, '0', STR_PAD_LEFT) }}:00</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                 </x-slot:filters>
 

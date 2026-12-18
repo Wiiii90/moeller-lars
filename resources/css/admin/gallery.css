@@ -514,6 +514,14 @@
     max-width: 100%;
     table-layout: fixed;
 }
+.gallery-workspace__table col.gallery-workspace__col-ordering { width: 5rem; }
+
+.gallery-workspace__ordering {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
 .gallery-workspace__table col.gallery-workspace__col-artwork { width: auto; }
 .gallery-workspace__table col.gallery-workspace__col-details { width: 11.5rem; }
 .gallery-workspace__table col.gallery-workspace__col-date { width: 7.5rem; }

@@ -111,12 +111,14 @@ html.fi select option:disabled {
     color: var(--admin-control-popup-muted);
 }
 
-/* Caret paint is owned exclusively by controls.css. Keep native picker
- * behavior here, including the browser fallback. */
-@supports not (appearance: base-select) {
-    html.fi select:not([multiple]):is(:not([size]), [size="1"]):not(.admin-live-preview__device-select, .media-workspace__view-select) {
-        appearance: none;
-    }
+/* Closed single values reserve the caret rail in both the OS-native
+ * fallback and the customizable picker. Caret paint lives in controls.css. */
+html.fi select:not([multiple]):is(:not([size]), [size="1"]):where(:not(.admin-live-preview__device-select, .media-workspace__view-select, .admin-inline-select--bare)) {
+    appearance: none;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /*
@@ -143,6 +145,14 @@ html.fi select option:disabled {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    html.fi select:not([multiple]):is(:not([size]), [size="1"]):has(> button > selectedcontent) > button {
+        display: block;
+        inline-size: 100%;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow: hidden;
     }
 
     html.fi select:not([multiple]):is(:not([size]), [size="1"]) selectedcontent {

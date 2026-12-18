@@ -51,13 +51,13 @@
         <x-slot:filters>
             <label class="admin-data-field">
                 <span>{{ __('Type') }}</span>
-                <select aria-label="{{ __('Constant type') }}"
+                <x-admin.inline-select aria-label="{{ __('Constant type') }}"
                     x-on:change="await $wire.selectConstantType($el.value); $el.value = $wire.constantType">
                     <option value="all" @selected($this->constantType === 'all')>{{ __('Any') }}</option>
                     @foreach ($groups as $group => $title)
                         <option value="{{ $group }}" @selected($this->constantType === $group)>{{ __($title) }}</option>
                     @endforeach
-                </select>
+                </x-admin.inline-select>
             </label>
         </x-slot:filters>
         <x-slot:reset>

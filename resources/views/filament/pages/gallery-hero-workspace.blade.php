@@ -67,39 +67,39 @@
                         <div class="gallery-hero-stage-settings admin-data-field-labels" aria-label="Hero Stage quick settings">
                             <label class="admin-data-field">
                                 <span>{{ __('Source') }}</span>
-                                <select wire:change="updateHeroStageSetting('group_source', $event.target.value)" aria-label="Hero source">
+                                <x-admin.inline-select wire:change="updateHeroStageSetting('group_source', $event.target.value)" aria-label="Hero source">
                                     <option value="automatic" @selected($heroGroupSource === 'automatic')>{{ __('Automatic') }}</option>
                                     <option value="semi_automatic" @selected($heroGroupSource === 'semi_automatic')>{{ __('Semi-Automatic') }}</option>
                                     <option value="manual" @selected($heroGroupSource === 'manual')>{{ __('Manual') }}</option>
-                                </select>
+                                </x-admin.inline-select>
                             </label>
                             <label class="admin-data-field">
                                 <span>{{ __('Ranking') }}</span>
-                                <select wire:change="updateHeroStageSetting('source_rule', $event.target.value)" aria-label="Hero ranking">
+                                <x-admin.inline-select wire:change="updateHeroStageSetting('source_rule', $event.target.value)" aria-label="Hero ranking">
                                     @foreach (\App\Domain\Content\GalleryHeroConfigurationService::SOURCE_RULES as $value => $label)
                                         <option value="{{ $value }}" @selected($heroSourceRule === $value)>{{ __($label) }}</option>
                                     @endforeach
-                                </select>
+                                </x-admin.inline-select>
                             </label>
                             <div class="admin-data-field">
                                 <span>{{ __('Candidates') }}</span>
                                 <div class="gallery-hero-stage-candidates">
-                                    <select wire:change="updateHeroStageSetting('selection_mode', $event.target.value)" aria-label="Candidate scope">
+                                    <input type="number" min="1" max="{{ \App\Domain\Content\GalleryHeroConfigurationService::MAX_GROUP_SIZE }}"
+                                        step="1" value="{{ $heroGroupSize }}" wire:change="updateHeroStageSetting('group_size', $event.target.value)" aria-label="Candidate amount">
+                                    <x-admin.inline-select wire:change="updateHeroStageSetting('selection_mode', $event.target.value)" aria-label="Candidate scope">
                                         @foreach (\App\Domain\Content\GalleryHeroConfigurationService::SELECTION_MODES as $value => $label)
                                             <option value="{{ $value }}" @selected($heroSelectionMode === $value)>{{ __($label) }}</option>
                                         @endforeach
-                                    </select>
-                                    <input type="number" min="1" max="{{ \App\Domain\Content\GalleryHeroConfigurationService::MAX_GROUP_SIZE }}"
-                                        step="1" value="{{ $heroGroupSize }}" wire:change="updateHeroStageSetting('group_size', $event.target.value)" aria-label="Candidate amount">
+                                    </x-admin.inline-select>
                                 </div>
                             </div>
                             <label class="admin-data-field">
                                 <span>{{ __('Display') }}</span>
-                                <select wire:change="updateHeroStageSetting('display_strategy', $event.target.value)" aria-label="Hero display strategy">
+                                <x-admin.inline-select wire:change="updateHeroStageSetting('display_strategy', $event.target.value)" aria-label="Hero display strategy">
                                     <option value="ordered" @selected($heroDisplayStrategy === 'ordered')>{{ __('Top Only') }}</option>
                                     <option value="random" @selected($heroDisplayStrategy === 'random') @disabled(! $randomAvailable)>{{ __('Random') }}</option>
                                     <option value="sequential" @selected($heroDisplayStrategy === 'sequential')>{{ __('Sequential') }}</option>
-                                </select>
+                                </x-admin.inline-select>
                             </label>
                         </div>
                     </header>

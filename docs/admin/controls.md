@@ -138,6 +138,7 @@ change ordinary table row Actions, Selection popup actions or dialog buttons.
   the final table-selection padding/rail, using exactly one 1px pseudo-element.
   Its button must not draw another underline; the open/focus state changes
   color, never thickness.
+- For a disabled control, explain the actual reason on its hoverable wrapper if the native disabled element cannot receive hover. Do not offer a second action or rely on color alone to explain a restriction.
 - Disabled task actions do not gain a hover underline. The active/expanded
   underline is presentation-only; state remains with the existing Livewire or
   Alpine owner. No new click or persistence mechanism is allowed.

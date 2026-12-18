@@ -108,14 +108,14 @@
  * column allocation, not separate label, input or select styling. */
 .gallery-hero-stage-settings {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.65fr) minmax(0, 1.6fr) minmax(0, .9fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 1.05fr);
     gap: .4rem;
     min-width: 0;
 }
 
 .gallery-hero-stage-candidates {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 3.1rem;
+    grid-template-columns: 2.3rem minmax(0, 1fr);
     gap: .25rem;
     min-width: 0;
 }
@@ -160,10 +160,6 @@
     .gallery-hero-stage-settings {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--admin-stage-header-gap) var(--admin-stage-field-gap);
-    }
-
-    .gallery-hero-stage-candidates {
-        grid-template-columns: minmax(0, 1fr) 2.5rem;
     }
 }
 

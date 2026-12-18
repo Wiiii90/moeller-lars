@@ -32,7 +32,7 @@
         <x-slot:filters>
             <label class="admin-data-field">
                 <span>{{ __('Type') }}</span>
-                <select wire:model.live="type">
+                <x-admin.inline-select wire:model.live="type">
                     <option value="all">{{ __('All types') }}</option>
                     <option value="image">{{ __('All images') }}</option>
                     <option value="video">{{ __('All video') }}</option>
@@ -46,23 +46,23 @@
                     <option value="audio/mp4">M4A / AAC</option>
                     <option value="audio/ogg">Ogg audio</option>
                     <option value="audio/wav">WAV</option>
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Size') }}</span>
-                <select wire:model.live="size">
+                <x-admin.inline-select wire:model.live="size">
                     <option value="all">{{ __('Any size') }}</option>
                     <option value="under-1-mb">{{ __('Under 1 MB') }}</option>
                     <option value="1-5-mb">1–5 MB</option>
                     <option value="5-20-mb">5–20 MB</option>
                     <option value="20-mb-plus">20 MB+</option>
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Usage') }}</span>
-                <select wire:model.live="usage">
+                <x-admin.inline-select wire:model.live="usage">
                     <option value="all">{{ __('Any') }}</option>
                     <option value="in-use">{{ __('In use') }}</option>
                     <option value="unreferenced">{{ __('Unreferenced') }}</option>
@@ -73,17 +73,17 @@
                             @endforeach
                         </optgroup>
                     @endforeach
-                </select>
+                </x-admin.inline-select>
             </label>
 
             <label class="admin-data-field">
                 <span>{{ __('Status') }}</span>
-                <select wire:model.live="state">
+                <x-admin.inline-select wire:model.live="state">
                     <option value="available">{{ __('Available') }}</option>
                     <option value="all">{{ __('All states') }}</option>
                     <option value="quarantined">{{ __('Quarantined') }}</option>
                     <option value="deleted">{{ __('Deleted') }}</option>
-                </select>
+                </x-admin.inline-select>
             </label>
         </x-slot:filters>
 

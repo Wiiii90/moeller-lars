@@ -159,7 +159,7 @@
                 <x-slot:filters>
                     <label class="admin-data-field">
                         <span>{{ __('Status') }}</span>
-                        <select wire:model.live="statusFilter">
+                        <x-admin.inline-select wire:model.live="statusFilter">
                             <option value="any">{{ __('Any') }}</option>
                             @if ($isBlog)
                                 <option value="unscheduled">{{ __('Not scheduled') }}</option>
@@ -169,19 +169,19 @@
                                 <option value="published">{{ __('Published') }}</option>
                                 <option value="unpublished">{{ __('Unpublished') }}</option>
                             @endif
-                        </select>
+                        </x-admin.inline-select>
                     </label>
 
                     @unless ($isBlog)
                         <label class="admin-data-field">
                             <span>{{ __('Timing') }}</span>
-                            <select wire:model.live="timingFilter">
+                            <x-admin.inline-select wire:model.live="timingFilter">
                                 <option value="any">{{ __('Any') }}</option>
                                 <option value="upcoming">{{ __('Upcoming') }}</option>
                                 <option value="current">{{ __('Current') }}</option>
                                 <option value="past">{{ __('Past') }}</option>
                                 <option value="unknown">{{ __('Unknown') }}</option>
-                            </select>
+                            </x-admin.inline-select>
                         </label>
                     @endunless
                 </x-slot:filters>

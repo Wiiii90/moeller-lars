@@ -263,20 +263,20 @@
                 <x-slot:filters>
                     <label class="admin-data-field">
                         <span>{{ __('Status') }}</span>
-                        <select wire:model.live="statusFilter">
+                        <x-admin.inline-select wire:model.live="statusFilter">
                             <option value="any">{{ __('Any') }}</option>
                             <option value="published">{{ __('Published') }}</option>
                             <option value="draft">{{ __('Unpublished') }}</option>
-                        </select>
+                        </x-admin.inline-select>
                     </label>
 
                     <label class="admin-data-field">
                         <span title="Ready to publish requires a published Gallery, a title, a public URL, one available primary image or video, ALT text, and its generated preview. Artwork Date, material, dimensions and description are optional.">{{ __('Publish readiness') }}</span>
-                        <select wire:model.live="readinessFilter" aria-label="Filter by publish readiness">
+                        <x-admin.inline-select wire:model.live="readinessFilter" aria-label="Filter by publish readiness">
                             <option value="any">{{ __('Any') }}</option>
                             <option value="ready">{{ __('Ready to publish') }}</option>
                             <option value="needs-attention">{{ __('Needs attention') }}</option>
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                 </x-slot:filters>
 

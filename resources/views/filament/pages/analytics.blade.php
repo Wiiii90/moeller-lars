@@ -284,20 +284,20 @@
                 <x-slot:filters>
                     <label class="admin-data-field">
                         <span>{{ __('Report') }}</span>
-                        <select wire:model.live="detailReport">
+                        <x-admin.inline-select wire:model.live="detailReport">
                             @foreach ($detailReportOptions as $report => $label)
                                 <option value="{{ $report }}">{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
 
                     <label class="admin-data-field">
                         <span>{{ __('Range') }}</span>
-                        <select wire:change="setRange($event.target.value)" aria-label="Analytics date range">
+                        <x-admin.inline-select wire:change="setRange($event.target.value)" aria-label="Analytics date range">
                             @foreach (['today' => 'Today', '7d' => '7 days', '30d' => '30 days', '12m' => '12 months'] as $preset => $label)
                                 <option value="{{ $preset }}" @selected($range === $preset)>{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                 </x-slot:filters>
             </x-admin.controls>

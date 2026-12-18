@@ -151,21 +151,21 @@
                 <x-slot:filters>
                     <label class="admin-task-field">
                         <span>{{ __('TYPE') }}</span>
-                        <select wire:model.live="typeFilter" aria-label="Filter by page type">
+                        <x-admin.inline-select wire:model.live="typeFilter" aria-label="Filter by page type">
                             <option value="">{{ __('All types') }}</option>
                             @foreach ($typeOptions as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-admin.inline-select>
                     </label>
 
                     <label class="admin-task-field">
                         <span>{{ __('STATUS') }}</span>
-                        <select wire:model.live="statusFilter" aria-label="Filter by page status">
+                        <x-admin.inline-select wire:model.live="statusFilter" aria-label="Filter by page status">
                             <option value="">{{ __('All statuses') }}</option>
                             <option value="published">{{ __('Published') }}</option>
                             <option value="hidden">{{ __('Unpublished') }}</option>
-                        </select>
+                        </x-admin.inline-select>
                     </label>
                 </x-slot:filters>
 

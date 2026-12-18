@@ -9,12 +9,12 @@
             <x-slot:filters>
                 <label class="admin-data-field">
                     <span>{{ __('Type') }}</span>
-                    <select wire:model.live="componentType">
+                    <x-admin.inline-select wire:model.live="componentType">
                         <option value="any">{{ __('All components') }}</option>
                         @foreach ($componentTypeOptions as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
                         @endforeach
-                    </select>
+                    </x-admin.inline-select>
                 </label>
             </x-slot:filters>
 
